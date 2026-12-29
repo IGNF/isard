@@ -2,7 +2,7 @@
  * Builds everything, in three stages:
  *
  * 1. The WebAssembly modules (`MODULES`): the Rust engine (through WebGPU) and the workers' modules (point clouds,
- *    3D Tiles, tessellation, grids, geodesy), each compiled by Cargo, bound by wasm-bindgen and made smaller by
+ *    3D Tiles, vector tiles, grids, geodesy), each compiled by Cargo, bound by wasm-bindgen and made smaller by
  *    wasm-opt.
  * 2. The bundles, at once: the `isard` package (packages/typescript/dist: module, workers, type declarations), the
  *    demo, the viewer and the examples (bundled together from the package sources); the benchmark too with `--bench`
@@ -67,7 +67,7 @@ for (const { name, crate, cargo, bindgen = [], why } of MODULES) {
   console.log(`── ${name}: ${why}`);
   await $`cargo build ${cargo} --target wasm32-unknown-unknown --release`;
   await $`wasm-bindgen --target web ${bindgen} --out-dir ${bindings} --out-name ${name} target/wasm32-unknown-unknown/release/${crate}.wasm`;
-  // Its own file once bound: optimized while Cargo compiles the next
+  // Not started yet: Bun runs a `$` command once it is awaited, so all of them run at once after the last module
   optimized.push($`bun --bun ${wasmOpt} -O3 ${features} ${strip} ${wasmOf(name)} -o ${wasmOf(name)}`);
 }
 await Promise.all(optimized);

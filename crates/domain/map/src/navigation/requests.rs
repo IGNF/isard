@@ -7,9 +7,9 @@ use super::flight::{Easing, FlyOptions};
 use super::{Movement, Navigation};
 use crate::camera::Pose;
 use crate::camera::{FitBox, Padding};
-use crate::ground::Ground;
+use crate::ground::ReliefAltitude;
 
-/// An ease's duration when the application gives none (ms, `easeTo`, `fitBounds`)
+/// An ease's duration when the application gives none (ms, `easeTo`, `fitBounds`): isard's own (`MapLibre`'s: 500)
 pub const EASE_MS: f64 = 600.0;
 
 /// Room left around a framed box when the application gives none (CSS pixels, `fitBounds`)
@@ -53,13 +53,13 @@ pub struct AnimationRequest {
     pub easing: Option<Easing>,
     /// How far a flight zooms out on its way (`MapLibre`'s `curve`)
     pub curve: Option<f64>,
-    /// A flight's average speed, screens per second, when no duration is given
+    /// A flight's average speed (`MapLibre`'s `speed`: `speed` × `curve` screens per second) when no duration is given
     pub speed: Option<f64>,
 }
 
 impl AnimationRequest {
-    /// Whether the move is made at once, not from the next frame on (as `MapLibre`'s `_ease`): a call that follows, given
-    /// in part (a zoom alone), takes the rest from the camera where the move left it
+    /// Whether the move is made at once, not from the next frame on (as `MapLibre`'s `_ease`): a call that follows,
+    /// given in part (a zoom alone), takes the rest from the camera where the move left it
     fn is_a_jump(&self) -> bool {
         self.duration == Some(0.0)
     }
@@ -141,7 +141,7 @@ impl Navigation {
     /// The pose framing the box asked for and how the camera goes there: a jump for a duration of 0, a flight with
     /// `fly`, else an ease. None for a box that is not one (missing, west past east, south past north)
     #[must_use]
-    pub fn fit(&self, ground: &dyn Ground, request: FitRequest) -> Option<(Pose, Movement)> {
+    pub fn fit(&self, ground: &dyn ReliefAltitude, request: FitRequest) -> Option<(Pose, Movement)> {
         let [west, south, east, north] = request.bounds?;
         let bottom = request.bottom.unwrap_or(0.0);
         let padding: Padding = match request.padding {
@@ -181,7 +181,7 @@ mod tests {
     /// Relief at sea level everywhere
     struct Sea;
 
-    impl Ground for Sea {
+    impl ReliefAltitude for Sea {
         fn relief_at(&self, _: DVec2) -> Option<f64> {
             Some(0.0)
         }

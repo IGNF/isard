@@ -1,7 +1,7 @@
 //! What the user's controls ask of the camera, the same on the page and in the native app: the camera a key asks
 //! for, the wheel's zoom eased over the next frames, a fling's pan kept going on release (inertia), the street-level
 //! eye flown while its keys are held. The hosts read their own events (the DOM's, winit's) and hand over plain
-//! values; `Controls::step` tells at each frame what to move, the host moves it (`Navigation::pan`, `zoom_at`).
+//! values; `Controls::step` gives at each frame the moves to make, the host makes them (`Navigation::pan`, `zoom_at`).
 
 use super::flight::Easing;
 use super::requests::CameraRequest;
@@ -11,29 +11,32 @@ use glam::{DVec2, DVec3};
 use isard_geodesy::body::Body;
 use isard_geodesy::crs::{lon_lat, mercator};
 
-/// Zoom levels per wheel pixel (a mouse notch is about 100 px: 1/3 of a level)
+/// Zoom levels per wheel pixel (a mouse notch is about 100 px: 1/3 of a level): isard's own (`MapLibre`'s: 1/450 for a
+/// wheel, 1/100 for a trackpad)
 pub const WHEEL_RATE: f64 = 1.0 / 300.0;
-/// A scroll of fewer pixels than this is a trackpad's: followed at once, without easing
+/// A scroll of fewer pixels than this is a trackpad's: followed at once, without easing. isard's own
 pub const TRACKPAD_PIXELS: f64 = 40.0;
 /// Time constant of the wheel zoom's easing (ms): the zoom still to make shrinks as `exp(-t / WHEEL_EASE_MS)`, about
-/// 150 ms to settle whatever the frame rate
+/// 150 ms to settle whatever the frame rate. isard's own
 pub const WHEEL_EASE_MS: f64 = 47.0;
-/// The pan's speed kept on release decays with this time constant (ms)
+/// The pan's speed kept on release decays with this time constant (ms): isard's own, as the inertia's other values
 pub const INERTIA_DECAY: f64 = 280.0;
 /// The drag's last moves the release speed is measured on (ms)
 pub const INERTIA_WINDOW: f64 = 50.0;
-/// The slowest pan a release keeps going (CSS pixels per ms): under it the pointer had stopped, and a map that slides
-/// after it would not have been asked to
+/// The slowest pan a release keeps going (CSS pixels per ms). Slower than this, the pointer had stopped before it was
+/// released: the map must not slide after it
 const INERTIA_FROM: f64 = 0.1;
 /// The speed under which the pan kept on release stops (CSS pixels per ms): a third of a pixel a frame at 60 Hz, no
 /// longer seen moving, for frames no longer drawn
 const INERTIA_UNTIL: f64 = 0.02;
-/// The shortest time a release speed is measured over (ms, a frame at 60 Hz): two moves told at once give no speed
+/// The shortest time a release speed is measured over (ms, a frame at 60 Hz): two moves reported at the same time give
+/// no speed
 const INERTIA_SPAN: f64 = 16.0;
 /// The wheel's zoom left under which it is made at once (levels: 0.14 % of the scale, a pixel at the edge of a 1400 px
 /// view), so that the easing ends
 const WHEEL_LAST: f64 = 0.002;
-/// CSS pixels per arrow key press
+/// CSS pixels per arrow key press. `KEY_PAN`, `KEY_BEARING`, `KEY_PITCH` and `KEY_MS` are
+/// `MapLibre`'s (`KeyboardHandler`)
 pub const KEY_PAN: f64 = 100.0;
 /// Degrees per Shift + left or right arrow
 pub const KEY_BEARING: f64 = 15.0;
@@ -47,11 +50,13 @@ pub const EYE_TURN: f64 = 10.0;
 pub const FLY_SPEED: f64 = 10.0;
 /// The flying eye stays at least this high above the ground (metres)
 pub const FLY_FLOOR: f64 = 0.5;
-/// Degrees per CSS pixel a drag turns (across) and tilts (up and down) the camera: the right button, Ctrl or Shift
+/// Degrees per CSS pixel a drag turns (across) and tilts (up and down) the camera: the right button, Ctrl or Shift.
+/// isard's own
 pub const ROTATE_RATE: f64 = 0.4;
 /// Degrees of tilt per CSS pixel two fingers move up or down together (`MapLibre`'s rate)
 pub const TOUCH_PITCH_RATE: f64 = 0.5;
-/// CSS pixels a finger moves before a two-finger gesture is told: a tilt or a pinch
+/// CSS pixels a finger moves before a two-finger gesture is recognised, a tilt or a pinch: isard's own
+/// (`MapLibre`'s for a two-finger tilt: 2)
 pub const GESTURE_THRESHOLD: f64 = 6.0;
 /// How many times as fast the street-level eye flies with Shift held
 pub const SHIFT_FLY: f64 = 4.0;
@@ -86,7 +91,8 @@ pub enum Key {
 }
 
 impl Key {
-    /// The key a `KeyboardEvent.key` names: the arrows, + and = zoom in, - and _ out, 0 faces north (`MapLibre`'s keys)
+    /// The key a `KeyboardEvent.key` names: the arrows, + and = zoom in, - and _ out
+    /// (`MapLibre`'s keys), 0 faces north (isard's own)
     #[must_use]
     pub fn named(name: &str) -> Option<Self> {
         Some(match name {
@@ -244,13 +250,13 @@ pub enum TwoFingers {
     Pinch,
 }
 
-/// What two fingers do once both moved (or one far, alone): a tilt if they lie side by side and both move up or down
-/// together (as `MapLibre` and Google Earth take it), else a pinch; none before. A touch screen sends the fingers'
-/// moves one after the other: the first one alone tells nothing yet
+/// The gesture two fingers make, once both moved (or one far, alone): a tilt if they lie side by side and both move up
+/// or down together (as `MapLibre` and Google Earth take it), else a pinch; none before. A touch screen sends the
+/// fingers' moves one after the other: the first one alone does not say yet which gesture it is
 #[must_use]
-pub fn two_fingers(a: Finger, b: Finger) -> Option<TwoFingers> {
-    let (ma, mb) = (a.moved.length(), b.moved.length());
-    let (most, least) = (ma.max(mb), ma.min(mb));
+pub fn recognize_two_finger_gesture(a: Finger, b: Finger) -> Option<TwoFingers> {
+    let (length_a, length_b) = (a.moved.length(), b.moved.length());
+    let (most, least) = (length_a.max(length_b), length_a.min(length_b));
 
     if most < GESTURE_THRESHOLD || (least < GESTURE_THRESHOLD / 2.0 && most < 2.0 * GESTURE_THRESHOLD) {
         return None;
@@ -258,11 +264,11 @@ pub fn two_fingers(a: Finger, b: Finger) -> Option<TwoFingers> {
 
     let side_by_side = (a.at.y - b.at.y).abs() < (a.at.x - b.at.x).abs();
     let vertical = |f: Finger| f.moved.y.abs() > 2.0 * f.moved.x.abs();
-    // Both move the same way (as JavaScript's `Math.sign`, 0 is its own sign)
-    let together = a.moved.y.partial_cmp(&0.0) == b.moved.y.partial_cmp(&0.0);
-    let both = a.moved.y.abs().min(b.moved.y.abs()) >= GESTURE_THRESHOLD / 2.0;
+    // Both up or both down; a finger that has not moved up or down is ruled out by `both_moved`
+    let same_way = a.moved.y.signum() == b.moved.y.signum();
+    let both_moved = a.moved.y.abs().min(b.moved.y.abs()) >= GESTURE_THRESHOLD / 2.0;
 
-    if side_by_side && vertical(a) && vertical(b) && together && both {
+    if side_by_side && vertical(a) && vertical(b) && same_way && both_moved {
         Some(TwoFingers::Tilt)
     } else {
         Some(TwoFingers::Pinch)
@@ -324,7 +330,7 @@ pub struct Controls {
     /// The wheel's zoom still to make, around a point
     wheel: Option<(f64, DVec2)>,
     wheel_step: Option<f64>,
-    /// What the two fingers on the map do, once told (`two_fingers`)
+    /// What the two fingers on the map do, once recognised (`recognize_two_finger_gesture`)
     fingers: Option<TwoFingers>,
     /// The flight's keys held (`fly_direction`), and how fast (`FLY_SPEED` times)
     flying: Vec<(String, DVec3)>,
@@ -333,8 +339,9 @@ pub struct Controls {
 }
 
 impl Controls {
-    /// The map grabbed: what moved by itself stops (the inertia, the wheel's zoom), a new gesture told again
-    pub fn grab(&mut self) {
+    /// A press starts a gesture: what moved by itself stops (the inertia, the wheel's zoom), and two fingers are to be
+    /// recognised again
+    pub fn start_gesture(&mut self) {
         self.fingers = None;
         self.trail.clear();
         self.inertia = None;
@@ -452,8 +459,8 @@ impl Controls {
     }
 }
 
-/// The street-level eye after a flight's step over `body`: `direction` (forward, right, up, times the speed asked) for `seconds`,
-/// at `FLY_SPEED` metres a second, as fast as its height above 10 m; no lower than `FLY_FLOOR`
+/// The street-level eye after a flight's step over `body`: `direction` (forward, right, up, times the speed asked)
+/// for `seconds`, at `FLY_SPEED` metres a second, as fast as its height above 10 m; no lower than `FLY_FLOOR`
 #[must_use]
 pub fn flown((at, eye): (Pose, FirstPerson), direction: DVec3, seconds: f64, body: &Body) -> (Pose, FirstPerson) {
     let speed = FLY_SPEED * (eye.height / 10.0).max(1.0) * seconds;
@@ -497,14 +504,14 @@ impl Navigation {
     }
 
     /// A finger of two moving from `finger.at` to `to` while `other` stays (their moves since the gesture began),
-    /// at `speed` (`Gestures.rotateSpeed`): once told (`two_fingers`), a tilt (`TOUCH_PITCH_RATE`) or a pinch; at
-    /// street level the eye turns
+    /// at `speed` (`Gestures.rotateSpeed`): once recognised
+    /// (`recognize_two_finger_gesture`), a tilt (`TOUCH_PITCH_RATE`) or a pinch; at street level the eye turns
     pub fn two_fingers(&mut self, surfaces: Surfaces, finger: Finger, to: DVec2, other: Finger, speed: f64) {
         if self.turn_eye(surfaces, to - finger.at) {
             return;
         }
         if self.controls.fingers.is_none() {
-            self.controls.fingers = two_fingers(finger, other);
+            self.controls.fingers = recognize_two_finger_gesture(finger, other);
         }
         match self.controls.fingers {
             // Both fingers up or down: the midpoint moves by half of this one's move
@@ -514,7 +521,7 @@ impl Navigation {
 
                 self.pinch(surfaces, (from_mid, to_mid), spread, turned);
             }
-            // Not told yet: a few pixels left out
+            // Not recognised yet: these few pixels move nothing
             None => {}
         }
     }
@@ -631,8 +638,12 @@ impl Navigation {
             }
         };
 
+        let mut asked = key.camera(shift, pose).over(pose);
+
+        // The globe keeps its size as an arrow takes it north or south, as a drag does
+        asked.zoom += self.camera.globe_zoom_change(pose.lat, asked.lat);
         self.controls.stop_wheel();
-        (key.camera(shift, pose).over(pose), movement)
+        (asked, movement)
     }
 }
 
@@ -665,6 +676,28 @@ mod tests {
     }
 
     #[test]
+    fn an_arrow_north_keeps_the_globe_s_size() {
+        let mut nav = Navigation::default();
+
+        nav.camera.width = 800.0;
+        nav.camera.height = 800.0;
+        nav.camera.globe = true;
+        nav.camera.center = mercator(0.0, 60.0);
+        nav.camera.zoom = 2.0;
+
+        let (to, _) = nav.key_move(Key::Up, false, false);
+        let radius = |pose: Pose| 2f64.powf(pose.zoom) / pose.lat.to_radians().cos();
+        let from = nav.pose();
+
+        assert!(to.lat > from.lat + 1.0, "{to:?}");
+        assert!((radius(to) / radius(from) - 1.0).abs() < 1e-9, "{to:?}");
+
+        // A flat view: the zoom as it was
+        nav.camera.globe = false;
+        assert_eq!(nav.key_move(Key::Up, false, false).0.zoom, 2.0);
+    }
+
+    #[test]
     fn a_slow_release_keeps_nothing() {
         let mut controls = Controls::default();
 
@@ -680,7 +713,7 @@ mod tests {
         let mut controls = Controls::default();
 
         controls.wheel(-0.3, DVec2::ZERO);
-        controls.grab();
+        controls.start_gesture();
 
         assert_eq!(controls.step(0.0), Moves::default());
     }

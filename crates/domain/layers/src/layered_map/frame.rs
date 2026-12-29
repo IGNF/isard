@@ -13,7 +13,7 @@ use crate::backdrop;
 use crate::labels::placing::Placing;
 use crate::vector_tiles::loading::StreamAt;
 use crate::xyz::host::RasterHost;
-use isard_analysis::visibility::probe::Probe;
+use isard_analysis::visibility::probe::ProbeQueue;
 use isard_analysis::visibility::viewshed::Reach;
 use isard_graphic_engine::renderer::draw::{DrawList, Passes};
 use isard_graphic_engine::renderer::frame::{FrameSource, SceneImages, walk};
@@ -154,8 +154,8 @@ pub trait ViewHost {
         None
     }
 
-    /// Draws, before the frame's pass, the layers that draw into textures of their own (`Layer::draws_page`), seen
-    /// from `view`: what they read of the frame is already sent
+    /// Draws, before the frame's pass, the layers that draw into textures of their own (`Layer::drawn_by_application`),
+    /// seen from `view`: what they read of the frame is already sent
     fn draw_page_layers(&self, _view: &View) {}
 
     /// After the view is drawn and its probe sent, seen from `view`: what the host draws after a frame (its picking
@@ -244,7 +244,7 @@ impl<T: ViewHost> FrameSource for ViewFrame<'_, T> {
         // What the probes read: a floor measured while tiles load is measured again once all are there
         map_view.layered.map.tiles_loading = loading;
 
-        let after = after_draw(loading, map_view.probe.as_ref().is_none_or(Probe::floor_settled));
+        let after = after_draw(loading, map_view.probe.as_ref().is_none_or(ProbeQueue::floor_settled));
 
         if after.asks {
             (self.0.map_view().redraw)();
@@ -267,10 +267,10 @@ struct AfterDraw {
     asks: bool,
 }
 
-/// What a frame drawn with tiles still `loading`, the floor under the center settled or not (`Probe::floor_settled`:
-/// not while it is asked, on its way back, or measured while tiles loaded), says of the map: loading until both are
-/// there, as the camera's height follows the floor. The frame asks for the next when the floor alone is missing: while
-/// tiles load, those that arrive ask for theirs
+/// What a frame drawn with tiles still `loading`, the floor under the center settled or not
+/// (`ProbeQueue::floor_settled`: not while it is asked, on its way back, or measured while tiles loaded), says of the
+/// map: loading until both are there, as the camera's height follows the floor. The frame asks for the next when the
+/// floor alone is missing: while tiles load, those that arrive ask for theirs
 const fn after_draw(loading: bool, floor_settled: bool) -> AfterDraw {
     AfterDraw {
         loading: loading || !floor_settled,
@@ -423,8 +423,8 @@ impl<T: ViewHost> ViewFrame<'_, T> {
         let parts = map_view.frame_parts(steps, view, projecting, |layer| host.own_passes(layer));
         let images = host.scene_images(parts.observed_relief.as_ref());
         let scene = map_view.scene(&parts, view, images);
-        let maskings = map_view.layered.maskings();
-        let mut nodes = page_nodes(&maskings, view);
+        let slot_drawings = map_view.layered.slot_drawings();
+        let mut nodes = page_nodes(&slot_drawings, view);
 
         nodes.extend(walk(&scene, &map_view.targets));
 
@@ -452,7 +452,13 @@ impl<T: ViewHost> ViewFrame<'_, T> {
 
         renderer.dispatch(backend, (view, clip), &map_view.layered.dispatches())?;
 
-        if !map_view.layered.map.layers.iter().any(|(_, layer)| layer.draws_page()) {
+        if !map_view
+            .layered
+            .map
+            .layers
+            .iter()
+            .any(|(_, layer)| layer.drawn_by_application())
+        {
             return Ok(0);
         }
 

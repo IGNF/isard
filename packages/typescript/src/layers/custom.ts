@@ -2,19 +2,9 @@
 
 import type { GeoMap } from '../map.ts';
 import type { LayerHost, LonLat, Point } from '../types.ts';
+import { report } from '../util/report.ts';
 import type { Camera, CanvasTarget, CustomTarget, Engine } from '../wasm/isard_webgpu.js';
 import { Layer } from './layers.ts';
-
-// ── The page's own 3D content: custom layers, glTF models ──
-
-/** Reports an error of the page without throwing it here: the console shows it, as an uncaught one */
-const report = (error: unknown): void => {
-  if (typeof reportError === 'function') reportError(error);
-  else
-    queueMicrotask(() => {
-      throw error;
-    });
-};
 
 /** What a custom layer gets to draw a frame (`CustomLayerInterface.render`) */
 export interface CustomFrame {

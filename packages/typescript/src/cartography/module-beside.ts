@@ -27,6 +27,8 @@ const giveRules = (bindings: Bindings | (Bindings & RulesTaker)): void => {
  * tiles or not */
 export const moduleBeside = (bindings: Bindings | (Bindings & RulesTaker)) => {
   let loaded: Promise<void> | undefined;
+  /** How to fail each call in flight: at a trap the former instance never ends them */
+  const callsInFlight = new Set<(error: Error) => void>();
 
   const load = (url: string, beside: string | undefined): Promise<void> => {
     if (!beside) return Promise.reject(new Error(`isard: ${url}: no ${bindings.file} to read it`));
@@ -51,18 +53,34 @@ export const moduleBeside = (bindings: Bindings | (Bindings & RulesTaker)) => {
     },
     /** A call of the module, loaded first for the file at `url`, from beside the vector tiles module (or the file at
      * `beside`, for a call that needs no map); after a trap (a bug of the module, not of the file:
-     * its memory in no known state) its instance is made again with a fresh memory, as the vector tiles module's
-     * (`recoverFromTrap`) */
+     * its memory in no known state) its instance is made again with a fresh memory and its other calls fail, as the
+     * vector tiles module's (`recoverFromTrap`) */
     call: async <T>(url: string, call: () => Promise<T>, beside = moduleUrl('vectorTiles')): Promise<T> => {
       await load(url, beside);
+
+      let fail: (error: Error) => void = () => undefined;
+
       try {
-        return await call();
+        return await new Promise<T>((resolve, reject) => {
+          fail = reject;
+          callsInFlight.add(fail);
+          call().then(resolve, reject);
+        });
       } catch (error) {
         if (error instanceof WebAssembly.RuntimeError) {
           bindings.reset();
           giveRules(bindings);
+
+          const failed = [...callsInFlight].filter((other) => other !== fail);
+
+          callsInFlight.clear();
+          failed.forEach((other) => {
+            other(new Error(`isard: ${bindings.file} trapped meanwhile`));
+          });
         }
         throw error;
+      } finally {
+        callsInFlight.delete(fail);
       }
     },
   };

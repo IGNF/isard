@@ -132,7 +132,7 @@ export class Layers {
     this.onChange();
   }
 
-  /** The layer and feature index of a handle picked */
+  /** The entry one of whose handles is this layer of the map */
   find(layer: Layer): Entry | undefined {
     return [...this.entries.values()].find((entry) => entry.handles.includes(layer));
   }

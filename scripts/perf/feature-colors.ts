@@ -4,7 +4,7 @@
  * has: each frame the browser draws is captured (`Page.startScreencast`) while the camera moves, while the theme
  * changes (the page's `<select>`, each of its options) and still, and its magenta pixels counted. A tile drawn in the
  * layer's color (its features not colored yet, as the tiles refine) shows magenta; the check fails on any frame with
- * more than `--tolerance` of them (default 30, the antialiased edges of a JPEG frame).
+ * more than `--tolerance` of them (default 30).
  *
  *   bun run build && bun run feature-colors                  headless
  *   bun run feature-colors --headed                         in a window (the real GPU)
@@ -46,7 +46,7 @@ const { origin, stop } = serveFiles(root);
 const browser = await puppeteer.launch({
   headless: !headed,
   executablePath: systemChrome(),
-  args: ['--no-sandbox', '--enable-unsafe-webgpu', '--ignore-gpu-blocklist', ...gpuFlags(angle), ...proxyFlags()],
+  args: ['--no-sandbox', '--ignore-gpu-blocklist', ...gpuFlags(angle), ...proxyFlags()],
   defaultViewport: { width: 1024, height: 640, deviceScaleFactor: 1 },
 });
 

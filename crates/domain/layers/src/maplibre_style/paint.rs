@@ -218,7 +218,8 @@ impl Paint {
             Drawn::Line => Primitive::Line(Line {
                 color: paint_at(color_start),
                 end_color: paint_at(color_end),
-                // A casing: its gap and a width each side
+                // A casing: one line as wide as the gap and a width each side. Its middle is filled, where MapLibre
+                // leaves the gap empty: the road drawn over it hides it
                 width: each(&|z| {
                     let (width, gap) = (number(&self.width, z, 1.0), number(&self.gap_width, z, 0.0));
 

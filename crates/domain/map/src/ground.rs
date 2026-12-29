@@ -22,7 +22,7 @@ use kept::KeptAltitudes;
 use serde::{Deserialize, Serialize};
 
 /// The relief's altitude under a point, without waiting for the GPU
-pub trait Ground {
+pub trait ReliefAltitude {
     /// The relief's altitude at a Mercator point (metres, exaggeration included), from the copy of its tiles kept on
     /// the CPU; None without relief or before its tiles
     fn relief_at(&self, m: DVec2) -> Option<f64>;
@@ -54,6 +54,17 @@ impl AltitudeReference {
         }
     }
 
+    /// The altitude above this reference of an object `above_the_sea` metres above the sea at a longitude and a latitude
+    /// (an IFC site's elevation); on the ground, 0: the object stands on it
+    #[must_use]
+    pub fn of_sea_altitude(self, above_the_sea: f64, (lon, lat): (f64, f64)) -> f64 {
+        match self {
+            Self::Ground => 0.0,
+            Self::Sea => above_the_sea,
+            Self::Ellipsoid => above_the_sea + isard_geodesy::geoid::height(lon, lat),
+        }
+    }
+
     /// Where an altitude above it is counted from (metres): `ground` the relief's altitude as drawn, `sea` the sea
     /// level's (`sea_level`), each read only for its own reference
     pub fn origin(self, ground: impl FnOnce() -> f64, sea: impl FnOnce() -> f64) -> f64 {
@@ -73,7 +84,7 @@ pub struct Exaggerated<'a> {
     pub exaggeration: f32,
 }
 
-impl Ground for Exaggerated<'_> {
+impl ReliefAltitude for Exaggerated<'_> {
     fn relief_at(&self, m: DVec2) -> Option<f64> {
         self.altitudes?.altitude(m).map(|h| h * f64::from(self.exaggeration))
     }
@@ -120,8 +131,8 @@ pub trait Relief: Raster + Layer {
     fn raised_by_geoid(&self) -> bool;
 }
 
-/// The relief's altitude under a point as the camera reads it (`Ground`), from a map's `terrain`: a function of the
-/// field alone, so that the camera's state (`nav`) stays free to move by it
+/// The relief's altitude under a point as the camera reads it (`ReliefAltitude`), from a map's `terrain`: a function of
+/// the field alone, so that the camera's state (`nav`) stays free to move by it
 #[must_use]
 pub fn relief_ground<R: Relief>(terrain: &Option<(R, f32)>) -> Exaggerated<'_> {
     Exaggerated {
@@ -156,6 +167,16 @@ pub fn frame_relief<R: Relief>(source: &R, exaggeration: f32) -> Option<frame::R
 mod tests {
     use super::*;
     use kept::KEPT_SIDE;
+
+    #[test]
+    fn an_altitude_above_the_sea_is_given_above_each_reference() {
+        // Fort-de-France: the sea 38.25 m under the ellipsoid (PROJ, RAMART2016)
+        let above = |reference: AltitudeReference| reference.of_sea_altitude(100.0, (-61.07, 14.6));
+
+        assert!(above(AltitudeReference::Ground).abs() < 1e-9);
+        assert!((above(AltitudeReference::Sea) - 100.0).abs() < 1e-9);
+        assert!((above(AltitudeReference::Ellipsoid) - 61.75).abs() < 0.5);
+    }
 
     #[test]
     fn an_altitude_is_counted_from_the_ground_the_sea_or_the_ellipsoid() {

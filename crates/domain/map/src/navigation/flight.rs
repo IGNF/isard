@@ -2,6 +2,7 @@
 //! in (`flyTo`, van Wijk and Nuij's optimal path, as `MapLibre`'s), each a function of the time. The navigation holds
 //! the running one and places the camera where it is at each frame's time (`Navigation::advance_flight`).
 
+use super::requests::EASE_MS;
 use crate::camera::{Pose, TILE_SIZE};
 use glam::DVec2;
 use isard_geodesy::crs::{lon_lat, longitude_near, mercator};
@@ -59,13 +60,13 @@ fn bezier(t: f64) -> f64 {
     curve(u, y1, y2)
 }
 
-/// How a flight goes (`Flight::fly`): how far it zooms out on its way (`MapLibre`'s `curve`), its average speed in
-/// screens per second, its duration (ms) if given instead, its easing
+/// How a flight goes (`Flight::fly`): how far it zooms out on its way (`MapLibre`'s `curve`), its average speed
+/// (`MapLibre`'s `speed`), its duration (ms) if given instead, its easing
 #[derive(Clone, Debug, PartialEq)]
 pub struct FlyOptions {
     /// How far it zooms out on its way (`MapLibre`'s `curve`, its ρ); the default's unless above 0
     pub curve: f64,
-    /// Average speed, screens per second; the default's unless above 0
+    /// Average speed, as `MapLibre`'s `speed`: `speed` × `curve` screens per second; the default's unless above 0
     pub speed: f64,
     /// Its duration (ms) instead of one from its speed
     pub duration: Option<f64>,
@@ -74,7 +75,7 @@ pub struct FlyOptions {
 }
 
 impl Default for FlyOptions {
-    /// `MapLibre`'s: curve 1.42, 1.2 screens per second, the Bézier easing
+    /// `MapLibre`'s: curve 1.42, speed 1.2 (about 1.7 screens per second), the Bézier easing
     fn default() -> Self {
         Self {
             curve: 1.42,
@@ -215,11 +216,15 @@ impl Flight {
             still,
         };
 
+        // Nothing to fly over: the turn alone, as long as an ease (`MapLibre`'s `flyTo` calls its `easeTo` then)
+        let turns_alone = still && (to.zoom - from.zoom).abs() < 1e-6;
+        let natural = if turns_alone { EASE_MS } else { 1000.0 * length / speed };
+
         Self {
             from,
             to,
             start,
-            duration: duration.unwrap_or(1000.0 * length / speed),
+            duration: duration.unwrap_or(natural),
             turn: shortest_turn(from.bearing, to.bearing),
             easing,
             way: Way::Fly { curve, length },
@@ -329,6 +334,41 @@ mod tests {
         for (curve, speed) in [(1.42, 0.0), (1.42, -1.0), (0.0, 1.2), (f64::NAN, f64::NAN)] {
             assert_eq!(flight(curve, speed), default, "{curve} {speed}");
         }
+    }
+
+    #[test]
+    fn a_flight_between_equal_zooms_is_the_symmetric_curve_of_the_paper() {
+        const VIEWPORT: f64 = 800.0;
+
+        // Along the equator, its start 10 screens from its end. With w0 = w1, b = ρ² u1 / (2 w0) and r1 = -r0 = asinh
+        // b: the length is 2 asinh(b) / ρ, and half-way the view is cosh(r0) = √(1 + b²) times wider
+        let u1 = 10.0 * VIEWPORT;
+        let start = Pose {
+            lon: 0.0,
+            lat: 0.0,
+            ..PARIS
+        };
+        let to = Pose {
+            lon: 360.0 * u1 / (TILE_SIZE * PARIS.zoom.exp2()),
+            ..start
+        };
+        let options = FlyOptions {
+            curve: 1.42,
+            speed: 1.2,
+            duration: None,
+            easing: Easing::Sampled([0.0, 1.0].into()),
+        };
+        let flight = Flight::fly(start, to, VIEWPORT, 0.0, options);
+        let b = 1.42_f64.powi(2) * u1 / (2.0 * VIEWPORT);
+        let duration = 1000.0 * 2.0 * b.asinh() / 1.42 / 1.2;
+        let half_way = flight.at(duration / 2.0).0;
+
+        assert!(flight.at(duration - 0.01).1 && !flight.at(duration + 0.01).1);
+        assert!((half_way.lon - to.lon / 2.0).abs() < 1e-9, "{half_way:?}");
+        assert!(
+            (start.zoom - half_way.zoom - b.hypot(1.0).log2()).abs() < 1e-9,
+            "{half_way:?}"
+        );
     }
 
     #[test]

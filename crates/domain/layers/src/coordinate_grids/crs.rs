@@ -9,7 +9,7 @@
 use super::{GridDrawing, GridView, LabelKind, STEPS, ticks};
 use glam::DVec2;
 use isard_geodesy::coordinate_text;
-use isard_geodesy::crs::{Crs, WEB_MERCATOR_MAX_LATITUDE};
+use isard_geodesy::crs::{Crs, WEB_MERCATOR_MAX_LATITUDE, WEB_MERCATOR_WORLD};
 use isard_map::camera::scale::round_length;
 
 /// How a CRS converts its points, an array at a time: longitudes and latitudes (degrees) to its coordinates
@@ -122,15 +122,21 @@ fn rectangle_ring([xmin, ymin, xmax, ymax]: [f64; 4]) -> Vec<[f64; 2]> {
     ring
 }
 
-/// Longitudes and latitudes converted into the CRS, in place; a point that does not convert there (Web Mercator's
-/// poles) taken again at the edge of the Mercator map
+/// Longitudes and latitudes converted into the CRS, in place; a point that does not convert there, or that lands past
+/// 20 000 km near a pole (Web Mercator's are at 238 000 km and at infinity), taken again at the latitude where Web
+/// Mercator's square ends
 fn projected<C: Conversion>(conversion: &C, points: &mut [[f64; 2]]) -> Result<(), C::Error> {
     let lon_lats = points.to_vec();
 
     conversion.forward_many(points)?;
 
     let missed: Vec<usize> = (0..points.len())
-        .filter(|&i| !(points[i][0].is_finite() && points[i][1].is_finite()))
+        .filter(|&i| {
+            let ([x, y], [_, lat]) = (points[i], lon_lats[i]);
+            let too_far = lat.abs() > WEB_MERCATOR_MAX_LATITUDE && y.abs() > WEB_MERCATOR_WORLD / 2.0;
+
+            !(x.is_finite() && y.is_finite()) || too_far
+        })
         .collect();
 
     if missed.is_empty() {
@@ -178,7 +184,10 @@ impl ProjectedGrid {
 
         let area = match extent {
             Some(extent) => {
-                let mut ring = rectangle_ring(extent);
+                // Its east past 180° when it is across the antimeridian
+                let [west, south, east, north] = extent;
+                let east = if east < west { east + 360.0 } else { east };
+                let mut ring = rectangle_ring([west, south, east, north]);
 
                 projected(conversion, &mut ring).map_err(GridError::Conversion)?;
 

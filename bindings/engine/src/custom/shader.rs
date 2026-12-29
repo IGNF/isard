@@ -244,8 +244,7 @@ impl Engine {
     }
 }
 
-/// The custom layers of a host in Rust (a native app): an application's own WGSL drawn as any layer
-/// (`isard_graphic_engine::renderer::custom`), the page's shader layers the same
+/// The page's shader layers: an application's own WGSL drawn as any layer (`isard_graphic_engine::renderer::custom`)
 impl Engine {
     /// A custom layer of `material` at `anchor` (longitude, latitude in degrees, altitude in metres above the
     /// ellipsoid); its id. Its attributes, indices and uniforms given through `wgsl_layer_mut`

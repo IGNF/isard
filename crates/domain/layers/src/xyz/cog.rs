@@ -241,7 +241,7 @@ impl Cog {
 
     /// The pixels of a tile within the image as RGBA, `within.0` × `within.1`, from its `samples` (a tile of `tile`
     /// pixels): RGB, of 8 or 16 bits, or the first sample colored by `colors`, else by the file's palette, else grey,
-    /// with the alpha the file has. No data transparent, nor an index past the palette
+    /// with the alpha the file has, apart from the colors. No data transparent, nor an index past the palette
     #[must_use]
     pub fn rgba(&self, samples: &Samples, tile: (u32, u32), within: (u32, u32), colors: Option<&Colors>) -> Vec<u8> {
         let s = self.decoding.samples;
@@ -259,6 +259,14 @@ impl Cog {
         };
         let scale = colors.map(|c| 255.0 / if c.max > c.min { c.max - c.min } else { 1.0 });
         let mut out = vec![0; within.0 as usize * within.1 as usize * 4];
+        // A color the file multiplied by its alpha, given back apart from it
+        let straight = |color: u8, alpha: u8| {
+            if self.decoding.premultiplied && alpha > 0 {
+                (u32::from(color) * 255 / u32::from(alpha)).min(255) as u8
+            } else {
+                color
+            }
+        };
 
         for (row, line) in out.chunks_exact_mut(within.0 as usize * 4).enumerate() {
             let start = row * tile.0 as usize * s;
@@ -276,7 +284,9 @@ impl Cog {
 
                     let alpha = alpha_of(at);
 
-                    pixel.copy_from_slice(&[byte(first), byte(green), byte(blue), alpha]);
+                    let [red, green, blue] = [first, green, blue].map(|value| straight(byte(value), alpha));
+
+                    pixel.copy_from_slice(&[red, green, blue, alpha]);
                     continue;
                 }
                 if self.missing(first) {
@@ -293,7 +303,9 @@ impl Cog {
                         pixel[3] = (u32::from(colors.rgba[t + 3]) * u32::from(alpha) / 255) as u8;
                     }
                     _ => {
-                        if let Some([red, green, blue]) = plain(first) {
+                        if let Some(color) = plain(first) {
+                            let [red, green, blue] = color.map(|value| straight(value, alpha));
+
                             pixel.copy_from_slice(&[red, green, blue, alpha]);
                         }
                     }
@@ -326,6 +338,9 @@ fn placement(full: &tiff::Directory, pixel_is_point: bool) -> Result<([f64; 2], 
     let ((ox, oy), (sx, sy)) = if matrix.len() >= 16 {
         if matrix[1] != 0.0 || matrix[4] != 0.0 {
             return Err("a rotated GeoTIFF is not read".to_owned());
+        }
+        if matrix[0] <= 0.0 || matrix[5] >= 0.0 {
+            return Err("a GeoTIFF stored south up or east to west is not read".to_owned());
         }
         ((matrix[3], matrix[7]), (matrix[0], -matrix[5]))
     } else {
@@ -691,6 +706,7 @@ mod tests {
             format: SampleFormat::Unsigned,
             samples: 1,
             alpha: None,
+            premultiplied: false,
             photometric: photometric::PALETTE,
             palette: Some(vec![[1, 2, 3], [40, 50, 60]]),
             little: true,
@@ -715,6 +731,38 @@ mod tests {
         assert_eq!(
             rgba(white_is_zero),
             [254, 254, 254, 255, 255, 255, 255, 255, 55, 55, 55, 255, 0, 0, 0, 0]
+        );
+    }
+
+    #[test]
+    fn an_associated_alpha_is_taken_out_of_the_colors() {
+        let decoding = Decoding {
+            compression: 1,
+            predictor: 1,
+            bits: 8,
+            format: SampleFormat::Unsigned,
+            samples: 4,
+            alpha: Some(3),
+            premultiplied: true,
+            photometric: photometric::RGB,
+            palette: None,
+            little: true,
+            jpeg_tables: None,
+        };
+        // A white at half opacity, one fully transparent
+        let samples = Samples::U8(vec![128, 128, 64, 128, 0, 0, 0, 0]);
+        let straight = Decoding {
+            premultiplied: false,
+            ..decoding.clone()
+        };
+
+        assert_eq!(
+            cog(decoding).rgba(&samples, (2, 1), (2, 1), None),
+            [255, 255, 127, 128, 0, 0, 0, 0]
+        );
+        assert_eq!(
+            cog(straight).rgba(&samples, (2, 1), (2, 1), None)[..4],
+            [128, 128, 64, 128]
         );
     }
 

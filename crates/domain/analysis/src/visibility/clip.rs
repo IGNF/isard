@@ -1,12 +1,12 @@
 //! The clipping volume (`map.setClipVolume`): a box, a cylinder or a prism on a polygon set on the map (its foot's
 //! position, its size in metres) outside which, or inside which, the 3D layers are cut (the models, the 3D Tiles and
 //! their splats, the extrusions, the point clouds: `Material::clipped`, `compute::Kernel::clipped`); the ground and the
-//! flat layers stay whole. The page's object (`ClipVolume`) is placed once (`ClipVolume::placed`: its foot's center, its
-//! sizes, its section's color); each frame the placed volume goes into the view's uniforms in the local frame (`Clip`,
-//! `PlacedVolume::in_view`), where every 3D layer's fragments test it (`clipped` in `view.wgsl`; a point cloud's
-//! vertices): the camera's pass, the sun's shadows and the picking pass cut alike, what measures the scene as it stands
-//! (a probe, a viewshed) not. The faces seen from behind through the cut, the inside of closed meshes, are filled with
-//! the sections' color. Every backend's: wgpu's, Metal's.
+//! flat layers stay whole. The page's object (`ClipVolume`) is placed once (`ClipVolume::placed`: its foot's center,
+//! its sizes, its section's color); each frame the placed volume goes into the view's uniforms in the local frame
+//! (`Clip`, `PlacedVolume::in_view`), where every 3D layer's fragments test it (`clipped` in `view.wgsl`; a point
+//! cloud's vertices): the camera's pass, the sun's shadows and the picking pass cut alike, what measures the scene as
+//! it stands (a probe, a viewshed) not. The faces seen from behind through the cut, the inside of closed meshes, are
+//! filled with the sections' color. Every backend draws it the same way.
 
 pub mod handles;
 
@@ -19,6 +19,14 @@ use serde::Deserialize;
 
 /// The vertices a polygon keeps at most (`view.wgsl`'s `clip`)
 pub const POLYGON: usize = 16;
+
+/// What of the scene the volume cuts, as `view.wgsl` reads it (`clip[0].w`; 0 without a volume)
+const CUT_OUTSIDE: f32 = 1.0;
+const CUT_INSIDE: f32 = 2.0;
+/// The volume's shape, as `view.wgsl` reads it (`clip[5].x`)
+const BOX: f32 = 0.0;
+const CYLINDER: f32 = 1.0;
+const PRISM: f32 = 2.0;
 
 /// The color of the faces the cut opens by default: plaster, as a section on a plan
 const SECTION: &str = "#d9cfc1";
@@ -315,9 +323,9 @@ impl PlacedVolume {
         };
         let [r, g, b] = self.section.unwrap_or_default();
         let (half, kind, vertices) = match &self.shape {
-            Shape::Box(half) => (*half, 0.0, &[][..]),
-            Shape::Cylinder { radius } => (DVec2::splat(*radius), 1.0, &[][..]),
-            Shape::Polygon(vertices) => (DVec2::ZERO, 2.0, &vertices[..]),
+            Shape::Box(half) => (*half, BOX, &[][..]),
+            Shape::Cylinder { radius } => (DVec2::splat(*radius), CYLINDER, &[][..]),
+            Shape::Polygon(vertices) => (DVec2::ZERO, PRISM, &vertices[..]),
         };
         let mut clip = NO_CLIP;
 
@@ -325,7 +333,7 @@ impl PlacedVolume {
             at.x as f32,
             at.y as f32,
             at.z as f32,
-            if self.inside { 2.0 } else { 1.0 },
+            if self.inside { CUT_INSIDE } else { CUT_OUTSIDE },
         ];
         clip[1] = uniform(axes[0], half.x);
         clip[2] = uniform(axes[1], half.y);

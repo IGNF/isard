@@ -31,7 +31,7 @@ type Delivered = Option<Answer>;
 struct Slot {
     /// Delivered once the thread is done
     answer: Mutex<Option<Delivered>>,
-    /// The map let it go: not asked for if not yet
+    /// The map no longer wants it: a request no thread has taken yet is then never made
     dropped: AtomicBool,
 }
 

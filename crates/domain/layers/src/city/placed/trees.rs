@@ -72,6 +72,7 @@ pub fn conifer_share(feature: TileFeature<'_>) -> f64 {
     } else if leaf == Some("mixed") || nature.contains("mixte") {
         0.5
     } else if text("class") == Some("wood") {
+        // Of a wood that does not say: isard's own shares, no inventory gives them
         if text("subclass") == Some("forest") { 0.35 } else { 0.15 }
     } else {
         0.0
@@ -103,6 +104,7 @@ pub fn scatter(rings: &[&[[i32; 2]]], extent: f64, spacing: f64, tile: TileId, m
     };
     let (cx0, cx1) = ((x0 / cell).floor() as i64, (x1 / cell).ceil() as i64);
     let (cy0, cy1) = ((y0 / cell).floor() as i64, (y1 / cell).ceil() as i64);
+    // The multipliers of known hashes (FNV, MurmurHash2, MurmurHash3), here only to tell the tiles apart
     let seed = i64::from(
         (u32::from(tile.z) + 1).wrapping_mul(0x0100_0193)
             ^ tile.x.wrapping_mul(0x5bd1_e995)
@@ -184,6 +186,7 @@ pub fn trees(layers: &[TileLayer], style: &Style, tile: TileId, spacing: &[f64],
         .filter(|((_, k), _, _)| keep >= 1.0 || hash(number_of(*k), z, x, y) < keep)
         .map(|((at, k), extent, conifers)| {
             let [lon, lat] = lon_lat(tile, extent, at);
+            // Any fixed numbers, others for the rank below: the two draws are independent
             let conifer = hash(number_of(k), 3, 5, 17) < conifers;
 
             Placed {

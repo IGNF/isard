@@ -8,7 +8,8 @@ use isard_geodesy::body::Body;
 use isard_graphic_engine::spatial::{HAS_CONTENT, Node};
 use isard_graphic_engine::streaming::Source;
 
-/// The deepest level a key holds (its column and row in 29 bits each); the finest of the ground and of the rasters drawn on it
+/// The deepest level a key holds (its column and row in 29 bits each); the finest of the ground
+/// and of the rasters drawn on it
 pub const MAX_LEVEL: u8 = 29;
 /// A raster tile is refined once it covers more than this on screen (CSS pixels): its tiles show between 181 and 362
 /// pixels, 256-pixel images a little enlarged or reduced (√2 either

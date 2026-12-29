@@ -66,6 +66,11 @@ impl SqlValue {
     /// `SQLite`'s order of two values: NULL, then numbers (integers and reals together), then text (binary), then blobs
     #[must_use]
     pub fn compare(&self, other: &Self) -> Ordering {
+        // Two integers exactly: past 2^53 an f64 holds not each
+        if let (Self::Integer(a), Self::Integer(b)) = (self, other) {
+            return a.cmp(b);
+        }
+
         match (self.number(), other.number()) {
             (Some(a), Some(b)) => a.total_cmp(&b),
             _ => match (self, other) {
@@ -119,7 +124,8 @@ pub struct SchemaEntry {
     pub sql: String,
 }
 
-/// A table's root page and columns
+/// A table's root page and columns. Two limits: a column added by `ALTER TABLE … DEFAULT` is NULL in the rows older
+/// than it, and a virtual generated column, which the rows do not hold, shifts those after it
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Table {
     /// The root page of its B-tree
@@ -1086,6 +1092,16 @@ mod tests {
                 SqlValue::Text("hé".into()),
                 SqlValue::Blob(vec![9]),
             ]
+        );
+    }
+
+    #[test]
+    fn two_large_integers_are_told_apart() {
+        let integer = |n: i64| SqlValue::Integer(n);
+
+        assert_eq!(
+            integer(9_007_199_254_740_993).compare(&integer(9_007_199_254_740_992)),
+            Ordering::Greater
         );
     }
 

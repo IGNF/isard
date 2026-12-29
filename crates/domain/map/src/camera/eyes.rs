@@ -25,6 +25,10 @@ const RAY_COLOR: [f32; 4] = [0.55, 0.8, 1.0, 1.0];
 const MARK_COLOR: [f32; 4] = [0.15, 0.55, 1.0, 1.0];
 /// The field of view of a controller's ray as the picking sees it (radians): its middle pixel a hair wide
 const RAY_FOV: f64 = 0.02;
+/// The near and far planes of that field of view (metres of the room): from the controller itself to past any ground
+/// the map shows. isard's own
+const RAY_NEAR: f64 = 0.05;
+const RAY_FAR: f64 = 100_000.0;
 
 /// The map's frame for an eye: `base` (the camera's) seen from the eye's `view` (its pose's inverse) through its
 /// `projection` (OpenGL's depth, -1 to 1), the map standing in the room at `placement`, the eye `height` CSS pixels
@@ -61,9 +65,9 @@ pub fn eye_view(base: &View, (projection, view): (DMat4, DMat4), placement: Plac
     }
 }
 
-/// The map's frame seen along a controller's ray (`ray`: its origin and direction, metres of the room), the map standing
-/// in the room at `placement`, through a narrow view of `size` CSS pixels whose middle pixel is the ray: what the picking
-/// draws for it. None for a ray of no direction
+/// The map's frame seen along a controller's ray (`ray`: its origin and direction, metres of the room), the map
+/// standing in the room at `placement`, through a narrow view of `size` CSS pixels whose middle pixel is the ray: what
+/// the picking draws for it. None for a ray of no direction
 #[must_use]
 pub fn ray_view(base: &View, ray: [f64; 6], placement: Placement, size: (f64, f64)) -> Option<View> {
     let [ox, oy, oz, dx, dy, dz] = ray;
@@ -75,7 +79,7 @@ pub fn ray_view(base: &View, ray: [f64; 6], placement: Placement, size: (f64, f6
         DVec3::Y
     };
     let view = glam::dcamera::rh::view::look_to_mat4(origin, direction, up);
-    let projection = glam::dcamera::rh::proj::opengl::perspective(RAY_FOV, size.0 / size.1.max(1.0), 0.05, 100_000.0);
+    let projection = glam::dcamera::rh::proj::opengl::perspective(RAY_FOV, size.0 / size.1.max(1.0), RAY_NEAR, RAY_FAR);
 
     Some(eye_view(base, (projection, view), placement, size.1))
 }

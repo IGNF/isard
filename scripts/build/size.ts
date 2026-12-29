@@ -56,8 +56,9 @@ export const BUDGETS = {
   'isard_ktx2_bg.wasm': 484,
   /** The COLLADA module (bindings/collada: COLLADA models read by quick-xml and isard-graphic-engine), loaded by the
    * decoding workers with the first COLLADA model */
-  // 86.4 KB measured: it downloads the model and its textures itself, the browser decoding the images
-  'isard_collada_bg.wasm': 90.7,
+  // 98.6 KB measured: it downloads the model and its textures itself, the browser decoding the images; earcut for the
+  // concave polygons
+  'isard_collada_bg.wasm': 103.6,
   /** The IFC module (bindings/ifc: an IFC file's STEP text read by isard-layers' city::ifc, its parts put together),
    * loaded by the decoding workers with the first IFC model; web-ifc, which meshes it, is fetched beside it */
   // 100.6 KB measured: the STEP reader, the product classes' table, isard-geodesy's projections for the map
@@ -65,8 +66,9 @@ export const BUDGETS = {
   'isard_ifc_bg.wasm': 105.6,
   /** The vector tiles module (bindings/vector-tiles: the vector tiles read, those of `vectors()` styled, cut to the tile
    * and made ready for the GPU), loaded by the workers with the first tile */
-  // 263.2 KB measured: its tasks download their source tile themselves and keep it
-  'isard_vector_tiles_bg.wasm': 276.4,
+  // 279.8 KB measured: its tasks download their source tile themselves and keep it; the polygons' label points, the
+  // labels' sort keys and letter spacing
+  'isard_vector_tiles_bg.wasm': 293.8,
   /** The archives module (bindings/archives: the tiles of PMTiles archives, MBTiles files and GeoPackages read in
    * place by `isard-layers::xyz::archive`, a COG's head and tiles by `xyz::cog`), loaded by the page or a task
    * worker with the first of them */

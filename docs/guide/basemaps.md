@@ -43,8 +43,9 @@ functions and the common expressions are evaluated, a TileJSON `url` source is r
 come from the style's `sprite` (one sprite or several with their ids, `@2x` on high-density screens): points of
 interest, road shields with their numbers, one-way arrows along the roads, an icon stretched around its text
 (`icon-text-fit`); their size, anchor, offset, rotation, overlaps and optional parts follow the style. Symbols along
-lines are placed at the middle of the line for a text (kept straight), every `symbol-spacing` for an icon alone; and
-past the source's deepest level, a style's layers of the deeper zooms show (points of interest at 17). Once the same
+lines are placed every `symbol-spacing`, a text following the line's bends (`line-center`: once, at its middle);
+`symbol-sort-key` says which are placed first, in each tile. Not read: `text-max-angle`, `text-padding`, `icon-padding`,
+and the sort keys of fills, lines and circles. Past the source's deepest level, a style's layers of the deeper zooms show (points of interest at 17). Once the same
 `vectorTiles()` raises its buildings (`vectors()` with a `fill-extrusion` layer), the labels hide
 behind them, and a label in a building (a shop, a museum) stands on its roof (the style's `fill-extrusion-height`);
 `labels({ occluded: true })` for buildings raised by another `vectorTiles()` of the same style. A layer of the tiles
@@ -146,7 +147,7 @@ says, their joins as their `line-join` says (`miter` by default, bevelled past `
 and offset by `line-offset` (to the right of the line, each feature's own, following the zoom), and the colors and
 opacities follow the camera's zoom across the tiles of every level. The patterns come from the style's sprite, as
 MapLibre's: the fills' (`fill-pattern`, `background-pattern`) anchored to the world, over the relief too (the ground
-under each pixel, on the globe as on the plane), and fading from one zoom's to the next's; the lines' (`line-pattern`) as tall as the line,
+under each pixel, on the globe as on the plane), and fading into the next zoom's over the last fifth of each zoom; the lines' (`line-pattern`) as tall as the line,
 repeated along it; the buildings' (`fill-extrusion-pattern`) on their roofs as the fills' and along their walls. The
 circle layers' points are drawn as circles facing the screen (`circle-color`, `circle-radius`, `circle-stroke-width`
 and `circle-stroke-color`, their opacities, their edges fading over their `circle-blur`, each feature's own). The lines'
@@ -243,11 +244,11 @@ map.setTerrain({ sources: [{ model: 'terrain-tiles' }, { model: 'ign' }] }); // 
 ```
 
 The relief lifts the ground, three levels coarser than the imagery. Networks, lines, circles, labels and buildings
-stand on the ground and the hills hide what lies behind them; fills and ground shaders are draped exactly.
+stand on the ground and the hills hide what lies behind them; fills and ground shaders are drawn on the ground itself.
 
 | Model | What it is |
 |---|---|
-| `true`, `'terrain-tiles'` | the [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) of AWS's open data registry: worldwide, SRTM, EU-DEM, GMTED… merged by Mapzen (30 m in most places), Terrarium PNGs decoded in the map's workers; the sea floor flattened at sea level |
+| `true`, `'terrain-tiles'` | the [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) of AWS's open data registry: worldwide, SRTM, EU-DEM, GMTED… merged by Mapzen (30 m in most places), Terrarium PNGs decoded in the map's workers; everything below sea level raised to 0, so that the oceans stay flat: the sea floor, but also the land there (the Dead Sea's shore, polders) |
 | `'ign'` | the IGN's RGE ALTI and its fill-ins (France, 1 to 5 m), raw float altitudes from the Géoplateforme's WMS |
 
 The IGN's model gives altitudes, raised by the height of the [French geoid](#the-french-geoid) (some 45 to 50 m in
@@ -326,17 +327,17 @@ those of every model.
 
 ## Sky and fog
 
-A tilted camera sees the horizon: `atmosphere` draws a sky over the plane and fades the ground into fog, with the
-settings of MapLibre's `setSky`.
+A tilted camera sees the horizon: `atmosphere` draws a sky over the plane and fades the ground into fog, after
+MapLibre's `setSky`.
 
 ```ts
-map.setAtmosphere({ skyColor: '#9cc7ec', horizonColor: '#e8f1f8', fogColor: '#f2f5f8', fogGroundBlend: 0.4 });
+map.setAtmosphere({ skyColor: '#9cc7ec', horizonColor: '#e8f1f8', fogColor: '#f2f5f8', fogGroundBlend: 0.6 });
 map.setMaxPitch(78);
 ```
 
 What is left out takes isard's own defaults, those written above with `skyHorizonBlend: 0.6` and `horizonFogBlend: 0.7`.
-MapLibre's are `#88C6FC`, `#ffffff`, `#ffffff`, a `fogGroundBlend` of 0.5 and blends of 0.8: write them
-out to keep a sky made for MapLibre.
+MapLibre's are `#88C6FC`, `#ffffff`, `#ffffff`, a `skyHorizonBlend` of 0.8 and a `fogGroundBlend` of 0.5: write them
+out to keep a sky made for MapLibre. `horizonFogBlend` is isard's own: how slowly the horizon turns into the fog below it.
 
 On the globe, stars and an atmosphere halo surround the Earth (`sky: false` to turn them off).
 

@@ -300,33 +300,33 @@
   },
   "6052e0ad1a637af32f91": {
     "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v12/tiles3d/lille-draco/Data/211/301/L17_21130111.b3dm",
-    "status": 403,
-    "type": "text/plain; charset=utf-8"
+    "status": 200,
+    "type": "application/octet-stream"
   },
   "673171da2dc553965892": {
     "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v12/tiles3d/lille-draco/Data/211/301/L17_21130112.b3dm",
-    "status": 403,
-    "type": "text/plain; charset=utf-8"
+    "status": 200,
+    "type": "application/octet-stream"
   },
   "048201da2d487b1cee37": {
     "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v12/tiles3d/lille-draco/Data/211/301/L17_21130113.b3dm",
-    "status": 403,
-    "type": "text/plain; charset=utf-8"
+    "status": 200,
+    "type": "application/octet-stream"
   },
   "3181a9e7d05f016b4127": {
     "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v12/tiles3d/lille-draco/Data/211/301/L18_211301100.b3dm",
-    "status": 403,
-    "type": "text/plain; charset=utf-8"
+    "status": 200,
+    "type": "application/octet-stream"
   },
   "8495818f19c4a6f51819": {
     "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v12/tiles3d/lille-draco/Data/211/301/L18_211301101.b3dm",
-    "status": 403,
-    "type": "text/plain; charset=utf-8"
+    "status": 200,
+    "type": "application/octet-stream"
   },
   "c4f8fedde6c0562063f3": {
     "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v12/tiles3d/lille-draco/Data/211/301/L18_211301102.b3dm",
-    "status": 403,
-    "type": "text/plain; charset=utf-8"
+    "status": 200,
+    "type": "application/octet-stream"
   },
   "2e3ab1acd45f2ba913c6": {
     "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v12/tiles3d/lille-draco/Data/211/301/L18_211301103.b3dm",
@@ -345,8 +345,8 @@
   },
   "bfb572ef26e31a285bc6": {
     "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v12/tiles3d/lille-draco/Data/211/301/L18_211301122.b3dm",
-    "status": 403,
-    "type": "text/plain; charset=utf-8"
+    "status": 200,
+    "type": "application/octet-stream"
   },
   "e480573abb994a3f13b3": {
     "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v12/tiles3d/lille-draco/Data/211/301/L18_211301123.b3dm",
@@ -385,8 +385,8 @@
   },
   "900ada9372c26aff259f": {
     "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v12/tiles3d/lille-draco/Data/211/L14_21112.b3dm",
-    "status": 403,
-    "type": "text/plain; charset=utf-8"
+    "status": 200,
+    "type": "application/octet-stream"
   },
   "2d04ab7222c7a028aa65": {
     "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v12/tiles3d/lille-draco/Data/211/L14_21113.b3dm",
@@ -395,8 +395,8 @@
   },
   "112aa204f39d9f77c6ed": {
     "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v12/tiles3d/lille-draco/Data/211/L14_21130.b3dm",
-    "status": 403,
-    "type": "text/plain; charset=utf-8"
+    "status": 200,
+    "type": "application/octet-stream"
   },
   "0f2fab73e4240a25023c": {
     "url": "https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v12/tiles3d/lille-draco/Data/211/L14_21131.b3dm",

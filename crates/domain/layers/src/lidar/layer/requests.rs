@@ -5,7 +5,7 @@
 //! frame's budget (`upload_next`).
 
 use super::heads::{Cloud, Format};
-use super::{NodePoints, PointCloudLayer, Request, Stop};
+use super::{DrawnNode, PointCloudLayer, Request, Stop};
 use crate::lidar::copc::{Key, MAX_PAGE, Page};
 use crate::lidar::files::PointCloudFile;
 use crate::lidar::frame::node_grid;
@@ -280,7 +280,7 @@ impl PointCloudLayer {
 
         // Instances, which a point picked is copied out of (`picked_vertex`)
         let buffer = gpu.buffer(BufferUse::Instances, vertices);
-        let points = NodePoints {
+        let points = DrawnNode {
             points: UploadedPoints { buffer, count },
             anchor,
             used: frame,

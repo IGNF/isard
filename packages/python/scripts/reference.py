@@ -15,8 +15,6 @@ import isard_map
 from isard_map import JsObject, Map
 from isard_map._map_api import MapApi
 
-#: How a method of isard's map other than the package's own is called
-ANY = "m.<any_method>(*args, then=None, **options)"
 PAGE = pathlib.Path(__file__).resolve().parents[3] / "docs" / "python" / "reference.md"
 
 
@@ -60,9 +58,9 @@ def page() -> str:
         f"The `isard-map` package ({isard_map.__version__}): what it defines itself. Every other method of isard's map"
         " and of the objects it gives is called as [the whole API](./api) says, by its name in snake_case.",
         "",
-        entry("Map", Map.__init__, "##").replace("`__init__(", "`Map(").replace("`Map", "`Map", 1),
+        entry("Map", Map.__init__, "##").replace("`__init__(", "`Map("),
         traits(),
-        *(entry(name, member) if isinstance(member, property) else entry(name, member) for name, member in own),
+        *(entry(name, member) for name, member in own),
         entry("<any_method>", Map.__getattr__).replace(
             "`<any_method>(name)`", "`m.<any_method>(*args, then=None, **options)`"
         ),

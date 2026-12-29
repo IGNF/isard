@@ -1,5 +1,5 @@
-/** A drone's video south of Cheyenne, Wyoming, and its KLV metadata (TypeScript, React, web component and React
- * Native): where they are served, the imagery under them, the view, the camera following the frame's center */
+/** A drone's video south of Cheyenne, Wyoming, and its KLV metadata (for the TypeScript, React and web
+ * component versions): where they are served, the imagery under them, the view, the camera following the frame's center */
 import type { KlvFrame, LonLat, RasterOptions } from 'isard';
 
 /** Esri's sample video for Full Motion Video (ArcGIS Online), served from isard-data by jsDelivr: a drone at about

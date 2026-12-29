@@ -371,43 +371,64 @@ fn segment_to_box(a: DVec2, b: DVec2, min: DVec2, max: DVec2) -> f64 {
     .fold(f64::INFINITY, f64::min)
 }
 
-/// The relief round observers and lines of sight, which their cubes and probes are drawn with whatever the view shows
-/// (an observer off screen): the tiles of its mesh within their reaches, finer nearer to them (a tile split while one
-/// is within its width of it, down to `PAST_ELEVATION` levels past the elevation's `max_z` round a point, to `max_z`
-/// along a line), coarse levels first and `RELIEF_TILES` at most; and the elevation tiles they take their heights from
-/// (at most `max_z`). On a body of `circumference` metres
+/// A reach on the Mercator plane, for `relief_tiles`
+struct MercatorReach {
+    /// The ends of its line (the same for a point), in Mercator units
+    from: DVec2,
+    to: DVec2,
+    /// Metres in a Mercator unit there
+    metres_per_unit: f64,
+    /// How far round the line (metres)
+    range: f64,
+    /// The finest level of the relief's mesh there
+    finest_level: u8,
+}
+
+/// Where a reach falls on the Mercator plane: once in each copy of the world it goes into, its tiles being the world's
+/// (x in [0, 1])
+fn mercator_reaches(reach: Reach, circumference: f64, max_z: u8) -> impl Iterator<Item = MercatorReach> {
+    let from = mercator(reach.from.x, reach.from.y);
+    // The short way round, past the world's edge for a line across the antimeridian
+    let to = mercator(longitude_near(reach.to.x, reach.from.x), reach.to.y);
+    // At the middle of a line
+    let metres_per_unit = circumference * f64::midpoint(reach.from.y, reach.to.y).to_radians().cos();
+    // A line's mesh as fine as its heights only: its probe needs no finer, and a long line would take all the tiles
+    let finest_level = if reach.from == reach.to {
+        max_z.saturating_add(PAST_ELEVATION)
+    } else {
+        max_z
+    };
+    // At most the whole world: a parallel's length goes to 0 at the poles
+    let margin = (reach.range / metres_per_unit).clamp(0.0, 1.0);
+    let (west, east) = (from.x.min(to.x) - margin, from.x.max(to.x) + margin);
+
+    (west.floor() as i32..=east.floor() as i32).map(move |world| {
+        let copy = DVec2::X * f64::from(world);
+
+        MercatorReach {
+            from: from - copy,
+            to: to - copy,
+            metres_per_unit,
+            range: reach.range,
+            finest_level,
+        }
+    })
+}
+
+/// The relief round observers and lines of sight, loaded whatever the view shows (an observer may be off screen), for
+/// their cubes and probes to draw. First the tiles of its mesh within their reaches, `RELIEF_TILES` at most, coarse
+/// levels first. They are finer near an observer or a line: a tile is split while one is within the tile's width of it,
+/// down to `PAST_ELEVATION` levels past the elevation's `max_z` round a point, to `max_z` along a line. Then the
+/// elevation tiles their heights come from (at most `max_z`). On a body of `circumference` metres
 #[must_use]
 pub fn relief_tiles(
     reaches: impl IntoIterator<Item = Reach>,
     circumference: f64,
     max_z: u8,
 ) -> (Vec<TileId>, Vec<TileId>) {
-    let at: Vec<(DVec2, DVec2, f64, f64, u8)> = reaches
+    let reaches: Vec<MercatorReach> = reaches
         .into_iter()
-        .flat_map(|r| {
-            let from = mercator(r.from.x, r.from.y);
-            // The short way round, past the world's edge for a line across the antimeridian
-            let to = mercator(longitude_near(r.to.x, r.from.x), r.to.y);
-            // Mercator units to metres there (at the middle of a line)
-            let metres = circumference * f64::midpoint(r.from.y, r.to.y).to_radians().cos();
-            // A line's mesh as fine as its heights only (its probe needs no finer, and a long line would take the whole
-            // budget)
-            let finest = if r.from == r.to {
-                max_z.saturating_add(PAST_ELEVATION)
-            } else {
-                max_z
-            };
-            // At most the whole world: a parallel's length goes to 0 at the poles
-            let margin = (r.range / metres).clamp(0.0, 1.0);
-            let (west, east) = (from.x.min(to.x) - margin, from.x.max(to.x) + margin);
-
-            // Once in each copy of the world it reaches into: its tiles are the world's, x in [0, 1]
-            (west.floor() as i32..=east.floor() as i32).map(move |world| {
-                let copy = DVec2::X * f64::from(world);
-
-                (from - copy, to - copy, metres, r.range, finest)
-            })
-        })
+        .flat_map(|reach| mercator_reaches(reach, circumference, max_z))
         .collect();
     let mut mesh = Vec::new();
     // Level by level: coarse levels first, the finest left out past `RELIEF_TILES`
@@ -421,16 +442,18 @@ pub fn relief_tiles(
             // Within a reach; within the tile's width of one (metres from it to the tile's nearest point)
             let (mut within, mut near) = (false, false);
 
-            for &(a, b, metres, range, finest) in &at {
-                let d = segment_to_box(a, b, min, max) * metres;
+            for reach in &reaches {
+                let metres = segment_to_box(reach.from, reach.to, min, max) * reach.metres_per_unit;
+                let tile_width = (max.x - min.x) * reach.metres_per_unit;
 
-                within |= d <= range;
-                near |= d <= range && d < (max.x - min.x) * metres && tile.z < finest;
+                within |= metres <= reach.range;
+                near |= metres <= reach.range && metres < tile_width && tile.z < reach.finest_level;
             }
 
             if !within {
                 continue;
             }
+            // + 3: a tile split is replaced by four
             if near && mesh.len() + next.len() + (level.len() - i) + 3 <= RELIEF_TILES {
                 next.extend(tile.children());
             } else {

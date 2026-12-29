@@ -3,7 +3,13 @@
 //! view (monomorphized: no dynamic call per node), modelled on cesium-native's `Tileset::updateView` and on
 //! 3DTilesRendererJS.
 //!
-//! Each frame, the engine calls `Streaming::update` with the frame's view. The traversal runs only when the view or
+//! What one update does (`Streaming::update`, called each frame):
+//! 1. chooses the nodes the view wants and those drawn, if the view or the tree changed (`select`, `choose_drawn`);
+//! 2. lets go of the contents past the budget (`keep_to_budget`);
+//! 3. cancels the requests no longer wanted (`cancel_unwanted`);
+//! 4. asks for the contents missing, the most wanted first (`plan_requests`).
+//!
+//! The engine calls it with the frame's view. The traversal runs only when the view or
 //! the tree changed since the last one; the requests are planned every time, since a request waiting for its turn may
 //! become due at a still view. The engine then takes what to do (`take_work`): contents to load, requests to cancel,
 //! contents to let go. It tells back what happened: `loaded` (the content given to the tree, `SpatialTree::content`),
@@ -91,8 +97,8 @@ pub const HYSTERESIS: f64 = 1.15;
 /// horizon). It bounds a frame's draws against the detail of such a view; the value was not measured
 pub const MAX_SELECTED: usize = 400;
 /// While the view moves, a node is asked for once it has been wanted this long (ms): the tiles a pan or a flight only
-/// passes over are never downloaded. Cesium's foveated time delay (`Cesium3DTileset.foveatedTimeDelay`, 0.2 s). At a
-/// still view, a node is asked for at once
+/// passes over are never downloaded. At a still view, a node is asked for at once. isard's own rule: Cesium's
+/// `foveatedTimeDelay` (0.2 s) defers the tiles off the screen's center until the camera has stopped that long
 pub const REQUEST_AFTER_MS: f64 = 200.0;
 /// A request no longer wanted is cancelled once it has stayed unwanted this long (ms): a node at the edge of the view,
 /// wanted and unwanted from frame to frame, keeps its download. Longer, downloads out of view hold the
@@ -481,9 +487,9 @@ pub struct Streaming<C> {
     some_absent: bool,
     /// Requests in flight the server takes (halved at each `throttled`, one more at each content loaded), and until
     /// when it takes none (ms)
-    throttle: (usize, f64),
+    throttle: Throttle,
     /// The requests the rate allows now (`Policy::requests_per_second`), counted at a time (ms)
-    tokens: (f64, f64),
+    tokens: TokenBucket,
     /// The nodes the last traversal selected, the most wanted first
     wanted: Vec<u32>,
     /// The nodes it refined whose content is asked (`Policy::ask_refined`), the most wanted first; with them, the
@@ -533,8 +539,14 @@ impl<C> Streaming<C> {
             explored: Vec::new(),
             flying: false,
             some_absent: false,
-            throttle: (usize::MAX, f64::NEG_INFINITY),
-            tokens: (f64::INFINITY, f64::NEG_INFINITY),
+            throttle: Throttle {
+                limit: usize::MAX,
+                paused_until: f64::NEG_INFINITY,
+            },
+            tokens: TokenBucket {
+                held: f64::INFINITY,
+                at: f64::NEG_INFINITY,
+            },
             wanted: Vec::new(),
             refined: Vec::new(),
             asks: Vec::new(),
@@ -672,22 +684,16 @@ impl<C> Streaming<C> {
         std::mem::take(&mut self.work)
     }
 
-    /// Brings the tree to `view`: selects the nodes it wants (only if the view or the tree changed: `view_changed`),
-    /// the nodes drawn, the requests to make or cancel and the contents to let go (`take_work`). `moving`: the view
-    /// moves, a node is asked for only once wanted for `REQUEST_AFTER_MS`. `now`: the time (ms). The time of the next
-    /// update needed though nothing changes (a request becoming due, a retry, a cancel), None if none
-    pub fn update<S: Source, V: View>(
-        &mut self,
-        source: &S,
-        view: &V,
-        (view_changed, moving): (bool, bool),
-        now: f64,
-    ) -> Option<f64> {
+    /// Brings the tree to `view`: selects the nodes it wants (only if the view or the tree changed),
+    /// the nodes drawn, the requests to make or cancel and the contents to let go (`take_work`). `now`: the time (ms).
+    /// The time of the next update needed though nothing changes (a request becoming due, a retry, a cancel), None if
+    /// none
+    pub fn update<S: Source, V: View>(&mut self, source: &S, view: &V, motion: Motion, now: f64) -> Option<f64> {
         self.plant(source);
         self.capped = false;
         self.unanswered = false;
         // The nodes wanted and drawn change only with the view or the tree: a still view only plans its requests
-        if view_changed || self.changed {
+        if motion.changed || self.changed {
             self.changed = false;
             self.traversals += 1;
             self.updates += 1;
@@ -701,7 +707,7 @@ impl<C> Streaming<C> {
 
         let wake = self.cancel_unwanted(now);
 
-        earliest(wake, self.plan_requests(moving, now))
+        earliest(wake, self.plan_requests(motion.moving, now))
     }
 
     /// Whether the answers come since the last update call for another one: requests it held back at the most in flight
@@ -709,7 +715,7 @@ impl<C> Streaming<C> {
     /// other answer may come to bring one
     #[must_use]
     pub fn needs_update(&self) -> bool {
-        self.unanswered || (self.capped && self.in_flight < self.max_requests.min(self.throttle.0))
+        self.unanswered || (self.capped && self.in_flight < self.max_requests.min(self.throttle.limit))
     }
 
     /// The content of `node` arrived, holding `bytes`: kept in the tree if it is still wanted (asked for and not
@@ -736,7 +742,7 @@ impl<C> Streaming<C> {
         state.failures = 0;
         state.absent = false;
         self.in_flight -= 1;
-        self.throttle.0 = self.throttle.0.saturating_add(1);
+        self.throttle.limit = self.throttle.limit.saturating_add(1);
         self.changed = true;
         match self.tree.set_content(node, content) {
             Some(old) => self.work.released.push(old),
@@ -787,7 +793,7 @@ impl<C> Streaming<C> {
 
         state.failures = 0;
         self.in_flight -= 1;
-        self.throttle.0 = self.throttle.0.saturating_add(1);
+        self.throttle.limit = self.throttle.limit.saturating_add(1);
         self.changed = true;
         self.tree.add_children_from_content(node, children);
         self.nodes.resize(self.tree.len(), NodeState::default());
@@ -817,13 +823,11 @@ impl<C> Streaming<C> {
             return;
         }
 
-        let (limit, paused_until) = self.throttle;
-
-        if now >= paused_until {
-            self.throttle = (
-                (limit.min(in_flight) / 2).max(THROTTLED_REQUESTS),
-                now + THROTTLE_PAUSE_MS,
-            );
+        if now >= self.throttle.paused_until {
+            self.throttle = Throttle {
+                limit: (self.throttle.limit.min(in_flight) / 2).max(THROTTLED_REQUESTS),
+                paused_until: now + THROTTLE_PAUSE_MS,
+            };
         }
     }
 
@@ -1577,108 +1581,105 @@ impl<C> Streaming<C> {
         wake
     }
 
-    /// Asks for the nodes that need their content while fewer than `max_requests` are in flight (fewer while the
-    /// server throttles), and while the contents held and asked stay within `max_contents` (the least recently drawn
-    /// let go to make room): first the coarse nodes standing in (`covers`), then the wanted ones in the view's order,
-    /// once wanted for `REQUEST_AFTER_MS` while the view moves, then those kept (`keep`), then those explored
-    /// (`explore`); none before its pause is over
-    /// after a failure. In a flight (`fly`, `Policy::skip_flown_levels`), of the wanted ones only those too coarse to
-    /// have a cover. The time the next one waiting is due
+    /// Asks for the nodes that need their content, the most wanted first: the coarse nodes standing in (`covers`), the
+    /// wanted ones (`ask_wanted`), those kept (`keep`), those explored (`explore`), then the siblings out of view
+    /// (`ask_siblings`). It stops when nothing more can be asked: `max_requests` in flight (fewer while the server
+    /// throttles), or `max_contents` held and asked, the least recently drawn let go to make room. The time the next
+    /// one waiting is due
     fn plan_requests(&mut self, moving: bool, now: f64) -> Option<f64> {
         self.plan_covers(now);
-        if now < self.throttle.1 {
-            return Some(self.throttle.1);
+        if now < self.throttle.paused_until {
+            return Some(self.throttle.paused_until);
         }
 
         let mut plan = Plan {
-            limit: self.max_requests.min(self.throttle.0),
+            limit: self.max_requests.min(self.throttle.limit),
             wake: None,
             refreshing: None,
             room: None,
         };
-
         // In a flight, the levels flown through are skipped: the covers and the destination load
         let flying = self.flying && self.policy.skip_flown_levels && !self.kept.is_empty();
+        // Each list read by index: asking changes none of them
+        let room_left = (0..self.covers.len()).all(|i| self.ask(self.covers[i], Asking::URGENT, now, &mut plan))
+            && self.ask_wanted(flying, moving, now, &mut plan)
+            && (0..self.kept.len()).all(|i| self.ask(self.kept[i], Asking::IN_TURN, now, &mut plan))
+            && (0..self.explored.len()).all(|i| self.ask(self.explored[i], Asking::IN_TURN, now, &mut plan));
 
-        // Read by index: asking changes none of the lists
-        'asking: {
-            for i in 0..self.covers.len() {
-                if !self.ask(self.covers[i], (true, false), now, &mut plan) {
-                    break 'asking;
-                }
-            }
-            // The wanted ones, those refined on the way among them (`Policy::ask_refined`)
-            let asks = if self.asks.is_empty() {
-                self.wanted.len()
-            } else {
-                self.asks.len()
-            };
-
-            for rank in 0..asks {
-                let node = if self.asks.is_empty() {
-                    self.wanted[rank]
-                } else {
-                    self.asks[rank]
-                };
-
-                // Flying, only a node nothing covers and too coarse to have a cover
-                if flying && (self.covered(node) || self.ancestor_up(node, self.policy.cover_levels, now).is_some()) {
-                    continue;
-                }
-                if !self.ask(
-                    node,
-                    (rank < URGENT_REQUESTS || flying, moving && !flying),
-                    now,
-                    &mut plan,
-                ) {
-                    break 'asking;
-                }
-            }
-            for i in 0..self.kept.len() {
-                if !self.ask(self.kept[i], (false, false), now, &mut plan) {
-                    break 'asking;
-                }
-            }
-            for i in 0..self.explored.len() {
-                if !self.ask(self.explored[i], (false, false), now, &mut plan) {
-                    break 'asking;
-                }
-            }
-            // The siblings out of view, a few at a time, once every node of the view is asked (none waits for its
-            // turn), not in a flight
-            if self.policy.siblings == 0 || !self.siblings_room || flying || plan.wake.is_some() {
-                break 'asking;
-            }
-
-            let mut siblings = self
-                .siblings
-                .iter()
-                .filter(|&&node| self.nodes[node as usize].requested.is_some())
-                .count();
-
-            for i in 0..self.siblings.len() {
-                let node = self.siblings[i];
-
-                if siblings >= self.policy.siblings {
-                    break;
-                }
-                if !self.wants_content(node) {
-                    continue;
-                }
-                if !self.ask(node, (false, false), now, &mut plan) {
-                    break;
-                }
-                siblings += usize::from(self.nodes[node as usize].requested.is_some());
-            }
+        // The siblings once every node of the view is asked (none waits for its turn), not in a flight
+        if room_left && !flying && plan.wake.is_none() {
+            self.ask_siblings(now, &mut plan);
         }
 
         plan.wake
     }
 
-    /// Asks for `node` if it needs its content and its time has come (`delayed`: once wanted for `REQUEST_AFTER_MS`),
-    /// first among the requests if `urgent`, room made for it within `max_contents`; false when nothing more can be
-    /// asked by this plan (the requests or the contents at their most)
-    fn ask(&mut self, node: u32, (urgent, delayed): (bool, bool), now: f64, plan: &mut Plan) -> bool {
+    /// Asks for the wanted nodes in the view's order, those refined on the way among them (`Policy::ask_refined`):
+    /// while the view moves, once wanted for `REQUEST_AFTER_MS`; `flying`, only those nothing covers and too coarse to
+    /// have a cover. False when nothing more can be asked
+    fn ask_wanted(&mut self, flying: bool, moving: bool, now: f64, plan: &mut Plan) -> bool {
+        let refined_too = !self.asks.is_empty();
+        let count = if refined_too {
+            self.asks.len()
+        } else {
+            self.wanted.len()
+        };
+
+        for rank in 0..count {
+            let node = if refined_too {
+                self.asks[rank]
+            } else {
+                self.wanted[rank]
+            };
+
+            if flying && (self.covered(node) || self.ancestor_up(node, self.policy.cover_levels, now).is_some()) {
+                continue;
+            }
+
+            let asking = Asking {
+                urgent: rank < URGENT_REQUESTS || flying,
+                delayed: moving && !flying,
+            };
+
+            if !self.ask(node, asking, now, plan) {
+                return false;
+            }
+        }
+
+        true
+    }
+
+    /// Asks for the siblings out of view, `Policy::siblings` in flight at most, while the engine's memory has room
+    fn ask_siblings(&mut self, now: f64, plan: &mut Plan) {
+        if self.policy.siblings == 0 || !self.siblings_room {
+            return;
+        }
+
+        let mut in_flight = self
+            .siblings
+            .iter()
+            .filter(|&&node| self.nodes[node as usize].requested.is_some())
+            .count();
+
+        for i in 0..self.siblings.len() {
+            let node = self.siblings[i];
+
+            if in_flight >= self.policy.siblings {
+                return;
+            }
+            if !self.wants_content(node) {
+                continue;
+            }
+            if !self.ask(node, Asking::IN_TURN, now, plan) {
+                return;
+            }
+            in_flight += usize::from(self.nodes[node as usize].requested.is_some());
+        }
+    }
+
+    /// Asks for `node` if it needs its content and its time has come, room made for it within `max_contents`; false
+    /// when nothing more can be asked by this plan (the requests or the contents at their most)
+    fn ask(&mut self, node: u32, asking: Asking, now: f64, plan: &mut Plan) -> bool {
         if self.in_flight >= plan.limit {
             self.capped = true;
             return false;
@@ -1688,7 +1689,7 @@ impl<C> Streaming<C> {
         }
 
         let state = &self.nodes[node as usize];
-        let due = if delayed {
+        let due = if asking.delayed {
             state.wanted_since.map_or(now, |since| since + REQUEST_AFTER_MS)
         } else {
             now
@@ -1720,7 +1721,7 @@ impl<C> Streaming<C> {
         self.work.load.push(Load {
             node,
             key: self.tree.key(node),
-            urgent,
+            urgent: asking.urgent,
         });
 
         true
@@ -1735,17 +1736,16 @@ impl<C> Streaming<C> {
             return Ok(());
         }
 
-        let (tokens, at) = self.tokens;
-        let elapsed = (now - at).max(0.0) / 1000.0;
-        let tokens = (tokens + elapsed * rate).min(1.0);
+        let elapsed = (now - self.tokens.at).max(0.0) / 1000.0;
+        let held = (self.tokens.held + elapsed * rate).min(1.0);
 
-        if tokens >= 1.0 {
-            self.tokens = (tokens - 1.0, now);
-            Ok(())
-        } else {
-            self.tokens = (tokens, now);
-            Err(now + (1.0 - tokens) / rate * 1000.0)
+        self.tokens = TokenBucket { held, at: now };
+        if held < 1.0 {
+            return Err(now + (1.0 - held) / rate * 1000.0);
         }
+        self.tokens.held -= 1.0;
+
+        Ok(())
     }
 
     /// Whether the contents held and asked for, the refreshes aside, are at `max_contents`. The refreshes in flight
@@ -2067,6 +2067,73 @@ impl PartialEq for Queued {
 
 impl Eq for Queued {}
 
+/// How the view moves at an update (`Streaming::update`)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Motion {
+    /// The view is not the last update's: the nodes wanted and drawn are chosen again
+    pub changed: bool,
+    /// The view goes on moving: a node is asked for only once wanted for `REQUEST_AFTER_MS`
+    pub moving: bool,
+}
+
+impl Motion {
+    /// The last update's view
+    pub const STILL: Self = Self {
+        changed: false,
+        moving: false,
+    };
+    /// Another view, at rest
+    pub const ARRIVED: Self = Self {
+        changed: true,
+        moving: false,
+    };
+    /// Another view, still moving
+    pub const MOVING: Self = Self {
+        changed: true,
+        moving: true,
+    };
+}
+
+/// How a node is asked for (`Streaming::ask`)
+#[derive(Clone, Copy)]
+struct Asking {
+    /// First among the requests
+    urgent: bool,
+    /// Only once wanted for `REQUEST_AFTER_MS`
+    delayed: bool,
+}
+
+impl Asking {
+    /// At once, first among the requests
+    const URGENT: Self = Self {
+        urgent: true,
+        delayed: false,
+    };
+    /// At once, in its turn
+    const IN_TURN: Self = Self {
+        urgent: false,
+        delayed: false,
+    };
+}
+
+/// The pace a server that asked for fewer requests is kept to (`Streaming::throttled`)
+#[derive(Clone, Debug)]
+struct Throttle {
+    /// Requests in flight at most
+    limit: usize,
+    /// No request before this time (ms)
+    paused_until: f64,
+}
+
+/// The requests a second allowed, as a bucket holding one token at most (`Policy::requests_per_second`)
+#[derive(Clone, Debug)]
+struct TokenBucket {
+    /// Tokens held at `at`, a request takes one
+    held: f64,
+    /// When they were counted (ms)
+    at: f64,
+}
+
 /// A plan of requests under way (`Streaming::plan_requests`)
 struct Plan {
     /// Requests in flight at most
@@ -2242,7 +2309,7 @@ mod tests {
         let source = Quadtree { deepest: 4 };
         let view = Wants(vec![(2, 1, 1), (2, 2, 1), (2, 1, 2)]);
 
-        s.update(&source, &view, (true, false), 0.0);
+        s.update(&source, &view, Motion::ARRIVED, 0.0);
 
         let work = s.take_work();
 
@@ -2257,7 +2324,7 @@ mod tests {
         // Drawn at once by the frame that uploads it, without waiting for the next update
         s.show_loaded();
         assert_eq!(tiles(&s, s.drawn()), [(2, 1, 1)]);
-        s.update(&source, &view, (false, false), 1.0);
+        s.update(&source, &view, Motion::STILL, 1.0);
         assert_eq!(tiles(&s, s.drawn()), [(2, 1, 1)]);
         // Nothing asked twice
         assert_eq!(s.take_work().load, []);
@@ -2272,7 +2339,7 @@ mod tests {
         let wanted = (0..19).flat_map(|x| (0..20).map(move |y| (15, corner + x, corner + y)));
         let view = Wants(wanted.collect());
 
-        s.update(&Quadtree { deepest: 15 }, &view, (true, false), 0.0);
+        s.update(&Quadtree { deepest: 15 }, &view, Motion::ARRIVED, 0.0);
 
         let mut found = tiles(&s, s.wanted());
 
@@ -2286,18 +2353,18 @@ mod tests {
         let source = Quadtree { deepest: 4 };
         let view = Wants(vec![(2, 1, 1)]);
 
-        s.update(&source, &view, (true, false), 0.0);
+        s.update(&source, &view, Motion::ARRIVED, 0.0);
 
         let node = s.take_work().load[0].node;
 
         assert_eq!(s.loaded(node, "first", 10), Ok(()));
         assert_eq!(s.content(node), Some(&"first"));
-        s.update(&source, &view, (false, false), 0.5);
+        s.update(&source, &view, Motion::STILL, 0.5);
         assert_eq!(s.drawn(), [node]);
 
         // Cut again: the new content replaces the old one, released
         s.invalidate();
-        s.update(&source, &view, (false, false), 1.0);
+        s.update(&source, &view, Motion::STILL, 1.0);
         assert_eq!(s.take_work().load.len(), 1);
         assert_eq!(s.loaded(node, "second", 10), Ok(()));
         assert_eq!(s.take_work().released, ["first"]);
@@ -2316,7 +2383,7 @@ mod tests {
         let source = Quadtree { deepest: 4 };
 
         // Zoom in: the parent stands in until its children are there
-        s.update(&source, &Wants(vec![(1, 0, 0)]), (true, false), 0.0);
+        s.update(&source, &Wants(vec![(1, 0, 0)]), Motion::ARRIVED, 0.0);
 
         let parent = s.take_work().load[0].node;
 
@@ -2324,28 +2391,28 @@ mod tests {
 
         let children = Wants(vec![(2, 0, 0), (2, 1, 0), (2, 0, 1), (2, 1, 1)]);
 
-        s.update(&source, &children, (true, false), 1.0);
+        s.update(&source, &children, Motion::ARRIVED, 1.0);
         assert_eq!(tiles(&s, s.drawn()), [(1, 0, 0)]);
 
         let loads = s.take_work().load;
 
         assert!(s.loaded(loads[0].node, (), 1).is_ok());
-        s.update(&source, &children, (false, false), 2.0);
+        s.update(&source, &children, Motion::STILL, 2.0);
         // One child there, the parent for the others
         assert_eq!(tiles(&s, s.drawn()), [(2, 0, 0), (1, 0, 0)]);
         for load in &loads[1..] {
             assert!(s.loaded(load.node, (), 1).is_ok());
         }
-        s.update(&source, &children, (false, false), 3.0);
+        s.update(&source, &children, Motion::STILL, 3.0);
         assert_eq!(tiles(&s, s.drawn()), children.0);
 
         // Zoom out again: the parent, kept, shown at once
-        s.update(&source, &Wants(vec![(1, 0, 0)]), (true, false), 4.0);
+        s.update(&source, &Wants(vec![(1, 0, 0)]), Motion::ARRIVED, 4.0);
         assert_eq!(tiles(&s, s.drawn()), [(1, 0, 0)]);
         assert_eq!(s.take_work().load, []);
 
         // Zoom out to a level never loaded: what is drawn inside it stays
-        s.update(&source, &Wants(vec![(0, 0, 0)]), (true, false), 5.0);
+        s.update(&source, &Wants(vec![(0, 0, 0)]), Motion::ARRIVED, 5.0);
         assert_eq!(tiles(&s, s.drawn()), [(1, 0, 0)]);
     }
 
@@ -2357,20 +2424,28 @@ mod tests {
         let there = Wants(vec![(3, 5, 5)]);
 
         // Passed over: not asked yet
-        assert_eq!(s.update(&source, &here, (true, true), 0.0), Some(REQUEST_AFTER_MS));
+        assert_eq!(s.update(&source, &here, Motion::MOVING, 0.0), Some(REQUEST_AFTER_MS));
         assert_eq!(s.take_work().load, []);
-        s.update(&source, &here, (true, true), REQUEST_AFTER_MS);
+        s.update(&source, &here, Motion::MOVING, REQUEST_AFTER_MS);
         assert_eq!(s.take_work().load.len(), 1);
 
         // Left: cancelled after its grace, not before
         let left = REQUEST_AFTER_MS + 10.0;
 
         assert_eq!(
-            s.update(&source, &there, (true, true), left),
+            s.update(&source, &there, Motion::MOVING, left),
             Some(left + REQUEST_AFTER_MS)
         );
         assert_eq!(s.take_work().cancel, [0u32; 0]);
-        s.update(&source, &there, (false, true), left + CANCEL_AFTER_MS);
+        s.update(
+            &source,
+            &there,
+            Motion {
+                changed: false,
+                moving: true,
+            },
+            left + CANCEL_AFTER_MS,
+        );
         assert_eq!(s.take_work().cancel.len(), 1);
         assert_eq!(s.in_flight(), 1);
     }
@@ -2382,7 +2457,7 @@ mod tests {
         let view = Wants(vec![(1, 0, 0), (1, 1, 0), (1, 1, 1)]);
 
         s.max_requests = 2;
-        s.update(&source, &view, (true, false), 0.0);
+        s.update(&source, &view, Motion::ARRIVED, 0.0);
 
         let asked = s.take_work().load;
 
@@ -2392,14 +2467,14 @@ mod tests {
             s.loaded(load.node, (), 1).expect("asked for");
         }
         assert!(s.needs_update(), "the third held back, nothing in flight");
-        s.update(&source, &view, (false, false), 16.0);
+        s.update(&source, &view, Motion::STILL, 16.0);
 
         let last = s.take_work().load[0].node;
 
         assert!(!s.needs_update());
         s.failed(last, 20.0);
         assert!(s.needs_update(), "its retry's time not given yet");
-        s.update(&source, &view, (false, false), 32.0);
+        s.update(&source, &view, Motion::STILL, 32.0);
         assert!(!s.needs_update());
     }
 
@@ -2409,21 +2484,21 @@ mod tests {
         let source = Quadtree { deepest: 2 };
         let view = Wants(vec![(1, 1, 1)]);
 
-        s.update(&source, &view, (true, false), 0.0);
+        s.update(&source, &view, Motion::ARRIVED, 0.0);
 
         let node = s.take_work().load[0].node;
 
         s.failed(node, 100.0);
         assert_eq!(
-            s.update(&source, &view, (false, false), 101.0),
+            s.update(&source, &view, Motion::STILL, 101.0),
             Some(100.0 + RETRY_FIRST_MS)
         );
         assert_eq!(s.take_work().load, []);
-        s.update(&source, &view, (false, false), 100.0 + RETRY_FIRST_MS);
+        s.update(&source, &view, Motion::STILL, 100.0 + RETRY_FIRST_MS);
         assert_eq!(s.take_work().load.len(), 1);
         s.failed(node, 1000.0);
         assert_eq!(
-            s.update(&source, &view, (false, false), 1001.0),
+            s.update(&source, &view, Motion::STILL, 1001.0),
             Some(1000.0 + 2.0 * RETRY_FIRST_MS)
         );
 
@@ -2437,17 +2512,17 @@ mod tests {
         let source = Quadtree { deepest: 2 };
         let view = Wants(vec![(1, 1, 1)]);
 
-        s.update(&source, &view, (true, false), 0.0);
+        s.update(&source, &view, Motion::ARRIVED, 0.0);
 
         let node = s.take_work().load[0].node;
 
         s.loaded(node, (), 1).expect("awaited");
-        s.update(&source, &view, (false, false), 50.0);
+        s.update(&source, &view, Motion::STILL, 50.0);
         s.update_failed(node, 100.0);
-        s.update(&source, &view, (false, false), 101.0);
+        s.update(&source, &view, Motion::STILL, 101.0);
         assert_eq!(s.take_work().load, []);
         assert_eq!(s.drawn(), [node]);
-        s.update(&source, &view, (false, false), 100.0 + RETRY_FIRST_MS);
+        s.update(&source, &view, Motion::STILL, 100.0 + RETRY_FIRST_MS);
         assert_eq!(s.take_work().load.len(), 1);
         assert_eq!(s.drawn(), [node]);
     }
@@ -2458,14 +2533,14 @@ mod tests {
         let source = Quadtree { deepest: 3 };
         // Each tile loaded in turn, what was let go meanwhile
         let load = |s: &mut Streaming<()>, wanted: (u32, u32, u32), now: f64| {
-            s.update(&source, &Wants(vec![wanted]), (true, false), now);
+            s.update(&source, &Wants(vec![wanted]), Motion::ARRIVED, now);
 
             let work = s.take_work();
 
             for l in work.load {
                 assert!(s.loaded(l.node, (), 10).is_ok());
             }
-            s.update(&source, &Wants(vec![wanted]), (false, false), now);
+            s.update(&source, &Wants(vec![wanted]), Motion::STILL, now);
 
             [work.unload, s.take_work().unload].concat()
         };
@@ -2500,7 +2575,7 @@ mod tests {
         let mut s = streaming();
         let source = Quadtree { deepest: 4 };
         let mut level = |error: f64| {
-            s.update(&source, &Uniform(error), (true, false), 0.0);
+            s.update(&source, &Uniform(error), Motion::ARRIVED, 0.0);
             tile(s.tree().key(s.wanted()[0])).0
         };
 
@@ -2514,7 +2589,7 @@ mod tests {
         // Without hysteresis (the 3D Tiles'), whole again as soon as it is under the threshold
         s.hysteresis = 1.0;
         let mut level = |error: f64| {
-            s.update(&source, &Uniform(error), (true, false), 0.0);
+            s.update(&source, &Uniform(error), Motion::ARRIVED, 0.0);
             tile(s.tree().key(s.wanted()[0])).0
         };
 
@@ -2527,13 +2602,13 @@ mod tests {
         let mut s = streaming();
         let source = Quadtree { deepest: 6 };
 
-        s.update(&source, &Wants(vec![(6, 0, 0)]), (true, false), 0.0);
+        s.update(&source, &Wants(vec![(6, 0, 0)]), Motion::ARRIVED, 0.0);
         let _asked = s.take_work();
 
         let grown = s.tree().live();
 
         for frame in 0..PRUNE_AFTER_TRAVERSALS + 8 * PRUNE_EVERY {
-            s.update(&source, &Wants(vec![(1, 1, 1)]), (true, false), frame as f64 * 16.0);
+            s.update(&source, &Wants(vec![(1, 1, 1)]), Motion::ARRIVED, frame as f64 * 16.0);
         }
 
         // The far tile's request cancelled, its branch gone but for the first level
@@ -2562,26 +2637,26 @@ mod tests {
         let source = Quadtree { deepest: 4 };
         let view = Wants(vec![(3, 2, 2)]);
 
-        s.update(&source, &view, (true, false), 0.0);
+        s.update(&source, &view, Motion::ARRIVED, 0.0);
 
         let node = s.take_work().load[0].node;
 
         s.missing(node);
-        s.update(&source, &view, (false, false), 1.0);
+        s.update(&source, &view, Motion::STILL, 1.0);
 
         // Its parent asked in its place, urgent; the tile itself never again
         let asked = s.take_work().load;
 
         assert_eq!(asked.iter().map(|l| tile(l.key)).collect::<Vec<_>>(), [(2, 1, 1)]);
         assert!(s.loaded(asked[0].node, (), 1).is_ok());
-        s.update(&source, &view, (false, false), 2.0);
+        s.update(&source, &view, Motion::STILL, 2.0);
         assert_eq!(tiles(&s, s.drawn()), [(2, 1, 1)]);
         assert_eq!(s.take_work().load, []);
         assert_eq!(s.counts(2.0).absent, 1);
 
         // The source changed: asked again
         s.invalidate();
-        s.update(&source, &view, (false, false), 3.0);
+        s.update(&source, &view, Motion::STILL, 3.0);
         assert!(s.take_work().load.iter().any(|l| l.node == node));
     }
 
@@ -2591,7 +2666,7 @@ mod tests {
         let source = Quadtree { deepest: 6 };
 
         s.policy.cover_levels = 2;
-        s.update(&source, &Wants(vec![(5, 4, 4), (5, 5, 4)]), (true, false), 0.0);
+        s.update(&source, &Wants(vec![(5, 4, 4), (5, 5, 4)]), Motion::ARRIVED, 0.0);
 
         let asked: Vec<_> = s.take_work().load.iter().map(|l| (tile(l.key), l.urgent)).collect();
 
@@ -2606,13 +2681,13 @@ mod tests {
 
         s.policy.replacing_levels = REPLACING_LEVELS;
         // Two grandchildren loaded, then kept off the view
-        s.update(&source, &Wants(vec![(4, 0, 0), (4, 3, 3)]), (true, false), 0.0);
+        s.update(&source, &Wants(vec![(4, 0, 0), (4, 3, 3)]), Motion::ARRIVED, 0.0);
         load_all(&mut s, 1);
-        s.update(&source, &Wants(vec![(5, 31, 31)]), (true, false), 1.0);
+        s.update(&source, &Wants(vec![(5, 31, 31)]), Motion::ARRIVED, 1.0);
         let _asked = s.take_work();
 
         // Their grandparent wanted: they stand in rather than nothing
-        s.update(&source, &Wants(vec![(2, 0, 0)]), (true, false), 2.0);
+        s.update(&source, &Wants(vec![(2, 0, 0)]), Motion::ARRIVED, 2.0);
         assert_eq!(tiles(&s, s.drawn()), [(4, 0, 0), (4, 3, 3)]);
     }
 
@@ -2621,13 +2696,13 @@ mod tests {
         let mut s = streaming();
         let source = Quadtree { deepest: 6 };
 
-        s.update(&source, &Wants(vec![(4, 0, 0), (4, 3, 3)]), (true, false), 0.0);
+        s.update(&source, &Wants(vec![(4, 0, 0), (4, 3, 3)]), Motion::ARRIVED, 0.0);
         load_all(&mut s, 1);
-        s.update(&source, &Wants(vec![(5, 31, 31)]), (true, false), 1.0);
+        s.update(&source, &Wants(vec![(5, 31, 31)]), Motion::ARRIVED, 1.0);
         let _asked = s.take_work();
 
         // Their grandparent wanted: nothing stands in, as for the vector tiles
-        s.update(&source, &Wants(vec![(2, 0, 0)]), (true, false), 2.0);
+        s.update(&source, &Wants(vec![(2, 0, 0)]), Motion::ARRIVED, 2.0);
         assert_eq!(tiles(&s, s.drawn()), []);
     }
 
@@ -2637,19 +2712,19 @@ mod tests {
         let source = Quadtree { deepest: 4 };
 
         s.policy.max_contents = 3;
-        s.update(&source, &Wants(vec![(2, 0, 0), (2, 1, 0)]), (true, false), 0.0);
+        s.update(&source, &Wants(vec![(2, 0, 0), (2, 1, 0)]), Motion::ARRIVED, 0.0);
         assert_eq!(load_all(&mut s, 1).len(), 2);
 
         // Four wanted, two held and drawn: room for one; the other waits
         let four = Wants(vec![(2, 0, 0), (2, 1, 0), (2, 2, 0), (2, 3, 0)]);
 
-        s.update(&source, &four, (true, false), 1.0);
+        s.update(&source, &four, Motion::ARRIVED, 1.0);
         assert_eq!(load_all(&mut s, 1).len(), 1);
-        s.update(&source, &four, (false, false), 2.0);
+        s.update(&source, &four, Motion::STILL, 2.0);
         assert_eq!(s.take_work().load, []);
 
         // Elsewhere: the least recently drawn let go to make room
-        s.update(&source, &Wants(vec![(2, 3, 3)]), (true, false), 3.0);
+        s.update(&source, &Wants(vec![(2, 3, 3)]), Motion::ARRIVED, 3.0);
 
         let work = s.take_work();
 
@@ -2665,36 +2740,36 @@ mod tests {
         let view = Wants((0..16).map(|x| (4, x, 0)).collect());
 
         s.policy.throttle = true;
-        s.update(&source, &view, (true, false), 0.0);
+        s.update(&source, &view, Motion::ARRIVED, 0.0);
 
         let loads = s.take_work().load;
 
         assert_eq!(loads.len(), 16);
         s.throttled(loads[0].node, 10.0);
         assert_eq!(
-            s.update(&source, &view, (false, false), 11.0),
+            s.update(&source, &view, Motion::STILL, 11.0),
             Some(10.0 + THROTTLE_PAUSE_MS)
         );
         assert_eq!(s.take_work().load, []);
         // Half of the 16 in flight, once: the other refusals of the burst answer requests sent before
-        assert_eq!(s.throttle.0, 8);
+        assert_eq!(s.throttle.limit, 8);
         s.throttled(loads[1].node, 12.0);
         s.throttled(loads[2].node, 13.0);
-        assert_eq!(s.throttle.0, 8);
+        assert_eq!(s.throttle.limit, 8);
 
         // 13 in flight, the source takes 8: nothing more until some come back
-        s.update(&source, &view, (false, false), 10.0 + RETRY_FIRST_MS);
+        s.update(&source, &view, Motion::STILL, 10.0 + RETRY_FIRST_MS);
         assert_eq!(s.take_work().load, []);
 
         // One more at each content loaded
         for load in &loads[3..6] {
             s.loaded(load.node, (), 1).expect("waited for");
         }
-        assert_eq!(s.throttle.0, 11);
+        assert_eq!(s.throttle.limit, 11);
 
         // Refused again after the pause: halved again, from the 10 in flight
         s.throttled(loads[6].node, 14.0 + THROTTLE_PAUSE_MS);
-        assert_eq!(s.throttle.0, 5);
+        assert_eq!(s.throttle.limit, 5);
     }
 
     #[test]
@@ -2705,7 +2780,7 @@ mod tests {
 
         s.policy.keep = true;
         s.keep(&source, Some(&Wants(vec![(3, 7, 7)])), 48);
-        s.update(&source, &view, (true, false), 0.0);
+        s.update(&source, &view, Motion::ARRIVED, 0.0);
         assert_eq!(
             s.take_work()
                 .load
@@ -2718,7 +2793,7 @@ mod tests {
             assert!(s.loaded(node, (), 1).is_ok());
         }
         // Nothing kept off the view by the budget, but the kept node stays
-        s.update(&source, &view, (true, false), 1.0);
+        s.update(&source, &view, Motion::ARRIVED, 1.0);
         assert_eq!(tiles(&s, s.drawn()), [(3, 0, 0)]);
         assert!(s.holds(node_of(&s, (3, 7, 7))));
     }
@@ -2806,7 +2881,7 @@ mod tests {
             pixels: 64.0,
         };
 
-        s.update(&source, &eye, (true, false), 0.0);
+        s.update(&source, &eye, Motion::ARRIVED, 0.0);
 
         let asked = s.take_work().load.len();
         let wanted = s.wanted().to_vec();
@@ -2838,13 +2913,13 @@ mod tests {
         let two = Wants(vec![(2, 0, 0), (2, 1, 0)]);
 
         s.policy.max_contents = 2;
-        s.update(&source, &two, (true, false), 0.0);
+        s.update(&source, &two, Motion::ARRIVED, 0.0);
         load_all(&mut s, 1);
-        s.update(&source, &two, (false, false), 1.0);
+        s.update(&source, &two, Motion::STILL, 1.0);
 
         // Every content drawn, the tree full: both refreshed all the same
         s.invalidate();
-        s.update(&source, &two, (false, false), 2.0);
+        s.update(&source, &two, Motion::STILL, 2.0);
         let refreshed = load_all(&mut s, 1);
 
         assert_eq!(tiles(&s, &refreshed), two.0);
@@ -2853,7 +2928,7 @@ mod tests {
         let three = Wants(vec![(2, 0, 0), (2, 1, 0), (2, 2, 0)]);
 
         s.invalidate();
-        s.update(&source, &three, (true, false), 3.0);
+        s.update(&source, &three, Motion::ARRIVED, 3.0);
         assert_eq!(
             s.take_work().load.iter().map(|l| tile(l.key)).collect::<Vec<_>>(),
             [(2, 0, 0), (2, 1, 0)]
@@ -2867,7 +2942,7 @@ mod tests {
         let view = Wants(vec![(3, 2, 2)]);
 
         s.policy.cover_levels = 2;
-        s.update(&source, &view, (true, false), 0.0);
+        s.update(&source, &view, Motion::ARRIVED, 0.0);
 
         let loads = s.take_work().load;
 
@@ -2877,7 +2952,7 @@ mod tests {
         );
         assert!(s.loaded(loads[0].node, (), 1).is_ok());
         s.failed(loads[1].node, 10.0);
-        s.update(&source, &view, (false, false), 11.0);
+        s.update(&source, &view, Motion::STILL, 11.0);
         // Its parent asked meanwhile, finer than the cover drawn
         assert_eq!(
             s.take_work().load.iter().map(|l| tile(l.key)).collect::<Vec<_>>(),
@@ -2891,13 +2966,13 @@ mod tests {
         let source = Quadtree { deepest: 4 };
         let view = Wants(vec![(2, 1, 1)]);
 
-        s.update(&source, &view, (true, false), 0.0);
+        s.update(&source, &view, Motion::ARRIVED, 0.0);
 
         let node = load_all(&mut s, 1)[0];
 
-        s.update(&source, &view, (false, false), 0.5);
+        s.update(&source, &view, Motion::STILL, 0.5);
         s.invalidate();
-        s.update(&source, &view, (false, false), 1.0);
+        s.update(&source, &view, Motion::STILL, 1.0);
         assert_eq!(s.take_work().load.len(), 1);
         // The new source has nothing there: the former content is not its own
         s.missing(node);
@@ -2914,7 +2989,7 @@ mod tests {
         let source = Quadtree { deepest: 4 };
         let view = Wants(vec![(2, 1, 1)]);
 
-        s.update(&source, &view, (true, false), 0.0);
+        s.update(&source, &view, Motion::ARRIVED, 0.0);
 
         let node = s.take_work().load[0].node;
 
@@ -2922,7 +2997,7 @@ mod tests {
         assert_eq!(s.counts(11.0).backing_off, 1);
         s.invalidate();
         assert_eq!(s.counts(11.0).backing_off, 0);
-        s.update(&source, &view, (false, false), 11.0);
+        s.update(&source, &view, Motion::STILL, 11.0);
         assert_eq!(s.take_work().load.iter().map(|l| l.node).collect::<Vec<_>>(), [node]);
     }
 
@@ -2932,7 +3007,7 @@ mod tests {
         let source = Quadtree { deepest: 6 };
 
         s.policy.cover_levels = 2;
-        s.update(&source, &Wants(vec![(5, 4, 4)]), (true, false), 0.0);
+        s.update(&source, &Wants(vec![(5, 4, 4)]), Motion::ARRIVED, 0.0);
 
         let cover = s.take_work().load[0];
 
@@ -2940,11 +3015,11 @@ mod tests {
         // Elsewhere: the former cover unwanted, cancelled after its grace
         let there = Wants(vec![(5, 28, 28)]);
 
-        s.update(&source, &there, (true, false), 1.0);
+        s.update(&source, &there, Motion::ARRIVED, 1.0);
         // Unwanted from the next plan on
-        s.update(&source, &there, (false, false), 2.0);
+        s.update(&source, &there, Motion::STILL, 2.0);
         assert!(!s.take_work().cancel.contains(&cover.node));
-        s.update(&source, &there, (false, false), 2.0 + CANCEL_AFTER_MS);
+        s.update(&source, &there, Motion::STILL, 2.0 + CANCEL_AFTER_MS);
         assert!(s.take_work().cancel.contains(&cover.node));
     }
 
@@ -2954,13 +3029,13 @@ mod tests {
         let source = Quadtree { deepest: 4 };
         let view = Wants(vec![(3, 2, 2), (3, 3, 2)]);
 
-        s.update(&source, &view, (true, false), 0.0);
+        s.update(&source, &view, Motion::ARRIVED, 0.0);
 
         let loads = s.take_work().load;
 
         s.missing(loads[0].node);
         assert!(s.loaded(loads[1].node, (), 1).is_ok());
-        s.update(&source, &view, (false, false), 1.0);
+        s.update(&source, &view, Motion::STILL, 1.0);
 
         let parent = s.take_work().load[0].node;
 
@@ -2978,7 +3053,7 @@ mod tests {
             }
         );
         // Asked again but for the tile missing, its parent in its place
-        s.update(&source, &view, (false, false), 2.0);
+        s.update(&source, &view, Motion::STILL, 2.0);
         assert_eq!(
             s.take_work().load.iter().map(|l| tile(l.key)).collect::<Vec<_>>(),
             [(2, 1, 1), (3, 3, 2)]
@@ -2991,14 +3066,14 @@ mod tests {
         let source = Quadtree { deepest: 6 };
 
         s.policy.replacing_levels = REPLACING_LEVELS;
-        s.update(&source, &Wants(vec![(4, 0, 0), (4, 3, 3)]), (true, false), 0.0);
+        s.update(&source, &Wants(vec![(4, 0, 0), (4, 3, 3)]), Motion::ARRIVED, 0.0);
         load_all(&mut s, 1);
-        s.update(&source, &Wants(vec![(5, 31, 31)]), (true, false), 1.0);
+        s.update(&source, &Wants(vec![(5, 31, 31)]), Motion::ARRIVED, 1.0);
         let _asked = s.take_work();
 
         // Their grandparent loading, its neighbour too: the grandchildren in the place of the one, the rest of it tiled
         // by the tiles there (their ancestor stands in), the other itself
-        s.update(&source, &Wants(vec![(2, 0, 0), (2, 1, 0)]), (true, false), 2.0);
+        s.update(&source, &Wants(vec![(2, 0, 0), (2, 1, 0)]), Motion::ARRIVED, 2.0);
         assert_eq!(
             tiles(&s, &s.tiling().collect::<Vec<_>>()),
             [
@@ -3023,13 +3098,13 @@ mod tests {
         let source = Quadtree { deepest: 6 };
 
         s.policy.replacing_levels = REPLACING_LEVELS;
-        s.update(&source, &Wants(vec![(3, 0, 0)]), (true, false), 0.0);
+        s.update(&source, &Wants(vec![(3, 0, 0)]), Motion::ARRIVED, 0.0);
         load_all(&mut s, 1);
-        s.update(&source, &Wants(vec![(1, 0, 0)]), (true, false), 0.5);
+        s.update(&source, &Wants(vec![(1, 0, 0)]), Motion::ARRIVED, 0.5);
         load_all(&mut s, 1);
 
         // Their tile between them loading: the ancestor rather than the descendant, which covers a quarter of it
-        s.update(&source, &Wants(vec![(2, 0, 0)]), (true, false), 1.0);
+        s.update(&source, &Wants(vec![(2, 0, 0)]), Motion::ARRIVED, 1.0);
         assert_eq!(tiles(&s, s.drawn()), [(1, 0, 0)]);
         assert_eq!(tiles(&s, &s.tiling().collect::<Vec<_>>()), [(2, 0, 0)]);
 
@@ -3037,12 +3112,12 @@ mod tests {
         s.update(
             &source,
             &Wants(vec![(3, 0, 0), (3, 1, 0), (3, 0, 1), (3, 1, 1)]),
-            (true, false),
+            Motion::ARRIVED,
             2.0,
         );
         load_all(&mut s, 1);
         s.unload(node_of(&s, (2, 0, 0)));
-        s.update(&source, &Wants(vec![(2, 0, 0)]), (true, false), 3.0);
+        s.update(&source, &Wants(vec![(2, 0, 0)]), Motion::ARRIVED, 3.0);
         assert_eq!(tiles(&s, s.drawn()), [(3, 0, 0), (3, 1, 0), (3, 0, 1), (3, 1, 1)]);
     }
 
@@ -3052,15 +3127,15 @@ mod tests {
         let source = Quadtree { deepest: 6 };
 
         s.policy.cover_levels = COVER_LEVELS;
-        s.update(&source, &Wants(vec![(2, 0, 0)]), (true, false), 0.0);
+        s.update(&source, &Wants(vec![(2, 0, 0)]), Motion::ARRIVED, 0.0);
         let _asked = s.take_work();
 
         // Zoomed in: the tile asked is an ancestor of those wanted, nothing loaded above it
-        s.update(&source, &Wants(vec![(3, 0, 0)]), (true, false), 1.0);
+        s.update(&source, &Wants(vec![(3, 0, 0)]), Motion::ARRIVED, 1.0);
         s.update(
             &source,
             &Wants(vec![(3, 0, 0)]),
-            (false, false),
+            Motion::STILL,
             1.0 + CANCEL_AFTER_MS * 2.0,
         );
         assert_eq!(s.take_work().cancel, [0u32; 0]);
@@ -3080,7 +3155,7 @@ mod tests {
         };
         s.keep(&source, Some(&Wants(vec![(7, 0, 0)])), 48);
         s.fly(true);
-        s.update(&source, &Wants(vec![(6, 9, 9)]), (true, true), 0.0);
+        s.update(&source, &Wants(vec![(6, 9, 9)]), Motion::MOVING, 0.0);
         assert_eq!(
             asked(&mut s),
             [(6 - COVER_LEVELS, 9 >> COVER_LEVELS, 9 >> COVER_LEVELS), (7, 0, 0)]
@@ -3088,7 +3163,7 @@ mod tests {
 
         // Landed: the view's tile is asked
         s.fly(false);
-        s.update(&source, &Wants(vec![(6, 9, 9)]), (false, false), 1.0);
+        s.update(&source, &Wants(vec![(6, 9, 9)]), Motion::STILL, 1.0);
         assert_eq!(asked(&mut s), [(6, 9, 9)]);
     }
 
@@ -3113,7 +3188,7 @@ mod tests {
         let mut s = streaming();
         let view = Wants(vec![(1, 0, 0)]);
 
-        s.update(&Tileset, &view, (true, false), 0.0);
+        s.update(&Tileset, &view, Motion::ARRIVED, 0.0);
 
         let load = s.take_work().load;
 
@@ -3122,7 +3197,7 @@ mod tests {
         assert_eq!(s.in_flight(), 0);
 
         // Gone through from now on, its children asked as any node
-        s.update(&Tileset, &view, (false, false), 1.0);
+        s.update(&Tileset, &view, Motion::STILL, 1.0);
         assert_eq!(tiles(&s, s.wanted()), [(1, 0, 0)]);
         assert_eq!(asked(&mut s), [(1, 0, 0)]);
     }
@@ -3183,14 +3258,14 @@ mod tests {
 
         // The root tileset first: nothing to say before it is read
         explore(&mut s);
-        s.update(&Country, &nothing_in_view, (true, false), 0.0);
+        s.update(&Country, &nothing_in_view, Motion::ARRIVED, 0.0);
         assert_eq!(s.take_work().load.iter().map(|l| l.key).collect::<Vec<_>>(), [0]);
         assert_eq!(s.region_ends(meets, 2), None);
         s.children_loaded(node_with_key(&s, 0), &Country, &[node(1, 0)]);
 
         // The root tile's children asked of the source, the départements met read
         explore(&mut s);
-        s.update(&Country, &nothing_in_view, (false, false), 1.0);
+        s.update(&Country, &nothing_in_view, Motion::STILL, 1.0);
 
         let mut load: Vec<u64> = s.take_work().load.iter().map(|l| l.key).collect();
 
@@ -3202,7 +3277,7 @@ mod tests {
 
         // The cities are past the levels: not read, the region ends at them; nothing more asked
         explore(&mut s);
-        s.update(&Country, &nothing_in_view, (false, false), 2.0);
+        s.update(&Country, &nothing_in_view, Motion::STILL, 2.0);
         assert_eq!(s.take_work().load, []);
 
         let ends = s.region_ends(meets, 2).expect("everything on the way is read");
@@ -3221,11 +3296,11 @@ mod tests {
         let meets = |key: u64| key < 100;
 
         s.explore(&Country, meets, 2);
-        s.update(&Country, &nothing_in_view, (true, false), 0.0);
+        s.update(&Country, &nothing_in_view, Motion::ARRIVED, 0.0);
         s.take_work();
         s.children_loaded(node_with_key(&s, 0), &Country, &[node(1, 0)]);
         s.explore(&Country, meets, 2);
-        s.update(&Country, &nothing_in_view, (false, false), 1.0);
+        s.update(&Country, &nothing_in_view, Motion::STILL, 1.0);
         s.take_work();
         s.missing(node_with_key(&s, 10));
         assert_eq!(s.region_ends(meets, 2), None);
@@ -3243,7 +3318,7 @@ mod tests {
         let source = Quadtree { deepest: 4 };
 
         s.policy.ask_refined = true;
-        s.update(&source, &Wants(vec![(2, 1, 1)]), (true, false), 0.0);
+        s.update(&source, &Wants(vec![(2, 1, 1)]), Motion::ARRIVED, 0.0);
         assert_eq!(tiles(&s, s.refined()), [(0, 0, 0), (1, 0, 0)]);
 
         let mut all = asked(&mut s);
@@ -3258,7 +3333,7 @@ mod tests {
         let source = Quadtree { deepest: 4 };
 
         s.policy.siblings = SIBLINGS;
-        s.update(&source, &Wants(vec![(2, 1, 1)]), (true, false), 0.0);
+        s.update(&source, &Wants(vec![(2, 1, 1)]), Motion::ARRIVED, 0.0);
         assert_eq!(s.siblings().len(), 6);
 
         let first = asked(&mut s);
@@ -3270,7 +3345,7 @@ mod tests {
         let mut s = streaming();
 
         (s.policy.siblings, s.siblings_room) = (SIBLINGS, false);
-        s.update(&source, &Wants(vec![(2, 1, 1)]), (true, false), 0.0);
+        s.update(&source, &Wants(vec![(2, 1, 1)]), Motion::ARRIVED, 0.0);
         assert_eq!(asked(&mut s), [(2, 1, 1)]);
     }
 
@@ -3281,12 +3356,12 @@ mod tests {
         let view = Wants(vec![(1, 0, 0), (1, 1, 0)]);
 
         s.policy.max_weight = 10;
-        s.update(&source, &view, (true, false), 0.0);
+        s.update(&source, &view, Motion::ARRIVED, 0.0);
         assert_eq!(tiles(&s, s.wanted()), view.0);
 
         // The root's content weighs more than the budget: its children are not reached
         s.weigh(node_of(&s, (0, 0, 0)), 11);
-        s.update(&source, &view, (true, false), 1.0);
+        s.update(&source, &view, Motion::ARRIVED, 1.0);
         assert_eq!(tiles(&s, s.wanted()), [(0, 0, 0)]);
     }
 
@@ -3316,7 +3391,7 @@ mod tests {
 
         s.policy.max_weight = 10;
         // Each tile of level 1 weighs more than the budget: drawn as they are, not refined, though none is loaded
-        s.update(&Weighed { weight: 11 }, &view, (true, false), 0.0);
+        s.update(&Weighed { weight: 11 }, &view, Motion::ARRIVED, 0.0);
         assert_eq!(tiles(&s, s.wanted()), [(1, 0, 0), (1, 1, 0)]);
     }
 
@@ -3329,23 +3404,23 @@ mod tests {
         s.policy.requests_per_second = 4.0;
 
         // One at once; the next due once its token is back, a quarter of a second later
-        let wake = s.update(&source, &view, (true, false), 1000.0);
+        let wake = s.update(&source, &view, Motion::ARRIVED, 1000.0);
 
         assert_eq!(asked(&mut s), [(4, 0, 0)]);
         assert_eq!(wake, Some(1250.0));
-        s.update(&source, &view, (false, false), 1100.0);
+        s.update(&source, &view, Motion::STILL, 1100.0);
         assert_eq!(asked(&mut s), []);
-        s.update(&source, &view, (false, false), 1250.0);
+        s.update(&source, &view, Motion::STILL, 1250.0);
         assert_eq!(asked(&mut s), [(4, 1, 0)]);
 
         // Idle a while, still one at once: no burst past the rate
-        s.update(&source, &view, (false, false), 9000.0);
+        s.update(&source, &view, Motion::STILL, 9000.0);
         assert_eq!(asked(&mut s).len(), 1);
 
         // No limit by default
         let mut s = streaming();
 
-        s.update(&source, &view, (true, false), 0.0);
+        s.update(&source, &view, Motion::ARRIVED, 0.0);
         assert_eq!(asked(&mut s).len(), 16);
     }
 }

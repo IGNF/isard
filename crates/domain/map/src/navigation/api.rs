@@ -152,7 +152,8 @@ pub struct FlyToOptions {
     pub animation: AnimationOptions,
     /// How far the flight zooms out on its way, as `MapLibre`'s `curve` (default 1.42)
     pub curve: Option<f64>,
-    /// Average speed in screens per second when `duration` is not given (default 1.2)
+    /// Average speed when `duration` is not given, as `MapLibre`'s `speed`: `speed` × `curve` screens per second
+    /// (default 1.2, about 1.7 screens per second)
     pub speed: Option<f64>,
 }
 
@@ -224,8 +225,9 @@ pub struct CameraLimits {
 /// What the camera does not go through (`GeoMapOptions.collisions`)
 #[api(interface)]
 pub struct Collisions {
-    /// The eye kept above the relief (default true): tilted towards a hill or zoomed in close on a slope, the camera
-    /// tilts up, the point it looks at kept, rather than go under it (as Cesium and Google Earth do). Without relief,
+    /// The eye kept above the relief (default true): tilted towards a hill or zoomed in close on a slope, the
+    /// camera's pitch is lowered, towards looking straight down, the point it looks at kept, rather than go under it
+    /// (as Cesium does for a camera locked on a target). Without relief,
     /// the plane at sea level is never crossed anyway
     pub ground: Option<bool>,
     /// The eye kept before the buildings (default false): 3D Tiles, extrusions, models, whatever stands between it

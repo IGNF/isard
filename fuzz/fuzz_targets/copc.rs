@@ -5,7 +5,7 @@
 #![no_main]
 
 use glam::DVec3;
-use isard_graphic_engine::streaming::Streaming;
+use isard_graphic_engine::streaming::{Motion, Streaming};
 use isard_layers::lidar::copc::{Copc, Head, Info, Key, Page, parse_page};
 use isard_layers::lidar::frame::Units;
 use isard_layers::lidar::{ept, potree, potree1};
@@ -65,7 +65,12 @@ fuzz_target!(|data: &[u8]| {
     for update in 0..8u32 {
         let volumes = StreamedVolumes::new(&view, None, |key| source.volume(key)).foveal();
 
-        streaming.update(&source, &volumes, (update == 0, false), f64::from(update) * 1000.0);
+        let motion = Motion {
+            changed: update == 0,
+            moving: false,
+        };
+
+        streaming.update(&source, &volumes, motion, f64::from(update) * 1000.0);
         for (k, load) in streaming.take_work().load.into_iter().enumerate() {
             let children = match source.content(load.key) {
                 Some(Content::Head { .. }) => source.read_head(load.key, info, units, inverse),

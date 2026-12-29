@@ -1,8 +1,9 @@
 /** What the framework bindings do when a layer's description changes, and the order of their layers */
 import { describe, expect, test } from 'bun:test';
 import { applyLayerChange, LayerOrder, layerChange } from '../../src/bind/layers.ts';
+import { arrange, arrangeOne } from '../../src/layers/arrange.ts';
 import type { Layer } from '../../src/layers/layers.ts';
-import type { LayerSpec } from '../../src/map.ts';
+import type { GeoMap, LayerSpec } from '../../src/map.ts';
 
 const data = { type: 'FeatureCollection' as const, features: [] };
 
@@ -70,6 +71,11 @@ describe('layerChange', () => {
     const models: LayerSpec = { type: 'models', url: 'm.glb', instances: [] };
 
     expect(layerChange(models, { ...models, instances })).toEqual({ rebuild: false, style: {}, own: { instances } });
+
+    const ground: LayerSpec = { type: 'ground', code: '', anchor: [0, 0], uniforms: { t: 0 } };
+    const uniforms = { t: 1 };
+
+    expect(layerChange(ground, { ...ground, uniforms })).toEqual({ rebuild: false, style: {}, own: { uniforms } });
   });
 
   test('trees made anew whatever changed: their kinds and heights are cut at creation', () => {
@@ -139,42 +145,156 @@ describe('applyLayerChange', () => {
 });
 
 describe('LayerOrder', () => {
-  /** Layers that record the layer they are moved under */
-  const fake = (name: string, moves: string[]) =>
-    ({ name, moveBefore: (other: { name: string }) => moves.push(`${name}<${other.name}`) }) as unknown as Layer;
+  type Around = Parameters<GeoMap['arrangeLayer']>;
 
-  test('by order, then by arrival; a layer made anew keeps its place', () => {
-    const moves: string[] = [];
-    const order = new LayerOrder();
-    const a = fake('a', moves);
-    const b = fake('b', moves);
-    const c = fake('c', moves);
+  /** A map's layers, bottom first, moved as the map does (under another, or on top of all), a new one put under the
+   * basemap's labels, or over them (`on top`: texts) */
+  const stackOf = (...names: string[]) => {
+    const stack: Layer[] = [];
+    const nameOf = new Map<Layer, string>();
+    let moves = 0;
+    const made = (name: string) => {
+      const layer = {
+        moveBefore: (other: Layer | undefined) => {
+          moves++;
+          stack.splice(stack.indexOf(layer), 1);
+          stack.splice(other ? stack.indexOf(other) : stack.length, 0, layer);
+        },
+      } as unknown as Layer;
+
+      nameOf.set(layer, name);
+
+      return layer;
+    };
+    const labels = made('labels');
+
+    stack.push(...names.map(made), labels);
+
+    return {
+      map: { arrangeLayer: (...[layer, around]: Around) => arrangeOne(stack, layer, around) },
+      arrange: (wanted: readonly Layer[]) => arrange(stack, wanted),
+      add: (name: string, place: 'under labels' | 'on top' = 'under labels') => {
+        const layer = made(name);
+
+        stack.splice(place === 'on top' ? stack.length : stack.indexOf(labels), 0, layer);
+
+        return layer;
+      },
+      replace: (old: Layer, name: string) => {
+        const layer = made(name);
+
+        stack.splice(stack.indexOf(old), 1, layer);
+
+        return layer;
+      },
+      names: () => stack.map((layer) => nameOf.get(layer)),
+      moves: () => moves,
+    };
+  };
+
+  test('a layer goes under those of a greater order, over those of its own', () => {
+    const { map, add, replace, names, moves } = stackOf();
+    const order = new LayerOrder(map);
+    const a = add('a');
 
     order.place(a, 1);
-    order.place(b, 0); // under a
-    order.place(c, 1); // above a: on top, not moved
-    expect(moves).toEqual(['b<a']);
+    const b = add('b');
 
-    const b2 = fake('b2', moves);
+    order.place(b, 0);
+    expect(names()).toEqual(['b', 'a', 'labels']);
+    order.place(add('c'), 1);
+    expect(names()).toEqual(['b', 'a', 'c', 'labels']);
+    const before = moves();
 
-    order.place(b2, 0, { old: b });
-    expect(moves).toEqual(['b<a', 'b2<a']);
-    order.remove(a);
-    order.place(a, 0); // above b2, under c
-    expect(moves.at(-1)).toBe('a<c');
+    // Made anew in its place: nothing to move
+    order.place(replace(b, 'b2'), 0, { old: b });
+    expect(names()).toEqual(['b2', 'a', 'c', 'labels']);
+    expect(moves()).toBe(before);
   });
 
   test('by rank: a layer declared first but come last goes under those declared after it', () => {
-    const order = new LayerOrder();
-    const moves: string[] = [];
+    const { map, add, names } = stackOf();
+    const order = new LayerOrder(map);
     // Ranks taken as the components first render, in their declared order: the ground first, the buildings after
     const [groundRank, buildingsRank] = [order.rank(), order.rank()];
-    const ground = fake('ground', moves);
-    const buildings = fake('buildings', moves);
 
     // The buildings come first; the ground once its tiles are there, under them all the same
-    order.place(buildings, 0, { rank: buildingsRank });
-    order.place(ground, 0, { rank: groundRank });
-    expect(moves).toEqual(['ground<buildings']);
+    order.place(add('buildings'), 0, { rank: buildingsRank });
+    order.place(add('ground'), 0, { rank: groundRank });
+    expect(names()).toEqual(['ground', 'buildings', 'labels']);
+  });
+
+  test("a layer raised over the others goes right over them, under the basemap's labels", () => {
+    const { map, add, names } = stackOf();
+    const order = new LayerOrder(map);
+    const [a] = ['a', 'b', 'c'].map((name) => {
+      const layer = add(name);
+
+      order.place(layer, 0);
+
+      return layer;
+    }) as [Layer];
+
+    order.place(a, 5, { old: a });
+    expect(names()).toEqual(['b', 'c', 'a', 'labels']);
+    // Down again: back under those it was declared before
+    order.place(a, 0, { old: a });
+    expect(names()).toEqual(['a', 'b', 'c', 'labels']);
+  });
+
+  test("under texts, which stand over the basemap's labels, the other layers stay under these labels", () => {
+    const { map, add, replace, names, moves } = stackOf();
+    const order = new LayerOrder(map);
+    const [fills, , texts] = [add('fills'), add('lines'), add('texts', 'on top')];
+
+    order.place(fills, 0);
+    order.place(texts, 1);
+    expect(names()).toEqual(['fills', 'lines', 'labels', 'texts']);
+    expect(moves()).toBe(0);
+    const [late] = [add('late')];
+
+    order.place(late, 0);
+    expect(names()).toEqual(['fills', 'lines', 'late', 'labels', 'texts']);
+    order.place(replace(fills, 'fills2'), 0, { old: fills });
+    expect(moves()).toBe(0);
+  });
+
+  test('a layer the page moved by hand stays there when another is mounted', () => {
+    const { map, add, names } = stackOf();
+    const order = new LayerOrder(map);
+    const a = add('a');
+
+    order.place(a, 0);
+    order.place(add('b'), 0);
+    a.moveBefore(undefined as never);
+    order.place(add('c'), 0);
+    expect(names()).toEqual(['b', 'c', 'labels', 'a']);
+  });
+
+  test('a layer made anew and raised at once goes to its new place', () => {
+    const { map, add, replace, names } = stackOf();
+    const order = new LayerOrder(map);
+    const a = add('a');
+
+    order.place(a, 0);
+    order.place(add('b'), 0);
+    order.place(replace(a, 'a2'), 1, { old: a });
+    expect(names()).toEqual(['b', 'a2', 'labels']);
+  });
+
+  test.each([
+    ['reversed', ['c', 'b', 'a'], ['c', 'b', 'a', 'labels', 't', 'u']],
+    ['a new first layer', ['c', 'a', 'b'], ['c', 'a', 'b', 'labels', 't', 'u']],
+    ['given twice', ['a', 'a', 'b'], ['a', 'b', 'c', 'labels', 't', 'u']],
+    ['in order, texts last', ['a', 'c', 't'], ['a', 'b', 'c', 'labels', 't', 'u']],
+    ['a fill over one text', ['t', 'a'], ['b', 'c', 'labels', 't', 'a', 'u']],
+    ['a fill over two texts', ['t', 'u', 'a'], ['b', 'c', 'labels', 't', 'u', 'a']],
+  ])('an order declared at once: %s', (_, wanted, expected) => {
+    const { add, arrange, names } = stackOf();
+    const layers = new Map(['a', 'b', 'c'].map((name) => [name, add(name)]));
+
+    for (const name of ['t', 'u']) layers.set(name, add(name, 'on top'));
+    arrange(wanted.flatMap((name) => layers.get(name) ?? []));
+    expect(names()).toEqual(expected);
   });
 });

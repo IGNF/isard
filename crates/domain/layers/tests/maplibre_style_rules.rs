@@ -1,8 +1,8 @@
 //! The rules of a vector layer's style layers, against what the SDK's TypeScript gave for them
-//! (`data/vector-layer-rules.json`, recorded by a script removed with it): Positron, Liberty, PLAN IGN grey
-//! and the closed network's style, served from the visual tests' recordings, at six zooms. The TypeScript evaluated a
-//! value of the zoom at the camera's zoom; a rule follows it as a curve through its stops and whole zooms
-//! (`Expression::zoom_stops`), equal at those zooms and linear between them.
+//! (`data/vector-layer-rules.json`, recorded by a script removed with it; the dashes of an odd count since put as
+//! MapLibre's): Positron, Liberty, PLAN IGN grey and the closed network's style, served from the visual tests'
+//! recordings, at six zooms. The TypeScript evaluated a value of the zoom at the camera's zoom; a rule follows it as a
+//! curve through its stops and whole zooms (`Expression::zoom_stops`), equal at those zooms and linear between them.
 
 mod common;
 

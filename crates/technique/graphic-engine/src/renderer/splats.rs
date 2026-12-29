@@ -1,9 +1,10 @@
 //! Gaussian splats on the GPU, as every backend with compute draws them: their vertices in a table, two `Rgba32Uint`
 //! texels a splat (`STRIDE` bytes): x, y, z (f32) around the anchor, the RGBA, then the covariance's six values as half
-//! floats (xx, xy | xz, yy | yz, zz), four bytes left. Their order back to front is a storage buffer, sorted again on
-//! the GPU when the view turned by more than a degree (a counting sort of their depths in 65,536 bins:
-//! `compute::Kernel::Splats*`, `sort.wgsl`), then they are projected once a frame in that order
-//! (`Kernel::SplatsProject`, `splats.wgsl`) into the instances their quads are drawn from (`Material::Splats`).
+//! floats (xx, xy | xz, yy | yz, zz), shares of its largest variance, then that variance (f32, square metres): half
+//! floats alone would not hold a splat of 256 m or more, nor one under a tenth of a millimetre. Their order back to
+//! front is a storage buffer, sorted again on the GPU when the view turned by more than a degree (a counting sort of
+//! their depths in 65,536 bins: `compute::Kernel::Splats*`, `sort.wgsl`), then they are projected once a frame in that
+//! order (`Kernel::SplatsProject`, `splats.wgsl`) into the instances their quads are drawn from (`Material::Splats`).
 //!
 //! Two splats in one bin keep no order between them (the sort's places are taken atomically): a bin is a 65,536th of
 //! the tile's depth.
@@ -33,12 +34,17 @@ pub fn vertices(splats: &Splats) -> Vec<u8> {
 
         out.extend_from_slice(color);
 
-        for pair in covariance.as_chunks::<2>().0 {
-            out.extend_from_slice(&half(pair[0]).to_le_bytes());
-            out.extend_from_slice(&half(pair[1]).to_le_bytes());
+        let [xx, _, _, yy, _, zz] = *covariance;
+        let largest = xx.max(yy).max(zz);
+
+        for value in covariance {
+            // Divided, not multiplied by an inverse, which is infinite for the smallest splats
+            let share = if largest > 0.0 { value / largest } else { 0.0 };
+
+            out.extend_from_slice(&half(share).to_le_bytes());
         }
 
-        out.extend_from_slice(&[0; 4]);
+        out.extend_from_slice(&largest.to_le_bytes());
     }
 
     out
@@ -268,11 +274,16 @@ impl SplatPiece {
 }
 
 /// The view of a tile's splats from `to_clip` (the tile's frame to the clip space: the view's projection times the
-/// tile's frame about its anchor): the depth of its anchor (its clip `w`: the farthest tile drawn first) and the view's
-/// direction in the tile's frame (unit), along which they are sorted
+/// tile's frame about its anchor): the depth of its anchor (the farthest tile drawn first) and the view's direction in
+/// the tile's frame (unit), along which they are sorted. The clip `w` in perspective; through parallel rays it is 1
+/// everywhere, and the clip `z` grows with the distance
 #[must_use]
 pub fn view_of(to_clip: &glam::DMat4) -> (f64, [f32; 3]) {
-    let row = to_clip.row(3);
+    let row = if to_clip.row(3).truncate() == glam::DVec3::ZERO {
+        to_clip.row(2)
+    } else {
+        to_clip.row(3)
+    };
 
     (row.w, row.truncate().normalize_or_zero().as_vec3().to_array())
 }
@@ -349,7 +360,8 @@ mod tests {
     fn a_splat_is_two_texels() {
         let splats = Splats {
             positions: vec![1.0, 2.0, 3.0],
-            covariances: vec![[1.0, 0.0, 0.0, 1.0, 0.0, 1.0]],
+            // 1000 m across x, more than a half float holds in square metres
+            covariances: vec![[1e6, 0.0, 0.0, 5e5, 0.0, 1.0]],
             colors: vec![[10, 20, 30, 40]],
         };
         let v = vertices(&splats);
@@ -357,7 +369,8 @@ mod tests {
         assert_eq!(v.len(), STRIDE);
         assert_eq!(&v[12..16], &[10, 20, 30, 40]);
         assert_eq!(&v[16..18], &half(1.0).to_le_bytes());
-        assert_eq!(&v[28..], &[0; 4]);
+        assert_eq!(&v[22..24], &half(0.5).to_le_bytes());
+        assert_eq!(&v[28..], &1e6_f32.to_le_bytes());
     }
 
     #[test]
@@ -377,6 +390,28 @@ mod tests {
         assert!(turned(None, x));
         assert!(!turned(Some(x), turn(0.5)));
         assert!(turned(Some(x), turn(1.5)));
+    }
+
+    #[test]
+    fn through_parallel_rays_the_farthest_tile_is_first_too() {
+        use glam::{DMat4, DVec3, dcamera::rh};
+
+        // Seen from 100 m up, looking down: tiles at the altitudes 10, 0 and 20
+        let view = rh::proj::opengl::orthographic(-50.0, 50.0, -50.0, 50.0, 1.0, 200.0)
+            * rh::view::look_to_mat4(DVec3::Z * 100.0, DVec3::NEG_Z, DVec3::Y);
+        let order = splat_order(
+            [10.0, 0.0, 20.0]
+                .into_iter()
+                .map(|z| view * DMat4::from_translation(DVec3::Z * z))
+                .enumerate(),
+        );
+
+        assert_eq!(order.iter().map(|(k, _)| *k).collect::<Vec<_>>(), [1, 0, 2]);
+        assert!(
+            order
+                .iter()
+                .all(|(_, [x, y, z])| x.abs() < 1e-6 && y.abs() < 1e-6 && (z + 1.0).abs() < 1e-6)
+        );
     }
 
     #[test]

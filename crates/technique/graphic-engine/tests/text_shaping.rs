@@ -95,6 +95,7 @@ fn texts_are_shaped_as_the_page_shaped_them() {
             size: number(&case["size"]),
             max_width: number(&case["maxWidth"]),
             line_height: number(&case["lineHeight"]),
+            letter_spacing: 0.0,
             anchor: Anchor::from_name(case["anchor"].as_str().expect("anchor")),
             offset: [number(&offset[0]), number(&offset[1])],
         };

@@ -124,7 +124,6 @@ fn vertex(p: Piece) -> NetworkOut {
     return out;
   }
 
-  // The picking pass as wide as the frame (`features/lines.wgsl`)
   let width = network.draw.x * textureLoad(edge_scales, table_texel(p.edge), 0).r;
   let segments = u32(network.draw.w);
   let k = p.index >> 1u;
@@ -181,12 +180,14 @@ fn fragment(in: NetworkOut) -> @location(0) vec4<f32> {
   // Before any branch: the derivatives need every pixel of the quad
   let w = fwidth(v);
   let reached = v >= 0.0 && v <= max_value();
-  let edge = clamp(in.half_width - abs(in.across), 0.0, 1.0);
+  // The strip is drawn a pixel wider on each side: half covered where the line's own edge is
+  let edge = clamp(in.half_width - abs(in.across) - 0.5, 0.0, 1.0);
   var rgb = select(network.unreached.rgb, ramp_rgb(v / max_value()), reached);
   let alpha = select(network.unreached.a, fade(v), reached);
   let contour = network.style.y;
 
-  if (reached && contour > 0.0) {
+  // A value the same all along crosses no contour
+  if (reached && contour > 0.0 && w > 0.0) {
     let d = abs(fract(v / contour + 0.5) - 0.5) * contour;
 
     rgb *= mix(0.45, 1.0, smoothstep(w * 0.5, w * 1.5, d));
@@ -210,8 +211,8 @@ fn fragment_halo(in: NetworkOut) -> @location(0) vec4<f32> {
   return vec4<f32>(ramp_rgb(v / max_value()), d * d * network.draw.y * fade(v));
 }
 
-// The halo as a heat map: the reached lines thin, summed into a target of `HEAT_SCALE` of the canvas (its texels
-// `HEAT_SCALE` device pixels), each its ramp's color times its weight (its coverage, faded before the maximum), and
+// The halo as a heat map: the reached lines thin, summed into a target of `HEAT_SCALE` of the canvas (a texel
+// 1 / `HEAT_SCALE` device pixels), each its ramp's color times its weight (its coverage, faded before the maximum), and
 // the weight; blurred then laid under the lines (`heat.wgsl`)
 @fragment
 fn fragment_heat(in: NetworkOut) -> @location(0) vec4<f32> {
@@ -229,7 +230,9 @@ fn fragment_heat(in: NetworkOut) -> @location(0) vec4<f32> {
 // The picking pass: the edge's color over its line
 @fragment
 fn fragment_pick(in: NetworkOut) -> @location(0) vec4<f32> {
-  if (abs(in.across) > in.half_width) {
+  // The strip is drawn a pixel wider than the line on each side; a line under a pixel wide keeps one, else it would
+  // pass between the pixels' centers
+  if (abs(in.across) > max(in.half_width - 1.0, 0.5)) {
     discard;
   }
 

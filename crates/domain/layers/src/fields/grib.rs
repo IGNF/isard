@@ -11,7 +11,7 @@ use super::{ccsds, west_east};
 use isard_data::grids::Grid;
 use isard_map::time::dates;
 
-/// Most points of a grid read (a global grid every 0.03°): a file asking for more is an error, not a huge allocation
+/// Most points of a grid read (a global grid every 0.022°): a file asking for more is an error, not a huge allocation
 const MAX_POINTS: usize = 1 << 27;
 
 /// The grid of a message: its points' count, sides, corner points and how they are scanned
@@ -33,8 +33,10 @@ struct Product {
     number: u8,
     level: Option<(u8, f64)>,
     member: Option<i32>,
-    /// Milliseconds after the reference time
+    /// Milliseconds after the reference time: when it is valid, or where its interval starts
     forecast: f64,
+    /// Where its interval ends (milliseconds since 1970), of a field over one (an accumulation, a mean, an extreme)
+    interval_end: Option<f64>,
 }
 
 /// How section 7 packs the values
@@ -47,7 +49,8 @@ struct Packing {
     decimal: i32,
     bits: u8,
     /// 5.2 and 5.3: the groups
-    missing: u8,
+    /// Code table 5.5: 0 no missing value, 1 the primary ones, 2 the secondary ones too
+    missing_management: u8,
     groups: usize,
     width_reference: u8,
     width_bits: u8,
@@ -57,7 +60,7 @@ struct Packing {
     length_bits: u8,
     /// 5.3: the order of the spatial differences and the octets of their first values
     order: u8,
-    extra: u8,
+    difference_octets: u8,
     /// 5.42: CCSDS's flags, samples a block and blocks between two reference samples
     ccsds: Option<(u8, usize, usize)>,
 }
@@ -117,7 +120,7 @@ fn message_fields(message: &[u8], grids: &mut Vec<Grid>) -> Result<(), String> {
             .ok_or("section past the end")?;
 
         match section[4] {
-            1 => reference = reference_time(section)?,
+            1 => reference = date_at(section, 12)?,
             3 => grid = Some(lat_lon(section)?),
             4 => product = product_of(section)?,
             5 => packing = packing_of(section)?,
@@ -147,10 +150,11 @@ fn message_fields(message: &[u8], grids: &mut Vec<Grid>) -> Result<(), String> {
     Ok(())
 }
 
-/// Section 1's reference time (milliseconds since 1970)
-fn reference_time(s: &[u8]) -> Result<f64, String> {
-    let year = i64::from(u16_at(s, 12)?);
-    let [month, day, hour, minute, second] = *s.get(14..19).ok_or("section 1 too short")? else {
+/// The date a section writes from `at`: its year on two octets, then month, day, hour, minute and second (milliseconds
+/// since 1970)
+fn date_at(s: &[u8], at: usize) -> Result<f64, String> {
+    let year = i64::from(u16_at(s, at)?);
+    let [month, day, hour, minute, second] = *s.get(at + 2..at + 7).ok_or("section cut in a date")? else {
         unreachable!("five octets")
     };
 
@@ -235,12 +239,23 @@ fn product_of(s: &[u8]) -> Result<Product, String> {
         .flatten()
         .map(|(&kind, number)| if kind == 2 { -number } else { number });
 
+    // Over an interval, its end follows the octets of the template at a point in time (4.0, 4.1, 4.2, 4.5 and 4.6)
+    let interval_end_at = match template {
+        8 => Some(34),
+        9 => Some(47),
+        10 => Some(35),
+        11 => Some(37),
+        12 => Some(36),
+        _ => None,
+    };
+
     Ok(Product {
         category: s[9],
         number: s[10],
         level,
         member,
         forecast: f64::from(signed32(s, 18)?) * unit_ms,
+        interval_end: interval_end_at.map(|at| date_at(s, at)).transpose()?,
     })
 }
 
@@ -264,7 +279,7 @@ fn packing_of(s: &[u8]) -> Result<Packing, String> {
             if s.len() < if template == 3 { 49 } else { 47 } {
                 return Err("section 5 too short".into());
             }
-            p.missing = s[22];
+            p.missing_management = s[22];
             p.groups = u32_at(s, 31)? as usize;
             p.width_reference = s[35];
             p.width_bits = s[36];
@@ -274,7 +289,7 @@ fn packing_of(s: &[u8]) -> Result<Packing, String> {
             p.length_bits = s[46];
             if template == 3 {
                 p.order = s[47];
-                p.extra = s[48];
+                p.difference_octets = s[48];
             }
         }
         42 => {
@@ -302,9 +317,14 @@ fn unpack(p: &Packing, data: &[u8], bitmap: Option<&[u8]>, points: usize) -> Res
     let reference = f64::from(p.reference);
     let value = |x: Option<i64>| x.map_or(f32::NAN, |x| ((reference + x as f64 * scale) * decimal) as f32);
 
-    // A constant field (0 bits, simply or CCSDS packed): its value at every point the bitmap has, nothing decoded (a
-    // message of a few octets asked for gigabytes of integers)
-    if p.bits == 0 && matches!(p.template, 0 | 42) {
+    // A constant field (0 bits, simply or CCSDS packed; no group): its value at every point the bitmap has, nothing
+    // decoded (a message of a few octets asked for gigabytes of integers)
+    let is_constant = match p.template {
+        2 | 3 => p.groups == 0,
+        _ => p.bits == 0,
+    };
+
+    if is_constant {
         let constant = value(Some(0));
 
         return (0..points)
@@ -386,23 +406,24 @@ fn compressed(p: &Packing, data: &[u8]) -> Result<Vec<Option<i64>>, String> {
 /// 5.2 and 5.3: the groups' references, widths and lengths, then their values (and for 5.3 the spatial differences
 /// undone); None where a value is missing (5.2's missing value management)
 fn groups(p: &Packing, data: &[u8]) -> Result<Vec<Option<i64>>, String> {
-    if p.template == 3 && p.missing != 0 {
+    if p.template == 3 && p.missing_management != 0 {
         return Err("missing values in spatial differences (not read)".into());
     }
-    if p.groups > p.points.max(1) || p.extra > 4 || p.order > 2 {
+    if p.groups > p.points.max(1) || p.difference_octets > 4 || p.order > 2 {
         return Err("malformed groups".into());
     }
 
     let mut reader = Bits::new(data);
-    // 5.3: the first values and the smallest difference, `extra` octets each, before the groups
+    // 5.3: the first values and the smallest difference, `difference_octets` octets each, before the groups
     let mut firsts = [0i64; 2];
     let mut smallest = 0;
 
     if p.template == 3 {
         for first in firsts.iter_mut().take(usize::from(p.order)) {
-            *first = reader.signed(p.extra * 8)?;
+            // Unsigned, as ecCodes and NCEP's g2c read them: the smallest difference alone has a sign bit
+            *first = i64::from(reader.read(p.difference_octets * 8)?);
         }
-        smallest = reader.signed(p.extra * 8)?;
+        smallest = reader.signed(p.difference_octets * 8)?;
     }
 
     let references = (0..p.groups)
@@ -452,7 +473,8 @@ fn groups(p: &Packing, data: &[u8]) -> Result<Vec<Option<i64>>, String> {
             } else {
                 (u64::from(x), all(width))
             };
-            let missing = (p.missing != 0 && packed == ones) || (p.missing == 2 && ones > 0 && packed == ones - 1);
+            let missing = (p.missing_management != 0 && packed == ones)
+                || (p.missing_management == 2 && ones > 0 && packed == ones - 1);
 
             values.push((!missing).then(|| i64::from(reference) + i64::from(x)));
         }
@@ -528,7 +550,8 @@ fn field(discipline: u8, reference: f64, grid: &LatLon, product: &Product, value
         units: units.map(String::from),
         level: product.level.map(|(kind, value)| (surface(kind), value)),
         member: product.member,
-        time: Some(reference + product.forecast),
+        // Over an interval, its end, as ecCodes' `validityTime`
+        time: Some(product.interval_end.unwrap_or(reference + product.forecast)),
         width: ni,
         height: nj,
         bounds: [west, first.1.min(last.1), east, first.1.max(last.1)],
@@ -711,6 +734,156 @@ mod tests {
     }
 
     #[test]
+    fn a_field_over_an_interval_is_valid_at_its_end() {
+        // Template 4.8: from the reference time (0 hours ahead) to 22 October 2026 at 06:00
+        let mut section = vec![0; 58];
+
+        section[8] = 8;
+        section[17] = 1;
+        section[34..41].copy_from_slice(&[0x07, 0xea, 10, 22, 6, 0, 0]);
+
+        assert_eq!(product_of(&section).unwrap().interval_end, Some(1_792_648_800_000.0));
+
+        section[8] = 0;
+        assert_eq!(product_of(&section).unwrap().interval_end, None);
+    }
+
+    #[test]
+    fn the_first_values_of_spatial_differences_are_unsigned() {
+        let packing = Packing {
+            template: 3,
+            points: 4,
+            groups: 1,
+            last_length: 4,
+            length_increment: 1,
+            order: 1,
+            difference_octets: 1,
+            ..Packing::default()
+        };
+        // The first value, 200, then the smallest difference, 1: each value one more than the one before
+        let values = unpack(&packing, &[200, 1], None, 4).unwrap();
+
+        assert_eq!(values, [200.0, 201.0, 202.0, 203.0]);
+    }
+
+    #[test]
+    fn a_grid_is_turned_north_first_west_first_from_each_way_of_scanning_it() {
+        // Three points along the parallels, two along the meridians, numbered in the file's order
+        let scanned = |scanning: u8, first: (f64, f64), last: (f64, f64)| {
+            let grid = LatLon {
+                ni: 3,
+                nj: 2,
+                first,
+                last,
+                steps: (1.0, 1.0),
+                scanning,
+            };
+
+            field(0, 0.0, &grid, &Product::default(), vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+        };
+        let (north_west, north_east) = ((5.0, 41.0), (7.0, 41.0));
+        let (south_west, south_east) = ((5.0, 40.0), (7.0, 40.0));
+
+        // Flag table 3.4: 0x80 the points of a row from the east, 0x40 the rows from the south, 0x20 the points of a
+        // column one after the other
+        for (scanning, first, last, expected) in [
+            (0x00, north_west, south_east, [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]),
+            (0x80, north_east, south_west, [3.0, 2.0, 1.0, 6.0, 5.0, 4.0]),
+            (0x40, south_west, north_east, [4.0, 5.0, 6.0, 1.0, 2.0, 3.0]),
+            (0x20, north_west, south_east, [1.0, 3.0, 5.0, 2.0, 4.0, 6.0]),
+            (0x60, south_west, north_east, [2.0, 4.0, 6.0, 1.0, 3.0, 5.0]),
+            (0xe0, south_east, north_west, [6.0, 4.0, 2.0, 5.0, 3.0, 1.0]),
+        ] {
+            let grid = scanned(scanning, first, last).expect("a grid");
+
+            assert_eq!(grid.values, expected, "{scanning:#x}");
+            assert_eq!(grid.bounds, [5.0, 40.0, 7.0, 41.0], "{scanning:#x}");
+        }
+
+        // 0x10: every other row the opposite way
+        let error = scanned(0x10, north_west, south_east).expect_err("not read");
+
+        assert!(error.contains("alternate"), "{error}");
+    }
+
+    /// Section 5 of template 5.2 or 5.3 (WMO Manual on Codes, FM 92 GRIB), of 8 points in three groups of 3, 3 and 2:
+    /// their references on 4 bits, their widths on 2, their lengths not written (all 3 but the last)
+    fn groups_section(template: u8, missing_management: u8) -> Vec<u8> {
+        let mut section = vec![0; 49];
+
+        section[4] = 5;
+        // Octets 6 to 9 the points, 10 and 11 the template, 20 the bits of a reference
+        (section[8], section[10], section[19]) = (8, template, 4);
+        // Octet 23 the missing values' management, 32 to 35 the groups, 37 the bits of a width
+        (section[22], section[34], section[36]) = (missing_management, 3, 2);
+        // Octets 38 to 41 the reference of the lengths, 42 their increment, 43 to 46 the last one, 47 their bits
+        (section[40], section[41], section[45], section[46]) = (3, 1, 2, 0);
+
+        section
+    }
+
+    #[test]
+    fn the_missing_values_of_groups_are_none() {
+        // The second group's reference: 15, all ones on its 4 bits, or 14, all ones less one
+        let read = |missing_management: u8, second_reference: u8| {
+            let data = [
+                // The references 5, `second_reference` and 4, on 4 bits each, then to the next octet
+                0x50 | second_reference,
+                0x40,
+                // The widths 2, 0 and 0, on 2 bits each: the second and third groups are constant
+                0b10_00_00_00,
+                // The first group's values on 2 bits: 1, 3 (all ones) and 2 (all ones less one)
+                0b01_11_10_00,
+            ];
+            let packing = packing_of(&groups_section(2, missing_management)).expect("a packing");
+            let values = unpack(&packing, &data, None, 8).expect("its values");
+
+            values
+                .into_iter()
+                .map(|value| (!value.is_nan()).then_some(value))
+                .collect::<Vec<_>>()
+        };
+        let constant = |value: f32| [Some(value); 3];
+        let last = [Some(4.0); 2];
+
+        // Code table 5.5: 0 no missing value, 1 the primary ones (all ones), 2 the secondary ones too (less one)
+        assert_eq!(
+            read(0, 15),
+            [&[Some(6.0), Some(8.0), Some(7.0)][..], &constant(15.0), &last].concat()
+        );
+        assert_eq!(
+            read(1, 15),
+            [&[Some(6.0), None, Some(7.0)][..], &[None; 3], &last].concat()
+        );
+        assert_eq!(
+            read(1, 14),
+            [&[Some(6.0), None, Some(7.0)][..], &constant(14.0), &last].concat()
+        );
+        assert_eq!(read(2, 14), [&[Some(6.0), None, None][..], &[None; 3], &last].concat());
+        assert_eq!(read(2, 15), [&[Some(6.0), None, None][..], &[None; 3], &last].concat());
+    }
+
+    #[test]
+    fn missing_values_in_spatial_differences_are_refused() {
+        let packing = packing_of(&groups_section(3, 1)).expect("a packing");
+        let error = unpack(&packing, &[0; 16], None, 8).expect_err("not read");
+
+        assert!(error.contains("missing values in spatial differences"), "{error}");
+    }
+
+    #[test]
+    fn a_constant_field_without_groups_is_its_reference() {
+        let packing = Packing {
+            template: 2,
+            points: 3,
+            reference: 7.5,
+            ..Packing::default()
+        };
+
+        assert_eq!(unpack(&packing, &[], None, 3).unwrap(), [7.5; 3]);
+    }
+
+    #[test]
     fn simple_packing_is_read_as_ec_codes_reads_it() {
         check(
             include_bytes!("../../data/fields/gfs_europe_simple.grib2"),
@@ -850,7 +1023,7 @@ mod tests {
         // Template 4.1 (WMO manual on codes 306): octets 8 and 9 the template, 18 the unit of time (1: hours), 23 and 29
         // no surface, 35 the kind of member, 36 its number
         let member = |template: u8, kind: u8, number: u8| {
-            let mut section = [0; 37];
+            let mut section = [0; 61];
 
             (section[8], section[17], section[22], section[28]) = (template, 1, 255, 255);
             (section[34], section[35], section[36]) = (kind, number, 30);

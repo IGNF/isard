@@ -238,8 +238,9 @@ impl FieldsMethods {
     }
 
     /// The fields of an image (PNG, as wind maps ship them), a flow layer's `fields`: the east component in red, the north
-    /// in green, each scaled from 0-255 to its range (`u`, `v`, m/s), none where the image is transparent, its pixels the
-    /// grid's points over `bounds`; `count` fields one under the other (a model's hours, the first at the top; default 1)
+    /// in green, each scaled from 0-255 to its range (`u`, `v`, m/s), none where the image is less than half opaque,
+    /// its pixels the grid's points over `bounds`; `count` fields one under the other (a model's hours, the first at
+    /// the top; default 1)
     #[api(
         function = "flowFieldsFromImage",
         from = "weather/image-fields.ts",

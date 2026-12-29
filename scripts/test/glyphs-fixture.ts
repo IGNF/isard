@@ -18,10 +18,9 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { PbfReader } from 'pbf';
+import { installedVersion } from './installed-version.ts';
 
 const root = join(import.meta.dir, '../..');
-const version = (name: string) =>
-  (JSON.parse(readFileSync(join(root, 'node_modules', name, 'package.json'), 'utf8')) as { version: string }).version;
 
 /** The glyph ranges read: the URLs the visual tests recorded */
 const RANGES = [
@@ -107,7 +106,7 @@ const recorded = (url: string): string => {
 };
 
 const fixture = {
-  reference: `pbf ${version('pbf')} with MapLibre GL JS's glyph schema (parse_glyph_pbf.ts)`,
+  reference: `pbf ${installedVersion('pbf')} with MapLibre GL JS's glyph schema (parse_glyph_pbf.ts)`,
   ranges: RANGES.map((url) => {
     const file = recorded(url);
 

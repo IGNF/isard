@@ -117,14 +117,14 @@ pub struct TreesOptions {
     /// The style layers whose areas and lines trees stand on
     #[api(ts = "(layer: StyleLayer) => boolean")]
     pub layers: Option<Page>,
-    /// Metres between two trees, a layer's own if a function
+    /// Metres between two trees, a layer's own if a function (default 9 in woods, 25 on grass)
     #[api(ts = "number | ((layer: StyleLayer) => number)")]
     pub spacing: Option<Page>,
-    /// From this zoom on
+    /// From this zoom on (default 15)
     pub min_zoom: Option<f64>,
-    /// Tiles around the view at most
+    /// Tiles around the view at most (default 9)
     pub max_tiles: Option<f64>,
-    /// Trees in a tile at most
+    /// Trees in a tile at most (default 30000)
     pub max_trees: Option<f64>,
     /// Trees drawn at most
     pub max_instances: Option<f64>,

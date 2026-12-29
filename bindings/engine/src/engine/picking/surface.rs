@@ -49,7 +49,7 @@ impl Engine {
     }
 
     /// The probes, made on first use
-    fn probes(&mut self) -> &mut isard_analysis::visibility::probe::Probe {
+    fn probes(&mut self) -> &mut isard_analysis::visibility::probe::ProbeQueue {
         self.map_view.probe.get_or_insert_with(Default::default)
     }
 }

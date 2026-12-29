@@ -1,5 +1,5 @@
-//! The clock against a frozen reference (`tests/fixtures/clock.json`): each operation replayed, then its time, whether it
-//! runs and whether the layers are told compared with what was recorded
+//! The clock against a recording of isard's own answers, kept since (`tests/fixtures/clock.json`): each operation replayed, then its time, whether
+//! it runs and whether the layers are notified compared with what was recorded
 
 use isard_map::time::clock::{Clock, ClockOptions};
 use serde_json::Value;
@@ -30,7 +30,7 @@ fn each_scenario_runs_as_it_was_recorded() {
 
         for (i, op) in scenario["ops"].as_array().unwrap().iter().enumerate() {
             let now = op["now"].as_f64().unwrap_or(0.0);
-            let told = match op["op"].as_str().unwrap() {
+            let notified = match op["op"].as_str().unwrap() {
                 "create" => {
                     clock = Clock::new(op["time"].as_f64().unwrap());
                     false
@@ -55,7 +55,7 @@ fn each_scenario_runs_as_it_was_recorded() {
             let recorded = op["told"].as_u64().unwrap();
 
             assert_eq!(
-                (clock.time(), clock.playing(), u64::from(told)),
+                (clock.time(), clock.playing(), u64::from(notified)),
                 (op["time"].as_f64().unwrap(), op["playing"].as_bool().unwrap(), recorded),
                 "{name}, operation {i}: {op}"
             );

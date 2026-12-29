@@ -15,7 +15,8 @@ pub fn round_length(metres: f64) -> f64 {
     step * power
 }
 
-/// Metres between two points of the ground (degrees), along the sphere of a body of `radius` metres
+/// Metres between two points of the ground (degrees), along the sphere of a body of `radius` metres, by the haversine
+/// formula
 #[must_use]
 pub fn ground_distance(from: DVec2, to: DVec2, radius: f64) -> f64 {
     let half = ((to - from) / 2.0).map(|degrees| degrees.to_radians().sin().powi(2));

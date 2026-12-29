@@ -2,10 +2,9 @@
 //! radius, its lines as corridors of a width (their sides offset and mitered, their ends round); and which of them hold
 //! a point, which stretches of a track they hold.
 
-use crate::city::in_ring;
 use glam::DVec2;
 use isard_geodesy::body::Body;
-use isard_geodesy::crs::mercator;
+use isard_geodesy::crs::{longitude_near, mercator};
 
 /// Points of a circle
 pub const CIRCLE_POINTS: usize = 72;
@@ -47,6 +46,10 @@ pub fn corridor(body: &Body, line: &[DVec2], width: f64) -> Vec<DVec2> {
     let half = width / 2.0;
     let mut line = line.to_vec();
 
+    // The short way round, across the antimeridian where it is shorter
+    for i in 1..line.len() {
+        line[i].x = longitude_near(line[i].x, line[i - 1].x);
+    }
     line.dedup();
 
     let (first, last) = match line.as_slice() {
@@ -105,9 +108,26 @@ pub fn corridor(body: &Body, line: &[DVec2], width: f64) -> Vec<DVec2> {
     ring
 }
 
-/// Whether a ring holds a point (degrees)
+/// Whether a ring goes round a point (degrees), counting its turns (the winding number): a corridor that crosses itself
+/// or comes back on its way still holds what it covers twice, which counting the edges crossed would leave out
 fn ring_holds(ring: &[DVec2], p: DVec2) -> bool {
-    in_ring(ring.len(), |i| ring[i].to_array(), p.to_array())
+    let ends = ring.iter().zip(ring.iter().cycle().skip(1));
+    let turns: i32 = ends
+        .map(|(&a, &b)| {
+            // Above 0: `p` on the left of the edge
+            let side = (b - a).perp_dot(p - a);
+
+            if a.y <= p.y && b.y > p.y && side > 0.0 {
+                1
+            } else if a.y > p.y && b.y <= p.y && side < 0.0 {
+                -1
+            } else {
+                0
+            }
+        })
+        .sum();
+
+    turns != 0
 }
 
 /// Whether a polygon holds a point: inside its outline, out of its holes; the point looked for a turn away too, as a
@@ -292,6 +312,36 @@ mod tests {
 
         assert!((north.y - 1.0).abs() < 1e-6, "{north}");
         assert!((Body::EARTH.mean_radius() - 6_371_008.8).abs() < 0.1);
+    }
+
+    #[test]
+    fn a_corridor_holds_what_it_covers_twice() {
+        let point = DVec2::new;
+        let holds_at = |line: &[DVec2], p: DVec2| holds(&vec![corridor(&Body::EARTH, line, 1000.0)], p);
+        let out_and_back = [point(0.0, 45.0), point(0.1, 45.0), point(0.0, 45.0)];
+        let crossing = [
+            point(0.0, 45.0),
+            point(0.1, 45.0),
+            point(0.1, 45.05),
+            point(0.05, 45.05),
+            point(0.05, 44.95),
+        ];
+
+        assert!(holds_at(&out_and_back, point(0.05, 45.001)));
+        assert!(holds_at(&crossing, point(0.05, 45.0)));
+        assert!(!holds_at(&crossing, point(0.075, 45.025)), "the middle of the loop");
+    }
+
+    #[test]
+    fn a_corridor_crosses_the_antimeridian_the_short_way() {
+        let ring = corridor(
+            &Body::EARTH,
+            &[DVec2::new(179.95, 0.0), DVec2::new(-179.95, 0.0)],
+            1000.0,
+        );
+
+        assert!(holds(&vec![ring.clone()], DVec2::new(180.0, 0.0)));
+        assert!(!holds(&vec![ring], DVec2::ZERO));
     }
 
     #[test]

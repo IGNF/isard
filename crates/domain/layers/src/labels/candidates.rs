@@ -1,21 +1,24 @@
 //! The label candidates of a vector tile: the texts and icons of a style's `symbol` layers for the tile's features, in
 //! style terms evaluated at the tile's zoom (text, font, size, colors, anchor, overlap rules, icon), each at its place
 //! (longitude, latitude) and, along a line, with its direction and the line around it. Points labelled where they are
-//! (on the roof of a building under them, when asked), lines labelled every `symbol-spacing` at `MapLibre`'s places
-//! (`getAnchors`, the lines of one text joined first), polygons at the middle of their longest ring. Checked against
+//! (on the roof of a building under them, when asked), lines labelled every `symbol-spacing`: the texts at `MapLibre`'s
+//! places (`getAnchors`, the lines of one text joined first), icons alone from half a spacing in, isard's own; polygons
+//! at their pole of inaccessibility. Checked against
 //! the TypeScript written first (`tests/fixtures/label-candidates.json`, `tests/label_candidates.rs`).
 
+use crate::labels::pole::pole_of_inaccessibility;
 use crate::maplibre_style::color::{Color, parse_css_color};
-use crate::maplibre_style::expression::{Compiler, Context, Expression, Name, Properties};
+use crate::maplibre_style::expression::{Compiler, Context, Expression, Properties};
 use crate::maplibre_style::filter::Filter;
 use crate::maplibre_style::json::Json;
+use crate::maplibre_style::tile_properties::{TileProperties, key_indices};
 use crate::maplibre_style::value::Value;
-use crate::mvt::{GeometryType, TileLayer};
+use crate::mvt::{GeometryType, TileFeature, TileLayer, polygons};
 use glam::DVec2;
 use isard_geodesy::crs::lon_lat;
 use isard_graphic_engine::scene::clip::clip_line;
 use isard_graphic_engine::scene::lines::{self, Piece};
-use isard_graphic_engine::scene::text::IconImage;
+use isard_graphic_engine::scene::text::{IconImage, allows_letter_spacing};
 use std::collections::HashMap;
 
 /// The line kept on each side of a text along it (CSS pixels): half the longest text that follows a line's bends
@@ -136,16 +139,25 @@ pub struct Candidate {
     pub max_width: f64,
     /// From one baseline to the next (ems)
     pub line_height: f64,
+    /// Between its letters, added to their advances (ems)
+    pub letter_spacing: f64,
     /// How it meets the others
     pub overlap: Overlap,
 }
 
-/// A layer's `text-field` or `icon-image`: a text with `{property}` tokens, or an expression
+/// A layer's `text-field` or `icon-image`: a text with `{property}` tokens, one by zoom (`{ "stops": … }`), or an
+/// expression
 #[derive(Debug)]
 enum Field {
     Tokens(String),
+    TokensByZoom(Expression),
     Expression(Expression),
 }
+
+/// The values that are not a label's style: they may change with the feature and its style not
+const READ_APART: [&str; 3] = ["text-field", "icon-image", "symbol-sort-key"];
+/// The precision of a polygon's label point, a share of the tile: `MapLibre`'s 16 units of a tile of 8192
+const POLE_PRECISION: f64 = 16.0 / 8192.0;
 
 /// A style layer's values, compiled: by key, layout and paint together (a symbol layer's names do not repeat)
 #[derive(Debug)]
@@ -240,6 +252,9 @@ impl CompiledLayer {
         let field = |key: &str, compiler: &mut Compiler| match layout.and_then(|l| l.get(key)) {
             None | Some(Json::Null) => None,
             Some(Json::String(text)) => Some(Field::Tokens(text.clone())),
+            Some(stops @ Json::Object(function)) if function.iter().all(|(key, _)| key != "property") => {
+                Some(Field::TokensByZoom(compiler.property(stops, false)))
+            }
             Some(e) => Some(Field::Expression(compiler.property(e, false))),
         };
         let text = field("text-field", compiler);
@@ -280,7 +295,7 @@ impl CompiledLayer {
             values: Values {
                 read_feature: values
                     .iter()
-                    .any(|(key, e, _)| key != "text-field" && key != "icon-image" && e.reads_feature()),
+                    .any(|(key, e, _)| !READ_APART.contains(&key.as_str()) && e.reads_feature()),
                 by_key: values,
             },
         }
@@ -385,38 +400,13 @@ impl Values {
     }
 }
 
-/// A feature's properties as its layer holds them, found by the numbers of the style's names
-struct FeatureProperties<'a> {
-    layer: &'a TileLayer,
-    tags: &'a [[u32; 2]],
-    /// Per name of the style, its key's index in the layer
-    keys: &'a [Option<u32>],
-}
-
-/// Per name of the style, its key's index in a tile's layer: the features' properties found without comparing texts
-fn keys_of(style: &LabelStyle, layer: &TileLayer) -> Vec<Option<u32>> {
-    style
-        .names
-        .iter()
-        .map(|name| layer.keys().position(|k| k == name).map(|k| k as u32))
-        .collect()
-}
-
-impl Properties for FeatureProperties<'_> {
-    fn get(&self, name: &Name) -> Option<Value<'_>> {
-        let key = (*self.keys.get(name.id as usize)?)?;
-        let &[_, value] = self.tags.iter().find(|[k, _]| *k == key)?;
-
-        self.layer.value(value as usize).map(Value::from)
-    }
-
-    fn get_text(&self, name: &str) -> Option<Value<'_>> {
-        let &[_, value] = self
-            .tags
-            .iter()
-            .find(|&&[k, _]| self.layer.key(k as usize) == Some(name))?;
-
-        self.layer.value(value as usize).map(Value::from)
+/// What a style's expressions read of a feature at a zoom
+fn context_of<'a>(feature: TileFeature<'_>, properties: &'a TileProperties<'_>, zoom: f64) -> Context<'a> {
+    Context {
+        zoom,
+        geometry_type: feature.geometry_type(),
+        id: feature.id().map(|id| id as f64),
+        properties,
     }
 }
 
@@ -425,25 +415,8 @@ impl Properties for FeatureProperties<'_> {
 fn field_text(field: Option<&Field>, ctx: &Context<'_>) -> String {
     match field {
         None => String::new(),
-        Some(Field::Tokens(text)) => {
-            let mut out = String::new();
-            let mut rest = text.as_str();
-
-            while let Some(open) = rest.find('{') {
-                let Some(close) = rest[open..].find('}').filter(|&c| c > 1) else {
-                    break;
-                };
-
-                out.push_str(&rest[..open]);
-                if let Some(v) = ctx.properties.get_text(&rest[open + 1..open + close]) {
-                    out.push_str(&v.text());
-                }
-                rest = &rest[open + close + 1..];
-            }
-            out.push_str(rest);
-
-            out
-        }
+        Some(Field::Tokens(text)) => resolve_tokens(text, ctx.properties),
+        Some(Field::TokensByZoom(stops)) => resolve_tokens(&stops.evaluate(ctx).text(), ctx.properties),
         Some(Field::Expression(e)) => match e.evaluate(ctx) {
             Value::Array(items) => items
                 .iter()
@@ -453,6 +426,28 @@ fn field_text(field: Option<&Field>, ctx: &Context<'_>) -> String {
             v => v.text().into_owned(),
         },
     }
+}
+
+/// A text with each `{property}` replaced by the feature's, by nothing where it has none; braces around nothing, or
+/// left open, stay (`MapLibre`'s `resolveTokens`)
+fn resolve_tokens(text: &str, properties: &dyn Properties) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+
+    while let Some(close) = rest.find('}') {
+        if let Some(open) = rest[..close].rfind('{').filter(|open| open + 1 < close) {
+            out.push_str(&rest[..open]);
+            if let Some(value) = properties.get_text(&rest[open + 1..close]) {
+                out.push_str(&value.text());
+            }
+        } else {
+            out.push_str(&rest[..=close]);
+        }
+        rest = &rest[close + 1..];
+    }
+    out.push_str(rest);
+
+    out
 }
 
 /// The font of a label from the first of its `text-font`: a family without its weight takes the regular one (`Noto
@@ -556,20 +551,15 @@ impl<'a> Roofs<'a> {
                 continue;
             };
 
-            let keys = keys_of(style, data);
+            let keys = key_indices(data, &style.names);
 
             for feature in data.features() {
-                let properties = FeatureProperties {
+                let properties = TileProperties {
                     layer: data,
                     tags: feature.tags(),
                     keys: &keys,
                 };
-                let ctx = Context {
-                    zoom,
-                    geometry_type: feature.geometry_type(),
-                    id: feature.id().map(|id| id as f64),
-                    properties: &properties,
-                };
+                let ctx = context_of(feature, &properties, zoom);
 
                 if feature.geometry_type() != GeometryType::Polygon || !layer.filter.holds(&ctx) {
                     continue;
@@ -664,13 +654,16 @@ fn as_point([x, y]: [i32; 2]) -> DVec2 {
     DVec2::new(f64::from(x), f64::from(y))
 }
 
-/// What a text along a line is placed by: its label, its spacing, its size (tile units) and its letter spacing (ems)
+fn points_of(list: &[[i32; 2]]) -> Vec<DVec2> {
+    list.iter().map(|&p| as_point(p)).collect()
+}
+
+/// What a text along a line is placed by: its label, its spacing and its size (tile units)
 #[derive(Clone)]
 struct AlongLine {
     base: Candidate,
     spacing: f64,
     size: f64,
-    letter_spacing: f64,
 }
 
 /// The label candidates of a tile's decoded layers. `advance` gives a glyph's advance in a font (pixels at 24 px a
@@ -703,26 +696,33 @@ pub fn candidates(
             id: None,
             properties: &crate::maplibre_style::expression::NoProperties,
         };
-        let on_line = values.text("symbol-placement", &zoom_only, "point") == "line";
+        let placement = values.text("symbol-placement", &zoom_only, "point");
+        let at_line_center = placement == "line-center";
+        let on_line = at_line_center || placement == "line";
         let text_along = on_line && values.text("text-rotation-alignment", &zoom_only, "auto") != "viewport";
         // Tile units per CSS pixel: a tile is 512 across at its level, twice as many at each zoom past it
         let pixels = extent / (512.0 * (zoom - f64::from(tile.z)).exp2());
         let mut pieces = Vec::new();
         let mut template = None;
-        let keys = keys_of(style, data);
+        let keys = key_indices(data, &style.names);
 
-        for feature in data.features() {
-            let properties = FeatureProperties {
+        // The tile's data drawn at a deeper zoom: MapLibre's overscaling
+        let overscaling = (zoom - f64::from(tile.z)).exp2();
+        let along = Along {
+            tile,
+            extent,
+            pixels,
+            overscaling,
+            curved: text_along,
+        };
+
+        for feature in in_order(layer, data, &keys, zoom) {
+            let properties = TileProperties {
                 layer: data,
                 tags: feature.tags(),
                 keys: &keys,
             };
-            let ctx = Context {
-                zoom,
-                geometry_type: feature.geometry_type(),
-                id: feature.id().map(|id| id as f64),
-                properties: &properties,
-            };
+            let ctx = context_of(feature, &properties, zoom);
 
             if !layer.filter.holds(&ctx) {
                 continue;
@@ -755,6 +755,10 @@ pub fn candidates(
                         });
                     }
                 }
+            } else if at_line_center {
+                for line in feature.geometry() {
+                    out.extend(along.center(&points_of(line), &base));
+                }
             } else if base.text.is_empty() && on_line {
                 // Icons alone along lines (one-way arrows): every `symbol-spacing` CSS pixels
                 let spacing = values.number("symbol-spacing", &ctx, 250.0) * pixels;
@@ -769,28 +773,17 @@ pub fn candidates(
                 for line in feature.geometry() {
                     pieces.push(Piece {
                         text: label.base.text.clone(),
-                        line: line.iter().map(|&p| as_point(p)).collect(),
+                        line: points_of(line),
                         label: label.clone(),
                     });
                 }
-            } else if let Some(middle) = middle(&feature.geometry().collect::<Vec<_>>(), extent) {
-                out.push(Candidate {
-                    at: tile.lon_lat(extent, middle),
-                    ..base
-                });
+            } else {
+                out.extend(middles(feature, extent).into_iter().map(|at| Candidate {
+                    at: tile.lon_lat(extent, at),
+                    ..base.clone()
+                }));
             }
         }
-
-        // The tile's data drawn at a deeper zoom: MapLibre's overscaling
-        let overscaling = (zoom - f64::from(tile.z)).exp2();
-
-        let along = Along {
-            tile,
-            extent,
-            pixels,
-            overscaling,
-            curved: text_along,
-        };
 
         for Piece { line, label, .. } in lines::merge(pieces) {
             let ems = label.ems(&advance);
@@ -868,6 +861,9 @@ fn style_of(layer: &CompiledLayer, ctx: &Context<'_>, on_line: bool, text_along:
         offset: values.pair("text-offset", ctx),
         max_width: values.number("text-max-width", ctx, 10.0),
         line_height: values.number("text-line-height", ctx, 1.2),
+        letter_spacing: Some(values.number("text-letter-spacing", ctx, 0.0))
+            .filter(|s| !s.is_nan())
+            .unwrap_or(0.0),
         overlap: values.overlap("text", ctx),
     }
 }
@@ -879,14 +875,23 @@ fn with_texts(style: Candidate, (text, image): (String, String)) -> Candidate {
         .filter(|_| !image.is_empty())
         .map(|icon| CandidateIcon { image, ..icon });
 
-    Candidate { text, icon, ..style }
+    let letter_spacing = if allows_letter_spacing(&text) {
+        style.letter_spacing
+    } else {
+        0.0
+    };
+
+    Candidate {
+        text,
+        icon,
+        letter_spacing,
+        ..style
+    }
 }
 
 /// An icon alone every `spacing` along a line (tile units), at the places in the tile
 fn icons_along(tile: &LabelTile, extent: f64, line: &[[i32; 2]], spacing: f64, base: &Candidate) -> Vec<Candidate> {
-    let line: Vec<DVec2> = line.iter().map(|&p| as_point(p)).collect();
-
-    lines::every(&line, spacing.max(1.0), None)
+    lines::every(&points_of(line), spacing.max(1.0), None)
         .into_iter()
         .filter(|a| a.at.x >= 0.0 && a.at.y >= 0.0 && a.at.x < extent && a.at.y < extent)
         .map(|anchor| Candidate {
@@ -902,21 +907,79 @@ fn direction(tile: &LabelTile, extent: f64, [a, b]: [DVec2; 2]) -> DVec2 {
     tile.lon_lat(extent, b) - tile.lon_lat(extent, a)
 }
 
-/// The middle of the longest of `lines`. None if that line is shorter than a 32nd of the tile or its middle lies
-/// outside the tile (the neighbouring tile labels it)
-fn middle(rings: &[&[[i32; 2]]], extent: f64) -> Option<DVec2> {
-    let lines: Vec<Vec<DVec2>> = rings.iter().map(|r| r.iter().map(|&p| as_point(p)).collect()).collect();
-    let (best, length) = lines
-        .iter()
-        .map(|l| (l, lines::length(l)))
-        .fold((None, 0.0), |(best, most), (l, length)| {
-            if length > most { (Some(l), length) } else { (best, most) }
-        });
-    let best = best.filter(|_| length >= extent / 32.0)?;
-    let at = lines::every(best, f64::INFINITY, Some(length / 2.0)).first()?.at;
+/// Where a feature that is no point is labelled once, or once a polygon (tile units): each polygon at its pole of
+/// inaccessibility, as `MapLibre`; the longest of its lines at its middle, where `MapLibre` labels each line at its
+/// first point. The places out of the tile left out, the neighbouring tile's to label, and a line shorter than a 32nd
+/// of it
+fn middles(feature: TileFeature<'_>, extent: f64) -> Vec<DVec2> {
+    let mut places: Vec<DVec2> = if feature.geometry_type() == GeometryType::Polygon {
+        polygons(feature.geometry())
+            .into_iter()
+            .filter_map(|polygon| {
+                let rings: Vec<Vec<DVec2>> = polygon.into_iter().map(points_of).collect();
 
-    (at.x >= 0.0 && at.y >= 0.0 && at.x < extent && at.y < extent).then_some(at)
+                pole_of_inaccessibility(&rings, POLE_PRECISION * extent)
+            })
+            .collect()
+    } else {
+        feature
+            .geometry()
+            .map(points_of)
+            .map(|line| (lines::length(&line), line))
+            .filter(|&(length, _)| length >= extent / 32.0)
+            .max_by(|(a, _), (b, _)| a.total_cmp(b))
+            .and_then(|(length, line)| Some(lines::every(&line, f64::INFINITY, Some(length / 2.0)).first()?.at))
+            .into_iter()
+            .collect()
+    };
+
+    places.retain(|at| at.x >= 0.0 && at.y >= 0.0 && at.x < extent && at.y < extent);
+    places
 }
+
+/// A layer's features in the order their labels are placed, the first before the others: by the layer's
+/// `symbol-sort-key` where it has one, else as the tile holds them. In a tile: `MapLibre` also sorts across the tiles
+fn in_order<'a>(layer: &CompiledLayer, data: &'a TileLayer, keys: &[Option<u32>], zoom: f64) -> Vec<TileFeature<'a>> {
+    let mut features: Vec<TileFeature<'a>> = data.features().collect();
+
+    if layer.values.get("symbol-sort-key").is_some() {
+        features.sort_by_cached_key(|feature| {
+            let properties = TileProperties {
+                layer: data,
+                tags: feature.tags(),
+                keys,
+            };
+            let ctx = context_of(*feature, &properties, zoom);
+
+            SortKey(layer.values.number("symbol-sort-key", &ctx, 0.0))
+        });
+    }
+
+    features
+}
+
+/// A `symbol-sort-key`, in the order of the numbers
+struct SortKey(f64);
+
+impl Ord for SortKey {
+    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+        self.0.total_cmp(&other.0)
+    }
+}
+
+impl PartialOrd for SortKey {
+    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl PartialEq for SortKey {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other).is_eq()
+    }
+}
+
+impl Eq for SortKey {}
 
 /// The centroid of the largest of polygons, given by their outer rings (closed, any unit). None without one that has an
 /// area
@@ -962,7 +1025,7 @@ impl AlongLine {
         self.base
             .text
             .chars()
-            .map(|c| advance(&self.base.font, c).map_or(GLYPH_EM, |a| a / 24.0) + self.letter_spacing)
+            .map(|c| advance(&self.base.font, c).map_or(GLYPH_EM, |a| a / 24.0) + self.base.letter_spacing)
             .sum()
     }
 
@@ -979,14 +1042,43 @@ impl AlongLine {
             },
             spacing: spacing * pixels,
             size: values.number("text-size", &Context { zoom: 18.0, ..*ctx }, 16.0) * pixels,
-            letter_spacing: Some(values.number("text-letter-spacing", ctx, 0.0))
-                .filter(|s| !s.is_nan())
-                .unwrap_or(0.0),
         }
     }
 }
 
 impl Along<'_> {
+    /// A label at the middle of a line (`line-center`), whether it fits on it or not, as `MapLibre`; None on a line
+    /// without length, or whose middle is out of the tile
+    fn center(&self, line: &[DVec2], label: &Candidate) -> Option<Candidate> {
+        let length = lines::length(line);
+        let middle = lines::every(line, f64::INFINITY, Some(length / 2.0))
+            .into_iter()
+            .next()
+            .filter(|a| a.at.x >= 0.0 && a.at.y >= 0.0 && a.at.x < self.extent && a.at.y < self.extent)?;
+
+        Some(self.label_at(line, length, &middle, label))
+    }
+
+    /// A label at a place of a line, with the line around it when its text follows it
+    fn label_at(&self, line: &[DVec2], length: f64, anchor: &lines::Along, label: &Candidate) -> Candidate {
+        let s = anchor.distance;
+        let path = (self.curved && !label.text.is_empty()).then(|| {
+            let half = s.min(length - s).min(PATH_PIXELS * self.pixels);
+
+            lines::between(line, s - half, s + half)
+                .into_iter()
+                .map(|p| self.tile.lon_lat(self.extent, p))
+                .collect::<Vec<_>>()
+        });
+
+        Candidate {
+            at: self.tile.lon_lat(self.extent, anchor.at),
+            along: Some(direction(self.tile, self.extent, anchor.segment)),
+            path: path.filter(|p| p.len() >= 2),
+            ..label.clone()
+        }
+    }
+
     /// A text along a line at `MapLibre`'s places (`getAnchors`): the line cut to the tile, each piece labelled every
     /// `spacing` (widened to the text's length and a quarter spacing for a long text). A piece that comes from the
     /// neighbouring tile is labelled from half a spacing at the zoom of the tile's data (past it, `overscaling` times
@@ -1036,24 +1128,11 @@ impl Along<'_> {
                     .filter(fits)
                     .collect();
             }
-            for anchor in anchors {
-                let s = anchor.distance;
-                let path = self.curved.then(|| {
-                    let half = s.min(length - s).min(PATH_PIXELS * self.pixels);
-
-                    lines::between(&piece, s - half, s + half)
-                        .into_iter()
-                        .map(|p| self.tile.lon_lat(extent, p))
-                        .collect::<Vec<_>>()
-                });
-
-                out.push(Candidate {
-                    at: self.tile.lon_lat(extent, anchor.at),
-                    along: Some(direction(self.tile, extent, anchor.segment)),
-                    path: path.filter(|p| p.len() >= 2),
-                    ..label.base.clone()
-                });
-            }
+            out.extend(
+                anchors
+                    .iter()
+                    .map(|anchor| self.label_at(&piece, length, anchor, &label.base)),
+            );
         }
 
         out

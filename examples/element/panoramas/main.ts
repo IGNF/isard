@@ -42,8 +42,11 @@ walk.addEventListener('click', async () => {
   walk.textContent = walking ? 'Leave' : 'Walk in';
   if (walking) await panoramas.enter({ index: panoramas.current?.index ?? 0 });
   else {
+    // Read before `exit`, which shows none
+    const index = panoramas.current?.index ?? 0;
+
     panoramas.exit();
-    await panoramas.show(0);
+    await panoramas.show(index);
   }
   where();
 });

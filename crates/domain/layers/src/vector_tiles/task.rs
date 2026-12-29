@@ -370,19 +370,19 @@ pub fn run_labelled(
 /// deepest level the task's own tile (its Mercator box), which keeps the labels placed in it
 fn label_tile(task: &VectorTileTask, max_zoom: u8, roofs: bool) -> (LabelTile, Option<[DVec2; 2]>) {
     let (z, x, y) = task.tile();
-    let [sz, sx, sy] = task.source_tile(max_zoom);
+    let [source_z, source_x, source_y] = task.source_tile(max_zoom);
     let tile = LabelTile {
-        z: sz,
-        x: sx,
-        y: sy,
+        z: source_z,
+        x: source_x,
+        y: source_y,
         zoom: f64::from(z),
         roofs,
     };
-    let n = f64::from(1_u32 << z);
-    let within = (u32::from(z) > sz).then(|| {
+    let tiles_across = f64::from(1_u32 << z);
+    let within = (u32::from(z) > source_z).then(|| {
         [
-            DVec2::new(f64::from(x), f64::from(y)) / n,
-            DVec2::new(f64::from(x + 1), f64::from(y + 1)) / n,
+            DVec2::new(f64::from(x), f64::from(y)) / tiles_across,
+            DVec2::new(f64::from(x + 1), f64::from(y + 1)) / tiles_across,
         ]
     });
 

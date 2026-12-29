@@ -1,7 +1,9 @@
 /** A map's description given back (`toSpec`) and the map brought to another one (`setSpec`), only what changed applied */
 import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import type { FeatureCollection } from '../../src/util/geojson.ts';
+import type { FakeEngine } from '../shared/fakes.ts';
 import { mapHarness } from '../shared/map-harness.ts';
+import { callsOf } from './engine-calls.ts';
 
 const { GeoMap, create, fetchMock } = await mapHarness();
 const { LineLayer } = await import('../../src/data/features.api.ts');
@@ -200,13 +202,24 @@ describe('setSpec', () => {
   });
 
   test("toSpec's description makes the same map again", async () => {
-    const { map } = await create({
+    const { map, engine } = await create({
       sky: false,
+      center: [2.35, 48.85],
+      time: Date.UTC(2024, 5, 21),
+      zoom: 12,
       layers: [raster, { type: 'lines', id: 'rivers', data: line(2), color: ['get', 'color'] }],
     });
-    const { map: again } = await create(map.toSpec());
+    const { map: again, engine: engineAgain } = await create(map.toSpec());
 
     expect(again.toSpec()).toEqual(map.toSpec());
+    // What the description would leave out is missing on both sides above: the engines asked for the same too.
+    // `setCamera` is handed the options whole, the camera is compared as the engine keeps it
+    const asked = (of: FakeEngine) => callsOf(of).filter((call) => !call.startsWith('setCamera'));
+
+    expect(asked(engine)).toContain('setSky(false)');
+    expect(asked(engineAgain)).toEqual(asked(engine));
+    expect(again.getCamera()).toEqual(map.getCamera());
+    expect(map.getCamera()).toMatchObject({ center: [2.35, 48.85], zoom: 12 });
   });
 });
 

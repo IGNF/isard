@@ -209,7 +209,7 @@ impl NativeBackend for Metal {
         fit_layer(layer, size, ratio);
         layer.setDrawableSize(objc2_core_foundation::CGSize::new(f64::from(size.0), f64::from(size.1)));
 
-        // None within a second (Metal's limit): not an error
+        // None after a second without a free drawable (`CAMetalLayer.allowsNextDrawableTimeout`): not an error
         let Some(drawable) = layer.nextDrawable() else {
             return Ok(false);
         };

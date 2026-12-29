@@ -214,17 +214,25 @@ mod tests {
         assert_eq!(back.len(), 2);
         assert_eq!(back[0].name, "u10");
         assert_eq!(back[0].standard_name.as_deref(), Some("eastward_wind"));
+        assert_eq!(back[0].units.as_deref(), Some("m s-1"));
         assert_eq!(back[0].level, Some(("heightAboveGround".into(), 10.0)));
+        assert_eq!(back[0].member, Some(-3));
         assert_eq!(back[0].time, Some(1.7e12));
         assert_eq!(
             (back[0].width, back[0].height, back[0].bounds),
             (2, 1, [-5.0, 41.0, 10.0, 52.0])
         );
+        assert_eq!(back[0].values.len(), 2);
         assert_eq!(back[0].values[0], 1.5);
         assert!(back[0].values[1].is_nan());
         assert_eq!(
-            (back[1].units.clone(), back[1].level.clone(), back[1].time),
-            (None, None, None)
+            (
+                back[1].units.clone(),
+                back[1].level.clone(),
+                back[1].member,
+                back[1].time
+            ),
+            (None, None, None, None)
         );
         assert!(grids_from_words(&[]).is_err());
     }

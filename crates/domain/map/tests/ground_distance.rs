@@ -1,5 +1,5 @@
-//! The metres between two points of the ground, against a frozen reference
-//! (`tests/fixtures/map-settings.json`, `distances`).
+//! The metres between two points of the ground, against a recording of
+//! isard's own answers, kept since (`tests/fixtures/map-settings.json`, `distances`).
 
 use glam::DVec2;
 use isard_map::camera::scale::ground_distance;

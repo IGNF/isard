@@ -10,14 +10,12 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { $ } from 'bun';
 import { MODULES } from './modules.ts';
+import { shippedCrates } from './shipped-crates.ts';
 
 const root = join(import.meta.dir, '../..');
 const version: string = JSON.parse(readFileSync(join(root, 'packages/typescript/package.json'), 'utf8')).version;
 const out = process.argv[2] ?? `isard-${version}.cdx.json`;
-
-$.cwd(root);
 
 /** The command line's packages and the target each is compiled for, as the Release workflow builds them */
 const CLI = [
@@ -74,27 +72,13 @@ const spdx = (license: string): string =>
     .map((l) => l.trim())
     .join(' OR ');
 
-/** The crates `crate` is compiled from for `target`, each marked with `property`. A line of the tree:
- * `name vX.Y.Z[ (proc-macro)| (path)| (*)]|license`; a procedural macro runs at the build, it is not in what ships */
+/** The crates `crate` is compiled from for `target`, each marked with `property` */
 const addCrates = async (crate: string, target: string, property: [string, string]) => {
-  const tree = await $`cargo tree -p ${crate} --target ${target} -e normal --prefix none --format ${'{p}|{l}'}`.text();
+  const crates = await shippedCrates(root, crate, target);
 
-  tree
-    .split('\n')
-    .filter(Boolean)
-    .forEach((line) => {
-      const [spec = '', license] = line.split('|');
-      const match = /^(\S+) v(\S+)/.exec(spec);
-
-      if (!match?.[1] || !match[2] || spec.includes('(proc-macro)')) return;
-      add(
-        `pkg:cargo/${match[1]}@${match[2]}`,
-        match[1],
-        match[2],
-        license?.trim() ? spdx(license.trim()) : undefined,
-        property,
-      );
-    });
+  crates.forEach(({ name, version: at, license }) => {
+    add(`pkg:cargo/${name}@${at}`, name, at, license ? spdx(license) : undefined, property);
+  });
 };
 
 for (const { name, crate } of MODULES) {

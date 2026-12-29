@@ -26,7 +26,11 @@ const App = () => {
         />
         <ObserverPins observers={observers} surfaces />
       </IsardMap>
-      <ObserversPanel title="Viewshed on a mesh" observers={observers} />
+      <ObserversPanel
+        title="Viewshed on a mesh"
+        observers={observers}
+        credit="Photomesh: Eurométropole de Strasbourg (open data)."
+      />
     </>
   );
 };

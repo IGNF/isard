@@ -16,7 +16,7 @@ use isard_map::camera::observer::Observer;
 use isard_rhi::memory::{Image, Object};
 use wasm_bindgen::prelude::*;
 
-/// The depth the projectors' depths of the scene are drawn with in turn
+/// The depth texture the scene is drawn into from each projector, one projector after the other
 #[derive(Default)]
 pub(crate) struct Imagery {
     projector_depth: Option<Image>,
@@ -300,8 +300,8 @@ impl Engine {
 }
 
 impl Engine {
-    /// Copies `source`, `size` texels, as the image an image in the scene `id` shows: a projector's angle of view up,
-    /// where its camera does not give it, then from the image's width and height
+    /// Copies `source` (`size` texels) as the image that the scene image `id` shows. A projector whose camera gives no
+    /// vertical field of view takes it from the image's width and height, and is then placed again
     fn copy_scene_image(&mut self, id: u32, source: isard_rhi::memory::ImageSource<'_>, size: (u32, u32)) {
         let memory = &*self.shared.memory;
         let Some((_, layer)) = self.map_view.layered.map.layers.iter_mut().find(|(i, _)| *i == id) else {
@@ -312,7 +312,7 @@ impl Engine {
         };
 
         match image.copy(memory, source, size) {
-            // A projector's angle of view up follows its image's width and height
+            // The projector's vertical field of view follows its image's width and height
             Ok(true) => self.place_projector(id, |_| {}),
             Ok(false) => (self.map_view.redraw)(),
             Err(message) => isard_system::platform::warn(&format!("projected image: {message}")),

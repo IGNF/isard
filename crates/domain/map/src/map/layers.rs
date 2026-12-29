@@ -85,13 +85,15 @@ impl<T> Layers<T> {
             return;
         }
         self.ranks.retain(|(i, _)| *i != id);
-        if rank == Rank::Other {
-            return;
-        }
-        self.ranks.push((id, rank));
         match rank {
-            Rank::Labels => self.move_layer(id, None),
+            Rank::Other => {}
+            Rank::Labels => {
+                self.ranks.push((id, rank));
+                self.move_layer(id, None);
+            }
             Rank::KeptOnTop => {
+                self.ranks.push((id, rank));
+
                 let label = self.entries.iter().position(|(i, _)| self.rank(*i) == Rank::Labels);
 
                 if let (Some(label), Some(index)) = (label, self.index_of(id))
@@ -102,7 +104,6 @@ impl<T> Layers<T> {
                     self.move_layer(id, Some(before));
                 }
             }
-            Rank::Other => {}
         }
     }
 
@@ -130,7 +131,7 @@ impl<T> Layers<T> {
     /// Puts the layers in the order of `ids` (bottom first), the order a holder that is replaced keeps (the page's,
     /// its engine made again after a GPU loss); the layers not in `ids` go on top, in their order
     pub fn reorder(&mut self, ids: &[u32]) {
-        // Most often already in this order (the page tells it after each change): nothing to sort
+        // Most often already in this order (the page gives it after each change): nothing to sort
         if self.entries.len() >= ids.len() && self.entries.iter().zip(ids).all(|((id, _), i)| id == i) {
             return;
         }
@@ -226,7 +227,7 @@ impl<T: Layer> Layers<T> {
 mod tests {
     use super::*;
 
-    /// A layer recording the ids it was told to forget
+    /// A layer recording the ids it was asked to forget
     #[derive(Default)]
     struct Linked {
         forgotten: Vec<u32>,

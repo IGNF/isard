@@ -85,7 +85,7 @@ fn fragment(in: FillOut) -> @location(0) vec4<f32> {
 
   let at = in.at;
 
-  // As MapLibre: the pattern of the whole zoom under the camera's fading into the next's, twice as fine
+  // The pattern of the whole zoom under the camera's, fading into the next's, twice as fine (`pattern_fade`)
   let p = mix(pattern_at(at.xy, in.pattern, in.ratio), pattern_at(at.zw, in.pattern, in.ratio), fill.zoom.y);
 
   return vec4<f32>(p.rgb / max(p.a, 1e-4), p.a * in.color.a);

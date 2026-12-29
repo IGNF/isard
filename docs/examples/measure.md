@@ -3,7 +3,7 @@
 Lengths, areas and heights in space on what the map draws: the roofs of Bâtiments 3D (the IGN's buildings in 3D
 Tiles) as the IGN relief, around the Tour Montparnasse. A click picks the point the scene shows there
 (`map.pickSurface`: its position and its height above the relief, whatever the layer that drew it); its altitude is
-the relief's there (`map.elevationAt`) and that height. By mode, the points make:
+the relief's there (`map.altitudeAboveSea`) and that height. By mode, the points make:
 
 - **Distance**: a line, each segment's length in space and rise, the whole line's length in space and along the ground;
 - **Area**: a polygon closed on its first point, its area on the ground (as a map shows it) and in space (Newell's: a

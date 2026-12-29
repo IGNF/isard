@@ -49,6 +49,8 @@
  *   drawn left alone); `only on main` / `only on the branch` when an example was measured on one side only.
  * - The conclusion: `no path slower`, or each WORSE row. A slower path is understood and fixed, or written in the PR
  *   with its reason.
+ * - The exit code says whether the measure was taken, not its verdict: 0 with a WORSE row too, 1 when an example gave no
+ *   number, a page threw or a build failed.
  */
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { cpus, loadavg, tmpdir } from 'node:os';
@@ -349,6 +351,15 @@ const maxLoad = async (): Promise<number> => {
   return Number(performance) || Math.max(2, Math.floor(cpus().length / 2));
 };
 
+/** `--max-load` as a number, undefined when not given, NaN when it is not one over 0: no load would ever be over it */
+export const loadThreshold = (option: string | undefined): number | undefined => {
+  if (option === undefined) return undefined;
+
+  const load = Number(option);
+
+  return load > 0 ? load : Number.NaN;
+};
+
 const CACHE = join(tmpdir(), 'isard-perf');
 const MAIN = join(CACHE, 'main');
 const STAMP = join(CACHE, 'main.built');
@@ -494,8 +505,11 @@ const main = async () => {
   const buildOnly = args.has('build-only');
   const passed = args.all.filter((a) => a === '--headed' || a === '--uncapped' || a.startsWith('--angle='));
   const kind = profile ? 'profile' : 'release';
-  const load = buildOnly ? undefined : Number(args.option('max-load') ?? (await maxLoad()));
+  const givenLoad = loadThreshold(args.option('max-load'));
+  const load = buildOnly ? undefined : (givenLoad ?? (await maxLoad()));
 
+  if (givenLoad !== undefined && Number.isNaN(givenLoad))
+    fail(`--max-load=${args.option('max-load')}: a number over 0`);
   if (!Number.isInteger(runs) || runs < 1) fail(`--runs=${args.option('runs')}: a whole number, 1 or more`);
 
   await takeMeasureLock();

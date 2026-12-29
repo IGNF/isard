@@ -53,7 +53,7 @@ Without panoramas, the camera itself goes to street level:
 
 ```ts
 map.setFirstPerson({ lonLat: [2.3431, 48.8862], height: 1.7, bearing: 180, pitch: 90, fov: 75 });
-map.firstPerson; // the eye, while there is one
+map.getFirstPerson(); // the eye, while there is one
 map.setFirstPerson(undefined);
 ```
 

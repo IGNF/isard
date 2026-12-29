@@ -102,7 +102,7 @@ pub fn cut_tile(
     roofs: RoofMode,
     sublayers: usize,
 ) -> CutTile {
-    let d = u32::from(at.z.saturating_sub(at.source_max_zoom));
+    let levels_past = u32::from(at.z.saturating_sub(at.source_max_zoom));
     let mut sink = Sink::new(at);
     let mut parts = Parts::default();
     let mut next = 0;
@@ -131,8 +131,11 @@ pub fn cut_tile(
         let extent = f64::from(data.extent);
         // In the units of the tile cut (the source's but past its deepest level)
         let deeper = Deeper {
-            levels: d,
-            offset: (at.x - ((at.x >> d) << d), at.y - ((at.y >> d) << d)),
+            levels: levels_past,
+            offset: (
+                at.x - ((at.x >> levels_past) << levels_past),
+                at.y - ((at.y >> levels_past) << levels_past),
+            ),
             extent,
         };
         // A polygon in a line layer is drawn as its outline

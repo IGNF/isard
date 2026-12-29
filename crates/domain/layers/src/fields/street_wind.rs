@@ -47,9 +47,9 @@ pub struct StreetWindTask {
 /// velocities of each cell, row after row from the north
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct StreetFlows {
-    /// The wind towards the east's
+    /// For the wind towards the east: its east and north velocities
     pub east: (Vec<f32>, Vec<f32>),
-    /// The wind towards the north's
+    /// For the wind towards the north: its east and north velocities
     pub north: (Vec<f32>, Vec<f32>),
 }
 
@@ -538,7 +538,10 @@ impl StreetWindLayer {
         else {
             return;
         };
-        let (north_west, south_east) = (lon_lat(DVec2::new(west, north)), lon_lat(DVec2::new(east, south)));
+        // The flows are at the middles of the cells: the field's corner points lie half a cell inside the square
+        let half = DVec2::new((east - west) / f64::from(width), (south - north) / f64::from(height)) / 2.0;
+        let north_west = lon_lat(DVec2::new(west, north) + half);
+        let south_east = lon_lat(DVec2::new(east, south) - half);
         let bounds = [north_west.x, south_east.y, south_east.x, north_west.y];
         let field = |(u, v): (Vec<f32>, Vec<f32>)| FlowField {
             width: width as usize,

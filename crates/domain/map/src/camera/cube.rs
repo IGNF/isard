@@ -35,7 +35,8 @@ mod tests {
 
     #[test]
     fn each_face_shows_a_direction_where_a_cube_map_is_sampled_for_it() {
-        // OpenGL ES 3.0, table 3.21: the face a direction r falls on, and its s and t from -1 to 1 (sc / |ma|, tc / |ma|)
+        // OpenGL ES 3.0, table 3.21: the face a direction r falls on, and its s and t from -1 to 1 (sc / |ma|, tc /
+        // |ma|)
         let (a, b) = (0.3, -0.6);
         let sampled = [
             (DVec3::new(1.0, a, b), -b, -a),

@@ -1,5 +1,5 @@
 //! The frames profiled on a scripted camera path, the moves of `bun run profile` (`scripts/perf/profile.ts`) so that the
-//! native map and the same map in a browser are measured alike: once loaded, a pan of a third of the screen, a zoom
+//! native map and the same map in a browser are measured alike: once loaded, a pan of a sixth of the screen, a zoom
 //! out of three levels and back, a turn of 60°, a tilt of 15°, back to the start, each eased by the navigation as the page's `easeTo`. Per
 //! phase: the frames a second and their intervals, the main thread's CPU time a frame in the engine's `render` (what
 //! the page's 'render' event measures) and in the whole frame (the tasks, the uploads, the frame), its GPU time (the
@@ -14,13 +14,12 @@ use isard_graphic_engine::renderer::graph::timed;
 use isard_map::camera::Pose;
 use isard_map::navigation::Movement;
 use isard_map::navigation::flight::Easing;
-use std::fmt::Write as _;
 
 /// A phase: its name, what it changes of the camera at its start, its duration (ms)
 type Move = (&'static str, fn(Pose, Pose, Option<[f64; 2]>) -> Pose, f64);
 
 /// The moves, relative to the camera when loaded (`start`) and the one before (`camera`); `across`: the ground a
-/// third of the screen right of the center
+/// sixth of the screen right of the center (`begin`)
 const MOVES: [Move; 6] = [
     (
         "pan",
@@ -213,7 +212,7 @@ impl Profile {
         );
 
         for (name, frames) in &self.phases {
-            // The first frame of a phase ends the one before
+            // A phase's first frame is drawn at its start: its interval is 0
             let frames = frames.get(1..).unwrap_or_default();
             let gaps: Vec<f64> = frames.iter().map(|f| f.gap).collect();
             let seconds = gaps.iter().sum::<f64>() / 1000.0;
@@ -222,9 +221,8 @@ impl Profile {
                 .filter_map(|f| f.gpu.as_ref())
                 .map(|parts| parts.iter().map(|p| p[2]).sum())
                 .collect();
-            let _ = writeln!(
-                out,
-                "  {name:<10} {:>4.0} {:>18} {:>20} {:>19} {:>16} {:>9.0}",
+            let row = format!(
+                "  {name:<10} {:>4.0} {:>18} {:>20} {:>19} {:>16} {:>9.0}\n",
                 gaps.len() as f64 / seconds.max(1e-3),
                 spread(&gaps),
                 spread(&frames.iter().map(|f| f.render).collect::<Vec<_>>()),
@@ -232,6 +230,8 @@ impl Profile {
                 spread(&gpu),
                 gpu.iter().sum::<f64>() / seconds.max(1e-3),
             );
+
+            out += &row;
         }
 
         out + &self.parts()
@@ -309,7 +309,7 @@ mod tests {
     fn the_moves_start_once_the_map_has_loaded() {
         let mut map = match NativeMap::<Wgpu>::headless((80, 60), 1.0) {
             Ok(map) => map,
-            Err(error) => return eprintln!("skipped: nothing to draw natively with ({error})"),
+            Err(error) => return crate::app::adapter::no_adapter(&error),
         };
         let size = (80.0, 60.0);
         let mut profile = Profile::new(0.0, 1000.0);

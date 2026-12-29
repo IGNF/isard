@@ -85,7 +85,8 @@ map.unproject([400, 300]);    // [lon, lat] on the relief, undefined above the h
 ```ts
 map.pickSurface([400, 300]); // { lonLat, height }: what is drawn under the point, on a roof as on the ground
 map.surfaceAt([2.35, 48.85]); // metres above the relief of the top of what stands there (a roof, a mesh), 0 on it
-map.elevationAt([2.35, 48.85]); // the relief's altitude there, metres
+map.altitudeAboveSea([2.35, 48.85]); // the relief's altitude there above the sea, metres
+map.elevationAt([2.35, 48.85]); // its height as it is drawn: above the ellipsoid where the geoid raises it
 map.metersPerPixel(); // metres per CSS pixel at the center (a scale bar), or at a point
 ```
 

@@ -15,7 +15,7 @@ use isard_layers::city::models::Instance;
 use isard_layers::city::models::file::ModelFormat;
 use isard_layers::city::native::decode_images;
 use isard_layers::city::tiles3d::layer::{Tiles3dHost, Tiles3dLayer, Tiles3dOptions};
-use isard_layers::fields::layer::FlowLayer;
+use isard_layers::fields::layer::{FlowLayer, PARTICLES, TRAIL};
 use isard_layers::fields::street_wind::StreetWindLayer;
 use isard_layers::layered_map::host::LayersHost;
 use isard_layers::lidar::layer::{PointCloudCrs, PointCloudLayer, own_or_built_in};
@@ -31,8 +31,6 @@ use std::sync::Arc;
 
 /// The screen-space error (CSS pixels) above which a 3D tile is refined, as the page's default
 const TILES3D_ERROR: f64 = 16.0;
-/// The particles of a flow layer and the points of each one's trail, as the page's defaults
-const FLOW: (usize, usize) = (16384, 24);
 
 /// Opens the map of `options` on `map`; `wake` is what the threads call once something is in
 ///
@@ -251,7 +249,7 @@ fn add_point_clouds(
 
 /// The wind of a model's file (`--wind`), its particles moving
 fn add_wind(map: &mut NativeMap<impl NativeBackend>, path: &str) -> Result<(), String> {
-    let mut layer = FlowLayer::new(map.gpu(), FLOW.0, FLOW.1)?;
+    let mut layer = FlowLayer::new(map.gpu(), PARTICLES, TRAIL)?;
 
     layer.set_fields(wind_fields(path)?);
     layer.set_playing(true);
@@ -269,13 +267,13 @@ fn add_street_wind(
     wake: &Wake,
 ) -> Result<(), String> {
     let threads = street_wind_threads(http.clone(), wake)?;
-    let mut layer = StreetWindLayer::new(FlowLayer::new(map.gpu(), FLOW.0, FLOW.1)?);
+    let mut layer = StreetWindLayer::new(FlowLayer::new(map.gpu(), PARTICLES, TRAIL)?);
     let tasks = &mut map.map_view.layered.street_wind_tasks;
 
     tasks.set_host(Box::new(threads));
     layer.set_streets(street_wind_streets(), tasks);
     layer.set_wind(u, v);
-    layer.flow.set_style(&street_wind_style());
+    layer.flow.set_style(&street_wind_style())?;
     layer.flow.set_playing(true);
     map.add_layer(layer);
 
@@ -483,8 +481,8 @@ fn read_file(path: &str, range: Option<&std::ops::Range<u64>>) -> std::io::Resul
     Ok(bytes)
 }
 
-/// The model files' and 3D Tiles contents' `Fetch`: a `file://` URL (a `--model` path) read from the disk by the
-/// application, the crates opening no files; any other URL through the network
+/// The `Fetch` of the layers whose files can be on the disk (models, 3D Tiles, point clouds, NITF images). The
+/// application reads the `file://` URLs, since the crates open no files; the network answers the others
 struct DiskOrNetwork(Network);
 
 impl isard_system::Fetch for DiskOrNetwork {

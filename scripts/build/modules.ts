@@ -4,10 +4,9 @@
  */
 
 /**
- * The WebAssembly modules, built in this order: each a crate compiled for wasm32 with some features, its bindings
- * generated (wasm-bindgen) under its name in `bindings`, then made smaller and faster (wasm-opt). Some crates are built
- * more than once with other features, so each module is bound before the next is compiled (they share Cargo's output
- * file). `bindgen`: more options of wasm-bindgen for that module.
+ * The WebAssembly modules, built in this order: each a crate of its own compiled for wasm32, its bindings
+ * generated (wasm-bindgen) under its name in `bindings`, then made smaller and faster (wasm-opt). `bindgen`: more
+ * options of wasm-bindgen for that module.
  */
 export const MODULES: { name: string; crate: string; cargo: string[]; bindgen?: string[]; why: string }[] = [
   {

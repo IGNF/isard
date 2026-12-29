@@ -2,7 +2,7 @@
 //! style, the ranges of its files), the nodes the streaming draws placed from the view, their points sized by the
 //! level of the nodes drawn under them (`renderer::points::size_level`), Eye-Dome Lighting when the style asks for it
 
-use super::{NodePoints, PointCloudLayer};
+use super::{DrawnNode, PointCloudLayer};
 use isard_graphic_engine::renderer::edl::{DepthRange, Shading};
 use isard_graphic_engine::renderer::points::{PointLook, PointNode, PointsFrame, size_level};
 use isard_map::camera::View;
@@ -89,7 +89,7 @@ fn spacing_for_shader(view: &View, spacing: f64, lat: f64) -> f64 {
 
 /// A node drawn from `view`: its points' anchor (ECEF), the vertical there and the anchor's altitude; the spacing of its
 /// points (metres) at the level they are sized at and the latitude of its center; its node in the tree
-fn place_node(view: &View, node: &NodePoints, (spacing, lat): (f64, f64), key: u32) -> PointNode {
+fn place_node(view: &View, node: &DrawnNode, (spacing, lat): (f64, f64), key: u32) -> PointNode {
     let local = view.ecef_matrix(node.anchor.position);
 
     PointNode {

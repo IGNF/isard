@@ -158,7 +158,7 @@ describe('ogcSource', () => {
 
     serve((url) => (url.pathname.startsWith('/tileMatrixSets/') ? tms : tileset('WorldCRS84Quad', 'map')));
     // A map tileset is not a style's source there
-    await expect(ogcSource('https://example.org/c/map/tiles')).rejects.toThrow("ogcMapTiles'");
+    await expect(ogcSource('https://example.org/c/map/tiles')).rejects.toThrow('use `ogcMapTiles`');
     serve((url) => (url.pathname.startsWith('/tileMatrixSets/') ? tms : tileset('WorldCRS84Quad', 'vector')));
 
     const source = await ogcSource('https://example.org/t/WorldCRS84Quad');

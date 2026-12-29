@@ -1,5 +1,5 @@
 {
-  "about": "Recordings of a map (GeoMap.report) and what was read from them: recorded from the former TypeScript analysis (packages/typescript/src/map/report.ts) when it moved to isard_map::report; a layer is named by its place among those recorded",
+  "about": "Recordings of a map (GeoMap.report) and what was read from them: recorded from the former TypeScript analysis (packages/typescript/src/map/report.ts) when it moved to isard_map::report; a layer is named by its place among those recorded; the medians and 95th percentiles since brought to their definitions (the mean of the two middle values, the nearest rank)",
   "cases": [
     {
       "recording": {
@@ -106,7 +106,7 @@
           "count": 2,
           "fps": 40,
           "interval": { "mean": 24.95, "median": 24.95, "p95": 24.95, "worst": 24.95 },
-          "cpuMs": { "mean": 9.52, "median": 13.03, "p95": 13.03, "worst": 13.03 },
+          "cpuMs": { "mean": 9.52, "median": 9.52, "p95": 13.03, "worst": 13.03 },
           "still": 2
         },
         "longTasks": { "count": 2, "ms": 258.02, "worst": 158.42573642730713 },
@@ -114,20 +114,14 @@
         "layers": [{}, {}, {}],
         "limit": {
           "by": "main-thread",
-          "message": "the main thread: the engine 13.0 ms a frame, the thread held 258.0 ms by long tasks"
+          "message": "the main thread: the engine 9.5 ms a frame, the thread held 258.0 ms by long tasks"
         },
         "causes": [
           {
-            "code": "cpu-bound",
-            "severity": "medium",
-            "message": "the engine works 13.0 ms a frame on the main thread",
-            "remedy": "fewer layers or features changed each frame; work done for each frame by the page (listeners of move or render) moved to a shader or a worker"
-          },
-          {
             "code": "long-tasks",
-            "severity": "medium",
             "message": "the main thread was held 2 times, 258.0 ms in all (158.4 ms at worst): the map stutters",
-            "remedy": "decode or compute large data in a worker, cut long work of the page's into pieces; GeoJSON of many features as vector tiles"
+            "remedy": "decode or compute large data in a worker, cut long work of the page's into pieces; GeoJSON of many features as vector tiles",
+            "severity": "medium"
           }
         ]
       }
@@ -221,7 +215,7 @@
           "count": 2,
           "fps": 40,
           "interval": { "mean": 25.1, "median": 25.1, "p95": 25.1, "worst": 25.1 },
-          "cpuMs": { "mean": 23.76, "median": 30.98, "p95": 30.98, "worst": 30.98 },
+          "cpuMs": { "mean": 23.76, "median": 23.76, "p95": 30.98, "worst": 30.98 },
           "still": 1
         },
         "gpu": {
@@ -239,13 +233,13 @@
         "layers": [{}, { "gpuMs": 2.79 }, { "gpuMs": 0.25 }],
         "limit": {
           "by": "main-thread",
-          "message": "the main thread: the engine 31.0 ms a frame, the thread held 645.3 ms by long tasks"
+          "message": "the main thread: the engine 23.8 ms a frame, the thread held 645.3 ms by long tasks"
         },
         "causes": [
           {
             "code": "cpu-bound",
             "severity": "high",
-            "message": "the engine works 31.0 ms a frame on the main thread",
+            "message": "the engine works 23.8 ms a frame on the main thread",
             "remedy": "fewer layers or features changed each frame; work done for each frame by the page (listeners of move or render) moved to a shader or a worker"
           },
           {
@@ -302,7 +296,7 @@
           "count": 12,
           "fps": 119,
           "interval": { "mean": 8.37, "median": 8.74, "p95": 10.29, "worst": 10.29 },
-          "cpuMs": { "mean": 17.68, "median": 14.99, "p95": 31.21, "worst": 31.21 },
+          "cpuMs": { "mean": 17.68, "median": 14.87, "p95": 31.21, "worst": 31.21 },
           "still": 3
         },
         "gpu": {
@@ -549,7 +543,7 @@
           "count": 2,
           "fps": 30,
           "interval": { "mean": 33.25, "median": 33.25, "p95": 33.25, "worst": 33.25 },
-          "cpuMs": { "mean": 5.18, "median": 5.38, "p95": 5.38, "worst": 5.38 },
+          "cpuMs": { "mean": 5.18, "median": 5.18, "p95": 5.38, "worst": 5.38 },
           "still": 1
         },
         "gpu": {
@@ -566,7 +560,7 @@
         "layers": [{ "gpuMs": 2.63 }, { "gpuMs": 3.25 }, { "gpuMs": 6.19 }],
         "limit": {
           "by": "other",
-          "message": "neither the GPU (13.4 ms) nor the engine (5.4 ms) for a frame every 33.3 ms: the page's work between frames, the browser slowing the tab, or the machine busy elsewhere"
+          "message": "neither the GPU (13.4 ms) nor the engine (5.2 ms) for a frame every 33.3 ms: the page's work between frames, the browser slowing the tab, or the machine busy elsewhere"
         },
         "causes": [
           {
@@ -666,7 +660,7 @@
           "count": 2,
           "fps": 36,
           "interval": { "mean": 27.4, "median": 27.4, "p95": 27.4, "worst": 27.4 },
-          "cpuMs": { "mean": 21.93, "median": 30.86, "p95": 30.86, "worst": 30.86 },
+          "cpuMs": { "mean": 21.93, "median": 21.93, "p95": 30.86, "worst": 30.86 },
           "still": 1
         },
         "longTasks": { "count": 0, "ms": 0, "worst": 0 },
@@ -680,7 +674,7 @@
               "requests": 4,
               "bytes": 14257010,
               "failed": 2,
-              "ms": { "mean": 1868.56, "median": 2216.25, "p95": 3940.28, "worst": 3940.28 },
+              "ms": { "mean": 1868.56, "median": 1741.79, "p95": 3940.28, "worst": 3940.28 },
               "wms": true
             },
             {
@@ -688,7 +682,7 @@
               "requests": 2,
               "bytes": 3892189,
               "failed": 1,
-              "ms": { "mean": 2064.57, "median": 2235.67, "p95": 2235.67, "worst": 2235.67 },
+              "ms": { "mean": 2064.57, "median": 2064.57, "p95": 2235.67, "worst": 2235.67 },
               "wms": false
             },
             {
@@ -696,18 +690,18 @@
               "requests": 2,
               "bytes": 47668,
               "failed": 0,
-              "ms": { "mean": 835.45, "median": 1576.64, "p95": 1576.64, "worst": 1576.64 },
+              "ms": { "mean": 835.45, "median": 835.45, "p95": 1576.64, "worst": 1576.64 },
               "wms": true
             }
           ]
         },
         "layers": [{}, {}],
-        "limit": { "by": "main-thread", "message": "the main thread: the engine 30.9 ms a frame" },
+        "limit": { "by": "main-thread", "message": "the main thread: the engine 21.9 ms a frame" },
         "causes": [
           {
             "code": "cpu-bound",
             "severity": "high",
-            "message": "the engine works 30.9 ms a frame on the main thread",
+            "message": "the engine works 21.9 ms a frame on the main thread",
             "remedy": "fewer layers or features changed each frame; work done for each frame by the page (listeners of move or render) moved to a shader or a worker"
           },
           {
@@ -778,7 +772,7 @@
           "count": 2,
           "fps": 38,
           "interval": { "mean": 26.4, "median": 26.4, "p95": 26.4, "worst": 26.4 },
-          "cpuMs": { "mean": 30.11, "median": 32.72, "p95": 32.72, "worst": 32.72 },
+          "cpuMs": { "mean": 30.11, "median": 30.11, "p95": 32.72, "worst": 32.72 },
           "still": 1
         },
         "gpu": {
@@ -798,13 +792,13 @@
         "layers": [{ "gpuMs": 1.72 }, { "gpuMs": 1.58 }, { "gpuMs": 0.92 }, { "gpuMs": 0.84 }],
         "limit": {
           "by": "main-thread",
-          "message": "the main thread: the engine 32.7 ms a frame, the thread held 236.2 ms by long tasks"
+          "message": "the main thread: the engine 30.1 ms a frame, the thread held 236.2 ms by long tasks"
         },
         "causes": [
           {
             "code": "cpu-bound",
             "severity": "high",
-            "message": "the engine works 32.7 ms a frame on the main thread",
+            "message": "the engine works 30.1 ms a frame on the main thread",
             "remedy": "fewer layers or features changed each frame; work done for each frame by the page (listeners of move or render) moved to a shader or a worker"
           },
           {
@@ -878,7 +872,7 @@
           "count": 2,
           "fps": 49,
           "interval": { "mean": 20.25, "median": 20.25, "p95": 20.25, "worst": 20.25 },
-          "cpuMs": { "mean": 10.89, "median": 16.03, "p95": 16.03, "worst": 16.03 },
+          "cpuMs": { "mean": 10.89, "median": 10.89, "p95": 16.03, "worst": 16.03 },
           "still": 0
         },
         "gpu": {
@@ -900,27 +894,21 @@
         "causes": [
           {
             "code": "gpu-bound",
-            "severity": "medium",
             "message": "the GPU takes 75.5 ms a frame: the frames wait on it",
-            "remedy": "lower the quality (setQuality), or lighten the costliest layers below"
-          },
-          {
-            "code": "cpu-bound",
-            "severity": "medium",
-            "message": "the engine works 16.0 ms a frame on the main thread",
-            "remedy": "fewer layers or features changed each frame; work done for each frame by the page (listeners of move or render) moved to a shader or a worker"
+            "remedy": "lower the quality (setQuality), or lighten the costliest layers below",
+            "severity": "medium"
           },
           {
             "code": "long-tasks",
-            "severity": "medium",
             "message": "the main thread was held 4 times, 343.8 ms in all (107.7 ms at worst): the map stutters",
-            "remedy": "decode or compute large data in a worker, cut long work of the page's into pieces; GeoJSON of many features as vector tiles"
+            "remedy": "decode or compute large data in a worker, cut long work of the page's into pieces; GeoJSON of many features as vector tiles",
+            "severity": "medium"
           },
           {
             "code": "memory-full",
-            "severity": "low",
             "message": "the layers hold 37 of the 4 MB of GPU memory allowed: tiles are evicted and fetched again",
-            "remedy": "a larger budget (GeoMapOptions.memory) on a device that has it, or fewer layers"
+            "remedy": "a larger budget (GeoMapOptions.memory) on a device that has it, or fewer layers",
+            "severity": "low"
           }
         ]
       }
@@ -1007,7 +995,7 @@
           "count": 2,
           "fps": 121,
           "interval": { "mean": 8.25, "median": 8.25, "p95": 8.25, "worst": 8.25 },
-          "cpuMs": { "mean": 16.34, "median": 31.81, "p95": 31.81, "worst": 31.81 },
+          "cpuMs": { "mean": 16.34, "median": 16.34, "p95": 31.81, "worst": 31.81 },
           "still": 1
         },
         "gpu": {
@@ -1026,7 +1014,7 @@
               "requests": 4,
               "bytes": 6976263,
               "failed": 2,
-              "ms": { "mean": 877.05, "median": 763.66, "p95": 2117.18, "worst": 2117.18 },
+              "ms": { "mean": 877.05, "median": 637.56, "p95": 2117.18, "worst": 2117.18 },
               "wms": true
             },
             {
@@ -1050,7 +1038,7 @@
         "layers": [],
         "limit": {
           "by": "main-thread",
-          "message": "the main thread: the engine 31.8 ms a frame, the thread held 1183.3 ms by long tasks"
+          "message": "the main thread: the engine 16.3 ms a frame, the thread held 1183.3 ms by long tasks"
         },
         "causes": [
           {
@@ -1317,7 +1305,7 @@
               "requests": 2,
               "bytes": 5286116,
               "failed": 2,
-              "ms": { "mean": 1006.9, "median": 1109.3, "p95": 1109.3, "worst": 1109.3 },
+              "ms": { "mean": 1006.9, "median": 1006.9, "p95": 1109.3, "worst": 1109.3 },
               "wms": true
             },
             {
@@ -1463,7 +1451,7 @@
               "requests": 4,
               "bytes": 5494688,
               "failed": 3,
-              "ms": { "mean": 1166.56, "median": 1655.66, "p95": 2111.19, "worst": 2111.19 },
+              "ms": { "mean": 1166.56, "median": 1254.08, "p95": 2111.19, "worst": 2111.19 },
               "wms": true
             },
             {
@@ -1471,7 +1459,7 @@
               "requests": 4,
               "bytes": 6393803,
               "failed": 3,
-              "ms": { "mean": 2090.78, "median": 3030.75, "p95": 3283.55, "worst": 3283.55 },
+              "ms": { "mean": 2090.78, "median": 2049.01, "p95": 3283.55, "worst": 3283.55 },
               "wms": true
             }
           ]
@@ -1561,8 +1549,8 @@
         "frames": {
           "count": 12,
           "fps": 17,
-          "interval": { "mean": 60.2, "median": 62.43, "p95": 75.25, "worst": 75.25 },
-          "cpuMs": { "mean": 13.94, "median": 13.25, "p95": 34.25, "worst": 34.25 },
+          "interval": { "mean": 60.2, "median": 61.25, "p95": 75.25, "worst": 75.25 },
+          "cpuMs": { "mean": 13.94, "median": 12.88, "p95": 34.25, "worst": 34.25 },
           "still": 6
         },
         "gpu": {
@@ -1609,7 +1597,7 @@
         "layers": [{ "gpuMs": 9.56 }],
         "limit": {
           "by": "main-thread",
-          "message": "the main thread: the engine 13.3 ms a frame, the thread held 263.7 ms by long tasks"
+          "message": "the main thread: the engine 12.9 ms a frame, the thread held 263.7 ms by long tasks"
         },
         "causes": [
           {
@@ -1621,7 +1609,7 @@
           {
             "code": "cpu-bound",
             "severity": "high",
-            "message": "the engine works 13.3 ms a frame on the main thread",
+            "message": "the engine works 12.9 ms a frame on the main thread",
             "remedy": "fewer layers or features changed each frame; work done for each frame by the page (listeners of move or render) moved to a shader or a worker"
           },
           {
@@ -1729,7 +1717,7 @@
           "count": 2,
           "fps": 19,
           "interval": { "mean": 52.04, "median": 52.04, "p95": 52.04, "worst": 52.04 },
-          "cpuMs": { "mean": 20.43, "median": 25.17, "p95": 25.17, "worst": 25.17 },
+          "cpuMs": { "mean": 20.43, "median": 20.43, "p95": 25.17, "worst": 25.17 },
           "still": 1
         },
         "gpu": {
@@ -1764,7 +1752,7 @@
               "requests": 2,
               "bytes": 1821739,
               "failed": 0,
-              "ms": { "mean": 1284.59, "median": 2508.68, "p95": 2508.68, "worst": 2508.68 },
+              "ms": { "mean": 1284.59, "median": 1284.59, "p95": 2508.68, "worst": 2508.68 },
               "wms": true
             }
           ]
@@ -1772,7 +1760,7 @@
         "layers": [],
         "limit": {
           "by": "main-thread",
-          "message": "the main thread: the engine 25.2 ms a frame, the thread held 662.1 ms by long tasks"
+          "message": "the main thread: the engine 20.4 ms a frame, the thread held 662.1 ms by long tasks"
         },
         "causes": [
           {
@@ -1784,7 +1772,7 @@
           {
             "code": "cpu-bound",
             "severity": "high",
-            "message": "the engine works 25.2 ms a frame on the main thread",
+            "message": "the engine works 20.4 ms a frame on the main thread",
             "remedy": "fewer layers or features changed each frame; work done for each frame by the page (listeners of move or render) moved to a shader or a worker"
           },
           {
@@ -1886,7 +1874,7 @@
           "count": 2,
           "fps": 60,
           "interval": { "mean": 16.77, "median": 16.77, "p95": 16.77, "worst": 16.77 },
-          "cpuMs": { "mean": 28.57, "median": 30.05, "p95": 30.05, "worst": 30.05 },
+          "cpuMs": { "mean": 28.57, "median": 28.57, "p95": 30.05, "worst": 30.05 },
           "still": 1
         },
         "gpu": {
@@ -1918,7 +1906,7 @@
               "requests": 2,
               "bytes": 40751,
               "failed": 0,
-              "ms": { "mean": 440.47, "median": 769, "p95": 769, "worst": 769 },
+              "ms": { "mean": 440.47, "median": 440.47, "p95": 769, "worst": 769 },
               "wms": true
             },
             {
@@ -1934,7 +1922,7 @@
         "layers": [{ "gpuMs": 19.34 }, { "gpuMs": 6.5 }, {}, { "gpuMs": 22.5 }],
         "limit": {
           "by": "main-thread",
-          "message": "the main thread: the engine 30.1 ms a frame, the thread held 620.5 ms by long tasks"
+          "message": "the main thread: the engine 28.6 ms a frame, the thread held 620.5 ms by long tasks"
         },
         "causes": [
           {
@@ -2079,7 +2067,7 @@
               "requests": 2,
               "bytes": 53380,
               "failed": 1,
-              "ms": { "mean": 1594.61, "median": 2678.96, "p95": 2678.96, "worst": 2678.96 },
+              "ms": { "mean": 1594.61, "median": 1594.61, "p95": 2678.96, "worst": 2678.96 },
               "wms": false
             },
             {
@@ -2205,7 +2193,7 @@
           "count": 40,
           "fps": 124,
           "interval": { "mean": 8.06, "median": 8.5, "p95": 10.25, "worst": 10.37 },
-          "cpuMs": { "mean": 13.74, "median": 12.25, "p95": 33.25, "worst": 34.17 },
+          "cpuMs": { "mean": 13.74, "median": 12.25, "p95": 30.26, "worst": 34.17 },
           "still": 21
         },
         "gpu": {
@@ -2349,7 +2337,7 @@
               "requests": 2,
               "bytes": 21990,
               "failed": 1,
-              "ms": { "mean": 103.05, "median": 113.4, "p95": 113.4, "worst": 113.4 },
+              "ms": { "mean": 103.05, "median": 103.05, "p95": 113.4, "worst": 113.4 },
               "wms": true
             },
             {
@@ -2645,7 +2633,7 @@
               "requests": 10,
               "bytes": 10299609,
               "failed": 5,
-              "ms": { "mean": 2252.32, "median": 2640.5, "p95": 5536.65, "worst": 5536.65 },
+              "ms": { "mean": 2252.32, "median": 1786.0, "p95": 5536.65, "worst": 5536.65 },
               "wms": true
             },
             {
@@ -2685,7 +2673,7 @@
           {
             "code": "slow-server",
             "severity": "medium",
-            "message": "tiles.example answers in 2640.5 ms at its median (10 requests)",
+            "message": "tiles.example answers in 1786.0 ms at its median (10 requests)",
             "remedy": "a server closer or cached (a CDN), tiles made in advance rather than on request"
           },
           {
@@ -2973,7 +2961,7 @@
               "requests": 10,
               "bytes": 14990512,
               "failed": 3,
-              "ms": { "mean": 1613.83, "median": 1715.5, "p95": 4142.25, "worst": 4142.25 },
+              "ms": { "mean": 1613.83, "median": 1442.58, "p95": 4142.25, "worst": 4142.25 },
               "wms": true
             },
             {
@@ -3004,7 +2992,7 @@
           {
             "code": "slow-server",
             "severity": "medium",
-            "message": "data.geopf.fr:8443 answers in 1715.5 ms at its median (10 requests)",
+            "message": "data.geopf.fr:8443 answers in 1442.6 ms at its median (10 requests)",
             "remedy": "a server closer or cached (a CDN), tiles made in advance rather than on request"
           },
           {
@@ -3294,7 +3282,7 @@
           "count": 12,
           "fps": 16,
           "interval": { "mean": 61.01, "median": 61.97, "p95": 76.75, "worst": 76.75 },
-          "cpuMs": { "mean": 7.06, "median": 5.95, "p95": 15.25, "worst": 15.25 },
+          "cpuMs": { "mean": 7.06, "median": 5.02, "p95": 15.25, "worst": 15.25 },
           "still": 3
         },
         "gpu": {
@@ -3326,7 +3314,7 @@
               "requests": 10,
               "bytes": 3928874,
               "failed": 4,
-              "ms": { "mean": 2609.35, "median": 3639.58, "p95": 5852, "worst": 5852 },
+              "ms": { "mean": 2609.35, "median": 2884.67, "p95": 5852, "worst": 5852 },
               "wms": true
             },
             {
@@ -3342,7 +3330,7 @@
         "layers": [{ "gpuMs": 2.78 }, {}, { "gpuMs": 0.45 }, { "gpuMs": 2.75 }],
         "limit": {
           "by": "other",
-          "message": "neither the GPU (9.3 ms) nor the engine (6.0 ms) for a frame every 61.0 ms: the page's work between frames, the browser slowing the tab, or the machine busy elsewhere"
+          "message": "neither the GPU (9.3 ms) nor the engine (5.0 ms) for a frame every 61.0 ms: the page's work between frames, the browser slowing the tab, or the machine busy elsewhere"
         },
         "causes": [
           {
@@ -3350,12 +3338,6 @@
             "severity": "high",
             "message": "16 frames a second (a frame every 61.0 ms on average, 76.8 ms at the 95th percentile)",
             "remedy": "neither the GPU nor the engine takes the frames: the page's own work between them (listeners, other scripts), or the browser slowing the tab down (in the background, on battery)"
-          },
-          {
-            "code": "slow-server",
-            "severity": "high",
-            "message": "wms.example.org answers in 3639.6 ms at its median (10 requests)",
-            "remedy": "a server closer or cached (a CDN), tiles made in advance rather than on request"
           },
           {
             "code": "wms",
@@ -3368,6 +3350,12 @@
             "severity": "medium",
             "message": "4 of 11 requests to tiles.example failed",
             "remedy": "check the URLs, the access (keys, CORS) and the zooms the server has (maxzoom)"
+          },
+          {
+            "code": "slow-server",
+            "severity": "medium",
+            "message": "wms.example.org answers in 2884.7 ms at its median (10 requests)",
+            "remedy": "a server closer or cached (a CDN), tiles made in advance rather than on request"
           },
           {
             "code": "wms",
@@ -3661,7 +3649,7 @@
           "count": 2,
           "fps": 22,
           "interval": { "mean": 44.75, "median": 44.75, "p95": 44.75, "worst": 44.75 },
-          "cpuMs": { "mean": 7.16, "median": 13.35, "p95": 13.35, "worst": 13.35 },
+          "cpuMs": { "mean": 7.16, "median": 7.16, "p95": 13.35, "worst": 13.35 },
           "still": 2
         },
         "gpu": {
@@ -3685,7 +3673,7 @@
               "requests": 12,
               "bytes": 19917331,
               "failed": 6,
-              "ms": { "mean": 1462.71, "median": 1072.69, "p95": 5635.75, "worst": 5635.75 },
+              "ms": { "mean": 1462.71, "median": 939.71, "p95": 5635.75, "worst": 5635.75 },
               "wms": true
             },
             {
@@ -3693,7 +3681,7 @@
               "requests": 10,
               "bytes": 10013076,
               "failed": 4,
-              "ms": { "mean": 1628.89, "median": 1769.5, "p95": 4728.83, "worst": 4728.83 },
+              "ms": { "mean": 1628.89, "median": 1742.9, "p95": 4728.83, "worst": 4728.83 },
               "wms": true
             },
             {
@@ -3701,7 +3689,7 @@
               "requests": 8,
               "bytes": 14715923,
               "failed": 4,
-              "ms": { "mean": 1270.76, "median": 1272.25, "p95": 4270.26, "worst": 4270.26 },
+              "ms": { "mean": 1270.76, "median": 1118.15, "p95": 4270.26, "worst": 4270.26 },
               "wms": true
             }
           ]
@@ -3709,99 +3697,87 @@
         "layers": [{ "gpuMs": 15.62 }, { "gpuMs": 7.95 }],
         "limit": {
           "by": "main-thread",
-          "message": "the main thread: the engine 13.3 ms a frame, the thread held 1626.6 ms by long tasks"
+          "message": "the main thread: the engine 7.2 ms a frame, the thread held 1626.6 ms by long tasks"
         },
         "causes": [
           {
-            "code": "cpu-bound",
-            "severity": "high",
-            "message": "the engine works 13.3 ms a frame on the main thread",
-            "remedy": "fewer layers or features changed each frame; work done for each frame by the page (listeners of move or render) moved to a shader or a worker"
-          },
-          {
             "code": "gpu-layer",
-            "severity": "high",
+            "layer": 0,
             "message": "the extrusions layer 1 takes 15.6 ms of the GPU's 33.7 ms a frame",
             "remedy": "draw fewer or simpler buildings at this zoom, or turn their shadows off",
-            "layer": 0
+            "severity": "high"
           },
           {
             "code": "long-tasks",
-            "severity": "high",
             "message": "the main thread was held 3 times, 1626.6 ms in all (743.7 ms at worst): the map stutters",
-            "remedy": "decode or compute large data in a worker, cut long work of the page's into pieces; GeoJSON of many features as vector tiles"
+            "remedy": "decode or compute large data in a worker, cut long work of the page's into pieces; GeoJSON of many features as vector tiles",
+            "severity": "high"
           },
           {
             "code": "slow-frames",
-            "severity": "medium",
             "message": "22 frames a second (a frame every 44.8 ms on average, 44.8 ms at the 95th percentile)",
-            "remedy": "see the causes below; the quality steps down by itself with quality: \"auto\""
-          },
-          {
-            "code": "slow-server",
-            "severity": "medium",
-            "message": "data.geopf.fr:8443 answers in 1072.7 ms at its median (12 requests)",
-            "remedy": "a server closer or cached (a CDN), tiles made in advance rather than on request"
+            "remedy": "neither the GPU nor the engine takes the frames: the page's own work between them (listeners, other scripts), or the browser slowing the tab down (in the background, on battery)",
+            "severity": "medium"
           },
           {
             "code": "wms",
-            "severity": "medium",
             "message": "data.geopf.fr:8443 draws WMS images on request",
-            "remedy": "the same layer as WMTS (or XYZ tiles) from the same server: tiles made in advance, cached"
+            "remedy": "the same layer as WMTS (or XYZ tiles) from the same server: tiles made in advance, cached",
+            "severity": "medium"
           },
           {
             "code": "failed-requests",
-            "severity": "medium",
             "message": "6 of 12 requests to data.geopf.fr:8443 failed",
-            "remedy": "check the URLs, the access (keys, CORS) and the zooms the server has (maxzoom)"
+            "remedy": "check the URLs, the access (keys, CORS) and the zooms the server has (maxzoom)",
+            "severity": "medium"
           },
           {
             "code": "heavy-requests",
-            "severity": "medium",
             "message": "data.geopf.fr:8443 sends 1.6 MB a request",
-            "remedy": "compressed data (Draco or meshopt geometry, KTX2 textures, gzip), smaller tiles"
+            "remedy": "compressed data (Draco or meshopt geometry, KTX2 textures, gzip), smaller tiles",
+            "severity": "medium"
           },
           {
             "code": "slow-server",
-            "severity": "medium",
-            "message": "tiles.example answers in 1769.5 ms at its median (10 requests)",
-            "remedy": "a server closer or cached (a CDN), tiles made in advance rather than on request"
+            "message": "tiles.example answers in 1742.9 ms at its median (10 requests)",
+            "remedy": "a server closer or cached (a CDN), tiles made in advance rather than on request",
+            "severity": "medium"
           },
           {
             "code": "wms",
-            "severity": "medium",
             "message": "tiles.example draws WMS images on request",
-            "remedy": "the same layer as WMTS (or XYZ tiles) from the same server: tiles made in advance, cached"
+            "remedy": "the same layer as WMTS (or XYZ tiles) from the same server: tiles made in advance, cached",
+            "severity": "medium"
           },
           {
             "code": "failed-requests",
-            "severity": "medium",
             "message": "4 of 10 requests to tiles.example failed",
-            "remedy": "check the URLs, the access (keys, CORS) and the zooms the server has (maxzoom)"
+            "remedy": "check the URLs, the access (keys, CORS) and the zooms the server has (maxzoom)",
+            "severity": "medium"
           },
           {
             "code": "slow-server",
-            "severity": "medium",
-            "message": "wms.example.org answers in 1272.3 ms at its median (8 requests)",
-            "remedy": "a server closer or cached (a CDN), tiles made in advance rather than on request"
+            "message": "wms.example.org answers in 1118.2 ms at its median (8 requests)",
+            "remedy": "a server closer or cached (a CDN), tiles made in advance rather than on request",
+            "severity": "medium"
           },
           {
             "code": "wms",
-            "severity": "medium",
             "message": "wms.example.org draws WMS images on request",
-            "remedy": "the same layer as WMTS (or XYZ tiles) from the same server: tiles made in advance, cached"
+            "remedy": "the same layer as WMTS (or XYZ tiles) from the same server: tiles made in advance, cached",
+            "severity": "medium"
           },
           {
             "code": "failed-requests",
-            "severity": "medium",
             "message": "4 of 8 requests to wms.example.org failed",
-            "remedy": "check the URLs, the access (keys, CORS) and the zooms the server has (maxzoom)"
+            "remedy": "check the URLs, the access (keys, CORS) and the zooms the server has (maxzoom)",
+            "severity": "medium"
           },
           {
             "code": "heavy-requests",
-            "severity": "medium",
             "message": "wms.example.org sends 1.8 MB a request",
-            "remedy": "compressed data (Draco or meshopt geometry, KTX2 textures, gzip), smaller tiles"
+            "remedy": "compressed data (Draco or meshopt geometry, KTX2 textures, gzip), smaller tiles",
+            "severity": "medium"
           }
         ]
       }
@@ -4116,7 +4092,7 @@
           "count": 12,
           "fps": 18,
           "interval": { "mean": 56.47, "median": 57.71, "p95": 77.08, "worst": 77.08 },
-          "cpuMs": { "mean": 10.38, "median": 5.74, "p95": 29.85, "worst": 29.85 },
+          "cpuMs": { "mean": 10.38, "median": 5.55, "p95": 29.85, "worst": 29.85 },
           "still": 5
         },
         "gpu": {
@@ -4156,7 +4132,7 @@
               "requests": 6,
               "bytes": 5526036,
               "failed": 3,
-              "ms": { "mean": 692.26, "median": 701.33, "p95": 1777.12, "worst": 1777.12 },
+              "ms": { "mean": 692.26, "median": 394.65, "p95": 1777.12, "worst": 1777.12 },
               "wms": true
             }
           ]

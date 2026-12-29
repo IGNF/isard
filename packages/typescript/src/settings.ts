@@ -14,6 +14,7 @@ import { isCog } from './map/module.api.ts';
 import type { TerrainModel, TerrainOptions, TerrainSource } from './types.api.ts';
 import type {
   AtmosphereOptions,
+  Basemap,
   CelestialBody,
   Collisions,
   Filled,
@@ -105,6 +106,18 @@ export const rgb = (color: string): [r: number, g: number, b: number] => {
   return [r, g, b];
 };
 
+/** The settings of a map whose options leave them out */
+export const DEFAULTS = {
+  minZoom: 0,
+  maxZoom: 22,
+  maxPitch: 70,
+  projection: 'globe',
+  loading: 'immediate',
+} as const satisfies Partial<GeoMapOptions>;
+
+/** The basemap of a map given none: none off the Earth */
+export const defaultBasemap = (earth: boolean): Basemap => (earth ? 'osm-positron' : 'none');
+
 /** The color behind a map given none: black off the Earth */
 export const defaultBackground = (earth: boolean): string => (earth ? '#f2f2f0' : '#000000');
 
@@ -112,16 +125,16 @@ export const defaultBackground = (earth: boolean): string => (earth ? '#f2f2f0' 
 export const mapSettings = (options: GeoMapOptions, earth: boolean, cogTile: ReadsCogTile): Settings => {
   return {
     body: keptCopy(options.body),
-    zoomRange: [options.minZoom ?? 0, options.maxZoom ?? 22],
-    maxPitch: options.maxPitch ?? 70,
-    projection: options.projection ?? 'globe',
+    zoomRange: [options.minZoom ?? DEFAULTS.minZoom, options.maxZoom ?? DEFAULTS.maxZoom],
+    maxPitch: options.maxPitch ?? DEFAULTS.maxPitch,
+    projection: options.projection ?? DEFAULTS.projection,
     collisions: collisionSettings(options.collisions),
     orthographic: options.orthographic ?? false,
     sky: options.sky ?? true,
     atmosphere: keptCopy(options.atmosphere),
     cogTile,
     terrain: terrainSettings(options.terrain),
-    loading: options.loading ?? 'immediate',
+    loading: options.loading ?? DEFAULTS.loading,
     memory: memoryBudget(options.memory),
     background: rgb(options.background ?? defaultBackground(earth)),
     globeColor: earth ? seaOf('osm-positron') : undefined,

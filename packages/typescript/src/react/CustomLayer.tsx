@@ -16,10 +16,11 @@ export interface CustomLayerProps {
 /** Your WebGPU or WebGL code, or a three.js scene drawn in the map's frame and depth, among the layers of the components */
 export const CustomLayer = ({ layer, order = 0 }: CustomLayerProps): ReactNode => {
   const binding = useContext(MapContext);
-  const initialOrder = useRef(order);
+  const latestOrder = useRef(order);
   const handle = useRef<LayerHandle>(undefined);
   const rank = useRank();
 
+  latestOrder.current = order;
   // Added once the map is there, in the declared order; removed when unmounted, made anew when the layer object changes
   useEffect(() => {
     if (!binding) return;
@@ -27,7 +28,7 @@ export const CustomLayer = ({ layer, order = 0 }: CustomLayerProps): ReactNode =
     const custom = binding.map.addCustomLayer(layer);
 
     handle.current = custom;
-    binding.order.place(custom, initialOrder.current, { rank });
+    binding.order.place(custom, latestOrder.current, { rank });
 
     return () => {
       handle.current = undefined;

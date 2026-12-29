@@ -47,14 +47,17 @@ fn each_definition_read_as_proj_places_its_points() {
             let turn = crs.convergence(lon, lat).to_degrees() - number("convergence");
             let scale = match crs {
                 Crs::Projected(projection) => projection.convergence_and_scale(lon, lat).1 - number("scale"),
+                // isard gives these two no scale: the fixture's is compared with nothing
                 Crs::Geographic | Crs::WebMercator => 0.0,
             };
 
-            if forward > tolerance("metres")
-                || back.length() > 1e-9
-                || turn.abs() > tolerance("convergence")
-                || scale.abs() > tolerance("scale")
-            {
+            // Asked as "is close", so that a result that is not a number fails
+            let close = forward <= tolerance("metres")
+                && back.length() <= 1e-9
+                && turn.abs() <= tolerance("convergence")
+                && scale.abs() <= tolerance("scale");
+
+            if !close {
                 failures.push(format!(
                     "{what} at {lon}, {lat}: {forward:.4} m forward, {back} back, {turn:e}° of convergence, {scale:e} of scale"
                 ));

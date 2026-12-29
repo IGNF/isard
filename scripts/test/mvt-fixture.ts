@@ -31,11 +31,10 @@ import {
   varint,
   zigzag,
 } from '../../packages/typescript/test/workers/mvt-writer.ts';
+import { installedVersion } from './installed-version.ts';
 import { type ReadFeature, summary } from './mvt-fingerprint.ts';
 
 const root = join(import.meta.dir, '../..');
-const version = (name: string) =>
-  (JSON.parse(readFileSync(join(root, 'node_modules', name, 'package.json'), 'utf8')) as { version: string }).version;
 
 /** The recorded tiles: what each is, its file in the repository (a visual test's recording is the body gzipped) and
  * where it was served */
@@ -303,7 +302,7 @@ const reference = (data: Uint8Array) =>
 const fixture = {
   $comment:
     'Made by `bun scripts/test/mvt-fixture.ts` from the reference reader; never edited by hand. What each summary holds: scripts/test/mvt-fingerprint.ts',
-  reference: `@mapbox/vector-tile ${version('@mapbox/vector-tile')} on pbf ${version('pbf')}`,
+  reference: `@mapbox/vector-tile ${installedVersion('@mapbox/vector-tile')} on pbf ${installedVersion('pbf')}`,
   tolerance: {
     relative: 1e-15,
     $comment:

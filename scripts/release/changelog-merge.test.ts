@@ -62,4 +62,35 @@ describe('changelog merge', () => {
       merge(base, base, file('### Added\n\n- A.\n\n### Fixed\n\n- F.', '- An old fix, corrected.')),
     ).toBeUndefined();
   });
+
+  test('their change of a text that is no entry is left to git', () => {
+    const introduced = file('A first paragraph.\n\n### Added\n\n- A.\n\n### Fixed\n\n- F.');
+    const explained = file('### Added\n\nWhat these need.\n\n- A.\n\n### Fixed\n\n- F.');
+
+    expect(merge(base, base, introduced)).toBeUndefined();
+    expect(merge(base, base, explained)).toBeUndefined();
+    // Ours alone has it: nothing of theirs to lose
+    expect(merge(base, introduced, base)).toBe(introduced);
+  });
+
+  test('an entry both sides rewrote is left to git, not kept in both versions', () => {
+    const ours = base.replace('- A.', '- A, as ours says it.');
+    const theirs = base.replace('- A.', '- A, as theirs says it.');
+
+    expect(merge(base, ours, theirs)).toBeUndefined();
+  });
+
+  test('an entry both sides rewrote the same way stays merged by entries', () => {
+    const rewritten = base.replace('- A.', '- A, said better.');
+    const ours = rewritten.replace('- F.', '- F.\n\n- Ours.');
+
+    expect(merge(base, ours, rewritten)).toBe(ours);
+  });
+
+  test('an entry that begins like an earlier, longer one is removed alone', () => {
+    const both = file('### Added\n\n- The grid, and its labels.\n\n- The grid\n\n- C.');
+    const theirs = file('### Added\n\n- The grid, and its labels.\n\n- C.');
+
+    expect(merge(both, both, theirs)).toBe(theirs);
+  });
 });

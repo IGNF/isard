@@ -10,28 +10,18 @@ import datetime
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-from ._data import camel, plain, to_geojson
+from ._data import GEOMETRIES, camel, plain, to_geojson
 
 if TYPE_CHECKING:
     from ._map import Map
 
 #: GeoJSON's types: a dict of one of them is data, its keys left as they are
-GEOJSON = {
-    "Feature",
-    "FeatureCollection",
-    "Point",
-    "MultiPoint",
-    "LineString",
-    "MultiLineString",
-    "Polygon",
-    "MultiPolygon",
-    "GeometryCollection",
-}
+GEOJSON = {"Feature", "FeatureCollection", *GEOMETRIES}
 
 
 #: Options whose keys are names of their own (a shader's uniforms and textures, a feature's properties, a TopoJSON's
-#: objects), not options
-KEPT = {"uniforms", "properties", "textures", "objects", "attributes"}
+#: objects, the paths of a COLLADA's images, a service's parameters), not options
+KEPT = {"uniforms", "properties", "textures", "objects", "attributes", "images", "params"}
 
 
 def js(code: str) -> dict[str, str]:
@@ -87,6 +77,16 @@ def _numbers(value: Any) -> bool:
     )
 
 
+def _table(value: Any) -> Any:
+    """A literal's value as JSON takes it, its keys as they are"""
+    if isinstance(value, dict):
+        return {str(k): _table(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_table(v) for v in value]
+
+    return plain(value)
+
+
 def to_js(widget: Map, value: Any, key: str | None = None) -> Any:
     """A Python value as the page reads it: the map and its objects as handles, dates, functions as callbacks, frames
     as GeoJSON, columns as lists; the keys of options in camelCase (not those of data). A `datetime` without a time zone
@@ -104,18 +104,46 @@ def to_js(widget: Map, value: Any, key: str | None = None) -> Any:
         return {"$date": moment.isoformat()}
     if callable(value):
         return {"$callback": widget._callback(value)}
-    if key == "data" and _numbers(value):
-        # A shader layer's attribute: its numbers as they are
-        return plain(value)
+    if _numbers(value):
+        # A position, a column of values, a shader layer's attribute (`data`): numbers, a missing one None
+        return plain(list(value) if isinstance(value, tuple) else value)
     if key == "data" or hasattr(value, "__geo_interface__"):
         return to_geojson(value) if value is not None else None
     if hasattr(value, "tolist"):
         return plain(value)
     if isinstance(value, dict):
-        if value.get("type") in GEOJSON or any(k.startswith("$") for k in value):
+        if value.get("type") in GEOJSON or any(str(k).startswith("$") for k in value):
             return value
         # The keys of options in camelCase; those of uniforms (`u_level`) and of properties as they are
-        return {(k if key in KEPT else camel(k)): to_js(widget, v, camel(k)) for k, v in value.items()}
+        # (`str`: the numbers of a point cloud's classes)
+        return {(str(k) if key in KEPT else camel(str(k))): to_js(widget, v, camel(str(k))) for k, v in value.items()}
     if isinstance(value, (list, tuple)):
+        if len(value) == 2 and value[0] == "literal":
+            # MapLibre's expression for a value taken as it is: a table's keys are data (`{"high_veg": "#0a0"}`)
+            return ["literal", _table(value[1])]
+        if all(type(v) in (str, int, float, bool) for v in value):
+            # A column of texts (a color per feature), without a call each
+            return plain(list(value))
         return [to_js(widget, v) for v in value]
-    return value
+    return plain(value)
+
+
+#: What names, in a value of `to_js`, something only a call made in the page finds: a handle, one of isard's exports, a
+#: date, bytes, a JavaScript expression inside an option (one that is the whole option is read with the layer's own)
+PAGE_REFERENCES = {"$handle", "$isard", "$date", "$bytes", "$js"}
+
+
+def names_page_object(option: Any, inside: bool = False) -> bool:
+    """Whether a layer's option (as `to_js` gives it) can only be read by a call made in the page. A Python function
+    is refused: the page would wait for a value it does not give back"""
+    if isinstance(option, dict):
+        if "$callback" in option:
+            raise TypeError("isard: a Python function gives a layer no value: use prop('column') or js('(p) => …')")
+        if any(k in PAGE_REFERENCES and (inside or k != "$js") for k in option):
+            return True
+        if option.get("type") in GEOJSON:
+            return False
+        return any(names_page_object(v, True) for v in option.values())
+    if isinstance(option, list):
+        return any(names_page_object(v, True) for v in option)
+    return False

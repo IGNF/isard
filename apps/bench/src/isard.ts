@@ -107,7 +107,7 @@ if (name === 'moves') {
       };
     },
     shown: shown(map),
-    meshTiles: () => mesh?.stats()?.drawn ?? cloud()?.nodes ?? 0,
+    meshTiles: () => mesh?.stats()?.drawn ?? cloud()?.points ?? 0,
     info(): string {
       const s = mesh?.stats();
       const p = cloud();

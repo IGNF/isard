@@ -1,5 +1,5 @@
 {
-  "generator": "scripts/test/proj4-fixture.ts: proj4 definitions, `read` whether isard must read them and `code` the built-in EPSG code they are (the script's table), each point's `x`, `y`, `convergence` (degrees) and `scale` from  (`proj`, `proj -V`)",
+  "generator": "scripts/test/proj4-fixture.ts: proj4 definitions, `read` whether isard must read them and `code` the built-in EPSG code they are (the script's table), each point's `x`, `y`, `convergence` (degrees) and `scale` from PROJ 9.8.0 (`proj`, `proj -V`)",
   "tolerance": {
     "metres": 0.001,
     "convergence": 0.000001,

@@ -1,6 +1,6 @@
-//! Lambert's conformal conic projection (EPSG method 9802: Lambert-93, the CC zones, with one standard parallel or
-//! two) and its limit at a pole, the polar stereographic one (9829 of a standard parallel, 9810 of a scale at the
-//! pole), on any ellipsoid.
+//! Lambert's conformal conic projection (EPSG method 9802, two standard parallels: Lambert-93, the CC zones; 9801, one)
+//! and its limit at a pole, the polar stereographic one (9829 of a standard parallel, 9810 of a scale at the pole), on
+//! any ellipsoid.
 //!
 //! On the sphere, ρ = ρ₀ e^(−n ψ) and θ = n (λ − λ₀), ψ the isometric latitude (which Mercator's y measures) and λ the
 //! longitude (its x); on the ellipsoid, ψ less the term of its eccentricity (`e atanh(e sin φ)`), small and smooth.
@@ -23,7 +23,7 @@ pub struct Conic {
     y0: f64,
     /// Central meridian (radians)
     lon0: f64,
-    /// Latitude of origin (radians)
+    /// The latitude `reference_latitude` gives (radians)
     lat0: f64,
 }
 
@@ -86,7 +86,7 @@ impl Conic {
 
     /// A polar stereographic projection of scale `k0` at the pole (`north`, else the south's), central meridian `lon0`
     /// and false easting and northing (metres): EPSG's variant A, the Universal Polar Stereographic's (k0 0.994). Its
-    /// latitude of origin where its scale is true (81° 7′ for the UPS), the pole for k0 = 1
+    /// `reference_latitude` is where its scale is true (81° 7′ for the UPS), the pole for k0 = 1
     #[must_use]
     pub fn polar_at_pole(ellipsoid: Ellipsoid, north: bool, k0: f64, lon0: f64, (x0, y0): (f64, f64)) -> Self {
         let n = if north { 1.0 } else { -1.0 };
@@ -125,9 +125,10 @@ impl Conic {
     /// The projection of one of these EPSG codes, None for another:
     ///
     /// - Lambert-93 on GRS 80: 2154, and 9793 and 9794, the same projection on RGF93's v2 and v2b, centimetres apart;
-    /// - the conic conformal zones CC42 to CC50 on GRS 80: 3942 to 3950, and on v2 and v2b 9822 to 9830 and 9842 to 9850;
-    /// - the polar stereographic grids on WGS 84: 3413 NSIDC's north, 3995 the Arctic's, 3031 the Antarctic's, 32661 and
-    ///   32761 the Universal Polar Stereographic's
+    /// - the conic conformal zones CC42 to CC50 on GRS 80: 3942 to 3950, and on v2 and v2b 9822 to 9830 and 9842 to
+    ///   9850;
+    /// - the polar stereographic grids on WGS 84: 3413 NSIDC's north, 3995 the Arctic's, 3031 the Antarctic's, 32661
+    ///   and 32761 the Universal Polar Stereographic's
     #[must_use]
     pub fn from_epsg(code: u32) -> Option<Self> {
         let (grs80, wgs84) = (Ellipsoid::GRS80, Ellipsoid::WGS84);
@@ -188,9 +189,10 @@ impl Conic {
         self.lon0
     }
 
-    /// Latitude of origin (radians): where the scale is nearest true
+    /// The latitude whose parallel sets a flat view's pixels per metre (radians): the origin's for a conic, the one
+    /// where the scale is true for a polar grid
     #[must_use]
-    pub fn latitude_of_origin(&self) -> f64 {
+    pub fn reference_latitude(&self) -> f64 {
         self.lat0
     }
 

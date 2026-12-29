@@ -85,7 +85,7 @@ pub fn flow(mask: &[u8], width: usize, height: usize, east: bool, iterations: us
             }
         })
         .collect();
-    // Over-relaxation near its best for a grid of this size
+    // The best over-relaxation for Laplace's equation on an open square of this size; the buildings make it approximate
     let omega = 2.0 / (1.0 + (std::f64::consts::PI / width.max(height).max(2) as f64).sin());
 
     for _ in 0..iterations {
@@ -114,16 +114,20 @@ pub fn flow(mask: &[u8], width: usize, height: usize, east: bool, iterations: us
         }
     }
 
-    // The velocity: the potential's slope across each open cell (centred where both sides are open)
-    let slope = |i: usize, back: Option<usize>, ahead: Option<usize>| {
-        let open = |j: Option<usize>| j.filter(|&j| !solid(j));
-
-        match (open(back), open(ahead)) {
-            (Some(b), Some(a)) => (phi[a] - phi[b]) / 2.0,
-            (Some(b), None) => phi[i] - phi[b],
-            (None, Some(a)) => phi[a] - phi[i],
-            (None, None) => 0.0,
+    // The velocity through the face between two neighbours: none through a building's wall
+    let through = |from: usize, to: usize| {
+        if solid(from) || solid(to) {
+            0.0
+        } else {
+            phi[to] - phi[from]
         }
+    };
+    // The velocity in the middle of a cell: the mean of its two faces', or its only face's on the grid's edge
+    let slope = |i: usize, back: Option<usize>, ahead: Option<usize>| match (back, ahead) {
+        (Some(b), Some(a)) => f64::midpoint(through(b, i), through(i, a)),
+        (Some(b), None) => through(b, i),
+        (None, Some(a)) => through(i, a),
+        (None, None) => 0.0,
     };
     let mut u = vec![f32::NAN; n];
     let mut v = vec![f32::NAN; n];
@@ -192,6 +196,8 @@ mod tests {
         assert!(u[10 * w + 20].is_nan());
         assert!(u[14 * w + 20] > 1.3, "{}", u[14 * w + 20]);
         assert!(u[10 * w + 16] < 0.5, "{}", u[10 * w + 16]);
+        // Against the wall, the mean of what comes in and of the nothing that goes through it
+        assert!(u[10 * w + 17] < 0.1, "{}", u[10 * w + 17]);
         // In front of the blocks near the street: drawn into it, south above it and north below it
         assert!(
             v[12 * w + 17] < 0.0 && v[17 * w + 17] > 0.0,

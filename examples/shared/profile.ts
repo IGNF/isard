@@ -1,7 +1,7 @@
 /**
  * Elevation profile, shared by the TypeScript and React examples: the relief sampled along a line between two points
- * (`map.elevationAt`, from the relief tiles the map holds: as fine as those loaded there), what it climbs and descends,
- * and the chart of it as SVG paths.
+ * (`map.altitudeAboveSea`, from the relief tiles the map holds: as fine as those loaded there), what it climbs and
+ * descends, and the chart of it as SVG paths.
  */
 import type { LonLat } from 'isard';
 
@@ -9,7 +9,7 @@ import type { LonLat } from 'isard';
 export const START: LonLat = [6.8694, 45.9237];
 export const END: LonLat = [6.8874, 45.8786];
 
-/** A point of the profile: where, how far along the line (metres), its altitude (metres) */
+/** A point of the profile: where, how far along the line (metres), its altitude above the sea (metres) */
 export interface ProfilePoint {
   lonLat: LonLat;
   distance: number;
@@ -33,7 +33,7 @@ export const metres = ([lon1, lat1]: LonLat, [lon2, lat2]: LonLat): number => {
 export const sample = (
   a: LonLat,
   b: LonLat,
-  elevationAt: (lonLat: LonLat) => number | undefined,
+  altitudeAt: (lonLat: LonLat) => number | undefined,
   count = 240,
 ): ProfilePoint[] => {
   const length = metres(a, b);
@@ -42,7 +42,7 @@ export const sample = (
     const t = i / (count - 1);
     const lonLat: LonLat = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 
-    return { lonLat, distance: length * t, elevation: elevationAt(lonLat) };
+    return { lonLat, distance: length * t, elevation: altitudeAt(lonLat) };
   }).filter((p): p is ProfilePoint => p.elevation !== undefined);
 };
 

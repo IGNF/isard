@@ -319,7 +319,7 @@ mod on_wgpu {
     use isard_rhi::wgpu::frame::{Output, Wgpu};
     use std::task::{Context, Poll, Waker};
 
-    /// wgpu drawing frames of 8 × 8, four samples a pixel; None without an adapter
+    /// wgpu drawing frames of 8 × 8, four samples a pixel; None without an adapter (never in CI)
     fn backend() -> Option<Wgpu> {
         let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
 
@@ -339,7 +339,11 @@ mod on_wgpu {
         };
 
         device
-            .inspect_err(|error| eprintln!("no wgpu adapter: {error}"))
+            .inspect_err(|error| {
+                // In CI a failure, where every test would pass undrawn
+                assert!(std::env::var_os("CI").is_none(), "no wgpu adapter: {error}");
+                eprintln!("skipped: no wgpu adapter ({error})");
+            })
             .ok()
             .map(|device| Wgpu::new(device).unwrap())
     }

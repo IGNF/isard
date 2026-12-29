@@ -569,6 +569,13 @@ mod tests {
         let length = |q: &Piece| f64::from((q.to[0] - q.from[0]).hypot(q.to[1] - q.from[1]));
 
         assert!(p.pieces.iter().all(|q| length(q) <= p.grid.size * 1.001));
+
+        // From 0 to 1 along the edge, each piece from where the one before ends
+        let mut fractions: Vec<[f32; 2]> = p.pieces.iter().map(|q| q.fractions).collect();
+
+        fractions.sort_by(|a, b| a[0].total_cmp(&b[0]));
+        assert!(fractions[0][0].abs() < 1e-6 && (fractions[fractions.len() - 1][1] - 1.0).abs() < 1e-6);
+        assert!(fractions.windows(2).all(|two| (two[0][1] - two[1][0]).abs() < 1e-6));
     }
 
     #[test]
@@ -619,10 +626,12 @@ mod tests {
             start: &[0, 3],
             points: &points,
         };
-        // Edge 0 along a line with a point not a number, edge 1 to a node at infinity: no piece reaches them
-        let p = build(&nodes, &[0, 1, 0, 2], Some(&lines), nodes[0]);
+        // Edge 0 along a line with a point not a number, edge 1 to a node at infinity: no piece reaches them; edge 2
+        // between two good nodes keeps its own
+        let p = build(&nodes, &[0, 1, 0, 2, 0, 1], Some(&lines), nodes[0]);
 
         assert!(p.grid.len() < 100_000, "{}", p.grid.len());
+        assert!(p.pieces.iter().any(|q| q.edge == 2), "the good edge's pieces");
         assert!(
             p.pieces
                 .iter()

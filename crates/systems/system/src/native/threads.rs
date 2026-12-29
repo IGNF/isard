@@ -249,6 +249,27 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_result_let_go_leaves_the_tasks_started_since() {
+        let wake: Wake = Arc::new(|| {});
+        let run = |input: &[u8], _: &Vec<u8>| Ok(Box::from([u64::from(input[0])]));
+        let mut threads = Threads::new(1, "test", |state| Ok(state.to_vec()), run, &wake).expect("a thread");
+
+        threads.broadcast(0, &[]);
+        threads.start(task(1, &[1], Priority::Auto));
+        assert_eq!(wait(&mut threads, 1), [(1, Ok(Box::from([1])))]);
+
+        // The tile of task 1 is removed while task 2 runs, then the number 1 is taken again
+        threads.start(task(2, &[2], Priority::Auto));
+        threads.forget(1);
+        threads.start(task(1, &[3], Priority::Auto));
+
+        assert_eq!(
+            wait(&mut threads, 2),
+            [(2, Ok(Box::from([2]))), (1, Ok(Box::from([3])))]
+        );
+    }
+
     /// The results of `threads` until `count` came (or a second went)
     fn wait(threads: &mut Threads<Vec<u8>>, count: usize) -> Vec<(u32, Output)> {
         let start = Instant::now();

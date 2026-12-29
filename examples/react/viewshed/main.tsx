@@ -65,6 +65,9 @@ const roofFinder = (buildings: FeatureCollection<Building>) => {
   };
 };
 
+/** The IGN's relief, made once: the map takes its options again when their object changes */
+const TERRAIN = { model: 'ign' } as const;
+
 const App = () => {
   // The BD TOPO buildings around Montmartre, fetched once
   const buildings = useSource(wfs<Building>('BDTOPO_V3:batiment', [2.332, 48.877, 2.356, 48.893]));
@@ -81,7 +84,7 @@ const App = () => {
         pitch={55}
         bearing={160}
         basemap="ign-plan-grey-vector"
-        terrain={{ model: 'ign' }}
+        terrain={TERRAIN}
         projection="mercator"
       >
         {buildings && roofAt && (

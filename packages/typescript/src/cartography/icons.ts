@@ -140,7 +140,12 @@ export class Icons {
   private pack(pixels: Pixels, options: ImageOptions): Icon | undefined | false {
     const { width, height } = pixels;
 
-    if (!(width > 0 && height > 0) || pixels.data.length < width * height * 4) return undefined;
+    if (!(width > 0 && height > 0)) return undefined;
+    if (pixels.data.length < width * height * 4) {
+      console.warn(`isard: an image of ${width} × ${height} has ${pixels.data.length} bytes, not 4 a pixel: not drawn`);
+
+      return undefined;
+    }
 
     const rgba = new Uint8Array(pixels.data.buffer, pixels.data.byteOffset, width * height * 4);
     // Undefined from the stand-in engine between a GPU loss and the next

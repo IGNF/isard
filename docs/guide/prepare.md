@@ -19,6 +19,7 @@ installed with it), and lists the commands. From a clone of the repository, `car
 | The data | | Why |
 |---|---|---|
 | Yours: a survey, a vehicle's panoramas, a relief or an orthophoto you publish, a layer you serve as files | **prepared** | done once, not in every visitor's page; checked once (`proj-check`, the file opened in QGIS); the map loads longitudes and latitudes and ellipsoidal heights, its defaults |
+| A point cloud (COPC, EPT, Potree) | **on the fly** | its points are reprojected as they are decoded, in the workers, within a millimetre ([CRS and heights](../layers/pointclouds#crs-and-heights)). A plain LAZ or LAS is made a COPC first (PDAL), so that only the nodes in view are downloaded |
 | A service: WMTS, WMS, WFS, OGC API, the Géoplateforme | **on the fly** | its CRS is its own, its data changes: the map reprojects its tiles and features as they arrive ([rasters in another grid](./projections#rasters-in-another-grid), [GeoJSON in another CRS](./projections#geojson-in-another-crs)) |
 | A file the user drops on the map, an API's answer | **on the fly** | it exists only in the page: the map reads its CRS (`crs` member, `.prj`) and reprojects it |
 

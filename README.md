@@ -36,8 +36,8 @@ General-purpose map libraries spend their time on things these maps do not need.
   MapLibre style drawn in workers with its labels above your data, raster tiles, a worldwide relief, on a globe that
   turns into Web Mercator. The Géoplateforme's data for France in one option or call: PLAN.IGN, orthophotos,
   hillshade, the IGN relief, any WMTS, WMS or WFS layer ([Géoplateforme (IGN) data](https://ideal-adventure-zqn6y6p.pages.github.io/guide/geoplateforme)).
-- ⛰️ **Everything on the relief.** Lines, circles, labels and buildings stand on the ground; fills of any size are
-  exact to the pixel over hills and valleys; your own WGSL is drawn over the ground like the basemap.
+- ⛰️ **Everything on the relief.** Lines, circles, labels and buildings stand on the ground; fills of any size
+  lie on hills and valleys; your own WGSL is drawn over the ground like the basemap.
 - 🪐 **The Moon, Mars, any body.** `body: 'moon'`, `'mars'` or an ellipsoid of your own: the globe at its radius
   with its own atmosphere halo (or none), its metres in the camera, the relief and 3D Tiles, NASA's planetary mosaics
   reprojected in the page from longitudes and latitudes, and their relief: `terrain: true` raises Olympus Mons and
@@ -203,7 +203,8 @@ Built to be kept up for ten years by many trades, so each finds its own code in 
   (`scripts/lint/trades.ts`); no GPU or browser in a pure crate (`scripts/lint/dependency-rule.ts`); unit tests inline at the end
   of their module, as Rust has them.
 
-The rules, why each one, and the table of the trades:
+The rules, why each one, and the table of the trades are in the repository ([domain.md](docs/contribute/domain.md)), beside
+the [architecture](docs/architecture.md) and the [decisions and their reasons](docs/contribute/decisions.md); on the site:
 [Trades, and where their code lives](https://ideal-adventure-zqn6y6p.pages.github.io/contribute/domain).
 
 ## Roadmap

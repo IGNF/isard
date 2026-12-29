@@ -1,7 +1,7 @@
 //! The vector tiles a view wants, against those recorded for a set of views (`tests/fixtures/vector-tiles-in-view.json`):
 //! the streaming of `graphic-engine` over the vector tiles' tree asks for the same ones, in the same order.
 
-use isard_graphic_engine::streaming::Streaming;
+use isard_graphic_engine::streaming::{Motion, Streaming};
 use isard_layers::vector_tiles::drawn::KEPT_BYTES;
 use isard_layers::vector_tiles::source::{REFINE_PIXELS, VectorTileSource};
 use isard_map::camera::Camera;
@@ -68,7 +68,7 @@ fn the_traversal_wants_the_tiles_recorded() {
                 refine_pixels: REFINE_PIXELS,
                 first_level: 0,
             },
-            (true, false),
+            Motion::ARRIVED,
             0.0,
         );
 

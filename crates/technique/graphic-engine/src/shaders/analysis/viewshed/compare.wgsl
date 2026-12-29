@@ -212,7 +212,7 @@ fn fragment_compare(in: Screen) -> @location(0) vec4<f32> {
   let edge = select(0.0, seen_in_range(distance, range), shown);
   // The volume up to the scene's surface (the far plane over the sky), its steps shifted from pixel to pixel
   let end = select(b, surface, depth < 1.0 || on_plane);
-  let jitter = fract(52.9829189 * fract(dot(in.position.xy, vec2<f32>(0.06711056, 0.00583715))));
+  let jitter = gradient_noise(in.position.xy);
   let space = select(vec2<f32>(0.0), volume(a, end, jitter), compare.cone.w > 0.5);
 
   if (edge <= 0.0 && space.x <= 0.0 && space.y <= 0.0) {

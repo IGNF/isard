@@ -1,14 +1,16 @@
-//! The relief and the ground in the public API (`map.setTerrain`, `map.elevationAt`, `map.addGround`), declared once for every binding. Never
-//! compiled: wasm-facade reads it (`wasm-facade.toml`), isard's TypeScript target writes the methods into `GeoMap`'s
-//! generated base (`map.api.ts`); the options they take are `presets::TerrainOptions`, declared where the engine reads
-//! them. Both are one function of the engine for the page and the native application alike
-//! (`isard_layers::relief::layer::set_terrain`, `isard_map::map::Map::elevation_at`).
+//! The relief and the ground in the public API (`map.setTerrain`, `map.elevationAt`, `map.altitudeAboveSea`,
+//! `map.addGround`), declared once for every binding. Never compiled: wasm-facade reads it (`wasm-facade.toml`),
+//! isard's TypeScript target writes the methods into `GeoMap`'s generated base (`map.api.ts`); the options they take
+//! are `presets::TerrainOptions`, declared where the engine reads them. Each is one function of the engine for the page
+//! and the native application alike (`isard_layers::relief::layer::set_terrain`, `isard_map::map::Map::elevation_at`,
+//! `isard_map::map::Map::altitude_above_sea`).
 
 /// `GeoMap`'s relief
 #[api(class, map_methods)]
 impl ReliefMethods {
     /// Height of the French geoid above the ellipsoid at a position (metres; 0 away from France): what turns an
-    /// altitude (NGF-IGN69, IGN78 in Corsica: the BD TOPO's, the RGE ALTI's) into a height above the ellipsoid (`fitBounds`, `refine`)
+    /// altitude (NGF-IGN69, IGN78 in Corsica: the BD TOPO's, the RGE ALTI's) into a height above the ellipsoid
+    /// (`fitBounds`, `refine`)
     #[api(
         function = "geoidHeight",
         from = "relief/geoid.ts",
@@ -31,10 +33,19 @@ impl ReliefMethods {
     ) {
     }
 
-    /// Altitude of the relief at a position, in metres (exaggeration included): from the copy of its tiles the map
-    /// keeps, as fine as the tiles loaded there; undefined without relief or where none is loaded yet
+    /// Height of the relief at a position as the map draws it, in metres (exaggeration included): from the copy of its
+    /// tiles the map keeps, as fine as the tiles loaded there; undefined without relief or where none is loaded yet.
+    /// Measured from the ellipsoid where the geoid raises the relief (the `geoid` option of `TerrainOptions`, on by
+    /// default for the IGN's model: some 44 m more than the altitude above the sea in Paris), else from the zero of its
+    /// source. For an altitude above the sea, as maps and signposts give it: `altitudeAboveSea`
     #[api(engine = "elevationAt", returns = "number | undefined")]
     fn elevation_at(#[api(ts = "LonLat", py = "Sequence[float]", spread)] lon_lat: LonLat) {}
+
+    /// Altitude of the relief above the sea at a position, in metres (exaggeration included): `elevationAt` less the
+    /// geoid's height where the geoid raises the relief (NGF-IGN69 with the IGN's model in mainland France), the same
+    /// value elsewhere; undefined where `elevationAt` is
+    #[api(engine = "altitudeAboveSea", returns = "number | undefined")]
+    fn altitude_above_sea(#[api(ts = "LonLat", py = "Sequence[float]", spread)] lon_lat: LonLat) {}
 }
 
 /// The encodings of altitudes in the colors of PNG tiles
@@ -124,11 +135,12 @@ pub enum GroundUniform {
 /// What `map.addGround` takes: the page's WGSL over the ground, what it reads
 #[api(options)]
 pub struct GroundOptions {
-    /// WGSL defining `fn ground(offset: vec2f) -> vec4f`: the color of the ground (premultiplied alpha, 0 for nothing) at
-    /// `offset`, the Mercator offset of the pixel from `anchor` (times `ISARD_CIRCUMFERENCE`: metres of EPSG:3857), exact
-    /// to the millimetre at any zoom. Its uniforms (`uniforms`) are read as `u.<name>`, its textures (`textures`) by their
-    /// names; also there: `isard.zoom`, `isard.pixel_ratio`. Derivatives (`fwidth`, `textureSample`) before any branch
-    /// that depends on the pixel (WGSL's uniformity)
+    /// WGSL defining `fn ground(offset: vec2f) -> vec4f`: the color of the ground (premultiplied alpha, 0 for nothing)
+    /// at `offset`, the Mercator offset of the pixel from `anchor` (times `ISARD_CIRCUMFERENCE`: metres of EPSG:3857),
+    /// in 32 bits: exact to the millimetre within some 15 km of the anchor, to 3 cm at 500 km. Its uniforms
+    /// (`uniforms`) are read as `u.<name>`, its textures (`textures`) by their names; also there: `isard.zoom`,
+    /// `isard.pixel_ratio`. Derivatives (`fwidth`, `textureSample`) before any branch that depends on the pixel (WGSL's
+    /// uniformity)
     #[api(required)]
     pub code: String,
     /// Where the offsets are taken from

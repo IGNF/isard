@@ -256,7 +256,8 @@ export abstract class PanoramasBase extends Layer {
     const onKey = (e: KeyboardEvent) => {
       const step = { z: 1, Z: 1, PageUp: 1, s: -1, S: -1, PageDown: -1 }[e.key];
 
-      if (!step || !this.current) return;
+      // Ctrl+S, Ctrl+Z… are the browser's
+      if (!step || !this.current || e.ctrlKey || e.metaKey || e.altKey) return;
       e.preventDefault();
       this.go((this.current.index + step + this.list.length) % this.list.length).catch(report);
     };

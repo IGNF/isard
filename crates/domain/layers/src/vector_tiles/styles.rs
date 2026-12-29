@@ -6,9 +6,9 @@
 
 use super::source::Deeper;
 use crate::city::landmark_buildings;
-use crate::maplibre_style::expression::{Context, Name, NoProperties, Properties};
+use crate::maplibre_style::expression::{Context, NoProperties};
 use crate::maplibre_style::paint::Part;
-use crate::maplibre_style::value::Value;
+use crate::maplibre_style::tile_properties::{TileProperties, key_indices};
 use crate::maplibre_style::{Drawn, Style, StyleLayer};
 use crate::mvt::{self, GeometryType, TileLayer};
 use glam::DVec2;
@@ -18,7 +18,7 @@ use std::f64::consts::PI;
 
 /// The last zoom a tile of the deepest level is drawn at (stretched past it)
 const LAST_ZOOM: f64 = 24.0;
-/// OpenMapTiles' classes of points of interest whose building is a landmark
+/// OpenMapTiles' classes (its layer `poi`) of points of interest whose building is a landmark
 const LANDMARKS: [&str; 7] = [
     "theatre",
     "museum",
@@ -140,36 +140,11 @@ fn style_zooms(z: f64, deepest: f64, [last_color, last_other]: [f64; 2]) -> [f64
     }
 }
 
-/// A feature's properties as its layer holds them, found by the numbers of the style's names
-struct FeatureProperties<'a> {
-    layer: &'a TileLayer,
-    tags: &'a [[u32; 2]],
-    /// Per name of the style, its key's index in the layer
-    keys: &'a [Option<u32>],
-}
-
-impl Properties for FeatureProperties<'_> {
-    fn get(&self, name: &Name) -> Option<Value<'_>> {
-        let key = (*self.keys.get(name.id as usize)?)?;
-        let &[_, value] = self.tags.iter().rfind(|[k, _]| *k == key)?;
-
-        self.layer.value(value as usize).map(Value::from)
-    }
-
-    fn get_text(&self, name: &str) -> Option<Value<'_>> {
-        let &[_, value] = self
-            .tags
-            .iter()
-            .rfind(|&&[k, _]| self.layer.key(k as usize) == Some(name))?;
-
-        self.layer.value(value as usize).map(Value::from)
-    }
-}
-
 /// The zooms a feature shows over by its layer's filter, as MapLibre evaluates a filter (at the whole zoom under the
 /// camera's): its filter at each whole zoom of the range a tile of level `z` is drawn over (`z - 1` to `last`), from the
-/// first where it holds to past the last (open at the ends of the range, 0 to 0 for a filter that does not read the
-/// zoom); None if it holds at none
+/// first where it holds to the first whole zoom after it where it no longer does: a feature has one range, so that one
+/// a filter shows again further is not drawn there (open at the ends of the range, 0 to 0 for a filter that does not
+/// read the zoom); None if it holds at none
 fn filter_zooms<'a>(layer: &'a StyleLayer, feature: &Context<'a>, z: f64, last: f64) -> Option<[f32; 2]> {
     if !layer.filter.reads_zoom() {
         return layer.filter.holds(feature).then_some([0.0, 0.0]);
@@ -225,7 +200,12 @@ fn landmarks_in(layer: &TileLayer, points: &[[f64; 2]]) -> Vec<bool> {
 }
 
 /// Whether a raised building stands where 3D buildings take its place: its first point in a box of `covered`
-fn replaced(feature: mvt::TileFeature, extent: f64, (vz, vx, vy): (u8, u32, u32), covered: &[[f64; 4]]) -> bool {
+fn replaced(
+    feature: mvt::TileFeature,
+    extent: f64,
+    (source_z, source_x, source_y): (u8, u32, u32),
+    covered: &[[f64; 4]],
+) -> bool {
     if covered.is_empty() {
         return false;
     }
@@ -236,12 +216,12 @@ fn replaced(feature: mvt::TileFeature, extent: f64, (vz, vx, vy): (u8, u32, u32)
         .and_then(|p| p.first())
         .copied()
         .unwrap_or_default();
-    let n = f64::from(1u32 << vz);
+    let n = f64::from(1u32 << source_z);
     // The point in Web Mercator metres, from its place in the world's square [0, 1]
     let world = 2.0 * PI * WEB_MERCATOR_RADIUS;
     let (u, v) = (
-        (f64::from(vx) + f64::from(px) / extent) / n,
-        (f64::from(vy) + f64::from(py) / extent) / n,
+        (f64::from(source_x) + f64::from(px) / extent) / n,
+        (f64::from(source_y) + f64::from(py) / extent) / n,
     );
     let lon_lat = Crs::WebMercator.inverse(DVec2::new((u - 0.5) * world, (0.5 - v) * world));
 
@@ -254,7 +234,7 @@ fn replaced(feature: mvt::TileFeature, extent: f64, (vz, vx, vy): (u8, u32, u32)
 }
 
 /// Whether a feature of this type is drawn by a layer drawing `drawn`: lines from lines and polygons' rings, circles
-/// from points, fills and buildings from polygons
+/// from points (`MapLibre` also draws one at each vertex of a line or a polygon), fills and buildings from polygons
 fn draws(drawn: Drawn, t: GeometryType) -> bool {
     match drawn {
         Drawn::Line => t != GeometryType::Point,
@@ -332,7 +312,7 @@ impl Walk<'_> {
                 continue;
             }
 
-            let properties = FeatureProperties {
+            let properties = TileProperties {
                 layer: data,
                 tags: feature.tags(),
                 keys: &self.keys[l],
@@ -390,28 +370,12 @@ impl Walk<'_> {
     }
 }
 
-/// Per layer of a tile, the index of each of the style's names among its keys
-fn keys_of(layers: &[TileLayer], names: &[String]) -> Vec<Vec<Option<u32>>> {
-    layers
-        .iter()
-        .map(|l| {
-            let mut index: Vec<(&str, u32)> = l.keys().enumerate().map(|(i, k)| (k, i as u32)).collect();
-
-            index.sort_unstable();
-            names
-                .iter()
-                .map(|n| index.binary_search_by(|(k, _)| (*k).cmp(n)).ok().map(|at| index[at].1))
-                .collect()
-        })
-        .collect()
-}
-
 /// The styles of a tile's features in `style`'s drawn layers (read from its tile of the source's deepest level past
 /// it: `layers`, as `source_layers` reads them), in the order they are drawn
 #[must_use]
 pub fn style_tile(style: &Style, layers: &[TileLayer], at: TileAt) -> StyledTile {
-    let d = u32::from(at.z.saturating_sub(at.source_max_zoom));
-    let source = (at.z - d as u8, at.x >> d, at.y >> d);
+    let levels_past = u32::from(at.z.saturating_sub(at.source_max_zoom));
+    let source = (at.z - levels_past as u8, at.x >> levels_past, at.y >> levels_past);
     let deepest = at.deepest.max(at.source_max_zoom);
     let zoom = f64::from(at.z);
     let walk = Walk {
@@ -419,14 +383,14 @@ pub fn style_tile(style: &Style, layers: &[TileLayer], at: TileAt) -> StyledTile
         at,
         source,
         deeper: Deeper {
-            levels: d,
-            offset: (at.x - (source.1 << d), at.y - (source.2 << d)),
+            levels: levels_past,
+            offset: (at.x - (source.1 << levels_past), at.y - (source.2 << levels_past)),
             extent: 0.0,
         },
         zoom,
         zooms: style_zooms(zoom, f64::from(deepest), style.last_stops),
         last: if at.z >= deepest { LAST_ZOOM } else { zoom },
-        keys: keys_of(layers, &style.names),
+        keys: layers.iter().map(|layer| key_indices(layer, &style.names)).collect(),
         points: landmark_points(layers),
     };
     // Per layer of the tile, its landmarks once a building layer needs them
@@ -795,7 +759,7 @@ mod tests {
                 stroke_color: [0.0, 0.0, 1.0, 1.0],
                 radius: [4.0, 4.0, 8.0, 8.0],
                 stroke_width: [2.0; 4],
-                // Halfway between the two zooms its colors are taken at (14 and 15)
+                // At the tile's own level, 14
                 blur: 0.0,
             })]
         );

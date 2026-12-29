@@ -4,7 +4,7 @@
 //!
 //! A frame asks a layer three things, in this order: its update (`update`: what the view needs loaded, its buffers
 //! written, its draws listed), its lists (`dispatches`, `lists`), and after the frame what it may let go
-//! (`held`, `unloadable`, `unload`: the map's memory budget, `update::keep_to_budget`).
+//! (`gpu_bytes`, `unloadable`, `unload`: the map's memory budget, `update::keep_to_budget`).
 
 use super::update::FrameLoading;
 use crate::camera::View;
@@ -95,7 +95,7 @@ pub trait Layer {
     }
 
     /// Whether its application draws it itself, before the frame's pass (a page's raw WebGPU layer)
-    fn draws_page(&self) -> bool {
+    fn drawn_by_application(&self) -> bool {
         false
     }
 
@@ -121,7 +121,7 @@ pub trait Layer {
     }
 
     /// GPU memory of its tiles (bytes): what the map's budget counts (`update::keep_to_budget`)
-    fn held(&self) -> usize {
+    fn gpu_bytes(&self) -> usize {
         0
     }
 
@@ -160,7 +160,7 @@ pub trait Layer {
     /// Whether it is drawn again on the copies of the world the view reaches (`View::copies`): not a layer laying over
     /// the frame what it drew off it (a point cloud's lit points, splats, a heat map, the page's own drawing), which
     /// would cover the frame twice
-    fn repeats(&self) -> bool {
+    fn repeats_on_world_copies(&self) -> bool {
         true
     }
 
@@ -254,8 +254,8 @@ impl<T: Layer + ?Sized> Layer for Box<T> {
         (**self).solid()
     }
 
-    fn draws_page(&self) -> bool {
-        (**self).draws_page()
+    fn drawn_by_application(&self) -> bool {
+        (**self).drawn_by_application()
     }
 
     fn carries_ground(&self) -> bool {
@@ -274,8 +274,8 @@ impl<T: Layer + ?Sized> Layer for Box<T> {
         (**self).wants_scene_depth()
     }
 
-    fn held(&self) -> usize {
-        (**self).held()
+    fn gpu_bytes(&self) -> usize {
+        (**self).gpu_bytes()
     }
 
     fn unloadable(&self, frame: u64, layer: usize, out: &mut Vec<Unloadable<(usize, usize)>>) {
@@ -306,8 +306,8 @@ impl<T: Layer + ?Sized> Layer for Box<T> {
         (**self).pick_nodes()
     }
 
-    fn repeats(&self) -> bool {
-        (**self).repeats()
+    fn repeats_on_world_copies(&self) -> bool {
+        (**self).repeats_on_world_copies()
     }
 
     fn draws_on_ground(&self) -> bool {

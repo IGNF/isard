@@ -195,11 +195,15 @@ map.on('click', async ({ point, lonLat }) => {
 
 // ── Files ──
 
+/** The ids given, those of the files still being read among them */
+const given = new Set<string>();
+
 /** A layer id from a file name, unique */
 const idOf = (name: string): string => {
   let id = name;
 
-  for (let n = 2; layers.entries.has(id); n += 1) id = `${name}-${n}`;
+  for (let n = 2; given.has(id) || layers.entries.has(id); n += 1) id = `${name}-${n}`;
+  given.add(id);
 
   return id;
 };
@@ -301,7 +305,10 @@ const addSource = async (name: string, source: File | string, at?: LonLat): Prom
       }
       case 'pmtiles': {
         const u = url();
-        const { bounds } = await archiveDescription(`pmtiles://${u}`);
+        const { bounds } = await archiveDescription(`pmtiles://${u}`).catch((error: unknown) => {
+          if (typeof source !== 'string') URL.revokeObjectURL(u);
+          throw error;
+        });
 
         layers.add({ type: 'addPmtiles', id, name, url: u }, typeof source === 'string' ? {} : { blob: u });
         if (bounds) fit(bounds);
@@ -324,9 +331,12 @@ const addSource = async (name: string, source: File | string, at?: LonLat): Prom
         );
         break;
       }
-      case 'tiles3d':
-        layers.add({ type: 'addTiles3d', id, name, url: url() });
+      case 'tiles3d': {
+        const u = url();
+
+        layers.add({ type: 'addTiles3d', id, name, url: u }, typeof source === 'string' ? {} : { blob: u });
         break;
+      }
       case 'mbtiles':
         throw new Error('MBTiles are read by the local server: bun scripts/dev/viewer.ts file.mbtiles');
     }
@@ -356,6 +366,7 @@ const flyToCloud = (id: string): void => {
 
       const [lon, lat] = info.center;
 
+      // Some 500 m round its center: what is read first gives no extent
       if (entry) entry.bounds = [lon - 0.005, lat - 0.005, lon + 0.005, lat + 0.005];
 
       return;

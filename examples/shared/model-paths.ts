@@ -22,7 +22,7 @@ const STEPS = 90;
 const VANS = 1000;
 const WALKERS = 10;
 
-/** The arch seen from above the avenue Kléber, tilted */
+/** The arch seen from the south-south-east, tilted */
 export const CAMERA = { center: CENTER, zoom: 16.8, pitch: 55, bearing: -30 };
 
 const SAMPLES = 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models';

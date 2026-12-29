@@ -7,8 +7,8 @@ use glam::{DVec2, DVec3};
 
 /// How near an eye sees (metres): what it is held on or behind does not hide the rest
 const NEAR: f64 = 0.2;
-/// The most the far plane is of the near one: more would leave the depth buffer too coarse at the range, less would hide
-/// what stands near a far-seeing eye (at 4 km of range, 20 cm)
+/// The largest ratio of the far plane to the near one: more would leave the depth buffer too coarse at the range, less
+/// would hide what stands near a far-seeing eye (at 4 km of range, 20 cm)
 const FAR_OVER_NEAR: f64 = 20_000.0;
 /// The far plane past the range, as a part of it: what stands at the range itself is still drawn
 const FAR_MARGIN: f64 = 1.05;

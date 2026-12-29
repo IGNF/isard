@@ -1,6 +1,8 @@
 //! The coordinate reference systems built in, by EPSG code or name, as the SDK knows them (`getCrs`): longitudes
 //! and latitudes (EPSG:4326, and the geographic ETRS89 and RGF93: 4258, 4171, 9777, 9782), Web Mercator (3857) and the
-//! projections of `projection`. WGS 84, ETRS89 and RGF93 are taken as one datum: they differ by less than a metre.
+//! projections of `projection`. WGS 84, ETRS89 and RGF93 are taken as one datum: they
+//! differ by less than a metre (about 0.95 m in 2026; ETRS89 follows the Eurasian plate, some 2.5 cm a year, so they
+//! will be a metre apart around 2029).
 
 use crate::projection::{Conic, Ellipsoid, Projection, Transverse};
 use glam::{DVec2, DVec3};
@@ -284,6 +286,36 @@ pub fn grid_north_of(forward: impl Fn(DVec2) -> DVec2, inverse: impl Fn(DVec2) -
     east.atan2(north.y - south.y).to_degrees()
 }
 
+/// Where the scale of a polar stereographic projection is given
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PolarScale {
+    /// True on this standard parallel (degrees; EPSG's variant B)
+    TrueAt(f64),
+    /// This much at the pole (variant A)
+    AtPole(f64),
+}
+
+impl PolarScale {
+    /// From the two numbers a caller without this type gives: the standard parallel, NaN without one, then the scale at
+    /// the pole, read only without a standard parallel
+    #[must_use]
+    pub fn of_numbers(lat_ts: f64, k0: f64) -> Self {
+        if lat_ts.is_nan() {
+            Self::AtPole(k0)
+        } else {
+            Self::TrueAt(lat_ts)
+        }
+    }
+
+    /// The two numbers `of_numbers` reads, NaN for the one it does not have
+    fn numbers(self) -> [f64; 2] {
+        match self {
+            Self::TrueAt(lat_ts) => [lat_ts, f64::NAN],
+            Self::AtPole(k0) => [f64::NAN, k0],
+        }
+    }
+}
+
 /// A CRS as the parameters it is made from: what a proj4 definition says (`proj4::parameters`), the same families and
 /// numbers as the SDK's projection constructors take (`lambertConformalConic`…), angles in degrees, lengths in metres.
 /// The SDK reads a definition in its texts module and hands these, as numbers (`numbers`, `from_numbers`), to the
@@ -313,10 +345,8 @@ pub enum CrsParameters {
         ellipsoid: Ellipsoid,
         /// North or south pole
         north: bool,
-        /// The standard parallel (variant B); NaN for variant A
-        lat_ts: f64,
-        /// The scale at the pole (variant A); NaN for variant B
-        k0: f64,
+        /// Where its scale is given
+        scale: PolarScale,
         /// The longitude of origin
         lon0: f64,
         /// The false easting and northing
@@ -355,19 +385,13 @@ impl CrsParameters {
             Self::Polar {
                 ellipsoid,
                 north,
-                lat_ts,
-                k0,
+                scale,
                 lon0,
                 false_origin,
-            } if lat_ts.is_nan() => Projection::Conic(Conic::polar_at_pole(ellipsoid, north, k0, lon0, false_origin)),
-            Self::Polar {
-                ellipsoid,
-                north,
-                lat_ts,
-                lon0,
-                false_origin,
-                ..
-            } => Projection::Conic(Conic::polar(ellipsoid, north, lat_ts, lon0, false_origin)),
+            } => Projection::Conic(match scale {
+                PolarScale::TrueAt(lat_ts) => Conic::polar(ellipsoid, north, lat_ts, lon0, false_origin),
+                PolarScale::AtPole(k0) => Conic::polar_at_pole(ellipsoid, north, k0, lon0, false_origin),
+            }),
             Self::Transverse {
                 ellipsoid,
                 lon0,
@@ -410,8 +434,7 @@ impl CrsParameters {
             Self::Polar {
                 ellipsoid: e,
                 north,
-                lat_ts,
-                k0,
+                scale,
                 lon0,
                 false_origin,
             } => (
@@ -420,8 +443,8 @@ impl CrsParameters {
                     e.a,
                     e.f,
                     f64::from(u8::from(north)),
-                    lat_ts,
-                    k0,
+                    scale.numbers()[0],
+                    scale.numbers()[1],
                     lon0,
                     false_origin.0,
                     false_origin.1,
@@ -464,8 +487,7 @@ impl CrsParameters {
             4 => Self::Polar {
                 ellipsoid,
                 north: n(3) > 0.5,
-                lat_ts: n(4),
-                k0: n(5),
+                scale: PolarScale::of_numbers(n(4), n(5)),
                 lon0: n(6),
                 false_origin: (n(7), n(8)),
             },

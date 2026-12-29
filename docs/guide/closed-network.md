@@ -45,7 +45,7 @@ as `isard`:
 ```sh
 npx isard assets isard-assets/ --base https://maps.example.mil/isard-assets/
 #   --only ifc,fonts,styles            a part of them (default all)
-#   --last-code 0x24f                  the fonts' first ranges only (Latin); default all of Unicode
+#   --last-code 0x24f                  the fonts' first ranges only (Latin); default the first 65,536 characters
 ```
 
 | Folder                                  | What                                                                                                                                                       |

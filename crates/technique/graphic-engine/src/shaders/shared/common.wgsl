@@ -7,7 +7,8 @@ fn fullscreen(i: u32) -> vec2<f32> {
   return vec2<f32>(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - 1.0;
 }
 
-// A number from 0 to 1 at a point, the same at the same point (a hash without sines: the same on every GPU)
+// A number from 0 to 1 at a point, the same at the same point and on every GPU: the first component of `hash33` of
+// Dave Hoskins' "Hash without Sine"
 fn hash(q: vec3<f32>) -> f32 {
   var p = fract(q * vec3<f32>(0.1031, 0.1030, 0.0973));
 
@@ -22,4 +23,10 @@ fn unprojected(inverse: mat4x4<f32>, ndc: vec2<f32>, z: f32) -> vec3<f32> {
   let p = inverse * vec4<f32>(ndc, z, 1.0);
 
   return p.xyz / p.w;
+}
+
+// A noise from 0 to 1 of a pixel, even over its neighbours (interleaved gradient noise, Jorge Jimenez, "Next Generation
+// Post Processing in Call of Duty: Advanced Warfare", SIGGRAPH 2014)
+fn gradient_noise(pixel: vec2<f32>) -> f32 {
+  return fract(52.9829189 * fract(dot(pixel, vec2<f32>(0.06711056, 0.00583715))));
 }

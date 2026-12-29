@@ -239,9 +239,8 @@ fn fragment_bent(in: BentOut) -> @location(0) vec4<f32> {
     }
   }
 
-  // Blurred: the edge fading over that many pixels
-  let blur = in.extra.x;
-  var alpha = select(clamp(half - d + 0.5, 0.0, 1.0), clamp((half - d + 0.5) / blur, 0.0, 1.0), blur > 1.0);
+  // The edge fades over a pixel, and over as many more as it is blurred (MapLibre's `line-blur`)
+  var alpha = clamp((half - d + 0.5) / (max(in.extra.x, 0.0) + 1.0), 0.0, 1.0);
 
   // A dash has the caps of its line (0 butt, 1 round, 2 square): half a width past each end, round ones less
   // towards the line's edges

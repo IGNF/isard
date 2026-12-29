@@ -81,7 +81,9 @@ fn fragment(in: VolumeOut) -> @location(0) vec4<f32> {
     let pixels = min(in.level, 1.0 - in.level) / across;
     let line = clamp(in.outline.w * 0.5 - pixels + 0.5, 0.0, 1.0);
 
-    color = mix(color, vec4<f32>(in.outline.rgb, 1.0), line);
+    // Mixed premultiplied: a transparent volume gives its outline none of its color
+    color = mix(vec4<f32>(color.rgb * color.a, color.a), vec4<f32>(in.outline.rgb, 1.0), line);
+    color = vec4<f32>(color.rgb / max(color.a, 1e-4), color.a);
   }
 
   return color;

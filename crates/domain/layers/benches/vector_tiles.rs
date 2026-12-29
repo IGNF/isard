@@ -3,7 +3,7 @@
 //! 18: what a frame of a flight costs. `cargo bench -p isard-layers --bench vector_tiles`
 
 use criterion::{Criterion, criterion_group, criterion_main};
-use isard_graphic_engine::streaming::Streaming;
+use isard_graphic_engine::streaming::{Motion, Streaming};
 use isard_layers::vector_tiles::drawn::KEPT_BYTES;
 use isard_layers::vector_tiles::source::{REFINE_PIXELS, VectorTileSource};
 use isard_map::camera::Camera;
@@ -56,7 +56,7 @@ fn vector_tiles_in_view(c: &mut Criterion) {
                 first_level: 0,
             };
 
-            streaming.update(&source, &measure, (true, false), 0.0);
+            streaming.update(&source, &measure, Motion::ARRIVED, 0.0);
             group.bench_function(format!("{name}, to {deepest}"), |b| {
                 b.iter(|| {
                     let measure = StreamedTiles {
@@ -66,7 +66,7 @@ fn vector_tiles_in_view(c: &mut Criterion) {
                         first_level: 0,
                     };
 
-                    streaming.update(&source, &measure, (true, false), 0.0);
+                    streaming.update(&source, &measure, Motion::ARRIVED, 0.0);
                     streaming.take_work()
                 });
             });

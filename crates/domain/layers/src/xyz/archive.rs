@@ -214,6 +214,11 @@ fn slice(whole: &[u8], offset: u64, length: u64) -> Vec<u8> {
 
 impl<F: Fetch<Body: IntoBytes>> ReadBytes for Ranges<'_, F> {
     async fn read_bytes(&self, offset: u64, length: u64) -> Result<Vec<u8>, String> {
+        // A damaged file's: a request cannot ask for no byte
+        if length == 0 {
+            return Ok(Vec::new());
+        }
+
         let kept = self.whole.borrow().clone();
 
         if let Some(whole) = kept {
@@ -222,7 +227,7 @@ impl<F: Fetch<Body: IntoBytes>> ReadBytes for Ranges<'_, F> {
 
         let request = Request {
             priority: self.priority,
-            range: Some(offset..offset.saturating_add(length.max(1))),
+            range: Some(offset..offset.saturating_add(length)),
             // The file's own: a tile read from it gives its request the time its body takes
             timeout: Some(TIMEOUT),
             ..Request::new(self.url)

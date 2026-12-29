@@ -26,10 +26,11 @@ pub mod shown {
     /// The text's glyphs each placed along its line (their offsets and angles in the glyph table)
     pub const CURVED: u32 = 32;
 }
-/// The most a curved text turns from one glyph to the next (`MapLibre`'s `text-max-angle`, 45°): sharper, it does not
-/// show
+/// The most a curved text turns from one glyph to the next (`text-max-angle`'s default, 45°; the style's own value is
+/// not read): sharper, it does not show
 const MAX_TURN: f64 = std::f64::consts::FRAC_PI_4;
-/// Labels whose anchor is further than this out of the screen are not placed (CSS pixels)
+/// Labels whose anchor is further than this out of the screen are not placed (CSS pixels; `MapLibre`'s
+/// `viewportPadding`)
 const MARGIN: f64 = 100.0;
 /// How much smaller a part the placement before showed is tested against the boxes taken, on each side (CSS pixels),
 /// while the camera moves: a label that only just fits against another lost its place a pixel later and took it back
@@ -93,22 +94,23 @@ impl Room<'_> {
     }
 }
 
-/// How a camera projects the ground, wherever it stands: the globe or not, parallel rays or not, a street-level eye, a
-/// flat view in a projected CRS, the body
-type Projection = (
-    bool,
-    bool,
-    Option<FirstPerson>,
-    Option<isard_geodesy::projection::Projection>,
-    Body,
-);
+/// How a camera projects the ground, wherever it stands
+#[derive(Clone, Copy, PartialEq)]
+struct CameraProjection {
+    globe: bool,
+    orthographic: bool,
+    first_person: Option<FirstPerson>,
+    /// The projection of a flat view in a projected CRS
+    plane: Option<isard_geodesy::projection::Projection>,
+    body: Body,
+}
 
 /// What a placement depends on: the camera (and the screen), the labels, the relief under them, the style, and the
 /// collision grid as the layers above left it
 #[derive(Clone, Copy, PartialEq)]
 pub(super) struct PlaceKey {
     camera: [u64; 8],
-    projection: Projection,
+    projection: CameraProjection,
     relief: (u64, u32),
     style: [u32; 8],
     grid: u64,
@@ -131,7 +133,13 @@ impl PlaceKey {
                 c.elevation,
             ]
             .map(f64::to_bits),
-            projection: (c.globe, c.orthographic, c.first_person, c.plane, c.body),
+            projection: CameraProjection {
+                globe: c.globe,
+                orthographic: c.orthographic,
+                first_person: c.first_person,
+                plane: c.plane,
+                body: c.body,
+            },
             relief: scene
                 .relief
                 .as_ref()
@@ -552,8 +560,9 @@ impl Labels {
                 continue;
             };
 
-            // Smaller further away, as MapLibre's perspective ratio: a tilted view keeps its far labels sparse (through
-            // parallel rays, their size everywhere)
+            // Smaller further away, as MapLibre's perspective ratio (`getPerspectiveRatio`), at most 1.5 where
+            // MapLibre goes to 4, isard's own: a tilted view keeps its far labels sparse (through parallel rays, their
+            // size everywhere)
             let perspective = if view.orthographic {
                 1.0
             } else {

@@ -13,6 +13,7 @@ import type { StyleLayer } from '../../style/style.ts';
 import { warnOfUnsupported } from '../../style/unsupported.ts';
 import type { Drape } from '../../types.ts';
 import { latitude, longitude } from '../../util/geo.ts';
+import { report } from '../../util/report.ts';
 import type { Engine, TaskHost } from '../../wasm/isard_webgpu.js';
 import type { RasterLayer } from '../raster.api.ts';
 import { VectorLayerCompanionsApi, type VectorsOptions } from '../vectors.api.ts';
@@ -69,7 +70,10 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
     },
     start: (_task, id, input, source, urgent) => {
       // The input is a view of the engine's memory: copied
-      this.run(id, input.slice(), source, urgent).catch(() => undefined);
+      this.run(id, input.slice(), source, urgent).catch((error: unknown) => {
+        report(error);
+        this.vector.tileFailed(id);
+      });
     },
     cancel: (_task, id) => this.inFlight.abort(id),
     forget: (_task, id) => this.inFlight.abort(id),

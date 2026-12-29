@@ -151,6 +151,16 @@ A layer crosses four parts, the same way each time; `addCircles` as an example:
 4. **The example and the docs**: the example in its four versions, its page in `docs/` and its entry in
    `docs/examples/catalog.ts` (below), the method in `docs/api.md`.
 
+### Adding an option to a layer
+
+1. Add the field to the layer's options in its trade's `api.rs`, with its doc comment and its `#[api(…)]` attribute: copy a
+   neighbour's (`drape` in `crates/domain/layers/src/city/tiles3d/api.rs`), the attributes are explained at the top of
+   `feature_layers/api.rs`.
+2. Use it in the layer, in the same trade.
+3. Run `bun run api`: the TypeScript method, React, the web component, Python and the reference are generated from it. Never
+   edit a `*.api.ts`.
+4. Add a test and a line to `CHANGELOG.md`.
+
 In the page the map is drawn through WebGPU, in the native application through Vulkan, Metal or DirectX 12: the same
 Rust and the same WGSL. `bun run port <examples>` draws each example through WebGPU, a picture to compare
 with `main`'s (`--browser=firefox` in Firefox); the pitfalls met are in `bindings/engine/README.md`.

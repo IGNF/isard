@@ -174,7 +174,9 @@ const addNative = (column: GeoArrowColumn, chunk: Chunk): void => {
     return;
   }
 
-  const [x, y, z] = coordinates.children.map((child) => child.values);
+  const [x, y, third] = coordinates.children.map((child) => child.values);
+  // The third of `x, y, m` is a measure, no height
+  const z = hasZ(coordinates.type) ? third : undefined;
 
   if (!isFloat64(x) || !isFloat64(y)) throw new Error('isard: GeoArrow coordinates not in 64-bit floats');
   column.separatedChunk(chunk.length, outer, middle, inner, x, y, isFloat64(z) ? z : undefined, validity(chunk));

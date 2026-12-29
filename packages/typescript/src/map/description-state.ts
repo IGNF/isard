@@ -6,11 +6,11 @@
  */
 
 import { applyLayerChange, type BoundLayerSpec, type LayerChange, layerChange } from '../bind/layers.ts';
-import { IGN_PRESETS } from '../cartography/geoplateforme.ts';
+import { withPreset } from '../cartography/geoplateforme.ts';
 import { VectorTiles } from '../cartography/vectortiles.ts';
 import { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
-import { defaultBackground } from '../settings.ts';
+import { collisionSettings, DEFAULTS, defaultBackground, defaultBasemap } from '../settings.ts';
 import type { MapDescription } from '../types.api.ts';
 import type { GeoMapOptions } from '../types.ts';
 import { type ControlSpec, controlOf } from '../ui/control-spec.ts';
@@ -49,10 +49,6 @@ const keysOf = (specs: readonly DescribedLayer[]): string[] => {
     return `${spec.type}:${n}`;
   });
 };
-
-/** A description with its preset's settings under its own */
-const expanded = <T extends Pick<GeoMapOptions, 'preset'>>(spec: T): T =>
-  spec.preset ? { ...IGN_PRESETS[spec.preset], ...spec } : spec;
 
 /** A layer of the next description: the one it is on the map now, if any, and what brings it there (undefined: kept as
  * it is) */
@@ -114,21 +110,21 @@ const applyScene = (map: GeoMap, prev: Scene, next: Scene): void => {
 
   if (changed('body')) throw new Error('isard: a map keeps its body (the Earth, the Moon…): make another map');
   if (changed('basemap') || changed('hillshade')) {
-    map.setBasemap(next.basemap ?? (earth ? 'osm-positron' : 'none'), next.hillshade ?? 0);
+    map.setBasemap(next.basemap ?? defaultBasemap(earth), next.hillshade ?? 0);
   }
-  if (changed('projection')) map.setProjection(next.projection ?? 'globe');
+  if (changed('projection')) map.setProjection(next.projection ?? DEFAULTS.projection);
   if (changed('terrain')) map.setTerrain(next.terrain ?? false);
   if (changed('atmosphere')) map.setAtmosphere(next.atmosphere);
   if (changed('sky')) map.setSky(next.sky ?? true);
   if (changed('background')) map.setBackground(next.background ?? defaultBackground(earth));
   if (changed('sun')) map.setSun(next.sun);
   if (changed('quality')) map.setQuality(next.quality ?? 'high');
-  if (changed('loading')) map.setLoading(next.loading ?? 'immediate');
+  if (changed('loading')) map.setLoading(next.loading ?? DEFAULTS.loading);
   if (changed('targetFrameRate')) map.setTargetFrameRate(next.targetFrameRate);
-  if (changed('minZoom')) map.setMinZoom(next.minZoom ?? 0);
-  if (changed('maxZoom')) map.setMaxZoom(next.maxZoom ?? 22);
-  if (changed('maxPitch')) map.setMaxPitch(next.maxPitch ?? 70);
-  if (changed('collisions')) map.setCollisions(next.collisions ?? { ground: true, buildings: false, clearance: 2 });
+  if (changed('minZoom')) map.setMinZoom(next.minZoom ?? DEFAULTS.minZoom);
+  if (changed('maxZoom')) map.setMaxZoom(next.maxZoom ?? DEFAULTS.maxZoom);
+  if (changed('maxPitch')) map.setMaxPitch(next.maxPitch ?? DEFAULTS.maxPitch);
+  if (changed('collisions')) map.setCollisions(collisionSettings(next.collisions));
   if (changed('orthographic')) map.setOrthographic(next.orthographic ?? false);
 };
 
@@ -154,7 +150,7 @@ export class DescriptionState {
 
   /** The options the map was made with, its credits placed by itself, its described controls */
   started(options: GeoMapOptions, credits: Control | undefined, controls: { spec: ControlSpec; control: Control }[]) {
-    this.scene = sceneOf(expanded(options));
+    this.scene = sceneOf(withPreset(options));
     this.defaultCredits = credits;
     this.controls = controls;
   }
@@ -191,7 +187,7 @@ export class DescriptionState {
    * descriptions given before; resolves once they are there. A layer that cannot be read rejects, the layers left as
    * they were */
   async setSpec(given: MapDescription): Promise<void> {
-    const next = expanded(given);
+    const next = withPreset(given);
     const scene = sceneOf(next);
 
     applyScene(this.map, this.scene, scene);
@@ -290,16 +286,7 @@ export class DescriptionState {
       });
     // Those the application added meanwhile stay, above the description's
     this.entries = [...entries, ...this.entries.filter((e) => !before.includes(e) && stillThere(this.map, e.loaded))];
-    // From the top down, each under the one above it, the engine given the order once
-    this.map.reorderLayers(() => {
-      this.entries
-        .flatMap((e) => layersOf(e.loaded))
-        .reduceRight<Layer | undefined>((above, layer) => {
-          if (above) layer.moveBefore(above);
-
-          return layer;
-        }, undefined);
-    });
+    this.map.arrangeLayers(this.entries.flatMap((e) => layersOf(e.loaded)));
   }
 
   /** The layers of the steps that make one, added; all taken off again if one fails */

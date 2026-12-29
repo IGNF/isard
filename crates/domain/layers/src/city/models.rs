@@ -156,7 +156,7 @@ pub fn reach(anchor: DVec3, positions: impl Iterator<Item = [f32; 3]>) -> f64 {
 pub struct Glow {
     /// Metres from the model's foot up
     pub from: f32,
-    /// Linear red, green, blue
+    /// Red, green, blue as the screen shows them (sRGB)
     pub color: [f32; 3],
 }
 
@@ -165,7 +165,7 @@ pub struct Glow {
 pub struct Highlight {
     /// The feature's number in the model (`hit.index` of a pick)
     pub feature: f32,
-    /// Linear red, green, blue
+    /// Red, green, blue as the screen shows them (sRGB)
     pub color: [f32; 3],
 }
 

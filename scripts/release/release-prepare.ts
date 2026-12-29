@@ -9,6 +9,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { $ } from 'bun';
+import { withVersionSection } from './version-section.ts';
 
 const root = join(import.meta.dir, '../..');
 const version = process.argv[2] ?? '';
@@ -50,12 +51,14 @@ replace('packages/python/pyproject.toml', /^version = "[^"]+"/m, () => `version 
 replace('packages/python/src/isard_map/__init__.py', /__version__ = "[^"]+"/, () => `__version__ = "${version}"`);
 // The changelog's unreleased changes, the version's section
 const today = new Date().toISOString().slice(0, 10);
+const changelogPath = join(root, 'CHANGELOG.md');
+const changelog = readFileSync(changelogPath, 'utf8');
+const prepared = withVersionSection(changelog, version, today);
 
-replace(
-  'CHANGELOG.md',
-  /^## \[Unreleased\]\n/m,
-  () => `## [Unreleased]\n\n## [${version}] - ${today}\n\nWith \`isard-map\` (Python) ${version}.\n`,
-);
+if (prepared === changelog) {
+  console.log(`CHANGELOG.md has its section ${version} already: left as it is, what [Unreleased] holds too`);
+}
+writeFileSync(changelogPath, prepared);
 
 // The lockfiles, the build, the widget made for this isard, the Python reference (it states the package's version)
 await $`cargo update -w -q`;

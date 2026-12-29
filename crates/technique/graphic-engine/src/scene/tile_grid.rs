@@ -72,5 +72,26 @@ mod tests {
         assert_eq!(indices.len() as u32, CORNERS.end);
         assert!(indices.iter().all(|&i| i < count));
         assert_eq!(count, (GRID + 1) * (GRID + 1) + 4 * GRID);
+
+        // The grid's triangles are of its own vertices, each of the skirt's has one of the skirt, the corners' are of
+        // the unit square's four corners
+        let own = (GRID + 1) * (GRID + 1);
+        let (full, rest) = indices.split_at(FULL as usize);
+        let (skirt, corners) = rest.split_at(SKIRT as usize);
+        let is_corner = |i: u32| {
+            let at = i as usize * 2;
+
+            vertices[at..at + 2].iter().all(|side| [0.0, 1.0].contains(side))
+        };
+
+        assert!(full.iter().all(|&i| i < own));
+        assert!(
+            skirt
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .all(|triangle| triangle.iter().any(|&i| i >= own))
+        );
+        assert!(corners.iter().all(|&i| i < own && is_corner(i)));
     }
 }

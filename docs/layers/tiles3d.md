@@ -50,8 +50,8 @@ const buildings = map.addTiles3d({
   url: "https://…/tileset.json",
   geoid: true,
 });
-map.on("click", ({ point }) => {
-  const hit = map.pickFeature(point, { layers: [buildings] });
+map.on("click", async ({ point }) => {
+  const hit = await map.pickFeature(point, { layers: [buildings] });
   console.log(hit?.feature?.properties); // { cleabs, hauteur, nature, usage_1, nombre_d_etages, … }
 });
 ```

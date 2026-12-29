@@ -5,7 +5,7 @@ import type { Feature, FeatureFile } from 'isard';
 /** A commune's attributes as the Shapefile's columns name them (cut to ten characters) */
 export type Commune = { nom_offici: string; population: number; code_insee: string };
 
-/** Lyon and its communes, from the north */
+/** Lyon and its communes, seen from above, north up */
 export const CAMERA = { center: [4.87, 45.79] as [number, number], zoom: 10.4, pitch: 0, bearing: 0 };
 
 /** Colors of the population (inhabitants) */

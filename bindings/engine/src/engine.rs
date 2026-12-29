@@ -21,7 +21,6 @@ use crate::engine::shared::Shared;
 use crate::engine::view::ViewBinding;
 use isard_graphic_engine::renderer::ground::Grid;
 use isard_map::map::layer::Layer;
-use isard_map::map::layers::Rank;
 use isard_rhi::wgpu::device::Device;
 use isard_rhi::wgpu::frame::Wgpu;
 use std::cell::{Cell, RefCell};
@@ -75,8 +74,8 @@ pub struct Engine {
     /// The solid scene's depth from the camera (the views on `targets`'), drawn before the frame's pass for the shadows
     /// and for the layers asking for it (`Layer::wants_scene_depth`)
     scene_depth: Option<scene::SceneDepth>,
-    /// The panorama the page set and the projectors' depth (`setPanorama`); the videos and photos in the scene are
-    /// layers (`addSceneImage`)
+    /// The depth texture the projectors' depths are drawn into, one after the other; the panoramas, videos and photos
+    /// are layers
     pub(crate) imagery: crate::imagery::Imagery,
     /// Images copied into textures since the last frame, closed once it is submitted (the copies read them then)
     pub(crate) copied_images: Vec<crate::host::Image>,
@@ -250,7 +249,7 @@ impl Engine {
             .map(|(id, layer)| {
                 (
                     *id,
-                    as_raster(&**layer).map_or_else(|| layer.held(), RasterLayer::pool_bytes),
+                    as_raster(&**layer).map_or_else(|| layer.gpu_bytes(), RasterLayer::pool_bytes),
                 )
             })
             .filter(|&(_, bytes)| bytes > 0)
@@ -354,13 +353,7 @@ impl Engine {
 }
 
 impl Engine {
-    /// Keeps layer `id` over the layers added after it, under the application's labels (a basemap's labels): the
-    /// native application's, whose engine is never made again (the page keeps its order in `MapModel`)
-    pub fn keep_layer_on_top(&mut self, id: u32) {
-        self.map_view.layered.map.layers.set_rank(id, Rank::KeptOnTop);
-    }
-
-    /// Adds a layer under a new id, returned, under the layers kept on top (`keep_layer_on_top`)
+    /// Adds a layer under a new id, returned, under the layers kept on top (`Rank::KeptOnTop`)
     pub(crate) fn add_layer(&mut self, layer: Box<dyn Layer>) -> u32 {
         self.map_view.layered.map.layers.add(layer)
     }

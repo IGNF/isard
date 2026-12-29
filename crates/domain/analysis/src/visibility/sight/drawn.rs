@@ -1,14 +1,15 @@
 //! The lines of sight drawn (`map.addLineOfSight`), the same for every backend: the lines the page gave
 //! (`crate::visibility::sight::SightLine`) and their outlines of the frame (`renderer::outlines`). A line is
-//! drawn once the probes have measured it (`Probe::measure_sight`), in one color up to the first surface in the way and in another past it.
+//! drawn once the probes have measured it (`ProbeQueue::measure_sight`), in one color up to the first surface in the
+//! way and in another past it.
 
-use crate::visibility::probe::Probe;
+use crate::visibility::probe::ProbeQueue;
 use crate::visibility::sight::SightLine;
 use crate::visibility::viewshed::Reach;
 use isard_graphic_engine::renderer::graph::Listed;
 use isard_graphic_engine::renderer::outlines::{Band, Outlines};
 use isard_map::camera::View;
-use isard_map::ground::Ground;
+use isard_map::ground::ReliefAltitude;
 use isard_rhi::memory::Gpu;
 
 /// The lines drawn and their outlines on the GPU
@@ -43,8 +44,8 @@ impl SightLines {
         &mut self,
         gpu: &dyn Gpu,
         (view, canvas, pixel_ratio): (&View, (u32, u32), f32),
-        probe: &mut Probe,
-        (ground, terrain, now): (&dyn Ground, bool, f64),
+        probe: &mut ProbeQueue,
+        (ground, terrain, now): (&dyn ReliefAltitude, bool, f64),
     ) {
         let mut bands = Vec::new();
 

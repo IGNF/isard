@@ -106,7 +106,9 @@ describe('feature formats', () => {
         const [actual, reference] = await Promise.all([readCase(c, kind), readGeoJson(c.expected, kind)]);
         const count = c.limit ?? featuresOf(reference).length;
 
-        expect(featuresOf(actual).length).toBeGreaterThanOrEqual(count);
+        // A case cut at `limit` compares the first features of a longer file
+        if (c.limit === undefined) expect(featuresOf(actual).length).toBe(count);
+        else expect(featuresOf(actual).length).toBeGreaterThanOrEqual(count);
         expect(same(featuresOf(actual).slice(0, count), featuresOf(reference).slice(0, count))).toEqual([]);
         expect(actual.prj).toBe(c.prj);
       }

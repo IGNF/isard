@@ -11,7 +11,7 @@ struct Project {
   matrix: mat4x4<f32>,
   // The projector's eye, 1 when the ground is the plane z = 0 where nothing was drawn (no relief)
   eye: vec4<f32>,
-  // Its range, its near plane (local frame), the local frame's units per metre there
+  // Its range, its near and far planes (local frame), the local frame's units per metre there
   range: vec4<f32>,
   // The canvas (device pixels), the side of the projector's depth (pixels), the opacity
   size: vec4<f32>,

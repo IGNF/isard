@@ -3,8 +3,9 @@
  * resource timings, the workers posting theirs on a channel the page listens to. Nothing is observed otherwise.
  */
 
-/** The channel of the page and its workers */
-const CHANNEL = 'isard-requests';
+/** The channel of this page and its workers: a name of its own, every page of the site hearing a channel's messages.
+ * The workers have it with their first message (`modules`) */
+export const REQUEST_CHANNEL = `isard-requests-${Math.random().toString(36).slice(2)}`;
 
 /** A request done: its URL, duration (ms), bytes over the network and status (0 where the server hides them: no
  * `Timing-Allow-Origin`) */
@@ -47,11 +48,11 @@ const observe = (add: (requests: TimedRequest[]) => void): (() => void) => {
   return () => observer.disconnect();
 };
 
-/** In a worker: posts its requests on the channel while a page's report records */
-export const postRequestTimings = (): void => {
+/** In a worker: posts its requests on its page's channel (`name`: `REQUEST_CHANNEL`) while a page's report records */
+export const postRequestTimings = (name: string): void => {
   if (typeof BroadcastChannel === 'undefined') return;
 
-  const channel = new BroadcastChannel(CHANNEL);
+  const channel = new BroadcastChannel(name);
   let stop: (() => void) | undefined;
 
   channel.onmessage = ({ data }: MessageEvent<ChannelMessage>) => {
@@ -68,7 +69,7 @@ export const recordRequests = (): (() => TimedRequest[]) => {
     requests.push(...more);
   };
   const stop = observe(add);
-  const channel = typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel(CHANNEL);
+  const channel = typeof BroadcastChannel === 'undefined' ? undefined : new BroadcastChannel(REQUEST_CHANNEL);
 
   if (channel) {
     channel.onmessage = ({ data }: MessageEvent<ChannelMessage>) => {

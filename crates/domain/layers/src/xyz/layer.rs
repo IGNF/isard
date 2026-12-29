@@ -1,5 +1,5 @@
 //! Raster tiles (WMTS / XYZ in Web Mercator, 256 px tiles): `RasterLayer` loads the tiles of one layer, the ground
-//! draws a stack of up to four layers in a single pass (`isard_graphic_engine::renderer::ground`).
+//! draws the layers shown together from one composed page a tile (`isard_graphic_engine::renderer::draping`).
 //!
 //! Its tiles are a quadtree streamed by the view (`super::tiles::RasterTiles`, on
 //! `isard_graphic_engine::streaming`): the tiles wanted, those drawn while others load, the requests to make, cancel
@@ -384,14 +384,14 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
                     static REPORTED: std::sync::Once = std::sync::Once::new();
 
                     REPORTED.call_once(|| H::warn(&format!("isard: a raster tile not copied ({error})")));
-                    self.tiles.masks_mut().push(Job::Clear(slot));
+                    self.tiles.slot_jobs_mut().push(Job::Clear(slot));
                     return;
                 }
                 self.push_mask(tile, slot);
             }
             Pixels::Mosaic(mosaic) => {
                 match mosaic.picture(memory) {
-                    Ok(picture) => self.tiles.masks_mut().push(Job::Reproject {
+                    Ok(picture) => self.tiles.slot_jobs_mut().push(Job::Reproject {
                         slot,
                         mosaic: picture,
                         mesh: std::mem::take(&mut mosaic.mesh),
@@ -400,13 +400,13 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
                         static REPORTED: std::sync::Once = std::sync::Once::new();
 
                         REPORTED.call_once(|| H::warn(&format!("isard: a reprojected tile not drawn ({error})")));
-                        self.tiles.masks_mut().push(Job::Clear(slot));
+                        self.tiles.slot_jobs_mut().push(Job::Clear(slot));
                         return;
                     }
                 }
                 self.push_mask(tile, slot);
             }
-            Pixels::Empty => self.tiles.masks_mut().push(Job::Clear(slot)),
+            Pixels::Empty => self.tiles.slot_jobs_mut().push(Job::Clear(slot)),
             Pixels::Heights(_) => unreachable!("an elevation tile installed above"),
         }
     }
@@ -415,13 +415,13 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
     /// changed
     fn push_mask(&mut self, tile: TileId, slot: u16) {
         match self.mask.as_ref().map(|m| (m.cover(tile), m.outside)) {
-            Some((Cover::Cut { vertices, counts }, outside)) => self.tiles.masks_mut().push(Job::Cut {
+            Some((Cover::Cut { vertices, counts }, outside)) => self.tiles.slot_jobs_mut().push(Job::Cut {
                 slot,
                 vertices,
                 counts,
                 outside,
             }),
-            Some((Cover::Cleared, _)) => self.tiles.masks_mut().push(Job::Clear(slot)),
+            Some((Cover::Cleared, _)) => self.tiles.slot_jobs_mut().push(Job::Clear(slot)),
             Some((Cover::Kept, _)) | None => {}
         }
     }
@@ -548,7 +548,7 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
         }
         self.mask = mask;
         self.abort_requests();
-        self.tiles.masks_mut().clear();
+        self.tiles.slot_jobs_mut().clear();
         // What reads the pool looks at it again whole
         self.tiles.forget();
     }
@@ -591,18 +591,18 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
         self.tiles.invalidate();
     }
 
-    /// The slots the mask changed since the last frame, cleared or cut after their copies: the scene's lists of the
-    /// frame (`isard_graphic_engine::renderer::pages::slots`), drawn into the pool before anything
+    /// The slots to draw into since the last frame (reprojected, cut or cleared after their copies): the scene's lists
+    /// of the frame (`isard_graphic_engine::renderer::pages::slots`), drawn into the pool before anything
     /// reads it (`crate::layered_map::frame_scene::page_nodes`)
-    pub fn prepare_mask(&mut self, gpu: &dyn isard_rhi::memory::Gpu) {
+    pub fn prepare_slots(&mut self, gpu: &dyn isard_rhi::memory::Gpu) {
         let side = self.options.size as u32;
 
-        self.tiles.masks_mut().prepare(gpu, side);
+        self.tiles.slot_jobs_mut().prepare(gpu, side);
     }
 
-    /// Its mask's lists of the frame and what they name
-    pub fn masking(&self) -> isard_graphic_engine::renderer::pages::slots::Masking<'_> {
-        self.tiles.masking()
+    /// The frame's lists drawn into its pool's slots, and what they name
+    pub fn slot_drawing(&self) -> isard_graphic_engine::renderer::pages::slots::SlotDrawing<'_> {
+        self.tiles.slot_drawing()
     }
 
     /// Aborts the requests in flight, frees the images arrived and those waiting for their upload
@@ -665,7 +665,7 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
 }
 
 /// A raster as a layer of the map, told apart from the others by what it is (`scene`: the ground composes the raster
-/// layers, the map draws the others one by one). Its tiles count for nothing in the map's budget of tiles (`held`): its pool is
+/// layers, the map draws the others one by one). Its tiles count for nothing in the map's budget of tiles (`gpu_bytes`): its pool is
 /// made whole once, and taken off that budget apart (`pool_bytes`)
 impl<H: RasterHost, A: AltitudeSource<H>> Layer for RasterLayer<H, A> {
     /// Loads what the view needs and chooses the tiles the ground draws: the tree brought to the view, its requests

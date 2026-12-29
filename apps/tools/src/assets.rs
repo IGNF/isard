@@ -15,7 +15,7 @@ use isard_layers::vector_tiles::known_styles::style_urls;
 use isard_system::url::component;
 use serde_json::{Map, Value, json};
 use std::path::Path;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 /// web-ifc's folder on its CDN, as the SDK's workers load it (TS `WEB_IFC`, `decoding/tasks.ts`)
 const WEB_IFC: &str = "https://cdn.jsdelivr.net/npm/web-ifc@0.0.78/";
@@ -23,7 +23,7 @@ const WEB_IFC: &str = "https://cdn.jsdelivr.net/npm/web-ifc@0.0.78/";
 const IFC_FILES: [&str; 2] = ["web-ifc-api.js", "web-ifc.wasm"];
 /// The fonts of the symbol layers that name none (TS `DEFAULT_FONT` and its bold and italic, `cartography/glyphs.ts`)
 const LABEL_FONTS: [&str; 3] = ["Noto Sans Regular", "Noto Sans Bold", "Noto Sans Italic"];
-/// The last character of the fonts' ranges fetched by default: every range
+/// The last character of the fonts' ranges fetched by default: the first 65,536 characters
 const LAST_CODE: u32 = 0xffff;
 /// A sprite's files: their extension, whether they are a high-density screen's, and their suffix in the folder; its
 /// index and its image first
@@ -107,12 +107,15 @@ fn style_fonts(style: &Value) -> Result<Vec<String>, String> {
     Ok(fonts)
 }
 
-/// `task` done on each of `items`, `PARALLEL` at a time; the first error
+/// `task` done on each of `items`, `PARALLEL` at a time. After an error no other is started, and it is returned
 fn pooled<T: Sync>(items: &[T], task: impl Fn(&T) -> Result<(), String> + Sync) -> Result<(), String> {
     let next = AtomicUsize::new(0);
+    let failed = AtomicBool::new(false);
     let work = || -> Result<(), String> {
-        while let Some(item) = items.get(next.fetch_add(1, Ordering::Relaxed)) {
-            task(item)?;
+        while !failed.load(Ordering::Relaxed)
+            && let Some(item) = items.get(next.fetch_add(1, Ordering::Relaxed))
+        {
+            task(item).inspect_err(|_| failed.store(true, Ordering::Relaxed))?;
         }
 
         Ok(())
@@ -386,6 +389,28 @@ mod tests {
 
     fn args(words: &[&str]) -> Args {
         Args::parse(words.iter().map(|w| (*w).to_owned())).unwrap()
+    }
+
+    #[test]
+    fn a_failed_file_stops_the_others() {
+        let started = AtomicUsize::new(0);
+        let files: Vec<usize> = (0..1000).collect();
+        // The first one fails at once, the others arrive slowly
+        let error = pooled(&files, |&file| {
+            started.fetch_add(1, Ordering::Relaxed);
+
+            if file == 0 {
+                return Err("no network".into());
+            }
+
+            std::thread::sleep(std::time::Duration::from_millis(5));
+
+            Ok(())
+        });
+
+        assert_eq!(error, Err("no network".to_owned()));
+        // Those under way when it failed, or a few more on a busy machine
+        assert!(started.into_inner() < 200);
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! What a layer over the ground reads of the view to find what it draws: the heights it may stand at, how it looks for
 //! its squares in view (`look`), the squares of its grid that may show and the ranges of items they hold, kept from
-//! frame to frame (`Visible`); and the camera as its anchor reads it (`layer_camera`, the globe's horizon). The grid and its items are the graphic
-//! engine's (`isard_graphic_engine::scene::pieces`); this module only reads the view.
+//! frame to frame (`Visible`); and the camera as its anchor reads it (`layer_camera`, the globe's horizon). The grid
+//! and its items are the graphic engine's (`isard_graphic_engine::scene::pieces`); this module only reads the view.
 
 use crate::camera::frames::HORIZON_SHARE;
 use crate::camera::{Camera, View};
@@ -29,12 +29,12 @@ pub fn heights(view: &View, exaggeration: Option<f32>) -> (f64, f64) {
 /// squares past the far plane left out
 #[must_use]
 pub fn look(origin: DVec2, view: &View, exaggeration: Option<f32>, margin: f64) -> Look {
-    (
-        heights(view, exaggeration),
-        world_shift(origin, view.center),
+    Look {
+        heights: heights(view, exaggeration),
+        world_shift: world_shift(origin, view.center),
         margin,
-        true,
-    )
+        inside_far_plane: true,
+    }
 }
 
 /// The camera as the layers read it (`isard_graphic_engine::renderer::frame::LayerCamera`), from `camera` and its
@@ -80,25 +80,40 @@ pub fn visible(grid: &Grid, start: &[u32], view: &View, heights: (f64, f64), shi
 pub fn squares_in_view(grid: &Grid, view: &View, heights: (f64, f64), shift: f64, margin: f64, far: bool) -> Vec<u32> {
     let mut squares = Vec::new();
 
-    squares_in_view_into(grid, view, (heights, shift, margin, far), &mut squares);
+    let look = Look {
+        heights,
+        world_shift: shift,
+        margin,
+        inside_far_plane: far,
+    };
+
+    squares_in_view_into(grid, view, look, &mut squares);
 
     squares
 }
 
-/// `squares_in_view` into `out` (cleared first), with (heights, shift, margin, far): in view on the layer's copy of the
-/// world or on another the view draws
-fn squares_in_view_into(grid: &Grid, view: &View, (heights, shift, margin, far): Look, out: &mut Vec<u32>) {
+/// `squares_in_view` into `out` (cleared first): in view on the layer's copy of the world or on another the view draws
+fn squares_in_view_into(grid: &Grid, view: &View, look: Look, out: &mut Vec<u32>) {
     out.clear();
 
-    let reach = 0.5 + margin.max(0.0) / grid.size;
-    let planes = if far { ALL_PLANES } else { NO_FAR_PLANE };
+    let reach = 0.5 + look.margin.max(0.0) / grid.size;
+    let planes = if look.inside_far_plane {
+        ALL_PLANES
+    } else {
+        NO_FAR_PLANE
+    };
 
     // On its copy of the world, and on those the view draws besides (`View::copies`)
     for copy in std::iter::once(0.0).chain(view.copies()) {
         visit(
             grid,
             view,
-            (heights, shift + copy, reach, planes),
+            Bounds {
+                heights: look.heights,
+                world_shift: look.world_shift + copy,
+                reach,
+                planes,
+            },
             (0, 0, grid.cols, grid.rows),
             out,
         );
@@ -147,8 +162,18 @@ fn nearest_first_into(grid: &Grid, view: &View, shift: f64, squares: &mut Vec<u3
     *squares = ordered;
 }
 
-/// How a layer looks for its squares in view (as `squares_in_view` takes them): heights, shift, margin, far
-pub type Look = ((f64, f64), f64, f64, bool);
+/// How a layer looks for its squares in view (as `squares_in_view` takes them)
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Look {
+    /// The lowest and highest altitudes it may stand at (pixels of the local frame, `heights`)
+    pub heights: (f64, f64),
+    /// Whole worlds added to x: the copy of the world it is drawn on
+    pub world_shift: f64,
+    /// How far what a square holds reaches out of it, past half a square (Mercator)
+    pub margin: f64,
+    /// Whether the squares past the far plane are left out
+    pub inside_far_plane: bool,
+}
 
 /// The squares in view of a layer and the ranges of items they hold, kept from frame to frame: their buffers reused,
 /// and nothing worked out again for the view they were worked out for (the picking pass after a frame, a frame
@@ -168,7 +193,7 @@ type ViewKey = ([u64; 26], Option<Projection>);
 impl Visible {
     /// The bits of everything the squares in view depend on: the view's matrix, center, scale, globe blend and
     /// vertical scale, and the look; and its projection
-    fn key(view: &View, ((low, high), shift, margin, far): Look) -> ViewKey {
+    fn key(view: &View, look: Look) -> ViewKey {
         let mut key = [0u64; 26];
 
         for (k, v) in view.view_proj.to_cols_array().into_iter().enumerate() {
@@ -181,11 +206,11 @@ impl Visible {
             view.world_size,
             view.globe.factor,
             view.vertical,
-            low,
-            high,
-            shift,
-            margin,
-            f64::from(u8::from(far)),
+            look.heights.0,
+            look.heights.1,
+            look.world_shift,
+            look.margin,
+            f64::from(u8::from(look.inside_far_plane)),
         ];
 
         for (k, v) in rest.into_iter().enumerate() {
@@ -214,7 +239,7 @@ impl Visible {
         if self.key != Some(key) {
             squares_in_view_into(grid, view, look, &mut self.squares);
             if nearest_first {
-                nearest_first_into(grid, view, look.1, &mut self.squares);
+                nearest_first_into(grid, view, look.world_shift, &mut self.squares);
             }
             ranges_into(&self.squares, start, &mut self.ranges);
             self.key = Some(key);
@@ -248,13 +273,27 @@ impl Visible {
     }
 }
 
-/// What a square holds and the planes it is tested against: heights, shift, how far (in squares) it reaches out of
-/// the square, the planes of the frustum (`Frustum::cover`)
-type Bounds = ((f64, f64), f64, f64, u8);
+/// What a square holds and the planes it is tested against
+#[derive(Clone, Copy)]
+struct Bounds {
+    /// The lowest and highest altitudes of what it holds (pixels of the local frame)
+    heights: (f64, f64),
+    /// Whole worlds added to x
+    world_shift: f64,
+    /// How far what it holds reaches out of it (in squares)
+    reach: f64,
+    /// The planes of the frustum tested (`Frustum::cover`)
+    planes: u8,
+}
 
 /// Quadtree descent over the squares `x0..x1, y0..y1`: blocks out of the frustum are left out whole
 fn visit(grid: &Grid, view: &View, bounds: Bounds, block: (u32, u32, u32, u32), out: &mut Vec<u32>) {
-    let (heights, shift, reach, planes) = bounds;
+    let Bounds {
+        heights: (lowest, highest),
+        world_shift,
+        reach,
+        planes,
+    } = bounds;
     let (x0, y0, x1, y1) = block;
 
     if x0 >= x1 || y0 >= y1 {
@@ -266,14 +305,14 @@ fn visit(grid: &Grid, view: &View, bounds: Bounds, block: (u32, u32, u32, u32), 
     let hi = grid.min + (DVec2::new(f64::from(x1), f64::from(y1)) + reach) * grid.size;
     let mut corners = [DVec3::ZERO; 18];
 
-    // Three by three points across the block, at the lowest then the highest altitude
-    for (k, corner) in corners.iter_mut().enumerate() {
-        let (i, j) = (k % 3, (k / 3) % 3);
-        let height = if k < 9 { heights.0 } else { heights.1 };
-        let m = lo + (hi - lo) * DVec2::new(i as f64, j as f64) / 2.0;
+    // Three by three points across the block, each at the lowest and at the highest altitude
+    for (k, corner) in corners.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+        let m = lo + (hi - lo) * DVec2::new((k % 3) as f64, (k / 3) as f64) / 2.0;
+        let (ground, up) = view.ground_and_up(m, world_shift);
 
-        *corner = view.position(m, shift) + DVec3::Z * height;
+        *corner = [ground + up * lowest, ground + up * highest];
     }
+
     let (seen, whole) = Frustum::cover(&view.view_proj, &corners, planes);
 
     if !seen {
@@ -384,7 +423,12 @@ mod tests {
                 visit(
                     &grid,
                     &view,
-                    ((0.0, 0.0), 0.0, 0.5, ALL_PLANES),
+                    Bounds {
+                        heights: (0.0, 0.0),
+                        world_shift: 0.0,
+                        reach: 0.5,
+                        planes: ALL_PLANES,
+                    },
                     (x, y, x + 1, y + 1),
                     &mut found,
                 );
@@ -410,7 +454,12 @@ mod tests {
             camera.plane = Projection::from_epsg(epsg);
             camera.view()
         };
-        let look = ((0.0, 0.0), 0.0, 0.0, true);
+        let look = Look {
+            heights: (0.0, 0.0),
+            world_shift: 0.0,
+            margin: 0.0,
+            inside_far_plane: true,
+        };
         let mut kept = Visible::default();
         let before = kept.update(&pieces.grid, &pieces.start, &view(32631), look).to_vec();
         let after = kept.update(&pieces.grid, &pieces.start, &view(32635), look).to_vec();
@@ -481,7 +530,12 @@ mod tests {
         c.height = 600.0;
 
         let view = c.view();
-        let look = ((0.0, 0.0), 0.0, 0.0, true);
+        let look = Look {
+            heights: (0.0, 0.0),
+            world_shift: 0.0,
+            margin: 0.0,
+            inside_far_plane: true,
+        };
         let mut visible = Visible::default();
 
         assert!(visible.cached(&view, look).is_none());
@@ -494,7 +548,12 @@ mod tests {
         // Another view or another look: worked out again
         c.bearing = 30.0;
         assert!(visible.cached(&c.view(), look).is_none());
-        assert!(visible.cached(&view, ((0.0, 1.0), 0.0, 0.0, true)).is_none());
+        let higher = Look {
+            heights: (0.0, 1.0),
+            ..look
+        };
+
+        assert!(visible.cached(&view, higher).is_none());
         visible.invalidate();
         assert!(visible.cached(&view, look).is_none());
     }
@@ -512,7 +571,12 @@ mod tests {
         c.center = o + DVec2::splat(size * 32.0);
 
         let view = c.view();
-        let look = ((0.0, 0.0), 0.0, 0.0, true);
+        let look = Look {
+            heights: (0.0, 0.0),
+            world_shift: 0.0,
+            margin: 0.0,
+            inside_far_plane: true,
+        };
         let mut nearest = Visible::default();
 
         nearest.update_nearest_first(&grid, &start, &view, look);

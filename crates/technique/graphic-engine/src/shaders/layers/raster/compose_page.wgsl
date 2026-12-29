@@ -9,7 +9,7 @@ struct Layer {
   back: vec4<f32>,
   // The slot of the tile, of its stand-in (< 0: none), the fade-in (0 to 1)
   slots: vec4<f32>,
-  // Opacity, saturation
+  // Opacity, saturation, 1 for colors not multiplied by their alpha
   look: vec4<f32>,
   // The uv rect of the page in its mask's tile
   mask_uv: vec4<f32>,

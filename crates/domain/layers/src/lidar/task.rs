@@ -3,9 +3,8 @@
 //! index or a Virtual Point Cloud (its files), or a node (its points, with the grid that places them). Its function
 //! downloads it through the `Fetch` port (HTTP range requests for a COPC file's head, pages and chunks, as the server
 //! answers them) and gives, in one buffer of words (`Loaded`), the bytes of a head, a page or a VPC (read by the layer,
-//! which knows the file's CRS),
-//! the files of an index tile (read here: the engine carries no vector tile decoder), or the node's vertices decoded
-//! here (`points`).
+//! which knows the file's CRS), the files of an index tile (read here: the engine carries no vector tile decoder), or
+//! the node's vertices decoded here (`points`).
 //!
 //! The same function runs on both hosts: natively on the application's threads (`download_and_decode`), in a browser
 //! on the page's decoding workers through the point cloud module (`bindings/points`, the Potree module for a `BROTLI`

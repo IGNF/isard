@@ -3,7 +3,8 @@
 //! (`geojson`); its `name`, `description`, `address`, `styleUrl`, `TimeStamp` (as `time`), extended data (`Data`,
 //! `SimpleData`) and the colors of its style (inline, or shared through `styleUrl` and `StyleMap`) as properties, with
 //! simplestyle's names as togeojson gives them: `stroke`, `stroke-opacity`, `stroke-width`, `fill`, `fill-opacity`,
-//! `marker-color`. A placemark's `id` is its id. Positions in longitudes and latitudes, as KML's always are.
+//! `marker-color` (the icon's color, `icon-color` for togeojson). `altitudeMode` is not read: every altitude given is
+//! kept. A placemark's `id` is its id. Positions in longitudes and latitudes, as KML's always are.
 
 use super::xml::{self, Element};
 use crate::features::geometry::Position;

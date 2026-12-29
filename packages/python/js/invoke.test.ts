@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { Invoker } from './invoke.ts';
+import { Invoker, plain } from './invoke.ts';
 
 const call = (method: string) => ({ target: 'map', method, args: [] });
 
@@ -49,4 +49,44 @@ test('a call waits for what the one before it loads, not for the map to be idle'
   loaded();
   await Promise.all(calls);
   expect(made).toEqual(['flyTo', 'setTime']);
+});
+
+test('an export that does not exist is an error that names it, not an option left out', async () => {
+  const invoker = new Invoker({}, () => {});
+
+  await expect(invoker.resolve({ roofs: { $isard: 'isStret' } })).rejects.toThrow('isard: no export isStret');
+  // An entry point without the name of one of its exports
+  await expect(invoker.resolve({ $isard: 'isard/formats' })).rejects.toThrow('isard: no export isard/formats');
+  expect(await invoker.resolve({ $isard: 'isStreet' })).toBeFunction();
+});
+
+test('a geometry deep in an answer keeps its positions', () => {
+  const polygons = {
+    type: 'MultiPolygon',
+    coordinates: [
+      [
+        [
+          [2, 48],
+          [3, 48],
+          [3, 49],
+          [2, 48],
+        ],
+      ],
+    ],
+  };
+  const features = [{ type: 'Feature', geometry: { type: 'GeometryCollection', geometries: [polygons] } }];
+  const answer = { hits: [{ type: 'FeatureCollection', features }] };
+
+  expect(plain(answer)).toEqual(answer);
+});
+
+test('an answer that contains itself is an error, unless the app does not ask for it', async () => {
+  const loop: Record<string, unknown> = {};
+
+  loop.self = loop;
+
+  const invoker = new Invoker({ loop: () => loop }, () => {});
+
+  await expect(invoker.run(call('loop'))).rejects.toThrow('isard: an answer nested more than');
+  expect(await invoker.run({ ...call('loop'), answer: false })).toBeUndefined();
 });

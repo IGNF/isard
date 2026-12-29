@@ -63,9 +63,11 @@ export const decodeImage = async (blob: Blob, size: number, { signal }: Running)
 /** The canvas images are read back from as pixels, of the last images' side */
 let pixelsCanvas: OffscreenCanvasRenderingContext2D | undefined;
 
-/** An image's pixels at `size` × `size`, read as data (a relief's altitudes in their colors, unpacked by the engine):
- * straight alpha, its colors as they are, another size resized to the nearest pixel (an interpolated color is no
- * value) */
+/**
+ * An image's pixels at `size` × `size`, read as data (a relief's altitudes in their colors, unpacked by the engine):
+ * straight alpha, its colors as they are where it is opaque (a canvas keeps them premultiplied), another size resized
+ * to the nearest pixel (an interpolated color is no value)
+ */
 export const decodePixels = async (blob: Blob, size: number, { signal }: Running): Promise<Answer> => {
   const bitmap = await createImageBitmap(blob, {
     premultiplyAlpha: 'none',

@@ -2,20 +2,36 @@
  * The options a map takes again after its creation, and how: what `<IsardMap>` (React) and `<isard-map>` (the custom
  * element) apply when one changes. The others (`body`, `preset`, `interactive`, the URLs…) are read at creation only
  */
+import { withPreset } from '../cartography/geoplateforme.ts';
 import type { GeoMap } from '../map.ts';
+import { defaultBasemap } from '../settings.ts';
 import type { GeoMapOptions } from '../types.ts';
 import { LIVE_SETTINGS } from './live-options.api.ts';
 
-export const LIVE_OPTIONS: { [K in keyof GeoMapOptions]?: (map: GeoMap, options: GeoMapOptions) => void } = {
+type Apply = (map: GeoMap, options: GeoMapOptions) => void;
+
+/** An option taken away goes back to its preset's value, when the options name one */
+const underPreset =
+  (apply: Apply): Apply =>
+  (map, options) =>
+    apply(map, withPreset(options));
+
+/**
+ * The basemap and its hillshade, set together: one function for both, so that a change of the two sets them once. Those
+ * of the options: a basemap set by `map.setBasemap` alone gives way to them
+ */
+const applyBasemap = underPreset((map, options) => {
+  const { basemap, body = 'earth', hillshade = 0 } = options;
+
+  map.setBasemap(basemap ?? defaultBasemap(body === 'earth'), hillshade);
+});
+
+export const LIVE_OPTIONS: { [K in keyof GeoMapOptions]?: Apply } = {
   quality: (map, o) => map.setQuality(o.quality ?? 'high'),
   targetFrameRate: (map, o) => map.setTargetFrameRate(o.targetFrameRate),
-  basemap: (map, o) => {
-    if (o.basemap) map.setBasemap(o.basemap, o.hillshade);
-  },
-  hillshade: (map, o) => {
-    if (o.basemap) map.setBasemap(o.basemap, o.hillshade);
-  },
-  ...LIVE_SETTINGS,
+  basemap: applyBasemap,
+  hillshade: applyBasemap,
+  ...Object.fromEntries(Object.entries(LIVE_SETTINGS).map(([option, apply]) => [option, underPreset(apply)])),
 };
 
 export const isLiveOption = (key: string): key is keyof typeof LIVE_OPTIONS => key in LIVE_OPTIONS;

@@ -3,11 +3,11 @@
 
 use super::Options;
 use super::backend::NativeBackend;
-use super::controls::Controls;
+use super::controls::{Controls, DOUBLE_TAP_TOLERANCE};
 use super::native_map::{NativeMap, light};
 use super::network::Wake;
 use super::open::open;
-use super::picking::{self, Picking};
+use super::picking::{self, CLICK_TOLERANCE, Picking};
 use super::profile::Profile;
 use isard_map::navigation::controls::Finger;
 use isard_system::native::local::run_tasks;
@@ -35,7 +35,7 @@ struct Arrived;
 ///
 /// When the window's event loop could not run, the map could not be opened or a frame could not be drawn
 pub fn run<B: NativeBackend>(options: Options) -> Result<(), String> {
-    // iOS 27 stops an app without a scene: its scene's delegate, which the Info.plist names, registered first
+    // The scene's delegate, which the Info.plist names, is registered first (`scene`)
     #[cfg(target_os = "ios")]
     super::scene::register();
 
@@ -191,6 +191,12 @@ impl<B: NativeBackend> ApplicationHandler<Arrived> for App<B> {
         }
     }
 
+    /// The map let go here: on macOS, Cmd+Q ends the process once this returns, without dropping anything, and the
+    /// videos' temporary copies would stay
+    fn exiting(&mut self, _: &ActiveEventLoop) {
+        self.running = None;
+    }
+
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
         let Some(running) = &mut self.running else {
             return;
@@ -241,14 +247,15 @@ impl<B: NativeBackend> Running<B> {
                 let ratio = map.pixel_ratio();
                 let at = (position.x / ratio, position.y / ratio);
 
-                self.picking.moved(map, at);
+                if self.controls.is_dragging(None) {
+                    self.picking.follow(at);
+                } else {
+                    self.picking.hover(map, at);
+                }
                 self.controls.cursor(map, at)
             }
             WindowEvent::MouseInput { state, button, .. } => {
-                if *button == MouseButton::Left {
-                    self.picking.button(map, *state == ElementState::Pressed);
-                }
-                self.controls.button(map, *button, *state);
+                self.pressed(*button, *state);
                 true
             }
             WindowEvent::MouseWheel { delta, .. } => {
@@ -301,8 +308,35 @@ impl<B: NativeBackend> Running<B> {
         }
     }
 
-    /// Touches as on the page (`isard_map::navigation::controls`): a finger pans the map, kept going on release; two
-    /// tilt it moving up or down together, else zoom round their middle as they part and turn it as they turn
+    /// A mouse's button pressed or released at the cursor. The left one released where it was pressed is a click,
+    /// unless another button held the map
+    fn pressed(&mut self, button: MouseButton, state: ElementState) {
+        let map = &mut self.map;
+        let at = self.controls.cursor_at();
+        let holds_left = |controls: &Controls| controls.is_dragging(Some(MouseButton::Left));
+
+        if state == ElementState::Released
+            && button == MouseButton::Left
+            && holds_left(&self.controls)
+            && self.picking.release(map, at)
+        {
+            self.controls
+                .click(map, at, isard_system::platform::now(), CLICK_TOLERANCE);
+
+            return;
+        }
+
+        let held = holds_left(&self.controls);
+
+        self.controls.button(map, button, state);
+        if !held && holds_left(&self.controls) {
+            self.picking.press(at, true);
+        }
+    }
+
+    /// Touches as on the page (`isard_map::navigation::controls`): a finger pans the map, kept going on release, and
+    /// its tap is a click; two tilt it moving up or down together, else zoom round their middle as they part and turn
+    /// it as they turn
     fn touched(&mut self, touch: &winit::event::Touch) {
         use winit::event::TouchPhase;
 
@@ -318,6 +352,7 @@ impl<B: NativeBackend> Running<B> {
                 });
                 self.touches.iter_mut().for_each(|f| f.moved = glam::DVec2::ZERO);
                 self.touch_ids.push(touch.id);
+                self.picking.press((at.x, at.y), self.touches.len() == 1);
                 self.map.grab();
                 return;
             }
@@ -328,7 +363,20 @@ impl<B: NativeBackend> Running<B> {
                     self.touch_ids.remove(i);
                     self.touches.remove(i);
                 }
-                if lifted.is_some() && self.touches.is_empty() && self.map.release(at.x, at.y) {
+                if lifted.is_none() || !self.touches.is_empty() {
+                    return;
+                }
+                if touch.phase == TouchPhase::Cancelled {
+                    self.picking.cancel();
+                }
+                if self.picking.release(&mut self.map, (at.x, at.y)) {
+                    self.controls.click(
+                        &mut self.map,
+                        (at.x, at.y),
+                        isard_system::platform::now(),
+                        DOUBLE_TAP_TOLERANCE,
+                    );
+                } else if self.map.release(at.x, at.y) {
                     self.window.request_redraw();
                 }
                 return;
@@ -342,6 +390,7 @@ impl<B: NativeBackend> Running<B> {
         let from = self.touches[i].at;
 
         self.touches[i].moved += at - from;
+        self.picking.follow((at.x, at.y));
         match self.touches.as_slice() {
             [_] => self.map.drag(from.x, from.y, at.x, at.y),
             [a, b] => {

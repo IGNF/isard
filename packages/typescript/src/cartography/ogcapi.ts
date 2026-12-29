@@ -46,7 +46,7 @@ export const ogcSource = async (
   const credit = attribution ? { attribution } : {};
 
   if (grid && dataType !== 'vector') {
-    throw new Error(`isard: ${String(url)}: a map tileset in another grid than Web Mercator is ogcMapTiles'`);
+    throw new Error(`isard: ${String(url)}: this map tileset is not in Web Mercator: use \`ogcMapTiles\``);
   }
   if (grid) {
     // Its tiles as Web Mercator ones (the `regrid:` URL the services module wrote) and the map zooms they span

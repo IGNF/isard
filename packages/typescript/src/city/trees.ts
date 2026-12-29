@@ -33,14 +33,16 @@ export const treeKind = (properties: Properties): TreeKind => {
   if (properties.leaf_type === 'needleleaved') return 'conifer';
   if (properties.leaf_type === 'broadleaved') return 'broadleaved';
 
-  const genus = [properties.genre, properties.genus, properties.species].find((v) => typeof v === 'string');
+  const genus = [properties.genre, properties.genus, properties.species].find(
+    (v) => typeof v === 'string' && v.trim() !== '',
+  );
 
   return typeof genus === 'string' && CONIFERS.test(genus.trim()) ? 'conifer' : 'broadleaved';
 };
 
-/** A tree's height from its data (metres), 10 without */
+/** A tree's height from its data (metres, their unit written or not: `12 m`), 10 without */
 const treeHeight = (properties: Properties): number => {
-  const height = Number(properties.height ?? properties.hauteur ?? properties.hauteurenm ?? Number.NaN);
+  const height = Number.parseFloat(String(properties.height ?? properties.hauteur ?? properties.hauteurenm));
 
   return height > 0 ? height : 10;
 };

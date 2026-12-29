@@ -139,10 +139,9 @@ describe('tactical graphics', () => {
     // As wide as asked at its start: 1 km either side of the first point
     const [lon = 0, lat = 0] = points[0] ?? [];
 
-    expect(Math.abs(lat - 45) * 111_195).toBeGreaterThan(400);
-    expect(Math.abs(lon - 5) * 111_195 * Math.cos((45 * Math.PI) / 180) + Math.abs(lat - 45) * 111_195).toBeLessThan(
-      1500,
-    );
+    expect(
+      Math.abs(Math.hypot((lon - 5) * 111_195 * Math.cos((45 * Math.PI) / 180), (lat - 45) * 111_195) - 1000),
+    ).toBeLessThan(1);
     expect(main?.areas.features).toHaveLength(1);
     expect(supporting?.areas.features).toHaveLength(0);
     expect(main?.labels.features[0]?.properties.text).toBe('AXIS A');

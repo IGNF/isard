@@ -195,18 +195,6 @@ impl Engine {
     }
 }
 
-impl Engine {
-    /// Glyph bitmaps for the labels, packed into the map's glyph atlas (`Atlases::add_glyphs`): `glyphs` gives for each
-    /// its font's number in `fonts`, its code point, its bitmap's width and height (its buffer included), `bitmaps`
-    /// them one after the other. The place of each in the atlas, x then y (-1, -1 for a glyph without ink or once the
-    /// atlas is full); a glyph's place stays valid as the atlas grows, and on an engine that took this one's atlases.
-    /// The next frame writes them to the GPU's memory. Not exported to the page, whose labels come shaped from the
-    /// engine's glyph ranges: the native picture test `symbols` fills the atlas this way, without a glyph file
-    pub fn add_glyphs(&mut self, fonts: &[String], glyphs: &[u32], bitmaps: &[u8]) -> Vec<i32> {
-        self.map_view.layered.map.atlases.add_glyphs(fonts, glyphs, bitmaps)
-    }
-}
-
 /// A map's glyph and icon atlases moving from one engine to the next (`takeAtlases`, `adoptAtlases`), with the glyph
 /// ranges read for its GeoJSON labels, its vector tiles' labels, whose quads point into them (by the labels' style:
 /// the layer of the same labels takes them there), and its sprites' images, which keep their places there

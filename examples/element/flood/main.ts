@@ -23,7 +23,8 @@ defineIsardMap();
 
 const map = await view.ready;
 
-// The BD TOPO buildings (bati_surf, which the style draws flat) raised to their height, 8 metres without
+// The BD TOPO buildings (bati_surf, which the style draws flat) raised to their height;
+// their surfaces without a height (cemeteries, sports grounds) left out
 map.vectorTiles({ style: PLAN_STYLES.grey }).vectors({
   layers: () => false,
   extraLayers: [
@@ -31,7 +32,8 @@ map.vectorTiles({ style: PLAN_STYLES.grey }).vectors({
       id: 'buildings',
       type: 'fill-extrusion',
       'source-layer': 'bati_surf',
-      paint: { 'fill-extrusion-color': '#e4e1d8', 'fill-extrusion-height': ['coalesce', ['get', 'hauteur'], 8] },
+      filter: ['>', ['coalesce', ['get', 'hauteur'], 0], 0],
+      paint: { 'fill-extrusion-color': '#e4e1d8', 'fill-extrusion-height': ['get', 'hauteur'] },
     },
   ],
 });

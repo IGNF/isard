@@ -76,14 +76,18 @@ export const tsPrimitive = (rust: string): string | undefined => {
 /** The sources of the SDK, where the generated TypeScript is */
 export const SOURCES = 'packages/typescript/src';
 
+/** How the file at `from` names the one at `to` in an import (`../types.ts`), both paths from the repository's root */
+export const relativeImport = (from: string, to: string): string => {
+  const found = relative(dirname(from), to);
+
+  return found.startsWith('.') ? found : `./${found}`;
+};
+
 /** How the generated file at `path` names another module of the SDK's sources (`../types.ts`) */
 export const importsFrom =
   (path: string) =>
-  (module: string): string => {
-    const found = relative(dirname(path), `${SOURCES}/${module}`);
-
-    return found.startsWith('.') ? found : `./${found}`;
-  };
+  (module: string): string =>
+    relativeImport(path, `${SOURCES}/${module}`);
 
 /** A dictionary's key and value types (`BTreeMap<u8, ClassStyle>`), if the type is one */
 const dictionaryOf = (rust: string): { key: string; value: string } | undefined => {

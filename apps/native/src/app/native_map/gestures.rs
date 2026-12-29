@@ -16,7 +16,7 @@ impl<B: NativeBackend> NativeMap<B> {
 
     /// The map grabbed (a press): what moved by itself stops
     pub fn grab(&mut self) {
-        self.map_view.layered.map.nav.grab();
+        self.map_view.layered.map.nav.start_gesture();
     }
 
     /// The drag panned from a screen point to another (CSS pixels)
@@ -55,6 +55,12 @@ impl<B: NativeBackend> NativeMap<B> {
     /// Zooms by `delta` levels around a screen point at once
     pub fn zoom_at(&mut self, delta: f64, x: f64, y: f64) {
         self.navigate(|nav, surfaces| nav.zoom_at(surfaces, delta, glam::DVec2::new(x, y)));
+    }
+
+    /// Zooms by `levels` around a screen point, eased over the next frames
+    pub fn zoom_by(&mut self, levels: f64, x: f64, y: f64) {
+        self.map_view.layered.map.nav.zoom_by(levels, glam::DVec2::new(x, y));
+        (self.map_view.redraw)();
     }
 
     /// Turns and tilts (degrees), around the pivot if one is set

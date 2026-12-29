@@ -8,8 +8,8 @@ use isard_geodesy::crs::{mercator, unit};
 use std::f64::consts::PI;
 
 /// The share of the sphere's radius squared past which a point counts as in front of the horizon (`View::faces_camera`,
-/// the shaders' `visible::horizon`). At 1 the horizon would cut exactly; a little less keeps what stands just behind it,
-/// whose top may show, and shows a little of what is hidden. The value was chosen by eye, not measured
+/// the shaders' `visible::horizon`). At 1 the horizon would cut exactly; a little less keeps what stands just behind
+/// it, whose top may show, and shows a little of what is hidden. The value was chosen by eye, not measured
 pub(super) const HORIZON_SHARE: f64 = 0.98;
 
 /// Matrices of one frame, derived from the camera
@@ -45,8 +45,8 @@ pub struct View {
     pub plane: Option<PlaneFrame>,
 }
 
-/// How far from the eye the view's ground counts for the copies of the world it draws, in center distances (as far as
-/// the tiles keep their size, `tiles::FAR_COARSENING`)
+/// How far from the eye the view's ground counts for the copies of the world it draws, in center distances:
+/// isard's own choice, past which a tilted view's ground is a few rows of pixels
 const COPIES_REACH: f64 = 4.0;
 
 impl View {
@@ -99,6 +99,23 @@ impl View {
         }
 
         plane.lerp(self.sphere(m), self.globe.factor)
+    }
+
+    /// The way up at a place, given the unit vector of its vertical (ECEF axes, asked for on the globe alone): the
+    /// plane's vertical and the globe's, blended as the shaders do (`project_up`)
+    fn up(&self, vertical: impl FnOnce() -> DVec3) -> DVec3 {
+        if self.plane.is_some() || self.globe.factor <= 0.0 {
+            return DVec3::Z;
+        }
+
+        DVec3::Z.lerp(self.globe.local(vertical()), self.globe.factor)
+    }
+
+    /// A Mercator point's position on the ground (`position`), and the way up there (`up`)
+    pub(super) fn ground_and_up(&self, m: DVec2, shift: f64) -> (DVec3, DVec3) {
+        let ground = self.position(m, shift);
+
+        (ground, self.up(|| unit(m)))
     }
 
     /// The Mercator point of a place on the local frame's plane (pixels): `position`'s inverse off the globe
@@ -172,7 +189,7 @@ impl View {
     }
 
     /// Position in the local frame of a Mercator point `h` pixels above the ground, on the world's copy nearest to
-    /// the center: up the plane's vertical and the sphere's normal, blended as the layers draw it (`PROJECT`)
+    /// the center: up the plane's vertical and the sphere's normal, blended as the shaders do (`project_up`)
     #[must_use]
     pub fn surface(&self, m: DVec2, h: f64) -> DVec3 {
         if let Some(plane) = &self.plane {
@@ -318,15 +335,9 @@ impl View {
         let m = mercator(g.x, g.y);
         let k = self.pixels_per_metre(g.y);
         let shift = -(m.x - self.center.x).round();
-        let mut u = DVec3::Z;
+        let up = self.up(|| geodesy::enu(g.x, g.y)[2]);
 
-        if self.globe.factor > 0.0 {
-            let up = geodesy::enu(g.x, g.y)[2];
-
-            u = u.lerp(self.globe.local(up), self.globe.factor);
-        }
-
-        self.position(m, shift) + u * (g.z * k)
+        self.position(m, shift) + up * (g.z * k)
     }
 
     /// Whether a sphere (local frame, radius in pixels) lies wholly behind the globe as the camera sees it: inside the
@@ -339,28 +350,32 @@ impl View {
             return false;
         }
 
-        let r = self.globe.radius * (1.0 - (-self.body.relief.0).max(1e3) / self.body.radius);
+        let occluder = self.globe.radius * (1.0 - (-self.body.relief.0).max(1e3) / self.body.radius);
         let to_globe = self.sphere_center() - self.eye;
-        let d = to_globe.length();
-        let to_tile = center - self.eye;
-        let l = to_tile.length();
+        let globe_distance = to_globe.length();
+        let to_center = center - self.eye;
+        let distance = to_center.length();
 
-        if !(d > r && l > radius && radius.is_finite()) {
+        if !(globe_distance > occluder && distance > radius && radius.is_finite()) {
             return false;
         }
 
-        // Beyond the plane of the horizon circle
-        let beyond = (center - self.sphere_center()).dot(-to_globe / d) + radius < r * r / d;
-        // Inside the tangent cone
-        let cone = (r / d).asin();
-        let angle = (to_tile.dot(to_globe) / (l * d)).clamp(-1.0, 1.0).acos();
+        // The rays from the eye that touch the occluder make a cone, and touch it along the horizon circle. Seen from
+        // the globe's center, that circle's plane is at occluder² / globe_distance towards the eye (similar triangles)
+        let horizon_plane = occluder * occluder / globe_distance;
+        let beyond_horizon = (center - self.sphere_center()).dot(-to_globe / globe_distance) + radius < horizon_plane;
+        // The whole sphere within the cone: the angle to its center plus the half angle it spans
+        let cone = (occluder / globe_distance).asin();
+        let angle = (to_center.dot(to_globe) / (distance * globe_distance))
+            .clamp(-1.0, 1.0)
+            .acos();
 
-        beyond && angle + (radius / l).asin() <= cone
+        beyond_horizon && angle + (radius / distance).asin() <= cone
     }
 
-    /// Screen point (CSS pixels, on a canvas of `width` × `height`) of a Mercator point at `altitude` (metres) on the copy
-    /// of the world `shift` worlds east, and its distance to the eye (pixels of the local frame); None past the horizon of
-    /// the globe, hidden by the body, or behind the camera
+    /// Screen point (CSS pixels, on a canvas of `width` × `height`) of a Mercator point at `altitude` (metres) on the
+    /// copy of the world `shift` worlds east, and its distance to the eye (pixels of the local frame); None past the
+    /// horizon of the globe, hidden by the body, or behind the camera
     #[must_use]
     pub fn screen_point(
         &self,
@@ -369,13 +384,13 @@ impl View {
         shift: f64,
         (width, height): (f64, f64),
     ) -> Option<(DVec2, f64)> {
-        let ground = self.position(m, shift);
+        let (ground, up) = self.ground_and_up(m, shift);
 
         if self.globe.factor > 0.0 && !self.faces_camera(ground) {
             return None;
         }
 
-        let p = ground + DVec3::Z * altitude * self.vertical;
+        let p = ground + up * altitude * self.vertical;
         let clip = self.view_proj * p.extend(1.0);
         let at = || {
             DVec2::new(

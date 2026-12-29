@@ -534,12 +534,13 @@ impl PlacedLayer {
             .filter_map(|p| {
                 let dx = wrap_degrees(p.lon - lon) * degree * cos - east;
                 let dy = (p.lat - lat) * degree - north;
-                let distance = (dx * dx + dy * dy) / (near * near);
+                // (distance / near)²: 1 at the near radius
+                let distance_squared = (dx * dx + dy * dy) / (near * near);
 
-                if distance <= 1.0 {
+                if distance_squared <= 1.0 {
                     Some((p, true, p.rank))
                 } else {
-                    let score = p.rank * (distance / density);
+                    let score = p.rank * (distance_squared / density);
 
                     (score < 1.0).then_some((p, options.far.is_none(), score))
                 }

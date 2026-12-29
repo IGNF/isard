@@ -111,7 +111,7 @@ pub enum Shader<'a> {
     Projectors,
     /// A panorama
     Panorama {
-        /// Its cameras at most (`isard-layers::imagery::panorama::CAMERAS`)
+        /// Its cameras at most (`renderer::projections::panorama::CAMERAS`)
         cameras: usize,
     },
     /// The camera's depth copied a pixel in a step
@@ -461,7 +461,8 @@ struct Line {
 @group(2) @binding(6) var line_table: texture_2d<f32>;
 ";
 
-/// The volumes' heights: per feature its floor and ceiling (metres), 1 where each is above the sea
+/// The volumes' heights: per feature its floor and ceiling (metres), and what each is
+/// counted from (0 the ground, 1 the sea, 2 the ellipsoid)
 const VOLUME_DECLARATIONS: &str = "@group(3) @binding(1) var volume_heights: texture_2d<f32>;\n";
 
 /// The value a block is colored by (`extrusions.wgsl`'s `block_value`): with a linked network (`blocks.params.y`), the
@@ -512,7 +513,7 @@ const GROUND_MAIN: &str = r"
 // copy nearest the camera's center, a layer across the antimeridian vanished once the center crossed it
 fn isard_offset(plane: vec2<f32>) -> vec2<f32> {
   var offset = isard.anchor_offset + plane / view.up.w;
-  offset.x = isard.bounds.x + (offset.x - isard.bounds.x - floor(offset.x - isard.bounds.x));
+  offset.x -= floor(offset.x - isard.bounds.x);
   return offset;
 }
 

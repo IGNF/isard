@@ -5,6 +5,7 @@ import {
   compare,
   compareAll,
   conclusion,
+  loadThreshold,
   markdownTable,
   metricOf,
   parsePerf,
@@ -196,5 +197,16 @@ describe('busyProcesses', () => {
 
     expect(busyProcesses(waiting, 1).builds).toEqual([]);
     expect(busyProcesses(`${waiting}\n${running}`, 1).builds).toEqual(['bun scripts/build/build.ts']);
+  });
+});
+
+describe('the busy threshold given (`--max-load`)', () => {
+  test('a number over 0 is taken, nothing given leaves the default', () => {
+    expect(loadThreshold('6.5')).toBe(6.5);
+    expect(loadThreshold(undefined)).toBeUndefined();
+  });
+
+  test('what is not one is refused, no load being ever over it', () => {
+    expect(['abc', '', '-1', '0'].map(loadThreshold)).toEqual([Number.NaN, Number.NaN, Number.NaN, Number.NaN]);
   });
 });

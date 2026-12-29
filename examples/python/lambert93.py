@@ -29,9 +29,8 @@ m.add_crs_grid(crs="EPSG:2154", footprint={"color": "#2563eb"})
 m.add_control(m.new("NavigationControl", north="EPSG:2154"), "top-right")
 m.add_control(m.new("CoordinatesControl", crs="EPSG:2154"), "bottom-left")
 
-# The arrondissements (a frame in any CRS: the map takes it in longitudes and latitudes)
-# The arrondissements in Lambert-93 (EPSG:2154), as the Géoplateforme gives them: the map takes them in longitudes and
-# latitudes
+# The arrondissements in Lambert-93 (EPSG:2154), as the Géoplateforme gives them: a frame in any CRS, which the map takes
+# in longitudes and latitudes
 arrondissements = geoplateforme_wfs(
     "ADMINEXPRESS-COG.LATEST:arrondissement_municipal", (2.25, 48.83, 2.4, 48.89), srs_name="EPSG:2154"
 )

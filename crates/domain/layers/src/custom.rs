@@ -62,7 +62,7 @@ impl Layer for CustomLayer {
     }
 
     // Its frame is at the anchor's copy of the world nearest the view's center
-    fn repeats(&self) -> bool {
+    fn repeats_on_world_copies(&self) -> bool {
         false
     }
 

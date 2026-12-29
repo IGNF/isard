@@ -1,5 +1,5 @@
 //! What the shaders' functions work out, run on the GPU by a kernel put after their module and compared with values
-//! worked out by hand. Without a wgpu adapter, a test says so and passes.
+//! worked out by hand. Without a wgpu adapter, a test says so and passes; in CI it fails.
 
 use isard_graphic_engine::shaders::Shader;
 use isard_rhi::wgpu::device::Device;
@@ -23,7 +23,13 @@ fn values(shader: &Shader<'_>, uniforms: &[Uniform<'_>], expressions: &[&str]) -
     let Poll::Ready(made) = std::pin::pin!(made).poll(&mut Context::from_waker(Waker::noop())) else {
         unreachable!("a native device is not waited for");
     };
-    let made = made.inspect_err(|error| eprintln!("no wgpu adapter: {error}")).ok()?;
+    let made = made
+        .inspect_err(|error| {
+            // In CI a failure, where every test would pass without a value read
+            assert!(std::env::var_os("CI").is_none(), "no wgpu adapter: {error}");
+            eprintln!("skipped: no wgpu adapter ({error})");
+        })
+        .ok()?;
     let (device, queue) = (&made.device, &made.queue);
     let kept = expressions
         .iter()
@@ -237,4 +243,103 @@ fn a_depth_packed_in_a_color_is_read_back_and_an_empty_pixel_is_the_farthest() {
     };
 
     assert_near(&found, &[250.0, 1.0, 500.0, 1.0]);
+}
+
+/// The view's uniforms with the numbers of `parts` put at their places
+fn view_with(parts: &[(usize, &[f32])]) -> [f32; 108] {
+    let mut view = [0.0; 108];
+
+    for (at, numbers) in parts {
+        view[*at..at + numbers.len()].copy_from_slice(numbers);
+    }
+
+    view
+}
+
+const EAST: usize = 20;
+const NORTH: usize = 24;
+const UP: usize = 28;
+const BODY: usize = 32;
+const PLANE: usize = 36;
+
+#[test]
+fn a_model_on_the_globe_is_as_large_at_every_latitude() {
+    let radius = 6_378_137.0f32;
+    // Centered at 60° north, 0° east, wholly the globe, 0.001 unit per metre of the sphere
+    let (sin, cos) = (60f32.to_radians().sin(), 60f32.to_radians().cos());
+    let view = view_with(&[
+        (EAST, &[0.0, 1.0, 0.0, 1.0]),
+        (NORTH, &[-sin, 0.0, cos, radius * 0.001]),
+        (UP, &[cos, 0.0, sin, 2.0 * std::f32::consts::PI * radius * 0.001 * cos]),
+        (BODY, &[2.0 * std::f32::consts::PI * radius, radius]),
+    ]);
+    let Some(found) = values(
+        &Shader::Models,
+        &[((0, 0), &view)],
+        &[
+            // On the equator, at the center and at the pole (cosine and sine of the latitude, then of the longitude)
+            "length(enu_at(vec4<f32>(1.0, 0.0, 1.0, 0.0), vec2<f32>(0.0))[2]) * 1000.0",
+            "length(enu_at(vec4<f32>(0.5, 0.8660254, 1.0, 0.0), vec2<f32>(0.0))[0]) * 1000.0",
+            "length(enu_at(vec4<f32>(0.0, 1.0, 1.0, 0.0), vec2<f32>(0.0))[1]) * 1000.0",
+        ],
+    ) else {
+        return;
+    };
+
+    assert_near(&found, &[1.0, 1.0, 1.0]);
+}
+
+#[test]
+fn a_model_on_a_polar_plane_is_stretched_as_the_ground_under_it() {
+    // A polar stereographic plane of a sphere, true at the pole: ρ = 2 R tan(45° − φ/2), its scale 2 / (1 + sin φ)
+    // (Snyder, 1987, 21-33 and 21-32 with k0 = 1). Centered at 60° north, a unit a metre
+    let radius = 6_378_137.0f32;
+    let rho = 2.0 * radius * 15f32.to_radians().tan();
+    let view = view_with(&[
+        (UP, &[0.0, 0.0, 1.0, 1.0]),
+        (BODY, &[2.0 * std::f32::consts::PI * radius, radius]),
+        (PLANE, &[1.0, rho, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0]),
+    ]);
+    let Some(found) = values(
+        &Shader::Models,
+        &[((0, 0), &view)],
+        &[
+            "length(enu_at(vec4<f32>(0.5, 0.8660254, 1.0, 0.0), vec2<f32>(0.0))[0])",
+            // 30° north: the isometric latitude goes from 1.3169579 to 0.5493061
+            "length(enu_at(vec4<f32>(0.8660254, 0.5, 1.0, 0.0), vec2<f32>(0.0, 0.7676518 / 6.2831853))[1])",
+            // The up is the plane's
+            "length(enu_at(vec4<f32>(0.8660254, 0.5, 1.0, 0.0), vec2<f32>(0.0, 0.7676518 / 6.2831853))[2])",
+        ],
+    ) else {
+        return;
+    };
+
+    assert_near(&found, &[2.0 / 1.866_025_4, 4.0 / 3.0, 1.0]);
+}
+
+#[test]
+fn a_transverse_series_gives_its_value_and_its_slope() {
+    // w(δ) = a₁ δ + a₂ δ² + … + a₅ δ⁵, δ = 0.1 + 0.2 i (no eccentricity): worked out by hand in complex numbers for
+    // a₁ = 1, a₂ = i, a₃ = 2, a₄ = 0, a₅ = 1. δ² = −0.03 + 0.04 i, δ³ = −0.011 − 0.002 i, δ⁴ = −0.0007 − 0.0024 i,
+    // δ⁵ = 0.00041 − 0.00038 i: w = 0.1 − 0.04 − 0.022 + 0.00041 + i (0.2 − 0.03 − 0.004 − 0.00038)
+    let view = view_with(&[(
+        PLANE,
+        &[1.0, 0.0, 0.0, 1.0, 0.0, 1.0, 2.0, 0.0, 2.0, 0.0, 0.0, 0.0, 1.0, 0.0],
+    )]);
+    let at = "vec2<f32>(0.2 / 6.2831853, -0.1 / 6.2831853), 0.0";
+    let Some(found) = values(
+        &Shader::Models,
+        &[((0, 0), &view)],
+        // East, then south; w' = 1 + 2 i δ + 6 δ² + 5 δ⁴
+        &[
+            &format!("isard_series_offset({at}).x"),
+            &format!("isard_series_offset({at}).y"),
+            &format!("isard_series_slope({at}).x"),
+            &format!("isard_series_slope({at}).y"),
+        ],
+    ) else {
+        return;
+    };
+
+    assert_near(&found, &[0.165_62, -0.038_41, 0.4165, 0.428]);
 }

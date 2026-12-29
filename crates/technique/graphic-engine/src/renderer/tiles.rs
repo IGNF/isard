@@ -263,6 +263,18 @@ pub fn slot<T: bytemuck::Pod>(value: &T) -> [u8; SLOT as usize] {
     bytes
 }
 
+/// How far a pattern at `zoom` has faded from the whole zoom's into the next's, twice as fine (0 to 1): over the last
+/// fifth of the zoom, so that one pattern alone shows most of the time. isard's own: `MapLibre` fades over time once a
+/// whole zoom is passed, one pattern alone at rest
+#[must_use]
+pub fn pattern_fade(zoom: f64) -> f32 {
+    const FROM: f64 = 0.8;
+
+    let t = ((zoom - zoom.floor() - FROM) / (1.0 - FROM)).clamp(0.0, 1.0);
+
+    (t * t * (3.0 - 2.0 * t)) as f32
+}
+
 /// The two slots of sublayer `at` at `frame`: what it draws, then its fills' outlines (as lines of the sublayer) or a
 /// lit line sublayer's glow at night. `translate`: its translation on the ground (Mercator); `blocks`: a raised
 /// sublayer's slot (the buildings' uniforms)
@@ -275,7 +287,8 @@ pub fn own_slots(
 ) -> [[u8; SLOT as usize]; 2] {
     let whole = frame.zoom.floor();
     let atlas = [frame.atlas.0 as f32, frame.atlas.1 as f32];
-    // A piece is drawn in one part: the lines are in the ground's pages, flat
+    // A piece is drawn in one part: the lines are in the ground's pages, flat. Their picking and their glow, drawn in
+    // the frame, are then straight between a piece's ends: over a sharp ridge its middle can be under the ground
     let segments = 1.0;
     let (tx, ty) = (translate.x as f32, translate.y as f32);
     let line = LineSlot {
@@ -293,7 +306,7 @@ pub fn own_slots(
                 center_hi: [xh, yh],
                 center_lo: [xl, yl],
                 pattern: frame.pattern,
-                zoom: [whole as f32, (frame.zoom - whole) as f32, 0.0, 0.0],
+                zoom: [whole as f32, pattern_fade(frame.zoom), 0.0, 0.0],
                 translate: [tx, ty, atlas[0], atlas[1]],
             })
         }

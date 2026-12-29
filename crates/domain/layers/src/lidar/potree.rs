@@ -241,6 +241,8 @@ pub fn parse(bytes: &[u8]) -> Result<Potree, String> {
     })
 }
 
+/// The type of a node whose children are in a chunk of their own (`PotreeConverter`'s `HierarchyBuilder`)
+const PROXY: u8 = 2;
 /// Bytes of a node in a hierarchy chunk
 const NODE: usize = 22;
 
@@ -271,9 +273,12 @@ pub fn parse_hierarchy(bytes: &[u8], root: Key) -> Result<Vec<Entry>, String> {
         let offset = u64::from_le_bytes(node[6..14].try_into().unwrap_or_default());
         let size = u64::from_le_bytes(node[14..22].try_into().unwrap_or_default());
 
-        for child in 0..8u32 {
-            if mask & (1 << child) != 0 {
-                keys.push(key.child(child).ok_or("a Potree hierarchy too deep")?);
+        // A proxy's children are listed in its own chunk, not in this one (Potree's `OctreeLoader`)
+        if kind != PROXY {
+            for child in 0..8u32 {
+                if mask & (1 << child) != 0 {
+                    keys.push(key.child(child).ok_or("a Potree hierarchy too deep")?);
+                }
             }
         }
 
@@ -281,7 +286,7 @@ pub fn parse_hierarchy(bytes: &[u8], root: Key) -> Result<Vec<Entry>, String> {
             key,
             offset,
             size: u32::try_from(size).map_err(|_| "a Potree node too large")?,
-            count: if kind == 2 {
+            count: if kind == PROXY {
                 -1
             } else {
                 i32::try_from(points).map_err(|_| "a Potree node of too many points")?
@@ -324,126 +329,140 @@ fn has_wide_colors(records: &[u8], layout: &Layout, count: usize) -> bool {
     })
 }
 
+/// A point decoded: its position (CRS units) and its attributes
+type DecodedPoint = ([f64; 3], Attributes);
+
 /// The positions (CRS units) and attributes of a node's `count` points, as its layout stores them (a node of
 /// `BROTLI` decompressed first, its output held to what `count` points take)
 ///
 /// # Errors
 ///
 /// Errors when `count` is past `MAX_POINTS`, the bytes do not decompress, or are shorter than `count` points
-pub fn decode(bytes: &[u8], layout: &Layout, count: usize) -> Result<Vec<([f64; 3], Attributes)>, String> {
+pub fn decode(bytes: &[u8], layout: &Layout, count: usize) -> Result<Vec<DecodedPoint>, String> {
     if count > MAX_POINTS {
         return Err(format!("a Potree node of {count} points: more than {MAX_POINTS}"));
     }
 
-    let short = || "a Potree node shorter than its points".to_owned();
-    let position = |[x, y, z]: [f64; 3]| [0, 1, 2].map(|i| [x, y, z][i] * layout.scale[i] + layout.offset[i]);
-    let mut out = vec![
-        (
-            [0.0; 3],
-            Attributes {
-                rgb: [255; 3],
-                ..Attributes::default()
-            }
-        );
-        count
-    ];
-    // An attribute's value into a point
-    let set = |point: &mut ([f64; 3], Attributes), kind: Kind, b: &[u8]| match kind {
-        Kind::Intensity => point.1.intensity = u16::from_le_bytes([b[0], b.get(1).copied().unwrap_or(0)]),
-        Kind::ReturnNumber => point.1.returns[0] = b[0],
-        Kind::NumberOfReturns => point.1.returns[1] = b[0],
-        Kind::Classification => point.1.class = b[0],
-        _ => {}
+    let white = Attributes {
+        rgb: [255; 3],
+        ..Attributes::default()
     };
+    let mut points = vec![([0.0; 3], white); count];
 
-    if !layout.brotli {
-        let record = layout.record();
-
-        if bytes.len() < count.checked_mul(record).ok_or_else(short)? {
-            return Err(short());
-        }
-
-        let shift = color_shift(!has_wide_colors(bytes, layout, count));
-
-        for (i, point) in out.iter_mut().enumerate() {
-            let mut at = i * record;
-
-            for &(kind, size) in &layout.attributes {
-                let b = &bytes[at..at + size];
-
-                match kind {
-                    Kind::Position => {
-                        point.0 = position(
-                            [0, 4, 8]
-                                .map(|o| f64::from(i32::from_le_bytes(b[o..o + 4].try_into().unwrap_or_default()))),
-                        );
-                    }
-                    // Potree 1.x's COLOR_PACKED: red, green, blue, alpha (u8 each)
-                    Kind::Rgb if size == 4 => point.1.rgb = [b[0], b[1], b[2]],
-                    Kind::Rgb if size >= 6 => point.1.rgb = wide_color(b).map(|v| (v >> shift) as u8),
-                    _ => set(point, kind, b),
-                }
-                at += size;
-            }
-        }
-
-        return Ok(out);
+    if layout.brotli {
+        decode_brotli(bytes, layout, &mut points)?;
+    } else {
+        decode_records(bytes, layout, &mut points)?;
     }
 
-    // BROTLI: attribute after attribute, positions in 16 bytes and colors in 8 (Morton codes), the rest as they are
-    let held: usize = layout
+    Ok(points)
+}
+
+fn too_short() -> String {
+    "a Potree node shorter than its points".to_owned()
+}
+
+/// A position from its three integers, by the layout's scale and offset
+fn position_of(layout: &Layout, integers: [f64; 3]) -> [f64; 3] {
+    [0, 1, 2].map(|axis| integers[axis] * layout.scale[axis] + layout.offset[axis])
+}
+
+/// A value stored as it is into a point: every attribute but the position and the color
+fn set_attribute(point: &mut DecodedPoint, kind: Kind, bytes: &[u8]) {
+    let attributes = &mut point.1;
+
+    match kind {
+        Kind::Intensity => attributes.intensity = u16::from_le_bytes([bytes[0], bytes.get(1).copied().unwrap_or(0)]),
+        Kind::ReturnNumber => attributes.returns[0] = bytes[0],
+        Kind::NumberOfReturns => attributes.returns[1] = bytes[0],
+        Kind::Classification => attributes.class = bytes[0],
+        _ => {}
+    }
+}
+
+/// The points of a node stored one record after the other
+fn decode_records(bytes: &[u8], layout: &Layout, points: &mut [DecodedPoint]) -> Result<(), String> {
+    let record = layout.record();
+
+    if bytes.len() < points.len().checked_mul(record).ok_or_else(too_short)? {
+        return Err(too_short());
+    }
+
+    let shift = color_shift(!has_wide_colors(bytes, layout, points.len()));
+
+    for (i, point) in points.iter_mut().enumerate() {
+        let mut at = i * record;
+
+        for &(kind, size) in &layout.attributes {
+            let b = &bytes[at..at + size];
+
+            match kind {
+                Kind::Position => {
+                    let integers =
+                        [0, 4, 8].map(|o| f64::from(i32::from_le_bytes(b[o..o + 4].try_into().unwrap_or_default())));
+
+                    point.0 = position_of(layout, integers);
+                }
+                // Potree 1.x's COLOR_PACKED: red, green, blue, alpha (u8 each)
+                Kind::Rgb if size == 4 => point.1.rgb = [b[0], b[1], b[2]],
+                Kind::Rgb if size >= 6 => point.1.rgb = wide_color(b).map(|v| (v >> shift) as u8),
+                _ => set_attribute(point, kind, b),
+            }
+            at += size;
+        }
+    }
+
+    Ok(())
+}
+
+/// Bytes a point's attribute takes in a `BROTLI` node: positions and colors are Morton codes, the rest as they are
+const fn brotli_size(kind: Kind, size: usize) -> usize {
+    match kind {
+        Kind::Position => 16,
+        Kind::Rgb => 8,
+        _ => size,
+    }
+}
+
+/// The points of a `BROTLI` node, decompressed: attribute after attribute
+fn decode_brotli(bytes: &[u8], layout: &Layout, points: &mut [DecodedPoint]) -> Result<(), String> {
+    let point_size: usize = layout
         .attributes
         .iter()
-        .map(|&(kind, size)| match kind {
-            Kind::Position => 16,
-            Kind::Rgb => 8,
-            _ => size,
-        })
-        .sum::<usize>()
-        .checked_mul(count)
-        .ok_or_else(short)?;
-    let data = inflate(bytes, held)?;
+        .map(|&(kind, size)| brotli_size(kind, size))
+        .sum();
+    let data = inflate(bytes, point_size.checked_mul(points.len()).ok_or_else(too_short)?)?;
+    let word = |b: &[u8]| u64::from_le_bytes(b.try_into().unwrap_or_default());
     let mut at = 0;
 
     for &(kind, size) in &layout.attributes {
-        let stride = match kind {
-            Kind::Position => 16,
-            Kind::Rgb => 8,
-            _ => size,
-        };
-        let block = data.get(at..at + stride * count).ok_or_else(short)?;
+        let stride = brotli_size(kind, size);
+        let block = data.get(at..at + stride * points.len()).ok_or_else(too_short)?;
         // The bits of the three axes past their eighth are those past the 24th of the code
-        let shift = color_shift(
-            kind != Kind::Rgb
-                || block
-                    .as_chunks::<8>()
-                    .0
-                    .iter()
-                    .all(|&b| u64::from_le_bytes(b) & WIDE_COLOR == 0),
-        );
+        let shift =
+            color_shift(kind != Kind::Rgb || block.as_chunks::<8>().0.iter().all(|b| word(b) & WIDE_COLOR == 0));
 
-        for (point, b) in out.iter_mut().zip(block.chunks_exact(stride)) {
+        for (point, b) in points.iter_mut().zip(block.chunks_exact(stride)) {
             match kind {
                 Kind::Position => {
-                    let upper = u64::from_le_bytes(b[0..8].try_into().unwrap_or_default());
-                    let lower = u64::from_le_bytes(b[8..16].try_into().unwrap_or_default());
+                    let (upper, lower) = (word(&b[0..8]), word(&b[8..16]));
+                    let integers =
+                        [0, 1, 2].map(|axis| f64::from(morton_axis(lower, axis) | (morton_axis(upper, axis) << 16)));
 
-                    point.0 = position(
-                        [0, 1, 2].map(|axis| f64::from(morton_axis(lower, axis) | (morton_axis(upper, axis) << 16))),
-                    );
+                    point.0 = position_of(layout, integers);
                 }
                 Kind::Rgb => {
-                    let code = u64::from_le_bytes(b[0..8].try_into().unwrap_or_default());
+                    let code = word(b);
 
                     point.1.rgb = [0, 1, 2].map(|axis| (morton_axis(code, axis) >> shift) as u8);
                 }
-                _ => set(point, kind, b),
+                _ => set_attribute(point, kind, b),
             }
         }
-        at += stride * count;
+        at += stride * points.len();
     }
 
-    Ok(out)
+    Ok(())
 }
 
 /// A BROTLI node's bytes decompressed, `held` bytes at most

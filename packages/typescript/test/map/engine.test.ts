@@ -361,3 +361,54 @@ describe('destroy', () => {
     expect(move).not.toHaveBeenCalled();
   });
 });
+
+test('an immersive session whose GPU is lost while it starts ends', async () => {
+  const previous = Reflect.get(navigator, 'xr');
+  const left: (() => void)[] = [];
+  let ends = 0;
+  let accept: (session: unknown) => void = () => undefined;
+  const session = {
+    inputSources: [],
+    addEventListener: (type: string, listener: () => void) => {
+      if (type === 'end') left.push(listener);
+    },
+    requestReferenceSpace: async () => 'floor',
+    requestAnimationFrame: () => 0,
+    updateRenderState: () => undefined,
+    end: async () => {
+      ends++;
+      for (const listener of left) listener();
+    },
+  };
+
+  Object.defineProperty(navigator, 'xr', {
+    configurable: true,
+    value: { isSessionSupported: async () => true, requestSession: () => new Promise((resolve) => (accept = resolve)) },
+  });
+  Reflect.set(
+    globalThis,
+    'XRGPUBinding',
+    class {
+      getPreferredColorFormat = () => 'rgba8unorm';
+      createProjectionLayer = () => ({});
+    },
+  );
+
+  try {
+    const { map } = await create();
+    const engine = map.engine as unknown as FakeEngine;
+
+    Object.assign(engine, { renderXrTexture: () => false, endXr: () => undefined, gpuDevice: () => ({}) });
+    const entered = map.enterXR('immersive-vr').catch((error: unknown) => error);
+
+    await loseDevice(map);
+    accept(session);
+    await entered;
+    expect(ends).toBe(1);
+    await restoreDevice();
+    map.destroy();
+  } finally {
+    Object.defineProperty(navigator, 'xr', { configurable: true, value: previous });
+    Reflect.deleteProperty(globalThis, 'XRGPUBinding');
+  }
+});

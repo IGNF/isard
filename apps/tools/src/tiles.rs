@@ -6,14 +6,13 @@
 //!
 //!   isard tiles --center 2.35,48.85 --zoom 15 --pitch 60 --bearing 30 [--size 1920x1080] [--globe]
 
-use crate::Args;
+use crate::{Args, Lines};
 use isard_geodesy::crs::lon_lat;
 use isard_graphic_engine::renderer::pages::Tile;
 use isard_map::camera::tiles::ReliefTops;
 use isard_map::camera::{Camera, GLOBE_FULL, GLOBE_NONE, View};
 use isard_map::ground::tiles::GroundTiles;
 use std::collections::BTreeMap;
-use std::fmt::Write;
 
 /// Tiles listed, the most wanted first, after the counts
 const LISTED: usize = 8;
@@ -77,7 +76,7 @@ pub(crate) fn run(args: &Args) -> Result<String, String> {
     let view = camera.view();
     let selected = select(&view);
     let mut levels = BTreeMap::<u8, usize>::new();
-    let mut out = String::new();
+    let mut out = Lines::default();
 
     for &(z, _, _) in &selected {
         *levels.entry(z).or_default() += 1;
@@ -85,8 +84,7 @@ pub(crate) fn run(args: &Args) -> Result<String, String> {
 
     let center = lon_lat(camera.center);
 
-    let _ = writeln!(
-        out,
+    out.line(&format!(
         "camera (isard_map::camera::Camera): {:.4}, {:.4}, zoom {:.2}, pitch {:.1}°, bearing \
          {:.1}°, {} × {} CSS pixels, {}",
         center.x,
@@ -97,7 +95,7 @@ pub(crate) fn run(args: &Args) -> Result<String, String> {
         camera.width,
         camera.height,
         if camera.globe { "globe" } else { "Web Mercator" }
-    );
+    ));
     if camera.globe {
         let factor = view.globe.factor;
         let what = if factor >= 1.0 {
@@ -108,26 +106,24 @@ pub(crate) fn run(args: &Args) -> Result<String, String> {
             "between the sphere and the plane"
         };
 
-        let _ = writeln!(
-            out,
-            "globe: blend {factor:.2} ({what}: the sphere up to zoom {GLOBE_FULL}, the plane from {GLOBE_NONE}, put off \
-             under a tilt)"
-        );
+        out.line(&format!(
+            "globe: blend {factor:.2} ({what}: the sphere up to zoom {GLOBE_FULL}, the plane from {GLOBE_NONE}, \
+             put off under a tilt)"
+        ));
     }
-    let _ = writeln!(
-        out,
+    out.line(&format!(
         "{} tiles (isard_map::ground::tiles::GroundTiles::update)",
         selected.len()
-    );
+    ));
     for (z, count) in &levels {
-        let _ = writeln!(out, "  z{z:<2} {count:>4}");
+        out.line(&format!("  z{z:<2} {count:>4}"));
     }
-    let _ = writeln!(out, "the most wanted first (the nearest to the eye):");
+    out.line("the most wanted first (the nearest to the eye):");
     for (z, x, y) in selected.iter().take(LISTED) {
-        let _ = writeln!(out, "  {z}/{x}/{y}");
+        out.line(&format!("  {z}/{x}/{y}"));
     }
 
-    Ok(out.trim_end().to_owned())
+    Ok(out.finish())
 }
 
 #[cfg(test)]

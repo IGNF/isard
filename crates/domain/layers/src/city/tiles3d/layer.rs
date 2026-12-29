@@ -44,7 +44,7 @@ use isard_graphic_engine::renderer::images::{DecodeImages, MeshImages};
 use isard_graphic_engine::renderer::overlay::{Drape, DrapeStyle};
 use isard_graphic_engine::spatial::HAS_CONTENT;
 use isard_graphic_engine::streaming::budgets::{Resident as _, Unloadable};
-use isard_graphic_engine::streaming::{NextUpdate, Policy, SIBLINGS, Streaming};
+use isard_graphic_engine::streaming::{Motion, NextUpdate, Policy, SIBLINGS, Streaming};
 use isard_map::camera::volumes::{Focus, StreamedVolumes, Volume};
 use isard_map::map::host::LayerHost;
 use isard_map::map::layer::Layer;
@@ -543,7 +543,11 @@ impl Tiles3dLayer {
 
         streaming.explore(source, |key| source.meets_any(key, asked), COVERAGE_LEVELS);
 
-        let due = streaming.update(source, &source.seen_from(view, focus), (changed, loading.moving), now);
+        let motion = Motion {
+            changed,
+            moving: loading.moving,
+        };
+        let due = streaming.update(source, &source.seen_from(view, focus), motion, now);
 
         // A frame when the streaming needs one though nothing moves (a request waiting for its turn, a retry after a
         // failure)
@@ -755,11 +759,11 @@ impl Layer for Tiles3dLayer {
         !self.draws.scene.picked.is_empty()
     }
 
-    fn repeats(&self) -> bool {
+    fn repeats_on_world_copies(&self) -> bool {
         false
     }
 
-    fn held(&self) -> usize {
+    fn gpu_bytes(&self) -> usize {
         self.streaming.held_bytes()
     }
 

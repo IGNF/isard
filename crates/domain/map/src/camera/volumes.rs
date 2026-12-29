@@ -6,7 +6,7 @@
 //! `StreamedVolumes` is what the streaming of such a tree traverses with (`isard_graphic_engine::streaming::View`),
 //! each node's volume read by its key from the source that knows it, in f64 (`map::camera::tiles` is its twin for the
 //! Web Mercator tiles). Its nodes load the largest error first; `foveal` puts those near the middle of the screen
-//! before the others, as Potree orders a point cloud's nodes.
+//! before the others, as Potree-Next weights a point cloud's nodes.
 
 use super::View;
 use glam::{DVec3, DVec4};
@@ -319,8 +319,8 @@ impl<'a, F: Fn(u64) -> V, V: Borrow<Volume>> StreamedVolumes<'a, F> {
     }
 
     /// The nodes near the middle of the screen wanted first: a node's error divided by one plus twice its angle from
-    /// the line of sight (radians), as Potree orders a point cloud's nodes (its `priority`), a node at the edge of the
-    /// screen asked after a finer one in the middle
+    /// the line of sight (radians), a node at the edge of the screen asked after a finer one in the middle. The idea is
+    /// Potree-Next's, which weights a node by its distance to the middle of the screen; the formula is isard's own
     #[must_use]
     pub fn foveal(self) -> Self {
         Self { foveal: true, ..self }
@@ -329,9 +329,9 @@ impl<'a, F: Fn(u64) -> V, V: Borrow<Volume>> StreamedVolumes<'a, F> {
 
 impl<F: Fn(u64) -> V, V: Borrow<Volume>> streaming::View for StreamedVolumes<'_, F> {
     /// The node's volume as the view sees it: its error on screen, the largest wanted first (the coarse tiles and the
-    /// near ones: the most visible gaps, as Cesium orders its requests), those near the middle of the screen first
-    /// when `foveal`. A node meeting the focus box is refined whatever its error and comes first, the nearest first;
-    /// out of view, it is measured all the same
+    /// near ones: the most visible gaps, as Cesium orders the requests of tiles that add to their parent), those near
+    /// the middle of the screen first when `foveal`. A node meeting the focus box is refined whatever its error and
+    /// comes first, the nearest first; out of view, it is measured all the same
     fn measure<C>(&self, tree: &SpatialTree<C>, node: u32) -> Option<Measure> {
         let volume = (self.volume)(tree.key(node));
         let volume = volume.borrow();

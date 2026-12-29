@@ -28,7 +28,8 @@ pub type MetalBuffer = Retained<ProtocolObject<dyn MTLBuffer>>;
 /// A texture of Metal's
 pub type MetalTexture = Retained<ProtocolObject<dyn MTLTexture>>;
 
-/// The side of the largest 2D texture of every Apple GPU Metal runs on
+/// The side of the largest 2D texture of the Macs and of the Apple GPUs from the A9 on (Metal Feature Set Tables; an
+/// A8 takes 8192: a larger one is refused there by Metal itself)
 const MAX_SIDE: u32 = 16_384;
 /// The layers of the largest texture array of every Apple GPU Metal runs on
 const MAX_LAYERS: u32 = 2048;
@@ -937,7 +938,11 @@ mod tests {
     }
 
     fn memory() -> Option<Memory> {
-        let device = Device::new()?;
+        let Some(device) = Device::new() else {
+            eprintln!("skipped: no Metal device");
+
+            return None;
+        };
         let queue = device.queue();
 
         Some(Memory::new(&device, &queue))
@@ -1038,6 +1043,7 @@ mod tests {
 
         assert_eq!(taken, Some(Ok(bytes)));
     }
+
     #[test]
     fn a_read_of_an_image_gone_is_an_error() {
         let Some(memory) = memory() else { return };

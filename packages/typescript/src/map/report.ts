@@ -13,7 +13,9 @@ import { ModelLayer } from '../city/models.api.ts';
 import { Tiles3dLayer } from '../city/tiles3d.api.ts';
 import { VolumeLayer } from '../city/volumes.api.ts';
 import { CircleLayer, FillLayer, LineLayer } from '../data/features.api.ts';
+import { CustomLayer } from '../layers/custom.ts';
 import type { Layer } from '../layers/layers.ts';
+import { ShaderLayer } from '../layers/shader.api.ts';
 import { PointCloudLayer } from '../lidar/pointclouds.api.ts';
 import { NetworkLayer } from '../networks/network.api.ts';
 import { GroundLayer } from '../relief/ground.api.ts';
@@ -22,6 +24,8 @@ import { loadedOnce } from '../util/compile.ts';
 import { recordRequests } from '../util/request-timing.ts';
 import { analyseRecording, initSync } from '../wasm/isard_report.js';
 import type { RasterLayerStats } from '../wasm/isard_webgpu.js';
+import { FlowLayer } from '../weather/flow.api.ts';
+import { StreetWindLayer } from '../weather/street-wind.api.ts';
 import type { DrawnFrame } from './frame-loop.ts';
 
 /** What the report needs of its map */
@@ -70,6 +74,10 @@ const kindOf = (layer: Layer): string => {
     [ModelLayer, 'models'],
     [NetworkLayer, 'network'],
     [GroundLayer, 'ground'],
+    [FlowLayer, 'flow'],
+    [StreetWindLayer, 'street wind'],
+    [ShaderLayer, 'shader'],
+    [CustomLayer, 'custom'],
   ];
 
   return kinds.find(([kind]) => layer instanceof kind)?.[1] ?? 'layer';

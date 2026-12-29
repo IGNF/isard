@@ -7,6 +7,18 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Breaking changes
 
+- Python: `m.add(kind, handle, id='…')`, with data the page holds, raises `ValueError`: the id was ignored. Keep the
+  layer returned.
+
+- The style's expressions, where MapLibre raises an error on a value of another type, no longer convert it: a condition
+  (a filter, `case`, `!`, `all`, `any`) that is a number or a text holds for nothing, `upcase` and `downcase` take a
+  text only, `rgb` and `rgba` out of range give the property's default. Write `["to-boolean", ["get", "oneway"]]` or
+  `["==", ["get", "oneway"], 1]`.
+
+- `atmosphere`: `fogGroundBlend` now goes the way MapLibre's does: where the ground's fog starts, from the eye (0) to
+  the far plane (1, no fog); it was the other way round. A map that sets it writes `1 - fogGroundBlend`; one that does
+  not looks the same (default 0.6, for 0.4 before).
+
 - **WebGPU only.** The WebGL2 fallback is gone: where a browser or a WebView gives no WebGPU, `GeoMap.create` rejects
   with `isard: WebGPU is not available…` (the browser's error as its `cause`), before the engine is downloaded. Gone
   with it: `isard_webgl2_bg.wasm`, the options `renderer` and `webgl2WasmUrl`, `GeoMap.renderer`, `MapReport.renderer`
@@ -251,7 +263,17 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   vector feature's property may be `null`. `FeatureDataLayer`, `OgcTileset` and `OgcTilesOptions` are no longer
   exported.
 
+- Python: `set_data` and `remove` raise `KeyError` for an unknown id and `TypeError` for a handle, where they did
+  nothing. `ref(…)` to a name isard does not export is an error. A Python function as a layer's option is a `TypeError`
+  (`prop` or `js` instead), and `values` with data the page holds a `ValueError`: both were ignored.
+
 ### Added
+
+- `map.altitudeAboveSea(lonLat)` (Python: `altitude_above_sea`): the relief's altitude above the sea, where
+  `elevationAt` gives its height as it is drawn, above the ellipsoid when the geoid raises it (the IGN's relief).
+
+- The native application zooms in by a level on a double click or a double tap (out with Shift), and a finger's tap
+  prints the feature under it; `isard reproject` writes a BigTIFF past 4 GB of samples.
 
 - `npx isard …` runs isard's command line from the npm package, without Rust: its binary for macOS, Linux and Windows
   comes in an optional dependency (`isard-cli-…`), the machine's only. `ISARD_BINARY` names another binary.
@@ -347,6 +369,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- `isard reproject` averages the source's pixels when the target's are coarser, instead of reading the four around each
+  center, and weighs the other neighbours beside a pixel without data, as `gdalwarp` does; colors weigh by their alpha,
+  and a mean that falls on the no-data value moves to the value beside it. Four bands are RGBA only where the file
+  declares an alpha (TIFF's `ExtraSamples`): red, green, blue and infrared keep their no-data value. `isard inspect
+  --chunk` reports an error when several nodes have a chunk of that size.
+
 - What the engine refuses is thrown as an `Error` whose message begins with `isard:`, where some calls threw a text. A
   setting or a line of sight refused is not kept, one set while the GPU is lost is told in the console and left out of
   the map restored, and a map refused at its creation leaves neither canvas nor engine in the page.
@@ -441,6 +469,166 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- Fills, lines and other layers declared under texts (`symbols`) stay under a vector basemap's labels, from Python, React
+  and `map.setSpec`: they were put right under the texts, over these labels. Only the layers out of their place move.
+
+- `addGround`: the offsets given to the shader are exact near the anchor whatever the bounds; with those of the whole
+  world, the default, they went by steps of 2.4 m.
+
+- KTX2 textures compressed as ETC1S (3D Tiles, glTF) show their right colors at every mip level: they are given to the
+  GPU as ETC2 or BC1, no longer as ASTC or BC7, which the transcoder got wrong away from the finest level.
+
+- Examples: Elevation profile and Measure gave altitudes 44 to 53 m too high, and the Python Rising water depths some 44
+  m too small: they read altitudes above the sea. Rising water no longer raises cemeteries and sports grounds to 8 m.
+  Panoramax removes the panoramas of the sequence left, and the last photo clicked wins. The IFC examples write the
+  file's names as text, not HTML. In React, a dropped Shapefile has its outlines and tells its errors.
+
+- React: a `<Layer>`, `<Geometry>` or `<CustomLayer>` whose `order` rises above the others goes over them, still under
+  the basemap's labels; a `<CustomLayer>` given another `layer` keeps its latest `order`; a `<Panel>`'s `heading`,
+  `pitch` or `height` taken away goes back to 0. Unmounting a map with a `<Photo>` or `<Panoramas>` no longer throws.
+
+- React: `<IsardMap>` listens only to the events whose prop is given: without `onHover` or `onHoverFeature`, a still map
+  no longer draws and picks at each move of the pointer.
+
+- Python: layers keep the notebook's order after one is made again or the list reordered; `values` taken away with new
+  data no longer color the new features; a geometry alone given as a dict or a JSON string is drawn; deep geometries in
+  an answer keep their positions.
+
+- Python: a layer option may hold a handle, a `ref`, a date or bytes (`before=layer`, `drape={"raster": layer}`): the
+  layer is then made in the page and its handle returned.
+
+- `addCrsGrid` with `EPSG:3857` over a view that holds a pole: its lines end at Web Mercator's square (its step grew to
+  50 000 km).
+
+- Models on the globe away from the view's center, and on conic planes (Lambert-93, polar grids): their size and their
+  altitude, which were those of the center's latitude (a satellite over the equator drawn at 278 km for 400 seen from
+  46° north).
+
+- Circles with `alignment: 'map'` show on the globe; a circle with a transparent fill and a stroke has no grey ring any
+  more. Gaussian splats are drawn from the farthest in the orthographic view. A ground layer across the 180° meridian
+  shows on both sides. Networks colored by a value: an edge of one value is not darkened as a contour line. Point clouds
+  colored by altitude on another body than the Earth: its own curvature.
+
+- `fill-extrusion-pattern` stands upright on the walls (it was upside down). A pattern shows alone but over the last
+  fifth of a zoom, where it fades into the next one's: two were always mixed.
+
+- `<IsardMap>` and `<isard-map>` with a `preset`: a change of `hillshade` keeps the preset's basemap, and `terrain` or
+  `projection` taken away gives the preset's back. `enterXR`: a session whose GPU was lost
+  while it started ends.
+
+- `isard reproject`: to Web Mercator, it stops at ±85.05° (a world raster came out stretched towards the poles); a polar
+  image to longitudes and latitudes, or to Web Mercator, covers every longitude, and ends at the pole in the first; the
+  alpha band written is declared, and the holes of an RGBA image with a no-data value stay transparent; both poles of a
+  GeoJSON are refused into Web Mercator, where the north one was accepted.
+
+- `isard splat-tiles`: its tiles follow the glTF and `KHR_gaussian_splatting` schemas, their levels of detail are
+  replaced at the size intended, and the command says how many splats were merged away at the deepest level. `isard
+  assets` stops at the first file that fails.
+
+- The native application: a drag that comes back to its start is no longer a click; `--no-cache` applies to videos,
+  whose temporary copy is deleted on closing, Cmd+Q included; `--fly` prints the time of the last loading frame.
+
+- 3D Tiles: the untextured walls are lit from the north-west as the extruded buildings, no longer from the opposite
+  side.
+
+- Gaussian splats of 256 m or more, and very small ones, are drawn; those of a linear `colorSpace` have their colors.
+
+- glTF: the feature IDs given by a later set, or by the vertices' own numbers, are read; the normals of points follow a
+  scale of its own on each axis. COLLADA: a concave polygon covers its own ground only, an accessor's `offset` is read,
+  a textured material is no longer darkened.
+
+- `line-blur` as MapLibre's, a blur of 1 pixel included; a network's lines are as wide as asked, 1 pixel wider before.
+
+- Shapefile: the records marked deleted are left out, the fields' names follow the file's encoding, a file without a
+  `.cpg` follows the code page its `.dbf` names (437, 850). GeoJSON and TopoJSON with a byte order mark are read; an
+  `id` on a collection is no longer a feature. GeoArrow's empty points have no position, a measure (`x, y, m`) is no
+  longer a height. A KTX2 image whose sides are not multiples of 4 is drawn.
+
+- `setQuality('auto')` on a map made with another quality adapts it; an immersive session ends with its map or its GPU
+  device, and one left while it starts no longer pauses the map; a map destroyed starts no worker again; a report counts
+  its own page's requests only.
+
+- `<IsardMap>` and `<isard-map>`: `hillshade` changes the default basemap too, and `basemap` taken away gives it back.
+
+- On the globe, the arrow keys keep its size on screen, as a drag does.
+
+- Panoramas on both sides of the 180° meridian (Fiji): the nearest one and the one ahead are found across it.
+
+- `readGrids`: rejected when the map is destroyed or its GPU lost before the end, instead of never settling.
+
+- `addModels` of an IFC file with `altitudeReference: 'ellipsoid'`: its elevation above the sea is turned into a height
+  above the ellipsoid (the building stood some 45 m too low in France).
+
+- React: `<Popup onOpen>` is called the first time the popup opens; `<Panoramas>` that do not load leave no empty layer
+  on the map.
+
+- A flow layer refuses a color that is not a CSS color, by its name, instead of drawing it transparent; a JPEG with fill
+  bytes before a marker keeps its size and its orientation.
+
+- Vector tiles in another grid (`regrid:`, OGC API tiles in Lambert-93 or polar): the long sides of their polygons bend
+  as in the source's projection, instead of parting from the next tile's.
+
+- An error thrown by a 3D Tiles layer's `featureColor` is said once in the console instead of being passed over; an
+  immersive session's textures are let go at its end.
+
+- Two fingers put down and lifted are no longer a click; the search control reads `2.35,48.85`; a marker's popup opens
+  from the keyboard; a marker's own `display` is kept.
+
+- Python: a shapely geometry is drawn; missing numbers inside lists are read; `geoplateforme_wfs` reads every page where
+  the server writes its count as a text.
+
+- A text's lines leave out the spaces round them; an icon fitted to its text follows `icon-offset`; a custom shader's
+  uniform named by a word WGSL reserves is refused by its name; a SQLite key past 2^53 finds its own row.
+
+- A style's labels as MapLibre's: `text-letter-spacing` is drawn; `symbol-placement: line-center` and `symbol-sort-key`
+  (in each tile) are read; the `{tokens}` of a `text-field` or an `icon-image` written with `stops` are replaced; a
+  polygon is labelled at its pole of inaccessibility, each of a multipolygon, no longer on its outline.
+
+- A style's filters on `$id` hold; `line-dasharray` of an odd count joins its last dash to its first (`[2, 4, 2]` is a
+  dash of 4 and a gap of 4); a list or an object as text is written as JSON; `to-color` reads a list of channels.
+
+- COG: an image whose colors are multiplied by its alpha (`ExtraSamples` 1) is no longer drawn too dark at its
+  transparent edges; one stored south up is refused with an error.
+
+- Military graphics: the 2525C letters `SAO---`, an area of operations, are drawn.
+
+- A coordinate grid whose `extent` crosses the antimeridian goes the short way. A damaged PMTiles entry of length 0 no
+  longer spoils the reading of the whole file.
+
+- GRIB2: a field over an interval (an accumulation, a gust) is dated at the interval's end, not at its start; the first
+  values of spatial differences are read unsigned, and a constant field without groups is read. NetCDF: `degreesN` and
+  `degreesE` are read; a grid whose `x` and `y` are in metres, and a time in another calendar than the standard one, are
+  errors instead of wrong places and dates.
+
+- A drone video whose packets do not all give the field of view keeps its image, without a jump at those packets.
+
+- A corridor that crosses itself, or comes back on its way, holds what it covers twice (`at`, `along`); one across the
+  antimeridian goes the short way.
+
+- IFC: a map conversion is read in its CRS's `MapUnit`, else in the project's unit. Files in millimetres that give
+  metres without saying so are still read as metres.
+
+- 3D Tiles: a FLOAT32 property of more than 7 digits (an identifier, 12345678) is given as it is.
+
+- `roof:shape=round` is drawn gabled, with its walls at both ends, not hipped.
+
+- The wind through the streets is laid at the middle of its cells, half a cell off before.
+
+- `flyTo` to the same center and zoom with another bearing or pitch turns the camera over 600 ms, as MapLibre falls back
+  to an ease; it jumped.
+
+- On the globe, a height is projected above its own ground, as the layers draw it: a marker, a label or `project` of a
+  satellite 420 km up stood up to 12 pixels off its place away from the center of the view.
+
+- The wind through the streets no longer blows into the walls: next to a building its speed is the mean of the cell's
+  two faces', none through the wall.
+
+- A WKT in Web Mercator around another meridian or with a false origin is no longer read as EPSG:3857, nor a "2SP
+  Belgium" conic as a plain one.
+
+- `map.report()`: the median of an even count is the mean of its two middle values, the 95th percentile the nearest
+  rank; the causes it names, read from them, can change.
+
 - A description's data given by URL (`map.load`, `map.setSpec`, `GeoMapOptions.layers`) is asked for with the page's
   rules: `setRequestHeaders` adds its headers and `setAllowedOrigins` refuses it; both were ignored. An error status
   reads `isard: <url>: HTTP <status>`, as every other request's.
@@ -453,8 +641,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   are stretched as the ground under them (4 % on a polar grid at 60° of latitude).
 
 - `easeTo`, the arrow keys and models on a path cross the antimeridian the short way.
-- `easeTo` and `flyTo` with a `duration` of 0 move the camera at once, as in MapLibre and as `fitBounds`, not at the next
-  frame: `setCamera({ bearing })` called just after keeps the new center.
+- `easeTo` and `flyTo` with a `duration` of 0 move the camera at once, as in MapLibre and as `fitBounds`, not at the
+  next frame: `setCamera({ bearing })` called just after keeps the new center.
 
 - `flyTo` from street level loads the tiles of its destination seen from above; the street-level eye goes as far north
   as the map and stays between -180° and 180°; `flyTo({ speed: 0 })` no longer flies for ever.
@@ -510,10 +698,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 - React: `hoverPicking`, `offset` and a popup's `height` taken away go back to their defaults.
 
-- Python: a map shown again, or in a second view, gets the state its calls left it in (its layers as they are now, without
-  those removed), its camera where the moves led without playing them again; a layer the page refuses is said over the
-  map instead of leaving it blank. The calls made after `when_idle()` no longer wait for the map to be idle: give the
-  function to call then (`m.when_idle().value(lambda _: …)`).
+- Python: a map shown again, or in a second view, gets the state its calls left it in (its layers as they are now,
+  without those removed), its camera where the moves led without playing them again; a layer the page refuses is said
+  over the map instead of leaving it blank. The calls made after `when_idle()` no longer wait for the map to be idle:
+  give the function to call then (`m.when_idle().value(lambda _: …)`).
 
 - QGIS: a WMTS's own parameters are kept, the categories have their colors, and features QGIS does not draw are left
   out. Viewer: a GeoJSON or TopoJSON in another CRS is framed and highlighted where it is drawn.

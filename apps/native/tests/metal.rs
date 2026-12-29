@@ -318,13 +318,18 @@ fn tiles_frame() -> TilesFrame {
 
 /// `lists` drawn by `renderer` from `view`, written to the test's folder as `metal-<name>.png`, compared with wgpu's
 /// picture `name`
-fn compare(renderer: &Renderer, view: &isard_map::camera::View, lists: &[(&DrawList, &dyn Resources)], name: &str) {
+fn compare(
+    renderer: &Renderer,
+    view: &isard_map::camera::View,
+    lists: &[(&DrawList, &dyn Resources)],
+    name: &str,
+) -> Vec<u8> {
     compare_cut(
         renderer,
         (view, &isard_graphic_engine::renderer::view::NO_CLIP),
         lists,
         name,
-    );
+    )
 }
 
 /// The same, cut by `clip` (the clipping volume in the view's local frame)
@@ -333,7 +338,7 @@ fn compare_cut(
     (view, clip): (&isard_map::camera::View, &isard_graphic_engine::renderer::view::Clip),
     lists: &[(&DrawList, &dyn Resources)],
     name: &str,
-) {
+) -> Vec<u8> {
     let scene = Scene {
         view,
         backdrop: None,
@@ -346,7 +351,7 @@ fn compare_cut(
         clip: *clip,
     };
 
-    compare_nodes(renderer, &walk(&scene, &Targets::default()), name);
+    compare_nodes(renderer, &walk(&scene, &Targets::default()), name)
 }
 
 /// A list and what draws it
@@ -401,13 +406,17 @@ fn compare_sunlit(
 }
 
 /// The frame's `nodes` drawn by `renderer` in turn, written to the test's folder as `metal-<name>.png`, compared with
-/// wgpu's picture `name`
-fn compare_nodes(renderer: &Renderer, nodes: &[Drawn<'_, View>], name: &str) {
-    compare_with_effects(renderer, (nodes, &[]), name);
+/// wgpu's picture `name`; the pixels drawn
+fn compare_nodes(renderer: &Renderer, nodes: &[Drawn<'_, View>], name: &str) -> Vec<u8> {
+    compare_with_effects(renderer, (nodes, &[]), name)
 }
 
 /// The same, the page's `effects` drawn over the frame
-fn compare_with_effects(renderer: &Renderer, (nodes, effects): (&[Drawn<'_, View>], &[EffectDraw<'_>]), name: &str) {
+fn compare_with_effects(
+    renderer: &Renderer,
+    (nodes, effects): (&[Drawn<'_, View>], &[EffectDraw<'_>]),
+    name: &str,
+) -> Vec<u8> {
     let drawn = renderer
         .draw_nodes(nodes, effects)
         .unwrap_or_else(|e| panic!("drawn on {}: {e}", renderer.name()));
@@ -416,15 +425,19 @@ fn compare_with_effects(renderer: &Renderer, (nodes, effects): (&[Drawn<'_, View
     write_png(&out, &drawn);
 
     let max = 35_215.0 * THRESHOLD * THRESHOLD;
-    let expected = baseline(name);
-    let apart = drawn
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .zip(expected.as_chunks::<4>().0)
-        .filter(|(a, b)| color_delta(**a, **b) > max)
-        .count() as f64
-        / f64::from(WIDTH * HEIGHT);
+    // The share of pixels apart from wgpu's picture `picture`
+    let apart_from = |picture: &str| {
+        let apart = drawn
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(baseline(picture).as_chunks::<4>().0)
+            .filter(|(a, b)| color_delta(**a, **b) > max)
+            .count();
+
+        apart as f64 / f64::from(WIDTH * HEIGHT)
+    };
+    let apart = apart_from(name);
 
     assert!(
         apart <= MAX_DIFF,
@@ -433,6 +446,11 @@ fn compare_with_effects(renderer: &Renderer, (nodes, effects): (&[Drawn<'_, View
         renderer.name(),
         out.display()
     );
+    if let Some(other) = near_picture(name) {
+        assert!(apart < apart_from(other), "{name}: the frame is nearer to {other}");
+    }
+
+    drawn
 }
 
 #[test]
@@ -788,14 +806,18 @@ fn show_vector_tiles(layer: &mut VectorLayer, tiles: Vec<VectorTile>) {
     let roots = VectorRoots(tiles.len() as u32);
     let mut tiles: Vec<Option<VectorTile>> = tiles.into_iter().map(Some).collect();
 
-    layer.streaming.update(&roots, &SeesAll, (true, false), 0.0);
+    layer
+        .streaming
+        .update(&roots, &SeesAll, isard_graphic_engine::streaming::Motion::ARRIVED, 0.0);
     for load in layer.streaming.take_work().load {
         let tile = tiles[load.key as usize].take().expect("a tile per root");
         let bytes = tile.bytes();
 
         assert!(layer.streaming.loaded(load.node, tile, bytes).is_ok());
     }
-    layer.streaming.update(&roots, &SeesAll, (false, false), 0.0);
+    layer
+        .streaming
+        .update(&roots, &SeesAll, isard_graphic_engine::streaming::Motion::STILL, 0.0);
     layer.show_drawn(0);
 }
 
@@ -914,9 +936,6 @@ fn vector_tile_content(
     tile
 }
 
-/// `tests/wgpu.rs`'s `vector_lines` (`basic`'s basemap without its labels): a vector style's fill, an opaque road and a
-/// translucent line crossing itself, each pixel of it blended once (`Stencil::Once`), drawn from the scene's vector
-/// layer
 /// A line style layer with round caps and joins (`tests/wgpu.rs`'s `style_layers`)
 fn round_line() -> LayerRule {
     LayerRule {
@@ -973,6 +992,9 @@ fn pages_lists<'a>(ground: &'a Ground, index: usize, layer: &'a VectorLayer) -> 
     lists
 }
 
+/// `tests/wgpu.rs`'s `vector_lines` (`basic`'s basemap without its labels): a vector style's fill, an opaque road and a
+/// translucent line crossing itself, each pixel of it blended once (`Stencil::Once`), drawn from the scene's vector
+/// layer
 #[test]
 fn vector_lines() {
     let Some(renderer) = Renderer::new() else {
@@ -1321,8 +1343,6 @@ fn frame_time() {
     );
 }
 
-/// `tests/wgpu.rs`'s `circles`: a circle layer facing the screen, tilted, drawn from the scene's circle layer
-/// (`isard_layers::feature_layers::circles`)
 /// `circles`' layer: its discs round `center` (`unit` Mercator units a metre), styled
 fn circle_layer(gpu: &dyn Gpu, center: DVec2, unit: f64) -> CircleLayer {
     let points: Vec<f64> = circle_points()
@@ -1338,6 +1358,8 @@ fn circle_layer(gpu: &dyn Gpu, center: DVec2, unit: f64) -> CircleLayer {
     layer
 }
 
+/// `tests/wgpu.rs`'s `circles`: a circle layer facing the screen, tilted, drawn from the scene's circle layer
+/// (`isard_layers::feature_layers::circles`)
 #[test]
 fn circles() {
     let Some(renderer) = Renderer::new() else {
@@ -2038,7 +2060,10 @@ fn symbols() {
     // Faded in: from nothing, then a fade's length on
     symbols.prepare(&frame, 0.0);
     symbols.prepare(&frame, 1000.0);
-    compare(&renderer, &view, &[(symbols.list(), &symbols)], "symbols");
+
+    let drawn = compare(&renderer, &view, &[(symbols.list(), &symbols)], "symbols");
+
+    assert_words_drawn(&drawn, &baseline("symbols"));
 }
 
 /// `tests/wgpu.rs`'s `picking`: the same layers (volumes, lines on the ground, discs) picked by Metal's picking pass
@@ -2374,8 +2399,6 @@ fn tiles3d_draped() {
     tileset_picture("tiles3d_draped", false, true);
 }
 
-/// The model's tile drawn by Metal from the scene's list, cut by `TILESET_CLIP` when `clip`, compared with wgpu's
-/// picture `name`
 /// The root tile of a tileset, as a 3D Tiles layer reads it
 fn root_tile(json: &[u8], url: &str) -> isard_layers::city::tiles3d::tileset::Tile {
     use isard_layers::city::tiles3d::tileset::{Inherited, read};
@@ -3492,7 +3515,7 @@ fn blocks_with_effects() {
 
     for layer in &layers {
         let layering = isard_graphic_engine::renderer::graph::Layering {
-            repeats: layer.repeats(),
+            repeats: layer.repeats_on_world_copies(),
             above_shadows: layer.above_shadows(),
             ..isard_graphic_engine::renderer::graph::Layering::PLAIN
         };
@@ -3604,7 +3627,7 @@ fn custom_layer_inputs() {
 /// back through the memory once the camera stops: a depth under the solid triangle of `custom_layer`, nothing beside it
 #[test]
 fn depth_copy() {
-    use isard_graphic_engine::renderer::depth_copy::{DepthCopy, Due};
+    use isard_graphic_engine::renderer::depth_copy::{DepthCopy, Due, STEP};
 
     let Some(renderer) = Renderer::new() else {
         let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
@@ -3659,24 +3682,37 @@ fn depth_copy() {
 
     let middle = (f64::from(WIDTH) / 2.0, f64::from(HEIGHT) / 2.0);
 
-    assert!(
-        copy.depth_at(middle).is_some_and(|(d, _)| d > 0.0 && d < 1.0),
-        "a depth under the triangle"
+    // The depth (0 to 1) of the triangle's plane, 10 m over the ground, under a point of the screen
+    let triangle_depth = |x: f64, y: f64| {
+        let at = isard_geodesy::crs::lon_lat(camera.ground_at(&view, x, y, 10.0).expect("the triangle's plane"));
+        let clip = view.view_proj * view.geodetic(DVec3::new(at.x, at.y, 10.0)).extend(1.0);
+
+        f64::midpoint(clip.z / clip.w, 1.0)
+    };
+    // The copy keeps a pixel in `STEP`: a depth of the triangle within as many pixels of the middle, the triangle
+    // nearer down the tilted view than up it
+    let (near, far) = (
+        triangle_depth(middle.0, middle.1 + STEP),
+        triangle_depth(middle.0, middle.1 - STEP),
     );
+    let (copied, _) = copy.depth_at(middle).expect("a depth under the triangle");
+
+    assert!(near < copied && copied < far, "{near} {copied} {far}");
     assert!(copy.depth_at((2.0, 2.0)).is_none(), "nothing in the corner");
 }
 
-/// A probe drawn by Metal (`isard_analysis::visibility::probe`): `surface_at` asks for it, `Probe::next` gives the view looking down
-/// at the point, Metal draws the solid triangle of `custom_layer` (10 m over the ground) into the probe's target off the
-/// frame (`frame::depth_node`, `Renderer::draw_off_frame`), its block read back answers: the triangle's top, 10 m
+/// A probe drawn by Metal (`isard_analysis::visibility::probe`): `surface_at` asks for it, `ProbeQueue::next` gives the
+/// view looking down at the point, Metal draws the solid triangle of `custom_layer` (10 m over the ground) into the
+/// probe's target off the frame (`frame::depth_node`, `Renderer::draw_off_frame`), its block read back answers: the
+/// triangle's top, 10 m
 #[test]
 fn probe_top() {
-    use isard_analysis::visibility::probe::{Look, Probe, SIDE};
+    use isard_analysis::visibility::probe::{Look, ProbeQueue, SIDE};
 
     /// Flat ground at 0
     struct Flat;
 
-    impl isard_map::ground::Ground for Flat {
+    impl isard_map::ground::ReliefAltitude for Flat {
         fn relief_at(&self, _: glam::DVec2) -> Option<f64> {
             Some(0.0)
         }
@@ -3698,7 +3734,7 @@ fn probe_top() {
         gpu.target(isard_rhi::memory::TargetFormat::Depth, (SIDE, SIDE))
             .expect("the probe's depth"),
     );
-    let mut probe = Probe::default();
+    let mut probe = ProbeQueue::default();
 
     layer.draws.set_attributes(gpu, &[&CUSTOM_TRIANGLE]);
     gpu.release();
@@ -3748,7 +3784,7 @@ fn probe_top() {
 fn raster_reprojection() {
     use isard_graphic_engine::renderer::graph::Part;
     use isard_graphic_engine::renderer::pages::slots::CELLS;
-    use isard_graphic_engine::renderer::pages::slots::{Job, MaskJobs, Masking};
+    use isard_graphic_engine::renderer::pages::slots::{Job, SlotDrawing, SlotJobs};
 
     /// The slot's side, texels
     const SLOT: u32 = 16;
@@ -3781,12 +3817,12 @@ fn raster_reprojection() {
             [along(i % side), along(i / side)]
         })
         .collect();
-    let mut jobs = MaskJobs::default();
+    let mut jobs = SlotJobs::default();
 
     jobs.push(Job::Reproject { slot: 0, mosaic, mesh });
     jobs.prepare(gpu, SLOT);
 
-    let masking = Masking {
+    let slot_drawing = SlotDrawing {
         jobs: &jobs,
         pool: &pool,
     };
@@ -3797,11 +3833,11 @@ fn raster_reprojection() {
             view: &view,
             off_camera: false,
             clip: isard_graphic_engine::renderer::view::NO_CLIP,
-            target: Some(Resources::offscreen(&masking, list).expect("the slot's target")),
+            target: Some(Resources::offscreen(&slot_drawing, list).expect("the slot's target")),
             parts: vec![Part {
                 node: "raster slots",
                 pass: isard_graphic_engine::renderer::draw::Pass::Offscreen,
-                lists: vec![(list, &masking as &dyn Resources).into()],
+                lists: vec![(list, &slot_drawing as &dyn Resources).into()],
                 copies: &[],
             }],
         })

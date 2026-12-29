@@ -1,15 +1,16 @@
-//! `isard draws`: the renderer's contract as text. Two layers (a grid of buildings,
-//! `isard_layers::city::extrusion::ExtrusionLayer`, and points beside them, `isard_layers::feature_layers::circles::CircleLayer`) made and prepared for a
-//! camera's frame as any backend has them prepared, into a GPU's memory that is only a ledger here (`Ledger`, the port
-//! `isard_rhi::memory::Gpu`: each object a number); then what a backend gets of them: each layer's draw list
-//! (`isard_graphic_engine::renderer::draw::DrawList`: each draw's material, the passes it takes part in, its spans, its mesh and bindings
-//! by the objects' numbers) and the frame walked from its graph (`isard_graphic_engine::renderer::frame::walk` over
-//! `isard_graphic_engine::renderer::graph::FRAME`: each pass, its target, its parts and their lists). wgpu, Metal or another API draws
-//! the frame from this alone.
+//! `isard draws`: prepares two layers without a GPU and prints what a renderer would receive: each layer's draw list,
+//! then the frame's passes. The GPU's memory is a list of numbered descriptions (`Ledger`).
+//!
+//! - The layers: a grid of buildings (`isard_layers::city::extrusion::ExtrusionLayer`) and points beside them
+//!   (`isard_layers::feature_layers::circles::CircleLayer`), prepared for a camera's frame as for any backend.
+//! - A draw list (`isard_graphic_engine::renderer::draw::DrawList`): each draw's material, the passes it takes part in,
+//!   its spans, and its mesh and bindings by the objects' numbers.
+//! - The frame's passes (`isard_graphic_engine::renderer::frame::walk` over the graph
+//!   `isard_graphic_engine::renderer::graph::FRAME`): each one's target, its parts and their lists.
 //!
 //!   isard draws [--center <lon,lat>] [--zoom <z>] [--pitch <deg>] [--bearing <deg>] [--size <w>x<h>] [--blocks <n>]
 
-use crate::Args;
+use crate::{Args, Lines};
 use glam::DVec2;
 use isard_geodesy::crs::lon_lat;
 use isard_geodesy::crs::web_mercator_metres_at;
@@ -29,13 +30,12 @@ use isard_rhi::memory::{
     TableFormat, TargetFormat, table_size,
 };
 use std::cell::RefCell;
-use std::fmt::Write;
 
 /// A block's side and the distance between two (metres)
 const SIDE: f64 = 30.0;
 const SPACING: f64 = 60.0;
 
-/// A GPU's memory without a GPU: each object made a number, and what it is written down
+/// A GPU's memory without a GPU (the port `isard_rhi::memory::Gpu`): each object is a number and a description
 #[derive(Default)]
 pub(crate) struct Ledger {
     objects: RefCell<Vec<String>>,
@@ -328,8 +328,12 @@ fn passes(list: &DrawList) -> String {
 }
 
 /// A layer's draw list, as a backend reads it
-fn list(out: &mut String, ledger: &Ledger, (name, list, resources): (&str, &DrawList, &dyn Resources)) {
-    let _ = writeln!(out, "{name}: {} draws, in the passes {}", list.count(), passes(list));
+fn list(out: &mut Lines, ledger: &Ledger, (name, list, resources): (&str, &DrawList, &dyn Resources)) {
+    out.line(&format!(
+        "{name}: {} draws, in the passes {}",
+        list.count(),
+        passes(list)
+    ));
 
     for (i, draw) in list.draws().iter().enumerate() {
         let spans: Vec<String> = list
@@ -349,8 +353,8 @@ fn list(out: &mut String, ledger: &Ledger, (name, list, resources): (&str, &Draw
             })
             .collect();
 
-        let _ = writeln!(out, "  draw {i}: {:?}", draw.material);
-        let _ = writeln!(out, "    spans: {}", spans.join(", "));
+        out.line(&format!("  draw {i}: {:?}", draw.material));
+        out.line(&format!("    spans: {}", spans.join(", ")));
         if let Some(mesh) = resources.mesh(draw) {
             let buffers: Vec<String> = [
                 ("vertices", mesh.vertices),
@@ -361,25 +365,25 @@ fn list(out: &mut String, ledger: &Ledger, (name, list, resources): (&str, &Draw
             .filter_map(|(what, b)| b.map(|b| format!("{what} #{} {}", b.id(), ledger.what(b.id()))))
             .collect();
 
-            let _ = writeln!(out, "    mesh: {}", buffers.join(", "));
+            out.line(&format!("    mesh: {}", buffers.join(", ")));
         }
         for group in resources
             .bindings(draw)
             .map(|b| bindings(ledger, &b))
             .unwrap_or_default()
         {
-            let _ = writeln!(out, "    {group}");
+            out.line(&format!("    {group}"));
         }
     }
 }
 
 /// The frame's passes, as the graph walks them: each one's view, target and parts
-fn frame(out: &mut String, nodes: &[Drawn<View>], names: &[(&DrawList, &str)]) {
-    let _ = writeln!(
-        out,
-        "frame (isard_graphic_engine::renderer::frame::walk over isard_graphic_engine::renderer::graph::FRAME): {} passes",
+fn frame(out: &mut Lines, nodes: &[Drawn<View>], names: &[(&DrawList, &str)]) {
+    out.line(&format!(
+        "frame (isard_graphic_engine::renderer::frame::walk over isard_graphic_engine::renderer::graph::FRAME): \
+         {} passes",
         nodes.len()
-    );
+    ));
 
     for (i, node) in nodes.iter().enumerate() {
         let target = node.target.as_ref().map_or("into the frame".to_owned(), |t| {
@@ -407,14 +411,13 @@ fn frame(out: &mut String, nodes: &[Drawn<View>], names: &[(&DrawList, &str)]) {
             })
             .collect();
 
-        let _ = writeln!(
-            out,
+        out.line(&format!(
             "  {}. from the {} {target}",
             i + 1,
             if node.off_camera { "sun" } else { "camera" }
-        );
+        ));
         for part in parts {
-            let _ = writeln!(out, "     {part}");
+            out.line(&format!("     {part}"));
         }
     }
 }
@@ -462,9 +465,11 @@ pub(crate) fn run(args: &Args) -> Result<String, String> {
     circles.prepare(&frame_state);
 
     let center = lon_lat(camera.center);
-    let mut out = format!(
+    let mut out = Lines::default();
+
+    out.line(&format!(
         "{n} × {n} blocks and {} circles at {:.4}, {:.4}, zoom {:.1}, pitch {:.0}°, prepared for a frame of {} × {} \
-         (isard_layers: ExtrusionLayer::prepare, CircleLayer::prepare)\n",
+         (isard_layers: ExtrusionLayer::prepare, CircleLayer::prepare)",
         n * n,
         center.x,
         center.y,
@@ -472,7 +477,7 @@ pub(crate) fn run(args: &Args) -> Result<String, String> {
         camera.pitch,
         canvas.0,
         canvas.1
-    );
+    ));
 
     list(
         &mut out,
@@ -509,16 +514,15 @@ pub(crate) fn run(args: &Args) -> Result<String, String> {
 
     let objects = ledger.objects.borrow();
 
-    let _ = writeln!(
-        out,
+    out.line(&format!(
         "GPU memory (isard_rhi::memory::Gpu, a ledger here): {} objects",
         objects.len()
-    );
+    ));
     for (i, what) in objects.iter().enumerate() {
-        let _ = writeln!(out, "  #{} {what}", i + 1);
+        out.line(&format!("  #{} {what}", i + 1));
     }
 
-    Ok(out.trim_end().to_owned())
+    Ok(out.finish())
 }
 
 #[cfg(test)]

@@ -31,7 +31,7 @@ pub use triangulation::{
 use glam::DVec2;
 
 /// Side of the grid squares, Mercator (about 300 km at the equator): on the globe a chord that long sags less than
-/// 2 km under the sphere
+/// 2 km under the sphere, their diagonal some 4 km
 pub const SQUARE: f64 = 1.0 / 128.0;
 
 /// Polygons in Mercator: polygon `p` has rings `polygon_start[p] .. polygon_start[p + 1]` (the first is the outer one,

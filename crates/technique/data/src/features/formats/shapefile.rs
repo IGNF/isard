@@ -1,9 +1,10 @@
 //! A Shapefile read into columns: its shapes (`.shp`: points, multipoints, lines, polygons, with their Z as the height,
 //! M left out), the attributes of each record (`.dbf`, its texts in the encoding its `.cpg` names, else UTF-8 when they
-//! read as such, else Windows-1252), the parts given one by one or in a zip archive. Its rings made polygons: the outer
-//! ones clockwise, the holes counter-clockwise, each hole in the outer ring holding it, written in GeoJSON's order. A
-//! kind takes what GeoJSON's reader takes (`geojson`). The positions stay in the file's CRS: its `.prj` (`Parts::prj`)
-//! says which, read by the layer.
+//! read as such, else the code page its header names, else Windows-1252; the records marked deleted left out), the
+//! parts given one by one or in a zip archive. Its rings made polygons: the outer ones clockwise, the holes
+//! counter-clockwise, each hole in the outer ring holding it, written in GeoJSON's order. A kind takes what GeoJSON's
+//! reader takes (`geojson`). The positions stay in the file's CRS: its `.prj` (`Parts::prj`) says which, read by the
+//! layer.
 
 use crate::features::geometry::Position;
 use crate::features::{Features, FeaturesWriter, Kind, PropertyValue};
@@ -109,12 +110,34 @@ const WINDOWS_1252: [char; 32] = [
     '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}', 'ž', 'Ÿ',
 ];
 
+/// DOS code page 437's characters for the bytes 0x80 to 0xFF
+const CP437: [char; 128] = [
+    'Ç', 'ü', 'é', 'â', 'ä', 'à', 'å', 'ç', 'ê', 'ë', 'è', 'ï', 'î', 'ì', 'Ä', 'Å', 'É', 'æ', 'Æ', 'ô', 'ö', 'ò', 'û',
+    'ù', 'ÿ', 'Ö', 'Ü', '¢', '£', '¥', '₧', 'ƒ', 'á', 'í', 'ó', 'ú', 'ñ', 'Ñ', 'ª', 'º', '¿', '⌐', '¬', '½', '¼', '¡',
+    '«', '»', '░', '▒', '▓', '│', '┤', '╡', '╢', '╖', '╕', '╣', '║', '╗', '╝', '╜', '╛', '┐', '└', '┴', '┬', '├', '─',
+    '┼', '╞', '╟', '╚', '╔', '╩', '╦', '╠', '═', '╬', '╧', '╨', '╤', '╥', '╙', '╘', '╒', '╓', '╫', '╪', '┘', '┌', '█',
+    '▄', '▌', '▐', '▀', 'α', 'ß', 'Γ', 'π', 'Σ', 'σ', 'µ', 'τ', 'Φ', 'Θ', 'Ω', 'δ', '∞', 'φ', 'ε', '∩', '≡', '±', '≥',
+    '≤', '⌠', '⌡', '÷', '≈', '°', '∙', '·', '√', 'ⁿ', '²', '■', '\u{a0}',
+];
+
+/// DOS code page 850's characters for the bytes 0x80 to 0xFF
+const CP850: [char; 128] = [
+    'Ç', 'ü', 'é', 'â', 'ä', 'à', 'å', 'ç', 'ê', 'ë', 'è', 'ï', 'î', 'ì', 'Ä', 'Å', 'É', 'æ', 'Æ', 'ô', 'ö', 'ò', 'û',
+    'ù', 'ÿ', 'Ö', 'Ü', 'ø', '£', 'Ø', '×', 'ƒ', 'á', 'í', 'ó', 'ú', 'ñ', 'Ñ', 'ª', 'º', '¿', '®', '¬', '½', '¼', '¡',
+    '«', '»', '░', '▒', '▓', '│', '┤', 'Á', 'Â', 'À', '©', '╣', '║', '╗', '╝', '¢', '¥', '┐', '└', '┴', '┬', '├', '─',
+    '┼', 'ã', 'Ã', '╚', '╔', '╩', '╦', '╠', '═', '╬', '¤', 'ð', 'Ð', 'Ê', 'Ë', 'È', 'ı', 'Í', 'Î', 'Ï', '┘', '┌', '█',
+    '▄', '¦', 'Ì', '▀', 'Ó', 'ß', 'Ô', 'Ò', 'õ', 'Õ', 'µ', 'þ', 'Þ', 'Ú', 'Û', 'Ù', 'ý', 'Ý', '¯', '´', '\u{ad}', '±',
+    '‗', '¾', '¶', '§', '÷', '¸', '°', '¨', '·', '¹', '³', '²', '■', '\u{a0}',
+];
+
 /// How a `.dbf`'s texts are encoded
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Encoding {
     Utf8,
     Windows1252,
     Latin1,
+    Dos437,
+    Dos850,
 }
 
 impl Encoding {
@@ -131,8 +154,30 @@ impl Encoding {
         }
     }
 
+    /// The encoding of a `.dbf` without a `.cpg`: by the code page its header names (byte 29: 1 for DOS 437, 2 for DOS
+    /// 850, as GDAL reads it), else Windows-1252
+    fn of_code_page(byte: u8) -> Self {
+        match byte {
+            1 => Self::Dos437,
+            2 => Self::Dos850,
+            _ => Self::Windows1252,
+        }
+    }
+
     fn decode(self, bytes: &[u8]) -> String {
+        let dos = |page: &[char; 128]| {
+            bytes
+                .iter()
+                .map(|&b| match b {
+                    0x80.. => page[usize::from(b - 0x80)],
+                    _ => char::from(b),
+                })
+                .collect()
+        };
+
         match self {
+            Self::Dos437 => dos(&CP437),
+            Self::Dos850 => dos(&CP850),
             Self::Utf8 => String::from_utf8_lossy(bytes).into_owned(),
             Self::Latin1 => bytes.iter().map(|&b| char::from(b)).collect(),
             Self::Windows1252 => bytes
@@ -146,9 +191,9 @@ impl Encoding {
     }
 }
 
-/// A field of a `.dbf`: its name, type, where it starts in a record and its length
-struct Field {
-    name: String,
+/// A field of a `.dbf`: its name as its bytes give it, type, where it starts in a record and its length
+struct Field<'a> {
+    name: &'a [u8],
     kind: u8,
     offset: usize,
     length: usize,
@@ -157,7 +202,9 @@ struct Field {
 /// The attributes of a `.dbf` (dBase III and its kin), each record written into its feature by `write`
 struct Dbf<'a> {
     bytes: &'a [u8],
-    fields: Vec<Field>,
+    fields: Vec<Field<'a>>,
+    /// The fields' names in the file's encoding
+    names: Vec<String>,
     header: usize,
     record: usize,
     count: usize,
@@ -183,7 +230,7 @@ impl<'a> Dbf<'a> {
             let length = usize::from(descriptor[16]);
 
             fields.push(Field {
-                name: Encoding::Latin1.decode(name),
+                name,
                 kind: descriptor[11],
                 offset,
                 length,
@@ -195,22 +242,32 @@ impl<'a> Dbf<'a> {
         let records = bytes
             .get(header..header.saturating_add(count.saturating_mul(record)).min(bytes.len()))
             .unwrap_or_default();
-        let encoding = cpg
-            .and_then(Encoding::named)
-            .unwrap_or(if std::str::from_utf8(records).is_ok() {
+        let encoding = cpg.and_then(Encoding::named).unwrap_or_else(|| {
+            let reads_as_utf8 = |text: &[u8]| std::str::from_utf8(text).is_ok();
+
+            if reads_as_utf8(records) && fields.iter().all(|field| reads_as_utf8(field.name)) {
                 Encoding::Utf8
             } else {
-                Encoding::Windows1252
-            });
+                Encoding::of_code_page(bytes.get(29).copied().unwrap_or(0))
+            }
+        });
 
         Some(Self {
             bytes,
+            names: fields.iter().map(|field| encoding.decode(field.name)).collect(),
             fields,
             header,
             record,
             count,
             encoding,
         })
+    }
+
+    /// Whether record `index` is marked deleted (dBase: its first byte a `*`)
+    fn deleted(&self, index: usize) -> bool {
+        let start = self.header.saturating_add(index.saturating_mul(self.record));
+
+        index < self.count && self.bytes.get(start) == Some(&b'*')
     }
 
     /// Record `index`'s values written into the current feature
@@ -222,7 +279,7 @@ impl<'a> Dbf<'a> {
         let start = self.header.saturating_add(index.saturating_mul(self.record));
         let record = self.bytes.get(start..).unwrap_or_default();
 
-        for field in &self.fields {
+        for (field, name) in self.fields.iter().zip(&self.names) {
             let raw = record
                 .get(field.offset..field.offset + field.length)
                 .unwrap_or_default();
@@ -258,7 +315,7 @@ impl<'a> Dbf<'a> {
                 }
             };
 
-            writer.set(field.name.clone(), value);
+            writer.set(name.clone(), value);
         }
     }
 }
@@ -394,7 +451,7 @@ fn polygons(rings: Vec<Vec<Position>>) -> Vec<Vec<Vec<Position>>> {
 const NO_DATA: f64 = -1e38;
 /// The Z written for a point that has none: -1000 by the IGN in its BD TOPO, -9999 the no-data of ESRI's
 /// ASCII grids (`NODATA_value`, -9999 by default), found in files made from them. GDAL gives both as altitudes; isard
-/// would draw them there
+/// would draw them there. A true Z of exactly -1000 or -9999 is lost with them
 const NO_Z: [f64; 2] = [-1000.0, -9999.0];
 
 /// The `.shp`'s numbers, little-endian, those past its end NaN
@@ -518,14 +575,16 @@ pub fn read(parts: &Parts, kind: Kind) -> Result<Features, String> {
     while at + 8 <= parts.shp.len() {
         let length = usize::try_from(shp.i32_big(at + 4)).unwrap_or(0).saturating_mul(2);
 
-        writer.feature();
-        if let Some(dbf) = &dbf {
-            dbf.write(&mut writer, index);
-        }
-
         let end = at.saturating_add(length).saturating_add(8);
 
-        shp.write(&mut writer, (at + 8, end.min(parts.shp.len())));
+        // A record marked deleted is left out with its shape, as GDAL does
+        if !dbf.as_ref().is_some_and(|dbf| dbf.deleted(index)) {
+            writer.feature();
+            if let Some(dbf) = &dbf {
+                dbf.write(&mut writer, index);
+            }
+            shp.write(&mut writer, (at + 8, end.min(parts.shp.len())));
+        }
         at = end;
         index += 1;
     }
@@ -566,6 +625,80 @@ mod tests {
         assert_eq!(made.len(), 1);
         assert_eq!(made[0].len(), 2);
         assert!(area(&made[0][0]) > 0.0);
+    }
+
+    /// A `.dbf` of one text field and its records (each its mark, then its text on 8 bytes)
+    fn dbf(name: &[u8], code_page: u8, records: &[(u8, &[u8; 8])]) -> Vec<u8> {
+        let mut out = vec![0; 65];
+
+        out[4..8].copy_from_slice(&(records.len() as u32).to_le_bytes());
+        out[8..10].copy_from_slice(&65_u16.to_le_bytes());
+        out[10..12].copy_from_slice(&9_u16.to_le_bytes());
+        out[29] = code_page;
+        out[32..32 + name.len()].copy_from_slice(name);
+        out[43] = b'C';
+        out[48] = 8;
+        out[64] = 0x0d;
+        for (mark, text) in records {
+            out.push(*mark);
+            out.extend_from_slice(*text);
+        }
+
+        out
+    }
+
+    /// A `.shp` of points, one a record
+    fn points(xs: &[f64]) -> Vec<u8> {
+        let mut out = vec![0; 100];
+
+        out[..4].copy_from_slice(&9994_i32.to_be_bytes());
+        for (i, x) in xs.iter().enumerate() {
+            out.extend((i as i32 + 1).to_be_bytes());
+            out.extend(10_i32.to_be_bytes());
+            out.extend(1_i32.to_le_bytes());
+            out.extend(x.to_le_bytes());
+            out.extend(48.0_f64.to_le_bytes());
+        }
+
+        out
+    }
+
+    #[test]
+    fn a_record_marked_deleted_is_left_out_with_its_shape() {
+        let parts = Parts {
+            shp: points(&[1.0, 2.0]),
+            dbf: Some(dbf(b"NOM", 0, &[(b'*', b"ancien  "), (b' ', b"nouveau ")])),
+            ..Parts::default()
+        };
+        let read = read(&parts, Kind::Points).unwrap();
+
+        assert_eq!(read.geometry.positions, [2.0, 48.0]);
+        assert_eq!(
+            read.attributes.value("NOM", 0),
+            PropertyValue::Text("nouveau".to_owned())
+        );
+    }
+
+    #[test]
+    fn names_and_texts_follow_the_cpg_else_the_header_s_code_page() {
+        let value = |name: &[u8], text: &[u8; 8], page: u8, cpg: Option<&str>, asked: &str| {
+            let parts = Parts {
+                shp: points(&[1.0]),
+                dbf: Some(dbf(name, page, &[(b' ', text)])),
+                cpg: cpg.map(str::to_owned),
+                ..Parts::default()
+            };
+
+            read(&parts, Kind::Points).unwrap().attributes.value(asked, 0)
+        };
+        let etienne = PropertyValue::Text("Étienne".to_owned());
+
+        assert_eq!(value(b"NOM", b"\x90tienne ", 2, None, "NOM"), etienne);
+        assert_eq!(
+            value("Numéro".as_bytes(), b"\xc3\x89tienne", 0, Some("UTF-8"), "Numéro"),
+            etienne
+        );
+        assert_eq!(value(b"Num\xe9ro", b"\xc9tienne ", 0x57, None, "Numéro"), etienne);
     }
 
     #[test]
@@ -610,7 +743,10 @@ mod tests {
             .flat_map(|from| [square(from, 10.0, true), square(from + 4.0, 2.0, false)])
             .collect();
 
-        for polygon in polygons(rings) {
+        let made = polygons(rings);
+
+        assert_eq!(made.len(), 50);
+        for polygon in made {
             let [island, hole] = &polygon[..] else {
                 panic!("an island of {} rings", polygon.len());
             };
@@ -697,6 +833,16 @@ mod tests {
     }
 
     #[test]
+    fn a_dbf_cut_before_its_code_page_is_read_as_windows_1252() {
+        // Its records announced at its 12th byte, not UTF-8 from its first
+        let cut = [0xff, 0, 0, 0, 1, 0, 0, 0, 0, 0, 12, 0];
+        let table = Dbf::new(&cut, None).expect("a header");
+
+        assert_eq!(table.encoding.decode(&[0xe9]), "é");
+        assert_eq!(table.names, [""; 0]);
+    }
+
+    #[test]
     fn a_dbf_cut_inside_its_fields_is_read_up_to_there() {
         let mut dbf = vec![0; 32];
 
@@ -709,9 +855,6 @@ mod tests {
 
         let read = Dbf::new(&dbf, None).unwrap();
 
-        assert_eq!(
-            read.fields.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(),
-            ["NAME"]
-        );
+        assert_eq!(read.fields.iter().map(|f| f.name).collect::<Vec<_>>(), [b"NAME"]);
     }
 }

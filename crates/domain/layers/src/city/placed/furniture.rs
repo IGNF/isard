@@ -49,6 +49,8 @@ pub const LAYERS: [&str; 3] = ["poi", "transportation", "landcover"];
 /// The streets a piece of furniture faces: OpenMapTiles' classes of roads
 const STREETS: [&str; 6] = ["primary", "secondary", "tertiary", "minor", "service", "trunk"];
 
+// The distances below are isard's own, by eye
+
 /// Metres a piece of furniture looks for its street within
 const FACING_METRES: f64 = 25.0;
 

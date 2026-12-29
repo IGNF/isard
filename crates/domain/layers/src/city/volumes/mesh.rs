@@ -145,6 +145,7 @@ pub fn volume_mesh(polygons: &Polygons, feature: &[u32]) -> VolumeMesh {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use glam::DVec3;
 
     /// A square of 0.01 Mercator (some 400 km), its feature 7
     fn square() -> VolumeMesh {
@@ -200,6 +201,30 @@ mod tests {
 
         assert!((mesh.origin - DVec2::new(0.505, 0.305)).length() < 1e-12);
         assert_eq!(mesh.indices.len() % 3, 0);
+
+        // The volume its triangles enclose, turned outwards (the divergence theorem): a square of 0.01 a level high.
+        // Without the walls, or with some turned inwards, it is less
+        let volume: f64 = mesh
+            .indices
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|corners| {
+                let [a, b, c] = corners.map(|i| {
+                    let v = mesh.vertices[i as usize];
+
+                    DVec3::new(
+                        f64::from(v.hi[0]) + f64::from(v.lo[0]),
+                        f64::from(v.hi[1]) + f64::from(v.lo[1]),
+                        f64::from(v.level),
+                    )
+                });
+
+                a.dot(b.cross(c)) / 6.0
+            })
+            .sum();
+
+        assert!((volume - 0.01 * 0.01).abs() < 1e-9, "{volume}");
         assert!(mesh.vertices.iter().all(|v| v.feature == 7));
         assert!(mesh.vertices.iter().any(|v| v.level == 0.0));
         assert!(mesh.vertices.iter().any(|v| v.level > 0.5));
@@ -211,9 +236,42 @@ mod tests {
         );
     }
 
+    /// The wall triangles along the south side of `square` (y = 0.3, offset -0.005), each corner its offset along x and
+    /// its level: those with corners on the floor and on the ceiling
+    fn south_wall(mesh: &VolumeMesh) -> Vec<[DVec2; 3]> {
+        let triangles = mesh.indices.as_chunks::<3>().0;
+
+        triangles
+            .iter()
+            .map(|corners| corners.map(|i| mesh.vertices[i as usize]))
+            .filter(|corners| corners.iter().any(|v| v.level == 0.0) && corners.iter().any(|v| v.level > 0.5))
+            .filter(|corners| {
+                corners
+                    .iter()
+                    .all(|v| (f64::from(v.hi[1]) + f64::from(v.lo[1]) + 0.005).abs() < 1e-9)
+            })
+            .map(|corners| corners.map(|v| DVec2::new(f64::from(v.hi[0]) + f64::from(v.lo[0]), f64::from(v.level))))
+            .collect()
+    }
+
     #[test]
-    fn its_walls_cut_into_short_edges_to_follow_the_relief() {
+    fn its_walls_go_from_floor_to_ceiling_in_short_edges_to_follow_the_relief() {
         let mesh = square();
+        let wall = south_wall(&mesh);
+        // 0.01 long and a level high, nothing missing and nothing twice
+        let area: f64 = wall.iter().map(|[a, b, c]| (b - a).perp_dot(c - a).abs() / 2.0).sum();
+
+        assert!((area - 0.01).abs() < 1e-9, "{area}");
+
+        // Each piece shorter than a sixteenth of the side: the relief is followed between its corners
+        for corners in &wall {
+            let along = corners.map(|corner| corner.x);
+            let length =
+                along.iter().copied().fold(f64::MIN, f64::max) - along.iter().copied().fold(f64::MAX, f64::min);
+
+            assert!(length < 0.01 / 16.0, "{length}");
+        }
+
         // The floor's vertices along the south side (y = 0.3, offset -0.005): many, not its two corners alone
         let south = mesh
             .vertices

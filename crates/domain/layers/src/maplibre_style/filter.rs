@@ -44,6 +44,8 @@ enum LegacyTest {
 enum Key {
     Property(Name),
     GeometryType,
+    /// `$id`: the feature's identifier
+    Id,
 }
 
 const COMPARISONS: [&str; 6] = ["==", "!=", "<", "<=", ">", ">="];
@@ -128,6 +130,8 @@ impl Part {
         let (op, key) = (f[0].as_str().unwrap_or_default(), f[1].as_str().unwrap_or_default());
         let key = if key == "$type" {
             Key::GeometryType
+        } else if key == "$id" {
+            Key::Id
         } else {
             Key::Property(compiler.name(key))
         };
@@ -157,6 +161,7 @@ impl Part {
             Part::Legacy(test, key, values) => {
                 let v = match key {
                     Key::GeometryType => Some(Value::str(super::expression::geometry_name(ctx.geometry_type))),
+                    Key::Id => ctx.id.map(Value::Number),
                     Key::Property(name) => ctx.properties.get(name),
                 };
                 let first = || values.first().map_or(Value::Null, Constant::value);

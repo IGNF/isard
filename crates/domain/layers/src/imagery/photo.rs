@@ -6,9 +6,9 @@ use isard_graphic_engine::formats::gltf::write_glb;
 use serde::{Deserialize, Serialize};
 
 /// Degrees between the rows and the columns of a 360° photo's band
-const STEP: f64 = 5.0;
+const BAND_STEP_DEGREES: f64 = 5.0;
 /// Degrees of a 360° photo shown above and below the horizon
-const TILT: f64 = 40.0;
+const BAND_HALF_HEIGHT_DEGREES: f64 = 40.0;
 /// Width over height of an image whose size its header does not give
 const UNKNOWN_ASPECT: f64 = 4.0 / 3.0;
 
@@ -122,15 +122,15 @@ pub fn mesh(shape: &PhotoShape, aspect: f64) -> PhotoMesh {
         });
     }
     let range = |from: f64, to: f64| -> Vec<f64> {
-        // Steps of about `STEP`, a whole number of them from one end to the other
-        let count = ((to - from) / STEP).round().max(1.0) as usize;
+        // Steps of about `BAND_STEP_DEGREES`, a whole number of them from one end to the other
+        let count = ((to - from) / BAND_STEP_DEGREES).round().max(1.0) as usize;
 
         (0..=count)
             .map(|i| from + (to - from) * i as f64 / count as f64)
             .collect()
     };
     let half = span.min(360.0) / 2.0;
-    let mut rows = range(-TILT, TILT);
+    let mut rows = range(-BAND_HALF_HEIGHT_DEGREES, BAND_HALF_HEIGHT_DEGREES);
 
     rows.reverse();
 
@@ -207,6 +207,11 @@ fn segments(bytes: &[u8]) -> impl Iterator<Item = (u16, std::ops::Range<usize>)>
     let mut at = if u16_at(0) == Some(0xffd8) { 2 } else { bytes.len() };
 
     std::iter::from_fn(move || {
+        // Any number of `FF` may fill the room before a marker (ITU-T T.81, B.1.1.2)
+        while u16_at(at)? == 0xffff {
+            at += 1;
+        }
+
         let (marker, length) = (u16_at(at)?, usize::from(u16_at(at + 2)?));
         let end = at + 2 + length;
         // The last may be cut short: a header alone
@@ -441,6 +446,11 @@ mod tests {
 
         assert_eq!(image_size(&png), Some([640, 480]));
         assert_eq!(image_size(&jpeg), Some([400, 300]));
+        // Fill bytes before a marker
+        assert_eq!(
+            image_size(&[&jpeg[..8], &[0xff, 0xff], &jpeg[8..]].concat()),
+            Some([400, 300])
+        );
         assert_eq!(image_size(b"GIF89a"), None);
     }
 
@@ -587,7 +597,7 @@ mod tests {
     }
 
     #[test]
-    fn a_photo_stored_on_its_side_stands_upright() {
+    fn a_photo_stored_in_any_of_the_eight_orientations_stands_upright() {
         let shape = PhotoShape::default();
         let half = 15.0 * 35f64.to_radians().tan();
         // The positions, then the texture coordinates, of the frame's corners: top left, top right, bottom left…
@@ -602,25 +612,50 @@ mod tests {
                 .collect()
         };
 
-        for little in [true, false] {
-            // 6: the first row stored is the right side of the photo, its first column the top (EXIF 2.3, 4.6.4)
-            let image = turned(6, little);
-            let glb = model(&image, &shape);
-            let numbers = floats(&glb);
-            let top = f64::from(numbers[1]) - shape.height;
+        // The sides of the photo shown that the first row and the first column stored are (EXIF 2.3, 4.6.4, tag 274)
+        let sides = [
+            (1, "top", "left"),
+            (2, "top", "right"),
+            (3, "bottom", "right"),
+            (4, "bottom", "left"),
+            (5, "left", "top"),
+            (6, "right", "top"),
+            (7, "right", "bottom"),
+            (8, "left", "bottom"),
+        ];
 
-            // 300 across and 400 down
-            assert!((top - half * 4.0 / 3.0).abs() < 1e-4, "{top}");
-            // Its top left corner is at the bottom left of the picture stored, its top right at the top left
-            assert_eq!(numbers[12..16], [0.0, 1.0, 0.0, 0.0]);
-            // Its copy says upright, for a decoder that turns it
-            assert!(glb.windows(image.len()).any(|copy| *copy == *turned(1, little)));
+        for (orientation, first_row, first_column) in sides {
+            // The corners in the mesh's order, each by the two sides it is on
+            let corners = [
+                ["top", "left"],
+                ["top", "right"],
+                ["bottom", "left"],
+                ["bottom", "right"],
+            ];
+            // Texture coordinates from the first column and the first row stored: 0 on them, 1 on the opposite sides
+            let expected: Vec<f32> = corners
+                .iter()
+                .flat_map(|corner| [first_column, first_row].map(|side| if corner.contains(&side) { 0.0 } else { 1.0 }))
+                .collect();
+            // Stored on its side, 300 across and 400 down; else 400 across and 300 down
+            let is_on_its_side = ["left", "right"].contains(&first_row);
+            let height_over_width = if is_on_its_side { 4.0 / 3.0 } else { 3.0 / 4.0 };
+
+            for little in [true, false] {
+                let image = turned(orientation, little);
+                let glb = model(&image, &shape);
+                let numbers = floats(&glb);
+                let top = f64::from(numbers[1]) - shape.height;
+
+                assert!((top - half * height_over_width).abs() < 1e-4, "{orientation}: {top}");
+                assert_eq!(numbers[12..], expected, "{orientation}");
+                // Its copy says upright, for a decoder that turns it
+                assert!(
+                    glb.windows(image.len()).any(|copy| *copy == *turned(1, little)),
+                    "{orientation}"
+                );
+            }
         }
-
-        let numbers = floats(&model(&turned(1, true), &shape));
-
-        assert_eq!(numbers[12..16], [0.0, 0.0, 1.0, 0.0]);
-        assert!((f64::from(numbers[1]) - shape.height - half * 3.0 / 4.0).abs() < 1e-4);
     }
 
     #[test]

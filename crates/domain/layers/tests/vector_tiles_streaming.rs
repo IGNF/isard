@@ -4,7 +4,7 @@
 //! same order, and draw the same ones; a difference the file states (`stated`) is the one expected instead.
 
 use isard_graphic_engine::spatial::SpatialTree;
-use isard_graphic_engine::streaming::{Measure, Streaming, View};
+use isard_graphic_engine::streaming::{Measure, Motion, Streaming, View};
 use isard_layers::vector_tiles::source::VectorTileSource;
 use isard_map::camera::tiles::key_tile;
 use serde_json::Value as Json;
@@ -63,7 +63,7 @@ fn a_sequence_of_views_asks_for_and_draws_the_tiles_the_former_page_did() {
     {
         let view = Wants(tiles(&step["tiles"]));
 
-        streaming.update(&source, &view, (true, false), now);
+        streaming.update(&source, &view, Motion::ARRIVED, now);
 
         let loads = streaming.take_work().load;
         let requested: Vec<Tile> = loads.iter().map(|load| tile_of(&streaming, load.node)).collect();
@@ -77,7 +77,7 @@ fn a_sequence_of_views_asks_for_and_draws_the_tiles_the_former_page_did() {
         for load in loads {
             assert!(streaming.loaded(load.node, (), 1).is_ok());
         }
-        streaming.update(&source, &view, (false, false), now + 1.0);
+        streaming.update(&source, &view, Motion::STILL, now + 1.0);
 
         let mut drawn: Vec<Tile> = streaming
             .drawn()

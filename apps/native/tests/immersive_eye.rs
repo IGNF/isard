@@ -1,12 +1,16 @@
 //! An immersive session's eye laid into the session's layer (`renderer::immersive`) by each backend through the one
 //! renderer (`renderer::frame::nodes`): the eye's image over the layer, a controller's ray and its mark on the ground
-//! over it, compared with `data/pictures/immersive-eye.png`. Without a GPU of the backend's, a test says so and passes.
+//! over it, compared with `data/pictures/immersive-eye.png`. Without a GPU of the backend's, a test says so and passes
+//! (in CI, wgpu's fails).
 //! `ISARD_UPDATE_PICTURES=1` writes the picture again, from wgpu's.
 
+#[path = "scenes/adapter.rs"]
+mod adapter;
 #[path = "scenes/comparison.rs"]
 #[expect(dead_code, reason = "the picture here has a place of its own")]
 mod comparison;
 
+use adapter::no_adapter;
 use comparison::{HEIGHT, MAX_DIFF, THRESHOLD, WIDTH, color_delta};
 use glam::DMat4;
 use isard_graphic_engine::renderer::draw::Pass;
@@ -259,7 +263,8 @@ fn wgpu_backend() -> Option<isard_rhi::wgpu::frame::Wgpu> {
     let backend = match device {
         Ok(device) => Wgpu::new(device).unwrap(),
         Err(error) => {
-            eprintln!("skipped: no wgpu adapter ({error})");
+            no_adapter(&error);
+
             return None;
         }
     };

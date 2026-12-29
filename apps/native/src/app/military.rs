@@ -232,7 +232,7 @@ pub(crate) mod tests {
     ) {
         let mut map = match NativeMap::<B>::headless((WIDTH, HEIGHT), 1.0) {
             Ok(map) => map,
-            Err(error) => return eprintln!("skipped: nothing to draw natively with ({error})"),
+            Err(error) => return crate::app::adapter::no_adapter(&error),
         };
 
         add(&mut map);

@@ -1,8 +1,8 @@
-//! The map's settings (sent again to each new engine), its methods of time (`map.setTime`, `play`, `setSun`…) and its description's keys in the
-//! public API, declared once for every binding. Never compiled: wasm-facade reads it (`wasm-facade.toml`). A method's
-//! `map = "<jsName>"` is the call of the map module's object behind it (`MapModel`, `bindings/map`), which keeps the
-//! map across the page's engines; `option` the map's option that the bindings take again through it (`<isard-map>`'s
-//! attribute, `<IsardMap>`'s prop).
+//! The map's settings (sent again to each new engine), its methods of time (`map.setTime`, `play`, `setSun`…) and its
+//! description's keys in the public API, declared once for every binding. Never compiled: wasm-facade reads it
+//! (`wasm-facade.toml`). A method's `map = "<jsName>"` is the call of the map module's object behind it (`MapModel`,
+//! `bindings/map`), which keeps the map across the page's engines; `option` the map's option that the bindings take
+//! again through it (`<isard-map>`'s attribute, `<IsardMap>`'s prop).
 
 /// The color behind the map, as the map keeps it (its `settings`)
 #[api(settings)]
@@ -294,10 +294,11 @@ pub struct AtmosphereOptions {
     /// Blend from the horizon to the sky color, share of the field of view above the horizon, 0-1 (default 0.6;
     /// `MapLibre`'s: 0.8)
     pub sky_horizon_blend: Option<f64>,
-    /// Blend from the horizon to the fog color below the horizon, 0-1 (default 0.7; `MapLibre`'s: 0.8)
+    /// Blend from the horizon to the fog color below the horizon, 0-1: the higher, the slower (default 0.7). isard's
+    /// own meaning: `MapLibre`'s mixes the two colors
     pub horizon_fog_blend: Option<f64>,
-    /// Share of the distance to the far plane over which the ground fades into the fog, 0-1 (default 0.4;
-    /// `MapLibre`'s: 0.5)
+    /// Where the ground's fog starts, from the eye (0) to the far plane (1: no fog), the way
+    /// `MapLibre`'s goes, whose 0 is the map's center (default 0.6)
     pub fog_ground_blend: Option<f64>,
 }
 

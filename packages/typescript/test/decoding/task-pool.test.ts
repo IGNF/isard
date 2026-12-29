@@ -1,4 +1,5 @@
 /** The page's pool of task workers (src/decoding/task-pool.ts): where a task goes, what follows its replies */
+
 import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { copyFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -6,6 +7,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { TaskPool, type TaskTaker } from '../../src/decoding/task-pool.ts';
 import type { TaskReply, TaskRequest, WorkerMessage } from '../../src/decoding/tasks.ts';
+import { REQUEST_CHANNEL } from '../../src/util/request-timing.ts';
 import { setGlobals } from '../shared/fakes.ts';
 
 /** A worker stand-in that keeps the messages it gets, and what each transferred */
@@ -123,7 +125,13 @@ describe('workers', () => {
     expect(worker(0).options).toEqual({ type: 'module' });
     FakeWorker.all.forEach((w) => {
       // Each of 3 workers keeps its share of the 192 MB of source tiles
-      expect(w.messages[0]).toEqual({ type: 'modules', modules, formats, keptBytes: 64 << 20 });
+      expect(w.messages[0]).toEqual({
+        type: 'modules',
+        modules,
+        formats,
+        keptBytes: 64 << 20,
+        requestChannel: REQUEST_CHANNEL,
+      });
     });
   });
 
@@ -632,6 +640,14 @@ describe('destroy', () => {
     expect(taken.errors[0]?.message).toContain('destroyed');
     expect(taken.errors[0]?.name).toBe('AbortError');
     expect(await run.catch((error: unknown) => error instanceof DOMException && error.name)).toBe('AbortError');
+  });
+
+  test('starts no worker again: a task asked after it ends as cancelled', async () => {
+    const tasks = pool(2);
+
+    tasks.destroy();
+    expect(await tasks.run({ task: 'tiles3d', input: input() }).catch((e: Error) => e.name)).toBe('AbortError');
+    expect(FakeWorker.all).toHaveLength(0);
   });
 });
 

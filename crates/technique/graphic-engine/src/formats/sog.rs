@@ -131,7 +131,8 @@ pub fn decode(bytes: &[u8]) -> Result<Stored, String> {
 
             n.signum() * (n.abs().exp() - 1.0)
         });
-        // The smallest three (w, x, y, z), the largest left out (its index in the alpha) and rebuilt
+        // The smallest three (w, x, y, z), the largest left out (its index in the alpha, 252 to 255; less is reserved,
+        // taken as 252) and rebuilt
         let kept = [0, 1, 2].map(|k| (f32::from(quats[p + k]) / 255.0 - 0.5) * std::f32::consts::SQRT_2);
         let largest = usize::from(quats[p + 3].saturating_sub(252)).min(3);
         let rebuilt = (1.0 - kept.iter().map(|c| c * c).sum::<f32>()).max(0.0).sqrt();
@@ -161,7 +162,7 @@ pub fn decode(bytes: &[u8]) -> Result<Stored, String> {
 }
 
 /// Whether each splat (its center) is in the scene's box: the box of its 1st to 99th percentiles on each axis, twice
-/// as large about its middle, from a sample of the splats
+/// as large about its middle, from a sample of the splats (isard's own rule: a capture has stray splats far from it)
 #[must_use]
 pub fn core(centers: &[[f32; 3]]) -> Vec<bool> {
     let step = (centers.len() / 65_536).max(1);

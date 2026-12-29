@@ -7,7 +7,7 @@ pub mod points;
 
 use crate::formats::gltf::{MorphTargets, Primitive};
 
-/// A primitive's indices in 16 bits where its `vertices` all fit in them (fewer than 65,536, a photomesh's every
+/// A primitive's indices in 16 bits where its `vertices` all fit in them (65,536 at most, a photomesh's every
 /// tile): half their memory, on the GPU as on their way from the workers. None past them
 #[must_use]
 pub fn short_indices(indices: &[u32], vertices: usize) -> Option<Vec<u16>> {

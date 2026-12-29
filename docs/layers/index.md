@@ -50,7 +50,7 @@ for spec in layers:
 :::
 
 The types: `lines`, `circles`, `fills`, `volumes`, `symbols`, `extrusions`, `raster`, `ground`, `shader`, `network`,
-`tiles3d`, `pointcloud`, `models`, `trees` (`map.addTrees`), `flow`, `splats` (`map.addSplats`).
+`tiles3d`, `pointcloud`, `models`, `trees` (`map.addTrees`), `flow`, `streetWind`, `splats` (`map.addSplats`).
 
 ## Comparing two layers: swipe
 

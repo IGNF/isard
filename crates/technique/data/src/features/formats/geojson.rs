@@ -24,7 +24,8 @@ pub type Error = serde_json::Error;
 /// When the bytes are not JSON, or not GeoJSON (an object without features, geometry nor coordinates), or a member is not of GeoJSON's type (coordinates that are not numbers)
 pub fn read(bytes: &[u8], kind: Kind) -> Result<Features, Error> {
     let mut reader = Reader::new(kind);
-    let mut json = serde_json::Deserializer::from_slice(bytes);
+    // A byte order mark ahead of the text ignored, as RFC 8259 allows
+    let mut json = serde_json::Deserializer::from_slice(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes));
 
     Document(&mut reader).deserialize(&mut json)?;
     json.end()?;
@@ -63,6 +64,8 @@ impl<'de> Visitor<'de> for Document<'_> {
         // A feature's own members at the top, or a geometry's: the document is that feature
         let mut single = false;
         let mut geometry = GeometryMembers::default();
+        // An `id` alone does not make a feature: a collection may have one, which is no feature's
+        let mut id = None;
         // Something GeoJSON says of a document was met: not a server's `{ "error": … }`
         let mut geojson = false;
 
@@ -71,7 +74,8 @@ impl<'de> Visitor<'de> for Document<'_> {
             match key {
                 Key::Features => map.next_value_seed(FeatureList(self.0))?,
                 Key::Crs => self.0.crs = crs_name(&map.next_value::<Value>()?),
-                Key::Geometry | Key::Properties | Key::Id => {
+                Key::Id => id = Some(map.next_value_seed(Property)?),
+                Key::Geometry | Key::Properties => {
                     if !single {
                         single = true;
                         self.0.feature();
@@ -90,6 +94,10 @@ impl<'de> Visitor<'de> for Document<'_> {
                     map.next_value::<IgnoredAny>()?;
                 }
             }
+        }
+
+        if let (true, Some(id)) = (single, id) {
+            self.0.set_id(id);
         }
 
         if geojson {

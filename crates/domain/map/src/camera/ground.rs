@@ -127,10 +127,9 @@ impl Camera {
         let under = |t: f64| Self::stand(view, a + d * t).1 <= altitude;
         // Closer together near the eye, where the ground is seen
         let steps = 64;
-        let mut far = (1..=steps)
-            .map(|k| (f64::from(k) / f64::from(steps)).powi(2))
-            .find(|&t| under(t))?;
-        let mut near = far - (2.0 * far.sqrt() - 1.0 / f64::from(steps)) / f64::from(steps);
+        let along = |step: i32| (f64::from(step) / f64::from(steps)).powi(2);
+        let first_under = (1..=steps).find(|&step| under(along(step)))?;
+        let (mut near, mut far) = (along(first_under - 1), along(first_under));
 
         for _ in 0..50 {
             let mid = f64::midpoint(near, far);

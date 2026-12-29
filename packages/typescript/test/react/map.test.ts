@@ -1,0 +1,190 @@
+/** `<IsardMap>`: the map made when it mounts and destroyed when it unmounts, its events, options and camera as props */
+import { expect, mock, spyOn, test } from 'bun:test';
+import { createElement, type ReactNode } from 'react';
+import type { GeoMap } from '../../src/map.ts';
+import type { FakeEngine } from '../shared/fakes.ts';
+import { mapHarness } from '../shared/map-harness.ts';
+import { mounted } from './react-page.ts';
+
+const { frames, gpu, maps } = await mapHarness();
+const { IsardMap, useMap } = await import('../../src/react/index.ts');
+
+type Props = Parameters<typeof IsardMap>[0];
+
+/** The options of a map that asks the network for nothing */
+const QUIET = { basemap: 'none', attributionControl: false, workers: false } as const satisfies Props;
+const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/** `<IsardMap>` mounted with `props` (and what is in it), its map made: the map, its engine, and `give` for other
+ * props */
+const mountedMap = async (props: Props = {}, child?: ReactNode) => {
+  const page = mounted();
+  const made: GeoMap[] = [];
+  const give = (next: Props) =>
+    page.render(
+      createElement(
+        IsardMap,
+        {
+          ...QUIET,
+          ...next,
+          onLoad: (map) => {
+            made.push(map);
+            maps.push(map);
+          },
+        },
+        child,
+      ),
+    );
+
+  await give(props);
+  // The engine is made asynchronously; what the map's arrival renders is waited for by the next render
+  await settled();
+  await give(props);
+
+  const [map] = made;
+
+  if (!map) throw new Error('no map');
+
+  return { page, map, engine: map.engine as unknown as FakeEngine, made, give };
+};
+
+/** A child of the map: the map it is given at each render goes into `seen` */
+const Child = ({ seen }: { seen: Set<GeoMap | undefined> }) => {
+  seen.add(useMap());
+
+  return null;
+};
+
+test('made once with its options, its children given the map, destroyed when unmounted', async () => {
+  const seen = new Set<GeoMap | undefined>();
+  const { page, map, engine, made, give } = await mountedMap(
+    { center: [2, 48], zoom: 12 },
+    createElement(Child, { seen }),
+  );
+
+  expect(map.getCamera()).toEqual({ center: [2, 48], zoom: 12, pitch: 0, bearing: 0 });
+  await give({ center: [2, 48], zoom: 12 });
+  expect(made).toHaveLength(1);
+  // Drawn once there is a map, never before
+  expect([...seen]).toEqual([map]);
+  expect(engine.freed).toBe(false);
+  await page.unmount();
+  expect(engine.freed).toBe(true);
+});
+
+test('unmounted before its engine is made: the map is destroyed, `onLoad` not called', async () => {
+  const { GpuFakeEngine } = await import('../shared/fakes.ts');
+  const page = mounted();
+  const onLoad = mock(() => undefined);
+  const before = GpuFakeEngine.instances.length;
+  let release = (): void => undefined;
+
+  GpuFakeEngine.gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  await page.render(createElement(IsardMap, { ...QUIET, onLoad }));
+  await page.unmount();
+  release();
+  await settled();
+  expect(onLoad).not.toHaveBeenCalled();
+  expect(GpuFakeEngine.instances.slice(before).map((engine) => engine.freed)).toEqual([true]);
+});
+
+test('a map that cannot be made is told to `onError`', async () => {
+  const page = mounted();
+  const errors: unknown[] = [];
+
+  gpu.adapter = null;
+  try {
+    await page.render(createElement(IsardMap, { ...QUIET, onError: (error) => errors.push(error) }));
+    await settled();
+  } finally {
+    gpu.adapter = {};
+  }
+  expect(errors).toHaveLength(1);
+  expect(errors[0]).toBeInstanceOf(Error);
+  await page.unmount();
+});
+
+test('each event goes to its prop, the one of the last render; none once unmounted', async () => {
+  const [first, second, time] = [mock(() => undefined), mock(() => undefined), mock(() => undefined)];
+  const { page, map, give } = await mountedMap({ onClick: first });
+  const click = { point: [1, 2] as [number, number], lonLat: [3, 4] as [number, number] };
+
+  map.emit('click', click);
+  expect(first.mock.calls as unknown[][]).toEqual([[click]]);
+  await give({ onClick: second, onTime: time });
+  map.emit('click', click);
+  expect(first).toHaveBeenCalledTimes(1);
+  expect(second).toHaveBeenCalledTimes(1);
+  map.setTime(1000);
+  expect(time).toHaveBeenCalledTimes(1);
+  await page.unmount();
+  map.emit('click', click);
+  expect(second).toHaveBeenCalledTimes(1);
+});
+
+test("the camera's moves: onMoveStart, onMove and onMoveEnd with the camera", async () => {
+  const told: [string, number][] = [];
+  const { page, map } = await mountedMap({
+    zoom: 3,
+    onMoveStart: ({ zoom }) => told.push(['start', zoom]),
+    onMove: ({ zoom }) => told.push(['move', zoom]),
+    onMoveEnd: ({ zoom }) => told.push(['end', zoom]),
+  });
+
+  frames.flush();
+  told.length = 0;
+  map.setCamera({ zoom: 5 });
+  // The engine asks for this frame itself, its stand-in does not
+  map.requestRender();
+  frames.flush();
+  expect(told).toEqual([
+    ['start', 5],
+    ['move', 5],
+    ['end', 5],
+  ]);
+  await page.unmount();
+});
+
+test('an option changed is set on the map, the others left; one read at creation only makes no other map', async () => {
+  const { page, map, made, give } = await mountedMap({ background: '#000000', maxZoom: 18 });
+  const setBackground = spyOn(map, 'setBackground');
+  const setMaxZoom = spyOn(map, 'setMaxZoom');
+
+  await give({ background: '#ffffff', maxZoom: 18 });
+  expect(setBackground.mock.calls).toEqual([['#ffffff']]);
+  expect(setMaxZoom).not.toHaveBeenCalled();
+  await give({ background: '#ffffff', maxZoom: 18, body: 'moon' });
+  expect(made).toHaveLength(1);
+  expect(setBackground).toHaveBeenCalledTimes(1);
+  await page.unmount();
+});
+
+test('`camera` is followed, unless the map is there already; `center` and `zoom` are left to the gestures', async () => {
+  const { page, map, engine, give } = await mountedMap({ camera: { center: [2, 48], zoom: 10 } });
+  const sets = () => engine.args('setCamera').length;
+
+  await give({ camera: { center: [3, 48], zoom: 11 } });
+  expect(map.getCamera()).toMatchObject({ center: [3, 48], zoom: 11 });
+
+  // The position a gesture reached, given back from `onMove`: nothing set again
+  const before = sets();
+
+  map.setCamera({ zoom: 12 });
+  await give({ camera: map.getCamera() });
+  expect(sets()).toBe(before + 1);
+  await give({ camera: map.getCamera(), zoom: 4 });
+  expect(map.getCamera().zoom).toBe(12);
+  await page.unmount();
+});
+
+test('`hoverPicking` is given to the map, taken back with the prop', async () => {
+  const hoverPicking = { radius: 4 };
+  const { page, map, give } = await mountedMap({ hoverPicking });
+
+  expect(map.hoverPicking).toBe(hoverPicking);
+  await give({});
+  expect(map.hoverPicking).toEqual({});
+  await page.unmount();
+});

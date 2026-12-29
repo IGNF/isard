@@ -109,7 +109,7 @@ struct NodeUniforms {
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct LookUniforms {
-    /// Size and largest size (device pixels), the color's number, 1
+    /// Size and largest size (device pixels), the color's number, 0
     size: [f32; 4],
     /// The ramp's range, round (1) or square (0), half the viewport's width
     range: [f32; 4],

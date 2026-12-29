@@ -9,8 +9,8 @@ pub trait LayerHost {
     /// Asks for a frame (something arrived)
     fn redraw(&self);
 
-    /// Asks for a frame at `at` (ms, `now`'s clock) though nothing moves: a request waiting for its turn, a retry after a
-    /// failure
+    /// Asks for a frame at `at` (ms, `now`'s clock) though nothing moves: a request waiting for its turn, a retry after
+    /// a failure
     fn redraw_at(&self, at: f64);
 
     /// Says an error in the application's console (a file that cannot be read)

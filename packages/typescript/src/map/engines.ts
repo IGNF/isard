@@ -20,6 +20,7 @@ import { defaultWorkerCount, type EngineClass, startTaskPool } from '../engine-l
 import type { ReadsCogTile, Settings } from '../settings.ts';
 import { applySettings, type NitfTiles } from '../settings.ts';
 import type { GeoMapOptions } from '../types.ts';
+import { absoluteUrl } from '../util/absolute-url.ts';
 import type { Engine, TaskHost } from '../wasm/isard_webgpu.js';
 import { withXrAdapters } from './xr.ts';
 
@@ -225,9 +226,7 @@ export class MapEngines {
   async readFeatures(file: FeatureFileSource, kind: GeometryKind): Promise<FeatureFileRead> {
     const module = compiledFeaturesModule();
     // A URL relative to the page, not to the worker
-    const base = globalThis.location?.href;
-    const absolute =
-      file.url !== undefined && base !== undefined ? { ...file, url: new URL(file.url, base).href } : file;
+    const absolute = file.url === undefined ? file : { ...file, url: absoluteUrl(file.url) };
     const read = await this.pool?.readFeatures(absolute, kind, module);
 
     return read ?? readFeatureFile(absolute, kind, module);

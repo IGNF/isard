@@ -1,6 +1,7 @@
 //! A KTX2 image (Basis Universal: `KHR_texture_basisu`) transcoded for the GPU (feature `ktx2`, `basisu`): into the
-//! best block format the GPU reads, its mip levels as the file holds them (`basisu`: the reference C++ transcoder ported
-//! to Rust, byte for byte). The sizes its header announces are checked first: the transcoder allocates them.
+//! best block format the GPU reads, its mip levels as the file holds them (`basisu`: the reference C++ transcoder
+//! ported to Rust; what it gives in the formats `target` chooses is the reference's, byte for byte: `tests/ktx2.rs`).
+//! The sizes its header announces are checked first: the transcoder allocates them.
 
 use super::bytes::u32_at;
 use super::texture::Level;
@@ -33,11 +34,16 @@ pub struct Transcoded {
     pub levels: Vec<Level>,
 }
 
-/// The format a GPU of `formats` best reads an image in (`alpha`: with transparent texels)
-const fn target(formats: Formats, alpha: bool) -> TargetFormat {
-    if formats.astc {
+/// The format a GPU of `formats` best reads an image in (`alpha`: with transparent texels).
+///
+/// An `etc1s` image never goes to ASTC or BC7: `basisu` 0.1.0 gives wrong colors there (the Lille tile's, up to 90 of
+/// 255 away from its uncompressed pixels, where the reference transcoder stays within 1). ETC holds its colors exactly,
+/// in half the memory of ASTC when it is opaque, and a GPU that reads ASTC reads ETC2 too, as one that reads BC7 reads
+/// BC1
+const fn target(formats: Formats, alpha: bool, etc1s: bool) -> TargetFormat {
+    if formats.astc && !etc1s {
         TargetFormat::Astc4x4Rgba
-    } else if formats.bptc {
+    } else if formats.bptc && !etc1s {
         TargetFormat::Bc7Rgba
     } else if formats.etc {
         if alpha {
@@ -146,7 +152,19 @@ pub fn transcode(bytes: &[u8], formats: Formats) -> Result<Transcoded, String> {
     check(bytes)?;
 
     let file = basisu::Transcoder::new(bytes).map_err(ktx2)?;
-    let format = target(formats, file.has_alpha());
+    let whole_blocks = file
+        .image_level_info(0)
+        .is_ok_and(|image| image.width.is_multiple_of(4) && image.height.is_multiple_of(4));
+    // WebGPU takes an image compressed by blocks of 4 × 4 only with sides that are multiples of 4
+    // (`KHR_texture_basisu` asks for them too): another one uncompressed
+    let format = if whole_blocks {
+        // Only ETC1S images are supercompressed by BasisLZ (KTX 2.0, `supercompressionScheme`)
+        let etc1s = u32_at(bytes, 44)? == BASIS_LZ;
+
+        target(formats, file.has_alpha(), etc1s)
+    } else {
+        TargetFormat::Rgba32
+    };
     let levels = (0..file.level_count())
         .map(|level| {
             let info = file.image_level_info(level).map_err(ktx2)?;

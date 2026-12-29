@@ -1,12 +1,15 @@
 //! The poles' images (`Material::Caps`, `renderer::polar_caps`) drawn by each backend through the one renderer
 //! (`renderer::frame::nodes`): the globe seen from above the north pole, then from below the south one, their images
 //! over its sphere, compared with the same pictures in `data/pictures/`. Without a GPU of the backend's, a test says so
-//! and passes. `ISARD_UPDATE_PICTURES=1` writes the pictures again.
+//! and passes (in CI, wgpu's fails). `ISARD_UPDATE_PICTURES=1` writes the pictures again.
 
+#[path = "scenes/adapter.rs"]
+mod adapter;
 #[path = "scenes/comparison.rs"]
 #[expect(dead_code, reason = "the pictures here have a size and a place of their own")]
 mod comparison;
 
+use adapter::no_adapter;
 use comparison::{MAX_DIFF, THRESHOLD, color_delta};
 use isard_graphic_engine::renderer::draw::Pass;
 use isard_graphic_engine::renderer::frame::nodes::Renderer;
@@ -170,7 +173,7 @@ fn the_poles_images_lie_on_the_globe_on_wgpu() {
     ));
     let backend = match device {
         Ok(device) => Wgpu::new(device).unwrap(),
-        Err(error) => return eprintln!("skipped: no wgpu adapter ({error})"),
+        Err(error) => return no_adapter(&error),
     };
 
     draw(&backend, Output::Target, 85.0, (1.0, 1.0));

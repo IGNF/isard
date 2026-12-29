@@ -50,7 +50,7 @@ const App = () => {
 
   return (
     <>
-      <IsardMap id="map" {...CAMERA} terrain={{}} projection="mercator" onLoad={fly} />
+      <IsardMap id="map" {...CAMERA} terrain projection="mercator" onLoad={fly} />
       <div className="panel">
         <h1>A drone's video</h1>
         <p>A drone's video thrown onto the ground from the camera of each frame, as its KLV metadata says.</p>
@@ -58,6 +58,7 @@ const App = () => {
           <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} /> Follow the frame
         </label>
         <div id="frame" ref={frame} />
+        <p className="credit">Video: Esri's sample for Full Motion Video (ArcGIS Online).</p>
       </div>
     </>
   );

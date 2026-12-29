@@ -73,7 +73,7 @@ export interface IsardMapProps extends Omit<GeoMapOptions, keyof Camera>, MapEve
   children?: ReactNode;
 }
 
-/** The props that are not options of the map */
+/** The props that are not options of the map; `camera` and `children` are taken off where the map is created */
 const NOT_OPTIONS = [...Object.keys(EVENT_PROPS), 'onLoad', 'onError', 'hoverPicking', 'id', 'className', 'style'];
 
 const isEventProp = (key: string): key is keyof typeof EVENT_PROPS => key in EVENT_PROPS;
@@ -88,7 +88,37 @@ const sameCamera = (a: Camera, b: Partial<Camera>): boolean =>
   (b.bearing === undefined || a.bearing === b.bearing);
 
 /** What the components of a new map share */
-const bindingOf = (map: GeoMap): Binding => ({ map, order: new LayerOrder() });
+const bindingOf = (map: GeoMap): Binding => ({ map, order: new LayerOrder(map) });
+
+/** @internal Listens to the events whose prop is given, and to those only: a map listened to for 'hover' or
+ * 'hoverfeature' draws and picks at each move of the pointer. The functions may change at each render, the last ones are
+ * called */
+export const useMapEvents = (map: GeoMap | undefined, props: MapEventProps): void => {
+  const latest = useRef(props);
+  const given = Object.keys(EVENT_PROPS)
+    .filter(isEventProp)
+    .filter((prop) => props[prop])
+    .join();
+
+  latest.current = props;
+  // Listens again when a prop is given or taken away, not when its function changes
+  useEffect(() => {
+    if (!map) return;
+
+    const offs = given
+      .split(',')
+      .filter(isEventProp)
+      .map((prop) =>
+        map.on(EVENT_PROPS[prop], (event) => (latest.current[prop] as ((e: unknown) => void) | undefined)?.(event)),
+      );
+
+    return () => {
+      offs.forEach((off) => {
+        off();
+      });
+    };
+  }, [map, given]);
+};
 
 /**
  * A map filling its element (give it a height). Created once mounted, destroyed when unmounted; the options read at
@@ -140,22 +170,7 @@ export const IsardMap = forwardRef<GeoMap | undefined, IsardMapProps>(function I
     };
   }, []);
 
-  // The events, each listened to once: the props may give another function at each render
-  useEffect(() => {
-    if (!map) return;
-
-    const offs = Object.keys(EVENT_PROPS)
-      .filter(isEventProp)
-      .map((prop) =>
-        map.on(EVENT_PROPS[prop], (event) => (latest.current[prop] as ((e: unknown) => void) | undefined)?.(event)),
-      );
-
-    return () => {
-      offs.forEach((off) => {
-        off();
-      });
-    };
-  }, [map]);
+  useMapEvents(map, props);
 
   // The options taken again, compared with what the map was given last
   useEffect(() => {

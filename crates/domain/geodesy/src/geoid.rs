@@ -222,7 +222,7 @@ impl Grid {
     }
 }
 
-// The grids of `data/geoid/grids.json` (`SOURCES`, `ISLAND_SOURCES`) and their margins (`MARGIN`, `FADE`,
+// The grids of `data/geoid/grids.json` (`TERRITORY_SOURCES`, `ISLAND_SOURCES`) and their margins (`MARGIN`, `FADE`,
 // `ISLAND_EDGE`), written by build.rs
 #[expect(clippy::unreadable_literal, reason = "the manifest's numbers as JSON writes them")]
 mod grids {
@@ -231,7 +231,7 @@ mod grids {
     include!(concat!(env!("OUT_DIR"), "/geoid_grids.rs"));
 }
 
-use grids::{FADE, ISLAND_EDGE, ISLAND_SOURCES, MARGIN, SOURCES};
+use grids::{FADE, ISLAND_EDGE, ISLAND_SOURCES, MARGIN, TERRITORY_SOURCES};
 
 /// A geoid grid, as its manifest describes it (`data/geoid/grids.json`)
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -250,8 +250,8 @@ pub struct GeoidGrid {
     pub vertical_name: &'static str,
     /// Laid over a territory's grid (an island with altitudes of its own), else a territory's
     pub island: bool,
-    /// Its kept nodes' error against the full grid (metres)
-    pub within: f64,
+    /// The largest error of its kept nodes, interpolated, against the full grid (metres)
+    pub max_error_metres: f64,
 }
 
 /// The grids embedded, the territories' first
@@ -262,8 +262,8 @@ pub fn grids() -> &'static [GeoidGrid] {
 
 /// The grids decoded
 struct Grids {
-    /// Of `SOURCES`
-    around: Vec<Grid>,
+    /// Of `TERRITORY_SOURCES`
+    territories: Vec<Grid>,
     /// Of `ISLAND_SOURCES`
     islands: Vec<Grid>,
     /// The boxes of the islands' grids, by region: a place outside them skips the islands at once
@@ -274,7 +274,7 @@ static GRIDS: LazyLock<Grids> = LazyLock::new(|| {
     let islands: Vec<Grid> = ISLAND_SOURCES.iter().map(Grid::decode).collect();
 
     Grids {
-        around: SOURCES.iter().map(Grid::decode).collect(),
+        territories: TERRITORY_SOURCES.iter().map(Grid::decode).collect(),
         islands_regions: Bounds::of_regions(&islands),
         islands,
     }
@@ -290,7 +290,8 @@ fn smoothstep(t: f64) -> f64 {
 /// Geoid height (m) above the ellipsoid at a longitude and latitude (degrees). Inside a grid, its value; outside, the
 /// value of its nearest edge, held over `MARGIN` degrees then faded to 0 over `FADE` degrees, the grids in reach
 /// weighed by their fade over the square of their distance (continuous everywhere, the nearest grid at its edge); 0
-/// away from France and for non-finite input
+/// away from France and for non-finite input. Past the grids these are not the geoid's heights: the values held and
+/// faded are isard's own choice, so that the relief has no step there, and 0 can be tens of metres off
 #[must_use]
 pub fn height(lon: f64, lat: f64) -> f64 {
     if !lon.is_finite() || !lat.is_finite() {
@@ -321,7 +322,7 @@ impl GeoidOver {
         };
         let grids = &*GRIDS;
         let reached = grids
-            .around
+            .territories
             .iter()
             .any(|grid| grid.bounds.apart(&bounds) < MARGIN + FADE);
 
@@ -359,11 +360,11 @@ fn height_among(islands: impl DoubleEndedIterator<Item = &'static Grid>, lon: f6
         }
     }
 
-    height + seen * around(&GRIDS.around, lon, lat)
+    height + seen * height_from_territories(&GRIDS.territories, lon, lat)
 }
 
-/// The height of grids at a place: the grid it is in, else those in reach blended
-fn around(grids: &[Grid], lon: f64, lat: f64) -> f64 {
+/// The height of the territories' `grids` at a place: that of the grid it is in, else those in reach blended
+fn height_from_territories(grids: &[Grid], lon: f64, lat: f64) -> f64 {
     let (mut sum, mut weights, mut fade) = (0.0, 0.0, 0.0_f64);
 
     // A loop on the path of every pixel of the relief: the first grid the place is in returns at once
@@ -397,7 +398,7 @@ mod tests {
     #[test]
     fn edges() {
         // Each grid's north-west node, its edge held within the margin where no other grid is near
-        for grid in &GRIDS.around {
+        for grid in &GRIDS.territories {
             assert!(
                 (height(grid.bounds.west, grid.bounds.north) - grid.node(0, 0)).abs() < 1e-9,
                 "{}",
@@ -406,7 +407,7 @@ mod tests {
         }
 
         assert!((height(-5.5, 51.5) - 53.87).abs() < 0.01);
-        assert!((height(9.0, 41.1) - GRIDS.around[0].value(8.5, 42.0)).abs() < 1e-9);
+        assert!((height(9.0, 41.1) - GRIDS.territories[0].value(8.5, 42.0)).abs() < 1e-9);
         assert!((height(55.14 - 0.5, -21.0) - height(55.14, -21.0)).abs() < 1e-9);
         assert!((height(-57.0, 47.0) - height(-56.52, 47.0)).abs() < 1e-9);
 
@@ -420,7 +421,7 @@ mod tests {
             } = island.bounds;
             let (lon, lat) = (f64::midpoint(west, east), f64::midpoint(south, north));
 
-            assert!((height(west, north) - around(&GRIDS.around, west, north)).abs() < 1e-9);
+            assert!((height(west, north) - height_from_territories(&GRIDS.territories, west, north)).abs() < 1e-9);
             assert!((height(lon, lat) - island.value(lon, lat)).abs() < 1e-9);
         }
 
@@ -470,6 +471,8 @@ mod tests {
     #[test]
     fn continuous_everywhere() {
         // Small steps along lines crossing the grids, their margin and the fade: no jump larger than the slope allows
+        // (0.28 m a step at most, at 6° W, 39.49° N). A grid's edge without its fade would jump at once by the metres
+        // between two references, as Corsica's below
         for lat in [30.0, 38.5, 41.0, 45.0, 51.5, 52.0, 56.0] {
             assert_continuous((-15.0, lat), (0.01, 0.0), 3000, 0.5);
         }
@@ -479,6 +482,7 @@ mod tests {
         }
 
         // Corsica's grid, finer steps across its edges at sea, where it stands up to 3 m above the mainland's
+        // (0.35 m a step at most, at sea, at 9.743° E, 43° N)
         for lat in [41.25, 42.0, 42.5, 43.0] {
             assert_continuous((8.0, lat), (0.001, 0.0), 2000, 0.4);
         }
@@ -486,7 +490,7 @@ mod tests {
             assert_continuous((lon, 41.0), (0.0, 0.001), 2500, 0.4);
         }
         // Overseas, finer steps across each grid and the islands' edges: the Antilles, French Guiana, Réunion,
-        // Mayotte, Saint Pierre and Miquelon
+        // Mayotte, Saint Pierre and Miquelon (0.09 m a step at most, east of Guadeloupe)
         for lat in [
             14.3, 14.6, 15.0, 15.85, 15.9, 16.0, 16.3, 16.589, 17.9, 18.0, 18.1, 20.0,
         ] {

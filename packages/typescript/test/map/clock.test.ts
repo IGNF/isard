@@ -1,5 +1,6 @@
 /** The map's clock: its time set and run, the 'time' event, and the layers following it */
 import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import { formatTime } from '../../src/cartography/raster.ts';
 import type { Feature } from '../../src/data/features.ts';
 import { mapHarness } from '../shared/map-harness.ts';
@@ -240,13 +241,25 @@ describe('layers following the time', () => {
   });
 
   test('a sun following the clock: placed again at each time', async () => {
-    const { map, engine } = await create({ time: Date.UTC(2024, 5, 21, 12) });
+    // Paris at a time of tests/fixtures/sun.json, NREL's Solar Position Algorithm its reference
+    const { tolerances, positions } = JSON.parse(
+      readFileSync(new URL('../../../../tests/fixtures/sun.json', import.meta.url), 'utf8'),
+    ) as {
+      tolerances: { degrees: number };
+      positions: { place: string; lon: number; lat: number; time: number; azimuth: number; altitude: number }[];
+    };
+    const paris = positions.find(({ place }) => place === 'Paris');
+
+    if (!paris) throw new Error('sun.json: no position in Paris');
+
+    const { map, engine } = await create({ center: [paris.lon, paris.lat], time: paris.time - 6 * 3_600_000 });
 
     map.setSun({ clock: true });
+    map.setTime(paris.time);
 
-    const noon = engine.last('setSun');
+    const [azimuth = Number.NaN, altitude = Number.NaN] = (engine.last('setSun') ?? []) as number[];
 
-    map.setTime(Date.UTC(2024, 5, 21, 18));
-    expect(engine.last('setSun')).not.toEqual(noon);
+    expect(Math.abs(azimuth - paris.azimuth)).toBeLessThan(tolerances.degrees);
+    expect(Math.abs(altitude - paris.altitude)).toBeLessThan(tolerances.degrees);
   });
 });

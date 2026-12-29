@@ -10,7 +10,7 @@ use isard_map::camera::tiles::TileId;
 use std::collections::HashSet;
 
 /// Metres from a street's middle to its lamps, by OpenMapTiles' class of road (none along the others: motorways,
-/// paths, railways)
+/// paths, railways). isard's own, by eye
 fn side_metres(class: &str) -> Option<f64> {
     Some(match class {
         "primary" => 8.0,

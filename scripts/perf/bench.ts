@@ -5,10 +5,10 @@
  * page measures (`apps/bench/src/scenario.ts`), the bytes downloaded in each phase, the workers' included, as Chrome
  * counts them on the wire.
  *
- *   bun run bench buildings             Bâtiments 3D: isard, iTowns, CesiumJS, Horizon (also lidar, relief, tiles3d)
+ *   bun run bench buildings             Bâtiments 3D: isard, iTowns, CesiumJS (also lidar, relief, tiles3d)
  *   bun run bench relief --headed       in a window (the machine's GPU as a page has it)
  *   bun run bench lidar --angle=vulkan  headless on the GPU through ANGLE's Vulkan (Linux)
- *   bun run bench tiles3d --engines=cesium,horizon   some of the scene's engines only
+ *   bun run bench relief --engines=cesium,horizon   some of the scene's engines only
  *
  * Chrome: CHROME_PATH, else the installed one (`chrome.ts`). Behind a proxy, `https_proxy`.
  */
@@ -36,12 +36,22 @@ const ENGINES: Record<string, string[]> = {
 };
 /** `--engines=cesium,horizon`: some of the scene's engines only */
 const chosen = option('engines')?.split(',');
-const engines = ENGINES[scene]?.filter((engine) => !chosen || chosen.includes(engine));
+const available = ENGINES[scene];
 
-if (!engines) {
+if (!available) {
   console.error(`No scene ${scene}: ${Object.keys(ENGINES).join(', ')}`);
   process.exit(1);
 }
+
+const unknown = chosen?.filter((engine) => !available.includes(engine)) ?? [];
+
+if (unknown.length) {
+  console.error(`The scene ${scene} has no engine ${unknown.join(', ')}: ${available.join(', ')}`);
+  process.exit(1);
+}
+
+const engines = available.filter((engine) => !chosen || chosen.includes(engine));
+
 if (!existsSync(join(root, 'apps/bench/dist/itowns.js'))) {
   console.error('The benchmark is not built (bun run build:bench)');
   process.exit(1);
@@ -59,7 +69,6 @@ const browser = await puppeteer.launch({
   headless: !headed,
   args: [
     '--ignore-gpu-blocklist',
-    '--enable-unsafe-webgpu',
     '--no-sandbox',
     '--window-size=1280,890',
     // A window behind another or in the background keeps its frames (Chrome slows them otherwise, and the fps with)

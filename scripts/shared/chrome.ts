@@ -6,7 +6,7 @@
  *   into `~/.cache/isard-chrome` (behind a proxy, through `https_proxy`).
  * - `systemChrome()`: the installed Google Chrome or Chromium, for what draws on the GPU or in a window (perf,
  *   profile, port, thumbnails): a headless shell cannot open a window.
- * - What the scripts give it: `gpuFlags` (ANGLE's backend, `--angle=vulkan`), `proxyFlags` (`https_proxy`),
+ * - What the scripts give it: `gpuFlags` (WebGPU, ANGLE's backend with `--angle=vulkan`), `proxyFlags` (`https_proxy`),
  *   `isardFromBuild` (isard from jsDelivr answered by the local build).
  */
 import { existsSync, readFileSync } from 'node:fs';
@@ -81,9 +81,13 @@ export const testChromeFlags = (width: number, height: number): string[] => [
   `--window-size=${width},${height}`,
 ];
 
-/** Chrome's flags to draw through ANGLE's `angle` backend (`--angle=vulkan`: Linux's GPU headless) */
-export const gpuFlags = (angle: string | undefined): string[] =>
-  angle ? [`--use-angle=${angle}`, ...(angle === 'vulkan' ? ['--enable-features=Vulkan'] : [])] : [];
+/** Chrome's flags to draw on the machine's GPU: WebGPU where Chrome does not give it by itself (Linux), and with `angle`
+ * ANGLE's backend (`--angle=vulkan`: Linux's GPU headless) */
+export const gpuFlags = (angle: string | undefined): string[] => [
+  '--enable-unsafe-webgpu',
+  ...(angle ? [`--use-angle=${angle}`] : []),
+  ...(angle === 'vulkan' ? ['--enable-features=Vulkan'] : []),
+];
 
 /** The proxy of `https_proxy`, without the trailing slash it often has (Chrome refuses it) */
 export const proxyServer = (process.env.https_proxy ?? process.env.HTTPS_PROXY)?.replace(/\/$/, '');

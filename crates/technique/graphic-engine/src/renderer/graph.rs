@@ -111,7 +111,7 @@ pub const FRAME: &[Node] = &[
         id: Id::ViewshedDepths,
         name: "viewshed depths",
         layers: Some(Pass::Depth),
-        reads: &[],
+        reads: &[Resource::SceneDepth],
         writes: &[Resource::ViewshedDepths],
     },
     Node {
@@ -167,7 +167,12 @@ pub const FRAME: &[Node] = &[
         id: Id::Overlays,
         name: "overlays",
         layers: None,
-        reads: &[Resource::ViewshedDepths, Resource::ProjectorDepths, Resource::Frame],
+        reads: &[
+            Resource::ViewshedDepths,
+            Resource::ProjectorDepths,
+            Resource::SceneDepth,
+            Resource::Frame,
+        ],
         writes: &[Resource::Frame],
     },
     Node {
@@ -185,22 +190,6 @@ pub const FRAME: &[Node] = &[
         writes: &[Resource::Canvas],
     },
 ];
-
-/// The frame's nodes by their id alone, in their order: what a backend walks (its code then holds none of the graph's
-/// names, reads and writes)
-pub const ORDER: [Id; FRAME.len()] = order();
-
-const fn order() -> [Id; FRAME.len()] {
-    let mut ids = [Id::Frame; FRAME.len()];
-    let mut k = 0;
-
-    while k < FRAME.len() {
-        ids[k] = FRAME[k].id;
-        k += 1;
-    }
-
-    ids
-}
 
 /// The picking pass, asked apart from the frame (`requestPick`)
 pub const PICK: &[Node] = &[Node {

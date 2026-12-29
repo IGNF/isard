@@ -8,11 +8,13 @@
 //! The web engine (`isard-bindings-engine`'s `imagery`) holds them as layers of the map, the page's calls on them; the
 //! native application on Metal holds those its options ask for.
 
+use super::LATITUDE_MAX;
 use crate::imagery::klv::{self, KlvFrame};
 use crate::imagery::panorama::Settings;
 use crate::imagery::projector::{Projector, ProjectorCamera};
 use crate::imagery::read::CameraCalibration;
 use glam::{DVec2, DVec3};
+use isard_geodesy::crs::longitude_near;
 use isard_graphic_engine::renderer::frame::SceneImages;
 use isard_graphic_engine::renderer::graph::Listed;
 use isard_graphic_engine::renderer::projections::panorama::PanoramaImages;
@@ -20,7 +22,7 @@ use isard_graphic_engine::renderer::projections::projectors::{ProjectorImage, SI
 use isard_graphic_engine::renderer::projections::quads::QuadImage;
 use isard_map::camera::View;
 use isard_map::camera::observer::Observer;
-use isard_map::ground::{AltitudeReference, Ground as _, Relief, frame_relief, relief_ground, sea_level};
+use isard_map::ground::{AltitudeReference, Relief, ReliefAltitude as _, frame_relief, relief_ground, sea_level};
 use isard_map::map::layer::Layer;
 use isard_map::navigation::Navigation;
 use isard_rhi::memory::{Gpu, Image, ImageSource, Object, TargetFormat};
@@ -76,7 +78,7 @@ impl NewPlace {
         let at = |k: usize, i: usize| corners.get(k).and_then(|c| c.get(i)).copied().unwrap_or(0.0);
 
         Self::Corners(std::array::from_fn(|k| {
-            DVec3::new(at(k, 0), at(k, 1).clamp(-85.0, 85.0), at(k, 2))
+            DVec3::new(at(k, 0), at(k, 1).clamp(-LATITUDE_MAX, LATITUDE_MAX), at(k, 2))
         }))
     }
 }
@@ -220,7 +222,14 @@ impl SceneImage {
     #[must_use]
     pub fn position(&self) -> DVec2 {
         match &self.place {
-            Place::Quad(quad) => quad.corners.iter().fold(DVec2::ZERO, |sum, c| sum + c.truncate()) / 4.0,
+            Place::Quad(quad) => {
+                // Each corner's longitude near the first one's: a quad may lie across the antimeridian
+                let first = quad.corners[0].x;
+
+                quad.corners.iter().fold(DVec2::ZERO, |sum, corner| {
+                    sum + DVec2::new(longitude_near(corner.x, first), corner.y)
+                }) / 4.0
+            }
             Place::Projector(p) => p.projector.observer.position,
         }
     }
@@ -486,7 +495,7 @@ pub fn scene_images<'a>(
 
 /// Drawn by the frame's walk over the frame, on the camera's view alone
 impl Layer for SceneImage {
-    fn repeats(&self) -> bool {
+    fn repeats_on_world_copies(&self) -> bool {
         false
     }
 
@@ -501,7 +510,7 @@ impl Layer for SceneImage {
 
 /// Drawn by the frame's walk over the frame, on the camera's view alone
 impl Layer for PanoramaSet {
-    fn repeats(&self) -> bool {
+    fn repeats_on_world_copies(&self) -> bool {
         false
     }
 

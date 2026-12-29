@@ -39,6 +39,7 @@ use isard_native::{NativeBackend as _, PickAnswer};
 use isard_system::Answer;
 use isard_system::native::local::{Abort, LocalFuture, LocalNetwork, run_tasks};
 use isard_system::native::threads::Wake;
+use scenes::adapter::no_adapter;
 use scenes::comparison::*;
 use scenes::*;
 use std::io::Write;
@@ -282,25 +283,35 @@ fn pick_answer(engine: &mut WgpuMap, id: u32) -> PickAnswer {
     panic!("the pick not answered after {ANSWER_SECONDS} s");
 }
 
+/// Where picture `name` is kept
+fn picture_path(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("data/pictures/{name}.png"))
+}
+
+/// Picture `name` as it is kept, RGBA
+fn baseline(name: &str) -> Vec<u8> {
+    let path = picture_path(name);
+    let (width, height, pixels) = std::fs::read(&path)
+        .ok()
+        .and_then(|bytes| decode(&bytes))
+        .unwrap_or_else(|| panic!("no baseline at {} (ISARD_NATIVE_UPDATE=1)", path.display()));
+
+    assert_eq!((width, height), (WIDTH, HEIGHT), "{name}: the baseline's size");
+
+    pixels
+}
+
 /// Compares a frame with its baseline (`data/pictures/<name>.png`), or writes it with `ISARD_NATIVE_UPDATE=1`
 fn compare(name: &str, frame: &Image) {
-    let baseline = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("data/pictures/{name}.png"));
     let drawn = encode_png(frame.pixels(), (WIDTH, HEIGHT));
 
     if std::env::var_os("ISARD_NATIVE_UPDATE").is_some() {
-        std::fs::write(&baseline, drawn).expect("the baseline written");
+        std::fs::write(picture_path(name), drawn).expect("the baseline written");
 
         return;
     }
 
-    let (width, height, expected) = std::fs::read(&baseline)
-        .ok()
-        .and_then(|bytes| decode(&bytes))
-        .unwrap_or_else(|| panic!("no baseline at {} (ISARD_NATIVE_UPDATE=1)", baseline.display()));
-
-    assert_eq!((width, height), (WIDTH, HEIGHT), "{name}: the baseline's size");
-
-    let ratio = differing(frame.pixels(), &expected);
+    let ratio = differing(frame.pixels(), &baseline(name));
 
     if ratio > MAX_DIFF {
         let out = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("native-{name}.png"));
@@ -312,15 +323,12 @@ fn compare(name: &str, frame: &Image) {
             out.display()
         );
     }
-}
-
-/// A test left out for want of an adapter, said; in CI a failure, where every picture would pass undrawn
-fn no_adapter(error: &dyn std::fmt::Display) {
-    assert!(
-        std::env::var_os("CI").is_none(),
-        "no adapter to draw natively ({error})"
-    );
-    let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+    if let Some(other) = near_picture(name) {
+        assert!(
+            ratio < differing(frame.pixels(), &baseline(other)),
+            "{name}: the frame is nearer to {other}"
+        );
+    }
 }
 
 /// The relief of the hill (`Hill`), read by the application's loader as a page's COG is
@@ -1117,6 +1125,7 @@ fn symbols() {
     let frame = engine.read_frame().expect("a headless frame read back");
 
     compare("symbols", &frame);
+    assert_words_drawn(frame.pixels(), &baseline("symbols"));
 }
 
 /// The picking pass (`Pass::Pick`): `circles`' discs, `feature_lines`' lines on the ground and in space and
@@ -1765,7 +1774,7 @@ fn a_tileset_s_stand_in_is_picked_over_another_layer_s_finest_tile() {
     );
 }
 
-/// `tiles3d` cut by `TILESET_CLIP` (`setClipVolume`): the top of its box and its pyramid gone, the faces the cut opens
+/// `tiles3d` cut by `TILESET_CLIP` (`setClipVolume`): a notch in the top of its pyramid, the faces the cut opens
 /// filled with `TILESET_SECTION`, as the docs say of the 3D Tiles (`Material::clipped`)
 #[test]
 fn tiles3d_clipped() {
@@ -2640,7 +2649,6 @@ fn composition_burst_time() {
 /// blended once
 const LINE_SUBLAYERS: [u8; 3] = [0, 1, 1];
 
-/// Style layers drawing `kinds` (0 fill, 1 line with round caps and joins, 2 fill-extrusion), as JSON
 /// Vector tile layer `id`'s style: the style layers `layers` (JSON text), its tiles from nowhere
 fn set_vector_style(engine: &mut WgpuMap, id: u32, layers: &str) {
     let layer = VectorTileLayer::new(layers, &[], ("t/{z}/{x}/{y}", 14), RoofMode::Data).expect("a style");
@@ -2660,6 +2668,7 @@ fn set_vector_tile_styles(engine: &mut WgpuMap, id: u32, key: u32, styles: &[f32
     );
 }
 
+/// Style layers drawing `kinds` (0 fill, 1 line with round caps and joins, 2 fill-extrusion), as JSON
 fn style_layers(kinds: &[u8]) -> String {
     let layers: Vec<String> = kinds
         .iter()
@@ -3174,7 +3183,7 @@ fn network_edge_under_the_camera() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -3218,7 +3227,7 @@ fn a_pick_finds_a_layer_only_on_its_side_of_the_swipe() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }

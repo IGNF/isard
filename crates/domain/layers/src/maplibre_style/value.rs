@@ -83,7 +83,7 @@ impl<'a> Value<'a> {
         }
     }
 
-    /// As a text, the way JavaScript writes it (null as empty)
+    /// As a text, as `MapLibre`'s `valueToString`: null empty, a list or an object as JSON
     #[must_use]
     pub fn text(&self) -> Cow<'a, str> {
         match self {
@@ -92,8 +92,26 @@ impl<'a> Value<'a> {
             Self::Number(n) => Cow::Owned(number_text(*n)),
             Self::String(s) => s.clone(),
             Self::Color(c) => Cow::Owned(c.css()),
-            Self::Array(a) => Cow::Owned(a.iter().map(Value::text).collect::<Vec<_>>().join(",")),
-            Self::Object(_) => Cow::Borrowed("[object Object]"),
+            Self::Array(_) | Self::Object(_) => Cow::Owned(self.json()),
+        }
+    }
+
+    /// As JSON, the way JavaScript's `JSON.stringify` writes it
+    fn json(&self) -> String {
+        match self {
+            Self::Null | Self::Unsupported => "null".to_owned(),
+            Self::Number(n) if !n.is_finite() => "null".to_owned(),
+            Self::Bool(_) | Self::Number(_) => self.text().into_owned(),
+            Self::String(_) | Self::Color(_) => quoted(&self.text()),
+            Self::Array(items) => format!("[{}]", items.iter().map(Self::json).collect::<Vec<_>>().join(",")),
+            Self::Object(entries) => {
+                let entries: Vec<String> = entries
+                    .iter()
+                    .map(|(key, value)| format!("{}:{}", quoted(key), value.value().json()))
+                    .collect();
+
+                format!("{{{}}}", entries.join(","))
+            }
         }
     }
 
@@ -106,6 +124,34 @@ impl<'a> Value<'a> {
             _ => None,
         }
     }
+}
+
+/// A text as a JSON string (written here: `serde_json`'s writer weighs on the vector tiles module)
+fn quoted(text: &str) -> String {
+    let mut out = String::from('"');
+
+    for c in text.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            '\u{8}' => out.push_str("\\b"),
+            '\u{c}' => out.push_str("\\f"),
+            c if c < ' ' => {
+                let code = u32::from(c);
+                let digit = |n: u32| char::from_digit(n, 16).unwrap_or('0');
+
+                out.push_str("\\u00");
+                out.extend([digit(code >> 4), digit(code & 15)]);
+            }
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+
+    out
 }
 
 /// A text's number as JavaScript's `Number()` reads it: blanks around it ignored, empty 0, `0x`, `0o` and `0b`
@@ -350,6 +396,10 @@ mod tests {
         assert_eq!(Value::Number(5e-324).text(), "5e-324");
         assert_eq!(Value::Number(f64::MAX).text(), "1.7976931348623157e+308");
         assert_eq!(Value::Number(9_007_199_254_740_993.0).text(), "9007199254740992");
-        assert_eq!(Value::Array(vec![Value::Number(1.0), Value::str("a")]).text(), "1,a");
+        assert_eq!(
+            Value::Array(vec![Value::Number(1.0), Value::str("a")]).text(),
+            "[1,\"a\"]"
+        );
+        assert_eq!(quoted("a\"\\\n\u{1}é"), r#""a\"\\\n\u0001é""#);
     }
 }

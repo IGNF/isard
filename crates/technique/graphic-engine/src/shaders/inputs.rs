@@ -237,11 +237,25 @@ pub fn is_wgsl_name(name: &str) -> bool {
         "while",
         "_",
     ];
+    /// The names WGSL keeps for later (its specification, § Reserved Words)
+    const RESERVED: &str = "NULL Self abstract active alignas alignof as asm asm_fragment async attribute auto await become cast \
+         catch class co_await co_return co_yield coherent column_major common compile compile_fragment \
+         concept const_cast consteval constexpr constinit crate debugger decltype delete demote \
+         demote_to_helper do dynamic_cast enum explicit export extends extern external fallthrough filter \
+         final finally friend from fxgroup get goto groupshared highp impl implements import inline \
+         instanceof interface layout lowp macro macro_rules match mediump meta mod module move mut mutable \
+         namespace new nil noexcept noinline nointerpolation non_coherent noncoherent noperspective null \
+         nullptr of operator package packoffset partition pass patch pixelfragment precise precision premerge \
+         priv protected pub public readonly ref regardless register reinterpret_cast require resource \
+         restrict self set shared sizeof smooth snorm static static_assert static_cast std subroutine super \
+         target template this thread_local throw trait try type typedef typeid typename typeof union unless \
+         unorm unsafe unsized use using varying virtual volatile wgsl where with writeonly yield";
 
     name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
         && !name.starts_with("__")
         && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
         && !KEYWORDS.contains(&name)
+        && RESERVED.split(' ').all(|word| word != name)
 }
 
 /// The names `wgsl` declares outside its functions (functions, structs, constants, variables, aliases), in its order.
@@ -400,7 +414,9 @@ mod tests {
 
     #[test]
     fn a_name_wgsl_does_not_take_is_refused() {
-        for name in ["", "_", "__own", "2d", "é", "a-b", "fn", "let", "true"] {
+        for name in [
+            "", "_", "__own", "2d", "é", "a-b", "fn", "let", "true", "from", "target",
+        ] {
             assert!(!super::is_wgsl_name(name), "{name:?}");
         }
         for name in ["_a", "tint", "level2", "Fn"] {

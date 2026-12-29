@@ -58,7 +58,8 @@ pub fn lon_lat(tile: TileId, extent: f64, [px, py]: [f64; 2]) -> [f64; 2] {
 }
 
 /// A number in [0, 1) from four integers, the same for the same ones: where a tree stands in its cell, its size, a
-/// thing's rank. The integers wrap to 32 bits
+/// thing's rank. The integers wrap to 32 bits. The constants are mixers' (`MurmurHash3`'s and `xxHash`'s among them),
+/// put together here: any good mix would do
 #[must_use]
 pub fn hash(a: i64, b: i64, c: i64, d: i64) -> f64 {
     let [a, b, c, d] = [a, b, c, d].map(|v| v as u32);

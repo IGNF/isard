@@ -160,10 +160,73 @@ fn corner_counts(tree: &Tree, part: usize, len: usize, stride: usize) -> Vec<f64
     }
 }
 
+/// A polygon's triangles, wound as it is: a fan from its first corner, or cut by earcut when it is concave (flattened
+/// along the axis it faces most)
+fn polygon_triangles(positions: &[DVec3], corners: &[u32]) -> Vec<[u32; 3]> {
+    let fan = || {
+        corners
+            .windows(2)
+            .skip(1)
+            .map(|side| [corners[0], side[0], side[1]])
+            .collect()
+    };
+
+    if corners.len() <= 3 {
+        return if corners.len() == 3 { fan() } else { Vec::new() };
+    }
+
+    let points: Vec<DVec3> = corners.iter().map(|&at| positions[at as usize]).collect();
+    let count = points.len();
+    // Around its first corner: its facing (Newell's method)
+    let facing: DVec3 = points
+        .windows(2)
+        .map(|side| (side[0] - points[0]).cross(side[1] - points[0]))
+        .sum();
+    let turns_back = (0..count).any(|k| {
+        let (a, b, c) = (points[k], points[(k + 1) % count], points[(k + 2) % count]);
+
+        (b - a).cross(c - b).dot(facing) < -1e-9 * facing.length_squared()
+    });
+
+    if !turns_back {
+        return fan();
+    }
+
+    let size = facing.abs();
+    let flat = points.iter().map(|&point| {
+        let p = point - points[0];
+
+        if size.x >= size.y && size.x >= size.z {
+            [p.y, p.z]
+        } else if size.y >= size.z {
+            [p.z, p.x]
+        } else {
+            [p.x, p.y]
+        }
+    });
+    let mut cut: Vec<u32> = Vec::new();
+
+    earcut::Earcut::new().earcut(flat, &[], &mut cut);
+    cut.as_chunks::<3>()
+        .0
+        .iter()
+        .map(|&[a, b, c]| {
+            let [pa, pb, pc] = [a, b, c].map(|k| points[k as usize]);
+            let [a, b, c] = [a, b, c].map(|k| corners[k as usize]);
+
+            if (pb - pa).cross(pc - pa).dot(facing) < 0.0 {
+                [a, c, b]
+            } else {
+                [a, b, c]
+            }
+        })
+        .collect()
+}
+
 /// The opacity a material's `transparent` color and `transparency` give (COLLADA 1.4.1, "Determining Transparency"), by
 /// the color's `opaque`: its alpha times the transparency (`A_ONE`, the default), or what its luminance times the
 /// transparency leaves (`RGB_ZERO`); 1.5's `A_ZERO` and `RGB_ONE` are their opposites. A `transparent` given by a
-/// texture is not read: opaque
+/// texture is not read: the transparency alone counts for `A_ONE`, opaque for the others
 fn opacity(tree: &Tree, shading: usize) -> f64 {
     let transparency = tree
         .child(shading, "transparency")
@@ -210,7 +273,8 @@ fn numbers(tree: &Tree, element: Option<usize>) -> Vec<f64> {
     })
 }
 
-/// A node's transform: its `matrix`, `translate`, `rotate` and `scale` children multiplied in their order
+/// A node's transform: its `matrix`, `translate`, `rotate` and `scale` children multiplied in their order; its
+/// `lookat` and `skew` are not read
 fn node_transform(tree: &Tree, node: usize) -> DMat4 {
     tree.elements[node]
         .children
@@ -245,7 +309,7 @@ fn rotation(axis: DVec3, angle: f64) -> DMat4 {
     )
 }
 
-/// A source's values and the number of them per vertex
+/// A source's values, from its first vertex's, and the number of them per vertex
 struct Source {
     values: Vec<f64>,
     stride: usize,
@@ -359,16 +423,22 @@ impl<S: BuildHasher> Reading<'_, S> {
             return Some(known.clone());
         }
 
-        let stride = tree
+        let accessor = tree
             .child(element, "technique_common")
-            .and_then(|technique| tree.child(technique, "accessor"))
-            .and_then(|accessor| tree.attribute(accessor, "stride"))
-            .and_then(|s| s.trim().parse().ok())
-            .unwrap_or(3);
+            .and_then(|technique| tree.child(technique, "accessor"));
+        let number = |name: &str| {
+            tree.attribute(accessor?, name)
+                .and_then(|text| text.trim().parse::<usize>().ok())
+        };
+        let mut values = numbers(tree, tree.child(element, "float_array"));
+
+        // The values before the first vertex's, another input's
+        values.drain(..number("offset").unwrap_or(0).min(values.len()));
 
         let source = Rc::new(Source {
-            values: numbers(tree, tree.child(element, "float_array")),
-            stride,
+            values,
+            // The schema's default is 1: an accessor without a stride is taken as one of positions
+            stride: number("stride").unwrap_or(3),
         });
 
         self.sources.insert(element, source.clone());
@@ -476,31 +546,37 @@ impl<S: BuildHasher> Reading<'_, S> {
                     (out.positions.len() - 1) as u32
                 })
             };
-            let mut indices = Vec::new();
+            // The polygons' corners as vertices, one after the other, and where each polygon ends among them
+            let (mut vertices, mut ends) = (Vec::new(), Vec::new());
 
             for p in &lists {
-                let counts = corner_counts(tree, part, p.len(), stride);
                 // Bounded by the corners there are (counts larger than the list are a malformed document's)
                 let corners_in_list = p.len() / stride;
                 let mut at = 0;
 
-                for n in counts {
+                for n in corner_counts(tree, part, p.len(), stride) {
                     if at >= corners_in_list {
                         break;
                     }
 
-                    let first = corner(p, at * stride);
-                    let mut k = 1;
+                    let count = if n.is_finite() && n > 0.0 { n as usize } else { 0 };
+                    let end = at.saturating_add(count).min(corners_in_list);
 
-                    while ((k + 1) as f64) < n && at + k + 1 < corners_in_list {
-                        let (b, c) = (corner(p, (at + k) * stride), corner(p, (at + k + 1) * stride));
-
-                        // A mirroring transform turns the faces inside out: wound back
-                        indices.extend(if mirrored { [first, c, b] } else { [first, b, c] });
-                        k += 1;
-                    }
-                    at = at.saturating_add(if n.is_finite() && n > 0.0 { n as usize } else { 0 });
+                    vertices.extend((at..end).map(|k| corner(p, k * stride)));
+                    ends.push(vertices.len());
+                    at = end;
                 }
+            }
+
+            let mut indices = Vec::new();
+            let mut start = 0;
+
+            for end in ends {
+                for [a, b, c] in polygon_triangles(&out.positions, &vertices[start..end]) {
+                    // A mirroring transform turns the faces inside out: wound back
+                    indices.extend(if mirrored { [a, c, b] } else { [a, b, c] });
+                }
+                start = end;
             }
             out.indices = indices;
             self.budget.spend(
@@ -542,9 +618,6 @@ impl<S: BuildHasher> Reading<'_, S> {
                 })
             });
         let diffuse = shading.and_then(|s| tree.child(s, "diffuse").or_else(|| tree.child(s, "emission")));
-        let color = numbers(tree, diffuse.and_then(|d| tree.child(d, "color")));
-        let [r, g, b, a] = std::array::from_fn(|k| color.get(k).copied().unwrap_or(if k < 3 { 0.8 } else { 1.0 }));
-        let opacity = a.min(shading.map_or(1.0, |shading| opacity(tree, shading)));
         // The texture: its sampler's param, that sampler's surface's param, the surface's image (or the texture's
         // own name, an image's id, as some exporters write it)
         let param = |sid: Option<&str>| {
@@ -568,6 +641,11 @@ impl<S: BuildHasher> Reading<'_, S> {
             .get(image_id)
             .and_then(|&image| image_path(tree, image))
             .filter(|path| self.images.get(*path).is_some_and(|bytes| !bytes.is_empty()));
+        let color = numbers(tree, diffuse.and_then(|d| tree.child(d, "color")));
+        // A texture as it is; without one nor a color, isard's own light grey
+        let plain = if path.is_some() { 1.0 } else { 0.8 };
+        let [r, g, b, a] = std::array::from_fn(|k| color.get(k).copied().unwrap_or(if k < 3 { plain } else { 1.0 }));
+        let opacity = a.min(shading.map_or(1.0, |shading| opacity(tree, shading)));
         let at = self.colors.len();
 
         self.colors.push([r as f32, g as f32, b as f32, opacity as f32]);

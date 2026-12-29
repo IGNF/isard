@@ -19,7 +19,8 @@ pub const IGN_TERRAIN: &str = "https://data.geopf.fr/wms-r/wms?SERVICE=WMS&VERSI
 &LAYERS=ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES&STYLES=&CRS=EPSG:3857&BBOX={bbox}&WIDTH=256&HEIGHT=256\
 &FORMAT=image/x-bil;bits=32";
 /// The Terrain Tiles of AWS's open data registry, worldwide (SRTM, EU-DEM, GMTED… merged by Mapzen), Terrarium PNGs of
-/// 256 px to level 14, altitudes above the mean sea level
+/// 256 px, altitudes above the mean sea level; served to level 15, isard stops at 14, finer than their data (30 m in
+/// most places)
 const TERRAIN_TILES: &str = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
 const TERRAIN_TILES_MAX_LEVEL: u8 = 14;
 const TERRAIN_TILES_CREDITS: &str =
@@ -35,10 +36,12 @@ const MARS_TERRAIN: (&str, &str) = (
     "https://trek.nasa.gov/mars/trekarcgis/rest/services/mola128_mola64_merge_90Nto90S_SimpleC_clon0/ImageServer",
     "<a href=\"https://trek.nasa.gov/mars/\">NASA Mars Trek</a>: MOLA terrain model, NASA/JPL/GSFC",
 );
+/// Their deepest level: 128 pixels a degree are 46 080 round the body, fewer than level 8's 65 536
 const BODY_TERRAIN_MAX_LEVEL: u8 = 8;
 
 /// The Earth's named terrain models. `'terrain-tiles'`: worldwide, the Terrain Tiles of AWS's open data registry
-/// (SRTM, EU-DEM, GMTED… merged by Mapzen, 30 m in most places), the sea floor flattened at sea level. `'ign'`: France,
+/// (SRTM, EU-DEM, GMTED… merged by Mapzen, 30 m in most places), what is below sea level raised to 0: the sea floor,
+/// but also the land there (the Dead Sea's shore, polders). `'ign'`: France,
 /// the IGN's RGE ALTI from the Géoplateforme (1 to 5 m), raised by the French geoid to heights above the ellipsoid.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
@@ -311,7 +314,8 @@ fn model(options: &TerrainSource, body: &Body) -> Result<Resolution, String> {
                 altitudes: Altitudes::Encoded {
                     url: TERRAIN_TILES.to_owned(),
                     encoding: Encoding::Terrarium,
-                    // The sea floor of the model at sea level: the oceans stay flat under the basemap's water
+                    // What is below sea level raised to it, so that the oceans stay flat under the basemap's water;
+                    // the altitudes alone do not tell the sea floor from the land below the sea
                     floor: Some(0.0),
                 },
                 max_z: options.max_zoom.unwrap_or(TERRAIN_TILES_MAX_LEVEL),

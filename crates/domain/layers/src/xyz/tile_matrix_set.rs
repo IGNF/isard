@@ -85,7 +85,8 @@ impl TileMatrix {
     /// A matrix of a WMTS in `crs`, its tiles 256 pixels and unbounded until set: its resolution from its scale
     /// denominator (in degrees for a geographic CRS), its origin from its top-left corner as the capabilities write it,
     /// latitude first in EPSG's geographic CRSs, northing first in its UPS zones (`CRS:84` and the
-    /// IGN's `IGNF:WGS84G` longitude first)
+    /// IGN's `IGNF:WGS84G` longitude first). A projected CRS's unit is taken as the metre: a grid in feet is not read
+    /// right
     #[must_use]
     pub fn from_wmts(id: &str, crs: &str, scale_denominator: f64, top_left: [f64; 2]) -> Self {
         let code = epsg_code(crs);

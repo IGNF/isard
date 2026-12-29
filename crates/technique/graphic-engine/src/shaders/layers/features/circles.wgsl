@@ -31,10 +31,9 @@ struct CircleOut {
   @location(4) @interpolate(flat) feature: u32,
 }
 
-// Its blur, a share of the circle with its stroke: a vector tile's feature's own (7 texels:
-// `isard_graphic_engine::renderer::FEATURE_TEXELS`), else the layer's
+// Its blur, a share of the circle with its stroke: a vector tile's feature's own, else the layer's
 fn circle_blur(f: u32) -> f32 {
-  if (STYLE_TEXELS == 7u) { return style_texel(f, 5u).z; }
+  if (OF_VECTOR_TILES) { return style_texel(f, 5u).z; }
 
   return circles.params.z;
 }
@@ -75,14 +74,14 @@ fn vertex(p: Point) -> CircleOut {
 
   if (circles.params.x > 0.5) {
     // Pixels at the camera's scale, laid on the ground around the point
-    let plane = point + corner * extent / pixel_ratio();
+    let moved = corner * extent / pixel_ratio();
 
-    c = view.matrix * vec4<f32>(project_up(plane, merc, h), 1.0);
+    c = view.matrix * vec4<f32>(project_up(point + moved, merc + moved / view.up.w, h), 1.0);
   } else {
     c = view.matrix * vec4<f32>(project_up(point, merc, h), 1.0);
     // A vector style's circles as MapLibre's (`circle-pitch-scale: map`): the style's size at the center's distance,
     // smaller further away (`view.eye.w`, the depth at the center's scale); the others the same size everywhere
-    let depth = select(c.w, view.eye.w, STYLE_TEXELS == 7u);
+    let depth = select(c.w, view.eye.w, OF_VECTOR_TILES);
 
     c = vec4<f32>(c.xy + corner * extent / anchor.viewport * depth, c.zw);
   }
@@ -100,8 +99,8 @@ fn vertex(p: Point) -> CircleOut {
 fn fragment(in: CircleOut) -> @location(0) vec4<f32> {
   let d = length(in.offset);
   let w = max(fwidth(d), 1e-3);
-  // As MapLibre's: the edge fades over the larger of its blur and a pixel, ending at the outer radius; the fill fades
-  // into the stroke over the same width, ending at the radius
+  // The edge fades over the larger of its blur and a pixel, as MapLibre's, and the fill into the stroke over the same
+  // width; each ends half a pixel past its radius, where MapLibre's end at it (isard's own: half covered at the radius)
   let fade = max(in.radii.z, w);
   let outside = smoothstep(in.radii.y + w * 0.5 - fade, in.radii.y + w * 0.5, d);
 
@@ -115,9 +114,10 @@ fn fragment(in: CircleOut) -> @location(0) vec4<f32> {
     smoothstep(in.radii.x + w * 0.5 - fade, in.radii.x + w * 0.5, d),
     in.radii.y > in.radii.x,
   );
-  let c = mix(in.fill, in.stroke, stroked);
+  // Mixed premultiplied, as MapLibre's: a transparent fill gives the stroke none of its color
+  let c = mix(vec4<f32>(in.fill.rgb * in.fill.a, in.fill.a), vec4<f32>(in.stroke.rgb * in.stroke.a, in.stroke.a), stroked);
 
-  return vec4<f32>(c.rgb, c.a * (1.0 - outside));
+  return vec4<f32>(c.rgb / max(c.a, 1e-4), c.a * (1.0 - outside));
 }
 
 // The picking pass: the feature's color over its disc

@@ -22,9 +22,9 @@ impl Camera {
 
     /// Keeps the eye of a camera orbiting its center `clearance` metres above the ground (`ground`: its altitude at a
     /// Mercator point, metres, exaggeration included; None where it is not known). Tilted, the pitch is lowered until
-    /// the eye clears it, the center, zoom and bearing kept (as Cesium and Google Earth do); straight down and still
-    /// under it, the camera zooms out. A street-level eye stands above its center already (`settle_elevation`).
-    /// Returns whether the camera moved
+    /// the eye clears it, the center, zoom and bearing kept (as Cesium does for a camera locked on a target);
+    /// straight down and still under it, the camera zooms out. A street-level eye stands above its center already
+    /// (`settle_elevation`). Returns whether the camera moved
     pub fn keep_eye_above(&mut self, clearance: f64, ground: impl Fn(DVec2) -> Option<f64>) -> bool {
         if self.first_person.is_some() || !clearance.is_finite() {
             return false;

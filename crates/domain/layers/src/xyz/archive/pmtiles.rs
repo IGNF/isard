@@ -13,7 +13,8 @@ const HEADER: usize = 127;
 pub(super) const FIRST: u64 = 16_384;
 /// Leaf directories kept, the least recently used let go first
 const LEAVES: usize = 64;
-/// Levels of directories under the root at most, as the specification bounds them
+/// Levels of leaf directories followed at most, as `PMTiles`' own JavaScript reader does; the specification sets no
+/// bound and discourages more than one
 const LEAF_DEPTH: usize = 3;
 
 /// The header of an archive
@@ -209,7 +210,8 @@ fn decompressed(bytes: Vec<u8>, compression: u8) -> Result<Vec<u8>, String> {
         0 | 1 => Ok(bytes),
         2 => gunzip(&bytes),
         3 => Err("PMTiles compression brotli is not read (gzip only)".to_owned()),
-        _ => Err("PMTiles compression zstd is not read (gzip only)".to_owned()),
+        4 => Err("PMTiles compression zstd is not read (gzip only)".to_owned()),
+        other => Err(format!("PMTiles compression {other} is not known")),
     }
 }
 

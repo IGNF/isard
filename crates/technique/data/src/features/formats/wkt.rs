@@ -1,7 +1,7 @@
-//! A Well-Known Text geometry (a CSV's `WKT` column) written into the current feature: `POINT`, `MULTIPOINT` (its
-//! points with or without their own parentheses), `LINESTRING`, `MULTILINESTRING`, `POLYGON`, `MULTIPOLYGON` and
-//! `GEOMETRYCOLLECTION` (its members one by one), in 2D, `Z`, `M` or `ZM`, apart or not (`POINT Z`, `POINTZ`; Z kept as
-//! the height, M left out), an `SRID=…;` prefix (`PostGIS`'s EWKT) read past, `EMPTY` read as
+//! A Well-Known Text geometry (OGC 06-103r4; a CSV's `WKT` column) written into the current feature: `POINT`,
+//! `MULTIPOINT` (its points with or without their own parentheses), `LINESTRING`, `MULTILINESTRING`, `POLYGON`,
+//! `MULTIPOLYGON` and `GEOMETRYCOLLECTION` (its members one by one), in 2D, `Z`, `M` or `ZM`, apart or not (`POINT Z`,
+//! `POINTZ`; Z kept as the height, M left out), an `SRID=…;` prefix (`PostGIS`'s EWKT) read past, `EMPTY` read as
 //! no geometry. A kind takes what GeoJSON's reader takes (`geojson`).
 
 use super::MAX_DEPTH;
@@ -50,7 +50,8 @@ fn parse(body: &str) -> Option<Node> {
     let mut stack: Vec<Vec<Node>> = vec![Vec::new()];
     let mut tuple = String::new();
     let leaf = |tuple: &mut String, into: &mut Vec<Node>| -> Option<()> {
-        if !tuple.trim().is_empty() {
+        // An empty member (`MULTIPOINT (EMPTY, 1 2)`) is left out
+        if !tuple.trim().is_empty() && !tuple.trim().eq_ignore_ascii_case("EMPTY") {
             let numbers = tuple
                 .split_whitespace()
                 .map(str::parse)

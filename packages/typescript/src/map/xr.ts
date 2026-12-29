@@ -17,7 +17,7 @@ export interface XRPlacement {
   /** Metres of the map a metre of the room: 1 the city round you (the default in VR), 1000 a kilometre on a table (the
    * default in AR) */
   scale?: number;
-  /** Degrees clockwise from the room's forward to the map's north (default 0) */
+  /** The bearing the room's forward faces on the map, degrees clockwise from north (default 0) */
   heading?: number;
   /** Metres of the room above its floor the map's point stands at: 0 standing in the city (the default in VR), a
    * table's height (0.8, the default in AR) */
@@ -170,6 +170,8 @@ interface RenderXrTexture {
     placement: Float64Array,
     rays: Float64Array,
   ): boolean;
+  /** Lets go of the session's textures, once it is over */
+  endXr(): void;
   gpuDevice(): GPUDevice | undefined;
 }
 
@@ -177,6 +179,7 @@ const hasRenderXrTexture = (engine: unknown): engine is RenderXrTexture =>
   typeof engine === 'object' &&
   engine !== null &&
   typeof Reflect.get(engine, 'renderXrTexture') === 'function' &&
+  typeof Reflect.get(engine, 'endXr') === 'function' &&
   typeof Reflect.get(engine, 'gpuDevice') === 'function';
 
 /** WebXR's binding of WebGPU, where the browser has it */
@@ -363,6 +366,17 @@ export const startXR = async (
   const ar = mode === 'immersive-ar';
   const optionalFeatures = ar ? ['local-floor', 'hit-test'] : ['local-floor'];
   const { session, draw } = await webGpuPresenter(xr, host, mode, optionalFeatures);
+  // Listened to at once: the user may leave the session before it is drawn
+  let running = true;
+  /** The map's own state when the session ends, once it has one to give back */
+  let giveBack: () => void = () => undefined;
+  const ended = new Promise<void>((resolve) => {
+    session.addEventListener('end', () => {
+      running = false;
+      giveBack();
+      resolve();
+    });
+  });
 
   const space = await orEnd(session, () =>
     session
@@ -443,7 +457,6 @@ export const startXR = async (
       }
     }
   };
-  let running = true;
   const frame = (_time: number, xrFrame: XRFrameLike) => {
     if (!running) return;
     session.requestAnimationFrame(frame);
@@ -525,15 +538,14 @@ export const startXR = async (
     hands.release(placed, inputSource, handsAt(xrFrame));
   });
 
-  const ended = new Promise<void>((resolve) => {
-    session.addEventListener('end', () => {
-      lay();
-      running = false;
-      host.pause(false);
-      resolve();
-    });
-  });
+  if (!running) throw new Error('isard: the immersive session ended before it was drawn');
+  giveBack = () => {
+    lay();
+    const engine = host.engine();
 
+    if (hasRenderXrTexture(engine)) engine.endXr();
+    host.pause(false);
+  };
   host.pause(true);
   session.requestAnimationFrame(frame);
 

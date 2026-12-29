@@ -184,6 +184,10 @@ const decoderOf = (label: string): TextDecoder | undefined => {
   }
 };
 
+/** A text the module read as Latin-1 (each byte a character), decoded again */
+const textAgain = (latin1: string, decoder: TextDecoder): string =>
+  decoder.decode(Uint8Array.from(latin1, (c) => c.charCodeAt(0)));
+
 /** A column of texts the module read as Latin-1 (each byte a character), decoded again in the `.cpg`'s encoding */
 const decodedAgain = (column: AttributeColumn, decoder: TextDecoder): AttributeColumn => {
   if (column.type !== 'strings') return column;
@@ -192,9 +196,7 @@ const decodedAgain = (column: AttributeColumn, decoder: TextDecoder): AttributeC
   const values = Array.from({ length }, (_, i) => {
     if (column.valid && column.valid[i] === 0) return null;
 
-    const latin1 = utf8.decode(column.bytes.subarray(column.offsets[i], column.offsets[i + 1]));
-
-    return decoder.decode(Uint8Array.from(latin1, (c) => c.charCodeAt(0)));
+    return textAgain(utf8.decode(column.bytes.subarray(column.offsets[i], column.offsets[i + 1])), decoder);
   });
 
   return { type: 'values', values };
@@ -247,7 +249,10 @@ const readShapefileParts = (parts: ShapefileParts, kind: GeometryKind): FeatureF
 
   if (!decoder) return read;
 
-  return { ...read, attributes: read.attributes.map(([name, column]) => [name, decodedAgain(column, decoder)]) };
+  return {
+    ...read,
+    attributes: read.attributes.map(([name, column]) => [textAgain(name, decoder), decodedAgain(column, decoder)]),
+  };
 };
 
 /** A file's features in one kind, read by the features module (instantiated here from `module`, the page's) */

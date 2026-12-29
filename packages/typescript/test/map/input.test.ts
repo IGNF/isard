@@ -357,7 +357,15 @@ describe('gestures', () => {
     canvasOf(map).dispatch('pointerdown', at);
     canvasOf(map).dispatch('pointerup', at);
     expect(clicks).toHaveBeenCalledTimes(1);
+    // Moved this time: no click, and no speed given to a map that did not follow
+    drag(map, 0);
+    expect(clicks).toHaveBeenCalledTimes(1);
     expect(engine.args('drag')).toEqual([]);
+    expect(engine.args('release')).toEqual([]);
+    // The same drag, turned on, gives its speed
+    map.setGestures({ dragPan: true });
+    drag(map, 0);
+    expect(engine.args('release')).toHaveLength(1);
   });
 
   test('two fingers pinch where the drag of one is turned off', async () => {

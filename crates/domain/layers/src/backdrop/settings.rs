@@ -105,7 +105,9 @@ impl CelestialBody {
 
 impl BodyOptions {
     fn body(&self) -> Result<CelestialBody, String> {
-        let relief = self.relief.unwrap_or((-0.01 * self.radius, 0.01 * self.radius));
+        // The caller refuses a radius that is not positive: 0 here, so that the error names it and not the relief
+        let radius = self.radius.max(0.0);
+        let relief = self.relief.unwrap_or((-0.01 * radius, 0.01 * radius));
         let (lowest, highest) = relief;
 
         if !(lowest <= 0.0 && highest >= 0.0) {
@@ -161,7 +163,7 @@ impl Atmosphere {
             fog: rgb("atmosphere: fogColor", given.fog_color.as_deref().unwrap_or("#f2f5f8"))?,
             sky_horizon_blend: given.sky_horizon_blend.unwrap_or(0.6),
             horizon_fog_blend: given.horizon_fog_blend.unwrap_or(0.7),
-            fog_ground_blend: given.fog_ground_blend.unwrap_or(0.4),
+            fog_ground_blend: given.fog_ground_blend.unwrap_or(0.6),
         })
     }
 }

@@ -6,7 +6,8 @@
 //! use it.
 
 /// A finite coordinate rounded to `decimals`: its sign, then its digits as one integer (`-12.345` to 2 decimals:
-/// negative, 1235). Exact while that integer is under 2⁶⁴ (a coordinate of 10⁷ metres, up to 12 decimals)
+/// negative, 1235). The product is a float: a value halfway between two decimals may go either way, and the digits
+/// past the sixteenth mean nothing
 fn rounded(value: f64, decimals: u32) -> (bool, u64) {
     let scale = 10f64.powi(decimals as i32);
 

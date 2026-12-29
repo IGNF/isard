@@ -320,8 +320,6 @@ impl Engine {
     /// The source tile is malformed
     #[wasm_bindgen(js_name = vectorFeature, unchecked_return_type = "VectorTileFeature | undefined")]
     pub fn vector_feature(&mut self, id: u32, node: u32, index: u32) -> Result<JsValue, crate::host::Error> {
-        use isard_data::features::PropertyValue;
-
         let layer = self
             .map_view
             .layered
@@ -337,14 +335,7 @@ impl Engine {
         let properties = js_sys::Object::new();
 
         for (key, value) in &feature.properties {
-            let value = match value {
-                PropertyValue::Text(text) => JsValue::from_str(text),
-                PropertyValue::Number(number) => JsValue::from_f64(*number),
-                PropertyValue::Bool(flag) => JsValue::from_bool(*flag),
-                PropertyValue::Null => JsValue::NULL,
-            };
-
-            js_sys::Reflect::set(&properties, &JsValue::from_str(key), &value)
+            js_sys::Reflect::set(&properties, &JsValue::from_str(key), &crate::js::property_value(value))
                 .map_err(|_| crate::host::Error::from("a property not set".to_owned()))?;
         }
 

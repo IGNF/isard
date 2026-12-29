@@ -153,9 +153,10 @@ export type TaskName = TaskAsked['task'];
 export type SharedModule = WebAssembly.Module | 'coming' | 'failed';
 
 export type TaskRequest =
-  /** Where the modules are, the compressed texture formats the GPU reads, and the bytes of source tiles this worker
-   * keeps for its vector tiles' tasks (`keptShare`): once, before any task */
-  | { type: 'modules'; modules: TaskModules; formats: TextureFormats; keptBytes: number }
+  /** Where the modules are, the compressed texture formats the GPU reads, the bytes of source tiles this worker keeps
+   * for its vector tiles' tasks (`keptShare`) and the channel its request timings go on (`REQUEST_CHANNEL`): once,
+   * before any task */
+  | { type: 'modules'; modules: TaskModules; formats: TextureFormats; keptBytes: number; requestChannel: string }
   /** The page's request rules (`setRequestHeaders`, `setAllowedOrigins`) */
   | { type: 'requests'; rules: RequestRules }
   /** The state the tasks named `task` share from now on (`Tasks::broadcast`), in place of the one before; `key`: the

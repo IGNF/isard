@@ -131,16 +131,22 @@ fn expm1(x: f32) -> f32 {
   return exp(x) - 1.0;
 }
 
+// How much longer a point's radius from the cone's apex is than the center's, a share of the center's: ρ / ρc − 1, from
+// its Mercator offset from the center (`d`) and the sine of its latitude (only for the ellipsoid's small term)
+fn isard_conic_growth(d: vec2<f32>, sin_lat: f32) -> f32 {
+  let e = view.plane[0].w;
+  let dpsi = -6.2831853 * d.y - (e * atanh(e * sin_lat) - view.plane[1].x);
+
+  return expm1(-view.plane[0].x * dpsi);
+}
+
 // A point's place on a conic projection's plane (pixels from the center, x east, y south), from its Mercator offset
 // from the center (`d`, the precise part) and its latitude (only for the ellipsoid's small term): ρ = ρc e^(−n Δψ),
 // θ = θc + n Δλ (`conic.rs`), their differences written so that nothing large cancels
 fn conic_offset(d: vec2<f32>, lat: f32) -> vec2<f32> {
   let c0 = view.plane[0];
   let n = c0.x;
-  let e = c0.w;
-
-  let dpsi = -6.2831853 * d.y - (e * atanh(e * sin(lat)) - view.plane[1].x);
-  let q = expm1(-n * dpsi);
+  let q = isard_conic_growth(d, sin(lat));
 
   let b = n * 6.2831853 * d.x;
   let theta = c0.z + b;

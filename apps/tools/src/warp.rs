@@ -1,16 +1,24 @@
 //! A GeoTIFF reprojected (each pixel of the new grid taken back to the source's: its center to longitude and latitude
-//! by the target's inverse, to the source's grid by its forward projection, sampled there bilinearly or at the nearest
-//! pixel), and a GeoTIFF of heights moved between altitudes and ellipsoidal heights. The rows are shared among the
-//! machine's threads.
+//! by the target's inverse, to the source's grid by its forward projection; the source's pixels under it are averaged
+//! there, which between pixels of the same size is the bilinear interpolation, or the nearest one is taken), and a
+//! GeoTIFF of heights moved between altitudes and ellipsoidal heights. The rows are shared among the machine's threads.
 
-use crate::raster::{Georef, Raster, Samples};
+use crate::raster::{Alpha, Georef, Raster, Samples};
 use crate::{Heights, Named};
 use glam::DVec2;
+use isard_geodesy::crs::{Crs, WEB_MERCATOR_MAX_LATITUDE};
 
-/// Points along each side of the source sampled for the target's bounds
-const EDGE_SAMPLES: usize = 64;
-/// Pixels at most in a target: some 4 GB of 32-bit floats
+/// Steps of the grid of points (65 × 65, the sides included) taken over the source to find the target's bounds
+const GRID_STEPS: usize = 64;
+/// Pixels at most in a target: 4 GB of 32-bit floats in memory
 const MAX_PIXELS: f64 = 1e9;
+/// Pixels of a row that share the size measured on the source for the one in their middle (`footprint`): it changes
+/// slowly, and each measure takes three projections
+const FOOTPRINT_COLUMNS: usize = 16;
+/// Bands at most in a source (`Raster::check_writable`)
+const MAX_BANDS: usize = 4;
+/// The weight under which the pixels with data count for nothing, as in `gdalwarp` (`gdalwarpkernel.cpp`)
+const LEAST_WEIGHT: f64 = 1e-5;
 
 /// A sample's number, and back (rounded and held in range for an integer)
 trait Sample: Copy + Default + Send + Sync {
@@ -19,6 +27,8 @@ trait Sample: Copy + Default + Send + Sync {
 
     fn to_f64(self) -> f64;
     fn from_f64(v: f64) -> Self;
+    /// The value beside it, which `gdalwarp` takes for a sample that would mean no data (`AvoidNoData`)
+    fn beside(self) -> Self;
 }
 
 macro_rules! integer_sample {
@@ -32,6 +42,10 @@ macro_rules! integer_sample {
 
             fn from_f64(v: f64) -> Self {
                 v.round().clamp(f64::from(<$t>::MIN), f64::from(<$t>::MAX)) as $t
+            }
+
+            fn beside(self) -> Self {
+                if self == <$t>::MIN { self + 1 } else { self - 1 }
             }
         })*
     };
@@ -49,6 +63,14 @@ impl Sample for f32 {
     fn from_f64(v: f64) -> Self {
         v as f32
     }
+
+    fn beside(self) -> Self {
+        if self == Self::MAX {
+            self.next_down()
+        } else {
+            self.next_up()
+        }
+    }
 }
 
 impl Sample for f64 {
@@ -60,6 +82,14 @@ impl Sample for f64 {
 
     fn from_f64(v: f64) -> Self {
         v
+    }
+
+    fn beside(self) -> Self {
+        if self == Self::MAX {
+            self.next_down()
+        } else {
+            self.next_up()
+        }
     }
 }
 
@@ -87,9 +117,18 @@ fn rows<T: Send>(samples: &mut [T], width: usize, bands: usize, f: impl Fn(usize
     });
 }
 
-/// The bounds in `to` of the source, from points along its sides and across it: north-west and south-east corners
+/// The bounds in `to` of the source, from points along its sides and across it: north-west and south-east corners.
+/// None if no part of the source is in `to`
 fn bounds(source: &Georef, width: u32, height: u32, to: Named) -> Option<(DVec2, DVec2)> {
-    let steps = (0..=EDGE_SAMPLES).map(|i| i as f64 / EDGE_SAMPLES as f64);
+    let steps = (0..=GRID_STEPS).map(|i| i as f64 / GRID_STEPS as f64);
+    // Web Mercator's square ends at ±85.05°: past it the northing runs to infinity. `gdalwarp` stops there too
+    let held = |lat: f64| {
+        if to.crs == Crs::WebMercator {
+            lat.clamp(-WEB_MERCATOR_MAX_LATITUDE, WEB_MERCATOR_MAX_LATITUDE)
+        } else {
+            lat
+        }
+    };
     let points: Vec<DVec2> = steps
         .clone()
         .flat_map(|u| steps.clone().map(move |v| (u, v)))
@@ -97,20 +136,40 @@ fn bounds(source: &Georef, width: u32, height: u32, to: Named) -> Option<(DVec2,
         .map(|p| {
             let g = source.crs.crs.inverse(p);
 
-            to.crs.forward(g.x, g.y)
+            to.crs.forward(g.x, held(g.y))
         })
         .filter(|p| p.is_finite())
         .collect();
-    let min = points.iter().copied().reduce(DVec2::min)?;
-    let max = points.iter().copied().reduce(DVec2::max)?;
+    let mut min = points.iter().copied().reduce(DVec2::min)?;
+    let mut max = points.iter().copied().reduce(DVec2::max)?;
 
-    Some((DVec2::new(min.x, max.y), DVec2::new(max.x, min.y)))
+    // Every longitude meets at a pole, and none of the points above falls on the pole or on the antimeridian
+    if (to.crs.is_geographic() || to.crs == Crs::WebMercator) && !source.crs.crs.is_geographic() {
+        for pole in [-90.0, 90.0] {
+            if holds_pole(source, width, height, pole) {
+                min = min.min(to.crs.forward(-180.0, held(pole)));
+                max = max.max(to.crs.forward(180.0, held(pole)));
+            }
+        }
+    }
+
+    // Wholly past Web Mercator's last latitude, the points are all on one line
+    min.cmplt(max)
+        .all()
+        .then(|| (DVec2::new(min.x, max.y), DVec2::new(max.x, min.y)))
+}
+
+/// Whether the pole at the latitude `pole` (90 or -90) is on the image
+fn holds_pole(source: &Georef, width: u32, height: u32, pole: f64) -> bool {
+    let at = source.pixel_of(source.crs.crs.forward(0.0, pole));
+
+    at.cmpge(DVec2::ZERO).all() && at.cmple(DVec2::new(f64::from(width), f64::from(height))).all()
 }
 
 /// Whether a pixel has no data: every band of it (as `gdalwarp` reads several bands: a pure red's zeros are data), or
-/// a transparent one of red, green, blue and alpha
-fn is_empty<T: Sample>(pixel: &[T], nodata: Option<f64>) -> bool {
-    let transparent = matches!(pixel, [_, _, _, alpha] if T::RANGE.is_some() && alpha.to_f64() == 0.0);
+/// a transparent one
+fn is_empty<T: Sample>(pixel: &[T], nodata: Option<f64>, alpha: Option<Alpha>) -> bool {
+    let transparent = alpha.is_some() && pixel.last().is_some_and(|alpha| alpha.to_f64() == 0.0);
 
     transparent
         || pixel.iter().all(|v| {
@@ -120,50 +179,101 @@ fn is_empty<T: Sample>(pixel: &[T], nodata: Option<f64>) -> bool {
         })
 }
 
+/// What part of the source a target's pixel takes
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Taken {
+    /// The pixel its center falls on
+    Nearest,
+    /// The mean of a box of this size about its center (pixels of the source, 1 at least each way)
+    Mean(DVec2),
+}
+
+/// The size on the source (its pixels, across and down) of a target's pixel: from its center there, and the places a
+/// quarter of a pixel to the right and below. At least one pixel: a box of one pixel averaged is the bilinear
+/// interpolation
+fn footprint(center: DVec2, right: DVec2, below: DVec2, source_size: DVec2) -> DVec2 {
+    let (across, down) = (right - center, below - center);
+    // A quarter of a pixel that crosses over half the source has jumped over the antimeridian
+    let measurable = |step: DVec2| step.is_finite() && step.abs().cmple(source_size / 2.0).all();
+
+    if !(measurable(across) && measurable(down)) {
+        return DVec2::ONE;
+    }
+
+    (DVec2::new(across.x.hypot(down.x), across.y.hypot(down.y)) * 4.0).max(DVec2::ONE)
+}
+
 /// The source's samples at a place on its grid (pixels from its north-west corner, a pixel's center at + 0.5) into
-/// `out`; false out of it or where it has no data
+/// `out`; false out of it or where the pixel there has no data. In a mean, colors not multiplied by their alpha weigh
+/// as much as they are opaque
 fn sample<T: Sample>(
     data: &[T],
     (width, height, bands): (usize, usize, usize),
     nodata: Option<f64>,
-    f: DVec2,
-    nearest: bool,
+    alpha: Option<Alpha>,
+    at: DVec2,
+    taken: Taken,
     out: &mut [T],
 ) -> bool {
     let pixel = |x: usize, y: usize| &data[(y * width + x) * bands..][..bands];
 
-    if !f.is_finite() || f.x < 0.0 || f.y < 0.0 || f.x >= width as f64 || f.y >= height as f64 {
+    if !at.is_finite() || at.x < 0.0 || at.y < 0.0 || at.x >= width as f64 || at.y >= height as f64 {
         return false;
     }
 
-    let near = pixel(f.x as usize, f.y as usize);
+    let near = pixel(at.x as usize, at.y as usize);
 
-    if is_empty(near, nodata) {
+    if is_empty(near, nodata, alpha) {
         return false;
     }
 
-    // Between the four centers round it, held to the edge's
-    let c = f - 0.5;
-    let (x0, y0) = (c.x.floor().max(0.0) as usize, c.y.floor().max(0.0) as usize);
-    let (x1, y1) = ((x0 + 1).min(width - 1), (y0 + 1).min(height - 1));
-    let (tx, ty) = ((c.x - x0 as f64).clamp(0.0, 1.0), (c.y - y0 as f64).clamp(0.0, 1.0));
-    let corners = [pixel(x0, y0), pixel(x1, y0), pixel(x0, y1), pixel(x1, y1)];
+    out.copy_from_slice(near);
 
-    let cannot_blend = |p: &&[T]| is_empty(p, nodata) || p.iter().any(|v| v.to_f64().is_nan());
-
-    if nearest || corners.iter().any(cannot_blend) {
-        out.copy_from_slice(near);
-
+    let Taken::Mean(size) = taken else {
         return true;
+    };
+
+    // Each pixel weighs the area of the box over it. Those without data are left out and the others weigh more for it,
+    // as in `gdalwarp`
+    let (low, high) = (at - size / 2.0, at + size / 2.0);
+    let covered = |k: usize, low: f64, high: f64| high.min(k as f64 + 1.0) - low.max(k as f64);
+    let columns = low.x.max(0.0) as usize..(high.x.ceil() as usize).min(width);
+    let rows = low.y.max(0.0) as usize..(high.y.ceil() as usize).min(height);
+    let mut sums = [0.0; MAX_BANDS];
+    let mut weights = [0.0; MAX_BANDS];
+
+    for y in rows {
+        let height = covered(y, low.y, high.y);
+
+        for x in columns.clone() {
+            let samples = pixel(x, y);
+
+            if is_empty(samples, nodata, alpha) {
+                continue;
+            }
+
+            let weight = height * covered(x, low.x, high.x);
+            let color_weight = match (alpha, samples.last()) {
+                (Some(Alpha::Straight), Some(opacity)) => weight * opacity.to_f64(),
+                _ => weight,
+            };
+
+            for (band, value) in samples.iter().map(|v| v.to_f64()).enumerate() {
+                let weight = if band + 1 == bands { weight } else { color_weight };
+
+                if !value.is_nan() {
+                    sums[band] += weight * value;
+                    weights[band] += weight;
+                }
+            }
+        }
     }
 
-    out.iter_mut().enumerate().for_each(|(b, o)| {
-        let [a, b2, c2, d] = corners.map(|p| p[b].to_f64());
-        let top = a + (b2 - a) * tx;
-        let bottom = c2 + (d - c2) * tx;
-
-        *o = T::from_f64(top + (bottom - top) * ty);
-    });
+    for (band, value) in out.iter_mut().enumerate() {
+        if weights[band] >= LEAST_WEIGHT {
+            *value = T::from_f64(sums[band] / weights[band]);
+        }
+    }
 
     true
 }
@@ -179,12 +289,12 @@ struct Outside {
     alpha: bool,
 }
 
-/// How to tell them without giving a meaning to a value the data uses. The source's no-data value if its samples can
-/// hold it; else NaN for floats, the alpha of colors (added to three bands), and for one band of integers the end of
-/// their type the data does not reach (what is interpolated stays between its least and largest values). Integers
-/// that reach both ends: 0, which nothing tells apart, as `gdalwarp` leaves it
+/// How to tell them without giving a meaning to a value the data uses. The alpha of a source that has one; the source's
+/// no-data value if its samples can hold it; else NaN for floats, the alpha of colors (added to three bands), and for
+/// one band of integers the end of their type the data does not reach (what is interpolated stays between its least and
+/// largest values). Integers that reach both ends: 0, which nothing tells apart, as `gdalwarp` leaves it
 #[expect(clippy::float_cmp, reason = "a value stored exactly, or not")]
-fn outside<T: Sample>(data: &[T], bands: usize, nodata: Option<f64>) -> Outside {
+fn outside<T: Sample>(data: &[T], bands: usize, nodata: Option<f64>, alpha: Option<Alpha>) -> Outside {
     let none = Outside {
         fill: 0.0,
         nodata: None,
@@ -201,6 +311,11 @@ fn outside<T: Sample>(data: &[T], bands: usize, nodata: Option<f64>) -> Outside 
         stored == v || (stored.is_nan() && v.is_nan())
     });
 
+    if alpha.is_some() {
+        // Already told by their alpha: a color of the no-data value there would be opaque
+        return none;
+    }
+
     match (held, T::RANGE, bands) {
         (Some(value), ..) => of(value),
         (None, None, _) => of(f64::NAN),
@@ -211,6 +326,16 @@ fn outside<T: Sample>(data: &[T], bands: usize, nodata: Option<f64>) -> Outside 
             [least, largest].into_iter().find(|&end| !reached(end)).map_or(none, of)
         }
         (None, Some(_), _) => none,
+    }
+}
+
+/// A pixel with data whose every band would mean no data (a mean of 0 between heights of -1 and 1) moved to the values
+/// beside, as `gdalwarp` does
+fn keep_from_nodata<T: Sample>(pixel: &mut [T], nodata: Option<f64>) {
+    if nodata.is_some() && pixel.iter().all(|v| nodata == Some(v.to_f64())) {
+        for v in pixel {
+            *v = v.beside();
+        }
     }
 }
 
@@ -226,40 +351,57 @@ fn warp<T: Sample>(
     let (width, height) = (size.0 as usize, size.1 as usize);
     let (source, bands) = (raster.georef, raster.bands);
     let shape = (raster.width as usize, raster.height as usize, bands);
-    let outside = outside(data, bands, raster.nodata);
+    let outside = outside(data, bands, raster.nodata, raster.alpha);
     let fill = T::from_f64(outside.fill);
+    let source_size = DVec2::new(f64::from(raster.width), f64::from(raster.height));
     let opaque = T::from_f64(T::RANGE.map_or(1.0, |(_, largest)| largest));
     let written = bands + usize::from(outside.alpha);
     let mut out = vec![T::default(); width * height * written];
 
     rows(&mut out, width, written, |row, samples| {
-        samples
-            .chunks_exact_mut(written)
-            .enumerate()
-            .for_each(|(column, pixel)| {
-                let p = target.place(column as f64 + 0.5, row as f64 + 0.5);
-                let g = target.crs.crs.inverse(p);
-                let f = source.pixel_of(source.crs.crs.forward(g.x, g.y));
+        // The place on the source of a place on the target's grid
+        let on_source = |x: f64, y: f64| {
+            let g = target.crs.crs.inverse(target.place(x, y));
 
-                let (own, alpha) = pixel.split_at_mut(bands);
+            source.pixel_of(source.crs.crs.forward(g.x, g.y))
+        };
+        let y = row as f64 + 0.5;
+        let mut taken = Taken::Nearest;
 
-                if sample(data, shape, raster.nodata, f, nearest, own) {
-                    alpha.fill(opaque);
-                } else {
-                    pixel.fill(fill);
-                }
-            });
+        for (column, pixel) in samples.chunks_exact_mut(written).enumerate() {
+            if !nearest && column % FOOTPRINT_COLUMNS == 0 {
+                let x = (column + FOOTPRINT_COLUMNS / 2) as f64 + 0.5;
+
+                taken = Taken::Mean(footprint(
+                    on_source(x, y),
+                    on_source(x + 0.25, y),
+                    on_source(x, y + 0.25),
+                    source_size,
+                ));
+            }
+
+            let center = on_source(column as f64 + 0.5, y);
+            let (own, added_alpha) = pixel.split_at_mut(bands);
+
+            if sample(data, shape, raster.nodata, raster.alpha, center, taken, own) {
+                keep_from_nodata(own, outside.nodata);
+                added_alpha.fill(opaque);
+            } else {
+                pixel.fill(fill);
+            }
+        }
     });
 
     (samples_of(out), outside)
 }
 
 /// A raster in the CRS `to`, its pixels `resolution` of `to`'s units across
-/// (default: as many along its diagonal as the source has)
+/// (default: as many along the diagonal of its bounds as the source has along its own, close to what
+/// `GDALSuggestedWarpOutput` gives, which measures the source's diagonal in the target's CRS)
 pub(crate) fn reproject(raster: &Raster, to: Named, resolution: Option<f64>, nearest: bool) -> Result<Raster, String> {
     raster.check_writable()?;
 
-    let (north_west, south_east) =
+    let (mut north_west, south_east) =
         bounds(&raster.georef, raster.width, raster.height, to).ok_or("the image is out of the target CRS")?;
     let extent = DVec2::new(south_east.x - north_west.x, north_west.y - south_east.y);
     let diagonal = f64::from(raster.width).hypot(f64::from(raster.height));
@@ -270,7 +412,19 @@ pub(crate) fn reproject(raster: &Raster, to: Named, resolution: Option<f64>, nea
     }
 
     // Whole pixels over it, a rounding error of the bounds left out
-    let size = (extent / resolution - 1e-6).ceil().max(DVec2::ONE);
+    let mut size = (extent / resolution - 1e-6).ceil().max(DVec2::ONE);
+
+    // No latitude is past a pole: the rows end at the south one, or the last is left out where they start at the north
+    // one. A source already in longitudes and latitudes keeps its rows as they are
+    if to.crs.is_geographic() && !raster.georef.crs.crs.is_geographic() {
+        let from_south_pole = size.y * resolution - 90.0;
+
+        if from_south_pole <= 90.0 {
+            north_west.y = north_west.y.max(from_south_pole);
+        } else {
+            size.y = (180.0 / resolution).floor().max(1.0);
+        }
+    }
 
     if size.x * size.y > MAX_PIXELS {
         return Err(format!(
@@ -301,6 +455,7 @@ pub(crate) fn reproject(raster: &Raster, to: Named, resolution: Option<f64>, nea
         samples,
         georef: target,
         nodata: outside.nodata,
+        alpha: raster.alpha.or(outside.alpha.then_some(Alpha::Straight)),
     })
 }
 
@@ -348,8 +503,8 @@ mod tests {
     use super::*;
     use crate::raster::tests::heights as l93_heights;
 
-    /// A 40 × 20 image of floats in longitudes and latitudes over Paris (0.001° pixels): each pixel its longitude's index
-    /// plus its latitude's times 1000
+    /// A 40 × 20 image of floats in longitudes and latitudes over Paris (0.001° pixels): each pixel its longitude's
+    /// index plus its latitude's times 1000
     fn ramp() -> Raster {
         let (width, height) = (40u32, 20u32);
 
@@ -368,6 +523,7 @@ mod tests {
                 pixel: DVec2::splat(0.001),
             },
             nodata: None,
+            alpha: None,
         }
     }
 
@@ -375,14 +531,13 @@ mod tests {
     fn reprojected_into_lambert_93_and_back() {
         let source = ramp();
         let l93 = Named::epsg(2154).unwrap();
-        let warped = reproject(&source, l93, None, false).unwrap();
+        let pixel = reproject(&source, l93, None, false).unwrap().georef.pixel.x;
 
         // As many pixels along the diagonal, some 70 m wide here
-        assert!(
-            warped.georef.pixel.x > 50.0 && warped.georef.pixel.x < 90.0,
-            "{:?}",
-            warped.georef
-        );
+        assert!(pixel > 50.0 && pixel < 90.0, "{pixel}");
+
+        // Finer than the source each way (73 by 111 m): interpolated between its pixels, not averaged
+        let warped = reproject(&source, l93, Some(50.0), false).unwrap();
 
         let Samples::F64(v) = &warped.samples else { panic!() };
         // Each pixel of the new grid holds the ramp's value where its center falls on the source
@@ -480,10 +635,10 @@ mod tests {
         assert_eq!(image.nodata, Some(f64::from(i16::MIN)));
         assert!(v.contains(&0) && v.contains(&i16::MIN));
         // The end of the type the data does not reach; neither when it reaches both
-        assert_eq!(outside(&[0u8, 12], 1, None).nodata, Some(255.0));
-        assert_eq!(outside(&[0u8, 255], 1, None).nodata, None);
+        assert_eq!(outside(&[0u8, 12], 1, None, None).nodata, Some(255.0));
+        assert_eq!(outside(&[0u8, 255], 1, None, None).nodata, None);
         // A value the samples cannot hold tells nothing
-        assert_eq!(outside(&[3u8, 12], 1, Some(-9999.0)).nodata, Some(0.0));
+        assert_eq!(outside(&[3u8, 12], 1, Some(-9999.0), None).nodata, Some(0.0));
     }
 
     #[test]
@@ -520,5 +675,256 @@ mod tests {
         };
 
         assert!(heights(&mut colors, Heights::Altitude).is_err());
+    }
+
+    /// An image of one band of floats, `value` of each column and row
+    fn floats(georef: Georef, (width, height): (u32, u32), value: impl Fn(u32, u32) -> f64) -> Raster {
+        Raster {
+            width,
+            height,
+            samples: Samples::F64(
+                (0..height)
+                    .flat_map(|row| (0..width).map(move |column| (column, row)))
+                    .map(|(column, row)| value(column, row))
+                    .collect(),
+            ),
+            georef,
+            ..ramp()
+        }
+    }
+
+    /// Pixels of `pixel` metres in Lambert-93 over Paris
+    fn paris(pixel: f64) -> Georef {
+        Georef {
+            crs: Named::epsg(2154).unwrap(),
+            origin: DVec2::new(652_000.0, 6_861_000.0),
+            pixel: DVec2::splat(pixel),
+        }
+    }
+
+    #[test]
+    fn a_world_in_web_mercator_ends_with_its_square() {
+        let georef = Georef {
+            crs: Named::WGS84,
+            origin: DVec2::new(-180.0, 90.0),
+            pixel: DVec2::ONE,
+        };
+        let world = floats(georef, (360, 180), |_, row| f64::from(row));
+        let mercator = reproject(&world, Named::epsg(3857).unwrap(), None, false).unwrap();
+        let half = 20_037_508.342_789;
+        let bottom = mercator.georef.place(0.0, f64::from(mercator.height)).y;
+
+        assert!((mercator.georef.origin - DVec2::new(-half, half)).length() < 1e-3);
+        assert!((mercator.width, mercator.height) == (285, 285), "{mercator:?}");
+        assert!(bottom <= -half && bottom > -half - mercator.georef.pixel.y);
+
+        // An image wholly past its last latitude has no place in it
+        let polar = Georef {
+            origin: DVec2::new(0.0, 90.0),
+            pixel: DVec2::splat(0.1),
+            ..world.georef
+        };
+
+        assert!(
+            reproject(
+                &floats(polar, (10, 10), |_, _| 1.0),
+                Named::epsg(3857).unwrap(),
+                None,
+                false
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn coarser_pixels_average_those_under_them() {
+        // One column in ten at 100, the others at 0: a mean of 10
+        let source = floats(
+            paris(1.0),
+            (200, 200),
+            |column, _| {
+                if column % 10 == 3 { 100.0 } else { 0.0 }
+            },
+        );
+        let coarser = reproject(&source, source.georef.crs, Some(10.0), false).unwrap();
+        let Samples::F64(v) = &coarser.samples else { panic!() };
+
+        assert_eq!((coarser.width, coarser.height), (20, 20));
+        assert!(v.iter().all(|v| (v - 10.0).abs() < 1e-6), "{v:?}");
+    }
+
+    #[test]
+    fn a_jump_over_the_antimeridian_is_no_wide_pixel() {
+        let size = DVec2::new(360.0, 180.0);
+        let center = DVec2::new(359.9, 90.0);
+
+        assert_eq!(footprint(center, DVec2::new(0.2, 90.0), center, size), DVec2::ONE);
+        assert_eq!(
+            footprint(
+                center,
+                center + DVec2::new(0.5, 0.0),
+                center + DVec2::new(0.0, 0.75),
+                size
+            ),
+            DVec2::new(2.0, 3.0)
+        );
+    }
+
+    #[test]
+    fn an_image_of_a_pole_covers_every_longitude_down_to_it() {
+        // 200 × 200 pixels of 10 km in the Antarctic's grid, the pole at its center then off it
+        for origin in [
+            DVec2::new(-1_000_000.0, 1_000_000.0),
+            DVec2::new(-1_300_000.0, 1_200_000.0),
+        ] {
+            let georef = Georef {
+                crs: Named::epsg(3031).unwrap(),
+                origin,
+                pixel: DVec2::splat(10_000.0),
+            };
+            let source = floats(georef, (200, 200), |_, _| 1.0);
+            let degrees = reproject(&source, Named::WGS84, None, false).unwrap();
+            let bottom = degrees.georef.place(0.0, f64::from(degrees.height)).y;
+            let east = degrees.georef.place(f64::from(degrees.width), 0.0).x;
+            let Samples::F64(v) = &degrees.samples else { panic!() };
+            let last_row = &v[v.len() - degrees.width as usize..];
+
+            assert!((degrees.georef.origin.x + 180.0).abs() < 1e-9 && east >= 180.0 - 1e-6);
+            assert!((bottom + 90.0).abs() < 1e-9, "{bottom}");
+            assert!(last_row.iter().all(|v| (v - 1.0).abs() < 1e-12), "{last_row:?}");
+        }
+    }
+
+    #[test]
+    fn the_holes_of_an_image_with_an_alpha_stay_transparent() {
+        // Its no-data tag is a white: filled with it, they would be opaque
+        let source = Raster {
+            bands: 4,
+            samples: Samples::U8([10, 20, 30, 255].repeat(800)),
+            nodata: Some(255.0),
+            alpha: Some(Alpha::Straight),
+            ..ramp()
+        };
+        let image = reproject(&source, Named::epsg(2154).unwrap(), None, false).unwrap();
+        let Samples::U8(v) = &image.samples else { panic!() };
+        let pixels = v.as_chunks::<4>().0;
+
+        assert_eq!((image.bands, image.nodata), (4, None));
+        assert!(pixels.contains(&[0; 4]) && pixels.contains(&[10, 20, 30, 255]));
+        assert!(pixels.iter().all(|p| [[10, 20, 30, 255], [0; 4]].contains(p)));
+    }
+
+    #[test]
+    fn beside_a_hole_the_other_neighbors_weigh_more() {
+        // Four pixels, the last one empty, read at a quarter of a pixel from the first one's center towards it: the
+        // weights are 9, 3, 3 and 1 sixteenths
+        let data = [0.0, 10.0, 20.0, f64::NAN];
+        let mut out = [0.0];
+
+        assert!(sample(
+            &data,
+            (2, 2, 1),
+            None,
+            None,
+            DVec2::splat(0.75),
+            Taken::Mean(DVec2::ONE),
+            &mut out
+        ));
+        assert!((out[0] - (3.0 * 10.0 + 3.0 * 20.0) / 15.0).abs() < 1e-12, "{out:?}");
+
+        // On the empty one: a hole, as in `gdalwarp`
+        assert!(!sample(
+            &data,
+            (2, 2, 1),
+            None,
+            None,
+            DVec2::splat(1.25),
+            Taken::Mean(DVec2::ONE),
+            &mut out
+        ));
+    }
+
+    #[test]
+    fn an_infrared_band_is_averaged_as_the_others() {
+        // No infrared at all is no transparency, and the no-data value stays the file's
+        let image = warped(4, Samples::U8([10, 20, 30, 0].repeat(800)), Some(255.0));
+        let Samples::U8(v) = &image.samples else { panic!() };
+        let pixels = v.as_chunks::<4>().0;
+
+        assert_eq!((image.bands, image.nodata, image.alpha), (4, Some(255.0), None));
+        assert!(pixels.contains(&[255; 4]) && pixels.contains(&[10, 20, 30, 0]));
+        assert!(pixels.iter().all(|p| [[10, 20, 30, 0], [255; 4]].contains(p)));
+    }
+
+    #[test]
+    fn a_nearly_transparent_neighbor_does_not_wash_a_color_out() {
+        // An opaque red beside a white all but transparent, four times coarser
+        let source = Raster {
+            width: 4,
+            height: 4,
+            bands: 4,
+            samples: Samples::U8([255, 0, 0, 255, 255, 255, 255, 1].repeat(8)),
+            alpha: Some(Alpha::Straight),
+            ..floats(paris(1.0), (4, 4), |_, _| 0.0)
+        };
+        let coarser = |source: &Raster| reproject(source, source.georef.crs, Some(4.0), false).unwrap().samples;
+
+        // 255 × 1 of white for 255 × 255 of red: 1 of green and blue
+        assert_eq!(coarser(&source), Samples::U8(vec![255, 1, 1, 128]));
+
+        // Colors already multiplied by their alpha are averaged as they are
+        let premultiplied = Raster {
+            samples: Samples::U8([255, 0, 0, 255, 1, 1, 1, 1].repeat(8)),
+            alpha: Some(Alpha::Premultiplied),
+            ..source
+        };
+
+        assert_eq!(coarser(&premultiplied), Samples::U8(vec![128, 1, 1, 128]));
+    }
+
+    #[test]
+    fn an_image_of_a_pole_covers_web_mercator_to_the_antimeridian() {
+        // 200 × 200 pixels of 10 km in the Arctic's grid, the pole at its center
+        let georef = Georef {
+            crs: Named::epsg(3995).unwrap(),
+            origin: DVec2::new(-1_000_000.0, 1_000_000.0),
+            pixel: DVec2::splat(10_000.0),
+        };
+        let source = floats(georef, (200, 200), |_, _| 1.0);
+        let mercator = reproject(&source, Named::epsg(3857).unwrap(), None, false).unwrap();
+        let half = 20_037_508.342_789;
+        let east = mercator.georef.place(f64::from(mercator.width), 0.0).x;
+        let Samples::F64(v) = &mercator.samples else { panic!() };
+        let first_row = &v[..mercator.width as usize];
+
+        assert!((mercator.georef.origin - DVec2::new(-half, half)).length() < 1e-3);
+        assert!(east >= half - 1e-3 && east < half + mercator.georef.pixel.x, "{east}");
+        assert!(first_row.iter().all(|v| (v - 1.0).abs() < 1e-12), "{first_row:?}");
+    }
+
+    #[test]
+    fn a_mean_equal_to_the_no_data_value_is_no_hole() {
+        // Heights of -1 and 1, no data at 0: their mean is moved as `gdalwarp` moves it
+        let heights = |samples: Samples| Raster {
+            width: 4,
+            height: 4,
+            samples,
+            nodata: Some(0.0),
+            ..floats(paris(1.0), (4, 4), |_, _| 0.0)
+        };
+        let coarser = |source: &Raster| reproject(source, source.georef.crs, Some(4.0), false).unwrap().samples;
+
+        assert_eq!(
+            coarser(&heights(Samples::I16([-1, 1].repeat(8)))),
+            Samples::I16(vec![-1])
+        );
+
+        let Samples::F32(floats) = coarser(&heights(Samples::F32([-1.0, 1.0].repeat(8)))) else {
+            panic!()
+        };
+
+        assert!(floats[0] > 0.0 && floats[0] < 1e-6, "{floats:?}");
+        // The least of the type has none below it
+        assert_eq!((0u8.beside(), 255u8.beside()), (1, 254));
     }
 }

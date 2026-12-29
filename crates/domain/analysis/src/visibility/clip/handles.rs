@@ -1,6 +1,6 @@
 //! The handles of the clipping volume over the map (`ClipVolume`'s `handles`): the outline of its edges, a handle on
-//! each of its sides, its top and its bottom to size it and one at its middle to move it, on the screen; and what a drag
-//! of one of them changes of the volume. The page draws them and follows the pointer.
+//! each of its sides, its top and its bottom to size it and one at its middle to move it, on the screen; and what a
+//! drag of one of them changes of the volume. The page draws them and follows the pointer.
 
 use super::{ClipVolume, from_center};
 use glam::{DVec2, DVec3};
@@ -92,9 +92,9 @@ fn moved(origin: DVec2, metres: DVec2, radius: f64) -> DVec2 {
 
 impl ClipVolume {
     /// The volume's edges and handles on the screen, as the page draws them: how many edges, the four numbers of each
-    /// (its ends), then three numbers a handle (its place, 1 for the one that moves the volume, else 0). NaN for an edge
-    /// or a handle out of sight. `project` gives the screen point of a longitude, a latitude and a height above the
-    /// relief
+    /// (its ends), then three numbers a handle (its place, 1 for the one that moves the volume, else 0). NaN for an
+    /// edge or a handle out of sight. `project` gives the screen point of a longitude, a latitude and a height above
+    /// the relief
     #[must_use]
     pub fn handles_on_screen(&self, ground: Ground, project: impl Fn(f64, f64, f64) -> Option<[f64; 2]>) -> Vec<f64> {
         let screen = |at: DVec3| self.on_screen(at, ground, &project);

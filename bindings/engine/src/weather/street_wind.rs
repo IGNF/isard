@@ -58,9 +58,7 @@ impl Engine {
     #[cfg(target_arch = "wasm32")]
     #[wasm_bindgen(js_name = setStreetWindStreets)]
     pub fn set_street_wind_streets(&mut self, id: u32, streets: &JsValue) -> Result<(), crate::host::Error> {
-        let json = js_sys::JSON::stringify(streets).map_or_else(|_| "{}".into(), String::from);
-
-        self.street_wind_streets(id, Streets::from_json(&json)?);
+        self.street_wind_streets(id, Streets::from_json(&crate::js::json_of(streets))?);
 
         Ok(())
     }

@@ -271,6 +271,17 @@ describe('layers', () => {
     expect(engine.args('removeLayer').length).toBe(1);
   });
 
+  test('a layer removed after its map is destroyed: nothing left to do, nothing thrown', async () => {
+    const { map } = await create();
+    const line = map.addLines({ data: [] });
+    const photos = [{ lonLat: [2, 48] as [number, number], url: 'p.jpg' }];
+    const panoramas = map.addPanoramas({ photos });
+
+    map.destroy();
+    expect(() => line.remove()).not.toThrow();
+    expect(() => panoramas.remove()).not.toThrow();
+  });
+
   test('vector tiles: none on a destroyed map (their workers would never stop)', async () => {
     const { map } = await create();
 

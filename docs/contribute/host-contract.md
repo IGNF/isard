@@ -68,13 +68,14 @@ for each pass it takes part in its **steps** (`Step`: vertex and fragment entry 
 colors written, `Blend`), and its targets off the frame (`Offscreen`). A backend makes its pipelines from that
 description; nothing about a material is backend code.
 
-Some 35 materials today: the ground (`Ground`) and the backdrop (`Space`, `Atmosphere`, `Globe`), the vector tiles'
-(`Blocks`, `TileFills`, `TileLines`, `TileGlow`, `TileCircles`), the data layers'
-(`Circles`, `Lines`, `Fills`, `Volumes`), the city's (`Tiles3d`, `TilePoints`, `Models`, `Splats`,
-`SplatsAlone`, `SplatsCompose`), the point clouds' (`Points`, `Edl`), the network's (`Network`, `NetworkHeat`,
-`HeatBlur`, `HeatLay`), the flows' (`Flow`), the labels' (`Symbols`), the frame's (`Shade`, `DepthCopy`,
-`RasterMask`), and an application's own (`Custom`: its WGSL, uniforms by name, textures, attributes; interned at run
-time).
+Some 40 materials today: the ground (`Ground`, `Caps`, its pages' `ComposePage`, `RasterReprojection`) and the backdrop
+(`Space`, `Atmosphere`, `Globe`), the vector tiles' (`Blocks`, `TileFills`, `TileLines`, `TilePickedLines`, `TileGlow`,
+`TileCircles`), the data layers' (`Circles`, `Lines`, `Fills`, `Volumes`), the city's (`Tiles3d`, `TilePoints`,
+`Models`, `Splats`, `SplatsAlone`, `SplatsCompose`), the point clouds' (`Points`, `Edl`), the network's (`Network`,
+`NetworkHeat`, `HeatBlur`, `HeatLay`), the flows' (`Flow`), the labels' (`Symbols`), the images' in the scene
+(`Panorama`, `Projector`, `Quad`), the analyses' (`ViewshedCompare`, `ViewshedTint`, `ViewshedVolume`, `Outline`), the
+immersive sessions' (`Eye`, `EyeRays`), the frame's (`Shade`, `DepthCopy`, `RasterMask`), and an application's own
+(`Custom`: its WGSL, uniforms by name, textures, attributes; interned at run time).
 
 A draw binds **groups** (`Bindings`, per material): group 0 the view (`isard_graphic_engine::renderer::view::ViewUniforms`, the same for every
 material that reads it), groups 1 to 3 the material's, each a slot of uniforms and up to nine objects of the memory

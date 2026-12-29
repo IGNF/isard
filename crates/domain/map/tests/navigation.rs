@@ -3,14 +3,14 @@
 //! camera the user moved settling onto relief, a camera the application set following it; each step's camera
 //! recorded (Mercator center, zoom, pitch, bearing, elevation), the tolerance in the file.
 //!
-//! A frozen reference of what the gestures do, not of what they should: the geometry itself (the ground grabbed stays
+//! A recording of what isard's gestures do, not of what they should: the geometry itself (the ground grabbed stays
 //! under the pointer, the eye does not move) is tested in `camera::interactions`, in every plane.
 //! `ISARD_RECORD=1 cargo test -p isard-map --test navigation` writes the section again from the code.
 
 use glam::DVec2;
 use isard_map::camera::View;
-use isard_map::ground::Ground;
-use isard_map::navigation::{Arm, EyeTop, Navigation, Probes};
+use isard_map::ground::ReliefAltitude;
+use isard_map::navigation::{Arm, ArmEnds, EyeTop, Navigation, Probes};
 use serde_json::{Value as Json, json};
 
 /// Relief flat at `relief` metres; the depth copy holds `depth` under every point, drawn from the camera's view
@@ -19,7 +19,7 @@ struct Scene {
     depth: Option<(f64, View)>,
 }
 
-impl Ground for Scene {
+impl ReliefAltitude for Scene {
     fn relief_at(&self, _: DVec2) -> Option<f64> {
         Some(self.relief)
     }
@@ -34,7 +34,7 @@ impl Probes for Scene {
         None
     }
 
-    fn arm(&mut self, _: [f64; 6]) -> Option<Arm> {
+    fn arm(&mut self, _: ArmEnds) -> Option<Arm> {
         None
     }
 
@@ -166,6 +166,7 @@ fn the_gestures_move_the_camera_as_recorded() {
     assert_eq!(scenarios.len(), computed.len());
     for (recorded, (name, steps)) in scenarios.iter().zip(&computed) {
         assert_eq!(recorded["name"], *name);
+        assert_eq!(recorded["steps"].as_array().map(Vec::len), Some(steps.len()), "{name}");
         for (k, (want, got)) in recorded["steps"]
             .as_array()
             .expect("steps")

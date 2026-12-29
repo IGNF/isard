@@ -32,7 +32,7 @@ fn faded(position: vec4<f32>) -> bool {
     return false;
   }
 
-  let noise = fract(52.9829189 * fract(dot(floor(position.xy), vec2<f32>(0.06711056, 0.00583715))));
+  let noise = gradient_noise(floor(position.xy));
 
   return select(noise >= fade, noise < -fade, fade < 0.0);
 }
@@ -178,9 +178,10 @@ fn wall_number(n: vec3<f32>, local: vec3<f32>) -> f32 {
 fn fragment(in: MeshOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
   // Before any branch: the derivatives and the texture's sampling need every pixel of the quad
   let sampled = textureSample(image, linear, in.uv);
-  // The face's normal toward the camera, in the anchor's east, north and up: from the screen derivatives (flat faces)
-  let n = normalize(cross(dpdx(in.local), dpdy(in.local))) * anchor_axes();
-  // The same in the views' local frame, for a section's shade
+  // The face's normal toward the camera, in the anchor's east, north and up: from the screen derivatives (flat faces),
+  // the one down the screen first, since the window's y goes down
+  let n = normalize(cross(dpdy(in.local), dpdx(in.local))) * anchor_axes();
+  // The face's normal in the views' local frame, for a section's shade, which does not depend on the way it points
   let seen = normalize(cross(dpdx(in.world), dpdy(in.world)));
   let cell = window_cell(n, in.local);
   let fw = fwidth(cell);
@@ -238,7 +239,7 @@ fn fragment(in: MeshOut, @builtin(front_facing) front: bool) -> @location(0) vec
 @fragment
 fn fragment_lights(in: MeshOut) -> @location(0) vec4<f32> {
   // Before any branch: the derivatives need every pixel of the quad
-  let n = normalize(cross(dpdx(in.local), dpdy(in.local))) * anchor_axes();
+  let n = normalize(cross(dpdy(in.local), dpdx(in.local))) * anchor_axes();
   let cell = window_cell(n, in.local);
   let fw = fwidth(cell);
   let night = layer.night.x;
@@ -316,14 +317,20 @@ fn fragment_point(in: PointOut) -> @location(0) vec4<f32> {
 
 // Gaussian splats: their data two texels of four u32 a splat, as many a row as the texture is wide
 // (`renderer::splats::splat_row`): the center (f32), the color and opacity (RGBA8), the 3D covariance in six
-// half floats (xx, xy | xz, yy | yz, zz)
+// half floats (xx, xy | xz, yy | yz, zz), shares of its largest variance (f32, square metres), the last word
 @group(3) @binding(1) var splat_data: texture_2d<u32>;
 
-// The quad of a splat reaches this many standard deviations at most (√8, as the reference renderer); less for a
+// The quad of a splat reaches this many standard deviations at most (√8, as GaussianSplats3D and
+// antimatter15/splat; the original renderer reaches 3); less for a
 // fainter one, where its Gaussian fades under 1/255 (fewer pixels blended)
 const SPLAT_EXTENT: f32 = 2.828427;
-// The longest axis of a splat on the screen (device pixels): a splat at the camera fills no more
+// The longest standard deviation of a splat on the screen (device pixels): a splat at the camera spreads no more
 const SPLAT_LONGEST: f32 = 1024.0;
+// Added to a splat's variance on the screen (square pixels), against aliasing: diff-gaussian-rasterization's low-pass
+const PIXEL_VARIANCE: f32 = 0.3;
+// The least variance of a splat across (square pixels), as PlayCanvas's: against rounding alone, `PIXEL_VARIANCE`
+// already giving a width to one seen edge on
+const LEAST_VARIANCE: f32 = 0.1;
 
 struct SplatOut {
   @builtin(position) position: vec4<f32>,
@@ -332,7 +339,8 @@ struct SplatOut {
   @location(1) offset: vec2<f32>,
 }
 
-// A splat projected on the screen: its center (clip), the half axes of its ellipse (device pixels), its color and
+// A splat projected on the screen: its center (clip), one standard deviation along each axis of its
+// ellipse (device pixels), its color and
 // opacity, the standard deviations its quad reaches (0: hidden)
 struct Projected {
   clip: vec4<f32>,
@@ -371,7 +379,8 @@ fn project_splat(index: u32) -> Projected {
   let c0 = unpack2x16float(b.x);
   let c1 = unpack2x16float(b.y);
   let c2 = unpack2x16float(b.z);
-  let sigma = mat3x3<f32>(vec3<f32>(c0.x, c0.y, c1.x), vec3<f32>(c0.y, c1.y, c2.x), vec3<f32>(c1.x, c2.x, c2.y));
+  let shares = mat3x3<f32>(vec3<f32>(c0.x, c0.y, c1.x), vec3<f32>(c0.y, c1.y, c2.x), vec3<f32>(c1.x, c2.x, c2.y));
+  let sigma = bitcast<f32>(b.w) * shares;
   let m = tile.matrix;
   let ndc = clip.xy / clip.w;
   let half_size = layer.drape.zw;
@@ -379,14 +388,14 @@ fn project_splat(index: u32) -> Projected {
   let w_row = vec3<f32>(m[0].w, m[1].w, m[2].w);
   let jx = (vec3<f32>(m[0].x, m[1].x, m[2].x) - ndc.x * w_row) / clip.w * half_size.x;
   let jy = (vec3<f32>(m[0].y, m[1].y, m[2].y) - ndc.y * w_row) / clip.w * half_size.y;
-  let xx = dot(jx, sigma * jx) + 0.3;
+  let xx = dot(jx, sigma * jx) + PIXEL_VARIANCE;
   let xy = dot(jx, sigma * jy);
-  let yy = dot(jy, sigma * jy) + 0.3;
+  let yy = dot(jy, sigma * jy) + PIXEL_VARIANCE;
   // Its axes: the eigenvectors of the 2D covariance
   let mid = 0.5 * (xx + yy);
   let radius = length(vec2<f32>(0.5 * (xx - yy), xy));
   let major = mid + radius;
-  let minor = max(mid - radius, 0.1);
+  let minor = max(mid - radius, LEAST_VARIANCE);
   var axis = vec2<f32>(1.0, 0.0);
 
   if (abs(xy) > 1e-12) {

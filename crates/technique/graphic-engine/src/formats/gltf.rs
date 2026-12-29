@@ -30,7 +30,7 @@ use super::budget::{Budget, MAX_VALUES, VALUES_PER_PRIMITIVE, VALUES_PER_VERTEX}
 use super::bytes::{index, slice, trim_padding, u32_at};
 use super::draco;
 use super::meshopt;
-use glam::{DMat4, DQuat, DVec2, DVec3};
+use glam::{DMat3, DMat4, DQuat, DVec2, DVec3};
 use isard_data::bounds;
 use serde_json::Value;
 use std::cell::{Cell, OnceCell, RefCell};
@@ -52,11 +52,12 @@ pub struct Primitive {
     /// Its image in `Mesh::images`
     pub image: Option<usize>,
     /// Base color of its material as the screen shows it (sRGB-encoded RGBA, white by default), which multiplies the
-    /// image
+    /// image. The colors of the vertices (`COLOR_0`) are read for points and splats, not for triangles
     pub color: [f32; 4],
     /// The feature of each vertex (`EXT_mesh_features` feature IDs, a b3dm's `_BATCHID`), None without
     pub features: Option<Rc<[f32]>>,
-    /// The palette entries of each vertex and their weights (`Mesh::rig`), None in a model without animations
+    /// The palette entries of each vertex and their weights (`Mesh::rig`), None in a model without animations:
+    /// it is drawn by its node's transform (glTF asks for the joints')
     pub skin: Option<Vec<Skin>>,
     /// Its morph targets, in a model whose clips move their weights; None without (a model without animations has its
     /// targets' weights at rest applied to its positions)
@@ -326,7 +327,17 @@ fn is_draco(primitive: &Value) -> bool {
 
 /// The property table of a primitive's first feature ID set (`EXT_mesh_features`), None without
 fn property_table(primitive: &Value) -> Option<usize> {
-    index(&primitive["extensions"]["EXT_mesh_features"]["featureIds"][0]["propertyTable"])
+    index(&feature_set(primitive)?["propertyTable"])
+}
+
+/// The feature ID set of a primitive that is read (`EXT_mesh_features`): the first given by an attribute, else the
+/// first that numbers the vertices themselves (neither an attribute nor a texture). One given by a texture is not read
+fn feature_set(primitive: &Value) -> Option<&Value> {
+    let sets = primitive["extensions"]["EXT_mesh_features"]["featureIds"].as_array()?;
+
+    sets.iter()
+        .find(|set| !set["attribute"].is_null())
+        .or_else(|| sets.iter().find(|set| set["texture"].is_null()))
 }
 
 /// The material of a primitive (`Value::Null` without one)
@@ -404,7 +415,8 @@ fn base_color_factor(json: &Value, primitive: &Value) -> [f64; 4] {
 }
 
 /// Texture coordinates through `KHR_texture_transform` (gltfpack uses it for quantized uv):
-/// uv' = offset + rotation · (scale · uv)
+/// uv' = offset + rotation · (scale · uv), the rotation counterclockwise as the extension's text and example have it
+/// (the GLSL sample of its README turns the other way)
 fn texture_transform(transform: &Value, uvs: &[f32]) -> Rc<[f32]> {
     let mut uvs = uvs.to_vec();
     let pair = |key: &str, default: f64| {
@@ -1165,13 +1177,18 @@ impl<'a> Gltf<'a> {
             indices
         };
         let count = positions.len() / 3;
-        // The feature of each vertex: the first feature ID set given by an attribute (`EXT_mesh_features`), else a
-        // b3dm's `_BATCHID`; not for Draco primitives (their attributes are the decoder's)
-        let feature_set = &primitive["extensions"]["EXT_mesh_features"]["featureIds"][0];
-        let attribute = feature_set["attribute"]
-            .as_u64()
-            .map_or_else(|| "_BATCHID".to_owned(), |n| format!("_FEATURE_ID_{n}"));
+        // The feature of each vertex: its feature ID set's (`feature_set`), else a b3dm's `_BATCHID`; not for Draco
+        // primitives (their attributes are the decoder's)
+        let set = feature_set(primitive);
+        let set_attribute = set.and_then(|set| set["attribute"].as_u64());
+        let attribute = set_attribute.map_or_else(|| "_BATCHID".to_owned(), |n| format!("_FEATURE_ID_{n}"));
         let features = match self::index(&primitive["attributes"][attribute]) {
+            // Each vertex a feature of its own
+            None if set.is_some() && set_attribute.is_none() && !is_draco(primitive) => {
+                self.spend(count)?;
+
+                Some(self.numbered(primitive, (0..count).map(|vertex| vertex as f32).collect()))
+            }
             Some(accessor) if !is_draco(primitive) => {
                 self.spend(count)?;
 
@@ -1196,7 +1213,8 @@ impl<'a> Gltf<'a> {
         let base_color = &material(self.json, primitive)["pbrMetallicRoughness"]["baseColorTexture"];
         let texture = index(&base_color["index"]);
         // Encoded once here rather than for each pixel: exact without an image; an image's texels, sRGB already, are
-        // multiplied by it as they are, which is the linear product but for sRGB's short linear part near black
+        // multiplied by it as they are, close to the linear product, a little
+        // lighter in the dark (a few levels of 255)
         let [r, g, b, a] = base_color_factor(self.json, primitive);
         let color = [srgb_encoded(r), srgb_encoded(g), srgb_encoded(b), a].map(|c| c as f32);
         let transform = &base_color["extensions"]["KHR_texture_transform"];
@@ -1321,13 +1339,20 @@ impl<'a> Gltf<'a> {
             .iter()
             .map(|&p| world.transform_point3(DVec3::from(p.map(f64::from))))
             .collect();
+        // The normals by the inverse transpose, square to their faces under a scale of its own on each axis; by the
+        // matrix itself when it flattens the points
+        let linear = DMat3::from_mat4(*world);
+        let turn = if linear.determinant() == 0.0 {
+            linear
+        } else {
+            linear.inverse().transpose()
+        };
         let normals = normals
             .as_chunks::<3>()
             .0
             .iter()
             .map(|&n| {
-                world
-                    .transform_vector3(DVec3::from(n.map(f64::from)))
+                (turn * DVec3::from(n.map(f64::from)))
                     .normalize_or_zero()
                     .as_vec3()
                     .to_array()
@@ -1507,6 +1532,71 @@ mod tests {
         assert_eq!(gltf.cesium_rtc(), DVec3::new(4_190_237.0, 567_154.0, 4_759_047.0));
         // Required, it does not stop the decoding: the positions as stored, the center the caller's
         assert!((vertex(&gltf.mesh(&DMat4::IDENTITY).unwrap(), 1) - DVec3::X).length() < 1e-6);
+    }
+
+    #[test]
+    fn vertices_are_features_by_the_first_set_that_says_so() {
+        let bin = [
+            f32s(&[0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0]),
+            f32s(&[7.0, 7.0, 8.0]),
+        ]
+        .concat();
+        let features = |sets: Value| {
+            let json = json!({
+                "asset": {"version": "2.0"},
+                "buffers": [{"byteLength": 48}],
+                "bufferViews": [
+                    {"buffer": 0, "byteLength": 36},
+                    {"buffer": 0, "byteOffset": 36, "byteLength": 12}
+                ],
+                "accessors": [
+                    {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"},
+                    {"bufferView": 1, "componentType": 5126, "count": 3, "type": "SCALAR"}
+                ],
+                "meshes": [{"primitives": [{
+                    "attributes": {"POSITION": 0, "_FEATURE_ID_0": 1},
+                    "extensions": {"EXT_mesh_features": {"featureIds": sets}}
+                }]}],
+                "nodes": [{"mesh": 0}]
+            });
+
+            triangle(&json, &bin).unwrap().primitives[0]
+                .features
+                .as_deref()
+                .map(<[f32]>::to_vec)
+        };
+        let by_texture = json!({"featureCount": 2, "texture": {"index": 0}});
+
+        assert_eq!(features(json!([{"featureCount": 3}])), Some(vec![0.0, 1.0, 2.0]));
+        assert_eq!(
+            features(json!([by_texture, {"featureCount": 2, "attribute": 0}])),
+            Some(vec![7.0, 7.0, 8.0])
+        );
+        assert_eq!(features(json!([by_texture])), None);
+    }
+
+    #[test]
+    fn a_point_s_normal_stays_square_to_its_face_under_an_uneven_scale() {
+        let h = std::f32::consts::FRAC_1_SQRT_2;
+        let bin = f32s(&[0.0, 0.0, 0.0, h, h, 0.0]);
+        let json = json!({
+            "asset": {"version": "2.0"},
+            "buffers": [{"byteLength": 24}],
+            "bufferViews": [{"buffer": 0, "byteLength": 24}],
+            "accessors": [
+                {"bufferView": 0, "componentType": 5126, "count": 1, "type": "VEC3"},
+                {"bufferView": 0, "byteOffset": 12, "componentType": 5126, "count": 1, "type": "VEC3"}
+            ],
+            "meshes": [{"primitives": [{"mode": 0, "attributes": {"POSITION": 0, "NORMAL": 1}}]}],
+            "nodes": [{"mesh": 0, "scale": [2.0, 1.0, 1.0]}]
+        });
+        let mesh = triangle(&json, &bin).unwrap();
+        let normal = mesh.points[0].normals[0];
+
+        assert!(
+            (normal[0] - 0.447_213_6).abs() < 1e-5 && (normal[1] - 0.894_427_2).abs() < 1e-5,
+            "{normal:?}"
+        );
     }
 
     #[test]

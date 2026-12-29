@@ -7,7 +7,8 @@
 //! A vertex at rest `r` (its node's world transform applied, around the anchor, z-up) is posed by entry `j` as
 //! `root · world_j(t) · bind_j · r`: `root` the scene's axes and the anchor, `world_j(t)` the node's world transform
 //! at `t` in the glTF's space, `bind_j` what takes the vertex at rest back to that node's space (a joint's inverse bind
-//! matrix after its mesh node's inverse world transform). At rest the product is the identity.
+//! matrix after its mesh node's inverse world transform). At rest the product is the identity for a node, and for a
+//! joint when the skin rests in its bind pose.
 //!
 //! The rig crosses from the workers to the engine as bytes (`to_bytes`, `from_bytes`), every count checked there.
 

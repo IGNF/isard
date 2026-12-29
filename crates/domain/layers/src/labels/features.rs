@@ -210,6 +210,7 @@ fn style_of(label: &Json) -> Candidate {
         offset: pair(label, "offset"),
         max_width: number(label, "maxWidth", 10.0),
         line_height: number(label, "lineHeight", 1.2),
+        letter_spacing: 0.0,
         overlap: overlap(label),
     }
 }
@@ -453,7 +454,9 @@ mod tests {
         )
         .expect("JSON");
 
-        assert_eq!(color(&label, "css", WHITE), color(&label, "numbers", WHITE));
+        for red in ["css", "numbers"] {
+            assert_eq!(color(&label, red, WHITE), Color([1.0, 0.0, 0.0, 1.0]), "{red}");
+        }
         assert_eq!(color(&label, "null", WHITE), WHITE);
         for other in ["text", "number", "boolean", "three numbers"] {
             assert_eq!(color(&label, other, WHITE), Color([0.0, 0.0, 0.0, 1.0]), "{other}");

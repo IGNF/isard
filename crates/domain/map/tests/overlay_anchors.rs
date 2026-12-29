@@ -1,8 +1,10 @@
-//! What a layer over the ground reads of the view against a frozen reference (`tests/fixtures/overlay-anchors.json`):
+//! What a layer over the ground reads of the view against a recording of isard's own answers, kept since
+//! (`tests/fixtures/overlay-anchors.json`):
 //! the uniforms of its anchor (`overlay.wgsl`'s
 //! `Anchor`, `isard_graphic_engine::renderer::overlay`, the camera given by `visible::layer_camera`), how it looks for
 //! its squares in view (`visible::look`) and the ranges of items those squares hold, in order and nearest first. Views
-//! flat, tilted, turned, on the globe, past the antimeridian and in relief. Read only: the fixture is never written again.
+//! flat, tilted, turned, on the globe, past the antimeridian and in relief. Read only: the fixture is never written
+//! again.
 
 use glam::DVec2;
 use isard_geodesy::crs::mercator;
@@ -138,7 +140,7 @@ fn worked_out() -> Json {
                     json!({
                         "exaggeration": exaggeration,
                         "margin": margin,
-                        "look": [look.0.0, look.0.1, look.1, look.2, look.3],
+                        "look": [look.heights.0, look.heights.1, look.world_shift, look.margin, look.inside_far_plane],
                         "squares": squares,
                         "ranges": ranges,
                         "nearestFirst": nearest,
@@ -166,7 +168,7 @@ fn worked_out() -> Json {
 }
 
 #[test]
-fn what_a_layer_over_the_ground_reads_of_the_view_is_the_old_codes() {
+fn the_uniforms_and_squares_in_view_of_a_layer_are_the_recorded_ones() {
     let recorded = worked_out();
     let fixture: Json = serde_json::from_str(&std::fs::read_to_string(path()).expect("the fixture")).expect("json");
 

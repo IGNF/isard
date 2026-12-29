@@ -64,17 +64,32 @@ const EXPECTED: Record<string, string | null> = {
   '2154 WKT2_2015 without its codes': 'EPSG:2154',
   '3949 WKT1_GDAL without its codes': 'projection',
   '3949 WKT1_ESRI': 'projection',
+  '3949 WKT2_2019 without its codes': null,
+  '3949 WKT2_2015 without its codes': null,
   '32631 WKT1_GDAL without its codes': 'projection',
   '32631 WKT1_ESRI': 'projection',
+  '32631 WKT2_2019 without its codes': null,
+  '32631 WKT2_2015 without its codes': null,
   '32740 WKT1_GDAL without its codes': 'projection',
   '32740 WKT1_ESRI': 'projection',
+  '32740 WKT2_2019 without its codes': null,
+  '32740 WKT2_2015 without its codes': null,
   '25832 WKT1_GDAL without its codes': 'projection',
   '25832 WKT1_ESRI': 'projection',
+  '25832 WKT2_2019 without its codes': null,
+  '25832 WKT2_2015 without its codes': null,
   '2975 WKT1_GDAL without its codes': 'projection',
   '2975 WKT1_ESRI': 'projection',
+  '2975 WKT2_2019 without its codes': null,
+  '2975 WKT2_2015 without its codes': null,
   '5490 WKT1_GDAL without its codes': 'projection',
   '5490 WKT1_ESRI': 'projection',
+  '5490 WKT2_2019 without its codes': null,
+  '5490 WKT2_2015 without its codes': null,
+  '3857 WKT1_GDAL without its codes': null,
   '3857 WKT1_ESRI': 'EPSG:3857',
+  '3857 WKT2_2019 without its codes': null,
+  '3857 WKT2_2015 without its codes': null,
   '4326 WKT1_GDAL without its codes': 'EPSG:4326',
   '4326 WKT1_ESRI': 'EPSG:4326',
   '4326 WKT2_2019 without its codes': 'EPSG:4326',
@@ -84,6 +99,9 @@ const EXPECTED: Record<string, string | null> = {
   '4171 WKT2_2019 without its codes': 'EPSG:4326',
   '4171 WKT2_2015 without its codes': 'EPSG:4326',
 };
+
+/** The CRSs isard places from none of their WKTs without codes, whoever writes them (the last ones of `EXPECTED`'s note) */
+const NEVER_PLACED = new Set([27572, 3413, 2056, 31370, 3035, 28992, 32661, 2100, 23031, 2263]);
 
 /** Whether the axes put the latitude first: EPSG's geographic CRSs as WKT2 writes them */
 const LATITUDE_FIRST = new Set([
@@ -128,6 +146,18 @@ const caseOf = (what: string, wkt: string, read: string | null, latitudeFirst: b
   return { what, wkt, read, latitudeFirst, lon, lat, ...(xy ? { x: xy[0], y: xy[1] } : {}) };
 };
 
+/** What isard must read in a CRS's WKT without a code: one missing or misspelled in `EXPECTED` stops the script, it is
+ * not one isard must refuse */
+const expectedOf = (code: number, key: string): string | null => {
+  if (NEVER_PLACED.has(code)) return null;
+
+  const expected = EXPECTED[key];
+
+  if (expected === undefined) throw new Error(`"${key}" is not in EXPECTED`);
+
+  return expected;
+};
+
 const cases = CRSS.flatMap(([code, lon, lat]) =>
   VARIANTS.flatMap((variant) => {
     const flavour = variant.split(' ')[0] ?? variant;
@@ -143,7 +173,7 @@ const cases = CRSS.flatMap(([code, lon, lat]) =>
       caseOf(
         `EPSG:${code} as ${variant}`,
         wkt,
-        named ? `EPSG:${code}` : (EXPECTED[key] ?? null),
+        named ? `EPSG:${code}` : expectedOf(code, key),
         LATITUDE_FIRST.has(key),
         lon,
         lat,

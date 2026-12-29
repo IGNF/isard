@@ -119,14 +119,16 @@ controls: The controls put in the map's corners once it is made, each by its typ
 
 Adds a layer of a kind of `map.add` (`'circles'`, `'lines'`, `'fills'`, `'extrusions'`, `'tiles3d'`,
 `'models'`…) with its options; its id, given or made, is returned. A layer of the same id is replaced.
+With `data` the page holds (a handle), or an option that names one of its objects (`before=layer`,
+`drape={"raster": layer}`, a `ref`), the layer itself is returned, which has no id.
 
 ### `set_data(id, data)`
 
-A layer's data, given anew (the layer kept, its data set in place)
+A layer's data, given anew (the layer kept, its data set in place); a `KeyError` for an id not on the map
 
 ### `remove(id)`
 
-Takes a layer away
+Takes a layer away; a `KeyError` for an id not on the map
 
 ### `m.js`
 
@@ -334,9 +336,10 @@ The application's fragment shader run over the ground, draped on the relief (wat
 
 code: WGSL defining `fn ground(offset: vec2f) -> vec4f`: the color of the ground (premultiplied alpha, 0 for
     nothing) at `offset`, the Mercator offset of the pixel from `anchor` (times `ISARD_CIRCUMFERENCE`: metres
-    of EPSG:3857), exact to the millimetre at any zoom. Its uniforms (`uniforms`) are read as `u.<name>`, its
-    textures (`textures`) by their names; also there: `isard.zoom`, `isard.pixel_ratio`. Derivatives
-    (`fwidth`, `texture_sample`) before any branch that depends on the pixel (WGSL's uniformity)
+    of EPSG:3857), in 32 bits: exact to the millimetre within some 15 km of the anchor, to 3 cm at 500 km. Its
+    uniforms (`uniforms`) are read as `u.<name>`, its textures (`textures`) by their names; also there:
+    `isard.zoom`, `isard.pixel_ratio`. Derivatives (`fwidth`, `texture_sample`) before any branch that depends
+    on the pixel (WGSL's uniformity)
 anchor: Where the offsets are taken from
 bounds: Box it shows in, `[west, south, east, north]` (default the world): only the ground there is drawn
     again
@@ -374,7 +377,7 @@ altitude_reference: What the altitudes are above: `'ground'` (the relief, the de
 instances: Where and how each instance stands (`set_instances`): or their numbers packed, seven each
     (longitude, latitude, altitude, heading, pitch, roll, scale), as the layers placing thousands of trees
     send them. None: one where the file places it (an IFC file's place: its heading, its elevation above the
-    sea with `altitudeReference: 'sea'`, else on the ground)
+    sea, or on the ground with `altitudeReference: 'ground'`)
 storeys: An IFC model's storeys shown from the lowest up to this one (`set_storeys`); none: all
 glow: Its glow at night (`set_glow`)
 highlight: A feature highlighted (`set_highlight`)
@@ -747,7 +750,8 @@ zoom: Zoom level
 pitch: Degrees from straight down, 0 to the map's `max_pitch`
 bearing: Degrees clockwise from north
 curve: How far the flight zooms out on its way, as `MapLibre`'s `curve` (default 1.42)
-speed: Average speed in screens per second when `duration` is not given (default 1.2)
+speed: Average speed when `duration` is not given, as `MapLibre`'s `speed`: `speed` × `curve` screens per
+    second (default 1.2, about 1.7 screens per second)
 duration: Milliseconds
 
 ### `fit_bounds(fit, padding=unset, pitch=unset, bearing=unset, max_zoom=unset, fly=unset, curve=unset, speed=unset, duration=unset)`
@@ -765,7 +769,8 @@ bearing: The camera's bearing there, degrees (default the current one)
 max_zoom: The closest zoom, for a small box (default the map's)
 fly: A flight zooming out on its way (`fly_to`, a far box), else an ease (`ease_to`); `duration=0` jumps
 curve: How far the flight zooms out on its way, as `MapLibre`'s `curve` (default 1.42)
-speed: Average speed in screens per second when `duration` is not given (default 1.2)
+speed: Average speed when `duration` is not given, as `MapLibre`'s `speed`: `speed` × `curve` screens per
+    second (default 1.2, about 1.7 screens per second)
 duration: Milliseconds
 
 ### `get_bounds(then=None)`
@@ -863,9 +868,19 @@ draped on it
 
 ### `elevation_at(lon_lat, then=None)`
 
-Altitude of the relief at a position, in metres (exaggeration included): from the copy of its tiles the map
-keeps, as fine as the tiles loaded there; undefined without relief or where none is loaded yet: as a
-handle (`then=` gives it as plain data)
+Height of the relief at a position as the map draws it, in metres (exaggeration included): from the copy of
+its tiles the map keeps, as fine as the tiles loaded there; undefined without relief or where none is
+loaded yet. Measured from the ellipsoid where the geoid raises the relief (the `geoid` option of
+`TerrainOptions`, on by default for the IGN's model: some 44 m more than the altitude above the sea in
+Paris), else from the zero of its source. For an altitude above the sea, as maps and signposts give
+it: `altitude_above_sea`: as a handle (`then=` gives it as plain data)
+
+### `altitude_above_sea(lon_lat, then=None)`
+
+Altitude of the relief above the sea at a position, in metres (exaggeration included): `elevation_at` less
+the geoid's height where the geoid raises the relief (NGF-IGN69 with the IGN's model in mainland
+France), the same value elsewhere; undefined where `elevation_at` is: as a handle (`then=` gives it as
+plain data)
 
 ### `set_time(time)`
 
@@ -954,11 +969,13 @@ Tints what can be seen from a point and what is hidden from it, within a range, 
 (`direction`): the relief, extrusions, 3D Tiles and models hide what lies behind them. The relief
 within the observers' ranges is loaded for them, finer near them, wherever the view is (an observer
 off screen); the extrusions, 3D Tiles and models only as the map loaded them for its view. On a map
-without any of them (no `terrain`, no buildings) nothing hides anything: the whole range is seen.
-Several observers (16 at most): what any of them sees is seen, what is hidden from all those that
-reach it is hidden, in the colors and opacity of the first. Undefined or none removes it; an observer
-without a `position` as `[longitude, latitude]` or a color that is not a CSS color throws, the
-viewshed left as it was
+without any of them (no `terrain`, no buildings) nothing hides anything: the whole range is seen. Off
+the globe (a flat map, or from zoom 7 looking straight down, up to 10 tilted), neither the Earth's
+curvature nor the air's refraction is counted: 10 km away the ground is taken 8 m too high, 50 km away
+196 m. Several observers (16 at most): what any of them sees is seen, what is hidden from all those
+that reach it is hidden, in the colors and opacity of the first. Undefined or none removes it; an
+observer without a `position` as `[longitude, latitude]` or a color that is not a CSS color throws,
+the viewshed left as it was
 
 ### `m.<any_method>(*args, then=None, **options)`
 
@@ -1000,7 +1017,8 @@ geopandas.
 ### `to_geojson(data)`
 
 A layer's data as GeoJSON: a dict as it is, a JSON string read, anything with `__geo_interface__` (a
-GeoDataFrame, a GeoSeries, a shapely geometry) taken through it, a frame with a CRS first brought to WGS 84.
+GeoDataFrame, a GeoSeries, a shapely geometry) taken through it, a frame with a CRS first brought to WGS 84. A
+geometry alone is made a feature.
 
 ## Handles
 

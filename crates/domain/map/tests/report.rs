@@ -1,4 +1,4 @@
-//! The reading of a map's report against recordings and their frozen readings
+//! The reading of a map's report against recordings and the readings isard gave of them then
 //! (`tests/fixtures/map-report.json`).
 
 use isard_map::report::Recording;

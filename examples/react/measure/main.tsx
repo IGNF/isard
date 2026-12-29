@@ -71,7 +71,7 @@ const App = () => {
           if (!hit) return;
           setPoints((before) => [
             ...before,
-            { ...hit, altitude: (map.current?.elevationAt(hit.lonLat) ?? 0) + hit.height },
+            { ...hit, altitude: (map.current?.altitudeAboveSea(hit.lonLat) ?? 0) + hit.height },
           ]);
         }}
       >

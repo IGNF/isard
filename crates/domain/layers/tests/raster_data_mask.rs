@@ -1,7 +1,9 @@
 //! Where a raster layer cut by another's altitudes is kept (`RasterMask`'s `raster` and `range`), against what the
 //! TypeScript implementation of the masks kept before the engine drew them (`tests/fixtures/raster-data-mask.json`,
 //! recorded from its `decodeHeights` and its test of the range): a pixel's altitude from its encoding's weights
-//! (`relief::encodings::Encoding::weights`) in 32-bit floats, as `compose_page.wgsl` sums it.
+//! (`relief::encodings::Encoding::weights`) in 32-bit floats, as `compose_page.wgsl` sums it. The sum and the comparison
+//! with the range are written again here: the weights alone are tested. The shader itself is by the images of
+//! `apps/native/tests/wgpu.rs` (`raster_data_mask`, `masked_raster_layer_over_relief`).
 //!
 //! Tolerance: a pixel whose altitude is within a centimetre of a bound of the range is not compared in Terrain-RGB.
 //! Its tenths of a metre are not exact in floats, the old code and the GPU do not round them alike, and the encoding
@@ -11,7 +13,7 @@ use isard_layers::relief::encodings::Encoding;
 use serde_json::Value;
 
 #[test]
-fn a_pixel_is_kept_where_the_typescript_masks_kept_it() {
+fn the_weights_of_an_encoding_give_the_altitudes_the_typescript_masks_compared() {
     let path = format!(
         "{}/../../../tests/fixtures/raster-data-mask.json",
         env!("CARGO_MANIFEST_DIR")

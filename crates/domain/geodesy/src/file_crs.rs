@@ -30,19 +30,19 @@ pub struct FileCrs {
     pub vertical_scale: Option<f64>,
 }
 
-/// Where `needle` is first in `hay` from `from`, its case ignored when `fold`. On bytes: the engines' modules carry
-/// no string searcher of the standard library for it
-fn find(hay: &[u8], needle: &[u8], (from, fold): (usize, bool)) -> Option<usize> {
-    hay.get(from..)?
-        .windows(needle.len())
-        .position(|w| {
-            if fold {
-                w.eq_ignore_ascii_case(needle)
-            } else {
-                w == needle
-            }
-        })
-        .map(|i| from + i)
+/// Whether `text` has `word` in it, inside a longer one too. On bytes: the engines' modules carry no string searcher
+/// of the standard library for it
+fn contains(text: &str, word: &str) -> bool {
+    text.as_bytes()
+        .windows(word.len())
+        .any(|window| window == word.as_bytes())
+}
+
+/// `contains`, in upper or lower case
+fn contains_ignoring_case(text: &str, word: &str) -> bool {
+    text.as_bytes()
+        .windows(word.len())
+        .any(|window| window.eq_ignore_ascii_case(word.as_bytes()))
 }
 
 /// The factor of the last `UNIT` (`LENGTHUNIT` in WKT2) of a WKT node, its own or a descendant's
@@ -85,8 +85,8 @@ fn shift_is_null(bound: &Node) -> bool {
 /// with its shift to another one).
 ///
 /// Inside a bound CRS, one without an EPSG code counts only if the shift is null. It cannot be left to the datum's
-/// check (`datum::taken_as_wgs84`), which knows the datums far from WGS 84 by their names: PROJ names this one after its
-/// ellipsoid (`Unknown based on GRS 1980 ellipsoid using towgs84=…`), a name on no list
+/// check (`datum::taken_as_wgs84`), which knows the datums far from WGS 84 by their names: PROJ names this one after
+/// its ellipsoid (`Unknown based on GRS 1980 ellipsoid using towgs84=…`), a name on no list
 fn horizontal(node: &Node) -> Option<&Node> {
     if node.keyword == "BOUNDCRS" {
         let source = node.child("SOURCECRS").and_then(horizontal)?;
@@ -155,17 +155,14 @@ fn code_of_text(text: &str) -> Option<u32> {
 pub fn geoid_by_default(code: Option<u32>, wkt: Option<&str>) -> bool {
     code.is_some_and(|c| matches!(c, 2154 | 9793 | 9794 | 3942..=3950 | 9822..=9830 | 9842..=9850))
         || wkt.is_some_and(|text| {
-            names(text, b"IGN69") || names(text, b"NGF") || vertical(&wkt::parse_all(text)).is_some_and(lifted)
+            contains(text, "IGN69")
+                || contains(text, "NGF")
+                || vertical(&wkt::parse_all(text)).is_some_and(is_lifted_by_a_geoid_grid)
         })
 }
 
-/// Whether a text holds a word written so
-fn names(text: &str, word: &[u8]) -> bool {
-    find(text.as_bytes(), word, (0, false)).is_some()
-}
-
 /// Whether a vertical CRS's altitudes are those a geoid grid lifts
-fn lifted(vertical: &Node) -> bool {
+fn is_lifted_by_a_geoid_grid(vertical: &Node) -> bool {
     if let Some(code) = vertical.epsg_code() {
         return geoid::grids().iter().any(|grid| grid.vertical_code == code);
     }
@@ -256,11 +253,9 @@ fn is_geographic(node: &Node) -> bool {
 fn latitude_first(crs: &Node) -> bool {
     is_geographic(crs)
         && crs.child("AXIS").is_some_and(|axis| {
-            let words = axis.values.iter().take(2).filter_map(Value::text);
+            let mut words = axis.values.iter().take(2).filter_map(Value::text);
 
-            words
-                .map(str::as_bytes)
-                .any(|w| find(w, b"lat", (0, true)).is_some() || find(w, b"north", (0, true)).is_some())
+            words.any(|word| contains_ignoring_case(word, "lat") || contains_ignoring_case(word, "north"))
         })
 }
 
@@ -401,11 +396,6 @@ fn projection_of(root: &Node) -> Option<WktCrs> {
         })
     };
     let geographic = root.child("GEOGCS")?;
-    let method = root
-        .child("PROJECTION")
-        .and_then(Node::name)
-        .map(key)
-        .unwrap_or_default();
     // Metres a unit of the coordinates: the projected CRS's own UNIT, the metre without one
     let unit = root
         .child("UNIT")
@@ -418,14 +408,31 @@ fn projection_of(root: &Node) -> Option<WktCrs> {
         return None;
     }
 
+    let method = root
+        .child("PROJECTION")
+        .and_then(Node::name)
+        .map(key)
+        .unwrap_or_default();
+    let ellipsoid = geographic
+        .child("DATUM")
+        .and_then(ellipsoid_of)
+        .unwrap_or(Ellipsoid::GRS80);
+
+    projection_of_method(&method, ellipsoid, parameter)
+}
+
+/// The projection of a WKT1 `method` (its `key`) on `ellipsoid`, its parameters read by `parameter` (the first given of
+/// some names); None for a method or parameters isard has no projection for
+fn projection_of_method(
+    method: &str,
+    ellipsoid: Ellipsoid,
+    parameter: impl Fn(&[&str]) -> Option<f64>,
+) -> Option<WktCrs> {
     let x0 = parameter(&["falseeasting"]).unwrap_or(0.0);
     let y0 = parameter(&["falsenorthing"]).unwrap_or(0.0);
     let lon0 = parameter(&["centralmeridian", "longitudeofcenter", "longitudeoforigin"]).unwrap_or(0.0);
     let lat0 = parameter(&["latitudeoforigin", "latitudeofcenter"]).unwrap_or(0.0);
-    let Ellipsoid { a, f, .. } = geographic
-        .child("DATUM")
-        .and_then(ellipsoid_of)
-        .unwrap_or(Ellipsoid::GRS80);
+    let Ellipsoid { a, f, .. } = ellipsoid;
     let parameters = |method, lat1, lat2, k0| ProjectionParameters {
         method,
         a,
@@ -439,8 +446,11 @@ fn projection_of(root: &Node) -> Option<WktCrs> {
         y0,
     };
 
-    if method.starts_with("lambertconformalconic")
-        && (parameter(&["scalefactor"]).unwrap_or(1.0) - 1.0).abs() < f64::EPSILON
+    // By their whole names: "2SP Belgium" and "2SP Michigan" are other formulas (EPSG methods 9803 and 1051)
+    if matches!(
+        method,
+        "lambertconformalconic" | "lambertconformalconic1sp" | "lambertconformalconic2sp"
+    ) && (parameter(&["scalefactor"]).unwrap_or(1.0) - 1.0).abs() < f64::EPSILON
     {
         let lat1 = parameter(&["standardparallel1"]).unwrap_or(lat0);
         let lat2 = parameter(&["standardparallel2"]).unwrap_or(lat1);
@@ -451,7 +461,13 @@ fn projection_of(root: &Node) -> Option<WktCrs> {
         let k0 = parameter(&["scalefactor"]).unwrap_or(1.0);
         return Some(WktCrs::Projection(parameters(Method::Transverse, 0.0, 0.0, k0)));
     }
-    if method.starts_with("mercatorauxiliarysphere") || method.starts_with("popularvisualisation") {
+    // Web Mercator from the origin alone, as `proj4` reads it: around another meridian, its coordinates are others
+    let from_the_origin = [lon0, lat0, x0, y0, parameter(&["standardparallel1"]).unwrap_or(0.0)]
+        .iter()
+        .all(|value| *value == 0.0);
+
+    if from_the_origin && (method.starts_with("mercatorauxiliarysphere") || method.starts_with("popularvisualisation"))
+    {
         return Some(WktCrs::Epsg(3857));
     }
 
@@ -461,6 +477,35 @@ fn projection_of(root: &Node) -> Option<WktCrs> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// ESRI's WKT of a projected CRS on WGS 84
+    fn esri(method: &str, parameters: &str) -> String {
+        format!(
+            r#"PROJCS["x",GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]],PROJECTION["{method}"],{parameters}UNIT["Meter",1.0]]"#
+        )
+    }
+
+    #[test]
+    fn web_mercator_moved_is_not_read_as_web_mercator() {
+        let crs = |name: &str, value: &str| {
+            let parameter = format!(r#"PARAMETER["{name}",{value}],"#);
+
+            read_prj(&esri("Mercator_Auxiliary_Sphere", &parameter)).crs
+        };
+
+        assert_eq!(crs("Central_Meridian", "0.0"), Some(WktCrs::Epsg(3857)));
+        assert_eq!(crs("Central_Meridian", "150.0"), None);
+        assert_eq!(crs("False_Easting", "1000.0"), None);
+    }
+
+    #[test]
+    fn a_conic_of_another_formula_is_not_read_as_lambert_s() {
+        let parallels = r#"PARAMETER["Standard_Parallel_1",49.8],PARAMETER["Standard_Parallel_2",51.2],"#;
+        let is_read = |method: &str| read_prj(&esri(method, parallels)).crs.is_some();
+
+        assert!(is_read("Lambert_Conformal_Conic_2SP"));
+        assert!(!is_read("Lambert_Conformal_Conic_2SP_Belgium"));
+    }
 
     #[test]
     fn proj4_definitions_and_names() {
