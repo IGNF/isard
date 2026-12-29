@@ -48,8 +48,8 @@ impl VectorLayer {
 
     /// Changes the filter of a style layer drawn, as MapLibre's `setFilter`: the features of its source layer it draws,
     /// a filter of the style specification (`['==', ['get', 'type'], 'flat']`; `null`: all of them). Its tiles are cut
-    /// again, those drawn kept until then. An error if the style, once loaded, has no such layer, or for a filter with an
-    /// operator isard does not know: the one it had stays
+    /// again, those drawn kept until then. An error if the style, once loaded, has no such layer, or for what is not a
+    /// filter (an operator MapLibre does not know): the one it had stays
     #[api(keyed = "filter", engine = "setVectorFilter")]
     fn set_filter(layer: String, #[api(ts = "Json")] filter: Json) {}
 }

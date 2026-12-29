@@ -145,7 +145,7 @@ impl Engine {
     ///
     /// # Errors
     ///
-    /// `filter` is not JSON or has an operator isard does not know, or the layer draws no style layer `layer`
+    /// `filter` is not JSON or not a filter (`VectorTileLayer::set_filter`), or the layer draws no style layer `layer`
     #[wasm_bindgen(js_name = setVectorFilter)]
     pub fn set_vector_filter(&mut self, id: u32, layer: &str, filter: &str) -> Result<(), crate::host::Error> {
         let filter = Json::parse(filter)

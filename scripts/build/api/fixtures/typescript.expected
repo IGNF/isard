@@ -794,7 +794,15 @@ export class VectorLayer extends VectorLayerBase {
       });
     });
     this.filter.forEach((value, layer) => {
-      if (this.drawsStyleLayer(layer)) engine.setVectorFilter(id, layer, JSON.stringify(value));
+      if (!this.drawsStyleLayer(layer)) return;
+      try {
+        engine.setVectorFilter(id, layer, JSON.stringify(value));
+      } catch (error) {
+        // Set before the style was there to check it: not kept, the others still sent
+        console.warn(String(error));
+        this.filter.delete(layer);
+        this.propertiesChanged();
+      }
     });
   }
 

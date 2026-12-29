@@ -92,9 +92,9 @@ impl Filter {
         self.reads_zoom
     }
 
-    /// Whether a part of it can tell nothing (`Expression::is_no_condition`)
+    /// Whether a part of it is no condition (`Expression::is_no_condition`)
     #[must_use]
-    pub fn is_unreadable(&self) -> bool {
+    pub fn has_no_condition(&self) -> bool {
         self.part.any(&Expression::is_no_condition)
     }
 

@@ -13737,7 +13737,7 @@
             "keyed": "filter"
           },
           "async": false,
-          "doc": "Changes the filter of a style layer drawn, as MapLibre's `setFilter`: the features of its source layer it draws,\na filter of the style specification (`['==', ['get', 'type'], 'flat']`; `null`: all of them). Its tiles are cut\nagain, those drawn kept until then. An error if the style, once loaded, has no such layer, or for a filter with an\noperator isard does not know: the one it had stays",
+          "doc": "Changes the filter of a style layer drawn, as MapLibre's `setFilter`: the features of its source layer it draws,\na filter of the style specification (`['==', ['get', 'type'], 'flat']`; `null`: all of them). Its tiles are cut\nagain, those drawn kept until then. An error if the style, once loaded, has no such layer, or for what is not a\nfilter (an operator MapLibre does not know): the one it had stays",
           "export": "set_filter",
           "flags": [],
           "name": "set_filter",

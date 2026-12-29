@@ -229,19 +229,25 @@ impl VectorTileLayer {
     ///
     /// # Errors
     ///
-    /// The layer draws no style layer `id`, or `filter` has an operator isard does not know: the filter it had stays
+    /// The layer draws no style layer `id`, or `filter` is not one (an operator MapLibre does not know, a part that is
+    /// no condition): the filter it had stays
     pub fn set_filter(&mut self, id: &str, filter: Json) -> Result<Restyle, String> {
         let layer = self.style_layer_mut(id)?;
-
-        if Filter::compile(Some(&filter), &mut Compiler::default()).is_unreadable() {
-            return Err(format!(
-                "the filter given to \"{id}\" has an operator isard does not know, or a part that is no condition"
-            ));
-        }
 
         if *layer.get("filter").unwrap_or(&Json::Null) == filter {
             return Ok(Restyle::Rules);
         }
+
+        let mut compiler = Compiler::default();
+        let as_read = Filter::compile(Some(&filter), &mut compiler);
+
+        if let Some(operator) = compiler.mistaken_operator() {
+            return Err(format!("the filter given to \"{id}\" has no operator \"{operator}\""));
+        }
+        if as_read.has_no_condition() {
+            return Err(format!("the filter given to \"{id}\" has a part that is no condition"));
+        }
+
         *layer = if filter == Json::Null {
             without(layer, "filter")
         } else {
@@ -683,7 +689,28 @@ mod tests {
 
         layer.set_filter("water", flat).expect("a filter");
         assert!(layer.set_filter("water", mistyped).is_err());
+
+        let nested = Json::parse(r#"["!",["=",["get","type"],"flat"]]"#).expect("JSON");
+
+        assert!(layer.set_filter("water", nested).is_err());
         assert!(layer.task_style().contains(r#""filter":["==",["get","type"],"flat"]"#));
+    }
+
+    #[test]
+    fn a_filter_of_maplibre_is_taken_whole() {
+        for filter in [
+            r#"["any",["within",{}],["==",["get","class"],"park"]]"#,
+            r#"["!=","class","park"]"#,
+            r#"["in","$type","Point","LineString"]"#,
+            r#"["none",["has","name"],false]"#,
+            r#"["match",["get","class"],["a","b"],true,false]"#,
+            r#"["in",["get","class"],["literal",["a","b"]]]"#,
+            "true",
+        ] {
+            let json = Json::parse(filter).expect("JSON");
+
+            assert_eq!(layer().set_filter("water", json), Ok(Restyle::Recut), "{filter}");
+        }
     }
 
     #[test]

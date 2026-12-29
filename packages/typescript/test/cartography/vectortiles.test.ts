@@ -1,5 +1,5 @@
 /** VectorTiles: its style resolved (TileJSON, raster sources), its layers and workers, its tiles drawn as geometry */
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
 import type { VectorLayer } from '../../src/cartography/vectors.api.ts';
 import { patternPlaces } from '../../src/cartography/vectortiles/companions.ts';
 import { VectorTiles } from '../../src/cartography/vectortiles.ts';
@@ -96,6 +96,8 @@ describe('vectors', () => {
           (_, name: string) =>
           (...args: unknown[]) => {
             calls.push([name, args]);
+            // What is no filter is refused
+            if (name === 'setVectorFilter' && String(args[2]).startsWith('["=",')) throw new Error('no operator "="');
             // An engine made anew holds no tile
             if (name === 'addVectorTiles') {
               state.installed.clear();
@@ -298,6 +300,26 @@ describe('vectors', () => {
     vector.setLayoutProperty('roads', 'visibility', null);
     expect(vector.getStyle().layers[1]?.layout).toEqual({});
     expect(vector.getLayoutProperty('roads', 'visibility')).toBeUndefined();
+    tiles.remove();
+  });
+
+  test('a filter the engine refuses, set before the style: not kept, the others sent all the same', async () => {
+    const { tiles, vector, flush, calls } = harness();
+    const flat = ['==', ['get', 'type'], 'flat'];
+    const mistaken = ['=', ['get', 'type'], 'flat'];
+    const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
+
+    vector.setFilter('water', mistaken);
+    vector.setFilter('roads', flat);
+    await flush();
+
+    expect(vector.getFilter('water')).toBeUndefined();
+    expect(vector.getFilter('roads')).toEqual(flat);
+    expect(calls.filter(([n]) => n === 'setVectorFilter').map(([, args]) => args[1])).toEqual(['water', 'roads']);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(() => vector.setFilter('water', mistaken)).toThrow('no operator');
+    expect(vector.getFilter('water')).toBeUndefined();
+    warn.mockRestore();
     tiles.remove();
   });
 

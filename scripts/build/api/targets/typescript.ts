@@ -941,7 +941,15 @@ const keyedSent = (k: LayerKeyed): string[] =>
       ]
     : [
         `    this.${k.group}.forEach((value, layer) => {`,
-        `      if (this.drawsStyleLayer(layer)) engine.${k.engine}(id, layer, JSON.stringify(value));`,
+        '      if (!this.drawsStyleLayer(layer)) return;',
+        '      try {',
+        `        engine.${k.engine}(id, layer, JSON.stringify(value));`,
+        '      } catch (error) {',
+        '        // Set before the style was there to check it: not kept, the others still sent',
+        '        console.warn(String(error));',
+        `        this.${k.group}.delete(layer);`,
+        '        this.propertiesChanged();',
+        '      }',
         '    });',
       ];
 
