@@ -6,15 +6,18 @@
 use crate::raster::{Alpha, Georef, Raster, Samples};
 use crate::{Heights, Named};
 use glam::DVec2;
-use isard_geodesy::crs::{Crs, WEB_MERCATOR_MAX_LATITUDE};
+use isard_geodesy::crs::{Crs, WEB_MERCATOR_MAX_LATITUDE, wrap_degrees};
 
 /// Steps of the grid of points (65 × 65, the sides included) taken over the source to find the target's bounds
 const GRID_STEPS: usize = 64;
 /// Pixels at most in a target: 4 GB of 32-bit floats in memory
 const MAX_PIXELS: f64 = 1e9;
-/// Pixels of a row that share the size measured on the source for the one in their middle (`footprint`): it changes
-/// slowly, and each measure takes three projections
-const FOOTPRINT_COLUMNS: usize = 16;
+/// Pixels of a row that share the size measured on the source for the one in their middle (`footprint`), where the size
+/// at both their ends is about the same: each measure takes three projections
+const FOOTPRINT_COLUMNS: usize = 32;
+/// How much two sizes may differ and still be about the same: the tolerance `gdalwarp` has for the opposite sides of a
+/// pixel on the source (`LENGTH_RELATIVE_TOLERANCE`, `gdalwarpkernel.cpp`)
+const FOOTPRINT_TOLERANCE: f64 = 0.1;
 /// Bands at most in a source (`Raster::check_writable`)
 const MAX_BANDS: usize = 4;
 /// The weight under which the pixels with data count for nothing, as in `gdalwarp` (`gdalwarpkernel.cpp`)
@@ -121,12 +124,28 @@ fn rows<T: Send>(samples: &mut [T], width: usize, bands: usize, f: impl Fn(usize
 /// None if no part of the source is in `to`
 fn bounds(source: &Georef, width: u32, height: u32, to: Named) -> Option<(DVec2, DVec2)> {
     let steps = (0..=GRID_STEPS).map(|i| i as f64 / GRID_STEPS as f64);
-    // Web Mercator's square ends at ±85.05°: past it the northing runs to infinity. `gdalwarp` stops there too
+    // Web Mercator's square ends at ±85.05°: past it the northing runs to infinity. `gdalwarp` stops there too for a
+    // source in longitudes and latitudes
     let held = |lat: f64| {
         if to.crs == Crs::WebMercator {
             lat.clamp(-WEB_MERCATOR_MAX_LATITUDE, WEB_MERCATOR_MAX_LATITUDE)
         } else {
             lat
+        }
+    };
+    let to_longitudes = (to.crs.is_geographic() || to.crs == Crs::WebMercator) && !source.crs.crs.is_geographic();
+    let poles = [-90.0, 90.0].map(|pole| (to_longitudes && holds_pole(source, width, height, pole)).then_some(pole));
+    let round_a_pole = poles.iter().any(Option::is_some);
+    let middle = source
+        .crs
+        .crs
+        .inverse(source.place(f64::from(width) / 2.0, f64::from(height) / 2.0));
+    // Across the antimeridian, the longitudes go on past ±180° from the middle's; round a pole, they are all there
+    let unrolled = |lon: f64| {
+        if to_longitudes && !round_a_pole {
+            middle.x + wrap_degrees(lon - middle.x)
+        } else {
+            lon
         }
     };
     let points: Vec<DVec2> = steps
@@ -136,7 +155,7 @@ fn bounds(source: &Georef, width: u32, height: u32, to: Named) -> Option<(DVec2,
         .map(|p| {
             let g = source.crs.crs.inverse(p);
 
-            to.crs.forward(g.x, held(g.y))
+            to.crs.forward(unrolled(g.x), held(g.y))
         })
         .filter(|p| p.is_finite())
         .collect();
@@ -144,13 +163,9 @@ fn bounds(source: &Georef, width: u32, height: u32, to: Named) -> Option<(DVec2,
     let mut max = points.iter().copied().reduce(DVec2::max)?;
 
     // Every longitude meets at a pole, and none of the points above falls on the pole or on the antimeridian
-    if (to.crs.is_geographic() || to.crs == Crs::WebMercator) && !source.crs.crs.is_geographic() {
-        for pole in [-90.0, 90.0] {
-            if holds_pole(source, width, height, pole) {
-                min = min.min(to.crs.forward(-180.0, held(pole)));
-                max = max.max(to.crs.forward(180.0, held(pole)));
-            }
-        }
+    for pole in poles.into_iter().flatten() {
+        min = min.min(to.crs.forward(-180.0, held(pole)));
+        max = max.max(to.crs.forward(180.0, held(pole)));
     }
 
     // Wholly past Web Mercator's last latitude, the points are all on one line
@@ -166,8 +181,8 @@ fn holds_pole(source: &Georef, width: u32, height: u32, pole: f64) -> bool {
     at.cmpge(DVec2::ZERO).all() && at.cmple(DVec2::new(f64::from(width), f64::from(height))).all()
 }
 
-/// Whether a pixel has no data: every band of it (as `gdalwarp` reads several bands: a pure red's zeros are data), or
-/// a transparent one
+/// Whether a pixel has no data: every band of it (a pure red's zeros are data), or a transparent one. As `gdalwarp`
+/// with `-srcnodata`; with the file's own no-data value alone, it masks each band by itself
 fn is_empty<T: Sample>(pixel: &[T], nodata: Option<f64>, alpha: Option<Alpha>) -> bool {
     let transparent = alpha.is_some() && pixel.last().is_some_and(|alpha| alpha.to_f64() == 0.0);
 
@@ -201,6 +216,11 @@ fn footprint(center: DVec2, right: DVec2, below: DVec2, source_size: DVec2) -> D
     }
 
     (DVec2::new(across.x.hypot(down.x), across.y.hypot(down.y)) * 4.0).max(DVec2::ONE)
+}
+
+/// Whether two sizes (`footprint`) are the same but for `FOOTPRINT_TOLERANCE`
+fn about_the_same(a: DVec2, b: DVec2) -> bool {
+    (a - b).abs().cmple(a.max(b) * FOOTPRINT_TOLERANCE).all()
 }
 
 /// The source's samples at a place on its grid (pixels from its north-west corner, a pixel's center at + 0.5) into
@@ -329,8 +349,8 @@ fn outside<T: Sample>(data: &[T], bands: usize, nodata: Option<f64>, alpha: Opti
     }
 }
 
-/// A pixel with data whose every band would mean no data (a mean of 0 between heights of -1 and 1) moved to the values
-/// beside, as `gdalwarp` does
+/// A pixel with data whose every band would mean no data (a mean of 0 between heights of -1 and 1, a height converted
+/// to 0) moved to the values beside, as `gdalwarp` does
 fn keep_from_nodata<T: Sample>(pixel: &mut [T], nodata: Option<f64>) {
     if nodata.is_some() && pixel.iter().all(|v| nodata == Some(v.to_f64())) {
         for v in pixel {
@@ -354,6 +374,7 @@ fn warp<T: Sample>(
     let outside = outside(data, bands, raster.nodata, raster.alpha);
     let fill = T::from_f64(outside.fill);
     let source_size = DVec2::new(f64::from(raster.width), f64::from(raster.height));
+    let middle_longitude = source.place(source_size.x / 2.0, 0.0).x;
     let opaque = T::from_f64(T::RANGE.map_or(1.0, |(_, largest)| largest));
     let written = bands + usize::from(outside.alpha);
     let mut out = vec![T::default(); width * height * written];
@@ -361,33 +382,58 @@ fn warp<T: Sample>(
     rows(&mut out, width, written, |row, samples| {
         // The place on the source of a place on the target's grid
         let on_source = |x: f64, y: f64| {
-            let g = target.crs.crs.inverse(target.place(x, y));
+            let mut g = target.crs.crs.inverse(target.place(x, y));
+
+            // A source in longitudes from 0° to 360° has 355° where the target gives -5°: the turn about its middle
+            if source.crs.crs.is_geographic() {
+                g.x -= 360.0 * ((g.x - middle_longitude) / 360.0 + 0.5).floor();
+            }
 
             source.pixel_of(source.crs.crs.forward(g.x, g.y))
         };
         let y = row as f64 + 0.5;
-        let mut taken = Taken::Nearest;
+        let size_at = |x: f64| {
+            footprint(
+                on_source(x, y),
+                on_source(x + 0.25, y),
+                on_source(x, y + 0.25),
+                source_size,
+            )
+        };
+        let mut size_at_start = if nearest { DVec2::ONE } else { size_at(0.0) };
 
-        for (column, pixel) in samples.chunks_exact_mut(written).enumerate() {
-            if !nearest && column % FOOTPRINT_COLUMNS == 0 {
-                let x = (column + FOOTPRINT_COLUMNS / 2) as f64 + 0.5;
+        for (part, pixels) in samples.chunks_mut(FOOTPRINT_COLUMNS * written).enumerate() {
+            let start = part * FOOTPRINT_COLUMNS;
+            let columns = pixels.len() / written;
+            let mut size = DVec2::ONE;
+            let mut same_size = true;
 
-                taken = Taken::Mean(footprint(
-                    on_source(x, y),
-                    on_source(x + 0.25, y),
-                    on_source(x, y + 0.25),
-                    source_size,
-                ));
+            if !nearest {
+                let size_at_end = size_at((start + columns) as f64);
+
+                size = size_at(start as f64 + columns as f64 / 2.0);
+                same_size = about_the_same(size, size_at_start) && about_the_same(size, size_at_end);
+                size_at_start = size_at_end;
             }
 
-            let center = on_source(column as f64 + 0.5, y);
-            let (own, added_alpha) = pixel.split_at_mut(bands);
+            for (column, pixel) in pixels.chunks_exact_mut(written).enumerate() {
+                let x = (start + column) as f64 + 0.5;
+                let taken = if nearest {
+                    Taken::Nearest
+                } else if same_size {
+                    Taken::Mean(size)
+                } else {
+                    // Beside a pole, the box turns and stretches from one pixel to the next
+                    Taken::Mean(size_at(x))
+                };
+                let (own, added_alpha) = pixel.split_at_mut(bands);
 
-            if sample(data, shape, raster.nodata, raster.alpha, center, taken, own) {
-                keep_from_nodata(own, outside.nodata);
-                added_alpha.fill(opaque);
-            } else {
-                pixel.fill(fill);
+                if sample(data, shape, raster.nodata, raster.alpha, on_source(x, y), taken, own) {
+                    keep_from_nodata(own, outside.nodata);
+                    added_alpha.fill(opaque);
+                } else {
+                    pixel.fill(fill);
+                }
             }
         }
     });
@@ -413,6 +459,16 @@ pub(crate) fn reproject(raster: &Raster, to: Named, resolution: Option<f64>, nea
 
     // Whole pixels over it, a rounding error of the bounds left out
     let mut size = (extent / resolution - 1e-6).ceil().max(DVec2::ONE);
+
+    // A pixel larger than the image is centered on it: from its north-west corner, its center could fall past the image
+    let middle = (north_west + south_east) / 2.0;
+
+    if size.x == 1.0 {
+        north_west.x = middle.x - resolution / 2.0;
+    }
+    if size.y == 1.0 {
+        north_west.y = middle.y + resolution / 2.0;
+    }
 
     // No latitude is past a pole: the rows end at the south one, or the last is left out where they start at the north
     // one. A source already in longitudes and latitudes keeps its rows as they are
@@ -475,6 +531,7 @@ fn convert<T: Sample>(data: &mut [T], width: usize, georef: Georef, nodata: Opti
                 .inverse(georef.place(column as f64 + 0.5, row as f64 + 0.5));
 
             *h = T::from_f64(heights.convert(g.x, g.y, z));
+            keep_from_nodata(std::slice::from_mut(h), nodata);
         });
     });
 }
@@ -832,7 +889,7 @@ mod tests {
         ));
         assert!((out[0] - (3.0 * 10.0 + 3.0 * 20.0) / 15.0).abs() < 1e-12, "{out:?}");
 
-        // On the empty one: a hole, as in `gdalwarp`
+        // On the empty one: a hole, as `gdalwarp -r bilinear` leaves it (`-r average` would fill it)
         assert!(!sample(
             &data,
             (2, 2, 1),
@@ -926,5 +983,91 @@ mod tests {
         assert!(floats[0] > 0.0 && floats[0] < 1e-6, "{floats:?}");
         // The least of the type has none below it
         assert_eq!((0u8.beside(), 255u8.beside()), (1, 254));
+    }
+
+    #[test]
+    fn longitudes_from_0_to_360_are_found_whichever_way_the_target_gives_them() {
+        // Brittany at 355° to 360°, each pixel its column plus a hundred times its row
+        let georef = Georef {
+            crs: Named::WGS84,
+            origin: DVec2::new(355.0, 49.0),
+            pixel: DVec2::splat(0.1),
+        };
+        let source = floats(georef, (50, 20), |column, row| f64::from(column + 100 * row));
+        let warped = reproject(&source, Named::epsg(2154).unwrap(), Some(1000.0), true).unwrap();
+        let Samples::F64(v) = &warped.samples else { panic!() };
+        // 4.45° W, 48.45° N, the center of a pixel (cs2cs EPSG:4326 EPSG:2154)
+        let at = warped.georef.pixel_of(DVec2::new(149_917.638, 6_842_605.302));
+
+        assert_eq!(v[at.y as usize * warped.width as usize + at.x as usize], 505.0);
+    }
+
+    #[test]
+    fn an_image_across_180_degrees_without_the_pole_keeps_its_width() {
+        // 100 × 100 km round 180° E, 70° N in the Arctic's grid (cs2cs EPSG:4326 EPSG:3413)
+        let georef = Georef {
+            crs: Named::epsg(3413).unwrap(),
+            origin: DVec2::new(-1_597_098.0, 1_597_098.0),
+            pixel: DVec2::splat(1000.0),
+        };
+        let source = floats(georef, (100, 100), |_, _| 1.0);
+        let degrees = reproject(&source, Named::WGS84, None, false).unwrap();
+        let east = degrees.georef.place(f64::from(degrees.width), 0.0).x;
+        let Samples::F64(v) = &degrees.samples else { panic!() };
+
+        // Its west and east corners, by cs2cs EPSG:3413 EPSG:4326
+        assert!(
+            (degrees.georef.origin.x - 178.148_926).abs() < 1e-3,
+            "{:?}",
+            degrees.georef
+        );
+        assert!((east - 181.851_074).abs() < degrees.georef.pixel.x, "{east}");
+        assert_eq!(v[v.len() / 2 + degrees.width as usize / 2], 1.0);
+    }
+
+    #[test]
+    fn a_height_converted_to_the_no_data_value_is_no_hole() {
+        // 44 m above the ellipsoid over Paris, where the geoid is some 44 m above it: 0, the no-data value
+        let mut raster = Raster {
+            samples: Samples::I16(vec![44; 4]),
+            nodata: Some(0.0),
+            ..floats(paris(1.0), (2, 2), |_, _| 0.0)
+        };
+
+        heights(&mut raster, Heights::Altitude).unwrap();
+        assert_eq!(raster.samples, Samples::I16(vec![-1; 4]));
+    }
+
+    #[test]
+    fn a_pixel_larger_than_the_image_holds_its_mean() {
+        let source = floats(paris(1.0), (10, 10), |column, _| f64::from(column));
+        let coarser = reproject(&source, source.georef.crs, Some(25.0), false).unwrap();
+
+        assert_eq!((coarser.width, coarser.height), (1, 1));
+        assert_eq!(coarser.samples, Samples::F64(vec![4.5]));
+    }
+
+    #[test]
+    fn beside_a_pole_each_pixel_averages_its_own_box() {
+        // 300 × 300 pixels of 10 km round the North Pole, each the square of its row: the mean over a box of a height h
+        // about the row y is y² + h² / 12
+        let georef = Georef {
+            crs: Named::epsg(3995).unwrap(),
+            origin: DVec2::new(-1_500_000.0, 1_500_000.0),
+            pixel: DVec2::splat(10_000.0),
+        };
+        let source = floats(georef, (300, 300), |_, row| (f64::from(row) + 0.5).powi(2));
+        let degrees = reproject(&source, Named::WGS84, Some(5.0), false).unwrap();
+        let Samples::F64(v) = &degrees.samples else { panic!() };
+
+        assert_eq!(degrees.georef.origin, DVec2::new(-180.0, 90.0));
+
+        // The first pixel of the second row, its center at 177.5° W, 82.5° N. cs2cs EPSG:4326 EPSG:3995 puts it at the
+        // northing 815 235.185, a quarter of a pixel east at 814 264.704 and south at 951 579.650
+        let row = (1_500_000.0 - 815_235.185) / 10_000.0;
+        let height = (970.481_f64.hypot(136_344.465)) / 10_000.0 * 4.0;
+        let box_height = ((v[degrees.width as usize] - row * row) * 12.0).sqrt();
+
+        assert!((box_height - height).abs() < 3.0, "{box_height} for {height}");
     }
 }
