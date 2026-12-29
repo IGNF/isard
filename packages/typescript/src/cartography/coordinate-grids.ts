@@ -109,8 +109,7 @@ const featuresOf = <L>(
   return { lines, points: labels, spacing };
 };
 
-/** The coordinate grids module, fetched and compiled once for the page */
-/** The coordinate grids module ready, fetched with the first grid */
+/** The coordinate grids module ready, fetched and compiled once for the page, with the first grid */
 const loadGrids = loadedOnce('the coordinate grids module', (module) => initSync({ module }));
 
 /** The view a grid is drawn for: its bounds and its metres a pixel (NaN when the map does not say) */

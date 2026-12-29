@@ -56,7 +56,7 @@ import { record, reportReader } from './map/report.ts';
 import { type MapXRSession, startXR, type XROptions, xrSupported } from './map/xr.ts';
 import { GeoMapApi } from './map.api.ts';
 import { setServicesUrl } from './services/module.ts';
-import { mapSettings, planeCode, type Settings, terrainSettings } from './settings.ts';
+import { defaultBasemap, mapSettings, planeCode, type Settings, terrainSettings } from './settings.ts';
 import type { FollowWfsOptions, ImageOptions, MapDescription } from './types.api.ts';
 import type {
   Basemap,
@@ -248,8 +248,8 @@ export class GeoMap extends GeoMapApi {
     this.#quality = qualitySettings(this.model.quality(), touchScreen());
     this.engines = new MapEngines(engineClass, options, () => this.quality);
 
-    // The page reads tile archives (`pmtiles://`, `mbtiles://`: their header, a raster layer's tiles) through the vector
-    // tiles module too, the first map's
+    // The page reads tile archives (`pmtiles://`, `mbtiles://`: their header, a raster layer's tiles) through the
+    // archives module, loaded from beside the vector tiles module: the first map's
     if (!moduleUrl('vectorTiles')) setModules({ vectorTiles: vectorTilesUrl(options) });
     this.gridUrl = gridUrl(options);
     this.coordinateGridsUrl = coordinateGridsUrl(options);
@@ -305,19 +305,17 @@ export class GeoMap extends GeoMapApi {
     const start = this.earth ? EARTH_START : BODY_START;
 
     this.setCamera({ ...start, ...options });
-    this.setBasemap(options.basemap ?? (this.earth ? 'osm-positron' : 'none'), options.hillshade ?? 0);
+    this.setBasemap(options.basemap ?? defaultBasemap(this.earth), options.hillshade ?? 0);
     if (options.sun) this.setSun(options.sun);
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
-    if (options.quality === 'auto') {
-      // The frames measured are those of a move
-      this.on('movestart', () => {
-        this.movingNow = true;
-      });
-      this.on('moveend', () => {
-        this.movingNow = false;
-      });
-    }
+    // The frames the quality 'auto' measures (`setQuality` may ask for it later) are those of a move
+    this.on('movestart', () => {
+      this.movingNow = true;
+    });
+    this.on('moveend', () => {
+      this.movingNow = false;
+    });
     this.unwatchRatio = watchPixelRatio(() => this.resize());
     this.resize();
 
@@ -420,6 +418,9 @@ export class GeoMap extends GeoMapApi {
   /** An immersive session runs (`enterXR`): the map's own frames paused */
   #immersive = false;
 
+  /** That session, until it ends */
+  #xrSession: MapXRSession | undefined;
+
   /**
    * Shows the map in an immersive session: in a headset (`'immersive-vr'`), or laid in the room (`'immersive-ar'`), as
    * `options` places it (a point of the map at the room's origin, its scale, its heading). Drawn through WebGPU where
@@ -427,8 +428,8 @@ export class GeoMap extends GeoMapApi {
    * Rejects without WebXR, without `XRGPUBinding` or the session refused (it must start from a user's gesture: a
    * click)
    */
-  enterXR(mode: 'immersive-vr' | 'immersive-ar', options: XROptions = {}): Promise<MapXRSession> {
-    return startXR(
+  async enterXR(mode: 'immersive-vr' | 'immersive-ar', options: XROptions = {}): Promise<MapXRSession> {
+    const session = await startXR(
       {
         engine: () => this.engine,
         center: () => this.getCamera().center,
@@ -443,6 +444,20 @@ export class GeoMap extends GeoMapApi {
       mode,
       options,
     );
+
+    this.#xrSession = session;
+    void session.ended.then(() => {
+      if (this.#xrSession === session) this.#xrSession = undefined;
+    });
+    // The map destroyed while the session started
+    if (this.gone) this.endXR();
+
+    return session;
+  }
+
+  /** Ends the immersive session, if one runs: its device goes with the map or the engine drawing it */
+  private endXR(): void {
+    void this.#xrSession?.end();
   }
 
   /** Whether this browser offers immersive sessions of `mode` that the map can draw (`enterXR`): WebXR bound to
@@ -454,6 +469,7 @@ export class GeoMap extends GeoMapApi {
   /** The GPU is lost: nothing drawn, the engine dropped (`dropLostEngine`) */
   private gpuLost(): void {
     this.lost = true;
+    this.endXR();
     this.frames.cancel();
     this.dropLostEngine();
   }
@@ -1383,6 +1399,7 @@ export class GeoMap extends GeoMapApi {
     });
     if (this.gone) return;
     this.gone = true;
+    this.endXR();
 
     const camera = this.getCamera();
 

@@ -80,6 +80,8 @@ export class TimeControl implements Control {
       button.title = playing ? 'Pause' : 'Play';
       button.setAttribute('aria-label', button.title);
       label.textContent = format(time);
+      // The date said by a screen reader, not the slider's number
+      slider.setAttribute('aria-valuetext', label.textContent);
       slider.hidden = !span;
       // Given steps: a notch each, the last one at or before the time (the first before them all)
       slider.max = String(notches.length > 0 ? notches.length - 1 : STEPS);

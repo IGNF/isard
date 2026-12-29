@@ -410,7 +410,11 @@ export const identitiesOf = (
 
 /** @internal The features' properties as the engine reads them (`setFeatureProperties`): a JSON list in their order */
 export const propertiesJson = <P>(properties: (index: number) => P, count: number): string =>
-  JSON.stringify(Array.from({ length: count }, (_, i) => properties(i)));
+  JSON.stringify(
+    Array.from({ length: count }, (_, i) => properties(i)),
+    // An Arrow column's 64-bit integers, which JSON has not
+    (_, value: unknown) => (typeof value === 'bigint' ? Number(value) : value),
+  );
 
 /** @internal A feature layer's style as the engine takes it (`styleFeatures`): JSON, each function of the feature
  * called here for each one and its values sent (`{ "values": [...] }`) */

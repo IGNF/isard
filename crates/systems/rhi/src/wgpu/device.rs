@@ -110,7 +110,7 @@ impl Device {
         let (target, format, alpha_mode) = match surface {
             Some(surface) => {
                 let capabilities = surface.get_capabilities(&adapter);
-                // Colors written as they are (no sRGB view), as the WebGL2 engine's canvas
+                // Colors written as they are (no sRGB view): the shaders give them encoded already
                 let format = capabilities
                     .formats
                     .iter()

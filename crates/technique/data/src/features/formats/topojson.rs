@@ -1,4 +1,4 @@
-//! A TopoJSON topology's object read into columns: a `GeometryCollection` gives a feature per member, another
+//! A TopoJSON (its specification 1.0) topology's object read into columns: a `GeometryCollection` gives a feature per member, another
 //! geometry one feature; its arcs stitched (each after the first without its first point, the last of the one before;
 //! `~i` for arc i reversed) and dequantized by its transform, its ids and properties kept. A kind takes what GeoJSON's
 //! reader takes (`geojson`). Positions in the topology's coordinates (longitudes and latitudes, as TopoJSON's
@@ -47,7 +47,7 @@ impl<'de> Deserialize<'de> for Keys {
     }
 }
 
-/// The names of a topology's objects in the order it gives them: its first is the one read when none is named
+/// The name of a topology's first object, in the order the document gives them: the one read when none is named
 fn first_object(bytes: &[u8]) -> Option<String> {
     struct Topology(Option<String>);
 
@@ -211,6 +211,8 @@ impl Topology {
 /// # Errors
 /// When the bytes are not JSON, or the topology has no such object
 pub fn read(bytes: &[u8], name: Option<&str>, kind: Kind) -> Result<Features, String> {
+    // A byte order mark ahead of the text ignored, as RFC 8259 allows
+    let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
     let topology: Value = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
     let objects = topology.get("objects").and_then(Value::as_object);
     let name = name.map(str::to_owned).or_else(|| first_object(bytes));

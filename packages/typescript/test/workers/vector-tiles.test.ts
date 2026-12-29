@@ -135,6 +135,7 @@ send({
   },
   formats: { astc: false, bptc: false, etc: false, s3tc: false },
   keptBytes: keptShare(2),
+  requestChannel: 'requests',
 });
 const requestsAfterModules = server.mock.calls.length;
 

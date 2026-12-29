@@ -367,6 +367,44 @@ describe('immersive session', () => {
     Reflect.set(globalThis, 'XRGPUBinding', own);
   });
 
+  test('a session left while it starts is refused, the map never paused', async () => {
+    const paused: boolean[] = [];
+    const previousSpace = session.requestReferenceSpace;
+
+    const own = Reflect.get(globalThis, 'XRGPUBinding');
+
+    Reflect.set(
+      globalThis,
+      'XRGPUBinding',
+      class {
+        getPreferredColorFormat = () => 'rgba8unorm';
+        createProjectionLayer = () => ({});
+      },
+    );
+    listeners.delete('end');
+    session.requestReferenceSpace = async () => {
+      // The user takes the headset off meanwhile
+      await session.end();
+
+      return 'floor';
+    };
+    await expect(
+      startXR(
+        {
+          engine: () => gpuEngine(() => undefined),
+          center: () => [0, 0],
+          elevationAt: () => undefined,
+          pause: (p) => paused.push(p),
+          featureAt: () => undefined,
+        },
+        'immersive-vr',
+      ),
+    ).rejects.toThrow('ended before it was drawn');
+    expect(paused).toEqual([]);
+    session.requestReferenceSpace = previousSpace;
+    Reflect.set(globalThis, 'XRGPUBinding', own);
+  });
+
   test('a browser that does not bind WebXR to WebGPU: no session, said so', async () => {
     const host = {
       engine: () => ({ gpuDevice: () => ({}), renderXrTexture: () => false }),

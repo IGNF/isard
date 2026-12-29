@@ -2,8 +2,8 @@
  * What a component loads, declared rather than written as an effect: `useSource(wfs(typeName, box))` gives the
  * Géoplateforme's features once fetched (undefined before), to give to a `<Layer>`'s `data`; `geojson(url)`,
  * `gpx(url)`, `shapefile(url)`, `windGrids(url)` the same, `useLoaded(key, load)` anything else. Loaded again only when
- * the source changes (its key), given up when the component goes; React's strict mode, mounting twice, loads once what
- * it keeps. A source is plain data compared by its key: written inline at each render, it loads nothing again.
+ * the source changes (its key), given up when the component goes; React's strict mode mounts
+ * twice: the first load is given up. A source is plain data compared by its key: written inline at each render, it loads nothing again.
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -67,7 +67,7 @@ export const ogcFeatures = <P = Properties>(
   });
 
 /** The wind of a GRIB2 or NetCDF file (`map.readGrids`, `windFields`): a flow layer's `fields`, read by the map's
- * workers (inside an `<IsardMap>`) */
+ * workers (inside an `<IsardMap>`); its download is not given up when the component goes, its result is dropped */
 export const windGrids = (url: string, options: WindComponents = {}): Source<TimedField[]> => ({
   $source: `wind:${url}:${JSON.stringify(options)}`,
   map: true,

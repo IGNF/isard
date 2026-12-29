@@ -1,0 +1,20 @@
+/** The options a map takes again after its creation */
+import { expect, test } from 'bun:test';
+import { LIVE_OPTIONS } from '../../src/map/live-options.ts';
+import type { GeoMap } from '../../src/map.ts';
+
+test('the hillshade changes the default basemap too, and a basemap taken away gives the default back', () => {
+  const set: unknown[][] = [];
+  const map = { setBasemap: (...args: unknown[]) => set.push(args) } as unknown as GeoMap;
+
+  LIVE_OPTIONS.hillshade?.(map, { hillshade: 0.5 });
+  LIVE_OPTIONS.basemap?.(map, {});
+  LIVE_OPTIONS.basemap?.(map, { body: 'moon' });
+  expect(set).toEqual([
+    ['osm-positron', 0.5],
+    ['osm-positron', 0],
+    ['none', 0],
+  ]);
+  // One function: a change of the two sets them once
+  expect(LIVE_OPTIONS.basemap).toBe(LIVE_OPTIONS.hillshade);
+});

@@ -461,6 +461,23 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 - `line-blur` as MapLibre's, a blur of 1 pixel included; a network's lines are as wide as asked, 1 pixel wider before.
 
+- Shapefile: the records marked deleted are left out, the fields' names follow the file's encoding, a file without a
+  `.cpg` follows the code page its `.dbf` names (437, 850). GeoJSON and TopoJSON with a byte order mark are read; an `id` on a
+  collection is no longer a feature. GeoArrow's empty points have no position, a measure (`x, y, m`) is no longer a
+  height. A KTX2 image whose sides are not multiples of 4 is drawn.
+
+- `setQuality('auto')` on a map made with another quality adapts it; an immersive session ends with its map or its GPU
+  device, and one left while it starts no longer pauses the map; a map destroyed starts no worker again; a report counts
+  its own page's requests only.
+
+- `<IsardMap>` and `<isard-map>`: `hillshade` changes the default basemap too, and `basemap` taken away gives it back.
+
+- Two fingers put down and lifted are no longer a click; the search control reads `2.35,48.85`; a marker's popup opens
+  from the keyboard; a marker's own `display` is kept.
+
+- Python: a shapely geometry is drawn; missing numbers inside lists are read; `geoplateforme_wfs` reads every page where the
+  server writes its count as a text.
+
 - A text's lines leave out the spaces round them; an icon fitted to its text follows `icon-offset`; a custom shader's
   uniform named by a word WGSL reserves is refused by its name; a SQLite key past 2^53 finds its own row.
 

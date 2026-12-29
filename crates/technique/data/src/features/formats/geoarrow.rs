@@ -380,16 +380,23 @@ pub fn read(encoding: Encoding, chunks: &[Chunk], kind: Kind) -> Result<Geometry
         offsets,
     };
 
-    // Only a column that has nulls is written again
-    Ok(if chunks.iter().any(|c| c.valid.is_some_and(|v| v.contains(&false))) {
-        without_null_rows(&geometry, chunks)
-    } else {
-        geometry
-    })
+    // GeoArrow writes an empty point as `NaN NaN`
+    let empty = |[x, y]: &[f64; 2]| x.is_nan() && y.is_nan();
+    let empty_points = matches!(encoding, Encoding::Point) && geometry.positions.as_chunks::<2>().0.iter().any(empty);
+
+    // Only a column that has nulls or empty points is written again
+    Ok(
+        if empty_points || chunks.iter().any(|c| c.valid.is_some_and(|v| v.contains(&false))) {
+            without_null_rows(&geometry, chunks, empty_points)
+        } else {
+            geometry
+        },
+    )
 }
 
-/// The geometry less what its null rows hold (Arrow leaves anything under a null): those features without geometry
-fn without_null_rows(geometry: &Geometry, chunks: &[Chunk]) -> Geometry {
+/// The geometry less what its null rows hold (Arrow leaves anything under a null), and less its empty points (NaN) when
+/// it is of points: those features without geometry
+fn without_null_rows(geometry: &Geometry, chunks: &[Chunk], points: bool) -> Geometry {
     let mut out = Geometry {
         kind: geometry.kind,
         positions: Vec::with_capacity(geometry.positions.len()),
@@ -401,7 +408,7 @@ fn without_null_rows(geometry: &Geometry, chunks: &[Chunk]) -> Geometry {
         .flat_map(|c| (0..c.length).map(|row| c.valid.is_none_or(|v| v.get(row) == Some(&true))));
 
     for (row, valid) in valid.enumerate() {
-        if !valid {
+        if !valid || (points && geometry.positions[2 * row].is_nan()) {
             let end = out.offsets[0].last().copied().unwrap_or(0);
 
             out.offsets[0].push(end);

@@ -197,7 +197,9 @@ impl LayerRule {
     }
 }
 
-/// Value of four zoom stops (zooms, then values) at a zoom, as the shaders' `stops`
+/// Value of four zoom stops (zooms, then values) at a zoom, as the shaders' `stops`. Two stops at the same
+/// zoom are a step, whose first value holds at that very zoom (a style's steps never meet it: `Expression::zoom_stops`
+/// puts the former value just before)
 #[must_use]
 pub fn stops([z, v]: &[[f32; 4]; 2], zoom: f64) -> f64 {
     let zoom = zoom as f32;

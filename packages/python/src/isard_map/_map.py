@@ -60,8 +60,11 @@ class Map(MapApi, anywidget.AnyWidget):
 
     def add(self, type: str, data: Any = None, id: str | None = None, **settings: Any) -> str | JsObject:
         """Adds a layer of a kind of `map.add` (`'circles'`, `'lines'`, `'fills'`, `'extrusions'`, `'tiles3d'`,
-        `'models'`…) with its options; its id, given or made, is returned. A layer of the same id is replaced."""
+        `'models'`…) with its options; its id, given or made, is returned. A layer of the same id is replaced.
+        With `data` the page holds (a handle), the layer itself is returned, which has no id."""
         if isinstance(data, JsObject):
+            if id is not None:
+                raise ValueError("isard: a layer of data the page holds takes no id: keep the layer returned")
             # Data the page holds (a handle: bytes read there, BD TOPO's buildings…): the layer made there
             return self._invoke("map", "add", ({"type": type, "data": data, **settings},), {})
         self._ids += 1

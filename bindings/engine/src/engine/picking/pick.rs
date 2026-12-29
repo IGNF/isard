@@ -69,7 +69,7 @@ const DETAILS: usize = 64;
 #[derive(Default)]
 pub(crate) struct Picking {
     requests: Requests<Pending>,
-    /// What the data read back says of the features picked, by hit (`points::point_detail`)
+    /// What the data read back says of the features picked, by hit (`lidar::point_detail`)
     details: Vec<(Hit, PickDetail)>,
 }
 

@@ -96,8 +96,8 @@ const placedLayers = (context: VectorTilesContext, kind: PlacedKind): ModelLayer
       host,
     );
   };
-  /** Started, a failure of `layers` or of a style's option (`spacing`), the application's functions, said here; the
-   * style's own is said by its `ready`, a destroyed basemap has none */
+  /** Starts the models. A failure of the application's own functions (`layers`, `spacing`) is said here; when the style
+   * itself failed, its `ready` says so already; a basemap destroyed meanwhile has nothing to say */
   const begin = () => {
     start().catch((error: unknown) => {
       if (context.destroyed()) return;
@@ -107,8 +107,8 @@ const placedLayers = (context: VectorTilesContext, kind: PlacedKind): ModelLayer
       );
     });
   };
-  const restored = ({ restored }: { restored: boolean }) => {
-    if (restored) begin();
+  const restored = (event: { restored: boolean }) => {
+    if (event.restored) begin();
   };
 
   layers[0].companions.push(...layers.slice(1));

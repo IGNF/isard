@@ -119,7 +119,7 @@ fn decode_loop(wake: &Wake, queue: &Mutex<Receiver<Job>>) {
 }
 
 /// An image's bytes as RGBA8 pixels, straight alpha, at `size` (a square resized, or its own size); its edges read
-/// when asked
+/// when asked. The orientation its EXIF gives is not applied, as the browser's is
 fn decode(bytes: &[u8], size: DecodeSize) -> Pixels {
     let mut rgba = image::load_from_memory(bytes).map_err(|e| e.to_string())?.into_rgba8();
 

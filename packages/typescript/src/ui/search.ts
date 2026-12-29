@@ -34,7 +34,10 @@ export const typedCoordinates = (text: string, crs: CrsLike = 'EPSG:2154'): Geoc
     }
   }
 
-  const parts = text
+  // A comma alone separates two numbers that have their decimal point (`2.35,48.85`), or two of 5 digits or more, a
+  // CRS's metres (`652000,6862000`); else it is a decimal comma
+  const apart = /^\s*(-?\d+\.\d+|-?\d{5,}),(-?\d+\.\d+|-?\d{5,})\s*$/.exec(text);
+  const parts = (apart ? `${apart[1]} ${apart[2]}` : text)
     .trim()
     .split(/\s*[;\s]\s*|,\s+/)
     .filter(Boolean)
@@ -100,6 +103,7 @@ export class SearchControl implements Control {
     input.setAttribute('aria-expanded', 'false');
     list.id = listId;
     list.setAttribute('role', 'listbox');
+    list.setAttribute('aria-label', placeholder);
     list.hidden = true;
     element.append(input, list);
 
@@ -190,8 +194,10 @@ export class SearchControl implements Control {
       const count = state.places.length;
 
       if (e.key === 'ArrowDown' && count > 0) state.active = (state.active + 1) % count;
-      else if (e.key === 'ArrowUp' && count > 0) state.active = (state.active - 1 + count) % count;
-      else if (e.key === 'Enter') pick(Math.max(0, state.active));
+      else if (e.key === 'ArrowUp' && count > 0) {
+        // From none, to the last
+        state.active = state.active <= 0 ? count - 1 : state.active - 1;
+      } else if (e.key === 'Enter') pick(Math.max(0, state.active));
       else if (e.key === 'Escape') close();
       else return;
       e.preventDefault();

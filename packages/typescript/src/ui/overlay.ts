@@ -57,6 +57,9 @@ export interface Positioned {
   position(size: Point): void;
 }
 
+/** The `display` of its own of each element hidden out of the view, given back when it is seen again */
+const ownDisplay = new WeakMap<HTMLElement, string>();
+
 /** Moves `element` so that its anchor sits on `lonLat`, `height` metres above the ground, or hides it when the
  * position is out of sight; returns the screen point */
 const place = (
@@ -76,12 +79,18 @@ const place = (
     point[1] > -MARGIN &&
     point[1] < size[1] + MARGIN;
 
+  const own = ownDisplay.get(element);
+
   if (!visible) {
+    if (own === undefined) ownDisplay.set(element, element.style.display);
     element.style.display = 'none';
 
     return undefined;
   }
-  element.style.display = '';
+  if (own !== undefined) {
+    element.style.display = own;
+    ownDisplay.delete(element);
+  }
 
   // Whole pixels: a fractional translation blurs text and icons
   const x = Math.round(point[0] + offset[0]);
@@ -170,6 +179,7 @@ export class Marker {
     this.element.addEventListener('pointerup', (e) => this.up(e));
     this.element.addEventListener('pointercancel', (e) => this.up(e));
     this.element.addEventListener('click', (e) => this.click(e), { capture: true });
+    this.element.addEventListener('keydown', (e) => this.key(e));
   }
 
   getElement(): HTMLElement {
@@ -228,6 +238,12 @@ export class Marker {
     this.popup?.remove();
     this.popup = popup;
     popup?.setHeight(this.height);
+    // Reached with Tab and opened with Enter or Space, as MapLibre's
+    if (popup) {
+      if (!this.element.hasAttribute('tabindex')) this.element.tabIndex = 0;
+      if (!this.element.hasAttribute('role')) this.element.setAttribute('role', 'button');
+      if (!this.element.hasAttribute('aria-label')) this.element.setAttribute('aria-label', 'Map marker');
+    }
 
     return this;
   }
@@ -349,6 +365,13 @@ export class Marker {
     this.swallowClick = true;
     this.element.classList.remove('isard-marker-dragging');
     this.events.emit('dragend', { target: this, lonLat: this.getLonLat() });
+  }
+
+  /** Enter and Space on the marker itself (not on a button inside it, which has its own click) */
+  private key(e: KeyboardEvent): void {
+    if (!this.popup || e.target !== this.element || (e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault();
+    this.togglePopup();
   }
 
   private click(e: MouseEvent): void {

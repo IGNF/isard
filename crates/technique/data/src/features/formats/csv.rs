@@ -1,8 +1,9 @@
 //! CSV read into columns: a feature per row, a point from its longitude and latitude columns (a decimal comma read as
 //! a point, as French files separated by semicolons write them), or the geometry of its WKT column (`wkt`); the other
 //! columns as properties. A column has one type: numbers when every filled cell reads as one, an empty cell null; else
-//! texts, an empty cell an empty text. So the codes of the communes stay texts, `75056` as `01053`, whose leading zero is
-//! no number's. A row without a position has no geometry. Quoted fields hold separators, line breaks and doubled quotes (RFC 4180).
+//! texts, an empty cell an empty text. So a column of
+//! commune codes stays text as soon as one has a leading zero (`01053`), which no number has: `75056` beside it is a
+//! text too. A row without a position has no geometry. Quoted fields hold separators, line breaks and doubled quotes (RFC 4180).
 //! The positions stay in the file's CRS: the layer says which (`CsvOptions::crs` in the API).
 
 use super::wkt;
@@ -62,7 +63,7 @@ fn rows(text: &str, delimiter: char) -> Vec<Vec<String>> {
     out
 }
 
-/// Whether a text reads as a number: `-?(0|[1-9]\d*)(\.\d+)?([eE][-+]?\d+)?`
+/// Whether a text reads as one of JSON's numbers (RFC 8259, section 6): `-?(0|[1-9]\d*)(\.\d+)?([eE][-+]?\d+)?`
 fn reads_as_number(text: &str) -> bool {
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
     let unsigned = text.strip_prefix('-').unwrap_or(text);
@@ -114,7 +115,7 @@ fn coordinate(field: Option<&String>) -> f64 {
 /// The column given, else the first header among `names` (case aside)
 fn column(header: &[String], names: &[&str], given: Option<&String>) -> Option<usize> {
     match given {
-        Some(given) => header.iter().position(|h| h == given),
+        Some(given) => header.iter().position(|h| h.trim() == given.trim()),
         None => header
             .iter()
             .position(|h| names.contains(&h.trim().to_lowercase().as_str())),

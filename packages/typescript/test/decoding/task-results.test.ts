@@ -116,6 +116,7 @@ const init = (): void =>
       },
       formats: { astc: false, bptc: false, etc: false, s3tc: false },
       keptBytes: 16 << 20,
+      requestChannel: 'requests',
     },
     () => undefined,
   );

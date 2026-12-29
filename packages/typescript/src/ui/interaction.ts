@@ -185,7 +185,8 @@ export class Interaction {
     } else {
       this.map.engine.clearPivot();
     }
-    this.moved = false;
+    // A gesture of several fingers is no click
+    this.moved = this.pointers.size > 1;
     // Grabbing the map stops what moves it by itself (inertia, wheel zoom) and any running animation
     this.map.engine.grab();
     this.map.animate(undefined);

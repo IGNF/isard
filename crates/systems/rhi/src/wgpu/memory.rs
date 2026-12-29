@@ -1,7 +1,7 @@
 //! The GPU's memory port (`memory::Gpu`) on wgpu: the buffers and tables the layers hold by handle,
 //! made and written here, looked up when a pass is encoded (`objects`), freed once given back and the lists made again
 //! (`release`, at the start of a frame). The groups binding them are made here too, kept by the object each holds as
-//! its own (`group`: an index, no hashing a draw) and dropped with the first object they bind freed.
+//! its own (`try_group`: an index, no hashing a draw) and dropped with the first object they bind freed.
 
 use super::device::DEPTH;
 use super::mips::Mips;
@@ -116,7 +116,7 @@ pub struct Objects {
     buffers: Slots<wgpu::Buffer>,
     tables: Slots<(wgpu::Texture, wgpu::TextureView)>,
     /// The textures behind the images, by number: an array made here (`Gpu::array`: a raster source's pool, its
-    /// texture kept), or a view of the engine's kept by handle (`Memory::image`: the icon atlas, the relief's ground
+    /// texture kept), or a view of the engine's kept by handle (`Memory::keep_view`: the icon atlas, the relief's ground
     /// depth, a vector layer's pixels' colors)
     images: Slots<(Option<wgpu::Texture>, wgpu::TextureView)>,
 }
@@ -818,6 +818,13 @@ impl Gpu for Memory {
         }
 
         let (width, height) = levels[0].size;
+
+        if !width.is_multiple_of(4) || !height.is_multiple_of(4) {
+            return Err(format!(
+                "{format:?} image of {width} × {height}: its sides are not multiples of 4, as WebGPU asks"
+            ));
+        }
+
         let most = self.device.limits().max_texture_dimension_2d;
 
         if width.max(height) > most {

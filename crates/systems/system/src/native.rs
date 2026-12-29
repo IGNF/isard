@@ -1,5 +1,6 @@
 //! The native ports: HTTPS on the calling thread (`ureq`: rustls, gzip, the proxy of `https_proxy`) with a cache on
-//! disk standing for the browser's HTTP cache (`Network`), the thread's own sleep (`Thread`), and `block_on` to wait
+//! disk standing for the browser's HTTP cache (`Network`: an answer is kept for ever, whatever its `Cache-Control`
+//! says, `reload` alone replacing it), the thread's own sleep (`Thread`), and `block_on` to wait
 //! for a future on a thread. A request is made when its future is first polled, to its end: call it from a thread of
 //! its own, never the window's.
 //!
@@ -95,7 +96,7 @@ impl Network {
         let request = match range {
             Some(range) => request.header(
                 "Range",
-                format!("bytes={}-{}", range.start, range.end.saturating_sub(1)),
+                format!("bytes={}-{}", range.start, range.end.saturating_sub(1).max(range.start)),
             ),
             None => request,
         };
@@ -114,11 +115,13 @@ impl Network {
         };
         let mut response = request.call()?;
         let status = response.status().as_u16();
+        // Whole seconds; the other form RFC 9110 allows, a date, is not read
         let retry_after = response
             .headers()
             .get("retry-after")
             .and_then(|v| v.to_str().ok())
-            .and_then(|s| s.trim().parse().ok());
+            .and_then(|s| s.trim().parse::<u32>().ok())
+            .map(f64::from);
         // Whole whatever its size, as the browser's `fetch`: it grows as it comes, not from the length announced
         let body = response.body_mut().with_config().limit(u64::MAX).read_to_vec()?;
 

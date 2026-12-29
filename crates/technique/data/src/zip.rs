@@ -1,5 +1,5 @@
 //! The entries of a zip archive, read from its central directory: each one's name and bytes, stored or deflated
-//! (`flate2`). What a zipped Shapefile and a SOG file are read from.
+//! (`flate2`), as PKWARE's APPNOTE describes them (4.3.7, 4.3.12, 4.3.16); zip64 is not read. What a zipped Shapefile and a SOG file are read from.
 
 use crate::bounds;
 use std::borrow::Cow;

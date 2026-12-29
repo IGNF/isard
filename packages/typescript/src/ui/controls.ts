@@ -2,8 +2,10 @@
  * Controls: elements in a corner of the map. A control is anything with `onAdd` and `onRemove`, as in MapLibre, so
  * applications write their own; the navigation buttons and the attribution are built in.
  */
+
 import type { CrsLike } from '../geodesy/geodesy.api.ts';
 import type { GeoMap } from '../map.ts';
+import { defined } from '../util/defined.ts';
 import { RAD } from '../util/geo.ts';
 
 export type ControlPosition = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
@@ -60,7 +62,13 @@ export class NavigationControl implements Control {
   private stopListening: (() => void) | undefined;
 
   constructor(options: NavigationOptions = {}) {
-    this.options = { showZoom: true, showCompass: true, visualizePitch: false, north: 'EPSG:4326', ...options };
+    this.options = {
+      showZoom: true,
+      showCompass: true,
+      visualizePitch: false,
+      north: 'EPSG:4326',
+      ...defined(options),
+    };
   }
 
   onAdd(map: GeoMap): HTMLElement {
@@ -89,7 +97,8 @@ export class NavigationControl implements Control {
 
         const { bearing, pitch } = map.getCamera();
 
-        // Seen from above when tilted: the needle lies back with the ground, squashed by cos(pitch)
+        // Seen from above when tilted: the needle lies back with the ground, squashed by cos(pitch), and larger by its
+        // root (MapLibre's `NavigationControl`)
         needle.style.transform = this.options.visualizePitch
           ? `scale(${1 / Math.cos(pitch * RAD) ** 0.5}) rotateX(${pitch}deg) rotateZ(${-bearing}deg)`
           : `rotate(${-bearing}deg)`;

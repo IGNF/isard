@@ -21,7 +21,11 @@ def to_geojson(data: Any) -> dict[str, Any]:
     if interface is None:
         raise TypeError(f"isard: no GeoJSON in a {type(data).__name__} (a dict, a JSON string or __geo_interface__)")
     # Through JSON: plain values only (numpy numbers, timestamps written as the frame's to_json writes them)
-    return json.loads(json.dumps(interface, default=str))
+    read = json.loads(json.dumps(interface, default=str))
+    if read.get("type") in ("Feature", "FeatureCollection"):
+        return read
+    # A geometry alone (shapely's): the feature of it
+    return {"type": "Feature", "properties": {}, "geometry": read}
 
 
 def prop(name: str, default: Any = None) -> dict[str, Any]:
@@ -39,8 +43,8 @@ def plain(value: Any) -> Any:
     if hasattr(value, "tolist"):
         value = value.tolist()
     if isinstance(value, list):
-        return [None if isinstance(v, float) and math.isnan(v) else v for v in value]
-    return value
+        return [plain(v) for v in value]
+    return None if isinstance(value, float) and math.isnan(value) else value
 
 
 def options(values: dict[str, Any]) -> dict[str, Any]:

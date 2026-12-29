@@ -10,7 +10,7 @@ import { IGN_PRESETS } from '../cartography/geoplateforme.ts';
 import { VectorTiles } from '../cartography/vectortiles.ts';
 import { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
-import { defaultBackground } from '../settings.ts';
+import { collisionSettings, DEFAULTS, defaultBackground, defaultBasemap } from '../settings.ts';
 import type { MapDescription } from '../types.api.ts';
 import type { GeoMapOptions } from '../types.ts';
 import { type ControlSpec, controlOf } from '../ui/control-spec.ts';
@@ -114,21 +114,21 @@ const applyScene = (map: GeoMap, prev: Scene, next: Scene): void => {
 
   if (changed('body')) throw new Error('isard: a map keeps its body (the Earth, the Moon…): make another map');
   if (changed('basemap') || changed('hillshade')) {
-    map.setBasemap(next.basemap ?? (earth ? 'osm-positron' : 'none'), next.hillshade ?? 0);
+    map.setBasemap(next.basemap ?? defaultBasemap(earth), next.hillshade ?? 0);
   }
-  if (changed('projection')) map.setProjection(next.projection ?? 'globe');
+  if (changed('projection')) map.setProjection(next.projection ?? DEFAULTS.projection);
   if (changed('terrain')) map.setTerrain(next.terrain ?? false);
   if (changed('atmosphere')) map.setAtmosphere(next.atmosphere);
   if (changed('sky')) map.setSky(next.sky ?? true);
   if (changed('background')) map.setBackground(next.background ?? defaultBackground(earth));
   if (changed('sun')) map.setSun(next.sun);
   if (changed('quality')) map.setQuality(next.quality ?? 'high');
-  if (changed('loading')) map.setLoading(next.loading ?? 'immediate');
+  if (changed('loading')) map.setLoading(next.loading ?? DEFAULTS.loading);
   if (changed('targetFrameRate')) map.setTargetFrameRate(next.targetFrameRate);
-  if (changed('minZoom')) map.setMinZoom(next.minZoom ?? 0);
-  if (changed('maxZoom')) map.setMaxZoom(next.maxZoom ?? 22);
-  if (changed('maxPitch')) map.setMaxPitch(next.maxPitch ?? 70);
-  if (changed('collisions')) map.setCollisions(next.collisions ?? { ground: true, buildings: false, clearance: 2 });
+  if (changed('minZoom')) map.setMinZoom(next.minZoom ?? DEFAULTS.minZoom);
+  if (changed('maxZoom')) map.setMaxZoom(next.maxZoom ?? DEFAULTS.maxZoom);
+  if (changed('maxPitch')) map.setMaxPitch(next.maxPitch ?? DEFAULTS.maxPitch);
+  if (changed('collisions')) map.setCollisions(collisionSettings(next.collisions));
   if (changed('orthographic')) map.setOrthographic(next.orthographic ?? false);
 };
 

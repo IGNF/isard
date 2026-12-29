@@ -64,7 +64,7 @@ export const decodeImage = async (blob: Blob, size: number, { signal }: Running)
 let pixelsCanvas: OffscreenCanvasRenderingContext2D | undefined;
 
 /** An image's pixels at `size` × `size`, read as data (a relief's altitudes in their colors, unpacked by the engine):
- * straight alpha, its colors as they are, another size resized to the nearest pixel (an interpolated color is no
+ * straight alpha, its colors as they are where it is opaque (a canvas keeps them premultiplied), another size resized to the nearest pixel (an interpolated color is no
  * value) */
 export const decodePixels = async (blob: Blob, size: number, { signal }: Running): Promise<Answer> => {
   const bitmap = await createImageBitmap(blob, {

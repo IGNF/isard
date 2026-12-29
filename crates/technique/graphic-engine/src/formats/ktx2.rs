@@ -146,7 +146,16 @@ pub fn transcode(bytes: &[u8], formats: Formats) -> Result<Transcoded, String> {
     check(bytes)?;
 
     let file = basisu::Transcoder::new(bytes).map_err(ktx2)?;
-    let format = target(formats, file.has_alpha());
+    let whole_blocks = file
+        .image_level_info(0)
+        .is_ok_and(|image| image.width.is_multiple_of(4) && image.height.is_multiple_of(4));
+    // WebGPU takes an image compressed by blocks of 4 × 4 only with sides that are multiples of 4
+    // (`KHR_texture_basisu` asks for them too): another one uncompressed
+    let format = if whole_blocks {
+        target(formats, file.has_alpha())
+    } else {
+        TargetFormat::Rgba32
+    };
     let levels = (0..file.level_count())
         .map(|level| {
             let info = file.image_level_info(level).map_err(ktx2)?;

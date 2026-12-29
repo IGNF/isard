@@ -71,3 +71,10 @@ test('coordinates typed name their CRS by its code; one of the application has n
     })?.label,
   ).toBe('652000 6862000');
 });
+
+test('two numbers apart by a comma alone are read when it cannot be a decimal one', () => {
+  expect(typedCoordinates('2.35,48.85')?.lonLat).toEqual([2.35, 48.85]);
+  expect(typedCoordinates('652000,6862000')?.lonLat[0]).toBeCloseTo(2.34, 1);
+  expect(typedCoordinates('2,35 48,85')?.lonLat).toEqual([2.35, 48.85]);
+  expect(typedCoordinates('48,85')).toBeUndefined();
+});

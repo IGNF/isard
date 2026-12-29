@@ -145,6 +145,10 @@ pub fn decoded(text: &str) -> Option<String> {
         if *first == b'%' {
             let (escape, after) = after.split_at_checked(2)?;
 
+            // `from_str_radix` takes a sign, which an escape has not
+            if !escape.iter().all(u8::is_ascii_hexdigit) {
+                return None;
+            }
             bytes.push(u8::from_str_radix(std::str::from_utf8(escape).ok()?, 16).ok()?);
             rest = after;
         } else {

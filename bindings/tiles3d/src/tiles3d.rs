@@ -40,8 +40,8 @@ export interface TextureFormats {
 }
 
 /**
- * A texture compressed for the GPU, a KTX2 image transcoded or an opaque image compressed in BC1 or ETC1: a WebGL
- * internal format and its mip levels, from the largest
+ * A texture compressed for the GPU, a KTX2 image transcoded or an opaque image compressed in BC1 or ETC1: the
+ * number of its format (`BlockFormat`) and its mip levels, from the largest
  */
 export interface CompressedTexture {
   /** The number of its format (`BlockFormat::number`): compressed, or RGBA8 for a KTX2 image when the GPU reads none of

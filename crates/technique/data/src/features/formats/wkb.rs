@@ -64,7 +64,7 @@ pub fn write_mixed(bytes: &[u8], geometries: &mut MixedGeometries) {
     });
 }
 
-/// Bytes of a `GeoPackage` geometry's envelope, by its indicator (flags bits 1 to 3)
+/// Bytes of a `GeoPackage` geometry's envelope, by its indicator (flags bits 1 to 3: OGC 12-128, 2.1.3)
 const ENVELOPES: [usize; 5] = [0, 32, 48, 48, 64];
 
 /// The WKB of a `GeoPackage` geometry blob, after its `GP` header (version, flags, SRS id, envelope); None for an empty

@@ -152,7 +152,7 @@ export interface Labels {
 }
 
 /** Numbers per quad: its label's index, its place, its atlas coordinates, its scale (a glyph's; -1 or -2: an icon),
- * its turn */
+ * its turn (`QUAD_FLOATS`, `isard_graphic_engine::scene::text`) */
 const QUAD = 11;
 
 /** Labels of the features `from` to `to` (excluded) of a list */
@@ -346,10 +346,10 @@ export abstract class SymbolLayerBase<P = Properties> extends Layer {
 
       made.free();
 
-      const pause = await this.host.glyphs.load(fonts, starts);
+      const pauseMs = await this.host.glyphs.load(fonts, starts);
 
       if (generation !== this.generation) return undefined;
-      if (pause !== undefined) this.labelAgain(pause);
+      if (pauseMs !== undefined) this.labelAgain(pauseMs);
     }
 
     return undefined;
