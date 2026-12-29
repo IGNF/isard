@@ -141,6 +141,13 @@ pub trait ViewHost {
     /// The frame's targets are prepared (`MapView::targets`): what the host keeps of them for its own layers
     fn targets_prepared(&mut self) {}
 
+    /// Whether what a frame uploads or places of the host's own is still on its way (a tile asked for, a style), asked
+    /// once this frame's uploads are done: said before them, the last tile uploaded would leave the map loading, and
+    /// no other frame would come to say the contrary
+    fn still_loads(&self) -> bool {
+        false
+    }
+
     /// Whether labels still fading keep the map loading (a host waiting for a still picture)
     fn waits_for_labels(&self) -> bool {
         false
@@ -450,7 +457,7 @@ impl<T: ViewHost> ViewFrame<'_, T> {
         self.draw_scene(view, &updated.steps, now, into)?;
 
         // The next probe the camera or the host asked for, drawn after the frame
-        let loading = updated.loading || tiles_waiting || self.host_loading;
+        let loading = updated.loading || tiles_waiting || self.host_loading || self.host.still_loads();
         let (map_view, backend, _) = self.host.parts();
 
         map_view.run_probe(backend, (now, loading))?;

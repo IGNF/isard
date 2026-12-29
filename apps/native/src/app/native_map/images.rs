@@ -8,6 +8,7 @@ use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 use isard_graphic_engine::renderer::frame::SceneImages;
 use isard_layers::imagery::klv;
 use isard_layers::imagery::layer::{NewPlace, PanoramaSet, SceneImage, prepare_images, scene_images};
+use isard_layers::layered_map::frame::ViewHost;
 use isard_layers::xyz::native::Image;
 use isard_map::camera::View;
 use isard_map::map::layer::Layer;
@@ -84,7 +85,7 @@ impl<B: NativeBackend> NativeMap<B> {
                 shown.placed = Some((index, height, self.now));
                 self.panorama = Some(shown);
             }
-            Some((_, _, since)) if (map.tiles_loading || self.waiting) && self.now - since < RELIEF_WAIT_MS => {
+            Some((_, _, since)) if (map.tiles_loading || self.still_loads()) && self.now - since < RELIEF_WAIT_MS => {
                 self.panorama = Some(shown);
             }
             Some((index, placed, _)) if (placed - height).abs() > f64::EPSILON => {

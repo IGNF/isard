@@ -472,6 +472,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- The native application's map no longer says that it still loads once its last vector tile is drawn: the frame that
+  uploaded it answered from before the upload, and nothing asked for another until the map moved.
+
 - Dashed lines of a MapLibre style with `line-cap: square` keep their dashes at their length, as MapLibre does: each
   was half a width longer at both ends, which filled the short gaps.
 
