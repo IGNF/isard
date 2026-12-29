@@ -4,6 +4,7 @@
 //! altitude of the map (`ReliefAltitude`) and what was drawn of the renderer (`Probes`).
 
 use crate::camera::Pose;
+use crate::camera::scale::ground_distance;
 use crate::camera::tiles::{ReliefTops, TileId};
 use crate::camera::{Camera, FirstPerson, MAX_LAT, View};
 use crate::camera::{FitBox, Padding};
@@ -437,12 +438,31 @@ impl Navigation {
 
     /// The Mercator position on the ground (the relief) under a screen point (CSS pixels), None above the horizon
     pub fn ground_mercator(&self, surfaces: Surfaces, x: f64, y: f64) -> Option<DVec2> {
-        let altitude = self
-            .cpu_altitude(surfaces.0, x, y)
-            .or_else(|| self.surface_point(surfaces, x, y).map(|(_, altitude, _)| altitude))
-            .unwrap_or(self.camera.elevation);
+        let altitude = self.altitude_under(surfaces, x, y);
 
         self.camera.ground_at(&self.camera.view(), x, y, altitude)
+    }
+
+    /// Altitude (metres, exaggeration included) of the ground under a screen point (CSS pixels), the center's where
+    /// nothing tells
+    fn altitude_under(&self, surfaces: Surfaces, x: f64, y: f64) -> f64 {
+        self.cpu_altitude(surfaces.0, x, y)
+            .or_else(|| self.surface_point(surfaces, x, y).map(|(_, altitude, _)| altitude))
+            .unwrap_or(self.camera.elevation)
+    }
+
+    /// Metres a CSS pixel covers across the screen at a screen point, at the altitude of the ground there: two pixels
+    /// side by side on a slope see points far from each other, which is no scale of the map. None above the horizon
+    pub fn metres_per_pixel(&self, surfaces: Surfaces, x: f64, y: f64) -> Option<f64> {
+        let altitude = self.altitude_under(surfaces, x, y);
+        let view = self.camera.view();
+        let at = |x| {
+            Some(isard_geodesy::crs::lon_lat(
+                self.camera.ground_at(&view, x, y, altitude)?,
+            ))
+        };
+
+        Some(ground_distance(at(x - 0.5)?, at(x + 0.5)?, self.camera.body.radius))
     }
 
     /// The camera moved by the user: finer relief keeps its eye in place, and what the collisions made of the camera
@@ -890,6 +910,29 @@ mod tests {
             nav.camera.elevation,
         ) = (800.0, 600.0, 50.0, 100.0);
         nav
+    }
+
+    #[test]
+    fn a_pixel_covers_the_same_length_whatever_the_slope_it_shows() {
+        /// Ridges running north, 40 pixels apart at the camera's zoom, some 200 m high
+        struct Ridges(f64);
+
+        impl ReliefAltitude for Ridges {
+            fn relief_at(&self, m: DVec2) -> Option<f64> {
+                Some(100.0 + 200.0 * (m.x * self.0 / 40.0).fract())
+            }
+        }
+
+        let nav = navigation();
+        let ridges = Ridges(nav.camera.world_size());
+        let flat = nav.metres_per_pixel((&Flat, &Floor), 400.0, 300.0).unwrap();
+
+        for x in 380..420 {
+            let there = nav.metres_per_pixel((&ridges, &Floor), f64::from(x), 300.0).unwrap();
+
+            // Nearer the camera on a ridge, not stretched by it
+            assert!(there <= flat * 1.01 && there > flat * 0.5, "{x}: {there} for {flat}");
+        }
     }
 
     #[test]

@@ -117,7 +117,7 @@ const viewOf = (map: Pick<GeoMap, 'getBounds' | 'metersPerPixel'>) =>
   [...map.getBounds(), map.metersPerPixel() ?? Number.NaN] as const;
 
 /** Calls `redraw`, for a grid just drawn, when the view is no longer the one drawn: at the end of a move, at another
- * size, and once the map has loaded (the relief come under a still camera changes the metres a pixel covers, so the
+ * size, and once the map has loaded (the relief come under a still camera may move the ground its center shows, so the
  * grid's step). What it returns stops it */
 const followView = (map: Pick<MgrsGridHost, 'getBounds' | 'metersPerPixel' | 'on'>, redraw: () => void) => {
   const drawn = { view: viewOf(map) };

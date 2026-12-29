@@ -474,9 +474,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
-- A CRS's or an MGRS grid added before the relief under it was loaded no longer keeps the step of the flat ground (2 km
-  instead of 1 km in the `overseas` example, now and then) until the map moves: it is fitted again once the map has
-  loaded, and when the map is resized.
+- `GeoMap.metersPerPixel` gives the map's scale over a relief too: measured between two points of a slope, it could be
+  several times too large, which gave the scale bar and the steps of the CRS and MGRS grids now one value, now another.
+- A CRS's or an MGRS grid is fitted again when the map is resized and once it has loaded, not only when it moves.
 - The labels of a vector tile whose task failed are asked for again though the map stays still; natively, a panorama
   waiting for the relief under it is placed again at the end of its wait at the latest.
 - The native application's map no longer says that it still loads once its last vector tile is drawn: the frame that
