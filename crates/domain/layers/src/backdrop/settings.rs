@@ -161,7 +161,7 @@ impl Atmosphere {
             fog: rgb("atmosphere: fogColor", given.fog_color.as_deref().unwrap_or("#f2f5f8"))?,
             sky_horizon_blend: given.sky_horizon_blend.unwrap_or(0.6),
             horizon_fog_blend: given.horizon_fog_blend.unwrap_or(0.7),
-            fog_ground_blend: given.fog_ground_blend.unwrap_or(0.4),
+            fog_ground_blend: given.fog_ground_blend.unwrap_or(0.6),
         })
     }
 }

@@ -294,9 +294,10 @@ pub struct AtmosphereOptions {
     /// Blend from the horizon to the sky color, share of the field of view above the horizon, 0-1 (default 0.6;
     /// `MapLibre`'s: 0.8)
     pub sky_horizon_blend: Option<f64>,
-    /// Blend from the horizon to the fog color below the horizon, 0-1 (default 0.7; `MapLibre`'s: 0.8)
+    /// Blend from the horizon to the fog color below the horizon, 0-1: the higher, the slower (default 0.7). isard's
+    /// own meaning: `MapLibre`'s mixes the two colors
     pub horizon_fog_blend: Option<f64>,
-    /// Share of the distance to the far plane over which the ground fades into the fog, 0-1 (default 0.4;
+    /// Where the ground's fog starts, from the eye (0) to the far plane (1: no fog), as in `MapLibre` (default 0.6;
     /// `MapLibre`'s: 0.5)
     pub fog_ground_blend: Option<f64>,
 }

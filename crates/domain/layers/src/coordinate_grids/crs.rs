@@ -178,7 +178,10 @@ impl ProjectedGrid {
 
         let area = match extent {
             Some(extent) => {
-                let mut ring = rectangle_ring(extent);
+                // Its east past 180° when it is across the antimeridian
+                let [west, south, east, north] = extent;
+                let east = if east < west { east + 360.0 } else { east };
+                let mut ring = rectangle_ring([west, south, east, north]);
 
                 projected(conversion, &mut ring).map_err(GridError::Conversion)?;
 

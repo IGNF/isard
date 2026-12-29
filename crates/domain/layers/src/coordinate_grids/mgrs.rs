@@ -10,8 +10,8 @@ use glam::DVec2;
 use isard_geodesy::mgrs::{grid_zone, square_id};
 use isard_geodesy::projection::{Ellipsoid, Transverse};
 
-/// Lines of a zone at most along each axis (four times this over the zone's box): past them, the zone is left out
-const MAX_LINES: f64 = 30.0;
+/// Lines across a zone's whole box at most along an axis: past them, the zone is left out
+const MAX_LINES: f64 = 120.0;
 /// The lines some 120 CSS pixels apart at least, except the 100 km squares, drawn as long as `ZONES_ALONE` allows
 const MIN_PIXELS_APART: f64 = 120.0;
 /// Past this many metres a pixel, the zones alone: the 100 km squares are 33 pixels wide there
@@ -164,7 +164,7 @@ fn zone_lines(grid: &mut GridDrawing, zone: u32, (west, s, east, n): (f64, f64, 
 
     let size = max - min;
 
-    if size.x.max(size.y) / spacing > MAX_LINES * 4.0 {
+    if size.x.max(size.y) / spacing > MAX_LINES {
         return;
     }
 

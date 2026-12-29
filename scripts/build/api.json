@@ -837,13 +837,13 @@
         },
         {
           "api": {},
-          "doc": "Blend from the horizon to the fog color below the horizon, 0-1 (default 0.7; `MapLibre`'s: 0.8)",
+          "doc": "Blend from the horizon to the fog color below the horizon, 0-1: the higher, the slower (default 0.7). isard's\nown meaning: `MapLibre`'s mixes the two colors",
           "name": "horizon_fog_blend",
           "type": "Option<f64>"
         },
         {
           "api": {},
-          "doc": "Share of the distance to the far plane over which the ground fades into the fog, 0-1 (default 0.4;\n`MapLibre`'s: 0.5)",
+          "doc": "Where the ground's fog starts, from the eye (0) to the far plane (1: no fog), as in `MapLibre` (default 0.6;\n`MapLibre`'s: 0.5)",
           "name": "fog_ground_blend",
           "type": "Option<f64>"
         }
@@ -12023,7 +12023,7 @@
           "name": "Objective"
         },
         {
-          "doc": "An area of operations",
+          "doc": "An area of operations, or a general area (the letters' `GAG---`)",
           "name": "Area"
         }
       ]
@@ -12146,7 +12146,7 @@
       "fields": [
         {
           "api": {},
-          "doc": "Its name: a phase line's (`PL BLUE`), an area's, an objective's",
+          "doc": "Its name: a phase line's (`BLUE`, written `PL BLUE`), an area's, an objective's",
           "name": "name",
           "type": "Option<String>"
         },

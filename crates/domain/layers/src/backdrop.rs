@@ -18,7 +18,7 @@ use isard_map::camera::View;
 use isard_rhi::memory::Gpu;
 use std::rc::Rc;
 
-/// Sky, horizon and fog over the plane (`MapLibre`'s `setSky`)
+/// Sky, horizon and fog over the plane, after `MapLibre`'s `setSky`
 #[derive(Clone, Copy, Debug)]
 pub struct Atmosphere {
     /// Color high in the sky, RGB 0-1
@@ -29,9 +29,11 @@ pub struct Atmosphere {
     pub fog: [f32; 3],
     /// Share of the field of view above the horizon over which the horizon turns into the sky, 0 to 1
     pub sky_horizon_blend: f32,
-    /// Share of half the field of view below the horizon over which the horizon turns into the fog, 0 to 1
+    /// Share of half the field of view below the horizon over which the horizon turns into the fog, 0 to 1 (isard's own
+    /// meaning: `MapLibre`'s `horizon-fog-blend` mixes the two colors)
     pub horizon_fog_blend: f32,
-    /// Share of the distance to the far plane over which the ground fades into the fog (0: no fog on the ground)
+    /// Where the ground's fog starts, as a share of the distance to the far plane: 0 at the eye, 1 no fog (`MapLibre`'s
+    /// `fog-ground-blend`)
     pub fog_ground_blend: f32,
 }
 
@@ -40,9 +42,8 @@ impl Atmosphere {
     #[must_use]
     pub fn fog(&self, view: &View) -> ([f32; 3], [f32; 2]) {
         let far = view.far as f32;
-        let blend = self.fog_ground_blend.clamp(0.0, 1.0);
 
-        (self.fog, [far * (1.0 - blend), far])
+        (self.fog, [far * self.fog_ground_blend.clamp(0.0, 1.0), far])
     }
 }
 
@@ -166,7 +167,7 @@ mod tests {
         fog: [0.9; 3],
         sky_horizon_blend: 0.5,
         horizon_fog_blend: 0.5,
-        fog_ground_blend: 0.25,
+        fog_ground_blend: 0.75,
     };
 
     /// The materials drawn of a backdrop with an atmosphere, space `enabled`, on the globe or the plane

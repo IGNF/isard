@@ -268,8 +268,7 @@ impl isard_map::map::layer::Layer for FillLayer {
         });
     }
 
-    // Over the relief, its lists into the ground's pages a stage each
-    // On flat ground it draws into the frame (`prepare`): no page composed for it
+    // Over the relief, it is drawn into the ground's pages; on flat ground into the frame (`prepare`), without a page
     fn overlaid(
         &self,
         zoom: f64,

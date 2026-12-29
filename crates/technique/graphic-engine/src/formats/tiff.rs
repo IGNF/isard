@@ -153,6 +153,8 @@ pub struct Decoding {
     pub samples: usize,
     /// Which of a pixel's samples is its alpha, when the file says one is
     pub alpha: Option<usize>,
+    /// Its colors are multiplied by its alpha (`ExtraSamples` 1, an associated alpha)
+    pub premultiplied: bool,
     /// TIFF's code of what the samples are (`photometric`); that of a tile that is an image, whatever it is
     pub photometric: u16,
     /// The colors of a palette's image, red, green and blue, by sample value; None for another image
@@ -333,10 +335,11 @@ impl Directory {
         // The extra samples come last. One left unspecified, or not said, is a band like another (a near infrared)
         let samples = (self.first(tag::SAMPLES, 1.0) as usize).max(1);
         let extra = self.numbers(tag::EXTRA_SAMPLES);
-        let alpha = extra
+        let alpha_at = extra
             .iter()
-            .position(|&kind| kind == ASSOCIATED_ALPHA || kind == UNASSOCIATED_ALPHA)
-            .and_then(|at| Some(samples.checked_sub(extra.len())? + at));
+            .position(|&kind| kind == ASSOCIATED_ALPHA || kind == UNASSOCIATED_ALPHA);
+        let premultiplied = alpha_at.is_some_and(|at| extra[at] == ASSOCIATED_ALPHA);
+        let alpha = alpha_at.and_then(|at| Some(samples.checked_sub(extra.len())? + at));
 
         let compression = self.first(tag::COMPRESSION, 1.0) as u16;
         let photometric = self.first(tag::PHOTOMETRIC, 1.0) as u16;
@@ -358,6 +361,7 @@ impl Directory {
             format,
             samples,
             alpha,
+            premultiplied,
             photometric,
             palette,
             little,
@@ -830,6 +834,7 @@ mod tests {
             format,
             samples: 1,
             alpha: None,
+            premultiplied: false,
             photometric: photometric::BLACK_IS_ZERO,
             palette: None,
             little,

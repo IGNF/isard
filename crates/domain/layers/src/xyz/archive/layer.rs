@@ -138,7 +138,7 @@ mod tests {
     }
 
     #[test]
-    fn an_mbtiles_file_lists_its_layers_from_its_json_and_images_reach_level_19() {
+    fn an_mbtiles_file_lists_its_layers_from_its_json_and_images_keep_its_zooms() {
         let vector = description(
             "mvt",
             (2, 10),

@@ -81,7 +81,7 @@ addTacticalGraphics(map, plan, { width: 2.5 }); // and fillOpacity (0.35), textS
 | Axis of advance, supporting attack | `OLAGS-` | `151404` | the same, outlined |
 | Assembly area | `GAA---` | `150200`, `150300` | the area, `AA name` in its middle |
 | Objective | `OAO---` | `151700` | the area, `OBJ name` |
-| General area, area of operations | `GAG---` | `120100` | the area, its name |
+| General area, area of operations | `GAG---`, `SAO---` | `120100` | the area, its name |
 
 - **Color**: by the identity, friend in blue, hostile in red, neutral in green, unknown in yellow. In letters, the
   second one (`F`, `H`, `N`, `U`…); in digits, the fourth (3 friend, 6 hostile…).

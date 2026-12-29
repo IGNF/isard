@@ -326,17 +326,17 @@ those of every model.
 
 ## Sky and fog
 
-A tilted camera sees the horizon: `atmosphere` draws a sky over the plane and fades the ground into fog, with the
-settings of MapLibre's `setSky`.
+A tilted camera sees the horizon: `atmosphere` draws a sky over the plane and fades the ground into fog, after
+MapLibre's `setSky`.
 
 ```ts
-map.setAtmosphere({ skyColor: '#9cc7ec', horizonColor: '#e8f1f8', fogColor: '#f2f5f8', fogGroundBlend: 0.4 });
+map.setAtmosphere({ skyColor: '#9cc7ec', horizonColor: '#e8f1f8', fogColor: '#f2f5f8', fogGroundBlend: 0.6 });
 map.setMaxPitch(78);
 ```
 
 What is left out takes isard's own defaults, those written above with `skyHorizonBlend: 0.6` and `horizonFogBlend: 0.7`.
-MapLibre's are `#88C6FC`, `#ffffff`, `#ffffff`, a `fogGroundBlend` of 0.5 and blends of 0.8: write them
-out to keep a sky made for MapLibre.
+MapLibre's are `#88C6FC`, `#ffffff`, `#ffffff`, a `skyHorizonBlend` of 0.8 and a `fogGroundBlend` of 0.5: write them
+out to keep a sky made for MapLibre. `horizonFogBlend` is isard's own: how slowly the horizon turns into the fog below it.
 
 On the globe, stars and an atmosphere halo surround the Earth (`sky: false` to turn them off).
 

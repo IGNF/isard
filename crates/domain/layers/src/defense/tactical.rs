@@ -34,7 +34,7 @@ pub enum TacticalKind {
     AssemblyArea,
     /// An objective (`OBJ`)
     Objective,
-    /// An area of operations
+    /// An area of operations, or a general area (the letters' `GAG---`)
     Area,
 }
 
@@ -48,6 +48,7 @@ enum Identity {
 }
 
 impl Identity {
+    /// The standard's hues (blue, red, green, yellow), in isard's own darker shades: thin lines on a light map
     const fn color(self) -> &'static str {
         match self {
             Self::Friend => "#1c4f9c",
@@ -75,7 +76,7 @@ fn kind_of_function(function: &str) -> Option<TacticalKind> {
         "OLAGS-" => TacticalKind::SupportingAttack,
         "GAA---" => TacticalKind::AssemblyArea,
         "OAO---" => TacticalKind::Objective,
-        "GAG---" => TacticalKind::Area,
+        "SAO---" | "GAG---" => TacticalKind::Area,
         _ => return None,
     })
 }
@@ -197,7 +198,7 @@ fn decode(sidc: &str) -> Option<Decoded> {
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 #[cfg_attr(isard_api, api(record, module = "defense", json))]
 pub struct TacticalOptions {
-    /// Its name: a phase line's (`PL BLUE`), an area's, an objective's
+    /// Its name: a phase line's (`BLUE`, written `PL BLUE`), an area's, an objective's
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     /// A boundary's echelon, as written on it (`XX` for divisions, `III` for regiments; default the SIDC's)
@@ -337,7 +338,8 @@ fn shortened(mut path: Vec<DVec2>, length: f64) -> Vec<DVec2> {
     path
 }
 
-/// An axis of advance as an arrow along its points (two at least): its body narrowing from `width` to two thirds of
+/// An axis of advance as an arrow along its points (two at least, from its start to its tip), isard's own simple arrow,
+/// not the standard's drawing: its body narrowing from `width` to two thirds of
 /// it, its head at the last point twice as wide as the body there and one and a half times as long as the body is wide,
 /// a third of the axis at most
 fn arrow(points: &[[f64; 2]], width: Option<f64>) -> Vec<[f64; 2]> {

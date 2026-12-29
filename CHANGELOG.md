@@ -7,6 +7,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Breaking changes
 
+- `atmosphere`: `fogGroundBlend` now has MapLibre's meaning, where the ground's fog starts from the eye (0) to the far
+  plane (1, no fog); it was the other way round. A map that sets it writes `1 - fogGroundBlend`; one that does not looks
+  the same (default 0.6, for 0.4 before).
+
 - **WebGPU only.** The WebGL2 fallback is gone: where a browser or a WebView gives no WebGPU, `GeoMap.create` rejects
   with `isard: WebGPU is not available…` (the browser's error as its `cause`), before the engine is downloaded. Gone
   with it: `isard_webgl2_bg.wasm`, the options `renderer` and `webgl2WasmUrl`, `GeoMap.renderer`, `MapReport.renderer`
@@ -440,6 +444,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   renderer.
 
 ### Fixed
+
+- COG: an image whose colors are multiplied by its alpha (`ExtraSamples` 1) is no longer drawn too dark at its
+  transparent edges; one stored south up is refused with an error.
+
+- Military graphics: the 2525C letters `SAO---`, an area of operations, are drawn.
+
+- A coordinate grid whose `extent` crosses the antimeridian goes the short way. A damaged PMTiles entry of length 0 no
+  longer spoils the reading of the whole file.
 
 - GRIB2: a field over an interval (an accumulation, a gust) is dated at the interval's end, not at its start; the first
   values of spatial differences are read unsigned, and a constant field without groups is read. NetCDF: `degreesN` and

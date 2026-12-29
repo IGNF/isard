@@ -406,7 +406,7 @@ impl FeatureStyle {
             .collect()
     }
 
-    /// From the JSON of a layer's style (`kind`: `lines`, `circles`, `fills`, `extrusions`): the public API's names
+    /// From the JSON of a layer's style (`kind`: `lines`, `circles`, `fills`, `extrusions`, `volumes`): the public API's names
     /// (`color`, `width`, `strokeColor`…, `opacity`, `minZoom`, `maxZoom`, `visible`, `filter`, `time`, `ramp`), each
     /// value a constant, zoom stops, an expression or `{ "values": […] }` (what the application's function gave)
     ///

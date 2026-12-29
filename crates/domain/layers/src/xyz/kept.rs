@@ -104,11 +104,11 @@ impl<K: PartialEq + Clone, V: Clone, E: Failure> Kept<K, V, E> {
         }
     }
 
-    /// The value of `key`, made by `make` unless it is made, or being made: waited for then
+    /// The value of `key`, made by `load` unless it is made, or being made: waited for then
     ///
     /// # Errors
     ///
-    /// What `make` fails with, or what the maker waited for failed with
+    /// What `load` fails with, or what the maker waited for failed with
     pub async fn get(&self, key: K, load: impl Future<Output = Result<V, E>>) -> Result<V, E> {
         let making = loop {
             match self.entry(&key) {
