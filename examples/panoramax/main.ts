@@ -63,7 +63,7 @@ const curtain = { x: map.getContainer().clientWidth / 2 };
 const line = element('line');
 
 /** The 360° photos of the sequence walked in, as panoramas: one sequence at a time */
-const walk: { sequence?: string; set?: Panoramas } = {};
+const walk: { sequence?: string; set?: Panoramas | undefined } = {};
 
 /** The eye in a 360° photo, the photo projected onto the city around: its sequence read once around it, walked
  * along; nothing if another photo than the one of number `asked` was chosen while it was read */

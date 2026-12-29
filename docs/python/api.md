@@ -24,7 +24,7 @@ run again in each new view of the map (the cell run again, `m` shown in another 
 back reaches a function given as `then` (as plain data: numbers, strings, lists, dicts):
 
 ```python
-m.elevation_at([6.8652, 45.8326], then=lambda metres: print(f"{metres:.0f} m"))
+m.altitude_above_sea([6.8652, 45.8326], then=lambda metres: print(f"{metres:.0f} m"))
 ```
 
 ## Classes and entry points

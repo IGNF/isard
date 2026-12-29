@@ -269,6 +269,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- `map.altitudeAboveSea(lonLat)` (Python: `altitude_above_sea`): the relief's altitude above the sea, where
+  `elevationAt` gives its height as it is drawn, above the ellipsoid when the geoid raises it (the IGN's relief).
+
 - The native application zooms in by a level on a double click or a double tap (out with Shift), and a finger's tap
   prints the feature under it; `isard reproject` writes a BigTIFF past 4 GB of samples.
 
@@ -465,6 +468,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   renderer.
 
 ### Fixed
+
+- Examples: Elevation profile and Measure gave altitudes 44 to 53 m too high, and the Python Rising water depths some 44
+  m too small: they read altitudes above the sea. Rising water no longer raises cemeteries and sports grounds to 8 m.
+  Panoramax removes the panoramas of the sequence left, and the last photo clicked wins. The IFC examples write the
+  file's names as text, not HTML. In React, a dropped Shapefile has its outlines and tells its errors.
 
 - React: a `<Layer>`, `<Geometry>` or `<CustomLayer>` whose `order` rises above the others goes over them, still under
   the basemap's labels; a `<CustomLayer>` given another `layer` keeps its latest `order`; a `<Panel>`'s `heading`,
