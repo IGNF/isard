@@ -469,6 +469,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- KTX2 textures compressed as ETC1S (3D Tiles, glTF) show their right colors at every mip level: they are given to the
+  GPU as ETC2 or BC1, no longer as ASTC or BC7, which the transcoder got wrong away from the finest level.
+
 - Examples: Elevation profile and Measure gave altitudes 44 to 53 m too high, and the Python Rising water depths some 44
   m too small: they read altitudes above the sea. Rising water no longer raises cemeteries and sports grounds to 8 m.
   Panoramax removes the panoramas of the sequence left, and the last photo clicked wins. The IFC examples write the

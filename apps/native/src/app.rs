@@ -3,6 +3,9 @@
 
 pub mod backend;
 #[cfg(test)]
+#[path = "../tests/scenes/adapter.rs"]
+mod adapter;
+#[cfg(test)]
 #[path = "../tests/scenes/comparison.rs"]
 mod comparison;
 mod controls;

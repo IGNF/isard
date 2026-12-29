@@ -743,7 +743,10 @@ mod tests {
             .flat_map(|from| [square(from, 10.0, true), square(from + 4.0, 2.0, false)])
             .collect();
 
-        for polygon in polygons(rings) {
+        let made = polygons(rings);
+
+        assert_eq!(made.len(), 50);
+        for polygon in made {
             let [island, hole] = &polygon[..] else {
                 panic!("an island of {} rings", polygon.len());
             };

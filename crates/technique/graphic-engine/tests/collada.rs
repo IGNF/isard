@@ -64,7 +64,7 @@ fn reads_what_was_recorded() {
             assert_eq!(
                 primitive.indices.iter().map(|&i| u64::from(i)).sum::<u64>(),
                 expected["indexSum"].as_u64().unwrap(),
-                "{what}: the vertices' order"
+                "{what}: the sum of its indices"
             );
 
             let (min, max) = world.iter().fold((DVec3::INFINITY, DVec3::NEG_INFINITY), |(a, b), p| {
@@ -111,6 +111,64 @@ fn reads_what_was_recorded() {
                         "{what}: uv"
                     );
                 }
+            }
+        }
+    }
+}
+
+/// From a place in the scene (metres) back to the x and y of `textured.dae`'s wall (centimetres)
+type InWall = fn(DVec3) -> [f64; 2];
+
+/// The faces of `textured.dae`, worked out by hand from the document. Its wall is flat (z = 0), its polygons
+/// counterclockwise seen from +z, u and v a two hundredth of x and y. The node `placed` doubles it, turns it by 90°
+/// around y (+z becomes +x) and moves it; the node `copy` mirrors it along x, which leaves its faces toward +z
+#[test]
+fn faces_keep_their_front_and_their_texture_where_the_document_places_them() {
+    let read = |name: &str| std::fs::read(format!("{DATA}/collada/{name}")).unwrap();
+    let images = HashMap::from([("textures/brick.png".to_owned(), read("textures/brick.png"))]);
+    let mesh = collada::decode(&read("textured.dae"), &images, &DMat4::IDENTITY).unwrap();
+    let in_placed: InWall = |p: DVec3| [(-0.2 - p.z) / 0.02, p.y / 0.02];
+    let in_copy: InWall = |p: DVec3| [(3.0 - p.x) / 0.01, p.y / 0.01];
+    // Square metres of its polygon list (a rectangle of 2 × 1 and a triangle of 2 × 1 / 2), of its polygons (a triangle
+    // of 2 × 2 / 2 and a quadrilateral of 2), of its triangle (1.5)
+    let areas = [3.0, 4.0, 1.5];
+    // Per node, its faces' front, how much larger than the wall's its areas are, and the way back to the wall
+    let nodes: [(DVec3, f64, InWall); 2] = [(DVec3::X, 4.0, in_placed), (DVec3::Z, 1.0, in_copy)];
+
+    assert_eq!(mesh.primitives.len(), nodes.len() * areas.len());
+
+    for (k, primitive) in mesh.primitives.iter().enumerate() {
+        let (front, scale, in_wall) = nodes[k / areas.len()];
+        let at = |i: u32| {
+            let corner = primitive.positions.as_chunks::<3>().0[i as usize];
+
+            mesh.anchor + DVec3::from(corner.map(f64::from))
+        };
+        let mut area = 0.0;
+
+        for &[a, b, c] in primitive.indices.as_chunks::<3>().0 {
+            let toward_front = (at(b) - at(a)).cross(at(c) - at(a)).dot(front) / 2.0;
+
+            assert!(toward_front > 0.0, "primitive {k}: a face turned back");
+            area += toward_front;
+        }
+        assert!(
+            (area - areas[k % areas.len()] * scale).abs() < 1e-5,
+            "primitive {k}: {area} m²"
+        );
+
+        // The polygon list's brick; the other two have no image
+        assert_eq!(primitive.image.is_some(), k % areas.len() == 0, "primitive {k}");
+        if primitive.image.is_some() {
+            for (i, uv) in primitive.uvs.as_chunks::<2>().0.iter().enumerate() {
+                let [x, y] = in_wall(at(i as u32));
+                let (u, v) = (f64::from(uv[0]), f64::from(uv[1]));
+
+                // v runs up in COLLADA, down in glTF
+                assert!(
+                    (u - x / 200.0).abs() < 1e-5 && (v - (1.0 - y / 200.0)).abs() < 1e-5,
+                    "primitive {k}, corner {i}: {u} {v}"
+                );
             }
         }
     }

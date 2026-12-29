@@ -143,7 +143,7 @@ mod tests {
     fn a_model_added_after_the_map_s_time_is_given_follows_it() {
         let mut map = match NativeMap::<Wgpu>::headless((64, 64), 1.0) {
             Ok(map) => map,
-            Err(error) => return eprintln!("skipped: no wgpu adapter ({error})"),
+            Err(error) => return crate::app::adapter::no_adapter(&error),
         };
         let time = 1_700_000_000_000.0;
 

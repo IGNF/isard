@@ -273,14 +273,17 @@ mod tests {
     }
 
     #[test]
-    fn lille_rtc_center_is_on_the_ground() {
-        // RTC_CENTER of a tile of the Lille photomesh
+    fn lille_rtc_center_is_where_proj_places_it() {
+        // RTC_CENTER of a tile of the Lille photomesh, and where PROJ 9.8.0 places it:
+        // `echo 4056896.270481 202047.449822 4900910.163548 | cct -d 9 -I +proj=cart +ellps=WGS84`
         let g = from_ecef(DVec3::new(4_056_896.270_481, 202_047.449_822, 4_900_910.163_548));
 
+        // Within the round trip's tolerances: a tenth of a millimetre
         assert!(
-            (g.x - 2.85).abs() < 0.1 && (g.y - 50.55).abs() < 0.1 && g.z.abs() < 2000.0,
+            (g.x - 2.851_171_986).abs() < 1e-9 && (g.y - 50.536_677_278).abs() < 1e-9,
             "{g}"
         );
+        assert!((g.z + 47.348_922).abs() < 1e-4, "{g}");
     }
 
     #[test]

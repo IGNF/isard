@@ -309,7 +309,7 @@ mod tests {
     fn the_moves_start_once_the_map_has_loaded() {
         let mut map = match NativeMap::<Wgpu>::headless((80, 60), 1.0) {
             Ok(map) => map,
-            Err(error) => return eprintln!("skipped: nothing to draw natively with ({error})"),
+            Err(error) => return crate::app::adapter::no_adapter(&error),
         };
         let size = (80.0, 60.0);
         let mut profile = Profile::new(0.0, 1000.0);

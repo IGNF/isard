@@ -1,5 +1,5 @@
 //! What the shaders' functions work out, run on the GPU by a kernel put after their module and compared with values
-//! worked out by hand. Without a wgpu adapter, a test says so and passes.
+//! worked out by hand. Without a wgpu adapter, a test says so and passes; in CI it fails.
 
 use isard_graphic_engine::shaders::Shader;
 use isard_rhi::wgpu::device::Device;
@@ -23,7 +23,13 @@ fn values(shader: &Shader<'_>, uniforms: &[Uniform<'_>], expressions: &[&str]) -
     let Poll::Ready(made) = std::pin::pin!(made).poll(&mut Context::from_waker(Waker::noop())) else {
         unreachable!("a native device is not waited for");
     };
-    let made = made.inspect_err(|error| eprintln!("no wgpu adapter: {error}")).ok()?;
+    let made = made
+        .inspect_err(|error| {
+            // In CI a failure, where every test would pass without a value read
+            assert!(std::env::var_os("CI").is_none(), "no wgpu adapter: {error}");
+            eprintln!("skipped: no wgpu adapter ({error})");
+        })
+        .ok()?;
     let (device, queue) = (&made.device, &made.queue);
     let kept = expressions
         .iter()

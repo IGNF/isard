@@ -325,6 +325,10 @@ mod tests {
             .collect()
     }
 
+    /// A loss hard to see (dB): what is asked of the compressed images, which stand at 38 in one format and 35 in the
+    /// other. A block read with another table or turned falls well under it
+    const CLOSE: f64 = 30.0;
+
     /// Peak signal-to-noise ratio of `b` against `a` over RGB (dB)
     fn psnr(a: &[u8], b: &[u8]) -> f64 {
         let (sum, n) = a
@@ -363,7 +367,7 @@ mod tests {
         let level = &compress(&rgba, 64, 64, Block::Etc1).unwrap()[0];
         let back = decoded(&level.data, 64, decode_etc1);
 
-        assert!(psnr(&rgba, &back) > 30.0, "{}", psnr(&rgba, &back));
+        assert!(psnr(&rgba, &back) > CLOSE, "{}", psnr(&rgba, &back));
     }
 
     #[test]
@@ -372,8 +376,10 @@ mod tests {
         let rgba = image(32, 32);
         let level = &compress(&rgba, 32, 32, Block::Etc1).unwrap()[0];
         let blocks = level.data.as_chunks::<8>().0.iter().map(|b| u64::from_be_bytes(*b));
+        let differential: Vec<u64> = blocks.filter(|b| b >> 33 & 1 == 1).collect();
 
-        for block in blocks.filter(|b| b >> 33 & 1 == 1) {
+        assert_ne!(differential.len(), 0, "no differential block to check");
+        for block in differential {
             for c in 0..3 {
                 let first = (block >> (59 - c * 8) & 31) as i32;
                 let delta = ((block >> (56 - c * 8) & 7) as i32 ^ 4) - 4;
@@ -389,7 +395,7 @@ mod tests {
         let level = &compress(&rgba, 64, 64, Block::Bc1).unwrap()[0];
         let back = decoded(&level.data, 64, decode_bc1);
 
-        assert!(psnr(&rgba, &back) > 30.0, "{}", psnr(&rgba, &back));
+        assert!(psnr(&rgba, &back) > CLOSE, "{}", psnr(&rgba, &back));
     }
 
     #[test]
@@ -450,6 +456,27 @@ mod tests {
         std::array::from_fn(|p| palette[(block >> (32 + 2 * p) & 3) as usize])
     }
 
+    /// ETC1's intensity modifiers by table and by pixel index (its high bit, then its low bit), from the Khronos Data
+    /// Format Specification ("ETC1 compressed texture image formats": the tables `cw` and the mapping from pixel index
+    /// values to modifiers)
+    const SPECIFIED_MODIFIERS: [[i32; 4]; 8] = [
+        [2, 8, -2, -8],
+        [5, 17, -5, -17],
+        [9, 29, -9, -29],
+        [13, 42, -13, -42],
+        [18, 60, -18, -60],
+        [24, 80, -24, -80],
+        [33, 106, -33, -106],
+        [47, 183, -47, -183],
+    ];
+
+    #[test]
+    fn etc1_tables_are_the_specification_s() {
+        let written = ETC_TABLES.map(|[small, large]| [small, large, -small, -large]);
+
+        assert_eq!(written, SPECIFIED_MODIFIERS);
+    }
+
     /// An ETC1 block (the Khronos specification)
     fn decode_etc1(bytes: [u8; 8]) -> [[i32; 3]; 16] {
         let block = u64::from_be_bytes(bytes);
@@ -469,8 +496,7 @@ mod tests {
             let half = usize::from(if flip { y >= 2 } else { x >= 2 });
             let i = x * 4 + y;
             let index = (block >> (16 + i) & 1) << 1 | (block >> i & 1);
-            let [small, large] = ETC_TABLES[tables[half]];
-            let offset = [small, large, -small, -large][index as usize];
+            let offset = SPECIFIED_MODIFIERS[tables[half]][index as usize];
 
             bases[half].map(|v| (v + offset).clamp(0, 255))
         })

@@ -1,4 +1,4 @@
-//! The tiles' measure (`isard_map::camera::tiles::TileMeasure`) against the frozen references
+//! The tiles' measure (`isard_map::camera::tiles::TileMeasure`) against recordings of isard's own answers, kept since:
 //! `tests/fixtures/vector-tiles-in-view.json` (724 CSS pixels) and `raster-tiles-in-view.json` (362, the rasters'):
 //! each tile recorded is in view, its parent was big enough on screen to be refined, and it was not (or stands at the
 //! deepest level). The views that hold the previous one's tiles (`held`, the hysteresis) are left out: their tiles

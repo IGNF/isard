@@ -850,16 +850,65 @@ mod tests {
         assert_eq!(y, x);
     }
 
+    /// The depth (0 to 1) the look down of `answered` gives a surface at `altitude` metres, by the perspective
+    /// projection's formula: far × (distance − near) / (distance × (far − near)). It looks from `ABOVE` metres, its near
+    /// plane 1 m away, its far one 1000 m under the ground
+    fn depth_of(altitude: f64) -> f64 {
+        let (near, far) = (1.0, super::ABOVE + 1000.0);
+        let distance = super::ABOVE - altitude;
+
+        far * (distance - near) / (distance * (far - near))
+    }
+
+    /// Altitudes within a millimetre: they go through a matrix's inverse
+    fn is_at(altitude: Option<f64>, expected: f64) -> bool {
+        altitude.is_some_and(|altitude| (altitude - expected).abs() < 1e-3)
+    }
+
+    #[test]
+    fn the_floor_is_the_lowest_surface_of_the_block() {
+        let mut probe = ProbeQueue::default();
+        // The middle of the block on a roof at 12 m, the street at 3 m on one side, a tower at 40 m on the other
+        let mut depths = vec![None; (BLOCK * BLOCK) as usize];
+
+        depths[(BLOCK * BLOCK / 2) as usize] = Some(depth_of(12.0));
+        depths[0] = Some(depth_of(3.0));
+        depths[1] = Some(depth_of(40.0));
+
+        assert!(answered(&mut probe, Ask::Floor, &depths));
+        assert!(is_at(probe.floor_altitude, 3.0), "{:?}", probe.floor_altitude);
+
+        // The same again changes nothing; over nothing, the last floor is kept
+        assert!(!answered(&mut probe, Ask::Floor, &depths));
+        assert!(!answered(&mut probe, Ask::Floor, &vec![None; depths.len()]));
+        assert!(is_at(probe.floor_altitude, 3.0), "{:?}", probe.floor_altitude);
+    }
+
     #[test]
     fn a_top_is_kept_and_a_frame_asked_only_when_it_changes() {
         let mut probe = ProbeQueue::default();
         let key = [2.35f64.to_bits(), 48.85f64.to_bits()];
         let nothing = vec![None; (BLOCK * BLOCK) as usize];
+        // A roof under the middle, the street round it
+        let roof = |altitude: f64| {
+            let mut depths = vec![Some(depth_of(0.0)); (BLOCK * BLOCK) as usize];
+
+            depths[(BLOCK * BLOCK / 2) as usize] = Some(depth_of(altitude));
+            depths
+        };
+        let top = |probe: &ProbeQueue| probe.surface_altitudes.get(&key).and_then(|(_, top)| *top);
 
         // Nothing there: an answer of nothing, changed from unknown; the same again: unchanged
         assert!(answered(&mut probe, Ask::SurfaceAt(key), &nothing));
         assert!(!answered(&mut probe, Ask::SurfaceAt(key), &nothing));
         assert_eq!(probe.surface_altitudes.get(&key).map(|(_, top)| *top), Some(None));
+
+        // A roof arrives, stays, then is raised
+        assert!(answered(&mut probe, Ask::SurfaceAt(key), &roof(25.0)));
+        assert!(is_at(top(&probe), 25.0), "{:?}", top(&probe));
+        assert!(!answered(&mut probe, Ask::SurfaceAt(key), &roof(25.0)));
+        assert!(answered(&mut probe, Ask::SurfaceAt(key), &roof(31.0)));
+        assert!(is_at(top(&probe), 31.0), "{:?}", top(&probe));
     }
 
     #[test]

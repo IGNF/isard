@@ -40,8 +40,12 @@ fn each_scenario_orders_the_layers_as_it_was_recorded() {
                 "move" => layers.move_layer(id, op["before"].as_str().map(|before| ids[before])),
                 "remove" => layers.remove(id),
                 "toBottom" => layers.move_to_bottom(id),
-                // Made again in the engine under a new id, the same layer of the map: its id and place stay
-                "replace" => {}
+                // Made again, the same layer of the map: another one put at its id's place
+                "replace" => {
+                    let index = layers.index_of(id).expect("a layer of the map");
+
+                    *layers.get_mut(index).expect("a layer at its place") = Named(layer.to_owned());
+                }
                 other => panic!("{name}: unknown operation {other}"),
             }
 

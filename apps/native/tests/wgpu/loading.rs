@@ -56,12 +56,12 @@ fn serve_waking(window: &Window) {
     set_images(Images::new(1, &window.wake()).expect("a decoding thread"));
 }
 
-/// A map without a window and its window; none without a GPU
+/// A map without a window and its window; none without a GPU (in CI a failure)
 fn map_of<B: isard_native::NativeBackend>() -> Option<(NativeMap<B>, Window)> {
     let backend = match B::headless((WIDTH, HEIGHT)) {
         Ok(backend) => backend,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: nothing to draw natively with ({error})");
+            no_adapter(&error);
 
             return None;
         }
@@ -337,8 +337,19 @@ fn answer(mut stream: std::net::TcpStream, tile: &[u8], glyphs: &[u8]) {
 }
 
 /// The basemap's buildings raised and their labels, the application's own layers (`add_vectors`) on a style of the
-/// building tile that this machine serves
+/// building tile that this machine serves; then the labels alone: beside the buildings, none would be missed
 fn vector_tiles<B: isard_native::NativeBackend>() {
+    let buildings = r##"{"id":"building","type":"fill-extrusion","source":"openmaptiles","source-layer":"building",
+        "paint":{"fill-extrusion-height":["coalesce",["get","render_height"],10],"fill-extrusion-color":"#d0c8c0"}}"##;
+    let labels = r#"{"id":"name","type":"symbol","source":"openmaptiles","source-layer":"building",
+        "layout":{"text-field":"Isard","text-font":["Noto Sans Regular"],"text-size":16}}"#;
+
+    styled_vector_tiles::<B>("vector tiles with their labels", &format!("{buildings},{labels}"));
+    styled_vector_tiles::<B>("vector tiles' labels alone", labels);
+}
+
+/// The building tile drawn by the style layers `layers` (JSON, comma-separated)
+fn styled_vector_tiles<B: isard_native::NativeBackend>(kind: &str, layers: &str) {
     use isard_layers::maplibre_style::load::{NoArchives, StyleInput, load_style};
     use isard_system::native::{Network, block_on};
 
@@ -348,13 +359,9 @@ fn vector_tiles<B: isard_native::NativeBackend>() {
     let empty = forced(&mut map, &window);
     let port = serve_basemap();
     let style = format!(
-        r##"{{"version":8,"glyphs":"http://127.0.0.1:{port}/fonts/{{fontstack}}/{{range}}.pbf",
+        r#"{{"version":8,"glyphs":"http://127.0.0.1:{port}/fonts/{{fontstack}}/{{range}}.pbf",
         "sources":{{"openmaptiles":{{"type":"vector","tiles":["http://127.0.0.1:{port}/{{z}}/{{x}}/{{y}}.pbf"],"minzoom":0,"maxzoom":14}}}},
-        "layers":[
-          {{"id":"building","type":"fill-extrusion","source":"openmaptiles","source-layer":"building",
-            "paint":{{"fill-extrusion-height":["coalesce",["get","render_height"],10],"fill-extrusion-color":"#d0c8c0"}}}},
-          {{"id":"name","type":"symbol","source":"openmaptiles","source-layer":"building",
-            "layout":{{"text-field":"Isard","text-font":["Noto Sans Regular"],"text-size":16}}}}]}}"##
+        "layers":[{layers}]}}"#
     );
     let shared = Arc::new(isard_native::Shared::new(Network::new("isard-native tests", None), 64));
     let loaded = block_on(load_style(&*shared, &NoArchives, StyleInput::Text(&style))).expect("the style");
@@ -372,7 +379,7 @@ fn vector_tiles<B: isard_native::NativeBackend>() {
         .to_degrees();
 
     look_at(&mut map, (lon, lat), 16.0, 50.0);
-    loads("vector tiles with their labels", &mut map, &window, &empty);
+    loads(kind, &mut map, &window, &empty);
 }
 
 #[test]

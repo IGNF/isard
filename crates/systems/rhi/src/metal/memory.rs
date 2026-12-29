@@ -938,7 +938,11 @@ mod tests {
     }
 
     fn memory() -> Option<Memory> {
-        let device = Device::new()?;
+        let Some(device) = Device::new() else {
+            eprintln!("skipped: no Metal device");
+
+            return None;
+        };
         let queue = device.queue();
 
         Some(Memory::new(&device, &queue))
@@ -1039,6 +1043,7 @@ mod tests {
 
         assert_eq!(taken, Some(Ok(bytes)));
     }
+
     #[test]
     fn a_read_of_an_image_gone_is_an_error() {
         let Some(memory) = memory() else { return };

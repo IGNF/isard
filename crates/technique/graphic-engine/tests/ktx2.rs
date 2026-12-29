@@ -38,13 +38,21 @@ fn each_gpu_gets_its_format_and_the_bytes_the_reference_transcodes() {
     for (gpu, formats, format, name) in [
         (
             "a phone's or Apple's",
-            Formats { astc: true, etc: true, ..none },
+            Formats {
+                astc: true,
+                etc: true,
+                ..none
+            },
             TargetFormat::Etc1Rgb,
             "etc1",
         ),
         (
             "a desktop's",
-            Formats { bptc: true, s3tc: true, ..none },
+            Formats {
+                bptc: true,
+                s3tc: true,
+                ..none
+            },
             TargetFormat::Bc1Rgb,
             "bc1",
         ),

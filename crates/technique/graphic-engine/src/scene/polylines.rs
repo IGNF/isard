@@ -209,6 +209,7 @@ mod tests {
         let (built, _) = build_lines(&geometry, &mercator, DVec2::new(0.5001, 0.33));
         let heights = piece_heights(&geometry, &mercator, &built.pieces, &[60.0, 0.0, 0.0]);
 
+        assert!(heights.len() >= 2, "a piece at least on each side of the middle point");
         assert_eq!(heights.len(), built.pieces.len());
         for (p, [h0, h1]) in built.pieces.iter().zip(&heights) {
             let expected = |f: f32| if f < 0.5 { 60.0 * (1.0 - 2.0 * f) } else { 0.0 };

@@ -1,6 +1,6 @@
 //! The raster tiles a view wants on the streaming traversal (`isard_graphic_engine::streaming` over
 //! `ground::pyramid::XyzSource`, measured by `isard_map::camera::tiles::StreamedTiles` at 362 CSS pixels) against a
-//! frozen reference, `tests/fixtures/raster-tiles-in-view.json` (levels 0 to 19): the same tiles, in the same order,
+//! recording of isard's own answers, kept since, `tests/fixtures/raster-tiles-in-view.json` (levels 0 to 19): the same tiles, in the same order,
 //! for every view that does not hold the previous one's (`held`: the hysteresis follows the view before, not the
 //! measure alone).
 

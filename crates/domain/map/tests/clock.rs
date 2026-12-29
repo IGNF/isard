@@ -1,4 +1,4 @@
-//! The clock against a frozen reference (`tests/fixtures/clock.json`): each operation replayed, then its time, whether
+//! The clock against a recording of isard's own answers, kept since (`tests/fixtures/clock.json`): each operation replayed, then its time, whether
 //! it runs and whether the layers are notified compared with what was recorded
 
 use isard_map::time::clock::{Clock, ClockOptions};

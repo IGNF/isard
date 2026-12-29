@@ -465,13 +465,9 @@ mod tests {
             c.zoom_at(0.3, at);
 
             let after = c.ground(&c.view(), at.x, at.y).unwrap();
+            let pixels = (before - after).length() * c.view().world_size;
 
-            assert!(
-                (before - after).length() < 1e-4,
-                "globe {}: {}",
-                c.globe,
-                (before - after).length()
-            );
+            assert!(pixels < 0.01, "globe {}: {pixels} pixels", c.globe);
         }
     }
 
@@ -1234,7 +1230,17 @@ mod tests {
         assert!(tall.zoom < flat.zoom - 0.5, "{} {}", tall.zoom, flat.zoom);
         // Turned around the ground under it, as it will be once set
         assert!(tall.elevation.abs() < 1e-9);
-        assert!(corners_on_screen(&tall, tower).iter().all(Option::is_some));
+
+        // Its eight corners inside the viewport less the padding, one of them against it (as close as it fits)
+        let margins: Vec<f64> = corners_on_screen(&tall, tower)
+            .into_iter()
+            .map(|p| p.expect("in sight"))
+            .map(|p| p.x.min(p.y).min(c.width - p.x).min(c.height - p.y))
+            .collect();
+        let nearest = margins.iter().copied().fold(f64::INFINITY, f64::min);
+
+        assert_eq!(margins.len(), 8);
+        assert!((nearest - 20.0).abs() < 0.1, "{margins:?}");
     }
 
     #[test]

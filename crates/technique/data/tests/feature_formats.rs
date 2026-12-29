@@ -1,4 +1,5 @@
-//! The format readers against a frozen reference (`tests/fixtures/feature-formats.json`; a CSV's columns have one type
+//! The format readers against a recording of isard's own answers, kept since
+//! (`tests/fixtures/feature-formats.json`; a CSV's columns have one type
 //! each, written there by hand): each case read in the three kinds, compared with its recorded GeoJSON read in the same kind by
 //! GeoJSON's reader — the geometry within the fixture's tolerance, every property and id equal. What differs on
 //! purpose is listed in the fixture's `stated`.

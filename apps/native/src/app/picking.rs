@@ -238,7 +238,7 @@ mod tests {
     fn a_finger_s_tap_picks_and_two_fingers_do_not() {
         let mut map = match NativeMap::<isard_rhi::wgpu::frame::Wgpu>::headless((800, 600), 1.0) {
             Ok(map) => map,
-            Err(error) => return eprintln!("skipped: nothing to draw natively with ({error})"),
+            Err(error) => return crate::app::adapter::no_adapter(&error),
         };
         let mut picking = Picking::default();
 

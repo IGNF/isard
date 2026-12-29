@@ -1,4 +1,5 @@
-//! What a layer over the ground reads of the view against a frozen reference (`tests/fixtures/overlay-anchors.json`):
+//! What a layer over the ground reads of the view against a recording of isard's own answers, kept since
+//! (`tests/fixtures/overlay-anchors.json`):
 //! the uniforms of its anchor (`overlay.wgsl`'s
 //! `Anchor`, `isard_graphic_engine::renderer::overlay`, the camera given by `visible::layer_camera`), how it looks for
 //! its squares in view (`visible::look`) and the ranges of items those squares hold, in order and nearest first. Views

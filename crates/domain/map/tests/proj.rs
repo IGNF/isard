@@ -29,7 +29,10 @@ fn the_frames_turn_as_proj_does() {
             // Within 1e-6 degree, the angles brought into ±180°
             let turn = turn - 360.0 * (turn / 360.0).round();
 
-            (turn.abs() >= 1e-6).then(|| format!("EPSG:{code} at {lon}, {lat}: {turn:e}° of convergence"))
+            // Asked as "is close", so that an angle that is not a number fails
+            let close = turn.abs() < 1e-6;
+
+            (!close).then(|| format!("EPSG:{code} at {lon}, {lat}: {turn:e}° of convergence"))
         })
         .collect();
 

@@ -323,7 +323,7 @@ mod tests {
         let size = ((800.0 * ratio) as u32, (600.0 * ratio) as u32);
         let mut map = match NativeMap::<B>::headless(size, ratio) {
             Ok(map) => map,
-            Err(error) => return eprintln!("skipped: nothing to draw natively with ({error})"),
+            Err(error) => return crate::app::adapter::no_adapter(&error),
         };
         let mut controls = Controls::default();
         let mut recorded = RECORDED.iter();
@@ -412,7 +412,7 @@ mod tests {
     fn a_drag_ends_with_its_own_button() {
         let mut map = match NativeMap::<Wgpu>::headless((800, 600), 1.0) {
             Ok(map) => map,
-            Err(error) => return eprintln!("skipped: nothing to draw natively with ({error})"),
+            Err(error) => return crate::app::adapter::no_adapter(&error),
         };
         let mut controls = Controls::default();
 
@@ -453,7 +453,7 @@ mod tests {
     fn a_double_click_zooms_by_a_level_and_with_shift_out() {
         let mut map = match NativeMap::<Wgpu>::headless((800, 600), 1.0) {
             Ok(map) => map,
-            Err(error) => return eprintln!("skipped: nothing to draw natively with ({error})"),
+            Err(error) => return crate::app::adapter::no_adapter(&error),
         };
         let mut controls = Controls::default();
         let zoom = map.camera_as_moved().zoom;
@@ -477,7 +477,7 @@ mod tests {
     fn a_key_is_what_it_writes() {
         let mut map = match NativeMap::<Wgpu>::headless((800, 600), 1.0) {
             Ok(map) => map,
-            Err(error) => return eprintln!("skipped: nothing to draw natively with ({error})"),
+            Err(error) => return crate::app::adapter::no_adapter(&error),
         };
         let mut controls = Controls::default();
         let written = |text: &str| Key::Character(text.into());

@@ -20,25 +20,36 @@ use std::task::{Context, Poll, Waker};
 
 #[test]
 fn an_empty_accessor_past_its_view_is_an_error() {
-    let json = r#"{"asset":{"version":"2.0"},"buffers":[{"byteLength":12}],
-        "bufferViews":[{"buffer":0,"byteLength":12}],
-        "accessors":[{"bufferView":0,"byteOffset":1000,"componentType":5126,"count":0,"type":"VEC3"}],
-        "meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}],"nodes":[{"mesh":0}]}"#;
+    let read = |offset: usize| {
+        let json = format!(
+            r#"{{"asset":{{"version":"2.0"}},"buffers":[{{"byteLength":12}}],
+            "bufferViews":[{{"buffer":0,"byteLength":12}}],
+            "accessors":[{{"bufferView":0,"byteOffset":{offset},"componentType":5126,"count":0,"type":"VEC3"}}],
+            "meshes":[{{"primitives":[{{"attributes":{{"POSITION":0}}}}]}}],"nodes":[{{"mesh":0}}]}}"#
+        );
 
-    assert!(Mesh::from_glb(&write_glb(json, &[0; 12]), &DMat4::IDENTITY).is_err());
+        Mesh::from_glb(&write_glb(&json, &[0; 12]), &DMat4::IDENTITY).err()
+    };
+
+    // The same file with the accessor inside its view is read
+    assert_eq!(read(0), None);
+    assert_eq!(read(1000).as_deref(), Some("accessor out of its buffer view"));
 }
 
 #[test]
 fn a_node_out_of_an_animated_file_is_an_error() {
-    for node in ["7", "18446744073709551615"] {
+    let read = |node: &str| {
         let json = format!(
             r#"{{"asset":{{"version":"2.0"}},"animations":[{{}}],"nodes":[{{}}],"scenes":[{{"nodes":[{node}]}}]}}"#
         );
 
-        assert!(
-            Mesh::from_glb(&write_glb(&json, &[]), &DMat4::IDENTITY).is_err(),
-            "node {node}"
-        );
+        Mesh::from_glb(&write_glb(&json, &[]), &DMat4::IDENTITY).err()
+    };
+
+    // The same file whose scene names its one node is read
+    assert_eq!(read("0"), None);
+    for node in ["7", "18446744073709551615"] {
+        assert_eq!(read(node).as_deref(), Some("glTF node out of the file"), "node {node}");
     }
 }
 
@@ -57,12 +68,14 @@ fn images_naming_the_same_bytes_are_not_copied_past_the_bound() {
         list(&|i| format!(r#"{{"pbrMetallicRoughness":{{"baseColorTexture":{{"index":{i}}}}}}}"#)),
         list(&|i| format!(r#"{{"attributes":{{"POSITION":0}},"material":{i}}}"#)),
     );
-    // An image past the bound is left out, its triangle drawn without it
-    let bytes = Mesh::from_glb(&write_glb(&json, &vec![0; 1 << 20]), &DMat4::IDENTITY).map_or(0, |mesh| {
-        mesh.images.iter().map(|(bytes, _)| bytes.len()).sum::<usize>()
-    });
+    let mesh = Mesh::from_glb(&write_glb(&json, &vec![0; 1 << 20]), &DMat4::IDENTITY).expect("a file that is read");
+    let bytes: usize = mesh.images.iter().map(|(bytes, _)| bytes.len()).sum();
+    let textured = mesh.primitives.iter().filter(|p| p.image.is_some()).count();
 
-    assert!(bytes <= 1 << 28, "{bytes} bytes");
+    // Every triangle is there: those of the images within the bound with theirs, the others without
+    assert_eq!(mesh.primitives.len(), 1000);
+    assert!(bytes > 0 && bytes <= 1 << 28, "{bytes} bytes");
+    assert_eq!(textured, bytes >> 20);
 }
 
 // COLLADA

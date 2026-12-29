@@ -471,6 +471,8 @@ mod tests {
     #[test]
     fn continuous_everywhere() {
         // Small steps along lines crossing the grids, their margin and the fade: no jump larger than the slope allows
+        // (0.28 m a step at most, at 6° W, 39.49° N). A grid's edge without its fade would jump at once by the metres
+        // between two references, as Corsica's below
         for lat in [30.0, 38.5, 41.0, 45.0, 51.5, 52.0, 56.0] {
             assert_continuous((-15.0, lat), (0.01, 0.0), 3000, 0.5);
         }
@@ -480,6 +482,7 @@ mod tests {
         }
 
         // Corsica's grid, finer steps across its edges at sea, where it stands up to 3 m above the mainland's
+        // (0.35 m a step at most, at sea, at 9.743° E, 43° N)
         for lat in [41.25, 42.0, 42.5, 43.0] {
             assert_continuous((8.0, lat), (0.001, 0.0), 2000, 0.4);
         }
@@ -487,7 +490,7 @@ mod tests {
             assert_continuous((lon, 41.0), (0.0, 0.001), 2500, 0.4);
         }
         // Overseas, finer steps across each grid and the islands' edges: the Antilles, French Guiana, Réunion,
-        // Mayotte, Saint Pierre and Miquelon
+        // Mayotte, Saint Pierre and Miquelon (0.09 m a step at most, east of Guadeloupe)
         for lat in [
             14.3, 14.6, 15.0, 15.85, 15.9, 16.0, 16.3, 16.589, 17.9, 18.0, 18.1, 20.0,
         ] {

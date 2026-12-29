@@ -1,4 +1,5 @@
-//! The tiles of the ground drawn alone (`ground::tiles::GroundTiles`) against a frozen reference,
+//! The tiles of the ground drawn alone (`ground::tiles::GroundTiles`) against a recording of
+//! isard's own answers, kept since,
 //! `tests/fixtures/ground-tiles-in-view.json` (levels 0 to 20): the same tiles in the same order for every fresh view,
 //! and over the sequences (a pan, a zoom across a level's threshold and back, the relief's tops arriving, the pitch
 //! changing the tiles' error), each frame holding the levels of the one before.
