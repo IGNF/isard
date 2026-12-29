@@ -10956,7 +10956,7 @@
           "api": {
             "required": true
           },
-          "doc": "URL of the file: SOG (`.sog`, version 2)",
+          "doc": "URL of the file: SOG (`.sog`, versions 2 and 3)",
           "name": "url",
           "type": "String"
         },

@@ -269,6 +269,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- `addSplats` and `isard splat-tiles` read SOG version 3, which `splat-transform` writes by default, beside version 2,
+  and files whose zip entries are deflated.
+
 - `map.altitudeAboveSea(lonLat)` (Python: `altitude_above_sea`): the relief's altitude above the sea, where
   `elevationAt` gives its height as it is drawn, above the ellipsoid when the geoid raises it (the IGN's relief).
 
@@ -468,6 +471,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   renderer.
 
 ### Fixed
+
+- SOG files of older converters, whose codebooks start with a null, show the splats of that entry at their size and in
+  their color, as PlayCanvas does: the entry was read as 0.
 
 - Fills, lines and other layers declared under texts (`symbols`) stay under a vector basemap's labels, from Python, React
   and `map.setSpec`: they were put right under the texts, over these labels. Only the layers out of their place move.

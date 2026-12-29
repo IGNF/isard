@@ -628,7 +628,7 @@ set at a position on the globe, turned and scaled; drawn as the splats of 3D Til
 the scene; under `before` if given. A layer of one tile, the file its content and the placement its
 transform (`city::splats`): its handle (`then=` gives it as plain data)
 
-url: URL of the file: SOG (`.sog`, version 2)
+url: URL of the file: SOG (`.sog`, versions 2 and 3)
 position: Where the scene's origin stands: longitude, latitude (degrees), height over the ellipsoid (metres, 0
     if left out)
 heading: Degrees the scene's x axis is turned by, clockwise as a compass turns (0: x east, 90: x south)
