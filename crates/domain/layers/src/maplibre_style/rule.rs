@@ -119,10 +119,11 @@ fn translation(value: &Value) -> [f32; 2] {
     }
 }
 
-/// A `line-dasharray` as the engine takes it: two dashes and gaps in line widths (an odd count repeated, as the
-/// canvas's `setLineDash`; past four, the first four), zeros for a solid line
+/// A `line-dasharray` as the engine takes it: two dashes and gaps in line widths, zeros for a solid line. Of an odd
+/// count, the last value is a dash joined to the first (`MapLibre`'s `getDashRanges`, whose line then starts that much
+/// into it). The engine takes four values: past them, the first four, another pattern
 fn dash(value: &Value) -> [f32; 4] {
-    let list: Vec<f32> = match value {
+    let mut list: Vec<f32> = match value {
         Value::Array(items) => items
             .iter()
             .map(|d| d.number() as f32)
@@ -130,17 +131,18 @@ fn dash(value: &Value) -> [f32; 4] {
             .collect(),
         _ => Vec::new(),
     };
-    let even = if list.len() % 2 == 1 {
-        [list.clone(), list].concat()
-    } else {
-        list
-    };
 
-    if even.len() < 2 || even.iter().all(|&d| d == 0.0) {
+    if list.len() % 2 == 1
+        && let Some(last) = list.pop()
+        && let Some(first) = list.first_mut()
+    {
+        *first += last;
+    }
+    if list.iter().all(|&d| d == 0.0) {
         return [0.0; 4];
     }
 
-    std::array::from_fn(|k| even.get(k).copied().unwrap_or(0.0))
+    std::array::from_fn(|k| list.get(k).copied().unwrap_or(0.0))
 }
 
 #[cfg(test)]
@@ -148,11 +150,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_dasharray_of_an_odd_count_is_repeated_and_one_without_a_dash_is_solid() {
+    fn a_dasharray_of_an_odd_count_joins_its_last_dash_to_its_first() {
         let numbers = |list: &[f64]| Value::Array(list.iter().map(|&n| Value::Number(n)).collect());
 
-        assert_eq!(dash(&numbers(&[2.0])), [2.0, 2.0, 0.0, 0.0]);
-        assert_eq!(dash(&numbers(&[3.0, 1.0, 1.0])), [3.0, 1.0, 1.0, 3.0]);
+        assert_eq!(dash(&numbers(&[2.0])), [0.0; 4]);
+        assert_eq!(dash(&numbers(&[3.0, 1.0, 1.0])), [4.0, 1.0, 0.0, 0.0]);
         assert_eq!(dash(&numbers(&[0.0, 0.0])), [0.0; 4]);
         assert_eq!(dash(&Value::Null), [0.0; 4]);
     }

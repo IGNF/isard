@@ -43,8 +43,9 @@ functions and the common expressions are evaluated, a TileJSON `url` source is r
 come from the style's `sprite` (one sprite or several with their ids, `@2x` on high-density screens): points of
 interest, road shields with their numbers, one-way arrows along the roads, an icon stretched around its text
 (`icon-text-fit`); their size, anchor, offset, rotation, overlaps and optional parts follow the style. Symbols along
-lines are placed at the middle of the line for a text (kept straight), every `symbol-spacing` for an icon alone; and
-past the source's deepest level, a style's layers of the deeper zooms show (points of interest at 17). Once the same
+lines are placed every `symbol-spacing`, a text following the line's bends (`line-center`: once, at its middle);
+`symbol-sort-key` says which are placed first, in each tile. Not read: `text-max-angle`, `text-padding`, `icon-padding`,
+and the sort keys of fills, lines and circles. Past the source's deepest level, a style's layers of the deeper zooms show (points of interest at 17). Once the same
 `vectorTiles()` raises its buildings (`vectors()` with a `fill-extrusion` layer), the labels hide
 behind them, and a label in a building (a shop, a museum) stands on its roof (the style's `fill-extrusion-height`);
 `labels({ occluded: true })` for buildings raised by another `vectorTiles()` of the same style. A layer of the tiles

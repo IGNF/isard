@@ -26,10 +26,11 @@ pub mod shown {
     /// The text's glyphs each placed along its line (their offsets and angles in the glyph table)
     pub const CURVED: u32 = 32;
 }
-/// The most a curved text turns from one glyph to the next (`MapLibre`'s `text-max-angle`, 45°): sharper, it does not
-/// show
+/// The most a curved text turns from one glyph to the next (`text-max-angle`'s default, 45°; the style's own value is
+/// not read): sharper, it does not show
 const MAX_TURN: f64 = std::f64::consts::FRAC_PI_4;
-/// Labels whose anchor is further than this out of the screen are not placed (CSS pixels)
+/// Labels whose anchor is further than this out of the screen are not placed (CSS pixels; `MapLibre`'s
+/// `viewportPadding`)
 const MARGIN: f64 = 100.0;
 /// How much smaller a part the placement before showed is tested against the boxes taken, on each side (CSS pixels),
 /// while the camera moves: a label that only just fits against another lost its place a pixel later and took it back
@@ -552,8 +553,9 @@ impl Labels {
                 continue;
             };
 
-            // Smaller further away, as MapLibre's perspective ratio: a tilted view keeps its far labels sparse (through
-            // parallel rays, their size everywhere)
+            // Smaller further away, as MapLibre's perspective ratio (`getPerspectiveRatio`), at most 1.5 where
+            // MapLibre goes to 4, isard's own: a tilted view keeps its far labels sparse (through parallel rays, their
+            // size everywhere)
             let perspective = if view.orthographic {
                 1.0
             } else {

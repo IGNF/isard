@@ -4,7 +4,9 @@
 //! have given to an operator that needs a number, a text, a truth), the expression gives no value, whatever is around
 //! the error: a filter then drops the feature, a property takes its default. An operator isard does not know (`within`)
 //! is not an error, since MapLibre evaluates it: it has no value (`Value::Unsupported`), is false in a condition, and the
-//! rest is evaluated, its errors included; the compiler lists them, for the style's reader to say so once.
+//! rest is evaluated, its errors included; the compiler lists them, for the style's reader to say so once. The known
+//! differences are listed, each with its reason, in `KNOWN` (`tests/maplibre_style.rs`): a text is read as its number in
+//! arithmetic, `min` and `max` leave out what is not a number, and the outputs' types are not checked.
 
 use super::color::Color;
 use super::function;
@@ -897,7 +899,7 @@ impl Expression {
     /// Whether it holds for a feature at a zoom, as a condition: false for an operator isard does not know, None where
     /// it has no value otherwise, an evaluation error included
     pub(super) fn holds<'a>(&'a self, ctx: &Context<'a>) -> Option<bool> {
-        self.node.present(ctx, &mut Vec::new()).map(|value| value.truthy())
+        self.node.condition(ctx, &mut Vec::new())
     }
 
     /// The zooms a value of the zoom alone is sampled at to follow it as a curve, linear between them: its
@@ -965,6 +967,31 @@ fn looked_up<'a>(
     match (key, object.evaluate(ctx, bound)?) {
         (Value::String(key), Value::Object(object)) => Some(Lookup::In(object.get(key.as_ref()))),
         (Value::Unsupported, _) | (_, Value::Unsupported) => Some(Lookup::Unsupported),
+        _ => None,
+    }
+}
+
+/// A color of its channels from 0 to 1; none when one is out of them, an evaluation error (`validateRGBA`)
+fn color_of_channels(channels: [f64; 4]) -> Option<Color> {
+    channels
+        .iter()
+        .all(|channel| (0.0..=1.0).contains(channel))
+        .then_some(Color(channels))
+}
+
+/// A list as `to-color` reads it: red, green and blue from 0 to 255, then the alpha from 0 to 1 if there is one
+fn color_of_list(list: &Value<'_>) -> Option<Color> {
+    let Value::Array(items) = list else {
+        return None;
+    };
+    let number = |item: &Value<'_>| match item {
+        Value::Number(n) => Some(*n),
+        _ => None,
+    };
+
+    match items.iter().map(number).collect::<Option<Vec<f64>>>()?[..] {
+        [r, g, b] => color_of_channels([r / 255.0, g / 255.0, b / 255.0, 1.0]),
+        [r, g, b, a] => color_of_channels([r / 255.0, g / 255.0, b / 255.0, a]),
         _ => None,
     }
 }
@@ -1039,7 +1066,7 @@ impl Node {
                 for v in values {
                     let v = v.evaluate(ctx, bound)?;
 
-                    if let Some(color) = v.color() {
+                    if let Some(color) = v.color().or_else(|| color_of_list(&v)) {
                         return Some(Value::Color(color));
                     }
                     if matches!(v, Value::Unsupported) {
@@ -1095,8 +1122,8 @@ impl Node {
                     _ => return None,
                 }
             }
-            E::Upcase(v) => Value::String(Cow::Owned(v.present(ctx, bound)?.text().to_uppercase())),
-            E::Downcase(v) => Value::String(Cow::Owned(v.present(ctx, bound)?.text().to_lowercase())),
+            E::Upcase(v) => Value::String(Cow::Owned(v.present_text(ctx, bound)?.to_uppercase())),
+            E::Downcase(v) => Value::String(Cow::Owned(v.present_text(ctx, bound)?.to_lowercase())),
             E::Coalesce(values) => {
                 let mut none = Value::Null;
 
@@ -1110,10 +1137,10 @@ impl Node {
 
                 none
             }
-            E::Not(v) => Value::Bool(!v.present(ctx, bound)?.truthy()),
+            E::Not(v) => Value::Bool(!v.condition(ctx, bound)?),
             E::All(values) => {
                 for v in values {
-                    if !v.present(ctx, bound)?.truthy() {
+                    if !v.condition(ctx, bound)? {
                         return Some(Value::Bool(false));
                     }
                 }
@@ -1122,7 +1149,7 @@ impl Node {
             }
             E::Any(values) => {
                 for v in values {
-                    if v.present(ctx, bound)?.truthy() {
+                    if v.condition(ctx, bound)? {
                         return Some(Value::Bool(true));
                     }
                 }
@@ -1171,7 +1198,7 @@ impl Node {
             }
             E::Case(branches, fallback) => {
                 for (test, value) in branches {
-                    if test.present(ctx, bound)?.truthy() {
+                    if test.condition(ctx, bound)? {
                         return value.evaluate(ctx, bound);
                     }
                 }
@@ -1228,7 +1255,7 @@ impl Node {
                     c[k] = if k < 3 { v / 255.0 } else { v };
                 }
 
-                Value::Color(Color(c.map(|v| if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.0 })))
+                Value::Color(color_of_channels(c)?)
             }
             E::Arithmetic(op, values) => {
                 let mut numbers = values.iter().map(|v| v.operand(ctx, bound));
@@ -1344,6 +1371,25 @@ impl Node {
     /// have, is an evaluation error; `Value::Unsupported` is not
     fn present<'a>(&'a self, ctx: &Context<'a>, bound: &mut Vec<Option<Value<'a>>>) -> Option<Value<'a>> {
         self.evaluate(ctx, bound).filter(|value| !value.is_null())
+    }
+
+    /// Its truth, where the operator needs one: a value of another type is an evaluation error; that of an operator
+    /// isard does not know is false
+    fn condition<'a>(&'a self, ctx: &Context<'a>, bound: &mut Vec<Option<Value<'a>>>) -> Option<bool> {
+        match self.present(ctx, bound)? {
+            Value::Bool(truth) => Some(truth),
+            Value::Unsupported => Some(false),
+            _ => None,
+        }
+    }
+
+    /// Its text, where the operator needs one, as `condition`: empty for an operator isard does not know
+    fn present_text<'a>(&'a self, ctx: &Context<'a>, bound: &mut Vec<Option<Value<'a>>>) -> Option<Cow<'a, str>> {
+        match self.present(ctx, bound)? {
+            Value::String(text) => Some(text),
+            Value::Unsupported => Some(Cow::Borrowed("")),
+            _ => None,
+        }
     }
 
     /// Its number, where the operator needs one (`present`)

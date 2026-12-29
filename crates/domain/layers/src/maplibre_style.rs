@@ -28,6 +28,7 @@ pub mod paint;
 pub mod rasters;
 pub mod rule;
 pub mod sprites;
+pub(crate) mod tile_properties;
 pub mod value;
 
 use expression::{Compiler, Expression};

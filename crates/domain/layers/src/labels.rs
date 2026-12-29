@@ -21,4 +21,5 @@ pub mod glyphs;
 pub mod layer;
 pub mod placement;
 pub mod placing;
+mod pole;
 pub mod tile;

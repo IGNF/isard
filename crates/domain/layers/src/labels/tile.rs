@@ -442,7 +442,7 @@ fn text_number(layer: usize, text: &str) -> f32 {
     ((hash & 0x00ff_ffff) + 1) as f32
 }
 
-/// Room round an icon's box, CSS pixels (`MapLibre`'s default `icon-padding`)
+/// Room round an icon's box, CSS pixels (`MapLibre`'s default `icon-padding`; the style's own value is not read)
 const ICON_PADDING: f32 = 2.0;
 
 /// An icon laid out for a label: its quads, its box, its color, its scale's stops, its flags, whether it turns with the
@@ -626,6 +626,7 @@ fn shaped<S: BuildHasher>(
             // Along a line, one line of text (`MapLibre` does not wrap it)
             max_width: if c.text_along { f64::INFINITY } else { c.max_width },
             line_height: c.line_height,
+            letter_spacing: c.letter_spacing,
             anchor: Anchor::from_name(&c.anchor),
             offset: c.offset,
         };
@@ -677,7 +678,8 @@ fn shaped<S: BuildHasher>(
         }
         push_path(&mut out.paths, &place, curved);
 
-        // The collision box: the ink, with the halo and a little room (no halo without a text)
+        // The collision box: the ink, with the halo and a pixel of room, isard's own (`MapLibre`'s `text-padding`, 2 by
+        // default, is not read); no halo without a text
         let halo = if text.is_some() { c.halo_width } else { 0.0 };
         let pad = (halo + 1.0) as f32;
         let repeat = if text.is_some() {

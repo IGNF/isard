@@ -10,7 +10,8 @@ use super::json::Json;
 use isard_system::{Fetch, FetchError, IntoBytes, Request};
 use std::fmt;
 
-/// Deepest level of a vector source that does not give its own
+/// Deepest level of a vector source that does not give its own: that of OpenMapTiles' tiles, isard's own choice (the
+/// style specification says 22)
 pub const DEFAULT_MAX_ZOOM: u8 = 14;
 /// Deepest level of a raster source that does not give its own
 pub const DEFAULT_RASTER_MAX_ZOOM: u8 = 22;

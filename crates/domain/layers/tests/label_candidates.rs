@@ -15,6 +15,7 @@ use isard_layers::labels::tile::{GlyphRanges, TileLabels};
 use isard_layers::maplibre_style::color::parse_css_color;
 use isard_layers::maplibre_style::expression::{Compiler, Context, NoProperties};
 use isard_layers::maplibre_style::json::Json;
+use isard_layers::mvt::writer::LayerWriter;
 use isard_layers::mvt::{self, GeometryType, TileLayer};
 use isard_system::{Clock, Fetch, FetchError, IntoBytes, Request};
 use serde_json::Value;
@@ -664,4 +665,101 @@ fn a_text_along_a_line_is_not_anchored_where_its_line_comes_in_from_the_next_til
 
         assert!(path.windows(2).any(|s| s[0] != s[1]), "{:?} at {:?}", c.text, c.at);
     }
+}
+
+/// The labels of features (geometry type, name, rank, lists of points) of the tile of level 0 under a symbol layer's
+/// `layout`, at a zoom: each its text and its longitude as tile units of 4096
+fn labels(
+    features: &[(GeometryType, &str, f64, Vec<Vec<[i32; 2]>>)],
+    layout: &str,
+    zoom: f64,
+) -> Vec<(String, i64, Candidate)> {
+    let mut layer = LayerWriter::default();
+    let mut tile = Vec::new();
+
+    for (kind, name, rank, lists) in features {
+        let properties = [("name", mvt::Value::String(name)), ("rank", mvt::Value::Number(*rank))];
+
+        layer.feature(None, *kind, properties.into_iter(), lists);
+    }
+    layer.finish("l", 4096, &mut tile);
+
+    let style = format!(r#"{{"layers":[{{"id":"s","type":"symbol","source-layer":"l","layout":{layout}}}]}}"#);
+    let tile_at = LabelTile {
+        z: 0,
+        x: 0,
+        y: 0,
+        zoom,
+        roofs: false,
+    };
+
+    candidates(
+        &LabelStyle::from_json(&Json::parse(&style).unwrap()),
+        &mvt::decode(&tile, |_| true).unwrap(),
+        &tile_at,
+        |_, _| Some(12.0),
+    )
+    .into_iter()
+    .map(|label| {
+        let x = ((label.at.x + 180.0) / 360.0 * 4096.0).round() as i64;
+
+        (label.text.clone(), x, label)
+    })
+    .collect()
+}
+
+#[test]
+fn the_tokens_of_a_field_are_replaced_by_zoom_too_and_empty_braces_stay() {
+    let point = [(GeometryType::Point, "Paris", 1.0, vec![vec![[2048, 2048]]])];
+    let text = |field: &str| {
+        labels(&point, &format!(r#"{{"text-field":{field}}}"#), 9.0)[0]
+            .0
+            .clone()
+    };
+
+    assert_eq!(text(r#"{"stops":[[8,"{name}!"],[10,"{rank}"]]}"#), "Paris!");
+    assert_eq!(text(r#""{} {name}""#), "{} Paris");
+    assert_eq!(text(r#""a {b {name}""#), "a {b Paris");
+}
+
+#[test]
+fn a_polygon_is_labelled_inside_and_each_of_several() {
+    let square = |x: i32| vec![[x, 1000], [x + 800, 1000], [x + 800, 1800], [x, 1800]];
+    let found = labels(
+        &[(GeometryType::Polygon, "a", 1.0, vec![square(1000), square(2500)])],
+        r#"{"text-field":"{name}"}"#,
+        0.0,
+    );
+
+    assert_eq!(found.iter().map(|(_, x, _)| *x).collect::<Vec<_>>(), [1400, 2900]);
+}
+
+#[test]
+fn a_line_center_label_stands_at_the_middle_of_each_line() {
+    let lines = vec![vec![[500, 2000], [1500, 2000]], vec![[2000, 2000], [4000, 2000]]];
+    let found = labels(
+        &[(GeometryType::Line, "a", 1.0, lines)],
+        r#"{"text-field":"{name}","symbol-placement":"line-center"}"#,
+        0.0,
+    );
+
+    assert_eq!(found.iter().map(|(_, x, _)| *x).collect::<Vec<_>>(), [1000, 3000]);
+    assert!(
+        found
+            .iter()
+            .all(|(_, _, label)| label.path.is_some() && label.along.is_some())
+    );
+}
+
+#[test]
+fn the_least_sort_key_is_placed_first() {
+    let point = |name, rank| (GeometryType::Point, name, rank, vec![vec![[2048, 2048]]]);
+    let found = labels(
+        &[point("minor", 9.0), point("major", 1.0)],
+        r#"{"text-field":"{name}","symbol-sort-key":["get","rank"],"text-letter-spacing":0.2}"#,
+        0.0,
+    );
+
+    assert_eq!([found[0].0.as_str(), found[1].0.as_str()], ["major", "minor"]);
+    assert!((found[0].2.letter_spacing - 0.2).abs() < 1e-12);
 }

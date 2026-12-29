@@ -210,6 +210,7 @@ fn style_of(label: &Json) -> Candidate {
         offset: pair(label, "offset"),
         max_width: number(label, "maxWidth", 10.0),
         line_height: number(label, "lineHeight", 1.2),
+        letter_spacing: 0.0,
         overlap: overlap(label),
     }
 }

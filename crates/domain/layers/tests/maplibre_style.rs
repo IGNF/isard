@@ -113,6 +113,10 @@ const KNOWN: &[(&str, &str)] = &[
         "step of what is not a number",
         "isard takes the first output, MapLibre raises an error (the default, then)",
     ),
+    (
+        "to-color of a list with an alpha",
+        "MapLibre takes its channels as already multiplied by the alpha, and divides them by it (red 2 here)",
+    ),
     ("step to a missing property, coalesced", UNTYPED),
     ("case to a missing property, coalesced", UNTYPED),
     ("image of a missing property, coalesced", UNTYPED),
@@ -162,7 +166,8 @@ fn the_expressions_and_filters_evaluate_as_maplibre_s() {
         let ctx = Context {
             zoom: 12.0,
             geometry_type: geometry_type(case.get("geometryType").and_then(Json::as_u64).unwrap_or(2)),
-            id: None,
+            // The fixture's `ID`
+            id: Some(7.0),
             properties: &props,
         };
 

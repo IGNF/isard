@@ -94,8 +94,8 @@ impl Anchor {
     }
 }
 
-/// How a label's text is laid out (`MapLibre`'s `text-size`, `text-max-width`, `text-line-height`, `text-anchor`,
-/// `text-offset`)
+/// How a label's text is laid out (`MapLibre`'s `text-size`, `text-max-width`, `text-line-height`, `text-letter-spacing`,
+/// `text-anchor`, `text-offset`)
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TextLayout {
     /// The text's size (CSS pixels)
@@ -104,6 +104,8 @@ pub struct TextLayout {
     pub max_width: f64,
     /// From one baseline to the next (ems)
     pub line_height: f64,
+    /// Added to each character's advance (ems)
+    pub letter_spacing: f64,
     /// Where the text stands around its anchor
     pub anchor: Anchor,
     /// How far it is moved from there (ems, right and down)
@@ -139,17 +141,20 @@ pub struct Shaped {
 struct Char {
     glyph: Option<Placed>,
     scale: f64,
+    /// Added to its advance, whatever its scale (pixels at `EM`)
+    spacing: f64,
     space: bool,
 }
 
 impl Char {
-    /// How far the pen moves past it (pixels at `EM`): its glyph's advance, a quarter of an em for a space without one
+    /// How far the pen moves past it (pixels at `EM`): its glyph's advance, a quarter of an em for a space without one,
+    /// then the letter spacing
     fn advance(&self) -> f64 {
         let advance = self
             .glyph
             .map_or(if self.space { EM / 4.0 } else { 0.0 }, |g| f64::from(g.advance));
 
-        advance * self.scale
+        advance * self.scale + self.spacing
     }
 }
 
@@ -180,6 +185,21 @@ fn wrap(line: Vec<Char>, limit: f64, wrapped: &mut Vec<Vec<Char>>) {
     wrapped.push(current);
 }
 
+/// Whether a text's letters can be spaced: not in Arabic, whose letters join (`MapLibre`'s `allowsLetterSpacing`)
+#[must_use]
+pub fn allows_letter_spacing(text: &str) -> bool {
+    !text.chars().any(|c| {
+        matches!(
+            c,
+            '\u{600}'..='\u{6ff}'
+                | '\u{750}'..='\u{77f}'
+                | '\u{8a0}'..='\u{8ff}'
+                | '\u{fb50}'..='\u{fdff}'
+                | '\u{fe70}'..='\u{feff}'
+        )
+    })
+}
+
 /// A text's glyphs on their lines, placed around the anchor by their ink's box. `glyph` gives a character's glyph in a
 /// font, None for one the font lacks (a space then moves the pen by a quarter of an em, another character not at
 /// all). None if no glyph has ink
@@ -205,6 +225,7 @@ pub fn shape<Font: Copy>(
                 line.push(Char {
                     glyph: glyph(part.font, c),
                     scale: part.scale,
+                    spacing: layout.letter_spacing * EM,
                     space: c.is_whitespace(),
                 });
             }
@@ -231,7 +252,8 @@ pub fn shape<Font: Copy>(
         }
         height += layout.line_height * EM * scale;
 
-        let width: f64 = line.iter().map(Char::advance).sum();
+        // Without the spacing after its last letter
+        let width = line.iter().map(Char::advance).sum::<f64>() - line.last().map_or(0.0, |c| c.spacing);
         let mut pen = -width / 2.0;
 
         widest = widest.max(width);
@@ -560,6 +582,7 @@ mod tests {
         size: EM,
         max_width: 1.0,
         line_height: 1.2,
+        letter_spacing: 0.0,
         anchor: Anchor::Center,
         offset: [0.0, 0.0],
     };
@@ -624,6 +647,24 @@ mod tests {
 
         assert_eq!(double.bounds, [-10.0, -10.0, 10.0, 10.0]);
         assert_eq!(&double.quads[0][5..10], &[0.0, 0.0, 16.0, 16.0, 2.0]);
+    }
+
+    #[test]
+    fn letters_are_spaced_between_them_only() {
+        let layout = |letter_spacing| TextLayout {
+            letter_spacing,
+            max_width: 10.0,
+            ..LAYOUT
+        };
+        let width = |letter_spacing| {
+            let shaped = shape(&one("abc"), any, &layout(letter_spacing)).expect("ink");
+
+            shaped.layout[2] - shaped.layout[0]
+        };
+
+        assert!((width(0.5) - width(0.0) - EM as f32).abs() < 1e-4);
+        assert!(allows_letter_spacing("Océan Atlantique"));
+        assert!(!allows_letter_spacing("المغرب"));
     }
 
     #[test]

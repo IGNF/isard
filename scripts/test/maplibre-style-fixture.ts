@@ -241,6 +241,17 @@ const EXPRESSIONS: [string, string, Json, number?, Properties?][] = [
   ['!= of a missing property', 'boolean', ['!=', ['get', 'nope'], 'x']],
   ['< of strings', 'boolean', ['<', ['get', 'name'], 'Tamise']],
   ['>= of numbers', 'boolean', ['>=', ['get', 'width'], 4]],
+  ['to-string of a list', 'string', ['to-string', ['literal', [1, 2]]]],
+  ['concat of a list of texts', 'string', ['concat', ['literal', ['a', 'b"']], '!']],
+  ['to-string of an object', 'string', ['to-string', ['literal', { a: 1, b: [true, null] }]]],
+  ['to-color of a list', 'color', ['to-color', ['literal', [255, 0, 0]]]],
+  ['to-color of a list with an alpha', 'color', ['to-color', ['literal', [255, 0, 0, 0.5]]]],
+  ['to-color of a list out of range', 'color', ['to-color', ['literal', [300, 0, 0]]]],
+  ['rgb out of range', 'color', ['rgb', 300, 0, 0]],
+  ['rgba of an alpha out of range', 'color', ['rgba', 0, 0, 0, 2]],
+  ['case of a text', 'string', ['case', ['get', 'class'], 'yes', 'other']],
+  ['upcase of a number', 'string', ['upcase', ['get', 'rank']]],
+  ['downcase of a number', 'string', ['downcase', ['get', 'rank']]],
   ['in a string', 'boolean', ['in', 'ei', ['get', 'name']]],
   ['in a list', 'boolean', ['in', ['get', 'class'], ['literal', ['lake', 'river']]]],
   ['case', 'string', ['case', ['>', ['get', 'width'], 5], 'wide', ['>', ['get', 'width'], 3], 'mid', 'thin']],
@@ -546,6 +557,8 @@ const EXPRESSIONS: [string, string, Json, number?, Properties?][] = [
   ],
 ];
 
+/** The identifier of the filters' feature */
+const ID = 7;
 /** Filters for the edges: [name, filter, properties?, geometry type?] */
 const FILTERS: [string, Json, Properties?, GeometryType?][] = [
   ['legacy ==', ['==', 'class', 'river']],
@@ -559,6 +572,12 @@ const FILTERS: [string, Json, Properties?, GeometryType?][] = [
   ['has in an object', ['has', 'name', ['literal', { river: 1 }]]],
   ['== of a table and a text', ['==', ['get', ['get', 'class'], ['literal', { river: 'water' }]], 'water']],
   ['legacy $type', ['==', '$type', 'LineString']],
+  ['legacy == of $id', ['==', '$id', ID]],
+  ['legacy != of $id', ['!=', '$id', ID]],
+  ['legacy in of $id', ['in', '$id', 7, 8]],
+  ['legacy has $id', ['has', '$id']],
+  ['a text as a filter', ['get', 'class']],
+  ['! of a number', ['!', ['get', 'rank']]],
   ['legacy all', ['all', ['==', 'class', 'river'], ['>=', 'width', 4]]],
   ['legacy any', ['any', ['==', 'class', 'lake'], ['>=', 'width', 5]]],
   ['legacy none', ['none', ['==', 'class', 'lake'], ['>=', 'width', 5]]],
@@ -717,7 +736,7 @@ const fixture = {
     filter,
     ...(properties === CONTEXT ? {} : { properties }),
     ...(type === 2 ? {} : { geometryType: type }),
-    expected: spec.featureFilter(filter as never, 'fixture').filter({ zoom: 12 }, { type, properties } as never),
+    expected: spec.featureFilter(filter as never, 'fixture').filter({ zoom: 12 }, { type, properties, id: ID } as never),
   })),
   defaults,
   styles,

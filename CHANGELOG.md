@@ -7,6 +7,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Breaking changes
 
+- The style's expressions, where MapLibre raises an error on a value of another type, no longer convert it: a condition
+  (a filter, `case`, `!`, `all`, `any`) that is a number or a text holds for nothing, `upcase` and `downcase` take a text
+  only, `rgb` and `rgba` out of range give the property's default. Write `["to-boolean", ["get", "oneway"]]` or
+  `["==", ["get", "oneway"], 1]`.
+
 - `atmosphere`: `fogGroundBlend` now has MapLibre's meaning, where the ground's fog starts from the eye (0) to the far
   plane (1, no fog); it was the other way round. A map that sets it writes `1 - fogGroundBlend`; one that does not looks
   the same (default 0.6, for 0.4 before).
@@ -444,6 +449,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   renderer.
 
 ### Fixed
+
+- A style's labels as MapLibre's: `text-letter-spacing` is drawn; `symbol-placement: line-center` and `symbol-sort-key`
+  (in each tile) are read; the `{tokens}` of a `text-field` or an `icon-image` written with `stops` are replaced; a
+  polygon is labelled at its pole of inaccessibility, each of a multipolygon, no longer on its outline.
+
+- A style's filters on `$id` hold; `line-dasharray` of an odd count joins its last dash to its first (`[2, 4, 2]` is a
+  dash of 4 and a gap of 4); a list or an object as text is written as JSON; `to-color` reads a list of channels.
 
 - COG: an image whose colors are multiplied by its alpha (`ExtraSamples` 1) is no longer drawn too dark at its
   transparent edges; one stored south up is refused with an error.

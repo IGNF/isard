@@ -13,8 +13,8 @@ use isard_graphic_engine::streaming::Source;
 use isard_map::camera::tiles::key_tile;
 use isard_map::ground::pyramid::{MAX_LEVEL, tile_node};
 
-/// A tile is refined once it covers more than this on screen (CSS pixels): twice the 362 pixels of the ground's
-/// tiles, a vector tile's lines being sharp however stretched. The geometric error of a level is its tiles' size over
+/// A tile is refined once it covers more than this on screen (CSS pixels): 512·√2, so that a
+/// tile of 512 pixels is drawn from 1/√2 to √2 times its size. The geometric error of a level is its tiles' size over
 /// this, so that the streaming's threshold of one pixel gives the same rule
 pub const REFINE_PIXELS: f64 = 724.0;
 /// The deepest level a layer's tiles are cut at, past its source's deepest level (overzoom, as MapLibre does)

@@ -452,13 +452,14 @@ impl NetworkLayer {
         let Some(heat) = &mut self.heat else {
             return;
         };
-        // A gaussian holding as much as the halo's quadratic falloff, its opacity such that a lone line's middle is
-        // the halo's
+        // A gaussian fitted to the halo drawn directly (`SIGMA`). A line `HEAT_LINE` wide blurred by it peaks at
+        // `HEAT_LINE / (sigma·√(2π))`: brought to `OPACITY_SCALE` times the halo's opacity
         let reach = stops(&self.style.halo, frame.camera.zoom) * frame.pixel_ratio * 0.5 + 1.0;
         let sigma = (SIGMA * reach * HEAT_SCALE).max(0.5);
         let radius = (3.0 * sigma).ceil() as i32;
-        let k = OPACITY_SCALE * f64::from(self.style.halo_opacity) * (2.0 * std::f64::consts::PI).sqrt() * sigma
-            / HEAT_LINE;
+        let opacity_per_weight =
+            OPACITY_SCALE * f64::from(self.style.halo_opacity) * (2.0 * std::f64::consts::PI).sqrt() * sigma
+                / HEAT_LINE;
 
         // The blur across, down, then the laying
         for (slot, step) in [[1, 0], [0, 1], [0, 0]].into_iter().enumerate() {
@@ -466,7 +467,7 @@ impl NetworkLayer {
                 step,
                 radius,
                 sigma: sigma as f32,
-                k: k as f32,
+                k: opacity_per_weight as f32,
                 pad: [0.0; 3],
             };
 
