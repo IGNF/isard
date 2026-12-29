@@ -262,6 +262,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- The native application zooms in by a level on a double click (out with Shift), and a finger's tap prints the feature
+  under it; `isard reproject` writes a BigTIFF past 4 GB of samples.
+
 - `npx isard …` runs isard's command line from the npm package, without Rust: its binary for macOS, Linux and Windows
   comes in an optional dependency (`isard-cli-…`), the machine's only. `ISARD_BINARY` names another binary.
 
@@ -356,6 +359,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- `isard reproject` averages the source's pixels when the target's are coarser, instead of reading the four around each
+  center, and weighs the other neighbours beside a pixel without data, as `gdalwarp` does. `isard inspect --chunk` reports
+  an error when several nodes have a chunk of that size.
+
 - What the engine refuses is thrown as an `Error` whose message begins with `isard:`, where some calls threw a text. A
   setting or a line of sight refused is not kept, one set while the GPU is lost is told in the console and left out of
   the map restored, and a map refused at its creation leaves neither canvas nor engine in the page.
@@ -449,6 +456,18 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   renderer.
 
 ### Fixed
+
+- `isard reproject`: to Web Mercator, it stops at ±85.05° (a world raster came out stretched towards the poles); a polar
+  image to longitudes and latitudes covers every longitude and ends at the pole; the alpha band written is declared, and
+  the holes of an RGBA image with a no-data value stay transparent; both poles of a GeoJSON are refused into Web Mercator,
+  where the north one was accepted.
+
+- `isard splat-tiles`: its tiles follow the glTF and `KHR_gaussian_splatting` schemas, their levels of detail are replaced
+  at the size intended, and the command says how many splats were merged away at the deepest level. `isard assets` stops at
+  the first file that fails.
+
+- The native application: a drag that comes back to its start is no longer a click; `--no-cache` applies to videos, whose
+  temporary copy is deleted on closing; `--fly` prints the time of the last loading frame.
 
 - 3D Tiles: the untextured walls are lit from the north-west as the extruded buildings, no longer from the opposite
   side.
