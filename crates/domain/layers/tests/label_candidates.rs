@@ -864,4 +864,9 @@ fn a_text_along_a_line_lies_on_the_ground_unless_the_style_faces_it_to_the_scree
     assert!(on_ground(r#","text-rotation-alignment":"map""#));
     assert!(!on_ground(r#","text-pitch-alignment":"viewport""#));
     assert!(!on_ground(r#","text-rotation-alignment":"viewport""#));
+    // `auto` follows the text's rotation, on the ground for `map` only
+    assert!(!on_ground(r#","text-rotation-alignment":"viewport-glyph""#));
+    assert!(on_ground(
+        r#","text-rotation-alignment":"viewport-glyph","text-pitch-alignment":"map""#
+    ));
 }

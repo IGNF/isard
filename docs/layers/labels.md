@@ -77,7 +77,9 @@ takes its place in the collision grid.
 
 With `placement: 'line'`, a text alone (without an icon) follows its line's bends: each glyph is placed at its
 distance along the line from the label's anchor, turned with the line there, the text read left to right (the other
-way along a line drawn right to left), on one line of text. It does not show where the line turns more than 45°
+way along a line drawn right to left), on one line of text. In a tilted view the text lies on the ground along its
+line, as MapLibre's, and does not show towards the horizon; a vector basemap's style may keep it facing the screen
+(`text-pitch-alignment: 'viewport'`), these layers have no such option. It does not show where the line turns more than 45°
 between two glyphs, or ends before the text does; each glyph takes its own box in the collision grid. A text with an
 icon (a road shield) stays straight along the line's direction. A vector basemap's texts along lines come every
 `symbol-spacing` (250 pixels by default) as MapLibre's, the placement keeping those that fit; a GeoJSON line is

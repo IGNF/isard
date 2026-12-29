@@ -502,9 +502,9 @@ fn place_curved(
     })
 }
 
-/// The part of a curved text's line it needs, on screen or on the ground: from its anchor each way, its points projected (`project`)
-/// until the line is `reach` long that way (or ends) into `points` (cleared first); the anchor's index among them. None
-/// if a point is off the screen's side of the globe
+/// The part of a curved text's line it needs, on screen or on the ground: from its anchor each way, its points
+/// projected (`project`) until the line is `reach` long that way (or ends) into `points` (cleared first); the anchor's
+/// index among them. None if a point is off the screen's side of the globe
 fn line_in_reach(
     label: &Label,
     reach: f64,
@@ -683,21 +683,23 @@ impl Labels {
             // Smaller further away, as MapLibre's perspective ratio (`getPerspectiveRatio`), at most 1.5 where
             // MapLibre goes to 4, isard's own: a tilted view keeps its far labels sparse (through parallel rays, their
             // size everywhere)
-            let perspective = if view.orthographic {
+            let ratio = if view.orthographic {
                 1.0
             } else {
-                (0.5 + 0.5 * view.center_distance / distance).clamp(0.5, 1.5)
+                0.5 + 0.5 * view.center_distance / distance
             };
+            let perspective = ratio.clamp(0.5, 1.5);
             let size = layer_scale * stops(&label.size, camera.zoom);
             let on_ground = label.flags & flag::TEXT_ON_GROUND != 0;
 
-            if on_ground && !follow && perspective < FARTHEST_ON_GROUND {
+            if on_ground && !follow && ratio < FARTHEST_ON_GROUND {
                 continue;
             }
 
-            // The perspective shrinks what lies on the ground more than a label is to be: larger there, further away
+            // The perspective shrinks what lies on the ground more than a label is to be: larger there, further away,
+            // and smaller near the camera, up to MapLibre's own bound
             let scale = if on_ground {
-                size / perspective
+                size / ratio.clamp(0.5, 4.0)
             } else {
                 size * perspective
             };
@@ -975,6 +977,95 @@ mod tests {
         assert!(glyphs.is_sorted_by(|a, b| a.y > b.y) || glyphs.is_sorted_by(|a, b| a.y < b.y));
         // Flatter than facing the screen (110 pixels)
         assert!((glyphs[0].y - glyphs[10].y).abs() < 80.0);
+    }
+
+    /// A view 640 × 400 of `camera`, tilted by `pitch`
+    fn tilted(mut camera: isard_map::camera::Camera, pitch: f64) -> isard_map::camera::Camera {
+        (camera.width, camera.height, camera.pitch) = (640.0, 400.0, pitch);
+
+        camera
+    }
+
+    #[test]
+    fn a_point_of_the_ground_is_on_screen_where_the_view_shows_it() {
+        let flat = isard_map::camera::Camera::new(2.3322, 48.8705, 16.4);
+        let mut globe = isard_map::camera::Camera::new(2.3322, 48.8705, 4.0);
+        let mut projected = flat.clone();
+
+        globe.globe = true;
+        projected.plane = isard_geodesy::crs::Crs::from_epsg(2154).and_then(|crs| match crs {
+            isard_geodesy::crs::Crs::Projected(projection) => Some(projection),
+            _ => None,
+        });
+        assert!(projected.plane.is_some());
+
+        for (name, camera) in [("flat", flat), ("globe", globe), ("projected", projected)] {
+            let camera = tilted(camera, 50.0);
+            let view = camera.view();
+            let scene = Scene {
+                camera: &camera,
+                view: &view,
+                relief: None,
+                copies: &[],
+            };
+            let merc = camera.center;
+            let at = screen_point(&scene, merc, 0.0, 0.0).expect("in view");
+            let ground = Ground::around(&scene, merc, (0.0, 0.0), at).expect("its ground");
+
+            for moved in [DVec2::new(12.0, 0.0), DVec2::new(0.0, -12.0), DVec2::new(-8.0, 9.0)] {
+                let shown = ground.on_screen(moved).expect("in front");
+                let (expected, _) = screen_point(&scene, merc + moved / ground.world_size, 0.0, 0.0).expect("in view");
+
+                assert!((shown - expected).length() < 0.1, "{name}: {shown} for {expected}");
+            }
+            // A pixel of the ground is one of the screen's across the view, at its center
+            let across = ground.on_screen(DVec2::new(10.0, 0.0)).expect("in front") - at.0;
+
+            assert!((across.length() - 10.0).abs() < 0.3, "{name}: {across}");
+        }
+    }
+
+    #[test]
+    fn a_text_on_the_ground_is_read_left_to_right_and_not_towards_the_horizon() {
+        let camera = tilted(isard_map::camera::Camera::new(2.3322, 48.8705, 16.4), 80.0);
+        let view = camera.view();
+        let scene = Scene {
+            camera: &camera,
+            view: &view,
+            relief: None,
+            copies: &[],
+        };
+        // A street across the view, `ahead` pixels of the ground further than its center
+        let place = |ahead: f64, drawn: f64| {
+            let merc = camera.center - DVec2::Y * ahead / camera.world_size();
+            let along = DVec2::X * drawn / camera.world_size();
+            let mut labels = Labels::default();
+            let label = Label {
+                merc,
+                flags: flag::TEXT | flag::TEXT_ALONG | flag::TEXT_CURVED | flag::TEXT_ON_GROUND,
+                direction: along,
+                path: [-900.0, 0.0, 900.0].map(|pixels| merc + along * pixels).to_vec(),
+                ..curved(1)
+            };
+
+            labels.set(vec![label], 3, 3);
+            labels.place(&scene, &mut collisions::BoxGrid::new(640.0, 400.0), true);
+
+            labels
+        };
+        let east = place(0.0, 1.0);
+
+        assert!(east.visible[0] > 0.0 && east.glyph_state[0] < 0.0);
+        // The same street drawn right to left: the same text
+        for (a, b) in east.glyph_state.iter().zip(&place(0.0, -1.0).glyph_state) {
+            assert!((a - b).abs() < 1e-3, "{a} {b}");
+        }
+
+        // The ratio of MapLibre is 0.6 five times as far as the center
+        let distances = view.center_distance;
+
+        assert!(place(3.0 * distances, 1.0).visible[0] > 0.0);
+        assert_eq!(place(6.0 * distances, 1.0).visible[0].to_bits(), 0f32.to_bits());
     }
 
     #[test]

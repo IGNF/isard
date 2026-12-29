@@ -39,7 +39,8 @@ pub struct SymbolStyle {
     /// CSS pixels, or zoom stops (default 12)
     #[api(default = "12")]
     pub size: Styled<Size>,
-    /// `'point'` (default): horizontal text; `'line'`: along the line at its middle, kept upright
+    /// `'point'` (default): horizontal text; `'line'`: along the line at its middle, read left to right, lying on the
+    /// ground in a tilted view (a text without an icon)
     #[api(default = "'point'")]
     pub placement: Styled<SymbolPlacement>,
     /// CSS color of the text (default `#000`)

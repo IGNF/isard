@@ -1,5 +1,5 @@
 // A symbol layer (after `view.wgsl`, `overlay.wgsl` and `table.rs`'s WGSL): a glyph or an icon per instanced quad
-// facing the screen, around its label's anchor, scaled and turned as its placement says
+// facing the screen or lying on the ground, around its label's anchor, scaled and turned as its placement says
 // (`isard_layers::labels::placement`); the glyph's signed distance turned into its fill and halo, an icon premultiplied
 // or a distance field taking the icon color
 
@@ -187,12 +187,15 @@ fn vertex(q: Quad) -> SymbolOut {
   let turned = vec2<f32>(p.x * cs - p.y * sn, p.x * sn + p.y * cs) + shift;
 
   if (!icon && (bits & 64u) != 0u) {
-    // On the ground: its corner projected from there, at the depth of its anchor as the labels that face the screen
+    // On the ground: its corner projected from there, at its own depth where it is nearer than its anchor (the ground
+    // there would hide it), else at its anchor's as the labels that face the screen (the ground may rise behind it)
     let moved = turned * state.w;
     let plane = plane_of_nearest(offset) + moved * view.up.w;
     let corner_at = view.matrix * vec4<f32>(project_up(plane, merc + moved, altitude(merc) + head.z), 1.0);
 
-    out.position = vec4<f32>(corner_at.xy, c.z / c.w * corner_at.w, corner_at.w);
+    let depth = min(c.z / c.w * corner_at.w, corner_at.z - depth_bias());
+
+    out.position = vec4<f32>(corner_at.xy, depth, corner_at.w);
   } else {
     let px = turned * symbols.misc.x;
 

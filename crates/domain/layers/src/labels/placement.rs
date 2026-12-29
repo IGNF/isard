@@ -4,7 +4,7 @@
 //! as `MapLibre`'s), every symbol layer sharing one collision grid from the top layer down (a label's text and icon
 //! showing only where nothing placed before them does, as `MapLibre`'s `*-allow-overlap`, `*-ignore-placement` and
 //! `*-optional` say), and fades them in and out. The engines upload what `Labels` holds (`visible`, `glyph_state`,
-//! `fade`) and draw each glyph and icon as an instanced quad facing the screen.
+//! `fade`) and draw each glyph and icon as an instanced quad, facing the screen or lying on the ground.
 //!
 //! - `build`: the labels' flat arrays turned into labels, their table and their quads;
 //! - `on_screen`: where each label lands on screen and what of it fits in the collision grid
