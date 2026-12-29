@@ -10,8 +10,8 @@ pub mod drawn;
 
 use super::viewshed::Reach;
 use glam::{DVec2, DVec3, DVec4};
-use isard_geodesy::crs::longitude_near;
-use isard_map::camera::View;
+use isard_geodesy::crs::{lon_lat, longitude_near};
+use isard_map::camera::{Camera, View};
 use serde::{Deserialize, Serialize};
 
 /// Degrees across the view of a line of sight: its middle pixel some fourteen centimetres wide at 5 km
@@ -21,6 +21,19 @@ pub const ANGLE: f64 = 0.2;
 /// line's length. isard's own choice, no published rule: 4 m at 1 km, 31 m at 10 km
 const END_TOLERANCE_METRES: f64 = 1.0;
 const END_TOLERANCE_PER_METRE: f64 = 0.003;
+
+/// Metres above the surface drawn under it of the point looking, when the page gives none: eye level
+const EYE_HEIGHT: f64 = 1.7;
+/// Points of the relief's profile under a line
+pub const PROFILE: usize = 64;
+/// Metres round a line of sight drawn its relief is loaded within (`SightLine::reach`)
+const CORRIDOR: f64 = 100.0;
+/// A line drawn up to the first surface in the way, and past it, when the page gives no colors
+const VISIBLE: &str = "#2f9e44";
+const HIDDEN: &str = "#e03131";
+/// CSS pixels across a line drawn when the page gives none, and at most
+const WIDTH: f64 = 3.0;
+const WIDEST: f64 = 32.0;
 
 /// The view from `from` looking at `to` (the local frame of `view`, `per_metre` its units per metre there): from a
 /// tenth of a metre, or the line's two-thousandth, to past `to`: what stands nearer to `from` than that is not seen
@@ -60,19 +73,6 @@ pub fn fraction(sight: &View, (from, to): (DVec3, DVec3), depth: f64) -> f64 {
 pub fn sees(fraction: f64, metres: f64) -> bool {
     fraction >= 1.0 - (END_TOLERANCE_METRES + END_TOLERANCE_PER_METRE * metres) / metres.max(1e-9)
 }
-
-/// Metres above the surface drawn under it of the point looking, when the page gives none: eye level
-const EYE_HEIGHT: f64 = 1.7;
-/// Points of the relief's profile under a line
-pub const PROFILE: usize = 64;
-/// Metres round a line of sight drawn its relief is loaded within (`SightLine::reach`)
-const CORRIDOR: f64 = 100.0;
-/// A line drawn up to the first surface in the way, and past it, when the page gives no colors
-const VISIBLE: &str = "#2f9e44";
-const HIDDEN: &str = "#e03131";
-/// CSS pixels across a line drawn when the page gives none, and at most
-const WIDTH: f64 = 3.0;
-const WIDEST: f64 = 32.0;
 
 /// The ends of a line of sight (`GeoMap.lineOfSight`), each a `SightPoint`: its longitude and latitude (degrees), then
 /// metres above what is drawn there (the relief, a roof, a mesh)
@@ -153,7 +153,7 @@ pub struct LineOfSightResult {
 }
 
 /// What an engine measured of a line of sight: the fraction of it before its first surface (Infinity for none), its
-/// length (metres), whether its second point is seen, its ends' altitudes (metres)
+/// length (metres), whether its second point is seen, its ends
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SightMeasure {
     /// The fraction of the line before its first surface (Infinity for none)
@@ -164,6 +164,8 @@ pub struct SightMeasure {
     pub seen: bool,
     /// Its ends' altitudes (metres)
     pub altitudes: [f64; 2],
+    /// Its ends in the local frame of the camera's view
+    pub line: (DVec3, DVec3),
 }
 
 impl LineOfSightEnds {
@@ -195,35 +197,31 @@ impl LineOfSightEnds {
     }
 }
 
-/// What the page gets of a line measured between `ends` (`LineOfSightEnds::numbers`): the obstacle placed along the
-/// line, the relief's profile under it. `ground` gives the relief's altitude at a longitude and a latitude (metres),
-/// None where none is loaded
+/// What the page gets of a line measured in the camera's `view`: the obstacle placed along the line, the relief's
+/// profile under it. The line is straight in space: on the globe its middle is lower over the ground than its ends (49 m
+/// on 50 km). `ground` gives the relief's altitude at a longitude and a latitude (metres), None where none is loaded
 #[must_use]
-pub fn result(ends: [f64; 6], measure: &SightMeasure, ground: impl Fn(f64, f64) -> Option<f64>) -> LineOfSightResult {
-    let from = DVec2::new(ends[0], ends[1]);
-    // The short way round, as the line runs: across the antimeridian, past ±180°
-    let to = DVec2::new(longitude_near(ends[3], from.x), ends[4]);
-    let [start, end] = measure.altitudes;
-    // The line's altitude from its ends' (the engine's: their heights over the surfaces drawn under them)
-    let line_at = |fraction: f64| start + (end - start) * fraction;
+pub fn result(measure: &SightMeasure, view: &View, ground: impl Fn(f64, f64) -> Option<f64>) -> LineOfSightResult {
+    let (from, to) = measure.line;
+    let at = |fraction: f64| geodetic(view, from.lerp(to, fraction));
     let profile = (0..PROFILE)
         .map(|index| {
             let fraction = index as f64 / (PROFILE - 1) as f64;
-            let at = from.lerp(to, fraction);
+            let point = at(fraction);
 
             SightProfilePoint {
                 distance: measure.metres * fraction,
-                ground: ground(at.x, at.y),
-                line: line_at(fraction),
+                ground: ground(point.x, point.y),
+                line: point.z,
             }
         })
         .collect();
     let obstacle = (!measure.seen && measure.fraction.is_finite()).then(|| {
-        let at = from.lerp(to, measure.fraction);
+        let point = at(measure.fraction);
 
         SightObstacle {
-            lon_lat: [longitude_near(at.x, 0.0), at.y],
-            height: ground(at.x, at.y).map(|relief| line_at(measure.fraction) - relief),
+            lon_lat: [longitude_near(point.x, 0.0), point.y],
+            height: ground(point.x, point.y).map(|relief| point.z - relief),
             distance: measure.metres * measure.fraction,
         }
     });
@@ -235,6 +233,15 @@ pub fn result(ends: [f64; 6], measure: &SightMeasure, ground: impl Fn(f64, f64) 
         altitudes: measure.altitudes,
         profile,
     }
+}
+
+/// The longitude, latitude (degrees) and altitude (metres) of a point of the local frame of `view`: `View::geodetic`'s
+/// inverse, which places altitudes by the scale at their latitude and leaves the relief's exaggeration out
+fn geodetic(view: &View, p: DVec3) -> DVec3 {
+    let (under, altitude) = Camera::stand(view, p);
+    let degrees = lon_lat(under);
+
+    degrees.extend(altitude * view.vertical / view.pixels_per_metre(degrees.y))
 }
 
 /// A line of sight drawn, as an engine keeps it: its ends (`LineOfSightEnds::numbers`), its colors up to the first
@@ -288,10 +295,12 @@ impl SightLine {
         }
     }
 
-    /// The line's two parts in space once measured, from `from` to `to` (its ends in the camera's local frame): up to
-    /// the first surface in the way (all of it when the second point is seen), then past it (none when seen)
+    /// The line's two parts in space once measured (the camera's local frame): up to the first surface in the way (all
+    /// of it when the second point is seen), then past it (none when seen)
     #[must_use]
-    pub fn parts(measure: &SightMeasure, (from, to): (DVec3, DVec3)) -> [Option<[DVec3; 2]>; 2] {
+    pub fn parts(measure: &SightMeasure) -> [Option<[DVec3; 2]>; 2] {
+        let (from, to) = measure.line;
+
         if measure.seen {
             return [Some([from, to]), None];
         }
@@ -306,13 +315,23 @@ impl SightLine {
 mod tests {
     use super::*;
 
-    /// A line 1000 m long stopped at a quarter of it, its ends at 101.7 and 110 m
+    /// A line 1000 m long stopped at a quarter of it
     const STOPPED: SightMeasure = SightMeasure {
         fraction: 0.25,
         metres: 1000.0,
         seen: false,
         altitudes: [101.7, 110.0],
+        line: (DVec3::ZERO, DVec3::new(100.0, 0.0, 0.0)),
     };
+
+    /// `STOPPED` between two points of `view` (degrees, metres)
+    fn stopped(view: &View, from: [f64; 3], to: [f64; 3]) -> SightMeasure {
+        SightMeasure {
+            altitudes: [from[2], to[2]],
+            line: (view.geodetic(DVec3::from(from)), view.geodetic(DVec3::from(to))),
+            ..STOPPED
+        }
+    }
 
     #[test]
     fn the_ends_take_eye_level_and_the_ground_when_the_page_gives_no_height() {
@@ -330,7 +349,9 @@ mod tests {
 
     #[test]
     fn the_obstacle_is_placed_along_the_line_over_the_relief_there() {
-        let result = result([6.0, 45.0, 1.7, 6.1, 45.0, 10.0], &STOPPED, |_, _| Some(100.0));
+        let view = Camera::new(6.0, 45.0, 12.0).view();
+        let measure = stopped(&view, [6.0, 45.0, 101.7], [6.1, 45.0, 110.0]);
+        let result = result(&measure, &view, |_, _| Some(100.0));
         let obstacle = result.obstacle.as_ref().expect("an obstacle");
 
         assert!(!result.visible);
@@ -344,10 +365,34 @@ mod tests {
     }
 
     #[test]
+    fn a_line_on_the_globe_is_straight_in_space() {
+        let mut camera = Camera::new(6.0, 45.0, 5.0);
+
+        camera.globe = true;
+
+        let view = camera.view();
+        // 50 km along the meridian, 100 m above the ellipsoid at both ends
+        let north = 45.0 + 50_000.0 / 111_319.491;
+        let measure = SightMeasure {
+            fraction: 0.5,
+            ..stopped(&view, [6.0, 45.0, 100.0], [6.0, north, 100.0])
+        };
+        let result = result(&measure, &view, |_, _| Some(0.0));
+        let height = result.obstacle.expect("an obstacle").height.expect("relief");
+
+        // The sagitta of a chord on a sphere: 50 000² / (8 × 6 378 137) = 49 m
+        assert!((height - (100.0 - 48.995)).abs() < 0.05, "{height}");
+        assert!((result.profile[0].line - 100.0).abs() < 1e-3);
+        assert!((result.profile[PROFILE - 1].line - 100.0).abs() < 1e-3);
+    }
+
+    #[test]
     fn a_line_across_the_antimeridian_stays_on_its_short_way() {
         // Fiji: 179.9° E to 179.9° W, a fifth of a degree
         let longitudes = std::cell::RefCell::new(Vec::new());
-        let result = result([179.9, -17.0, 1.7, -179.9, -17.0, 10.0], &STOPPED, |lon, _| {
+        let view = Camera::new(179.95, -17.0, 10.0).view();
+        let measure = stopped(&view, [179.9, -17.0, 101.7], [-179.9, -17.0, 110.0]);
+        let result = result(&measure, &view, |lon, _| {
             longitudes.borrow_mut().push(lon);
 
             Some(100.0)
@@ -355,7 +400,11 @@ mod tests {
         let [lon, _] = result.obstacle.expect("an obstacle").lon_lat;
 
         assert!((lon - 179.95).abs() < 1e-9, "{lon}");
-        assert!(longitudes.borrow().iter().all(|lon| (179.9..=180.1).contains(lon)));
+        // To a rounding error
+        assert!(
+            longitudes.borrow().iter().all(|lon| (lon - 180.0).abs() < 0.1 + 1e-9),
+            "{longitudes:?}"
+        );
     }
 
     #[test]
@@ -365,7 +414,7 @@ mod tests {
             seen: true,
             ..STOPPED
         };
-        let result = result([6.0, 45.0, 1.7, 6.1, 45.0, 0.0], &seen, |_, _| None);
+        let result = result(&seen, &Camera::new(6.0, 45.0, 12.0).view(), |_, _| None);
         let json = serde_json::to_string(&result).expect("JSON");
 
         assert!(result.visible && result.obstacle.is_none());
@@ -392,13 +441,13 @@ mod tests {
 
     #[test]
     fn a_line_stopped_is_drawn_in_two_parts_and_a_line_seen_in_one() {
-        let (from, to) = (DVec3::ZERO, DVec3::new(100.0, 0.0, 0.0));
-        let [before, past] = SightLine::parts(&STOPPED, (from, to));
+        let (from, to) = STOPPED.line;
+        let [before, past] = SightLine::parts(&STOPPED);
         let seen = SightMeasure { seen: true, ..STOPPED };
 
         assert_eq!(before, Some([from, DVec3::new(25.0, 0.0, 0.0)]));
         assert_eq!(past, Some([DVec3::new(25.0, 0.0, 0.0), to]));
-        assert_eq!(SightLine::parts(&seen, (from, to)), [Some([from, to]), None]);
+        assert_eq!(SightLine::parts(&seen), [Some([from, to]), None]);
     }
 
     #[test]

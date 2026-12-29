@@ -54,6 +54,18 @@ impl Engine {
     }
 }
 
+/// What a probe is measured on (`ProbedGround`), over the map's `relief`, borrowing only the fields it uses: the probes
+/// stay free to change
+macro_rules! probed_ground {
+    ($engine:expr, $relief:expr) => {
+        isard_analysis::visibility::probe::ProbedGround {
+            relief: $relief,
+            terrain: $engine.map_view.layered.map.terrain.is_some(),
+            tiles_loading: $engine.map_view.layered.map.tiles_loading,
+        }
+    };
+}
+
 #[wasm_bindgen]
 impl Engine {
     /// The height above the relief (metres) of the top of what stands at a position (degrees): a roof, a mesh, 0 on
@@ -65,9 +77,10 @@ impl Engine {
         self.poll_probe();
         self.probes();
 
-        let ground = crate::engine::ground!(self);
+        let relief = crate::engine::ground!(self);
+        let ground = probed_ground!(self, &relief);
         let probe = self.map_view.probe.as_mut()?;
-        let (top, wants) = probe.surface_at((lon, lat), &ground, isard_system::platform::now());
+        let (top, wants) = probe.surface_at((lon, lat), ground, isard_system::platform::now());
 
         if wants {
             (self.map_view.redraw)();
@@ -87,12 +100,12 @@ impl Engine {
         self.poll_probe();
         self.probes();
 
-        let terrain = self.map_view.layered.map.terrain.is_some();
-        let ground = crate::engine::ground!(self);
+        let relief = crate::engine::ground!(self);
+        let ground = probed_ground!(self, &relief);
         let probe = self.map_view.probe.as_mut()?;
         let (measure, wants) = probe.measure_sight(
             ends,
-            (self.map_view.layered.map.nav.drawn.as_ref(), &ground, terrain),
+            (self.map_view.layered.map.nav.drawn.as_ref(), ground),
             isard_system::platform::now(),
         );
 

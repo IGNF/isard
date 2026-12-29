@@ -463,10 +463,10 @@ pub(crate) fn reproject(raster: &Raster, to: Named, resolution: Option<f64>, nea
     // A pixel larger than the image is centered on it: from its north-west corner, its center could fall past the image
     let middle = (north_west + south_east) / 2.0;
 
-    if size.x == 1.0 {
+    if size.x <= 1.0 {
         north_west.x = middle.x - resolution / 2.0;
     }
-    if size.y == 1.0 {
+    if size.y <= 1.0 {
         north_west.y = middle.y + resolution / 2.0;
     }
 

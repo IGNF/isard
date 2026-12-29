@@ -1205,7 +1205,7 @@ mod tests {
         let square = |side: f64| vec![[side, -side], [side, side], [-side, side], [-side, -side]];
         let sea = square(1_547_098.478);
         // From 4° W to 4° E, 74° to 77° N, across the longitude the sea begins at; the same at 180°
-        let island = vec![
+        let island = [
             [1_144_254.742, -1_316_314.505],
             [1_316_314.505, -1_144_254.742],
             [1_067_222.480, -927_722.348],
