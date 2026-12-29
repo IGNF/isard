@@ -849,3 +849,19 @@ fn the_least_sort_key_is_placed_first() {
     assert_eq!([found[0].0.as_str(), found[1].0.as_str()], ["major", "minor"]);
     assert!((found[0].2.letter_spacing - 0.2).abs() < 1e-12);
 }
+
+#[test]
+fn a_text_along_a_line_lies_on_the_ground_unless_the_style_faces_it_to_the_screen() {
+    let street = (GeometryType::Line, "Rue", 0.0, vec![vec![[100, 2000], [4000, 2000]]]);
+    let on_ground = |alignment: &str| {
+        let layout = format!(r#"{{"text-field":"{{name}}","symbol-placement":"line"{alignment}}}"#);
+
+        labels(std::slice::from_ref(&street), &layout, 0.0)[0].2.text_on_ground
+    };
+
+    // MapLibre's `auto`: as the text turns, with the map along a line
+    assert!(on_ground(""));
+    assert!(on_ground(r#","text-rotation-alignment":"map""#));
+    assert!(!on_ground(r#","text-pitch-alignment":"viewport""#));
+    assert!(!on_ground(r#","text-rotation-alignment":"viewport""#));
+}

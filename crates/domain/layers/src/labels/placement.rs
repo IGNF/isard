@@ -59,6 +59,8 @@ pub mod flag {
     pub const ICON_UPRIGHT: u32 = 1024;
     /// The text follows its line's bends, each glyph along it (its line given with the label)
     pub const TEXT_CURVED: u32 = 2048;
+    /// A text that follows its line lies on the ground (`text-pitch-alignment: map`), else it faces the screen
+    pub const TEXT_ON_GROUND: u32 = 4096;
 }
 
 /// A glyph's or an icon's quad as uploaded (44 bytes)
@@ -173,10 +175,10 @@ pub struct Labels {
     /// Glyph and icon quads of the labels
     quads: usize,
     /// Per label, this frame: what shows and turns (`shown`), angle on screen (radians, clockwise), text scale, icon
-    /// scale
+    /// scale (for a text on the ground, the Mercator length of a pixel of the ground there)
     pub visible: Vec<f32>,
-    /// Per glyph of the curved texts, this frame: its offset from its anchor (CSS pixels) and its angle (radians,
-    /// clockwise)
+    /// Per glyph of the curved texts, this frame: its offset from its anchor (CSS pixels, of the ground for a text on it)
+    /// and its angle (radians, clockwise)
     pub glyph_state: Vec<f32>,
     /// `visible` or `glyph_state` changed since the engine last uploaded them (it sets this back)
     pub states_changed: bool,

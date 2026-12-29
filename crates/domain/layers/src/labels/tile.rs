@@ -679,7 +679,8 @@ fn shaped<S: BuildHasher>(
         if direction != DVec2::ZERO {
             flags |= if text_along { flag::TEXT_ALONG } else { 0 }
                 | if icon_along { flag::ICON_ALONG } else { 0 }
-                | if curved { flag::TEXT_CURVED } else { 0 };
+                | if curved { flag::TEXT_CURVED } else { 0 }
+                | (u32::from(curved && c.text_on_ground) * flag::TEXT_ON_GROUND);
         }
         push_path(&mut out.paths, &place, curved);
 

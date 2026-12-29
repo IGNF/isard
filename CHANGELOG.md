@@ -472,6 +472,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- In a tilted view, the texts along lines (street and river names) lie on the ground, as MapLibre draws them, instead of
+  facing the screen: a street running away from the camera shows its name where it had no room for it. A style that says
+  `text-pitch-alignment: viewport` keeps them facing the screen. Towards the horizon, where the ground is too flat to
+  read, they no longer show.
+
 - Dashed lines of a MapLibre style with `line-cap: square` keep their dashes at their length, as MapLibre does: each
   was half a width longer at both ends, which filled the short gaps.
 

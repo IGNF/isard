@@ -4,7 +4,7 @@
 //! anything out.
 
 use super::{Fx, Label, Labels, Scene, SymbolStyle, flag};
-use glam::DVec2;
+use glam::{DVec2, DVec3};
 use isard_data::style::layer::stops;
 use isard_geodesy::body::Body;
 use isard_graphic_engine::renderer::collisions;
@@ -25,6 +25,8 @@ pub mod shown {
     pub const FLIP: u32 = 16;
     /// The text's glyphs each placed along its line (their offsets and angles in the glyph table)
     pub const CURVED: u32 = 32;
+    /// Those glyphs lie on the ground, their offsets and angles measured there
+    pub const ON_GROUND: u32 = 64;
 }
 /// The most a curved text turns from one glyph to the next (`text-max-angle`'s default, 45°; the style's own value is
 /// not read): sharper, it does not show
@@ -32,6 +34,9 @@ const MAX_TURN: f64 = std::f64::consts::FRAC_PI_4;
 /// Labels whose anchor is further than this out of the screen are not placed (CSS pixels; `MapLibre`'s
 /// `viewportPadding`)
 const MARGIN: f64 = 100.0;
+/// The perspective under which a text on the ground is not placed (`MapLibre`'s `perspectiveRatioCutoff`): towards the
+/// horizon it is too flat to read
+const FARTHEST_ON_GROUND: f64 = 0.6;
 /// How much smaller a part the placement before showed is tested against the boxes taken, on each side (CSS pixels),
 /// while the camera moves: a label that only just fits against another lost its place a pixel later and took it back
 /// the next, fading out and in (blinking); a part not shown is tested at its size, the labels as dense as before. A
@@ -45,6 +50,76 @@ pub(super) struct Curve {
     points: Vec<DVec2>,
     along: Vec<f64>,
     placed: Vec<(usize, DVec2, f64, collisions::Rect)>,
+}
+
+/// The ground around a label's anchor, measured in pixels of the map at the center of the view (x east, y south), and
+/// where its points are on screen
+struct Ground {
+    /// The anchor on screen, then what one pixel of the ground east and south adds to it: homogeneous coordinates (x
+    /// and y in CSS pixels times the distance to the eye, that distance)
+    anchor: DVec3,
+    east: DVec3,
+    south: DVec3,
+    /// Pixels of the ground in the width of the world, measured at the anchor
+    world_size: f64,
+}
+
+impl Ground {
+    /// The ground around Mercator point `merc`, which is `at` on screen at `distance` from the eye. None if a pixel
+    /// further is hidden
+    fn around(scene: &Scene, merc: DVec2, (altitude, shift): (f64, f64), (at, distance): (DVec2, f64)) -> Option<Self> {
+        let view = scene.view;
+        let step = 1.0 / view.world_size;
+        // On the globe and in a projected CRS, a pixel of the Mercator map is not one of the ground's
+        let length = view
+            .position(merc + DVec2::new(step, 0.0), shift)
+            .distance(view.position(merc, shift));
+        let homogeneous = |(p, w): (DVec2, f64)| (p * w).extend(w);
+        let anchor = homogeneous((at, distance));
+        let towards = |direction: DVec2| {
+            let ahead = screen_point(scene, merc + direction * step, altitude, shift)?;
+
+            Some((homogeneous(ahead) - anchor) / length)
+        };
+
+        Some(Self {
+            anchor,
+            east: towards(DVec2::X)?,
+            south: towards(DVec2::Y)?,
+            world_size: view.world_size * length,
+        })
+    }
+
+    /// Where a point of the ground is on screen, None behind the camera
+    fn on_screen(&self, p: DVec2) -> Option<DVec2> {
+        let on_screen = self.anchor + self.east * p.x + self.south * p.y;
+
+        (on_screen.z > 0.0).then(|| on_screen.truncate() / on_screen.z)
+    }
+
+    /// Whether what moves from the anchor in `direction` moves left on screen
+    fn runs_left(&self, direction: DVec2) -> bool {
+        let moved = self.east * direction.x + self.south * direction.y;
+
+        moved.x * self.anchor.z < self.anchor.x * moved.z
+    }
+
+    /// The box on screen of a rect lying on the ground (`label_box`'s `at`, `rect`, `scale` and `angle`, measured
+    /// there), None if part of it is behind the camera
+    fn box_on_screen(&self, at: DVec2, rect: [f32; 4], scale: f64, angle: f64) -> Option<collisions::Rect> {
+        let [x0, y0, x1, y1] = rect.map(|v| f64::from(v) * scale);
+        let turn = DVec2::from_angle(angle);
+        let (mut lo, mut hi) = (DVec2::INFINITY, DVec2::NEG_INFINITY);
+
+        for (x, y) in [(x0, y0), (x1, y0), (x0, y1), (x1, y1)] {
+            let p = self.on_screen(at + turn.rotate(DVec2::new(x, y)))?;
+
+            lo = lo.min(p);
+            hi = hi.max(p);
+        }
+
+        Some([lo.x, lo.y, hi.x, hi.y])
+    }
 }
 
 /// Where a placement showed each text so far (its anchors on screen, by the text's number): a label is left out
@@ -321,7 +396,8 @@ fn wrapped(angle: f64) -> f64 {
     (angle + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI
 }
 
-/// Places a curved text whose anchor is at `at` on screen, its line's points at `points` there, at its `scale`: each
+/// Places a curved text whose anchor is at `at` on screen, its line's points at `points` there, at its `scale` (on the
+/// `ground` if it lies there: `at`, the points and the scale then measured on it): each
 /// glyph at its distance from the anchor along the line, turned with it, read left to right (the other way along a
 /// line running right to left); it does not show if a glyph falls off the line's ends, the line turns more than
 /// `MAX_TURN` between two glyphs, or a glyph's box collides in the `room` (taken there if it shows; `held` if the
@@ -331,6 +407,7 @@ fn place_curved(
     label: &Label,
     (at, anchor): (DVec2, usize),
     scale: f64,
+    ground: Option<&Ground>,
     (room, held): (Option<&mut Room>, bool),
     curve: &mut Curve,
     (glyphs, changed): (&mut [f32], &mut bool),
@@ -358,7 +435,7 @@ fn place_curved(
     } else {
         points[anchor] - points[anchor - 1]
     };
-    let reversed = ahead.x < 0.0;
+    let reversed = ground.map_or(ahead.x < 0.0, |ground| ground.runs_left(ahead));
     let overlap = label.flags & flag::TEXT_ALLOW_OVERLAP != 0;
     let mut previous: Option<f64> = None;
 
@@ -377,12 +454,11 @@ fn place_curved(
         }
         previous = Some(angle);
 
-        let glyph_box = label_box(
-            p,
-            [-rect[2] / 2.0, rect[1], rect[2] / 2.0, rect[1] + rect[3]],
-            scale,
-            angle,
-        );
+        let around_middle = [-rect[2] / 2.0, rect[1], rect[2] / 2.0, rect[1] + rect[3]];
+        let glyph_box = match ground {
+            Some(ground) => ground.box_on_screen(p, around_middle, scale, angle)?,
+            None => label_box(p, around_middle, scale, angle),
+        };
 
         if !overlap
             && room
@@ -413,13 +489,23 @@ fn place_curved(
         }
     }
 
-    Some([(shown::TEXT | shown::CURVED) as f32, 0.0, scale as f32, 0.0])
+    let bits = shown::TEXT | shown::CURVED;
+
+    Some(match ground {
+        Some(ground) => [
+            (bits | shown::ON_GROUND) as f32,
+            0.0,
+            scale as f32,
+            (1.0 / ground.world_size) as f32,
+        ],
+        None => [bits as f32, 0.0, scale as f32, 0.0],
+    })
 }
 
-/// The part of a curved text's line it needs on screen: from its anchor each way, its points projected (`project`)
+/// The part of a curved text's line it needs, on screen or on the ground: from its anchor each way, its points projected (`project`)
 /// until the line is `reach` long that way (or ends) into `points` (cleared first); the anchor's index among them. None
 /// if a point is off the screen's side of the globe
-fn line_on_screen(
+fn line_in_reach(
     label: &Label,
     reach: f64,
     project: impl Fn(DVec2) -> Option<DVec2>,
@@ -456,6 +542,40 @@ fn line_on_screen(
     walk(&mut (anchor_index + 1..path.len()), points)?;
 
     Some(index)
+}
+
+/// Places a curved text along its line at its anchor's `altitude`, on its copy of the world `shift` worlds east: along
+/// the line on screen, or on the ground if the text lies there (`flag::TEXT_ON_GROUND`). `at` and `distance` are its
+/// anchor's (`screen_point`); the rest is `place_curved`'s
+fn place_along_line(
+    scene: &Scene,
+    label: &Label,
+    ((at, distance), (altitude, shift)): ((DVec2, f64), (f64, f64)),
+    scale: f64,
+    room: (Option<&mut Room>, bool),
+    curve: &mut Curve,
+    glyphs: (&mut [f32], &mut bool),
+) -> Option<[f32; 4]> {
+    // As far as its glyphs reach (and one more)
+    let reach = label
+        .glyphs
+        .iter()
+        .map(|(_, r)| f64::from((r[0] + r[2] / 2.0).abs() + r[2]))
+        .fold(0.0, f64::max)
+        * scale;
+
+    if label.flags & flag::TEXT_ON_GROUND == 0 {
+        let project = |m: DVec2| screen_point(scene, m, altitude, shift).map(|(p, _)| p);
+        let anchor = line_in_reach(label, reach, project, &mut curve.points)?;
+
+        return place_curved(label, (at, anchor), scale, None, room, curve, glyphs);
+    }
+
+    let ground = Ground::around(scene, label.merc, (altitude, shift), (at, distance))?;
+    let on_ground = |m: DVec2| Some((m - label.merc) * ground.world_size);
+    let anchor = line_in_reach(label, reach, on_ground, &mut curve.points)?;
+
+    place_curved(label, (DVec2::ZERO, anchor), scale, Some(&ground), room, curve, glyphs)
 }
 
 /// Labels placed between two looks at the time (`Labels::place_range`): a placement over several frames stops at most
@@ -568,7 +688,19 @@ impl Labels {
             } else {
                 (0.5 + 0.5 * view.center_distance / distance).clamp(0.5, 1.5)
             };
-            let scale = layer_scale * stops(&label.size, camera.zoom) * perspective;
+            let size = layer_scale * stops(&label.size, camera.zoom);
+            let on_ground = label.flags & flag::TEXT_ON_GROUND != 0;
+
+            if on_ground && !follow && perspective < FARTHEST_ON_GROUND {
+                continue;
+            }
+
+            // The perspective shrinks what lies on the ground more than a label is to be: larger there, further away
+            let scale = if on_ground {
+                size / perspective
+            } else {
+                size * perspective
+            };
             let icon_scale = layer_scale * stops(&label.icon_size, camera.zoom) * perspective;
 
             if scale <= 0.0 && icon_scale <= 0.0 {
@@ -585,25 +717,15 @@ impl Labels {
             }
 
             let placed = if label.flags & flag::TEXT_CURVED != 0 {
-                // A curved text: its line on screen at the anchor's altitude, as far as its glyphs reach (and one more)
-                let reach = label
-                    .glyphs
-                    .iter()
-                    .map(|(_, r)| f64::from((r[0] + r[2] / 2.0).abs() + r[2]))
-                    .fold(0.0, f64::max)
-                    * scale;
-                let project = |m: DVec2| screen_point(scene, m, altitude, shift).map(|(p, _)| p);
-
-                line_on_screen(label, reach, project, &mut curve.points).and_then(|anchor| {
-                    place_curved(
-                        label,
-                        (at, anchor),
-                        scale,
-                        (room.as_deref_mut(), held[0]),
-                        &mut curve,
-                        (&mut *glyphs, &mut changed),
-                    )
-                })
+                place_along_line(
+                    scene,
+                    label,
+                    ((at, distance), (altitude, shift)),
+                    scale,
+                    (room.as_deref_mut(), held[0]),
+                    &mut curve,
+                    (&mut *glyphs, &mut changed),
+                )
             } else {
                 let line = line_angle(scene, label, at, (altitude, shift));
 
@@ -713,6 +835,7 @@ mod tests {
             &curved(1),
             (at, 1),
             1.0,
+            None,
             (
                 Some(&mut Room {
                     grid: &mut grid,
@@ -744,6 +867,7 @@ mod tests {
                 &curved(1),
                 (at, 1),
                 1.0,
+                None,
                 (
                     Some(&mut Room {
                         grid: &mut grid,
@@ -774,6 +898,7 @@ mod tests {
                 &curved(1),
                 (at, 1),
                 scale,
+                None,
                 (Some(&mut Room { grid: &mut grid, boxes }), false),
                 &mut Curve {
                     points: line.to_vec(),
@@ -794,6 +919,64 @@ mod tests {
         assert!(place(&short, 0.4, &mut boxes).is_some());
     }
 
+    /// `vector-night`'s « Avenue de l'Opéra »: 110 pixels of text on an avenue running away from the camera, its line
+    /// 90 pixels long each way on the map
+    #[test]
+    fn a_text_on_the_ground_fits_an_avenue_running_away_in_a_tilted_view() {
+        let mut camera = isard_map::camera::Camera::new(2.3322, 48.8705, 16.4);
+
+        (camera.width, camera.height, camera.pitch, camera.bearing) = (640.0, 400.0, 70.0, -20.0);
+
+        let view = camera.view();
+        let scene = Scene {
+            camera: &camera,
+            view: &view,
+            relief: None,
+            copies: &[],
+        };
+        let merc = isard_map::camera::Camera::new(2.33275, 48.86961, 0.0).center;
+        let away = DVec2::from_angle((-20f64 - 90.0).to_radians()) / camera.world_size();
+        let avenue = |flags| Label {
+            merc,
+            rect: [-55.0, -5.0, 55.0, 5.0],
+            flags: flag::TEXT | flag::TEXT_ALONG | flag::TEXT_CURVED | flags,
+            direction: away,
+            path: [-90.0, 0.0, 90.0].map(|pixels| merc + away * pixels).to_vec(),
+            glyphs: (0..11u8)
+                .map(|i| (usize::from(i), [f32::from(i) * 10.0 - 55.0, -5.0, 10.0, 10.0]))
+                .collect(),
+            ..curved(1)
+        };
+        let place = |label| {
+            let mut labels = Labels::default();
+
+            labels.set(vec![label], 11, 11);
+            labels.place(&scene, &mut collisions::BoxGrid::new(640.0, 400.0), true);
+
+            labels
+        };
+        let placed = place(avenue(flag::TEXT_ON_GROUND));
+
+        assert_eq!(placed.visible[0] as u32, shown::TEXT | shown::CURVED | shown::ON_GROUND);
+        // Facing the screen, it is longer than the avenue seen from there
+        assert_eq!(place(avenue(0)).visible[0].to_bits(), 0f32.to_bits());
+
+        // Its glyphs lie where the avenue passes, one after the other away from the camera
+        let ground = 1.0 / f64::from(placed.visible[3]);
+        let at = |glyph: &[f32]| {
+            let moved = DVec2::new(f64::from(glyph[0]), f64::from(glyph[1])) / ground;
+
+            view.screen_point(merc + moved, 0.0, 0.0, (640.0, 400.0)).unwrap().0
+        };
+        let glyphs: Vec<DVec2> = placed.glyph_state.as_chunks::<4>().0.iter().map(|g| at(g)).collect();
+        let middle = view.screen_point(merc, 0.0, 0.0, (640.0, 400.0)).unwrap().0;
+
+        assert!((glyphs[5] - middle).length() < 0.01, "{glyphs:?}");
+        assert!(glyphs.is_sorted_by(|a, b| a.y > b.y) || glyphs.is_sorted_by(|a, b| a.y < b.y));
+        // Flatter than facing the screen (110 pixels)
+        assert!((glyphs[0].y - glyphs[10].y).abs() < 80.0);
+    }
+
     #[test]
     fn a_curved_text_projects_only_the_line_it_reaches() {
         let mut label = curved(3);
@@ -808,13 +991,13 @@ mod tests {
             Some(m)
         };
         let mut points = Vec::new();
-        let k = line_on_screen(&label, 15.0, project, &mut points).unwrap();
+        let k = line_in_reach(&label, 15.0, project, &mut points).unwrap();
 
         // Two points each way are enough for 15 pixels: 20 and 40 from the anchor at 30, 50
         assert_eq!(points, [10.0, 20.0, 30.0, 40.0, 50.0].map(|x| DVec2::new(x, 0.0)));
         assert_eq!((k, projected.get()), (2, 5));
         // A point behind the globe: none
-        assert!(line_on_screen(&label, 15.0, |m: DVec2| (m.x < 45.0).then_some(m), &mut points).is_none());
+        assert!(line_in_reach(&label, 15.0, |m: DVec2| (m.x < 45.0).then_some(m), &mut points).is_none());
     }
 
     #[test]
@@ -1086,6 +1269,7 @@ mod tests {
                 &curved(1),
                 (at, 1),
                 1.0,
+                None,
                 (
                     Some(&mut Room {
                         grid: &mut grid,

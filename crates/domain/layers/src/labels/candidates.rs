@@ -112,6 +112,8 @@ pub struct Candidate {
     pub path: Option<Vec<DVec2>>,
     /// Its text runs along the line (`symbol-placement: line`, `text-rotation-alignment` not `viewport`)
     pub text_along: bool,
+    /// Its text along the line lies on the ground (`text-pitch-alignment` not `viewport`), else it faces the screen
+    pub text_on_ground: bool,
     /// The icon shown without the text where the text does not fit
     pub text_optional: bool,
     /// A text along a line: CSS pixels within which it is not shown where the same text shows (half its
@@ -848,6 +850,7 @@ fn style_of(layer: &CompiledLayer, ctx: &Context<'_>, on_line: bool, text_along:
         along: None,
         path: None,
         text_along,
+        text_on_ground: text_along && values.text("text-pitch-alignment", ctx, "auto") != "viewport",
         text_optional: values.truthy("text-optional", ctx),
         repeat: None,
         icon: Some(icon),

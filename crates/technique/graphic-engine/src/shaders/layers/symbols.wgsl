@@ -19,9 +19,11 @@ struct Symbols {
 @group(2) @binding(0) var<uniform> symbols: Symbols;
 // Per label: offset and height, fill, halo, halo width, icon color (5 texels)
 @group(2) @binding(1) var labels: texture_2d<f32>;
-// Per label, this frame: what shows and turns, angle on screen, text scale, icon scale
+// Per label, this frame: what shows and turns, angle on screen, text scale, icon scale (for a text on the ground, the
+// Mercator length of a pixel of the ground there)
 @group(2) @binding(2) var visible: texture_2d<f32>;
-// Per glyph of the curved texts: its offset from its anchor (CSS pixels) and its angle (radians, clockwise)
+// Per glyph of the curved texts: its offset from its anchor (CSS pixels, of the ground for a text on it) and its angle
+// (radians, clockwise)
 @group(2) @binding(3) var glyphs: texture_2d<f32>;
 // Per label: its text's and its icon's opacity as they fade in and out
 @group(2) @binding(4) var fade: texture_2d<f32>;
@@ -182,10 +184,21 @@ fn vertex(q: Quad) -> SymbolOut {
 
   let cs = cos(angle);
   let sn = sin(angle);
-  let px = (vec2<f32>(p.x * cs - p.y * sn, p.x * sn + p.y * cs) + shift) * symbols.misc.x;
+  let turned = vec2<f32>(p.x * cs - p.y * sn, p.x * sn + p.y * cs) + shift;
 
-  // Screen y runs down, clip y up
-  out.position = vec4<f32>(c.xy + vec2<f32>(px.x, -px.y) / anchor.viewport * c.w, c.zw);
+  if (!icon && (bits & 64u) != 0u) {
+    // On the ground: its corner projected from there, at the depth of its anchor as the labels that face the screen
+    let moved = turned * state.w;
+    let plane = plane_of_nearest(offset) + moved * view.up.w;
+    let corner_at = view.matrix * vec4<f32>(project_up(plane, merc + moved, altitude(merc) + head.z), 1.0);
+
+    out.position = vec4<f32>(corner_at.xy, c.z / c.w * corner_at.w, corner_at.w);
+  } else {
+    let px = turned * symbols.misc.x;
+
+    // Screen y runs down, clip y up
+    out.position = vec4<f32>(c.xy + vec2<f32>(px.x, -px.y) / anchor.viewport * c.w, c.zw);
+  }
   out.kind = select(0.0, -q.scale, icon);
 
   if (icon) {
