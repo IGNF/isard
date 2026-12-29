@@ -37,16 +37,16 @@ world (network, files, clock, threads, GPU, browser), behind ports.
 technique, `rhi` and `system` in the systems; their modules are in [the crates' table](../architecture#the-engines).
 Each crate holds one kind of code, so that a reader can follow the engine without the map and the widgets without the
 engine. The other engines split the same way: deck.gl keeps its engine apart from its layers and its widgets
-([`modules/`](https://github.com/visgl/deck.gl/tree/HEAD/modules)), CesiumJS publishes its engine and its widgets as two
-packages ([its packages](https://github.com/CesiumGS/cesium/tree/HEAD/packages)), iTowns has
-[four packages](https://github.com/iTowns/itowns/tree/HEAD/packages), `Main`, `Geographic`, `Widgets` and `Debug`.
+([`modules/`](https://github.com/visgl/deck.gl/tree/1483a774d71bf3c630513af10110631122f35975/modules)), CesiumJS publishes its engine and its widgets as
+packages of their own ([its packages](https://github.com/CesiumGS/cesium/tree/0ee9f6e35177ed43497831e588863faede0c9969/packages)), iTowns has
+[four packages](https://github.com/iTowns/itowns/tree/0815003bce43966092c9ee1c1d1b0ac324cfc184/packages), `Main`, `Geographic`, `Widgets` and `Debug`.
 
 - **`isard-geodesy`** is a crate of its own because another team may maintain it, and because it is used without a map.
 - **`isard-map` defines what a layer is** (the traits `Layer` and `ReliefAltitude`), the modules of `isard-layers` implement
   them, and the hosts (`bindings/engine`, `apps/native`) assemble them. `map` never imports `layers`, so there is no
   cycle, and the contract of a layer is in one place (`crates/domain/map/src/map/layer.rs`). deck.gl defines
-  [`Layer`](https://github.com/visgl/deck.gl/blob/HEAD/modules/core/src/lib/layer.ts) in its engine and CesiumJS's
-  `Globe` holds a [`TerrainProvider`](https://github.com/CesiumGS/cesium/blob/HEAD/packages/engine/Source/Core/TerrainProvider.js)
+  [`Layer`](https://github.com/visgl/deck.gl/blob/1483a774d71bf3c630513af10110631122f35975/modules/core/src/lib/layer.ts) in its engine and CesiumJS's
+  `Globe` holds a [`TerrainProvider`](https://github.com/CesiumGS/cesium/blob/0ee9f6e35177ed43497831e588863faede0c9969/packages/engine/Source/Core/TerrainProvider.js)
   the same way. A call through the trait happens once per layer and frame, not per feature or per node.
 - **`isard-layers`** holds the data displayed continuously, a module per type, sources included. Networks and military
   symbols are there: they are data to display. The MGRS grid and a projected CRS's grid are a module of their own
@@ -56,7 +56,7 @@ packages ([its packages](https://github.com/CesiumGS/cesium/tree/HEAD/packages))
 - **`isard-services`** holds the remote services, one question and one answer each, over the `Fetch` port:
   `Geocoder`, `ReverseGeocoder`, `Router`, heights at points, catalogs. The Géoplateforme's are the default
   implementations, an application plugs its own, as with CesiumJS's
-  [`GeocoderService`](https://github.com/CesiumGS/cesium/blob/HEAD/packages/engine/Source/Core/GeocoderService.js). They
+  [`GeocoderService`](https://github.com/CesiumGS/cesium/blob/0ee9f6e35177ed43497831e588863faede0c9969/packages/engine/Source/Core/GeocoderService.js). They
   are apart from the widgets because routes, heights and catalogs have none. The catalog has no trait: a WMTS's
   capabilities or an OGC API's collections are the same document whoever serves them, so there is no provider to swap,
   only a URL to give. What the map displays continuously is not a service but a source, in `isard-layers`.
@@ -72,7 +72,7 @@ A module loaded apart is a crate of `bindings/`, a `cdylib` per WebAssembly file
 nothing; the notion stays a module of its library crate, behind a Cargo feature when it is heavy. A page pays only for
 the modules it uses, and a notion is not cut into a crate for the way it is loaded. CesiumJS also keeps one engine package
 and runs its heavy decoders apart
-([`decodeDraco.js`](https://github.com/CesiumGS/cesium/blob/HEAD/packages/engine/Source/Workers/decodeDraco.js)).
+([`decodeDraco.js`](https://github.com/CesiumGS/cesium/blob/0ee9f6e35177ed43497831e588863faede0c9969/packages/engine/Source/Workers/decodeDraco.js)).
 
 ## One tree, one traversal
 
@@ -81,8 +81,8 @@ indices and no pointer (bounding spheres relative to a 64-bit origin, geometric 
 children, contents), so that they can go to the GPU as storage buffers unchanged. One generic traversal
 (`crates/technique/graphic-engine/src/streaming.rs`) selects the nodes by their error on screen, monomorphized (no `dyn`
 call per node), modelled on cesium-native's
-[`Tileset`](https://github.com/CesiumGS/cesium-native/blob/HEAD/Cesium3DTilesSelection/src/Tileset.cpp) and on
-[3DTilesRendererJS](https://github.com/NASA-AMMOS/3DTilesRendererJS/blob/HEAD/src/core/renderer/tiles/traverseFunctions.js).
+[`Tileset`](https://github.com/CesiumGS/cesium-native/blob/5535c7a87d096f3d319c7686cb761338b314f9e3/Cesium3DTilesSelection/src/Tileset.cpp) and on
+[3DTilesRendererJS](https://github.com/NASA-AMMOS/3DTilesRendererJS/blob/11d084ce0038a0a79fc86db747dd36e4086ed5ae/src/core/renderer/tiles/traverseFunctions.js).
 
 - **An adapter per format, a module and not a crate**: its root, its children (computed, read from a `tileset.json` or
   from a COPC page) and how its content loads. The traversal knows only the `Source` trait.
@@ -200,6 +200,11 @@ twice the size of a tile so that they stay sharp on a dense screen. MapLibre (`R
 | 3D Tiles, models, extrusions, a vector tiles layer's buildings (`drape`) | yes | no | one raster a layer | the raster's tiles over the mesh |
 | Point clouds | no | no | | |
 
+Leaving point clouds out is isard's choice, not a common rule. CesiumJS drapes imagery
+on the point tiles of a tileset too ([`Cesium3DTileset.imageryLayers`](https://github.com/CesiumGS/cesium/blob/0ee9f6e35177ed43497831e588863faede0c9969/packages/engine/Source/Scene/Cesium3DTileset.js):
+"glTF, B3DM, PNTS, or GeoJSON tile content"); 3DTilesRendererJS drapes on meshes only
+([`ImageOverlayPlugin`](https://github.com/NASA-AMMOS/3DTilesRendererJS/blob/11d084ce0038a0a79fc86db747dd36e4086ed5ae/src/three/plugins/images/ImageOverlayPlugin.js)).
+
 - **The detail follows the camera.** The tiles in view are loaded, finer ones as the camera comes near. Loads are not driven
   by the pages the screen really samples (virtual texturing, as games do it): that is issue #503.
 - **The cache.** A source keeps its tiles in a pool of 256 slots at most (`MAX_SLOTS`), the least recently drawn let go
@@ -223,8 +228,8 @@ engine ships no shader parser. A test checks each declaration against naga's rea
 uniforms beside the GLSL, Bevy's `AsBindGroup` its bindings in Rust, MapLibre native its uniform blocks in C++.
 
 **Eye-Dome Lighting** is a generic pass of the renderer, which a point cloud turns on and sets: Potree's
-[`EDLRenderer`](https://github.com/potree/potree/blob/HEAD/src/viewer/EDLRenderer.js) and CesiumJS's
-[`PointCloudEyeDomeLighting`](https://github.com/CesiumGS/cesium/blob/HEAD/packages/engine/Source/Scene/PointCloudEyeDomeLighting.js)
+[`EDLRenderer`](https://github.com/potree/potree/blob/b58a590ed6f1d2d19378f381149539b57f88416f/src/viewer/EDLRenderer.js) and CesiumJS's
+[`PointCloudEyeDomeLighting`](https://github.com/CesiumGS/cesium/blob/0ee9f6e35177ed43497831e588863faede0c9969/packages/engine/Source/Scene/PointCloudEyeDomeLighting.js)
 are passes of the screen too, apart from the points' loading.
 
 ## The GPU behind an interface
@@ -232,7 +237,7 @@ are passes of the screen too, apart from the points' loading.
 `isard-rhi` is one crate with its backends as features, `wgpu` and `metal`. Its interface is a port of the GPU's memory
 (`crates/systems/rhi/src/memory.rs`) and the description of a pipeline (`crates/systems/rhi/src/pipeline.rs`). It knows no
 layer: the materials are the graphic engine's. maplibre-native has one graphics interface
-([`include/mln/gfx`](https://github.com/maplibre/maplibre-native/tree/HEAD/include/mln/gfx)) and its backends chosen when
+([`include/mln/gfx`](https://github.com/maplibre/maplibre-native/tree/2c0dd080675b03c4964edec34a74a145b21bb6ce/include/mln/gfx)) and its backends chosen when
 building; wgpu itself is one crate whose APIs are Cargo features. A backend left out costs nothing: the web module carries
 no Metal code.
 
