@@ -93,10 +93,9 @@ impl<L: ?Sized, R> Default for Map<L, R> {
 
 impl<L: Layer + ?Sized, R: Relief> Map<L, R> {
     /// What its layers loading their own tiles read at the frame's steps (`Layer::stream`, `Layer::upload`,
-    /// `Layer::update`): its frame, the frame's time (`now`, ms), the camera's
-    /// motion (`moving`), how its tiles load, its budgets; `flight` and `relief_tops` are its camera's
-    /// (`Navigation::preload_view`, `Navigation::relief_tops`), lent by the caller so that the map stays free to
-    /// change while its layers update
+    /// `Layer::update`): its frame, the frame's time (`now`, ms), the camera's motion (`moving`), how its
+    /// tiles load, its budgets; `flight` and `relief_tops` are its camera's (`Navigation::preload_view`,
+    /// `Navigation::relief_tops`), lent by the caller so that the map stays free to change while its layers update
     #[must_use]
     pub fn frame_loading<'a>(
         &self,

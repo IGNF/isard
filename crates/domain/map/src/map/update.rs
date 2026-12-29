@@ -1,8 +1,8 @@
 //! The map's part of each step of a frame (`isard_graphic_engine::renderer::frame::frame`), whatever its layers: what
 //! their tasks gave taken in (`Map::take_results`), their tiles selected (`Map::stream`) and uploaded (`Map::upload`),
 //! then, for each view drawn, their draws (`Map::update`: the raster layers composed on the ground, the other layers
-//! in their order; the steps to draw), what it
-//! gives each layer at these steps (`FrameLoading`: its budgets, the camera's motion), and after
+//! in their order; the steps to draw), what it gives each layer at these steps (`FrameLoading`: its budgets, the
+//! camera's motion), and after
 //! the frame the tiles it unloads past its memory budget, whichever layer holds them (`keep_to_budget`). The budgets'
 //! numbers and rules are the technique's (`isard_graphic_engine::streaming::budgets`); the map only shares them between
 //! its layers.
@@ -155,8 +155,8 @@ struct LayerWalk {
     paged: bool,
 }
 
-/// What a frame's update asks while it goes: a layer prepared, a raster layer's part besides its
-/// tiles (its polar caps), the canvas's columns of a layer of the swipe, the fog. Each is given the map as it stands
+/// What a frame's update asks while it goes: a layer prepared, a raster layer's part besides its tiles (its polar
+/// caps), the canvas's columns of a layer of the swipe, the fog. Each is given the map as it stands
 /// (its layers set aside while they are prepared)
 pub trait FrameHooks<L: ?Sized, R> {
     /// Asks the host for a frame: pages or masks left for the next one
@@ -166,7 +166,7 @@ pub trait FrameHooks<L: ?Sized, R> {
     /// loads
     fn prepare_layer(&mut self, map: &Map<L, R>, layer: &mut L, drape: Option<SourcePages<'_>>) -> bool;
 
-    /// Prepares what raster layer `source` has besides its tiles (its polar caps), before them
+    /// Prepares what raster layer `source` has besides its tiles (its polar caps)
     fn prepare_source(&mut self, _source: &mut L) {}
 
     /// The canvas's columns raster layer `id` shows in (a side of the swipe); `NO_COLUMNS` for the whole canvas

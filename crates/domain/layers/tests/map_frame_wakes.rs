@@ -28,7 +28,7 @@ use isard_rhi::encode::{Attachments, Backend, Commands, ComputePass, PassInto, P
 use isard_rhi::memory::{self, Buffer, Gpu, Group, Numbers};
 use isard_rhi::pipeline::{Step, Vertices};
 use isard_system::native::local::{LocalFuture, run_tasks};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 /// An application's relief: 100 m everywhere, its tiles there at once
@@ -52,6 +52,33 @@ impl Layer for LoadsAtRest {
 
     fn update(&mut self, _: &LayerFrame<'_, View, KeptAltitudes>, loading: &FrameLoading<'_>) -> bool {
         loading.moving
+    }
+}
+
+/// A layer writing down the steps of the frame it is given
+#[derive(Default)]
+struct Steps(Rc<RefCell<Vec<&'static str>>>);
+
+impl Layer for Steps {
+    fn take_results(&mut self, _now: f64) {
+        self.0.borrow_mut().push("results");
+    }
+
+    fn stream(&mut self, _view: &View, _loading: &FrameLoading<'_>) {
+        self.0.borrow_mut().push("selection");
+    }
+
+    fn upload(&mut self, _gpu: &dyn Gpu, _loading: &FrameLoading<'_>) {
+        self.0.borrow_mut().push("upload");
+    }
+
+    fn update(&mut self, _: &LayerFrame<'_, View, KeptAltitudes>, _: &FrameLoading<'_>) -> bool {
+        self.0.borrow_mut().push("draws");
+        false
+    }
+
+    fn lists<'a>(&'a self, _scene: &mut FrameScene<'a>, _layering: Layering) {
+        self.0.borrow_mut().push("lists");
     }
 }
 
@@ -375,6 +402,18 @@ fn a_loading_waiting_for_the_camera_to_rest_gets_the_frame_that_finds_it_still()
         host.frame_at(rests).is_empty(),
         "the camera still, nothing asked for any more"
     );
+}
+
+#[test]
+fn a_layer_is_given_each_step_of_the_frame_once_in_its_order() {
+    let mut host = TestHost::new();
+    let layer = Steps::default();
+    let steps = layer.0.clone();
+
+    host.map_view.layered.map.layers.add(Box::new(layer));
+    host.frame_at(0.0);
+
+    assert_eq!(*steps.borrow(), ["results", "selection", "upload", "draws", "lists"]);
 }
 
 #[test]

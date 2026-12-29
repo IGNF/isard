@@ -47,7 +47,7 @@ packages ([its packages](https://github.com/CesiumGS/cesium/tree/HEAD/packages))
   cycle, and the contract of a layer is in one place (`crates/domain/map/src/map/layer.rs`). deck.gl defines
   [`Layer`](https://github.com/visgl/deck.gl/blob/HEAD/modules/core/src/lib/layer.ts) in its engine and CesiumJS's
   `Globe` holds a [`TerrainProvider`](https://github.com/CesiumGS/cesium/blob/HEAD/packages/engine/Source/Core/TerrainProvider.js)
-  the same way. A call through the trait happens once per layer and frame, not per feature or per node.
+  the same way. A frame calls each layer a few times through the trait, never once per feature or per node.
 - **`isard-layers`** holds the data displayed continuously, a module per type, sources included. Networks and military
   symbols are there: they are data to display. The MGRS grid and a projected CRS's grid are a module of their own
   (`coordinate_grids`), as OpenLayers' `Graticule` is a layer of its own: they have rules (steps, labels) and are not
