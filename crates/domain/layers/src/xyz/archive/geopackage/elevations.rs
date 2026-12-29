@@ -71,8 +71,9 @@ pub struct Elevations {
     integers: bool,
     /// The scale and the offset of all its tiles
     scaling: Scaling,
-    /// The value stored where there is no data
-    no_data: Option<f64>,
+    /// The value stored where there is no data, as a pixel holds it (a float of 32 bits: -9999.9 there is not that of the
+    /// table, of 64)
+    no_data: Option<f32>,
 }
 
 /// How a stored integer becomes a value: multiplied by `scale`, then `offset` added
@@ -140,7 +141,7 @@ impl Geopackage {
             extent,
             integers: text(&coverage, "datatype") == "integer",
             scaling: Scaling::of(&coverage),
-            no_data: Some(number(&coverage, "data_null")).filter(|value| !value.is_nan()),
+            no_data: Some(number(&coverage, "data_null") as f32).filter(|value| !value.is_nan()),
         })
     }
 
@@ -197,7 +198,7 @@ impl Elevations {
             .values
             .iter()
             .map(|&value| {
-                if self.no_data == Some(value) {
+                if self.no_data == Some(value as f32) {
                     f32::NAN
                 } else {
                     altitude(value) as f32
@@ -348,5 +349,19 @@ mod tests {
         assert_eq!(altitudes[..2], [-95.0, 205.0]);
         assert!(altitudes[2].is_nan());
         assert_eq!(size, (3, 1));
+
+        // Floats, whose value without data is written with more digits in the table than a pixel holds
+        let floats = Elevations {
+            integers: false,
+            no_data: Some(-9999.9_f64 as f32),
+            ..elevations
+        };
+        let stored = Stored {
+            values: vec![12.5, f64::from(-9999.9_f32)],
+            size: (2, 1),
+        };
+        let (altitudes, _) = floats.altitudes(&stored, |value| value);
+
+        assert!(altitudes[0] == 12.5 && altitudes[1].is_nan());
     }
 }

@@ -196,8 +196,9 @@ one SQLite file. isard reads it in place, as an [MBTiles](#mbtiles) file: only t
 - **Elevations** (the tiled gridded coverage extension, OGC 17-066r1): the relief or one of its sources,
   `terrain: { url: 'https://…/mnt.gpkg' }` (`format: 'geopackage'` for a URL without its extension). The file's first
   table of elevations is read by range requests in its own grid and CRS (`crs` for one isard does not know): PNGs of
-  16-bit integers, with the scale and offset of each tile and of the table, or TIFFs of 32-bit floats; metres, the
-  table's no-data value left to the sources under it. As GDAL, isard reads every cell's value at its center, whatever
+  16-bit integers, with the scale and offset of each tile and of the table, or TIFFs of 32-bit floats. The values are
+  taken as metres: the unit the file may declare (`uom`) is not read, a file in feet is to be converted first. The
+  table's no-data value is left to the sources under it. As GDAL, isard reads every cell's value at its center, whatever
   the file's `grid_cell_encoding`.
 
 ## NITF, CADRG and CIB
