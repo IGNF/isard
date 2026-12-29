@@ -881,9 +881,10 @@ const keyedValueMembers = (k: LayerKeyed): string[] => [
   tsDoc(k.doc, '  '),
   `  ${k.setter}(layer: string, ${k.group}: Json): void {`,
   '    this.checkStyleLayer(layer);',
-  `    this.${k.group}.set(layer, ${k.group});`,
+  // Sent first: one the engine refuses is not kept. JavaScript may give undefined, as MapLibre takes it: none
+  `    if (this.styleSent()) this.map.engine.${k.engine}(this.id, layer, JSON.stringify(${k.group} ?? null));`,
+  `    this.${k.group}.set(layer, ${k.group} ?? null);`,
   '    this.propertiesChanged();',
-  `    if (this.styleSent()) this.map.engine.${k.engine}(this.id, layer, JSON.stringify(${k.group}));`,
   ...told(k.companion, ''),
   '    this.map.requestRender();',
   '  }',

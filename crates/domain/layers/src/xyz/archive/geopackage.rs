@@ -152,6 +152,22 @@ fn srs_id(record: &Record) -> Option<i64> {
     }
 }
 
+/// Whether a level's sizes can make a grid: a tile of at least a pixel, a tile at least, pixels wider than nothing. One of
+/// another size is left out, as a file may say anything
+fn has_sizes(level: &Record) -> bool {
+    let least = |columns: [&str; 2], least: f64| {
+        columns.iter().all(|column| {
+            let size = number(level, column);
+
+            size.is_finite() && size >= least
+        })
+    };
+
+    least(["tile_width", "tile_height"], 1.0)
+        && least(["matrix_width", "matrix_height"], 1.0)
+        && least(["pixel_x_size", "pixel_y_size"], f64::MIN_POSITIVE)
+}
+
 impl Geopackage {
     /// Every row of `table`, by column name; none for a table the file has not
     async fn records(&self, bytes: &impl ReadBytes, table: &str) -> Result<Vec<Record>, String> {
@@ -200,7 +216,7 @@ impl Geopackage {
                 let origin = [extent[0], extent[3]];
                 let matrices = levels
                     .iter()
-                    .filter(|level| text(level, "table_name") == table)
+                    .filter(|level| text(level, "table_name") == table && has_sizes(level))
                     .map(|level| TileMatrix {
                         id: (number(level, "zoom_level") as i64).to_string(),
                         resolution: number(level, "pixel_x_size"),
@@ -356,7 +372,41 @@ pub(super) fn table_name(encoded: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::table_name;
+    use super::{Record, has_sizes, table_name};
+    use isard_graphic_engine::formats::sqlite::SqlValue;
+
+    #[test]
+    fn a_level_whose_sizes_make_no_grid_is_left_out() {
+        let level = |column: &str, value: f64| -> Record {
+            [
+                "tile_width",
+                "tile_height",
+                "matrix_width",
+                "matrix_height",
+                "pixel_x_size",
+                "pixel_y_size",
+            ]
+            .into_iter()
+            .map(|name| {
+                (
+                    name.to_owned(),
+                    SqlValue::Real(if name == column { value } else { 2.0 }),
+                )
+            })
+            .collect()
+        };
+
+        assert!(has_sizes(&level("tile_width", 256.0)) && has_sizes(&level("pixel_y_size", 0.5)));
+        for (column, value) in [
+            ("tile_width", 0.0),
+            ("matrix_height", 0.0),
+            ("pixel_x_size", 0.0),
+            ("pixel_y_size", -1.0),
+            ("matrix_width", f64::INFINITY),
+        ] {
+            assert!(!has_sizes(&level(column, value)), "{column} {value}");
+        }
+    }
 
     #[test]
     fn a_table_s_name_is_decoded_from_its_url() {

@@ -46,9 +46,9 @@ impl<H: RasterHost> FileGrid<H> {
         self.opened.get(url.to_owned(), (self.open)(url)).await
     }
 
-    /// The altitudes of Web Mercator tile `tile` (`SIDE` × `SIDE`, rows from the north) from the values of the file
-    /// at `url`, whose tiles are named by `template`: the source tiles of its plan, each decoded once while the grid keeps it, sampled through the plan's
-    /// mesh; NaN where the file has no data
+    /// The altitudes of Web Mercator tile `tile` (`SIDE` × `SIDE`, rows from the north) from the values of the file at
+    /// `url`, whose tiles are named by `template`: the source tiles of its plan, each decoded once while the grid keeps
+    /// it, sampled through the plan's mesh; NaN where the file has no data
     ///
     /// # Errors
     ///

@@ -10,6 +10,8 @@ use super::task::{TaskStyle, VectorTileTask};
 use crate::city::RoofMode;
 use crate::labels::glyphs::GLYPHS_URL;
 use crate::maplibre_style::Drawn;
+use crate::maplibre_style::expression::Compiler;
+use crate::maplibre_style::filter::Filter;
 use crate::maplibre_style::json::Json;
 use crate::maplibre_style::load::LoadedStyle;
 use crate::maplibre_style::sprites::{Sprite, sprites_json};
@@ -227,9 +229,13 @@ impl VectorTileLayer {
     ///
     /// # Errors
     ///
-    /// The layer draws no style layer `id`
+    /// The layer draws no style layer `id`, or `filter` has an operator isard does not know: the filter it had stays
     pub fn set_filter(&mut self, id: &str, filter: Json) -> Result<Restyle, String> {
         let layer = self.style_layer_mut(id)?;
+
+        if Filter::compile(Some(&filter), &mut Compiler::default()).is_unreadable() {
+            return Err(format!("the filter given to \"{id}\" has an operator isard does not know, or a part that is no condition"));
+        }
 
         if *layer.get("filter").unwrap_or(&Json::Null) == filter {
             return Ok(Restyle::Rules);
@@ -665,6 +671,17 @@ mod tests {
         assert!(!layer.task_style().contains("filter"));
         assert_eq!(layer.set_filter("water", Json::Null), Ok(Restyle::Rules));
         assert!(layer.set_filter("nowhere", Json::Null).is_err());
+    }
+
+    #[test]
+    fn a_filter_isard_cannot_read_is_refused_and_the_one_set_stays() {
+        let mut layer = layer();
+        let flat = Json::parse(r#"["==",["get","type"],"flat"]"#).expect("JSON");
+        let mistyped = Json::parse(r#"["all",["=",["get","type"],"flat"]]"#).expect("JSON");
+
+        layer.set_filter("water", flat).expect("a filter");
+        assert!(layer.set_filter("water", mistyped).is_err());
+        assert!(layer.task_style().contains(r#""filter":["==",["get","type"],"flat"]"#));
     }
 
     #[test]

@@ -12,6 +12,7 @@ use super::grid::{Grid, GridSource};
 use super::host::{Aborts, DecodedImage, DrawsTiles, FetchFailure, GivesGrid, RasterHost, TileRequest, status};
 use super::nitf::{self, NitfTile};
 use futures_util::FutureExt;
+use isard_geodesy::file_crs::WktCrs;
 use isard_graphic_engine::formats::bmp;
 use isard_map::camera::tiles::TileId;
 use isard_map::ground::kept::SIDE;
@@ -221,8 +222,12 @@ async fn open_geopackage(url: &str, crs: Option<isard_geodesy::crs::Crs>) -> Res
     let epsg = srs.organization.eq_ignore_ascii_case("EPSG").then_some(srs.code);
     let crs = crs
         .or_else(|| epsg.and_then(|code| isard_geodesy::crs::Crs::from_epsg(code.try_into().ok()?)))
+        .or_else(|| match isard_geodesy::file_crs::read_prj(&srs.definition).crs? {
+            WktCrs::Epsg(code) => isard_geodesy::crs::Crs::from_epsg(code),
+            WktCrs::Projection(parameters) => Some(isard_geodesy::crs::Crs::Projected(parameters.projection())),
+        })
         .ok_or_else(|| {
-            let why = "its CRS is not built in: give it".to_owned();
+            let why = "its CRS is not one isard knows: give it".to_owned();
 
             FetchFailure::of(url, &FetchError::Unreadable(why))
         })?;

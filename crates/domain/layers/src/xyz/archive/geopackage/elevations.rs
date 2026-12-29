@@ -121,16 +121,23 @@ impl Geopackage {
             .await?
             .ok_or_else(|| format!("table {}: how its values are stored is not in the file", tiles.table))?;
         // A level may be described without a tile (GDAL writes one coarser than the last it fills)
+        let index = self.file.index(bytes, &tiles.table, &["zoom_level"]).await?;
         let mut filled = Vec::new();
 
         for level in tiles.matrices {
             let zoom: i64 = level.id.parse().map_err(|_| format!("a level named {}", level.id))?;
-            let tile = self
-                .file
-                .first(bytes, &tiles.table, &["zoom_level"], &[SqlValue::Integer(zoom)])
-                .await?;
+            let zoom = [SqlValue::Integer(zoom)];
+            // By the index alone where there is one (GeoPackage asks for it): the row holds the tile's image
+            let has_tile = match index {
+                Some(index) => self.file.find(bytes, index, &zoom).await?.is_some(),
+                None => self
+                    .file
+                    .first(bytes, &tiles.table, &["zoom_level"], &zoom)
+                    .await?
+                    .is_some(),
+            };
 
-            if tile.is_some() {
+            if has_tile {
                 filled.push(level);
             }
         }
@@ -299,6 +306,7 @@ async fn floats(bytes: &[u8]) -> Result<Stored, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use futures_util::FutureExt as _;
 
     #[test]
     fn a_tile_of_elevations_is_named_by_its_file_and_its_position() {
@@ -311,6 +319,38 @@ mod tests {
         assert_eq!((tile.file, tile.position), ("https://a/mnt.gpkg", (3, 4, 5)));
         assert_eq!(ElevationTile::of_url("gpkg://https://a/mnt.gpkg/t/3/4/5"), None);
         assert_eq!(ElevationTile::of_url("gpkg-elevations://3/4/5"), None);
+    }
+
+    /// A PNG of 2 × 1 pixels, grey, of `depth` bits
+    fn grey(depth: png::BitDepth, pixels: &[u8]) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut encoder = png::Encoder::new(&mut out, 2, 1);
+
+        encoder.set_color(png::ColorType::Grayscale);
+        encoder.set_depth(depth);
+        encoder
+            .write_header()
+            .and_then(|mut writer| writer.write_image_data(pixels))
+            .expect("a PNG");
+
+        out
+    }
+
+    #[test]
+    fn a_tile_that_is_not_what_the_standard_says_is_refused() {
+        let sixteen = grey(png::BitDepth::Sixteen, &[0, 1, 1, 0]);
+
+        assert_eq!(
+            integers(&sixteen).map(|stored| stored.values).ok(),
+            Some(vec![1.0, 256.0])
+        );
+        assert!(integers(&grey(png::BitDepth::Eight, &[1, 2])).is_err());
+        assert!(integers(&sixteen[..sixteen.len() / 2]).is_err());
+        assert!(integers(b"not a PNG").is_err());
+
+        for tiff in [&b""[..], b"II*\0", b"II*\0\xff\xff\xff\x7f", b"not a TIFF"] {
+            assert!(floats(tiff).now_or_never().expect("in memory").is_err());
+        }
     }
 
     #[test]

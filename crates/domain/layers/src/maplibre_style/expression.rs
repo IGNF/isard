@@ -933,6 +933,14 @@ impl Expression {
         self.reads_zoom
     }
 
+    /// Whether it can tell nothing as a condition: an operator isard does not know is in it, or it is a value written
+    /// in the style that is not a boolean (a list whose first text is no operator is one)
+    #[must_use]
+    pub fn is_no_condition(&self) -> bool {
+        matches!(&self.node, Node::Literal(value) if !matches!(value, Constant::Bool(_)))
+            || self.node.any(&|e| matches!(e, Node::Unsupported))
+    }
+
     /// Whether it reads a property whose name it computes (`["get", ["concat", …]]`): any of them, then
     #[must_use]
     pub fn computes_names(&self) -> bool {

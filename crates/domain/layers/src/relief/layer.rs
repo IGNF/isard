@@ -15,11 +15,12 @@ use std::rc::Rc;
 /// The relief of a map: a raster layer of altitudes
 pub type ReliefLayer<H> = RasterLayer<H, Rc<Relief<H>>>;
 
-/// Sets the relief of `map` under its raster layers (`map.setTerrain`), from its JSON (`TerrainOptions::from_json`: `true`, a
-/// model's name, the options with their exaggeration); none, or `false`, turns it off. Some of its sources are
-/// read by the application's `loaders` and the grids of its files (`file_grids`), by the index its options give them. When only the exaggeration changes, the
-/// relief in place keeps its tiles. `redraw` asks the host for a frame as its tiles arrive. Its credits returned. The one setting of the relief, for the page's engine and
-/// the native application
+/// Sets the relief of `map` under its raster layers (`map.setTerrain`), from its JSON (`TerrainOptions::from_json`:
+/// `true`, a model's name, the options with their exaggeration); none, or `false`, turns it off. Some of its sources
+/// are read by the application's `loaders` and the grids of its files (`file_grids`), by the index its options give
+/// them. When only the exaggeration changes, the relief in place keeps its tiles. `redraw` asks the host for a frame as
+/// its tiles arrive. Its credits returned. The one setting of the relief, for the page's engine and the native
+/// application
 ///
 /// # Errors
 ///
@@ -61,9 +62,9 @@ pub fn set_terrain<L: ?Sized, H: RasterHost>(
 }
 
 impl<H: RasterHost> ReliefLayer<H> {
-    /// The relief of `options` (their exaggeration aside: the map's) on `body`, some of its sources read by the
-    /// page's `loaders` and the grids of its files; `redraw` asks its host for a frame (`RasterLayer::new`). The one making of a relief, for the
-    /// page's engine and the native application (`set_terrain`)
+    /// The relief of `options` (their exaggeration aside: the map's) on `body`, some of its sources read by the page's
+    /// `loaders` and the grids of its files; `redraw` asks its host for a frame (`RasterLayer::new`). The one making of
+    /// a relief, for the page's engine and the native application (`set_terrain`)
     ///
     /// # Errors
     ///

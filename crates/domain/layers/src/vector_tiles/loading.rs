@@ -334,10 +334,15 @@ impl VectorTileLoading {
             Restyle::Styles => {
                 self.unload_out_of_view(layers, id);
 
-                // Those drawn and those waiting for their upload (those in flight are restyled as they come)
-                let drawn = layers
+                // Those drawn and those waiting for their upload (those in flight are restyled as they come, those out of
+                // date come back cut under the new style: their features are no longer the style's)
+                let drawn: Vec<u32> = layers
                     .layer_of::<VectorLayer>(id)
-                    .map(|layer| layer.drawn().to_vec())
+                    .map(|layer| {
+                        let up_to_date = |node: &u32| !layer.streaming.is_out_of_date(*node);
+
+                        layer.drawn().iter().copied().filter(up_to_date).collect()
+                    })
                     .unwrap_or_default();
                 let waiting = self
                     .arrived
@@ -649,6 +654,10 @@ impl VectorTileLoading {
 
     /// Every tile of vector tile layer `id` is out of date: cut again, those drawn staying until their new cut is there
     fn cut_again<T: Layer>(&mut self, layers: &mut Layers<T>, id: u32) {
+        // Those waiting for their upload were cut under the former style; uploaded, they would pass for the new cut
+        self.arrived
+            .retain(|waiting| waiting.layer != id || matches!(waiting.arrival, Arrival::Labels(_)));
+
         let (Some(stream), Some(layer)) = (self.streams.get_mut(&id), layers.layer_of_mut::<VectorLayer>(id)) else {
             return;
         };
@@ -789,4 +798,44 @@ fn upload<T: Layer>(
     set_texels(gpu, layer, key, &texels);
 
     Ok(Installed::Yes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use isard_rhi::memory::Numbers;
+
+    fn waiting(layer: u32, node: u32, arrival: Arrival) -> Waiting {
+        Waiting { layer, node, arrival }
+    }
+
+    fn tile() -> Arrival {
+        Arrival::Tile(ArrivedTile {
+            packed: Box::default(),
+            source_tile: [0; 3],
+            source: None,
+            places: Vec::new(),
+            restyled: None,
+        })
+    }
+
+    #[test]
+    fn tiles_cut_under_a_former_style_are_not_uploaded_once_it_changed() {
+        let gpu = Numbers::default();
+        let mut layers = Layers::<VectorLayer>::default();
+        let changed = layers.add(VectorLayer::new(&gpu));
+        let other = layers.add(VectorLayer::new(&gpu));
+        let mut loading = VectorTileLoading::default();
+
+        loading.add(changed);
+        loading.add(other);
+        loading
+            .arrived
+            .extend([waiting(changed, 3, tile()), waiting(other, 3, tile())]);
+        loading.cut_again(&mut layers, changed);
+
+        let left: Vec<u32> = loading.arrived.iter().map(|waiting| waiting.layer).collect();
+
+        assert_eq!(left, [other]);
+    }
 }
