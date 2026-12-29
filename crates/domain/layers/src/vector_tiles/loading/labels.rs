@@ -121,6 +121,12 @@ impl VectorTileLabels {
             self.failed.insert(tile, again);
         }
     }
+
+    /// When the next labels that failed are to be asked for again, after `now` (ms): a frame is needed then, though
+    /// nothing changes
+    pub(super) fn retry_at(&self, now: f64) -> Option<f64> {
+        self.failed.values().copied().filter(|&at| at > now).reduce(f64::min)
+    }
 }
 
 impl VectorTileLoading {
@@ -319,4 +325,27 @@ fn placed_labels(prefix: &str, read: &Packed<'_>, images: &mut LabelImages<'_>) 
     labels.bitmaps = Vec::new();
 
     labels
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LABELS_TASKS, VectorTileLabels};
+
+    #[test]
+    fn labels_that_failed_say_when_a_frame_is_to_ask_for_them_again() {
+        let mut labels = VectorTileLabels::default();
+
+        assert_eq!(labels.retry_at(0.0), None);
+
+        for (task, tile, again) in [(LABELS_TASKS, 7, 1500.0), (LABELS_TASKS | 1, 8, 1200.0)] {
+            labels.asked.insert(task, tile);
+            labels.task_failed(task, again);
+        }
+
+        // The first due, then the other
+        assert_eq!(labels.retry_at(1000.0), Some(1200.0));
+        assert_eq!(labels.retry_at(1200.0), Some(1500.0));
+        // Both asked for by the frames drawn then
+        assert_eq!(labels.retry_at(1500.0), None);
+    }
 }

@@ -385,8 +385,9 @@ impl VectorTileLoading {
         }
     }
 
-    /// Brings every vector tile layer's tiles to `view` (the frame's) under the relief's `tops`; the time of the next frame needed though nothing changes (a request
-    /// waiting for its turn, a retry), None if none
+    /// Brings every vector tile layer's tiles to `view` (the frame's) under the relief's `tops`; the time of the next
+    /// frame needed though nothing changes (a request waiting for its turn, a tile or its labels alone to ask for
+    /// again), None if none
     pub fn stream<T: Layer>(
         &mut self,
         layers: &mut Layers<T>,
@@ -401,7 +402,9 @@ impl VectorTileLoading {
                 return false;
             };
 
-            if let Some(due) = stream.update(layer, (view, tops), at) {
+            let labels = self.labels.get(&id).and_then(|labels| labels.retry_at(at.now));
+
+            for due in [stream.update(layer, (view, tops), at), labels].into_iter().flatten() {
                 wake = Some(wake.map_or(due, |w| w.min(due)));
             }
 
