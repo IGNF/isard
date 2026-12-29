@@ -3,7 +3,7 @@
 import { describe, expect, mock, test } from 'bun:test';
 import { createElement } from 'react';
 import { geojson, gpx, type Source, source, useSource, wfs, windGrids } from '../../src/react/sources.ts';
-import { mounted } from '../shared/react-page.ts';
+import { mounted } from './react-page.ts';
 
 test('a source written again at each render keeps its key; another URL, box or option another key', () => {
   expect(wfs('BDTOPO_V3:batiment', [2.4, 48.8, 2.5, 48.9]).$source).toBe(

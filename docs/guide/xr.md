@@ -32,8 +32,8 @@ const table = await map.enterXR('immersive-ar', { scale: 2000 });
   to show the button where it does.
 - **Placement**: `center` (the point of the map at the room's origin, on the floor; the map's center by default),
   `altitude` (metres above the ellipsoid; the ground there by default), `scale` (map metres a metre of the room: 1 in
-  VR, 1000 in AR by default), `heading` (degrees from the room's forward to the map's north), `lift` (metres of the room
-  above the floor: 0 in VR, 0.8 in AR). `session.setPlacement` moves it.
+  VR, 1000 in AR by default), `heading` (the bearing the room's forward faces on the map, degrees
+  clockwise from north), `lift` (metres of the room above the floor: 0 in VR, 0.8 in AR). `session.setPlacement` moves it.
 - Each eye is drawn as the map's own frame is: its layers, relief, buildings and shadows, the tiles chosen for what the
   eye sees, its labels facing it. The labels are placed for the first eye and both eyes show the same ones, placed anew
   every 300 ms at most and following the head in between, as while the map's camera moves. The map's own frames pause

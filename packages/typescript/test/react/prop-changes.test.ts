@@ -11,7 +11,7 @@ import { type MapEventProps, useMapEvents } from '../../src/react/IsardMap.tsx';
 import { Panel, type PanelProps } from '../../src/react/Panel.tsx';
 import type { LonLat } from '../../src/types.ts';
 import type { Panel as PanelHandle } from '../../src/ui/overlay.ts';
-import { mounted } from '../shared/react-page.ts';
+import { mounted } from './react-page.ts';
 
 /** A component on a map, given its props by `render` */
 const onMap = <P extends object>(map: object, component: FunctionComponent<P>, order = new LayerOrder()) => {

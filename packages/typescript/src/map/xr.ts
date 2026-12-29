@@ -179,6 +179,7 @@ const hasRenderXrTexture = (engine: unknown): engine is RenderXrTexture =>
   typeof engine === 'object' &&
   engine !== null &&
   typeof Reflect.get(engine, 'renderXrTexture') === 'function' &&
+  typeof Reflect.get(engine, 'endXr') === 'function' &&
   typeof Reflect.get(engine, 'gpuDevice') === 'function';
 
 /** WebXR's binding of WebGPU, where the browser has it */

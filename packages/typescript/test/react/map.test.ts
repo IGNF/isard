@@ -4,7 +4,7 @@ import { createElement, type ReactNode } from 'react';
 import type { GeoMap } from '../../src/map.ts';
 import type { FakeEngine } from '../shared/fakes.ts';
 import { mapHarness } from '../shared/map-harness.ts';
-import { mounted } from '../shared/react-page.ts';
+import { mounted } from './react-page.ts';
 
 const { frames, gpu, maps } = await mapHarness();
 const { IsardMap, useMap } = await import('../../src/react/index.ts');

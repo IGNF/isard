@@ -12,7 +12,7 @@ import type { GeoMap } from '../../src/map.ts';
 import type { ClipVolumeProps } from '../../src/react/components.api.tsx';
 import { type Binding, MapContext } from '../../src/react/context.ts';
 import * as components from '../../src/react/index.ts';
-import { mounted } from '../shared/react-page.ts';
+import { mounted } from './react-page.ts';
 
 const FIXTURE = new URL('../../../../tests/fixtures/react-components.json', import.meta.url);
 

@@ -1,5 +1,7 @@
-/** An image's pixels as the page decodes it: the web's own image decoding, the colors as the file has them where it is opaque (a
- * canvas keeps them premultiplied) */
+/**
+ * An image's pixels as the page decodes it: the web's own image decoding, the colors as the file has them where it is
+ * opaque (a canvas keeps them premultiplied)
+ */
 
 import { fetchOk } from './fetch.ts';
 

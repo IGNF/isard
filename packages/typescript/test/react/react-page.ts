@@ -1,11 +1,11 @@
 /**
  * A page for React's DOM without a browser: the element it renders into, whose document makes elements of the same kind,
  * and a component mounted, given other props and unmounted. What a component writes in the page is kept as the stand-in
- * elements keep it (`fakes.ts`): neither layout nor events of React's own.
+ * elements keep it (`../shared/fakes.ts`): neither layout nor events of React's own.
  */
 import { act, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { FakeElement } from './fakes.ts';
+import { FakeElement } from '../shared/fakes.ts';
 
 Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true);
 
