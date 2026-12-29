@@ -101,7 +101,8 @@ impl Engine {
             (self.map_view.redraw)();
         }
 
-        measure
+        // Asked once, not drawn: the answer waited for rather than one measured without some of the tiles
+        measure.filter(|measure| measure.settled)
     }
 }
 

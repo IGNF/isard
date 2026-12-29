@@ -72,8 +72,8 @@ impl FrameLoading<'_> {
 }
 
 /// Runs the steps of a frame on `layer` alone, in their order, without a map (a tool, a test): its results taken in, its
-/// tiles selected and uploaded, its draws listed (`Layer::update`'s answer). Not for
-/// a point cloud: its nodes are uploaded by the map's own upload step, never by the layer
+/// tiles selected and uploaded, its draws listed (`Layer::update`'s answer). Not for a point cloud: its nodes are
+/// uploaded by the map's own upload step, never by the layer
 pub fn update_alone(layer: &mut impl Layer, frame: &LayerFrame<'_, View, KeptAltitudes>) -> bool {
     let loading = FrameLoading::alone(frame.now);
 
