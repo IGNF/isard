@@ -97,8 +97,8 @@ pub const HYSTERESIS: f64 = 1.15;
 /// horizon). It bounds a frame's draws against the detail of such a view; the value was not measured
 pub const MAX_SELECTED: usize = 400;
 /// While the view moves, a node is asked for once it has been wanted this long (ms): the tiles a pan or a flight only
-/// passes over are never downloaded. Cesium's foveated time delay (`Cesium3DTileset.foveatedTimeDelay`, 0.2 s). At a
-/// still view, a node is asked for at once
+/// passes over are never downloaded. At a still view, a node is asked for at once. isard's own rule: Cesium's
+/// `foveatedTimeDelay` (0.2 s) defers the tiles off the screen's center until the camera has stopped that long
 pub const REQUEST_AFTER_MS: f64 = 200.0;
 /// A request no longer wanted is cancelled once it has stayed unwanted this long (ms): a node at the edge of the view,
 /// wanted and unwanted from frame to frame, keeps its download. Longer, downloads out of view hold the

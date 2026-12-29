@@ -90,7 +90,8 @@ call per node), modelled on cesium-native's
   built again at each traversal would lose what it keeps per node (a failure, its pause, the content). A branch not
   visited for some time, with nothing loaded under it, goes back to a free list.
 - **Vector tiles**: the geometric error of a level is the tile's size in metres divided by 724, a tile refined past an
-  error of 1 CSS pixel, which is a tile refined once it covers more than 724 CSS pixels.
+  error of 1 CSS pixel, which is a tile refined once it covers more than 724 CSS pixels: 512·√2, halfway between two
+  levels of tiles 512 CSS pixels wide.
 - **Selection on the GPU** (a compute pass over the columns, indirect draws, the requests read back a frame or two late)
   is not done: it would be adopted only if it measured faster than the traversal on the CPU at isard's sizes, a few
   thousand nodes loaded.
@@ -109,12 +110,16 @@ are sent after the draw, as Cesium sends them:
 6. draw;
 7. after the draw, free the content let go and send the new requests.
 
+The vector tiles follow this order in full. For the other layers, two steps are still inside the draw: their tiles are
+uploaded, and the labels are placed, by the host's draw before it encodes the frame (`FrameSource` in the same file).
+
 A next frame is drawn only while something is left to do (uploads, a placement, a task pending, an animation).
 `isard-map` does not run the frame: it raises flags (the camera moved, a style or a layer changed).
 
 **Tile selection** runs in every frame where the view or the tree changed, and is skipped when the view is identical. No
 timer drives it. Requests are held back in two ways: a tile is asked for once it has been on screen long enough (200 ms
-while the view moves, Cesium's foveated delay), and a request no longer wanted is cancelled. Each threshold is one
+while the view moves: isard's own rule, near Cesium's, which defers the tiles off the screen's center until 0.2 s after
+the camera stops, `foveatedTimeDelay`), and a request no longer wanted is cancelled. Each threshold is one
 constant of `streaming`.
 
 ### Budgets
@@ -186,8 +191,22 @@ triangulation: the same cost for every tile and one loop to read.
 Raster layers shown together are composed into one page per tile of the ground, on the GPU, and composed again only when
 what is drawn into it changes (its fingerprint). The ground then reads one page a tile, whatever the number of layers, so
 that its time on the GPU does not grow with them. Vectors draped on the ground are one more layer of the page, drawn at
-twice the size of a tile so that they stay sharp on a dense screen. Point clouds are not draped onto: no engine read
-does it.
+twice the size of a tile so that they stay sharp on a dense screen. MapLibre (`RenderToTexture`) and Mapbox
+(`src/terrain/terrain.ts`, a cached texture of twice the tile) drape on their relief the same way.
+
+| Drawn on | Raster layers | Fills and vector styles | How many | Resolution |
+|---|---|---|---|---|
+| The ground, flat or in relief | yes | yes over the relief; fills on flat ground go straight into the frame | any number, one page a tile | the tile's; 512 pixels at least with vectors |
+| 3D Tiles (`drape`) | yes | no | one raster a layer | the raster's tiles over the mesh |
+| Point clouds | no | no | | |
+
+- **The detail follows the camera.** The tiles in view are loaded, finer ones as the camera comes near. Loads are not driven
+  by the pages the screen really samples (virtual texturing, as games do it): that is issue #503.
+- **The cache.** A source keeps its tiles in a pool of 256 slots at most (`MAX_SLOTS`), the least recently drawn let go
+  first. At most 64 pages are composed again in a frame, 4 where vectors are drawn in them (`renderer::draping`).
+- **Picking.** A draped fill is found on the CPU from the ground position clicked (`Layer::pick_ground`), not in its page.
+- **Other grids, masks.** A raster in Lambert-93 is reprojected as it arrives (above). A layer may be cut by another
+  layer's polygons or by altitudes as it is drawn into its page (`PageMask`).
 
 The page tables, those of the altitudes included, are the renderer's (`renderer::pages`); `isard-layers::relief` only says
 which pages hold altitudes. A second table there would write the notion twice.

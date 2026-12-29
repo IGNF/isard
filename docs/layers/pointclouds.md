@@ -132,8 +132,8 @@ definition, an EPT's EPSG name), read by the engine (`isard_geodesy::file_crs`, 
 EPSG code naming a built-in CRS (Lambert-93, the CC zones, UTM: see [projections](../guide/projections)) or one
 registered with `registerCrs`; `crs` gives another (`proj4('EPSG:2992')`, or any object with `forward` and `inverse`).
 Natively the same: the CRS built in, the application's own only when it is not (`add_point_cloud`'s `resolve`). The
-page's CRS is called on a grid of each node (9 × 9 positions at most, one every 125 m), every point interpolated in it: exact
-to well under a millimetre, any projection, in the workers.
+page's CRS is called on a grid of each node (9 × 9 positions at most, one every 125 m), every point interpolated in it, in the
+workers: within a millimetre of the exact position (tested in `crates/domain/layers/src/lidar/frame.rs`).
 
 Heights: the engine's are ellipsoidal (those of 3D Tiles, and of the IGN's relief raised by the geoid). The engine reads
 from the file whether its altitudes are above the French geoid (Lambert-93, the CC zones, a WKT naming IGN69, NGF or an

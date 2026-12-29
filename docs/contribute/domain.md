@@ -477,8 +477,8 @@ against 44 batched; inverse 500 against 374; UTM 20 N forward 206 against 166, i
 inverse (Karney's Newton steps from the conformal latitude, two or three) and transverse Mercator are faster than the
 TypeScript was; the conic forward, all transcendental functions, is the one path where JavaScript's `Math` was quicker.
 
-The meridians' convergence is computed exactly by the crate (`convergence_and_scale`: θ on a cone, the derivative of
-Krüger's series on a transverse plane): the flat views turn by it, the SDK's `gridNorth` returns it for a built-in CRS
+The meridians' convergence is computed by the crate (`convergence_and_scale`: θ on a cone; on a transverse plane, the
+derivative of Krüger's series, taken numerically): the flat views turn by it, the SDK's `gridNorth` returns it for a built-in CRS
 (a step of the grid either side, on the ellipsoid, for one plugged), the command line turns panoramas by it.
 
 ### The geoid's coverage

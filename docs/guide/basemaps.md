@@ -244,7 +244,7 @@ map.setTerrain({ sources: [{ model: 'terrain-tiles' }, { model: 'ign' }] }); // 
 ```
 
 The relief lifts the ground, three levels coarser than the imagery. Networks, lines, circles, labels and buildings
-stand on the ground and the hills hide what lies behind them; fills and ground shaders are draped exactly.
+stand on the ground and the hills hide what lies behind them; fills and ground shaders are drawn on the ground itself.
 
 | Model | What it is |
 |---|---|

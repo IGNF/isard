@@ -126,21 +126,15 @@ m.add_fills(data, color=prop("color"), opacity=0.5)
 
 :::
 
-Polygons with their holes (earcut), cut along a grid so that they follow the globe. Over the relief a fill is drawn as
-a shadow volume: each polygon lifted into a prism, the ground inside it counted in the stencil, then colored. Each
-square of the grid holds its prisms to the ground under it, its lowest and highest as the relief has loaded them (as
-the vector tiles' are): their walls cover little of a tilted view. It lies on hills and valleys at any size, exact to
-the pixel: a veil as large as the world with a hole for a region costs a few
-full-screen passes at most. Features of colors of their own (a value through a ramp, a color each) take each pixel's
-feature from a pass over the screen before the frame: the ground point under the pixel (the relief's depth, drawn for
-it) found in its square of the grid, then tested against that square's triangles from the last drawn back. As on flat
-ground, the last polygon drawn is on top, the polygons disjoint (communes, parcels, zones) or overlapping, whatever the
-height of the relief: some 1 ms of GPU in a tilted view of a few dozen polygons over the Alps, one color for the
-layer costing nothing more. A vector style's fills (`vectors()`) of data-driven colors are drawn the same way over the
-relief, sublayer by sublayer: each tile's triangles of the sublayer cut along a finer grid, the ground point under each
-pixel found once, the tile holding it found through the depth and the stencil, each pixel's color read from the last
-of its triangles holding it. A sublayer of one color costs nothing more; one of data-driven colors some 8 ms of GPU in a
-view of the Alps tilted at 70° (dozens of tiles), as its pass and the relief's depth it reads.
+Polygons with their holes (earcut), cut along a grid so that they follow the globe. On flat ground a fill is drawn into
+the frame. Over the relief it is drawn into the pages of the ground: a texture for each tile of the ground, composed with
+the raster layers under it and kept until something in it changes. The ground then shows the fill as it shows an
+orthophoto, on hills and valleys alike. A page is 512 pixels wide at least, so an edge is as sharp as the page under it,
+and softer where a tile of the ground covers more of the screen than its page has pixels.
+
+The last polygon drawn is on top, whether the polygons are disjoint (communes, parcels, zones) or overlap. The fills and
+the lines of a vector style (`vectors()`) are drawn into the same pages. [What drapes on what](../contribute/decisions#draping)
+gives the sources, the surfaces and the limits.
 
 ## A WFS followed
 

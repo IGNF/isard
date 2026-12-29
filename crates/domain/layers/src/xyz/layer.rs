@@ -1,5 +1,5 @@
 //! Raster tiles (WMTS / XYZ in Web Mercator, 256 px tiles): `RasterLayer` loads the tiles of one layer, the ground
-//! draws a stack of up to four layers in a single pass (`isard_graphic_engine::renderer::ground`).
+//! draws the layers shown together from one composed page a tile (`isard_graphic_engine::renderer::draping`).
 //!
 //! Its tiles are a quadtree streamed by the view (`super::tiles::RasterTiles`, on
 //! `isard_graphic_engine::streaming`): the tiles wanted, those drawn while others load, the requests to make, cancel
