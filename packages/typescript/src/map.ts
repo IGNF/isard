@@ -35,6 +35,7 @@ import {
   vectorTilesUrl,
 } from './engine-loader.ts';
 import { type CrsLike, getCrs } from './geodesy/geodesy.api.ts';
+import { arrange } from './layers/arrange.ts';
 import { CustomLayer, type CustomLayerInterface } from './layers/custom.ts';
 import type { Layer } from './layers/layers.ts';
 import { createCanvas, labelCanvas, watchPixelRatio } from './map/canvas.ts';
@@ -695,6 +696,13 @@ export class GeoMap extends GeoMapApi {
         .forEach((layer) => {
           this.moveLayer(layer, under);
         });
+    });
+  }
+
+  /** @internal Puts `wanted` (bottom first) in that order, those already in it left where they are */
+  arrangeLayers(wanted: readonly Layer[]): void {
+    this.reorderLayers(() => {
+      arrange(this.layers, wanted);
     });
   }
 

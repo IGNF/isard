@@ -4710,8 +4710,8 @@
         "setCircleAlignment",
         "setLayerOrder"
       ],
-      ["addRaster", "setRasterStyle", "removeLayer", "removeLayer", "removeLayer", "setLayerOrder"],
-      ["setLayerOrder"]
+      ["addRaster", "setRasterStyle", "removeLayer", "removeLayer", "removeLayer"],
+      []
     ],
     "the scene and another type": [
       ["setSky", "setBackground", "addSymbols", "setSymbolLayer", "labelFeatures", "removeLayer"]

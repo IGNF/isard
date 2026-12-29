@@ -105,7 +105,7 @@ for (const example of EXAMPLES) {
   await page.addInitScript(`window.__isardProfile = true; ${instrument(false)}`);
   await page.goto(`${origin}/examples/${example}/`, { waitUntil: 'load' });
   await page.waitForSelector('#map canvas');
-  await waitUntilDone(page.mainFrame(), traffic, false, Date.now());
+  await waitUntilDone(page.mainFrame(), traffic, { frozen: false, ownLoop: false }, Date.now());
 
   const picked = await page.evaluate(pickAll, POINTS).catch((error: unknown) => {
     throw new Error(`${example}: ${String(error)}\n${logged.join('\n')}`);

@@ -286,16 +286,7 @@ export class DescriptionState {
       });
     // Those the application added meanwhile stay, above the description's
     this.entries = [...entries, ...this.entries.filter((e) => !before.includes(e) && stillThere(this.map, e.loaded))];
-    // From the top down, each under the one above it, the engine given the order once
-    this.map.reorderLayers(() => {
-      this.entries
-        .flatMap((e) => layersOf(e.loaded))
-        .reduceRight<Layer | undefined>((above, layer) => {
-          if (above) layer.moveBefore(above);
-
-          return layer;
-        }, undefined);
-    });
+    this.map.arrangeLayers(this.entries.flatMap((e) => layersOf(e.loaded)));
   }
 
   /** The layers of the steps that make one, added; all taken off again if one fails */

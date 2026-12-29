@@ -30,7 +30,7 @@ const hasType = (value: unknown): value is FeatureData =>
 
 /** What the layers need: the map they are added to, the value of an option's own code, where a refusal is told */
 interface LayersOptions {
-  map: Pick<GeoMap, 'add'>;
+  map: Pick<GeoMap, 'add' | 'arrangeLayers'>;
   evaluate: (code: string) => unknown;
   onRefused: (id: string, error: unknown) => void;
 }
@@ -74,14 +74,10 @@ export class Layers {
     [...plan.add, ...plan.rebuild].forEach((wanted) => {
       this.attempt(wanted, () => this.make(wanted));
     });
-    // The app's order, the last on top (an id given twice at its last place). From the top down: each layer goes under
-    // one already in its place
-    const ids = new Set(layers.map(({ id }) => id).reverse());
-    const topDown = [...ids].flatMap((id) => this.held.get(id)?.layer ?? []);
+    // The app's order, the last on top (an id given twice at its last place)
+    const ids = [...new Set(layers.map(({ id }) => id).reverse())].reverse();
 
-    topDown.slice(1).forEach((layer, i) => {
-      layer.moveBefore(topDown[i]);
-    });
+    this.options.map.arrangeLayers(ids.flatMap((id) => this.held.get(id)?.layer ?? []));
   }
 
   /** The app's id of a layer of the map */

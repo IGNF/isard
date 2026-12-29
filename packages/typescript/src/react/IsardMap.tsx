@@ -88,7 +88,7 @@ const sameCamera = (a: Camera, b: Partial<Camera>): boolean =>
   (b.bearing === undefined || a.bearing === b.bearing);
 
 /** What the components of a new map share */
-const bindingOf = (map: GeoMap): Binding => ({ map, order: new LayerOrder() });
+const bindingOf = (map: GeoMap): Binding => ({ map, order: new LayerOrder(map) });
 
 /** @internal Listens to the events whose prop is given, and to those only: a map listened to for 'hover' or
  * 'hoverfeature' draws and picks at each move of the pointer. The functions may change at each render, the last ones are

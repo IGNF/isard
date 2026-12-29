@@ -469,6 +469,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- Fills, lines and other layers declared under texts (`symbols`) stay under a vector basemap's labels, from Python, React
+  and `map.setSpec`: they were put right under the texts, over these labels. Only the layers out of their place move.
+
 - `addGround`: the offsets given to the shader are exact near the anchor whatever the bounds; with those of the whole
   world, the default, they went by steps of 2.4 m.
 

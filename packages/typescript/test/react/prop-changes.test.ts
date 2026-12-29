@@ -14,7 +14,11 @@ import type { Panel as PanelHandle } from '../../src/ui/overlay.ts';
 import { mounted } from './react-page.ts';
 
 /** A component on a map, given its props by `render` */
-const onMap = <P extends object>(map: object, component: FunctionComponent<P>, order = new LayerOrder()) => {
+const onMap = <P extends object>(
+  map: object,
+  component: FunctionComponent<P>,
+  order = new LayerOrder({ arrangeLayers: () => undefined }),
+) => {
   const page = mounted();
   const binding = { map: map as GeoMap, order };
   const render = (props: P) =>
@@ -62,7 +66,7 @@ test('a map is listened to only for the events whose prop is given', async () =>
 
 test('a custom layer made anew keeps the order it was given last', async () => {
   const placed: number[] = [];
-  const order = new LayerOrder();
+  const order = new LayerOrder({ arrangeLayers: () => undefined });
   const place = order.place.bind(order);
 
   order.place = (layer, at, options) => {

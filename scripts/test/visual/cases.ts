@@ -26,6 +26,12 @@ const FROZEN = new Set(['globe', 'models']);
 const STILL = new Set(['threejs', 'wind', 'wind-france', 'wind-streets']);
 
 /**
+ * Examples whose page asks for a frame every frame whatever it draws (three.js's renderer keeps a loop of its own): done
+ * once the network is quiet and their map idle, the page's frames not looked at
+ */
+const OWN_LOOP = new Set(['threejs']);
+
+/**
  * Views of an example opened at another camera or state (the `#view` of its URL), run with it: the pitched views over
  * the relief of the Moon and Mars, a radar's coverage volume, the vector basemaps' rivers drawn as geometry
  * (`vectors()`), flat and over the relief with no basemap, two small COGs of tests/visual/data (an image draped
@@ -186,6 +192,8 @@ export interface Case {
   viewport: [width: number, height: number];
   /** Its clock pinned (`FROZEN`) */
   frozen: boolean;
+  /** Its page asks for a frame every frame (`OWN_LOOP`) */
+  ownLoop: boolean;
   /** The origins it may reach past its page's, on a closed network; any other fails it */
   allowed?: readonly string[];
 }
@@ -219,6 +227,7 @@ const caseOf = (name: string): Case => {
     path: variant ? paths[variant] : own,
     viewport: VIEWPORTS[base] ?? [WIDTH, HEIGHT],
     frozen: FROZEN.has(base),
+    ownLoop: OWN_LOOP.has(base),
     ...(allowed ? { allowed } : {}),
   };
 };

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { Layer } from 'isard';
+import { arrange } from 'isard/layers/arrange';
 import { Layers } from './layers.ts';
 import type { MapLayer } from './protocol.ts';
 
@@ -13,8 +14,9 @@ const mapOf = (known: string[]) => {
         if (!known.includes(spec.type)) throw new Error(`unknown layer type ${spec.type}`);
         added.push(spec.type);
 
-        return { remove: () => undefined, moveBefore: () => undefined } as unknown as Layer;
+        return { remove: () => undefined } as unknown as Layer;
       }) as never,
+      arrangeLayers: () => undefined,
     },
     evaluate: () => undefined,
     onRefused: (id) => refused.push(id),
@@ -53,7 +55,12 @@ const orderedMap = () => {
 
     return layer;
   };
-  const layers = new Layers({ map: { add: add as never }, evaluate: () => undefined, onRefused: () => undefined });
+  const arrangeLayers = (wanted: readonly Layer[]) => arrange(stack as never, wanted);
+  const layers = new Layers({
+    map: { add: add as never, arrangeLayers },
+    evaluate: () => undefined,
+    onRefused: () => undefined,
+  });
 
   return { layers, sent, order: () => stack.map(({ name }) => name) };
 };

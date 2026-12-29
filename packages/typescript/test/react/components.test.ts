@@ -81,7 +81,7 @@ const fakeMap = (): GeoMap =>
  * component's own: one it does not take does not compile */
 const life = async <P extends object>(component: (props: P) => ReactNode, ...steps: P[]): Promise<unknown[][][]> => {
   const map = fakeMap();
-  const binding: Binding = { map, order: new LayerOrder() };
+  const binding: Binding = { map, order: new LayerOrder(map) };
   const page = mounted();
   const log: unknown[][][] = [];
   const render = (props: P): ReactNode =>
