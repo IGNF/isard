@@ -5,8 +5,8 @@
 //! the error: a filter then drops the feature, a property takes its default. An operator isard does not know (`within`)
 //! is not an error, since MapLibre evaluates it: it has no value (`Value::Unsupported`), is false in a condition, and the
 //! rest is evaluated, its errors included; the compiler lists them, for the style's reader to say so once. The known
-//! differences are listed, each with its reason, in `KNOWN` (`tests/maplibre_style.rs`): a text is read as its number in
-//! arithmetic, `min` and `max` leave out what is not a number, and the outputs' types are not checked.
+//! differences are listed, each with its reason, in `KNOWN` (`tests/maplibre_style.rs`): a text is read as its number
+//! in arithmetic, `min` and `max` leave out what is not a number, and the outputs' types are not checked.
 
 use super::color::Color;
 use super::function;

@@ -536,7 +536,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 - GRIB2: a field over an interval (an accumulation, a gust) is dated at the interval's end, not at its start; the first
   values of spatial differences are read unsigned, and a constant field without groups is read. NetCDF: `degreesN` and
-  `degreesE` are read; a projected grid in metres, and a time in another calendar than the standard one, are errors
+  `degreesE` are read; a grid whose `x` and `y` are in metres, and a time in another calendar than the standard one, are errors
   instead of wrong places and dates.
 
 - A drone video whose packets do not all give the field of view keeps its image, without a jump at those packets.

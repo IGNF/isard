@@ -220,8 +220,9 @@ pub enum Material {
     /// A raster layer drawn into a page of the ground composed off the frame (`draping`): its tile fading in over its
     /// stand-in, its saturation and opacity, over the layers before it; over the page
     ComposePage,
-    /// A 3D tile's splats (`Splats`) drawn off the frame (`Pass::Offscreen`), into the layer's own target at the frame's size, single-sampled (in
-    /// the frame's pass, its samples blended each of their pixels again), hidden where the scene's depth is nearer
+    /// A 3D tile's splats (`Splats`) drawn off the frame (`Pass::Offscreen`), into the layer's own target at the
+    /// frame's size, single-sampled (in the frame's pass, its samples blended each of their pixels again), hidden where
+    /// the scene's depth is nearer
     SplatsAlone,
     /// The splats drawn off the frame laid over it (`SplatsAlone`'s target): over the screen, its group from 0
     SplatsCompose,

@@ -92,8 +92,11 @@ fn centroid(ring: &[DVec2]) -> Option<DVec2> {
     Some(if area == 0.0 { origin } else { origin + moment / area })
 }
 
-/// The point of a polygon the furthest from its outline, within `precision`; None without a point, or for a polygon of
-/// no width
+/// Squares at most along the longer side of a polygon's box, to begin with
+const MOST_ACROSS: f64 = 4096.0;
+
+/// The point of a polygon the furthest from its outline, within `precision`; its first point for a polygon of no width,
+/// None without a point
 pub(super) fn pole_of_inaccessibility(rings: &[Vec<DVec2>], precision: f64) -> Option<DVec2> {
     let outline = rings.first()?;
     let (min, max) = outline
@@ -108,7 +111,9 @@ pub(super) fn pole_of_inaccessibility(rings: &[Vec<DVec2>], precision: f64) -> O
         return outline.first().copied();
     }
 
-    // The polygon's box covered with squares of its shorter side
+    // The polygon's box covered with squares of its shorter side, larger ones for a box so thin that they would be
+    // millions (a damaged tile's)
+    let side = side.max(extent.max_element() / MOST_ACROSS);
     let half = side / 2.0;
     let count = (extent / side).ceil();
     let mut cells: BinaryHeap<Cell> = (0..count.x as u32)
@@ -143,6 +148,18 @@ mod tests {
 
     fn ring(points: &[[f64; 2]]) -> Vec<DVec2> {
         points.iter().map(|&p| DVec2::from(p)).collect()
+    }
+
+    #[test]
+    fn a_ring_a_billion_long_and_one_wide_is_labelled_without_a_billion_squares() {
+        let length = f64::from(1 << 30);
+        let thin = ring(&[[0.0, 0.0], [length, 0.0], [length, 1.0], [0.0, 1.0]]);
+        let pole = pole_of_inaccessibility(&[thin], 16.0).unwrap();
+
+        assert!(
+            (0.0..=length).contains(&pole.x) && (0.0..=1.0).contains(&pole.y),
+            "{pole}"
+        );
     }
 
     #[test]

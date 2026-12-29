@@ -53,8 +53,8 @@ pub struct ProjectorCamera {
 }
 
 impl ProjectorCamera {
-    /// The camera of an image that has none yet (a drone video's before its metadata is read): at longitude and latitude
-    /// 0, seeing 1 m, so that nothing shows
+    /// The camera of an image that has none yet (a drone video's before its metadata is read): at longitude and
+    /// latitude 0, seeing 1 m, so that nothing shows
     pub const NOWHERE: Self = Self {
         position: [0.0, 0.0],
         height: None,

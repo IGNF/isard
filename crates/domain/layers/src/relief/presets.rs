@@ -40,8 +40,8 @@ const MARS_TERRAIN: (&str, &str) = (
 const BODY_TERRAIN_MAX_LEVEL: u8 = 8;
 
 /// The Earth's named terrain models. `'terrain-tiles'`: worldwide, the Terrain Tiles of AWS's open data registry
-/// (SRTM, EU-DEM, GMTED… merged by Mapzen, 30 m in most places), what is below sea level raised to 0: the sea floor, but also the land there (the
-/// Dead Sea's shore, polders). `'ign'`: France,
+/// (SRTM, EU-DEM, GMTED… merged by Mapzen, 30 m in most places), what is below sea level raised to 0: the sea floor,
+/// but also the land there (the Dead Sea's shore, polders). `'ign'`: France,
 /// the IGN's RGE ALTI from the Géoplateforme (1 to 5 m), raised by the French geoid to heights above the ellipsoid.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]

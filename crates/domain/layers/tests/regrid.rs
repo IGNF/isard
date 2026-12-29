@@ -12,9 +12,10 @@
 //!   `libm`, so a point may fall on the other side of a half before it is rounded;
 //! - a ring's last point: the tile made is bytes now, and the reader gives each ring closed (its first point again),
 //!   where the former code gave its rings as it cut them. The test leaves that point out;
-//! - the points along a side that is straight in the source's CRS and bends in Web Mercator: the former code gave its two
-//!   ends alone, up to 40 units off its middle at the scale of a country; the points added are tested in the module
-//!   (`a_long_side_bends_as_in_the_source_s_crs`). The test asks for the recorded corners, in their order;
+//! - the points along a side that is straight in the source's CRS and bends in Web Mercator: the former code gave its
+//!   two ends alone, up to 93 units off where all of France is in one tile; the points added are tested in the module
+//!   (`a_long_side_bends_as_in_the_source_s_crs`). The test asks for the recorded corners in their order, and for
+//!   the grids of a country (a side of a polar or a world grid bends by more), for outlines that stay close;
 //! - the point a ring starts at: one with a corner at the pole itself now starts there (Greenland's tile);
 //! - a feature's id: the former code dropped it, this one keeps it (intended: a pick and a feature state name a
 //!   feature by it). The test asks for the source feature's id.
@@ -31,6 +32,26 @@ const TOLERANCE: i64 = 1;
 
 /// The coordinates inside a tile made and its buffer (128 units), its edge left out
 const BUFFERED: std::ops::Range<i64> = -127..4224;
+
+/// How far an outline goes at most from the recorded one, whose sides are straight, tile units: measured where all of
+/// France is in one tile (93)
+const BEND: f64 = 100.0;
+
+/// The distance of a point to the nearest side of `outline`
+fn distance_to(outline: &[[f64; 2]], [x, y]: [f64; 2]) -> f64 {
+    outline
+        .iter()
+        .zip(outline.iter().skip(1))
+        .map(|(a, b)| {
+            let side = [b[0] - a[0], b[1] - a[1]];
+            let along = ((x - a[0]) * side[0] + (y - a[1]) * side[1])
+                / (side[0] * side[0] + side[1] * side[1]).max(f64::MIN_POSITIVE);
+            let along = along.clamp(0.0, 1.0);
+
+            (a[0] + side[0] * along - x).hypot(a[1] + side[1] * along - y)
+        })
+        .fold(f64::INFINITY, f64::min)
+}
 
 fn geometry_type(recorded: &Json) -> GeometryType {
     match recorded.as_u64() {
@@ -100,7 +121,7 @@ fn source_id(layers: &Json, name: &str, properties: &Json) -> Option<u64> {
 }
 
 /// Whether a feature made is the recorded one, the difference said otherwise
-fn compare(feature: TileFeature<'_>, recorded: &Json, id: Option<u64>) -> Result<(), String> {
+fn compare(feature: TileFeature<'_>, recorded: &Json, id: Option<u64>, bend: f64) -> Result<(), String> {
     let properties: Vec<(&str, Value<'_>)> = feature.properties().collect();
     let recorded_properties: Vec<(&str, Value<'_>)> = recorded["properties"]
         .as_object()
@@ -168,6 +189,28 @@ fn compare(feature: TileFeature<'_>, recorded: &Json, id: Option<u64>) -> Result
         if list.len() < corners.len() || !(0..starts).any(same_from) {
             return Err(format!("points {list:?}, recorded {recorded_points:?}"));
         }
+
+        // Every point of each near the other's outline: those cut on the buffer's edge, those added along a bend
+        let mut made: Vec<[f64; 2]> = list.iter().map(|p| p.map(f64::from)).collect();
+        let mut former: Vec<[f64; 2]> = recorded_points.iter().map(|p| p.map(|v| v as f64)).collect();
+
+        if feature.geometry_type() == GeometryType::Polygon {
+            made.extend(made.first().copied());
+            former.extend(former.first().copied());
+        }
+        if feature.geometry_type() != GeometryType::Point {
+            let furthest = made
+                .iter()
+                .map(|&point| distance_to(&former, point))
+                .chain(former.iter().map(|&point| distance_to(&made, point)))
+                .fold(0.0, f64::max);
+
+            if furthest > bend {
+                return Err(format!(
+                    "{furthest:.1} units from the recorded outline: {list:?}, {recorded_points:?}"
+                ));
+            }
+        }
     }
 
     Ok(())
@@ -220,6 +263,12 @@ fn the_tiles_made_are_those_the_former_typescript_code_made() {
 
         assert_eq!(names, recorded_names, "{name}: the layers");
 
+        let bend = if name.starts_with("polar") || name.starts_with("WorldCRS84Quad") {
+            f64::INFINITY
+        } else {
+            BEND
+        };
+
         for (layer, recorded) in layers.iter().zip(recorded_layers) {
             let features = recorded["features"].as_array().expect("features");
 
@@ -229,7 +278,7 @@ fn the_tiles_made_are_those_the_former_typescript_code_made() {
             for (feature, recorded_feature) in layer.features().zip(features) {
                 let id = source_id(source_layers, &layer.name, &recorded_feature["properties"]);
 
-                if let Err(difference) = compare(feature, recorded_feature, id) {
+                if let Err(difference) = compare(feature, recorded_feature, id, bend) {
                     differences.push(format!("{name}, {} #{}: {difference}", layer.name, feature.index()));
                 }
             }

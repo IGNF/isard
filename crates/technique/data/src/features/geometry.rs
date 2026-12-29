@@ -34,7 +34,8 @@ pub struct Geometry {
     pub kind: Kind,
     /// x, y of each position, interleaved
     pub positions: Vec<f64>,
-    /// In the source's unit, metres where its format says so, one per position (0 for one without); None when no position has a third coordinate
+    /// In the source's unit, metres where its format says so, one per position (0 for one without); None when no
+    /// position has a third coordinate
     pub heights: Option<Vec<f64>>,
     /// The offsets from the outermost: points [feature → position]; lines [feature → line, line → position];
     /// polygons [feature → polygon, polygon → ring, ring → position]. Each one entry longer than what it splits, from 0

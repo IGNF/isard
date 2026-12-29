@@ -79,10 +79,10 @@ impl Engine {
 
     /// Shows a raster layer only where another layer keeps it, or everywhere but there (`outside`).
     ///
-    /// `raster` is the id of that layer: a raster layer, or a vector tile layer, then drawn only as this mask; none, the
-    /// raster layer is shown everywhere again. A raster layer keeps it where its pixels are opaque or, with `range`,
-    /// where the altitude its colors encode is between the two numbers (metres, both included; `mapbox`: Terrain-RGB,
-    /// else Terrarium)
+    /// `raster` is the id of that layer: a raster layer, or a vector tile layer, then drawn only as this mask; none,
+    /// the raster layer is shown everywhere again. A raster layer keeps it where its pixels are opaque or, with
+    /// `range`, where the altitude its colors encode is between the two numbers (metres, both included; `mapbox`:
+    /// Terrain-RGB, else Terrarium)
     #[wasm_bindgen(js_name = setRasterDataMask)]
     pub fn set_raster_data_mask(
         &mut self,

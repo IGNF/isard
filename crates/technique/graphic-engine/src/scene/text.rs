@@ -95,8 +95,8 @@ impl Anchor {
     }
 }
 
-/// How a label's text is laid out (`MapLibre`'s `text-size`, `text-max-width`, `text-line-height`, `text-letter-spacing`,
-/// `text-anchor`, `text-offset`)
+/// How a label's text is laid out (`MapLibre`'s `text-size`, `text-max-width`, `text-line-height`,
+/// `text-letter-spacing`, `text-anchor`, `text-offset`)
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TextLayout {
     /// The text's size (CSS pixels)
@@ -160,8 +160,8 @@ impl Char {
 }
 
 /// A line's characters cut into the lines that fit `limit` (pixels at `EM`), greedily at their last space before it
-/// (isard's own choice: `MapLibre` balances the lines' lengths), the spaces round each line left out; a word longer than
-/// the limit stays whole
+/// (isard's own choice: `MapLibre` balances the lines' lengths), the spaces round each line left out; a word longer
+/// than the limit stays whole
 fn wrap(line: Vec<Char>, limit: f64, wrapped: &mut Vec<Vec<Char>>) {
     let first = wrapped.len();
     let mut current = Vec::new();

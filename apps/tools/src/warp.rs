@@ -1,7 +1,7 @@
 //! A GeoTIFF reprojected (each pixel of the new grid taken back to the source's: its center to longitude and latitude
 //! by the target's inverse, to the source's grid by its forward projection; the source's pixels under it are averaged
-//! there, which between pixels of the same size is the bilinear interpolation, or the nearest one is taken), and a GeoTIFF of heights moved between altitudes and ellipsoidal heights. The rows are shared among the
-//! machine's threads.
+//! there, which between pixels of the same size is the bilinear interpolation, or the nearest one is taken), and a
+//! GeoTIFF of heights moved between altitudes and ellipsoidal heights. The rows are shared among the machine's threads.
 
 use crate::raster::{Georef, Raster, Samples};
 use crate::{Heights, Named};
@@ -258,9 +258,9 @@ struct Outside {
 }
 
 /// How to tell them without giving a meaning to a value the data uses. The alpha of a source that has one; the source's
-/// no-data value if its samples can hold it; else NaN for floats, the alpha of colors (added to three bands), and for one band of integers the end of
-/// their type the data does not reach (what is interpolated stays between its least and largest values). Integers
-/// that reach both ends: 0, which nothing tells apart, as `gdalwarp` leaves it
+/// no-data value if its samples can hold it; else NaN for floats, the alpha of colors (added to three bands), and for
+/// one band of integers the end of their type the data does not reach (what is interpolated stays between its least and
+/// largest values). Integers that reach both ends: 0, which nothing tells apart, as `gdalwarp` leaves it
 #[expect(clippy::float_cmp, reason = "a value stored exactly, or not")]
 fn outside<T: Sample>(data: &[T], bands: usize, nodata: Option<f64>) -> Outside {
     let none = Outside {

@@ -1614,9 +1614,9 @@ impl<C> Streaming<C> {
         plan.wake
     }
 
-    /// Asks for the wanted nodes in the view's order, those refined on the way among them (`Policy::ask_refined`): while
-    /// the view moves, once wanted for `REQUEST_AFTER_MS`; `flying`, only those nothing covers and too coarse to have
-    /// a cover. False when nothing more can be asked
+    /// Asks for the wanted nodes in the view's order, those refined on the way among them (`Policy::ask_refined`):
+    /// while the view moves, once wanted for `REQUEST_AFTER_MS`; `flying`, only those nothing covers and too coarse to
+    /// have a cover. False when nothing more can be asked
     fn ask_wanted(&mut self, flying: bool, moving: bool, now: f64, plan: &mut Plan) -> bool {
         let refined_too = !self.asks.is_empty();
         let count = if refined_too {
@@ -1677,8 +1677,8 @@ impl<C> Streaming<C> {
         }
     }
 
-    /// Asks for `node` if it needs its content and its time has come, room made for it within `max_contents`; false when
-    /// nothing more can be asked by this plan (the requests or the contents at their most)
+    /// Asks for `node` if it needs its content and its time has come, room made for it within `max_contents`; false
+    /// when nothing more can be asked by this plan (the requests or the contents at their most)
     fn ask(&mut self, node: u32, asking: Asking, now: f64, plan: &mut Plan) -> bool {
         if self.in_flight >= plan.limit {
             self.capped = true;

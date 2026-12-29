@@ -35,6 +35,9 @@ const POLE: f64 = 90.0 - 1e-9;
 /// How far from its straight segment a side may bend before a point is added to it (units of the tile made): what
 /// rounding to whole units leaves
 const BEND: f64 = 0.5;
+/// A segment shorter than this bends by less than `BEND` where the curve's radius is over 64 units (its sagitta is
+/// STRAIGHT² / 8 radius), so everywhere but beside a pole (units of the tile made)
+const STRAIGHT: f64 = 16.0;
 /// Times a segment is halved at most to follow its bend (32 parts)
 const MAX_HALVINGS: u32 = 5;
 /// Points along each side of a tile projected into the source's CRS for the box it spans
@@ -389,23 +392,23 @@ impl Placing<'_> {
     /// part from the same side of the next tile, which has other points along it
     fn bent(&self, list: &[DVec2], closed: bool, of_ring: bool) -> Vec<DVec2> {
         let mut out = Vec::with_capacity(list.len());
+        let Some(&first) = list.first() else {
+            return out;
+        };
+        let first_placed = self.place_point(first, of_ring);
+        let mut placed = first_placed;
 
         for (i, &from) in list.iter().enumerate() {
-            let placed = self.place_point(from, of_ring);
-
             out.push(placed);
 
-            let next = if closed {
-                list.get(i + 1).or(list.first())
-            } else {
-                list.get(i + 1)
+            let (to, end) = match list.get(i + 1) {
+                Some(&next) => (next, self.place_point(next, of_ring)),
+                None if closed => (first, first_placed),
+                None => break,
             };
 
-            if let Some(&to) = next {
-                let end = self.place_point(to, of_ring);
-
-                self.add_bend([from, to], [placed, end], of_ring, MAX_HALVINGS, &mut out);
-            }
+            self.add_bend([from, to], [placed, end], of_ring, MAX_HALVINGS, &mut out);
+            placed = end;
         }
 
         out
@@ -421,7 +424,7 @@ impl Placing<'_> {
         halvings: u32,
         out: &mut Vec<DVec2>,
     ) {
-        if halvings == 0 {
+        if halvings == 0 || start.distance_squared(end) < STRAIGHT * STRAIGHT {
             return;
         }
 
@@ -837,20 +840,35 @@ mod tests {
         let square = [[-side, 1e6], [side, 1e6], [side, 2.5e6], [-side, 2.5e6]];
         let tile = (0, 0, 0);
         let crs = Crs::from_name("EPSG:3413").expect("a CRS built in");
-        // The middle of the southern side, on the square's edge in the source's CRS
-        let middle = mercator_units(crs.inverse(DVec2::new(0.0, 1e6)));
-        let nearest = arctic_rings(&square, tile)
+        let sides: Vec<[DVec2; 2]> = arctic_rings(&square, tile)
             .iter()
             .flat_map(|ring| {
                 ring.iter()
-                    .map(|&[x, y]| DVec2::new(f64::from(x), f64::from(y)).distance(middle))
+                    .zip(ring.iter().cycle().skip(1))
+                    .map(|(a, b)| [a, b].map(|p| DVec2::from(p.map(f64::from))))
+                    .collect::<Vec<_>>()
             })
-            .fold(f64::INFINITY, f64::min);
+            .collect();
+        let distance = |p: DVec2| {
+            sides
+                .iter()
+                .map(|[a, b]| {
+                    let side = b - a;
+                    let along = (p - a).dot(side) / side.length_squared().max(f64::MIN_POSITIVE);
 
-        assert!(
-            nearest < 1.0,
-            "a point of the ring at the side's middle: the nearest {nearest} units away"
-        );
+                    p.distance(a + side * along.clamp(0.0, 1.0))
+                })
+                .fold(f64::INFINITY, f64::min)
+        };
+        // Along the southern and the northern sides, straight in the source's CRS
+        let furthest = [1e6, 2.5e6]
+            .into_iter()
+            .flat_map(|y| (0..=200).map(move |k| DVec2::new(side * (f64::from(k) / 100.0 - 1.0), y)))
+            .map(|p| distance(mercator_units(crs.inverse(p))))
+            .fold(0.0, f64::max);
+
+        // Half a unit of bend left, and the points rounded to whole units
+        assert!(furthest < 1.25, "the ring goes {furthest} units from the side");
     }
 
     #[test]

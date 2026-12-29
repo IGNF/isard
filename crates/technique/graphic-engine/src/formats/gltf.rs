@@ -415,8 +415,8 @@ fn base_color_factor(json: &Value, primitive: &Value) -> [f64; 4] {
 }
 
 /// Texture coordinates through `KHR_texture_transform` (gltfpack uses it for quantized uv):
-/// uv' = offset + rotation · (scale · uv), the rotation counterclockwise as the extension's text and example have it (the
-/// GLSL sample of its README turns the other way)
+/// uv' = offset + rotation · (scale · uv), the rotation counterclockwise as the extension's text and example have it
+/// (the GLSL sample of its README turns the other way)
 fn texture_transform(transform: &Value, uvs: &[f32]) -> Rc<[f32]> {
     let mut uvs = uvs.to_vec();
     let pair = |key: &str, default: f64| {

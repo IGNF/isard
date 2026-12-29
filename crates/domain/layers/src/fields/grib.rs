@@ -317,8 +317,8 @@ fn unpack(p: &Packing, data: &[u8], bitmap: Option<&[u8]>, points: usize) -> Res
     let reference = f64::from(p.reference);
     let value = |x: Option<i64>| x.map_or(f32::NAN, |x| ((reference + x as f64 * scale) * decimal) as f32);
 
-    // A constant field (0 bits, simply or CCSDS packed; no group): its value at every point the bitmap has, nothing decoded (a
-    // message of a few octets asked for gigabytes of integers)
+    // A constant field (0 bits, simply or CCSDS packed; no group): its value at every point the bitmap has, nothing
+    // decoded (a message of a few octets asked for gigabytes of integers)
     let is_constant = match p.template {
         2 | 3 => p.groups == 0,
         _ => p.bits == 0,

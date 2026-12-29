@@ -1,7 +1,7 @@
 // A point cloud's points (after `view.wgsl`): each one a quad facing the screen, an instance of its node's vertices
 // (`renderer::points`), colored by its RGB, its class (a palette, which also hides classes), its altitude (a
-// ramp) or its intensity (grey), sized in pixels or by the spacing of its level (Potree's adaptive size: the spacing of the
-// deepest level drawn there, projected at its distance), square or round
+// ramp) or its intensity (grey), sized in pixels or by the spacing of its level (Potree's adaptive size: the spacing of
+// the deepest level drawn there, projected at its distance), square or round
 
 struct Node {
   // Model-view-projection of the node's anchor (relative to the camera)

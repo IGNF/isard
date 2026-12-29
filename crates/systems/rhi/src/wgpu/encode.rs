@@ -4,8 +4,8 @@
 //! at the draw's offset (dynamic, as large as the module's structure), its other buffers, its textures of the kind it
 //! declares (filterable when a linear sampler samples them), its samplers by their kind and name (compared, the nearest
 //! texel for `isard_nearest`, else linear). Modules declaring the same group share its layout, so a group made once
-//! (kept by the memory, `Memory::try_group`) is bound for each of them. A group's empty binding takes an empty texture of
-//! its kind (`Defaults`).
+//! (kept by the memory, `Memory::try_group`) is bound for each of them. A group's empty binding takes an empty texture
+//! of its kind (`Defaults`).
 //!
 //! Systems level, wgpu's side: it knows no layer, no material and no pass of the frame.
 

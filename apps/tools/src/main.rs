@@ -14,7 +14,8 @@
 //!   latitudes and attitudes against the true north
 //! - `proj-check`: the reference points of the projections (`tests/fixtures/crs.json`) and of the geoid
 //!   (`tests/fixtures/geoid.json`) made again with PROJ and compared
-//! - `splat-tiles`: a file of Gaussian splats cut into 3D Tiles with levels of detail, which `isard-layers`' `city::tiles3d` reads
+//! - `splat-tiles`: a file of Gaussian splats cut into 3D Tiles with levels of detail, which `isard-layers`'
+//!   `city::tiles3d` reads
 //! - `inspect`: a file read by the module of `isard-layers` that owns its format, found by its first bytes (`lidar` for
 //!   LAS, LAZ and COPC, `fields` for GRIB2 and NetCDF, `city::tiles3d` for tiles), and what it understands of it
 //! - `tiles`: the tiles a camera chooses (`isard-map`'s camera, the tiles

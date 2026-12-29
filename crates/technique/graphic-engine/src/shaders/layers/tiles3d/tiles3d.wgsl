@@ -181,7 +181,7 @@ fn fragment(in: MeshOut, @builtin(front_facing) front: bool) -> @location(0) vec
   // The face's normal toward the camera, in the anchor's east, north and up: from the screen derivatives (flat faces),
   // the one down the screen first, since the window's y goes down
   let n = normalize(cross(dpdy(in.local), dpdx(in.local))) * anchor_axes();
-  // The same in the views' local frame, for a section's shade
+  // The face's normal in the views' local frame, for a section's shade, which does not depend on the way it points
   let seen = normalize(cross(dpdx(in.world), dpdy(in.world)));
   let cell = window_cell(n, in.local);
   let fw = fwidth(cell);

@@ -142,9 +142,9 @@ fn style_zooms(z: f64, deepest: f64, [last_color, last_other]: [f64; 2]) -> [f64
 
 /// The zooms a feature shows over by its layer's filter, as MapLibre evaluates a filter (at the whole zoom under the
 /// camera's): its filter at each whole zoom of the range a tile of level `z` is drawn over (`z - 1` to `last`), from the
-/// first where it holds to the first whole zoom after it where it no longer does: a feature has one range, so that one a
-/// filter shows again further is not drawn there (open at the ends of the range, 0 to 0 for a filter that does not read the
-/// zoom); None if it holds at none
+/// first where it holds to the first whole zoom after it where it no longer does: a feature has one range, so that one
+/// a filter shows again further is not drawn there (open at the ends of the range, 0 to 0 for a filter that does not
+/// read the zoom); None if it holds at none
 fn filter_zooms<'a>(layer: &'a StyleLayer, feature: &Context<'a>, z: f64, last: f64) -> Option<[f32; 2]> {
     if !layer.filter.reads_zoom() {
         return layer.filter.holds(feature).then_some([0.0, 0.0]);

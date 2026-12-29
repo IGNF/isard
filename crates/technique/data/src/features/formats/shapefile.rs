@@ -1,9 +1,10 @@
 //! A Shapefile read into columns: its shapes (`.shp`: points, multipoints, lines, polygons, with their Z as the height,
 //! M left out), the attributes of each record (`.dbf`, its texts in the encoding its `.cpg` names, else UTF-8 when they
-//! read as such, else the code page its header names, else Windows-1252; the records marked deleted left out), the parts given one by one or in a zip archive. Its rings made polygons: the outer
-//! ones clockwise, the holes counter-clockwise, each hole in the outer ring holding it, written in GeoJSON's order. A
-//! kind takes what GeoJSON's reader takes (`geojson`). The positions stay in the file's CRS: its `.prj` (`Parts::prj`)
-//! says which, read by the layer.
+//! read as such, else the code page its header names, else Windows-1252; the records marked deleted left out), the
+//! parts given one by one or in a zip archive. Its rings made polygons: the outer ones clockwise, the holes
+//! counter-clockwise, each hole in the outer ring holding it, written in GeoJSON's order. A kind takes what GeoJSON's
+//! reader takes (`geojson`). The positions stay in the file's CRS: its `.prj` (`Parts::prj`) says which, read by the
+//! layer.
 
 use crate::features::geometry::Position;
 use crate::features::{Features, FeaturesWriter, Kind, PropertyValue};
@@ -202,6 +203,8 @@ struct Field<'a> {
 struct Dbf<'a> {
     bytes: &'a [u8],
     fields: Vec<Field<'a>>,
+    /// The fields' names in the file's encoding
+    names: Vec<String>,
     header: usize,
     record: usize,
     count: usize,
@@ -245,12 +248,13 @@ impl<'a> Dbf<'a> {
             if reads_as_utf8(records) && fields.iter().all(|field| reads_as_utf8(field.name)) {
                 Encoding::Utf8
             } else {
-                Encoding::of_code_page(bytes[29])
+                Encoding::of_code_page(bytes.get(29).copied().unwrap_or(0))
             }
         });
 
         Some(Self {
             bytes,
+            names: fields.iter().map(|field| encoding.decode(field.name)).collect(),
             fields,
             header,
             record,
@@ -275,7 +279,7 @@ impl<'a> Dbf<'a> {
         let start = self.header.saturating_add(index.saturating_mul(self.record));
         let record = self.bytes.get(start..).unwrap_or_default();
 
-        for field in &self.fields {
+        for (field, name) in self.fields.iter().zip(&self.names) {
             let raw = record
                 .get(field.offset..field.offset + field.length)
                 .unwrap_or_default();
@@ -311,7 +315,7 @@ impl<'a> Dbf<'a> {
                 }
             };
 
-            writer.set(self.encoding.decode(field.name), value);
+            writer.set(name.clone(), value);
         }
     }
 }
@@ -823,6 +827,16 @@ mod tests {
         multipoint.extend([0; 32]);
         multipoint.extend(i32::MAX.to_le_bytes());
         assert_eq!(read_shp(&multipoint, Kind::Points).offsets, [vec![0, 0]]);
+    }
+
+    #[test]
+    fn a_dbf_cut_before_its_code_page_is_read_as_windows_1252() {
+        // Its records announced at its 12th byte, not UTF-8 from its first
+        let cut = [0xff, 0, 0, 0, 1, 0, 0, 0, 0, 0, 12, 0];
+        let table = Dbf::new(&cut, None).expect("a header");
+
+        assert_eq!(table.encoding.decode(&[0xe9]), "é");
+        assert_eq!(table.names, [""; 0]);
     }
 
     #[test]

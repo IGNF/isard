@@ -116,8 +116,8 @@ pub struct Objects {
     buffers: Slots<wgpu::Buffer>,
     tables: Slots<(wgpu::Texture, wgpu::TextureView)>,
     /// The textures behind the images, by number: an array made here (`Gpu::array`: a raster source's pool, its
-    /// texture kept), or a view of the engine's kept by handle (`Memory::keep_view`: the icon atlas, the relief's ground
-    /// depth, a vector layer's pixels' colors)
+    /// texture kept), or a view of the engine's kept by handle (`Memory::keep_view`: the icon atlas, the relief's
+    /// ground depth, a vector layer's pixels' colors)
     images: Slots<(Option<wgpu::Texture>, wgpu::TextureView)>,
 }
 

@@ -302,8 +302,8 @@ impl<B: NativeBackend> Running<B> {
         }
     }
 
-    /// A mouse's button pressed or released at the cursor. The left one released where it was pressed is a click, unless
-    /// another button held the map
+    /// A mouse's button pressed or released at the cursor. The left one released where it was pressed is a click,
+    /// unless another button held the map
     fn pressed(&mut self, button: MouseButton, state: ElementState) {
         let map = &mut self.map;
         let at = self.controls.cursor_at();
@@ -327,9 +327,9 @@ impl<B: NativeBackend> Running<B> {
         }
     }
 
-    /// Touches as on the page (`isard_map::navigation::controls`): a finger pans the map, kept going on release, and its
-    /// tap is a click; two tilt it moving up or down together, else zoom round their middle as they part and turn it as
-    /// they turn
+    /// Touches as on the page (`isard_map::navigation::controls`): a finger pans the map, kept going on release, and
+    /// its tap is a click; two tilt it moving up or down together, else zoom round their middle as they part and turn
+    /// it as they turn
     fn touched(&mut self, touch: &winit::event::Touch) {
         use winit::event::TouchPhase;
 

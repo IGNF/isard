@@ -232,7 +232,8 @@ impl FlowLayer {
         self.trails.flow.carried()
     }
 
-    /// The two fields around the time on the GPU, and how far between them it is; a field already there is not sent again
+    /// The two fields around the time on the GPU, and how far between them it is; a field already there is not sent
+    /// again
     fn show(&mut self) {
         let Some(time) = self.time.or_else(|| self.times.first().copied()) else {
             return;

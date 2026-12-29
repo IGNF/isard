@@ -1,10 +1,10 @@
 //! Gaussian splats on the GPU, as every backend with compute draws them: their vertices in a table, two `Rgba32Uint`
 //! texels a splat (`STRIDE` bytes): x, y, z (f32) around the anchor, the RGBA, then the covariance's six values as half
 //! floats (xx, xy | xz, yy | yz, zz), shares of its largest variance, then that variance (f32, square metres): half
-//! floats alone would not hold a splat of 256 m or more, nor one under a tenth of a millimetre. Their order back to front is a storage buffer, sorted again on
-//! the GPU when the view turned by more than a degree (a counting sort of their depths in 65,536 bins:
-//! `compute::Kernel::Splats*`, `sort.wgsl`), then they are projected once a frame in that order
-//! (`Kernel::SplatsProject`, `splats.wgsl`) into the instances their quads are drawn from (`Material::Splats`).
+//! floats alone would not hold a splat of 256 m or more, nor one under a tenth of a millimetre. Their order back to
+//! front is a storage buffer, sorted again on the GPU when the view turned by more than a degree (a counting sort of
+//! their depths in 65,536 bins: `compute::Kernel::Splats*`, `sort.wgsl`), then they are projected once a frame in that
+//! order (`Kernel::SplatsProject`, `splats.wgsl`) into the instances their quads are drawn from (`Material::Splats`).
 //!
 //! Two splats in one bin keep no order between them (the sort's places are taken atomically): a bin is a 65,536th of
 //! the tile's depth.
@@ -36,10 +36,12 @@ pub fn vertices(splats: &Splats) -> Vec<u8> {
 
         let [xx, _, _, yy, _, zz] = *covariance;
         let largest = xx.max(yy).max(zz);
-        let share = if largest > 0.0 { 1.0 / largest } else { 0.0 };
 
         for value in covariance {
-            out.extend_from_slice(&half(value * share).to_le_bytes());
+            // Divided, not multiplied by an inverse, which is infinite for the smallest splats
+            let share = if largest > 0.0 { value / largest } else { 0.0 };
+
+            out.extend_from_slice(&half(share).to_le_bytes());
         }
 
         out.extend_from_slice(&largest.to_le_bytes());

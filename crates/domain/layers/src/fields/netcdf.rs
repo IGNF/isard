@@ -314,7 +314,7 @@ fn values(
 }
 
 /// Whether a variable is a latitude or a longitude: by its standard name or units (CF 4.1 and 4.2), or by its name,
-/// isard's own tolerance, unless its units are not degrees (a projected grid's `x`, in metres)
+/// isard's own tolerance; `x` and `y` only without units or in degrees, a projected grid's being in metres
 fn is_axis(v: &Variable, latitude: bool) -> bool {
     let (standard, units, names): (&str, &[&str], &[&str]) = if latitude {
         (
@@ -327,7 +327,7 @@ fn is_axis(v: &Variable, latitude: bool) -> bool {
                 "degreeN",
                 "degreesN",
             ],
-            &["lat", "latitude", "y"],
+            &["lat", "latitude"],
         )
     } else {
         (
@@ -340,14 +340,18 @@ fn is_axis(v: &Variable, latitude: bool) -> bool {
                 "degreeE",
                 "degreesE",
             ],
-            &["lon", "longitude", "x"],
+            &["lon", "longitude"],
         )
     };
 
+    let name = v.name.to_ascii_lowercase();
+
     v.text("standard_name") == Some(standard)
         || v.text("units").is_some_and(|u| units.contains(&u))
-        || (v.text("units").is_none_or(|units| units.starts_with("deg"))
-            && names.contains(&v.name.to_ascii_lowercase().as_str()))
+        || names.contains(&name.as_str())
+        || (name == if latitude { "y" } else { "x" }
+            && v.text("units")
+                .is_none_or(|units| units.is_empty() || units.to_ascii_lowercase().starts_with("deg")))
 }
 
 /// A dimension's length (the record dimension's: the records)
@@ -768,6 +772,24 @@ mod tests {
         assert_eq!(unwrapped(vec![179.0, -180.0]), [179.0, 180.0]);
         assert_eq!(unwrapped(vec![-179.0, -180.0, 179.0]), [-179.0, -180.0, -181.0]);
         assert_eq!(unwrapped(vec![180.0, 0.0, -180.0]), [180.0, 0.0, -180.0]);
+    }
+
+    #[test]
+    fn an_axis_named_latitude_is_one_whatever_its_units_and_a_y_in_metres_is_not() {
+        let named = |name: &str, units: &str| Variable {
+            name: name.into(),
+            dims: vec![0],
+            attributes: vec![("units".into(), Value::Text(units.into()))],
+            kind: 6,
+            size: 0,
+            begin: 0,
+        };
+
+        assert!(is_axis(&named("lat", "Degrees_north"), true));
+        assert!(is_axis(&named("lat", ""), true));
+        assert!(is_axis(&named("y", "degrees"), true));
+        assert!(!is_axis(&named("y", "m"), true));
+        assert!(!is_axis(&named("lon", ""), true));
     }
 
     #[test]

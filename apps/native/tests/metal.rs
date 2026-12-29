@@ -3670,9 +3670,10 @@ fn depth_copy() {
     assert!(copy.depth_at((2.0, 2.0)).is_none(), "nothing in the corner");
 }
 
-/// A probe drawn by Metal (`isard_analysis::visibility::probe`): `surface_at` asks for it, `ProbeQueue::next` gives the view looking down
-/// at the point, Metal draws the solid triangle of `custom_layer` (10 m over the ground) into the probe's target off the
-/// frame (`frame::depth_node`, `Renderer::draw_off_frame`), its block read back answers: the triangle's top, 10 m
+/// A probe drawn by Metal (`isard_analysis::visibility::probe`): `surface_at` asks for it, `ProbeQueue::next` gives the
+/// view looking down at the point, Metal draws the solid triangle of `custom_layer` (10 m over the ground) into the
+/// probe's target off the frame (`frame::depth_node`, `Renderer::draw_off_frame`), its block read back answers: the
+/// triangle's top, 10 m
 #[test]
 fn probe_top() {
     use isard_analysis::visibility::probe::{Look, ProbeQueue, SIDE};

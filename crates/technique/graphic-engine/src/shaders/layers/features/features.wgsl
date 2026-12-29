@@ -2,7 +2,8 @@
 // style its layer keeps (`crate::renderer::feature_tables::Layout`), a value turned into a color by the layer's ramp,
 // its visibility; the layer's opacity as zoom stops
 
-// Whether the features are a vector tile's: the only styles of 7 texels (`isard_graphic_engine::renderer::FEATURE_TEXELS`)
+// Whether the features are a vector tile's: the only styles of 7 texels
+// (`isard_graphic_engine::renderer::FEATURE_TEXELS`)
 const OF_VECTOR_TILES = STYLE_TEXELS == 7u;
 
 struct FeatureLayer {

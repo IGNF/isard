@@ -1,11 +1,11 @@
 //! `isard splat-tiles`: a file of Gaussian splats (SOG) cut into 3D Tiles 1.1 with levels of detail, so that a scene
 //! of millions draws on a modest GPU what the view needs only (`bun run splats:tiles`, `docs/layers/tiles3d.md`).
 //!
-//! The scene's own box is cut as an octree. A node of more than `--leaf` splats holds a level of detail, which its eight
-//! children replace (`REPLACE`): the splats of each cell of a grid are merged into one of the same moments (center,
-//! covariance and color, weighed by their opacity × area). A leaf holds all of its own splats, but at the octree's
-//! deepest level (`MAX_DEPTH`), where they are merged past `--leaf`. The background (the splats far outside the box: a
-//! capture's sky, kilometres away) is a tile of its own over the scene (`ADD`), thinned the same way.
+//! The scene's own box is cut as an octree. A node of more than `--leaf` splats holds a level of detail, which its
+//! eight children replace (`REPLACE`): the splats of each cell of a grid are merged into one of the same moments
+//! (center, covariance and color, weighed by their opacity × area). A leaf holds all of its own splats, but at the
+//! octree's deepest level (`MAX_DEPTH`), where they are merged past `--leaf`. The background (the splats far outside
+//! the box: a capture's sky, kilometres away) is a tile of its own over the scene (`ADD`), thinned the same way.
 //!
 //! Each tile is a glb of `KHR_gaussian_splatting`, its splats an SPZ stream (version 3, gzip), as `decode::splats`
 //! reads them. The root's transform places the scene at a position, turned and scaled.
@@ -475,8 +475,8 @@ fn spz(content: &PlacedSplats, origin: [f32; 3]) -> Vec<u8> {
     gzip.finish().expect("gzip into memory")
 }
 
-/// The glTF of a tile: one primitive of `KHR_gaussian_splatting`, its SPZ stream (`stream_size` bytes) the binary chunk.
-/// Its node turns the tileset's z up back to glTF's y up (the reader turns it again), at `origin`.
+/// The glTF of a tile: one primitive of `KHR_gaussian_splatting`, its SPZ stream (`stream_size` bytes) the binary
+/// chunk. Its node turns the tileset's z up back to glTF's y up (the reader turns it again), at `origin`.
 ///
 /// The SPZ extension is the one tilesets carry today: it is not in Khronos's repository, and `CesiumJS` calls it the
 /// legacy one (`GltfLoader.js`). The accessors have no buffer view, for the stream holds their values; they are those
@@ -590,8 +590,8 @@ impl Tiler<'_> {
         })
     }
 
-    /// The octree under a node: its content, its children cut at the middle of its splats' centers; the tile's JSON, and
-    /// its box, which holds its content and its children's
+    /// The octree under a node: its content, its children cut at the middle of its splats' centers; the tile's JSON,
+    /// and its box, which holds its content and its children's
     fn node(&mut self, indices: &[usize], depth: u32, name: &str) -> Result<(serde_json::Value, Extent), String> {
         let content = self.write_content(indices, name)?;
 
@@ -629,8 +629,8 @@ impl Tiler<'_> {
             .unzip();
         let extent = extents.into_iter().fold(content.extent, Extent::with);
 
-        // Replaced by its children once a cell is past two pixels at the layer's usual screen-space error (16): a blur no
-        // coarser than the splats' own
+        // Replaced by its children once a cell is past two pixels at the layer's usual screen-space error (16): a blur
+        // no coarser than the splats' own
         let tile = serde_json::json!({
             "boundingVolume": extent.volume(),
             "geometricError": ERROR_PER_CELL * content.cell_size,

@@ -3,8 +3,8 @@
 //! columns as properties. A column has one type: numbers when every filled cell reads as one, an empty cell null; else
 //! texts, an empty cell an empty text. So a column of
 //! commune codes stays text as soon as one has a leading zero (`01053`), which no number has: `75056` beside it is a
-//! text too. A row without a position has no geometry. Quoted fields hold separators, line breaks and doubled quotes (RFC 4180).
-//! The positions stay in the file's CRS: the layer says which (`CsvOptions::crs` in the API).
+//! text too. A row without a position has no geometry. Quoted fields hold separators, line breaks and doubled quotes
+//! (RFC 4180). The positions stay in the file's CRS: the layer says which (`CsvOptions::crs` in the API).
 
 use super::wkt;
 use crate::features::{Features, FeaturesWriter, Kind, PropertyValue};

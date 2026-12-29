@@ -154,8 +154,8 @@ pub trait ViewHost {
         None
     }
 
-    /// Draws, before the frame's pass, the layers that draw into textures of their own (`Layer::drawn_by_application`), seen
-    /// from `view`: what they read of the frame is already sent
+    /// Draws, before the frame's pass, the layers that draw into textures of their own (`Layer::drawn_by_application`),
+    /// seen from `view`: what they read of the frame is already sent
     fn draw_page_layers(&self, _view: &View) {}
 
     /// After the view is drawn and its probe sent, seen from `view`: what the host draws after a frame (its picking
@@ -267,10 +267,10 @@ struct AfterDraw {
     asks: bool,
 }
 
-/// What a frame drawn with tiles still `loading`, the floor under the center settled or not (`ProbeQueue::floor_settled`:
-/// not while it is asked, on its way back, or measured while tiles loaded), says of the map: loading until both are
-/// there, as the camera's height follows the floor. The frame asks for the next when the floor alone is missing: while
-/// tiles load, those that arrive ask for theirs
+/// What a frame drawn with tiles still `loading`, the floor under the center settled or not
+/// (`ProbeQueue::floor_settled`: not while it is asked, on its way back, or measured while tiles loaded), says of the
+/// map: loading until both are there, as the camera's height follows the floor. The frame asks for the next when the
+/// floor alone is missing: while tiles load, those that arrive ask for theirs
 const fn after_draw(loading: bool, floor_settled: bool) -> AfterDraw {
     AfterDraw {
         loading: loading || !floor_settled,

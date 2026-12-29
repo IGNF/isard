@@ -1,6 +1,6 @@
-//! isard's engine for the page: it draws the map through WebGPU with `wgpu`, in WebAssembly. The map, its camera and its
-//! layers are the crates' (`isard-map`, `isard-layers`); here are the exports the page calls, and what only the browser
-//! gives (`host`).
+//! isard's engine for the page: it draws the map through WebGPU with `wgpu`, in WebAssembly. The map, its camera and
+//! its layers are the crates' (`isard-map`, `isard-layers`); here are the exports the page calls, and what only the
+//! browser gives (`host`).
 
 // Natively the crate is only compiled for its tests and the lints: the page alone makes the engine
 #![cfg_attr(

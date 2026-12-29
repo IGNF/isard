@@ -81,7 +81,8 @@ impl Default for Placement {
 impl Placement {
     /// Places the labels of `layers` (a map's symbol layers with their ids, from the top down) for `camera` and its
     /// `view`, over `relief`, at `now` (ms) the camera `moving` or not, as `placing` says; `clock` (ms) bounds the part
-    /// of a frame it takes. Returns whether another frame is wanted: a layer waits for what it places, or a placement goes on over the next frames
+    /// of a frame it takes. Returns whether another frame is wanted: a layer waits for what it places, or a placement
+    /// goes on over the next frames
     pub fn place(
         &mut self,
         layers: &mut [(u32, &mut SymbolLayer)],

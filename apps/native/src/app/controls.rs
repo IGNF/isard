@@ -34,8 +34,8 @@ const DOUBLE_CLICK_MS: f64 = 500.0;
 struct LastClick(Option<((f64, f64), f64)>);
 
 impl LastClick {
-    /// Whether a click at `at` (CSS pixels) and `now` (ms) is the second of a double click. The next one is then a first
-    /// click again
+    /// Whether a click at `at` (CSS pixels) and `now` (ms) is the second of a double click. The next one is then a
+    /// first click again
     fn is_doubled(&mut self, at: (f64, f64), now: f64) -> bool {
         let doubled = self
             .0

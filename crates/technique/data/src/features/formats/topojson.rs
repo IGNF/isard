@@ -1,8 +1,8 @@
-//! A TopoJSON (its specification 1.0) topology's object read into columns: a `GeometryCollection` gives a feature per member, another
-//! geometry one feature; its arcs stitched (each after the first without its first point, the last of the one before;
-//! `~i` for arc i reversed) and dequantized by its transform, its ids and properties kept. A kind takes what GeoJSON's
-//! reader takes (`geojson`). Positions in the topology's coordinates (longitudes and latitudes, as TopoJSON's
-//! usually are).
+//! A TopoJSON (its specification 1.0) topology's object read into columns: a `GeometryCollection` gives a feature per
+//! member, another geometry one feature; its arcs stitched (each after the first without its first point, the last of
+//! the one before; `~i` for arc i reversed) and dequantized by its transform, its ids and properties kept. A kind takes
+//! what GeoJSON's reader takes (`geojson`). Positions in the topology's coordinates (longitudes and latitudes, as
+//! TopoJSON's usually are).
 
 use crate::features::geometry::Position;
 use crate::features::{Features, FeaturesWriter, Kind, PropertyValue};

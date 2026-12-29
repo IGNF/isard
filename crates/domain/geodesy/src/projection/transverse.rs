@@ -32,8 +32,8 @@ pub struct Transverse {
 }
 
 /// ξ′ + i η′ moved by the series of `coefficients` c, times `sign` (1 for α, -1 for β, whose terms are subtracted):
-/// ξ′ + Σ cⱼ sin(2jξ′) cosh(2jη′), η′ + Σ cⱼ cos(2jξ′) sinh(2jη′), that is ζ + Σ cⱼ sin(2jζ) of ζ = ξ′ + i η′. Summed by
-/// Clenshaw's recurrence (as `GeographicLib` and PROJ do), from sin 2ζ and cos 2ζ alone: bⱼ = 2 cos 2ζ bⱼ₊₁ − bⱼ₊₂ +
+/// ξ′ + Σ cⱼ sin(2jξ′) cosh(2jη′), η′ + Σ cⱼ cos(2jξ′) sinh(2jη′), that is ζ + Σ cⱼ sin(2jζ) of ζ = ξ′ + i η′. Summed
+/// by Clenshaw's recurrence (as `GeographicLib` and PROJ do), from sin 2ζ and cos 2ζ alone: bⱼ = 2 cos 2ζ bⱼ₊₁ − bⱼ₊₂ +
 /// cⱼ, the sum b₁ sin 2ζ. One sine, cosine and exponential for the six terms, in place of six of each
 fn series(xi: f64, eta: f64, coefficients: &[f64; 6], sign: f64) -> (f64, f64) {
     let (sin_xi, cos_xi) = sin_cos(2.0 * xi);

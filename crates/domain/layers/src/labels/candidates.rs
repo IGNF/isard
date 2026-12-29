@@ -1,9 +1,9 @@
 //! The label candidates of a vector tile: the texts and icons of a style's `symbol` layers for the tile's features, in
 //! style terms evaluated at the tile's zoom (text, font, size, colors, anchor, overlap rules, icon), each at its place
 //! (longitude, latitude) and, along a line, with its direction and the line around it. Points labelled where they are
-//! (on the roof of a building under them, when asked), lines labelled every `symbol-spacing`: the texts at `MapLibre`'s places
-//! (`getAnchors`, the lines of one text joined first), icons alone from half a spacing in, isard's own; polygons at
-//! their pole of inaccessibility. Checked against
+//! (on the roof of a building under them, when asked), lines labelled every `symbol-spacing`: the texts at `MapLibre`'s
+//! places (`getAnchors`, the lines of one text joined first), icons alone from half a spacing in, isard's own; polygons
+//! at their pole of inaccessibility. Checked against
 //! the TypeScript written first (`tests/fixtures/label-candidates.json`, `tests/label_candidates.rs`).
 
 use crate::labels::pole::pole_of_inaccessibility;
@@ -908,8 +908,9 @@ fn direction(tile: &LabelTile, extent: f64, [a, b]: [DVec2; 2]) -> DVec2 {
 }
 
 /// Where a feature that is no point is labelled once, or once a polygon (tile units): each polygon at its pole of
-/// inaccessibility, as `MapLibre`; the longest of its lines at its middle, where `MapLibre` labels each line at its first
-/// point. The places out of the tile left out, the neighbouring tile's to label, and a line shorter than a 32nd of it
+/// inaccessibility, as `MapLibre`; the longest of its lines at its middle, where `MapLibre` labels each line at its
+/// first point. The places out of the tile left out, the neighbouring tile's to label, and a line shorter than a 32nd
+/// of it
 fn middles(feature: TileFeature<'_>, extent: f64) -> Vec<DVec2> {
     let mut places: Vec<DVec2> = if feature.geometry_type() == GeometryType::Polygon {
         polygons(feature.geometry())

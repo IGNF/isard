@@ -5,7 +5,8 @@
 //!
 //! The map stands in the session's reference space (metres, y up, the viewer looking down -z) as `placement` sets it:
 //! a point of the map (longitude, latitude, altitude) at the space's origin, `lift` metres above the floor, the bearing
-//! `heading` in front of the viewer, `scale` map metres a metre of the room (1: the city round you; 1000: a kilometre on a table).
+//! `heading` in front of the viewer, `scale` map metres a metre of the room (1: the city round you; 1000: a kilometre
+//! on a table).
 
 use crate::engine::Engine;
 use crate::engine::shared::Shared;
