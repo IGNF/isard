@@ -99,7 +99,7 @@ pub struct Navigation {
     control: Control,
     /// What the camera's eye does not go through (`setCollisions`)
     pub collisions: Collisions,
-    /// The camera's elevation and pitch as asked, while it is held off what is in the way (its arm hitting a surface):
+    /// The camera's pitch and zoom as asked, while it is held off what is in the way (its arm hitting a surface):
     /// given back at the next frame and read by `camera`, so that a camera set at each frame (`follow`) is the same
     /// again once nothing is in the way
     held: Option<(f64, f64)>,
@@ -744,7 +744,7 @@ impl Navigation {
     }
 
     /// The eye kept out of the relief and of the buildings (`collisions`), once the center has followed the relief:
-    /// above the relief under it if there is some (`relief`; `Camera::keep_eye_above`, the camera tilted up), then before the first layer's
+    /// above the relief under it if there is some (`relief`; `Camera::keep_eye_above`, its pitch lowered), then before the first layer's
     /// surface on its arm from the point it orbits (`hold_arm`)
     pub fn keep_eye_clear(&mut self, ground: &dyn Ground, probes: &mut dyn Probes, relief: bool) {
         let Collisions {

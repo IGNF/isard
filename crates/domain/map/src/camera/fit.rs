@@ -7,7 +7,7 @@ use super::{Camera, View};
 use glam::DVec2;
 use isard_geodesy::crs::{lon_lat, mercator};
 
-/// Halvings of the zoom's range searched: a hundredth of a level and finer
+/// Halvings of the zoom's range searched: far finer than a pixel, at no visible cost
 const STEPS: u32 = 40;
 
 /// A box to frame: longitudes and latitudes (degrees), and its altitudes (metres; both the same for a ground box)

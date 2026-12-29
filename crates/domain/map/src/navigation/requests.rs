@@ -9,7 +9,7 @@ use crate::camera::Pose;
 use crate::camera::{FitBox, Padding};
 use crate::ground::Ground;
 
-/// An ease's duration when the application gives none (ms, `easeTo`, `fitBounds`)
+/// An ease's duration when the application gives none (ms, `easeTo`, `fitBounds`): isard's own (`MapLibre`'s: 500)
 pub const EASE_MS: f64 = 600.0;
 
 /// Room left around a framed box when the application gives none (CSS pixels, `fitBounds`)
@@ -53,7 +53,7 @@ pub struct AnimationRequest {
     pub easing: Option<Easing>,
     /// How far a flight zooms out on its way (`MapLibre`'s `curve`)
     pub curve: Option<f64>,
-    /// A flight's average speed, screens per second, when no duration is given
+    /// A flight's average speed (`MapLibre`'s `speed`: `speed` × `curve` screens per second) when no duration is given
     pub speed: Option<f64>,
 }
 

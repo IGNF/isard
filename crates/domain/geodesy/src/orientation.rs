@@ -10,14 +10,16 @@ use glam::DMat3;
 pub struct Attitude {
     /// Clockwise from the north
     pub heading: f64,
-    /// Nose up
+    /// As iTowns' files give it (`rotation`)
     pub pitch: f64,
-    /// Right side down
+    /// As iTowns' files give it (`rotation`)
     pub roll: f64,
 }
 
 impl Attitude {
-    /// The vehicle's frame to east, north, up: Ry(−roll) · Rx(−pitch) · Rz(−heading)
+    /// The matrix iTowns makes of these angles: Ry(−roll) · Rx(−pitch) · Rz(−heading), kept the same so that its
+    /// panorama sets show the same. For a level vehicle it takes the vehicle's frame (x right, y ahead, z up) to east,
+    /// north, up; the pitch and the roll turn about the east and north axes, not about the vehicle's own
     #[must_use]
     pub fn rotation(&self) -> DMat3 {
         DMat3::from_rotation_y(-self.roll.to_radians())

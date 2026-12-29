@@ -1,6 +1,8 @@
 //! The transverse Mercator projection (EPSG method 9807: the UTM zones, the French overseas territories' grids) on any
-//! ellipsoid, by Krüger's series to the sixth order of the third flattening (Karney, 2011): exact to the tenth of a
-//! millimetre within 4000 km of the central meridian.
+//! ellipsoid, by Krüger's series to the sixth order of the third flattening (Karney, "Transverse Mercator with an
+//! accuracy of a few nanometers", Journal of Geodesy 85, 2011): under 5 nm of error within 3900 km of the central
+//! meridian, on WGS 84's ellipsoid. Not to be used past some 75° of longitude from it: it diverges at 90° on the
+//! equator.
 //!
 //! The projection is conformal: a function of one complex variable, the isometric coordinate ζ = ψ + i λ (the
 //! isometric latitude, which Mercator's y measures, and the longitude, its x). A flat view sums its power series

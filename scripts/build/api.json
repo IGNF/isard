@@ -1973,7 +1973,7 @@
       "fields": [
         {
           "api": {},
-          "doc": "The eye kept above the relief (default true): tilted towards a hill or zoomed in close on a slope, the camera\ntilts up, the point it looks at kept, rather than go under it (as Cesium and Google Earth do). Without relief,\nthe plane at sea level is never crossed anyway",
+          "doc": "The eye kept above the relief (default true): tilted towards a hill or zoomed in close on a slope, the\ncamera's pitch is lowered, towards looking straight down, the point it looks at kept, rather than go under it\n(as Cesium does for a camera locked on a target). Without relief,\nthe plane at sea level is never crossed anyway",
           "name": "ground",
           "type": "Option<bool>"
         },
@@ -4377,7 +4377,7 @@
         },
         {
           "api": {},
-          "doc": "Average speed in screens per second when `duration` is not given (default 1.2)",
+          "doc": "Average speed when `duration` is not given, as `MapLibre`'s `speed`: `speed` × `curve` screens per second\n(default 1.2, about 1.7 screens per second)",
           "name": "speed",
           "type": "Option<f64>"
         }
@@ -14236,7 +14236,7 @@
             "kept": "viewshed"
           },
           "async": false,
-          "doc": "Tints what can be seen from a point and what is hidden from it, within a range, all around or within a cone\n(`direction`): the relief, extrusions, 3D Tiles and models hide what lies behind them. The relief within the\nobservers' ranges is loaded for them, finer near them, wherever the view is (an observer off screen); the\nextrusions, 3D Tiles and models only as the map loaded them for its view. On a map without any of them (no\n`terrain`, no buildings) nothing hides anything: the whole range is seen. Several observers (16 at most): what\nany of them sees is seen, what is hidden from all those that reach it is hidden, in the colors and opacity of\nthe first. Undefined or none removes it; an observer without a `position` as `[longitude, latitude]` or a\ncolor that is not a CSS color throws, the viewshed left as it was",
+          "doc": "Tints what can be seen from a point and what is hidden from it, within a range, all around or within a cone\n(`direction`): the relief, extrusions, 3D Tiles and models hide what lies behind them. The relief within the\nobservers' ranges is loaded for them, finer near them, wherever the view is (an observer off screen); the\nextrusions, 3D Tiles and models only as the map loaded them for its view. On a map without any of them (no\n`terrain`, no buildings) nothing hides anything: the whole range is seen. Off\nthe globe (from zoom 7 on, or on a flat map), neither the Earth's curvature nor the air's refraction is counted:\n10 km away the ground is taken 8 m too high, 50 km away 196 m. Several observers (16 at most): what\nany of them sees is seen, what is hidden from all those that reach it is hidden, in the colors and opacity of\nthe first. Undefined or none removes it; an observer without a `position` as `[longitude, latitude]` or a\ncolor that is not a CSS color throws, the viewshed left as it was",
           "export": "set_viewshed",
           "flags": [],
           "name": "set_viewshed",
@@ -14259,7 +14259,7 @@
             "returns": "Promise<LineOfSightResult>"
           },
           "async": false,
-          "doc": "Whether a point sees another: the solid scene's depth drawn from the one looking at the other (the relief, the 3D\nTiles, the extrusions, the models; what the map has loaded for its view only: `addLineOfSight` loads the relief\nalong its line), the first surface in the way placed along the line, the relief's profile under it. Resolves once\nthe map has loaded what it was loading, and a frame or two later; nothing drawn (`addLineOfSight` draws one).\nRejected after `timeout` milliseconds (default 5000)",
+          "doc": "Whether a point sees another: the solid scene's depth drawn from the one looking at the other (the relief, the 3D\nTiles, the extrusions, the models; what the map has loaded for its view only: `addLineOfSight` loads the relief\nalong its line), the first surface in the way placed along the line, the relief's profile under it. As for\n`setViewshed`, neither the Earth's curvature nor the air's refraction is counted off the globe. Resolves once\nthe map has loaded what it was loading, and a frame or two later; nothing drawn (`addLineOfSight` draws one).\nRejected after `timeout` milliseconds (default 5000)",
           "export": "line_of_sight",
           "flags": [],
           "name": "line_of_sight",

@@ -441,6 +441,20 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- `flyTo` to the same center and zoom with another bearing or pitch turns the camera over 600 ms, as MapLibre falls back
+  to an ease; it jumped.
+
+- On the globe, a height is projected above its own ground, as the layers draw it: a marker, a label or `project` of a
+  satellite 420 km up stood up to 12 pixels off its place away from the center of the view.
+
+- The wind through the streets no longer blows into the walls: next to a building its speed is the mean of the cell's two
+  faces', none through the wall.
+
+- A WKT in Web Mercator around another meridian or with a false origin is no longer read as EPSG:3857, nor a "2SP Belgium"
+  conic as a plain one.
+
+- `map.report()`: the median of an even count is the mean of its two middle values, the 95th percentile the nearest rank.
+
 - A description's data given by URL (`map.load`, `map.setSpec`, `GeoMapOptions.layers`) is asked for with the page's
   rules: `setRequestHeaders` adds its headers and `setAllowedOrigins` refuses it; both were ignored. An error status
   reads `isard: <url>: HTTP <status>`, as every other request's.

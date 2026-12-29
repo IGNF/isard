@@ -37,7 +37,7 @@ impl ConicFrame {
         Self {
             conic,
             center: conic.forward(g.x, g.y),
-            pixels_per_metre: world_size / (2.0 * PI * conic.ellipsoid().a * conic.latitude_of_origin().cos()),
+            pixels_per_metre: world_size / (2.0 * PI * conic.ellipsoid().a * conic.reference_latitude().cos()),
             rho: conic.rho(lat),
             theta: conic.theta(g.x),
             eccentric: conic.ellipsoid().eccentric(lat),

@@ -45,8 +45,8 @@ pub struct View {
     pub plane: Option<PlaneFrame>,
 }
 
-/// How far from the eye the view's ground counts for the copies of the world it draws, in center distances (as far as
-/// the tiles keep their size, `tiles::FAR_COARSENING`)
+/// How far from the eye the view's ground counts for the copies of the world it draws, in center distances:
+/// isard's own choice, past which a tilted view's ground is a few rows of pixels
 const COPIES_REACH: f64 = 4.0;
 
 impl View {

@@ -60,13 +60,13 @@ fn bezier(t: f64) -> f64 {
     curve(u, y1, y2)
 }
 
-/// How a flight goes (`Flight::fly`): how far it zooms out on its way (`MapLibre`'s `curve`), its average speed in
-/// screens per second, its duration (ms) if given instead, its easing
+/// How a flight goes (`Flight::fly`): how far it zooms out on its way (`MapLibre`'s `curve`), its average speed (`MapLibre`'s
+/// `speed`), its duration (ms) if given instead, its easing
 #[derive(Clone, Debug, PartialEq)]
 pub struct FlyOptions {
     /// How far it zooms out on its way (`MapLibre`'s `curve`, its ρ); the default's unless above 0
     pub curve: f64,
-    /// Average speed, screens per second; the default's unless above 0
+    /// Average speed, as `MapLibre`'s `speed`: `speed` × `curve` screens per second; the default's unless above 0
     pub speed: f64,
     /// Its duration (ms) instead of one from its speed
     pub duration: Option<f64>,
@@ -75,7 +75,7 @@ pub struct FlyOptions {
 }
 
 impl Default for FlyOptions {
-    /// `MapLibre`'s: curve 1.42, 1.2 screens per second, the Bézier easing
+    /// `MapLibre`'s: curve 1.42, speed 1.2 (about 1.7 screens per second), the Bézier easing
     fn default() -> Self {
         Self {
             curve: 1.42,

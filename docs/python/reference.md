@@ -747,7 +747,8 @@ zoom: Zoom level
 pitch: Degrees from straight down, 0 to the map's `max_pitch`
 bearing: Degrees clockwise from north
 curve: How far the flight zooms out on its way, as `MapLibre`'s `curve` (default 1.42)
-speed: Average speed in screens per second when `duration` is not given (default 1.2)
+speed: Average speed when `duration` is not given, as `MapLibre`'s `speed`: `speed` × `curve` screens per
+    second (default 1.2, about 1.7 screens per second)
 duration: Milliseconds
 
 ### `fit_bounds(fit, padding=unset, pitch=unset, bearing=unset, max_zoom=unset, fly=unset, curve=unset, speed=unset, duration=unset)`
@@ -765,7 +766,8 @@ bearing: The camera's bearing there, degrees (default the current one)
 max_zoom: The closest zoom, for a small box (default the map's)
 fly: A flight zooming out on its way (`fly_to`, a far box), else an ease (`ease_to`); `duration=0` jumps
 curve: How far the flight zooms out on its way, as `MapLibre`'s `curve` (default 1.42)
-speed: Average speed in screens per second when `duration` is not given (default 1.2)
+speed: Average speed when `duration` is not given, as `MapLibre`'s `speed`: `speed` × `curve` screens per
+    second (default 1.2, about 1.7 screens per second)
 duration: Milliseconds
 
 ### `get_bounds(then=None)`
@@ -954,11 +956,12 @@ Tints what can be seen from a point and what is hidden from it, within a range, 
 (`direction`): the relief, extrusions, 3D Tiles and models hide what lies behind them. The relief
 within the observers' ranges is loaded for them, finer near them, wherever the view is (an observer
 off screen); the extrusions, 3D Tiles and models only as the map loaded them for its view. On a map
-without any of them (no `terrain`, no buildings) nothing hides anything: the whole range is seen.
-Several observers (16 at most): what any of them sees is seen, what is hidden from all those that
-reach it is hidden, in the colors and opacity of the first. Undefined or none removes it; an observer
-without a `position` as `[longitude, latitude]` or a color that is not a CSS color throws, the
-viewshed left as it was
+without any of them (no `terrain`, no buildings) nothing hides anything: the whole range is seen. Off
+the globe (from zoom 7 on, or on a flat map), neither the Earth's curvature nor the air's refraction
+is counted: 10 km away the ground is taken 8 m too high, 50 km away 196 m. Several observers (16 at
+most): what any of them sees is seen, what is hidden from all those that reach it is hidden, in the
+colors and opacity of the first. Undefined or none removes it; an observer without a `position` as
+`[longitude, latitude]` or a color that is not a CSS color throws, the viewshed left as it was
 
 ### `m.<any_method>(*args, then=None, **options)`
 

@@ -1,5 +1,4 @@
-//! Lambert's conformal conic projection (EPSG method 9802: Lambert-93, the CC zones, with one standard parallel or
-//! two) and its limit at a pole, the polar stereographic one (9829 of a standard parallel, 9810 of a scale at the
+//! Lambert's conformal conic projection (EPSG method 9802, two standard parallels: Lambert-93, the CC zones; 9801, one) and its limit at a pole, the polar stereographic one (9829 of a standard parallel, 9810 of a scale at the
 //! pole), on any ellipsoid.
 //!
 //! On the sphere, ρ = ρ₀ e^(−n ψ) and θ = n (λ − λ₀), ψ the isometric latitude (which Mercator's y measures) and λ the
@@ -86,7 +85,7 @@ impl Conic {
 
     /// A polar stereographic projection of scale `k0` at the pole (`north`, else the south's), central meridian `lon0`
     /// and false easting and northing (metres): EPSG's variant A, the Universal Polar Stereographic's (k0 0.994). Its
-    /// latitude of origin where its scale is true (81° 7′ for the UPS), the pole for k0 = 1
+    /// `reference_latitude` is where its scale is true (81° 7′ for the UPS), the pole for k0 = 1
     #[must_use]
     pub fn polar_at_pole(ellipsoid: Ellipsoid, north: bool, k0: f64, lon0: f64, (x0, y0): (f64, f64)) -> Self {
         let n = if north { 1.0 } else { -1.0 };
@@ -188,9 +187,10 @@ impl Conic {
         self.lon0
     }
 
-    /// Latitude of origin (radians): where the scale is nearest true
+    /// The latitude whose parallel sets a flat view's pixels per metre (radians): the origin's for a conic, the one
+    /// where the scale is true for a polar grid
     #[must_use]
-    pub fn latitude_of_origin(&self) -> f64 {
+    pub fn reference_latitude(&self) -> f64 {
         self.lat0
     }
 

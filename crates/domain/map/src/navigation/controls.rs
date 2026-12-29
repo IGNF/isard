@@ -11,7 +11,7 @@ use glam::{DVec2, DVec3};
 use isard_geodesy::body::Body;
 use isard_geodesy::crs::{lon_lat, mercator};
 
-/// Zoom levels per wheel pixel (a mouse notch is about 100 px: 1/3 of a level)
+/// Zoom levels per wheel pixel (a mouse notch is about 100 px: 1/3 of a level): isard's own (`MapLibre`'s: 1/450)
 pub const WHEEL_RATE: f64 = 1.0 / 300.0;
 /// A scroll of fewer pixels than this is a trackpad's: followed at once, without easing
 pub const TRACKPAD_PIXELS: f64 = 40.0;
@@ -33,7 +33,7 @@ const INERTIA_SPAN: f64 = 16.0;
 /// The wheel's zoom left under which it is made at once (levels: 0.14 % of the scale, a pixel at the edge of a 1400 px
 /// view), so that the easing ends
 const WHEEL_LAST: f64 = 0.002;
-/// CSS pixels per arrow key press
+/// CSS pixels per arrow key press (this one and the keys' next ones: `MapLibre`'s `KeyboardHandler`)
 pub const KEY_PAN: f64 = 100.0;
 /// Degrees per Shift + left or right arrow
 pub const KEY_BEARING: f64 = 15.0;
@@ -51,7 +51,7 @@ pub const FLY_FLOOR: f64 = 0.5;
 pub const ROTATE_RATE: f64 = 0.4;
 /// Degrees of tilt per CSS pixel two fingers move up or down together (`MapLibre`'s rate)
 pub const TOUCH_PITCH_RATE: f64 = 0.5;
-/// CSS pixels a finger moves before a two-finger gesture is told: a tilt or a pinch
+/// CSS pixels a finger moves before a two-finger gesture is recognised, a tilt or a pinch: isard's own
 pub const GESTURE_THRESHOLD: f64 = 6.0;
 /// How many times as fast the street-level eye flies with Shift held
 pub const SHIFT_FLY: f64 = 4.0;
@@ -86,7 +86,8 @@ pub enum Key {
 }
 
 impl Key {
-    /// The key a `KeyboardEvent.key` names: the arrows, + and = zoom in, - and _ out, 0 faces north (`MapLibre`'s keys)
+    /// The key a `KeyboardEvent.key` names: the arrows, + and = zoom in, - and _ out
+    /// (`MapLibre`'s keys), 0 faces north (isard's own)
     #[must_use]
     pub fn named(name: &str) -> Option<Self> {
         Some(match name {
@@ -258,8 +259,8 @@ pub fn two_fingers(a: Finger, b: Finger) -> Option<TwoFingers> {
 
     let side_by_side = (a.at.y - b.at.y).abs() < (a.at.x - b.at.x).abs();
     let vertical = |f: Finger| f.moved.y.abs() > 2.0 * f.moved.x.abs();
-    // Both move the same way (as JavaScript's `Math.sign`, 0 is its own sign)
-    let together = a.moved.y.partial_cmp(&0.0) == b.moved.y.partial_cmp(&0.0);
+    // Both up or both down; a finger that has not moved up or down is ruled out by `both`
+    let together = a.moved.y.signum() == b.moved.y.signum();
     let both = a.moved.y.abs().min(b.moved.y.abs()) >= GESTURE_THRESHOLD / 2.0;
 
     if side_by_side && vertical(a) && vertical(b) && together && both {

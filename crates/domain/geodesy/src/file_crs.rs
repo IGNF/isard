@@ -455,7 +455,9 @@ fn projection_of(root: &Node) -> Option<WktCrs> {
         return Some(WktCrs::Projection(parameters(Method::Transverse, 0.0, 0.0, k0)));
     }
     // Web Mercator from the origin alone, as `proj4` reads it: around another meridian, its coordinates are others
-    let from_the_origin = [lon0, lat0, x0, y0, parameter(&["standardparallel1"]).unwrap_or(0.0)] == [0.0; 5];
+    let from_the_origin = [lon0, lat0, x0, y0, parameter(&["standardparallel1"]).unwrap_or(0.0)]
+        .iter()
+        .all(|value| *value == 0.0);
 
     if from_the_origin && (method.starts_with("mercatorauxiliarysphere") || method.starts_with("popularvisualisation"))
     {
