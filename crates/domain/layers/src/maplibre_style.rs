@@ -13,6 +13,7 @@
 //! - `paint`: a layer's paint values for a feature, as the engine's style of its primitive
 //! - `rule`: a layer read as the rule a vector layer draws it by, its values of the zoom as curves
 //! - `rasters`: a style's raster layers, shown under its vectors by raster layers of the map
+//! - `tile_properties`: a vector tile's feature's properties, as the expressions read them
 //! - `sprites`: a style's sprites, their index read and their images cut into the icon atlas
 //!
 //! Its glyphs are read by `crate::labels::glyphs`, its archived sources (`PMTiles`, `MBTiles`) by the host

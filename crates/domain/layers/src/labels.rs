@@ -4,6 +4,7 @@
 //! `isard-graphic-engine::scene::text`'s, the atlas and the collisions on screen the renderer's).
 //!
 //! - `candidates`: what a vector tile labels, in style terms, at which places
+//! - `pole`: where a polygon's label stands: its inner point the farthest from its outline
 //! - `glyphs`: `MapLibre`'s glyph ranges read, each glyph's metrics and signed distances
 //! - `tile`: a vector tile's labels as its task gives them, shaped with the glyph ranges it fetches
 //! - `features`: a GeoJSON symbol layer's labels, from its features' style as the page evaluated it, shaped as a tile's
