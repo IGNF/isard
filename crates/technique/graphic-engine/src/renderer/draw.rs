@@ -220,14 +220,15 @@ pub enum Material {
     /// A raster layer drawn into a page of the ground composed off the frame (`draping`): its tile fading in over its
     /// stand-in, its saturation and opacity, over the layers before it; over the page
     ComposePage,
-    /// The same off the frame (`Pass::Offscreen`), into the layer's own target at the frame's size, single-sampled (in
+    /// A 3D tile's splats (`Splats`) drawn off the frame (`Pass::Offscreen`), into the layer's own target at the frame's size, single-sampled (in
     /// the frame's pass, its samples blended each of their pixels again), hidden where the scene's depth is nearer
     SplatsAlone,
     /// The splats drawn off the frame laid over it (`SplatsAlone`'s target): over the screen, its group from 0
     SplatsCompose,
     /// A model's primitive (`Mesh`: its vertices, the instances, its features or skin; indexed), at every instance:
     /// textured or not (`TEXTURED`), glass (its color's alpha under 1) or not, and the part of its draws: those the
-    /// camera can show in the frame, the same lit at night, all in the picking pass (their index the instance's), those
+    /// camera can show in the frame, the same lit at night, the same in the picking pass (their index the
+    /// instance's), those
     /// the camera or the sun can show in a scene's depth
     Models {
         /// Its vertices' buffers
@@ -346,11 +347,11 @@ impl Material {
             } => Passes::NONE.with(Pass::Lights),
             Self::TilePickedLines
             | Self::Models {
-                part: material::ModelPart::All,
+                part: material::ModelPart::Picked,
                 ..
             }
             | Self::Tiles3d {
-                part: material::ModelPart::All,
+                part: material::ModelPart::Picked,
                 ..
             } => Passes::NONE.with(Pass::Pick),
             Self::Models {

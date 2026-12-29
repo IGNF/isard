@@ -36,8 +36,8 @@ pub enum ModelPart {
     Seen,
     /// Their glow at night
     Lit,
-    /// Picked: every instance, its index the instance's
-    All,
+    /// In the picking pass: those the camera shows, each its index
+    Picked,
     /// In a scene's depth
     Shadow,
 }
@@ -941,7 +941,7 @@ const FLOW: [Step; 1] = [over(
     Stencil::None,
     Blend::Alpha,
 )];
-/// Bent along the relief, hidden by what is nearer
+/// Bent along the relief, hidden by what is nearer (a tile's pieces at their ends only: `tiles::own_slots`)
 const LINES: [Step; 1] = [over(
     ("vertex_bent", "fragment_bent"),
     Compare::LessEqual,
@@ -1090,7 +1090,7 @@ const fn model_steps((vertices, glass, part): (ModelVertices, bool, ModelPart), 
         (ModelPart::Seen, Pass::Color, false) => &steps.opaque,
         (ModelPart::Seen, Pass::Color, true) => &steps.glass,
         (ModelPart::Lit, Pass::Lights, _) => &steps.lights,
-        (ModelPart::All, Pass::Pick, _) => &steps.pick,
+        (ModelPart::Picked, Pass::Pick, _) => &steps.pick,
         // The glass casts no shadow
         (ModelPart::Shadow, Pass::Depth, false) => &steps.depth,
         _ => &[],
@@ -1104,7 +1104,7 @@ const fn tile_steps((featured, part): (bool, ModelPart), pass: Pass) -> &'static
     match (part, pass) {
         (ModelPart::Seen, Pass::Color) => &steps.color,
         (ModelPart::Lit, Pass::Lights) => &steps.lights,
-        (ModelPart::All, Pass::Pick) => &steps.pick,
+        (ModelPart::Picked, Pass::Pick) => &steps.pick,
         (ModelPart::Shadow, Pass::Depth) => &steps.depth,
         _ => &[],
     }
@@ -1644,7 +1644,7 @@ impl Material {
                 | Self::Points { .. },
                 _,
             )
-            // Only lit points are drawn off the frame
+            // In the passes it takes no part in, nothing
             | (_, Pass::Offscreen) => &[],
         }
     }
@@ -1789,7 +1789,7 @@ mod tests {
                 part: ModelPart::Seen,
             })
         });
-        let parts = [ModelPart::Seen, ModelPart::Lit, ModelPart::All, ModelPart::Shadow];
+        let parts = [ModelPart::Seen, ModelPart::Lit, ModelPart::Picked, ModelPart::Shadow];
         let tiles = parts.map(|part| {
             [(false, false), (true, false), (false, true), (true, true)].map(|(featured, textured)| Material::Tiles3d {
                 featured,
@@ -1956,7 +1956,7 @@ mod tests {
             Material::Tiles3d {
                 featured: true,
                 textured: false,
-                part: ModelPart::All,
+                part: ModelPart::Picked,
             },
             Material::Tiles3d {
                 featured: false,
@@ -1985,7 +1985,7 @@ mod tests {
                 vertices: ModelVertices::Plain,
                 textured: false,
                 glass: false,
-                part: ModelPart::All,
+                part: ModelPart::Picked,
             },
             Material::Models {
                 vertices: ModelVertices::Plain,

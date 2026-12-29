@@ -667,13 +667,12 @@ fn a_text_along_a_line_is_not_anchored_where_its_line_comes_in_from_the_next_til
     }
 }
 
-/// The labels of features (geometry type, name, rank, lists of points) of the tile of level 0 under a symbol layer's
+/// A feature of a test's tile: its geometry's type, its name, its rank, its lists of points
+type TestFeature<'a> = (GeometryType, &'a str, f64, Vec<Vec<[i32; 2]>>);
+
+/// The labels of features of the tile of level 0 under a symbol layer's
 /// `layout`, at a zoom: each its text and its longitude as tile units of 4096
-fn labels(
-    features: &[(GeometryType, &str, f64, Vec<Vec<[i32; 2]>>)],
-    layout: &str,
-    zoom: f64,
-) -> Vec<(String, i64, Candidate)> {
+fn labels(features: &[TestFeature<'_>], layout: &str, zoom: f64) -> Vec<(String, i64, Candidate)> {
     let mut layer = LayerWriter::default();
     let mut tile = Vec::new();
 

@@ -28,6 +28,7 @@ pub struct Atmosphere {
     /// Color of the fog below the horizon and on the far ground, RGB 0-1
     pub fog: [f32; 3],
     /// Share of the field of view above the horizon over which the horizon turns into the sky, 0 to 1
+    /// (isard's own: `MapLibre`'s is a share of half of it)
     pub sky_horizon_blend: f32,
     /// Share of half the field of view below the horizon over which the horizon turns into the fog, 0 to 1 (isard's own
     /// meaning: `MapLibre`'s `horizon-fog-blend` mixes the two colors)

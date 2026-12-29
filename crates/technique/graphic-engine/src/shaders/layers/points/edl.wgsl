@@ -1,6 +1,6 @@
 // Eye-Dome Lighting (Boucheny 2009, as Potree): the points drawn into targets of their own, laid over the frame, the
-// log of the depth compared with eight neighbours at `radius` pixels, a point in front of them lit, one behind them
-// darkened; the depth written as the points'
+// log of the depth compared with eight neighbours at `radius` pixels, a point behind them darkened, one in
+// front of them left as it is; the depth written as the points'
 
 struct Edl {
   // The distance (metres of the view's depth) of a depth d: (x + y d) / (z + w d) (`edl::distance_of_depth`)

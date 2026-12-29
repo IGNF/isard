@@ -111,7 +111,7 @@ pub enum Shader<'a> {
     Projectors,
     /// A panorama
     Panorama {
-        /// Its cameras at most (`isard-layers::imagery::panorama::CAMERAS`)
+        /// Its cameras at most (`renderer::projections::panorama::CAMERAS`)
         cameras: usize,
     },
     /// The camera's depth copied a pixel in a step

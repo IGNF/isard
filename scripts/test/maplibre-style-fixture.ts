@@ -736,7 +736,9 @@ const fixture = {
     filter,
     ...(properties === CONTEXT ? {} : { properties }),
     ...(type === 2 ? {} : { geometryType: type }),
-    expected: spec.featureFilter(filter as never, 'fixture').filter({ zoom: 12 }, { type, properties, id: ID } as never),
+    expected: spec
+      .featureFilter(filter as never, 'fixture')
+      .filter({ zoom: 12 }, { type, properties, id: ID } as never),
   })),
   defaults,
   styles,

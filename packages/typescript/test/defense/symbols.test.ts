@@ -125,8 +125,9 @@ describe('military symbols', () => {
       const icon = layers[0]?.icon;
       const names = data.map((u, i) => (typeof icon === 'function' ? icon(u.properties, i) : icon));
 
-      expect(names.map(Boolean)).toEqual([false, true, true]);
-      expect(asked.map(([code]) => code)).toEqual(k === 1 ? ['15SFGPUCI----D---', '212'] : ['SFGPUCI----D---', '12']);
+      // `upcase` takes a text only, as MapLibre's: the code given as a number has no value there
+      expect(names.map(Boolean)).toEqual([false, true, k !== 1]);
+      expect(asked.map(([code]) => code)).toEqual(k === 1 ? ['15SFGPUCI----D---'] : ['SFGPUCI----D---', '12']);
       symbols.setData(data);
       symbols.remove();
     });

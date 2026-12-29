@@ -275,7 +275,8 @@ pub fn own_slots(
 ) -> [[u8; SLOT as usize]; 2] {
     let whole = frame.zoom.floor();
     let atlas = [frame.atlas.0 as f32, frame.atlas.1 as f32];
-    // A piece is drawn in one part: the lines are in the ground's pages, flat
+    // A piece is drawn in one part: the lines are in the ground's pages, flat. Their picking and their glow, drawn in
+    // the frame, are then straight between a piece's ends: over a sharp ridge its middle can be under the ground
     let segments = 1.0;
     let (tx, ty) = (translate.x as f32, translate.y as f32);
     let line = LineSlot {

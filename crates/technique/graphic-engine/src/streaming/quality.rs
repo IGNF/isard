@@ -1,7 +1,7 @@
 //! A map's quality: what it draws less of on a device that cannot keep up. Each level a ceiling on the pixels drawn
 //! (the device's pixel ratio capped: a high-density screen draws four times the pixels of its CSS size), the sun's
 //! shadows (the solid scene drawn twice more for them: the sun's map, the camera's depth), how far the 3D Tiles are
-//! refined (their screen-space error multiplied: fewer, coarser tiles far away) and how far toward the horizon the
+//! refined (the largest screen-space error allowed multiplied: fewer, coarser tiles far away) and how far toward the horizon the
 //! vector tiles go (a city's tiles there carry its whole detail over square kilometres, mostly above the screen's top
 //! edge: Paris tilted 65° on a phone, 940 MB of a page against 720 without them, the view the same). 'auto' starts high
 //! and steps down when the frames stay slow while the map moves (`QualityWatch`).
@@ -24,7 +24,7 @@ pub struct QualitySettings {
     pub pixel_ratio: f64,
     /// The sun casts its shadows (its light and the night stay without)
     pub shadows: bool,
-    /// Multiplies the 3D Tiles' screen-space error
+    /// Multiplies the largest screen-space error allowed to the 3D Tiles: above 1, fewer and coarser
     pub error_scale: f64,
     /// How far toward the horizon the vector tiles go, in distances of the screen center
     pub reach: f64,

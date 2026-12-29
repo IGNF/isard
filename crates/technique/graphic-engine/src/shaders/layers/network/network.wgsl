@@ -181,7 +181,8 @@ fn fragment(in: NetworkOut) -> @location(0) vec4<f32> {
   // Before any branch: the derivatives need every pixel of the quad
   let w = fwidth(v);
   let reached = v >= 0.0 && v <= max_value();
-  let edge = clamp(in.half_width - abs(in.across), 0.0, 1.0);
+  // The strip is drawn a pixel wider on each side: half covered where the line's own edge is
+  let edge = clamp(in.half_width - abs(in.across) - 0.5, 0.0, 1.0);
   var rgb = select(network.unreached.rgb, ramp_rgb(v / max_value()), reached);
   let alpha = select(network.unreached.a, fade(v), reached);
   let contour = network.style.y;

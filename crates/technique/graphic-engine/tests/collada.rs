@@ -3,6 +3,7 @@
 
 use glam::{DMat4, DVec3};
 use isard_graphic_engine::formats::collada;
+use isard_graphic_engine::formats::gltf::Mesh;
 use serde_json::Value;
 use std::collections::HashMap;
 
@@ -132,4 +133,59 @@ fn not_a_collada_document_and_no_mesh_are_errors() {
         collada::image_paths(b"<COLLADA><library_images><image><init_from><ref>a.png</ref></init_from></image></library_images></COLLADA>").unwrap(),
         ["a.png"]
     );
+}
+
+/// A document of one geometry of `positions` (`accessor`: its accessor's attributes) and one polygon of `corners`
+fn polygon(positions: &str, accessor: &str, corners: &[u32]) -> Mesh {
+    let list = corners.iter().map(u32::to_string).collect::<Vec<_>>().join(" ");
+    let document = format!(
+        r##"<COLLADA version="1.4.1"><library_geometries><geometry id="g"><mesh>
+        <source id="p"><float_array id="a">{positions}</float_array>
+        <technique_common><accessor source="#a" {accessor}/></technique_common></source>
+        <vertices id="v"><input semantic="POSITION" source="#p"/></vertices>
+        <polylist count="1"><input semantic="VERTEX" source="#v" offset="0"/>
+        <vcount>{}</vcount><p>{list}</p></polylist></mesh></geometry></library_geometries>
+        <library_visual_scenes><visual_scene id="s"><node><instance_geometry url="#g"/></node></visual_scene>
+        </library_visual_scenes><scene><instance_visual_scene url="#s"/></scene></COLLADA>"##,
+        corners.len()
+    );
+
+    collada::decode(
+        document.as_bytes(),
+        &HashMap::<String, Vec<u8>>::new(),
+        &DMat4::IDENTITY,
+    )
+    .unwrap()
+}
+
+/// The area of a mesh's triangles, each counted whole
+fn area(mesh: &Mesh) -> f64 {
+    let primitive = &mesh.primitives[0];
+    let at = |i: u32| {
+        let k = i as usize * 3;
+
+        DVec3::from([0, 1, 2].map(|axis| f64::from(primitive.positions[k + axis])))
+    };
+
+    primitive
+        .indices
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|&[a, b, c]| (at(b) - at(a)).cross(at(c) - at(a)).length() / 2.0)
+        .sum()
+}
+
+#[test]
+fn a_concave_polygon_covers_its_own_ground_only() {
+    let bent = "2 0 0 2 1 0 1 1 0 1 2 0 0 2 0 0 0 0";
+
+    assert!((area(&polygon(bent, r#"count="6" stride="3""#, &[0, 1, 2, 3, 4, 5])) - 3.0).abs() < 1e-6);
+}
+
+#[test]
+fn an_accessor_s_offset_is_where_its_values_start() {
+    let positions = "9 9 9 0 0 0 9 9 9 2 0 0 9 9 9 0 2 0";
+
+    assert!((area(&polygon(positions, r#"count="3" stride="6" offset="3""#, &[0, 1, 2])) - 2.0).abs() < 1e-6);
 }

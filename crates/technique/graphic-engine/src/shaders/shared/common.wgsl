@@ -23,3 +23,9 @@ fn unprojected(inverse: mat4x4<f32>, ndc: vec2<f32>, z: f32) -> vec3<f32> {
 
   return p.xyz / p.w;
 }
+
+// A noise from 0 to 1 of a pixel, even over its neighbours (interleaved gradient noise, Jorge Jimenez, "Next Generation
+// Post Processing in Call of Duty: Advanced Warfare", SIGGRAPH 2014)
+fn gradient_noise(pixel: vec2<f32>) -> f32 {
+  return fract(52.9829189 * fract(dot(pixel, vec2<f32>(0.06711056, 0.00583715))));
+}

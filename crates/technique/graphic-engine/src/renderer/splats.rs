@@ -1,6 +1,7 @@
 //! Gaussian splats on the GPU, as every backend with compute draws them: their vertices in a table, two `Rgba32Uint`
 //! texels a splat (`STRIDE` bytes): x, y, z (f32) around the anchor, the RGBA, then the covariance's six values as half
-//! floats (xx, xy | xz, yy | yz, zz), four bytes left. Their order back to front is a storage buffer, sorted again on
+//! floats (xx, xy | xz, yy | yz, zz), shares of its largest variance, then that variance (f32, square metres): half
+//! floats alone would not hold a splat of 256 m or more, nor one under a tenth of a millimetre. Their order back to front is a storage buffer, sorted again on
 //! the GPU when the view turned by more than a degree (a counting sort of their depths in 65,536 bins:
 //! `compute::Kernel::Splats*`, `sort.wgsl`), then they are projected once a frame in that order
 //! (`Kernel::SplatsProject`, `splats.wgsl`) into the instances their quads are drawn from (`Material::Splats`).
@@ -33,12 +34,15 @@ pub fn vertices(splats: &Splats) -> Vec<u8> {
 
         out.extend_from_slice(color);
 
-        for pair in covariance.as_chunks::<2>().0 {
-            out.extend_from_slice(&half(pair[0]).to_le_bytes());
-            out.extend_from_slice(&half(pair[1]).to_le_bytes());
+        let [xx, _, _, yy, _, zz] = *covariance;
+        let largest = xx.max(yy).max(zz);
+        let share = if largest > 0.0 { 1.0 / largest } else { 0.0 };
+
+        for value in covariance {
+            out.extend_from_slice(&half(value * share).to_le_bytes());
         }
 
-        out.extend_from_slice(&[0; 4]);
+        out.extend_from_slice(&largest.to_le_bytes());
     }
 
     out
@@ -349,7 +353,8 @@ mod tests {
     fn a_splat_is_two_texels() {
         let splats = Splats {
             positions: vec![1.0, 2.0, 3.0],
-            covariances: vec![[1.0, 0.0, 0.0, 1.0, 0.0, 1.0]],
+            // 1000 m across x, more than a half float holds in square metres
+            covariances: vec![[1e6, 0.0, 0.0, 5e5, 0.0, 1.0]],
             colors: vec![[10, 20, 30, 40]],
         };
         let v = vertices(&splats);
@@ -357,7 +362,8 @@ mod tests {
         assert_eq!(v.len(), STRIDE);
         assert_eq!(&v[12..16], &[10, 20, 30, 40]);
         assert_eq!(&v[16..18], &half(1.0).to_le_bytes());
-        assert_eq!(&v[28..], &[0; 4]);
+        assert_eq!(&v[22..24], &half(0.5).to_le_bytes());
+        assert_eq!(&v[28..], &1e6_f32.to_le_bytes());
     }
 
     #[test]

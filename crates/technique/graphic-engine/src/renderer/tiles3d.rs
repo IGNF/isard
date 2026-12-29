@@ -716,7 +716,7 @@ impl TileDraws {
                 let range = [(0, primitive.count)];
 
                 self.list.push(material(ModelPart::Seen, textured), handles, &range);
-                self.list.push(material(ModelPart::All, false), handles, &range);
+                self.list.push(material(ModelPart::Picked, false), handles, &range);
                 self.list.push(material(ModelPart::Shadow, false), handles, &range);
                 // A textured mesh has its lights in its photos
                 if facades && !textured {
@@ -811,7 +811,7 @@ mod tests {
             textured: false,
             part,
         };
-        let parts = [ModelPart::Seen, ModelPart::All, ModelPart::Shadow, ModelPart::Lit];
+        let parts = [ModelPart::Seen, ModelPart::Picked, ModelPart::Shadow, ModelPart::Lit];
         let expected: Vec<(Material, u32, u32, u8)> = parts
             .iter()
             .map(|&p| (part(false, p), 0, 0, FINEST))

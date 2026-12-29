@@ -3,7 +3,7 @@
 //! out as its center, its 3D covariance in world axes (the node transforms applied: Σ = M R S Sᵀ Rᵀ Mᵀ) and its color
 //! of degree 0 with its opacity; the higher degrees of its spherical harmonics are left out.
 
-use super::{Gltf, MAX_VALUES, Splats, index};
+use super::{Gltf, MAX_VALUES, Splats, index, srgb_encoded};
 use glam::{DMat4, DVec3, Mat3, Quat, Vec3};
 use serde_json::Value;
 
@@ -121,7 +121,13 @@ pub(super) fn from_accessors(gltf: &Gltf, primitive: &Value) -> Result<Option<St
         return Err("inconsistent glTF splats".into());
     }
 
-    let color = |v: f32| if from_sh { 0.5 + v * SH_C0 } else { v };
+    // The extension's `colorSpace`: the harmonics' colors sRGB-encoded, or linear
+    let linear = primitive["extensions"][EXTENSION]["colorSpace"].as_str() == Some("lin_rec709_display");
+    let color = |v: f32| match (from_sh, 0.5 + v * SH_C0) {
+        (false, _) => v,
+        (true, color) if linear => srgb_encoded(f64::from(color)) as f32,
+        (true, color) => color,
+    };
 
     Ok(Some(Stored {
         centers: positions.as_chunks::<3>().0.to_vec(),

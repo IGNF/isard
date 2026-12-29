@@ -30,7 +30,7 @@ pub struct ReadyPrimitive<'a> {
     pub skin: Option<&'a [u8]>,
     /// The mesh's texture it reads (`UploadedMesh::add_texture`)
     pub texture: Option<usize>,
-    /// Its material's base color factor
+    /// Its material's base color, sRGB-encoded (`gltf::Primitive::color`)
     pub color: [f32; 4],
     /// Its morph targets, in a model whose clips move their weights
     pub morph: Option<Morph>,
@@ -81,7 +81,7 @@ pub struct UploadedPrimitive {
     pub skin: Option<Buffer>,
     /// One of the mesh's `textures`
     pub texture: Option<usize>,
-    /// Base color factor of its material
+    /// Base color of its material, sRGB-encoded (`gltf::Primitive::color`)
     pub color: [f32; 4],
     /// Its morph targets
     pub morph: Option<Morph>,

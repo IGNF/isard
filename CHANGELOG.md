@@ -450,6 +450,20 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- 3D Tiles: the untextured walls are lit from the north-west as the extruded buildings, no longer from the opposite
+  side.
+
+- Gaussian splats of 256 m or more, and very small ones, are drawn; those of a linear `colorSpace` have their colors.
+
+- glTF: the feature IDs given by a later set, or by the vertices' own numbers, are read; the normals of points follow a
+  scale of its own on each axis. COLLADA: a concave polygon covers its own ground only, an accessor's `offset` is read,
+  a textured material is no longer darkened.
+
+- `line-blur` as MapLibre's, a blur of 1 pixel included; a network's lines are as wide as asked, 1 pixel wider before.
+
+- A text's lines leave out the spaces round them; an icon fitted to its text follows `icon-offset`; a custom shader's
+  uniform named by a word WGSL reserves is refused by its name; a SQLite key past 2^53 finds its own row.
+
 - A style's labels as MapLibre's: `text-letter-spacing` is drawn; `symbol-placement: line-center` and `symbol-sort-key`
   (in each tile) are read; the `{tokens}` of a `text-field` or an `icon-image` written with `stops` are replaced; a
   polygon is labelled at its pole of inaccessibility, each of a multipolygon, no longer on its outline.

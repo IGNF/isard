@@ -125,14 +125,15 @@ impl<View: Clone> DepthCopy<View> {
         self.reading = None;
         self.list.clear(Passes::NONE.with(Pass::Offscreen));
 
+        // As many copies on their way back as there may be: asked again once one is read
+        if !moving && self.reads.len() >= BUFFERS {
+            return Ok(Due::Later(now + STOPPED_MS));
+        }
+
         let due = self.timing.due(now, moving);
 
         if due != Due::Copy {
             return Ok(due);
-        }
-        // In flight at most
-        if self.reads.len() >= BUFFERS {
-            return Ok(Due::No);
         }
 
         let step = (STEP * pixel_ratio).round().max(1.0) as u32;

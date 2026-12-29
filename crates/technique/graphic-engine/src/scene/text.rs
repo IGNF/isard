@@ -37,6 +37,7 @@ pub struct Placed {
 }
 
 /// Where a text stands around its anchor (`MapLibre`'s `text-anchor`): the side or corner of its ink box at the anchor
+/// (isard's own choice: `MapLibre` places the layout box)
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Anchor {
     /// The box's middle
@@ -158,14 +159,16 @@ impl Char {
     }
 }
 
-/// A line's characters cut into the lines that fit `limit` (pixels at `EM`), greedily at their last space before it;
-/// a word longer than the limit stays whole
+/// A line's characters cut into the lines that fit `limit` (pixels at `EM`), greedily at their last space before it
+/// (isard's own choice: `MapLibre` balances the lines' lengths), the spaces round each line left out; a word longer than
+/// the limit stays whole
 fn wrap(line: Vec<Char>, limit: f64, wrapped: &mut Vec<Vec<Char>>) {
+    let first = wrapped.len();
     let mut current = Vec::new();
     let mut width = 0.0;
     let mut last_space = None;
 
-    for c in line {
+    for c in without_outer_spaces(line) {
         current.push(c);
         width += c.advance();
         if c.space {
@@ -183,6 +186,20 @@ fn wrap(line: Vec<Char>, limit: f64, wrapped: &mut Vec<Vec<Char>>) {
         }
     }
     wrapped.push(current);
+    for line in &mut wrapped[first..] {
+        *line = without_outer_spaces(std::mem::take(line));
+    }
+}
+
+fn without_outer_spaces(mut line: Vec<Char>) -> Vec<Char> {
+    while line.last().is_some_and(|c| c.space) {
+        line.pop();
+    }
+
+    let start = line.iter().position(|c| !c.space).unwrap_or(0);
+
+    line.drain(..start);
+    line
 }
 
 /// Whether a text's letters can be spaced: not in Arabic, whose letters join (`MapLibre`'s `allowsLetterSpacing`)
@@ -480,11 +497,12 @@ pub fn layout_icon(icon: &IconImage, layout: &IconLayout) -> Option<LaidIcon> {
     let (xs, ys): (Pieces, Pieces) = match layout.text {
         Some(text) if layout.fit != IconFit::None => {
             let [top, right, bottom, left] = layout.padding;
+            let [right_by, down_by] = layout.offset.map(|offset| offset * layout.size);
             let [x0, y0, x1, y1] = [
-                f64::from(text[0]) - left,
-                f64::from(text[1]) - top,
-                f64::from(text[2]) + right,
-                f64::from(text[3]) + bottom,
+                f64::from(text[0]) - left + right_by,
+                f64::from(text[1]) - top + down_by,
+                f64::from(text[2]) + right + right_by,
+                f64::from(text[3]) + bottom + down_by,
             ];
             // The fixed parts at the image's own size; an axis not stretched at the icon's size, centered on the text
             let own = 1.0 / icon.pixel_ratio;
@@ -647,6 +665,14 @@ mod tests {
 
         assert_eq!(double.bounds, [-10.0, -10.0, 10.0, 10.0]);
         assert_eq!(&double.quads[0][5..10], &[0.0, 0.0, 16.0, 16.0, 2.0]);
+    }
+
+    #[test]
+    fn the_spaces_round_a_line_take_no_room() {
+        let layout = |text: &str| shape(&one(text), any, &LAYOUT).expect("ink").layout;
+
+        assert_eq!(layout("ab \ncd"), layout("ab\ncd"));
+        assert_eq!(layout("ab  cd"), layout("ab cd"));
     }
 
     #[test]
