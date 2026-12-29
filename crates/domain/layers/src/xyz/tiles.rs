@@ -11,7 +11,7 @@ use isard_graphic_engine::renderer::ground::{Clock, GroundSource, Look};
 use isard_graphic_engine::renderer::pages::slots;
 use isard_graphic_engine::renderer::pages::{self, Pool, Sample, SourcePages, Tile};
 use isard_graphic_engine::streaming::{
-    COVER_LEVELS, Counts, Load, Measure, Policy, REPLACING_LEVELS, Streaming, View as StreamView,
+    COVER_LEVELS, Counts, Load, Measure, Motion, Policy, REPLACING_LEVELS, Streaming, View as StreamView,
 };
 use isard_map::camera::View;
 use isard_map::camera::tiles::key_tile;
@@ -53,8 +53,8 @@ pub struct RasterTiles {
     pool: Pool,
     /// The relief's altitudes on the CPU (elevation sources)
     heights: Option<KeptAltitudes>,
-    /// Its mask's jobs in its pool's slots (`slots`)
-    masks: slots::MaskJobs,
+    /// What is left to draw into its pool's slots: its tiles reprojected, cut, cleared
+    slot_jobs: slots::SlotJobs,
     /// The view (its matrix, center and scale: a zoom about the center keeps the matrix of the local frame) and the
     /// relief's tops the last traversal saw: the next one runs only if either changed
     seen: Option<((DMat4, DVec2, f64), ReliefTops)>,
@@ -93,7 +93,7 @@ impl RasterTiles {
         };
 
         Ok(Self {
-            masks: slots::MaskJobs::default(),
+            slot_jobs: slots::SlotJobs::default(),
             look,
             kind,
             source: XyzSource {
@@ -138,16 +138,16 @@ impl RasterTiles {
         }
     }
 
-    /// Its mask's jobs, queued as its tiles are copied in (`slots::MaskJobs::push`)
-    pub fn masks_mut(&mut self) -> &mut slots::MaskJobs {
-        &mut self.masks
+    /// What is left to draw into its pool's slots, queued as its tiles are copied in (`slots::SlotJobs::push`)
+    pub fn slot_jobs_mut(&mut self) -> &mut slots::SlotJobs {
+        &mut self.slot_jobs
     }
 
-    /// Its mask's lists of the frame and what they name, as the backend draws them into its pool
+    /// The frame's lists drawn into its pool's slots, and what they name
     #[must_use]
-    pub fn masking(&self) -> slots::Masking<'_> {
-        slots::Masking {
-            jobs: &self.masks,
+    pub fn slot_drawing(&self) -> slots::SlotDrawing<'_> {
+        slots::SlotDrawing {
+            jobs: &self.slot_jobs,
             pool: self.pool.image(),
         }
     }
@@ -172,7 +172,9 @@ impl RasterTiles {
         }
 
         let measure = self.measure(view, tops);
-        let wake = self.stream.update(&self.source, &measure, (changed, moving), now);
+        let wake = self
+            .stream
+            .update(&self.source, &measure, Motion { changed, moving }, now);
 
         self.absorb(None);
         self.choose_tiles();

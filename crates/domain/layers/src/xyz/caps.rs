@@ -10,7 +10,7 @@ use super::grid::Grid;
 use super::host::{Aborts, FetchFailure, Mosaic, RasterHost, TileRequest};
 use super::layer::RasterLayer;
 use isard_graphic_engine::renderer::ground;
-use isard_graphic_engine::renderer::pages::slots::{Job, MaskJobs, Masking};
+use isard_graphic_engine::renderer::pages::slots::{Job, SlotDrawing, SlotJobs};
 use isard_graphic_engine::renderer::polar_caps::PolarCaps;
 use isard_graphic_engine::streaming::retry_pause;
 use isard_rhi::memory::{Gpu, TargetFormat};
@@ -34,7 +34,7 @@ pub struct Caps<H: RasterHost> {
     /// The poles' images, drawn by the GPU, and their draws over the globe
     pub drawn: PolarCaps,
     /// The poles drawn this frame from their mosaics, before the globe reads them
-    jobs: MaskJobs,
+    jobs: SlotJobs,
     /// Both asked for (once the globe shows), and which are in the images
     asked: bool,
     ready: [bool; 2],
@@ -62,7 +62,7 @@ impl<H: RasterHost> Caps<H> {
             grid,
             source,
             drawn: PolarCaps::new(memory, tiles, images),
-            jobs: MaskJobs::default(),
+            jobs: SlotJobs::default(),
             asked: false,
             ready: [false; 2],
             abort: None,
@@ -136,8 +136,8 @@ impl<H: RasterHost> Caps<H> {
 
     /// The poles to draw this frame, as the frame draws a pool's slots (`isard_graphic_engine::renderer::pages::slots`)
     #[must_use]
-    pub fn drawing(&self) -> Masking<'_> {
-        Masking {
+    pub fn drawing(&self) -> SlotDrawing<'_> {
+        SlotDrawing {
             jobs: &self.jobs,
             pool: self.drawn.images(),
         }

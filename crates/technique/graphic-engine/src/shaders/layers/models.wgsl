@@ -188,6 +188,7 @@ fn fragment(in: ModelOut, @builtin(front_facing) front: bool) -> @location(0) ve
   // Before any branch: the derivatives and the texture's sampling need every pixel of the quad
   let sampled = textureSample(image, linear, in.uv);
   // The face's normal from the screen derivatives, turned towards the eye; light from above, the south-east
+  // (the direction and the share of ambient light are chosen by eye)
   var n = normalize(cross(dpdx(in.local), dpdy(in.local)));
 
   n = select(n, -n, dot(n, view.eye.xyz - in.local) < 0.0);

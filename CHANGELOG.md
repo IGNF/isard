@@ -482,6 +482,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - React: `<Popup onOpen>` is called the first time the popup opens; `<Panoramas>` that do not load leave no empty layer
   on the map.
 
+- A flow layer refuses a color that is not a CSS color, by its name, instead of drawing it transparent; a JPEG with fill
+  bytes before a marker keeps its size and its orientation.
+
+- Vector tiles in another grid (`regrid:`, OGC API tiles in Lambert-93 or polar): the long sides of their polygons bend as
+  in the source's projection, instead of parting from the next tile's.
+
 - An error thrown by a 3D Tiles layer's `featureColor` is said once in the console instead of being passed over; an
   immersive session's textures are let go at its end.
 

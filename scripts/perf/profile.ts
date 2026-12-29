@@ -8,7 +8,7 @@
  * The GPU's parts need WebGPU's `timestamp-query`; without it, the GPU column stays empty.
  * The page's map is found by the profiling hook (`window.__isardProfile` set before isard loads: every map made is kept
  * in `window.__isardMaps`), so any page using isard works, an application's included. The moves are relative to its
- * camera when loaded: a pan of a third of the screen, a zoom out of three levels and back, a turn of 60°, a tilt of
+ * camera when loaded: a pan of a sixth of the screen, a zoom out of three levels and back, a turn of 60°, a tilt of
  * 15°, back to the start.
  *
  *   bun run profile vector-3d network      examples of the repository (`bun run build` first)

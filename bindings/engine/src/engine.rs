@@ -249,7 +249,7 @@ impl Engine {
             .map(|(id, layer)| {
                 (
                     *id,
-                    as_raster(&**layer).map_or_else(|| layer.held(), RasterLayer::pool_bytes),
+                    as_raster(&**layer).map_or_else(|| layer.gpu_bytes(), RasterLayer::pool_bytes),
                 )
             })
             .filter(|&(_, bytes)| bytes > 0)

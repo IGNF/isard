@@ -31,10 +31,9 @@ struct CircleOut {
   @location(4) @interpolate(flat) feature: u32,
 }
 
-// Its blur, a share of the circle with its stroke: a vector tile's feature's own (7 texels:
-// `isard_graphic_engine::renderer::FEATURE_TEXELS`), else the layer's
+// Its blur, a share of the circle with its stroke: a vector tile's feature's own, else the layer's
 fn circle_blur(f: u32) -> f32 {
-  if (STYLE_TEXELS == 7u) { return style_texel(f, 5u).z; }
+  if (OF_VECTOR_TILES) { return style_texel(f, 5u).z; }
 
   return circles.params.z;
 }
@@ -82,7 +81,7 @@ fn vertex(p: Point) -> CircleOut {
     c = view.matrix * vec4<f32>(project_up(point, merc, h), 1.0);
     // A vector style's circles as MapLibre's (`circle-pitch-scale: map`): the style's size at the center's distance,
     // smaller further away (`view.eye.w`, the depth at the center's scale); the others the same size everywhere
-    let depth = select(c.w, view.eye.w, STYLE_TEXELS == 7u);
+    let depth = select(c.w, view.eye.w, OF_VECTOR_TILES);
 
     c = vec4<f32>(c.xy + corner * extent / anchor.viewport * depth, c.zw);
   }

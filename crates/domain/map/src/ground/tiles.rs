@@ -13,7 +13,7 @@ use glam::{DMat4, DVec2, DVec3};
 use isard_geodesy::projection::Projection;
 use isard_graphic_engine::renderer::ground::{Clock, Ground, GroundSource, GroundView};
 use isard_graphic_engine::renderer::pages::Tile;
-use isard_graphic_engine::streaming::Streaming;
+use isard_graphic_engine::streaming::{Motion, Streaming};
 use std::collections::HashSet;
 
 /// The deepest tiles of the ground drawn alone: as a raster layer's, past which the tiles only grow smaller than the
@@ -57,6 +57,7 @@ impl Default for GroundTiles {
                 deepest: GROUND_MAX_LEVEL,
                 refine_pixels: RASTER_PIXELS,
             },
+            // Contents never weighed nor let go: the tree holds none
             stream: Streaming::new(DVec3::ZERO, 1.0, usize::MAX),
             seen: None,
             tiles: Vec::new(),
@@ -89,7 +90,7 @@ impl GroundTiles {
                 first_level: 0,
             };
 
-            self.stream.update(&self.source, &measure, (true, false), 0.0);
+            self.stream.update(&self.source, &measure, Motion::ARRIVED, 0.0);
             self.tiles.clear();
             self.tiles.extend(
                 self.stream

@@ -6,7 +6,7 @@
 use glam::DVec2;
 use isard_map::camera::FitBox;
 use isard_map::camera::Pose;
-use isard_map::ground::Ground;
+use isard_map::ground::ReliefAltitude;
 use isard_map::navigation::flight::{Easing, Flight, FlyOptions};
 use isard_map::navigation::requests::EASE_MS;
 use isard_map::navigation::{Movement, Navigation};
@@ -156,7 +156,7 @@ fn the_flights_move_the_camera_as_the_typescript_did() {
 /// Flat ground at sea level
 struct Flat;
 
-impl Ground for Flat {
+impl ReliefAltitude for Flat {
     fn relief_at(&self, _: DVec2) -> Option<f64> {
         Some(0.0)
     }

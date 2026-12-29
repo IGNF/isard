@@ -1,14 +1,19 @@
 //! The mouse, the trackpad and the keys moving the camera, as the SDK's controls do in a browser (`ui/interaction.ts`,
 //! its rates and easings): a drag pans, kept going on release (inertia); a right drag, or a drag with Ctrl or Shift,
 //! turns and tilts around what the cursor grabbed; the wheel zooms around the cursor, eased, a trackpad's scroll and
-//! pinch directly; the trackpad's rotation turns; the keys ease the camera. The events read here, what they do is the
+//! pinch directly; a double click zooms in by a level, out with Shift; the trackpad's rotation turns; the keys ease the
+//! camera. The events read here, what they do is the
 //! map's controls (`drag`, `release`, `wheel`, `key`: `isard_map::navigation::controls`, the same code as the
-//! browser's), the inertia and the wheel's easing stepped in the map's frame. At street level, W A S D E Q fly the
-//! eye while held, faster with Shift. The rates are the controls' (`isard_map::navigation::controls`): this file hands
-//! over winit's raw values.
+//! browser's), the inertia and the wheel's easing stepped in the map's frame. The rates are the controls'
+//! (`isard_map::navigation::controls`): this file hands over winit's raw values.
+//!
+//! Two things of the page are not done here. No option of the application puts the camera at street level, though the
+//! keys that fly the eye there (W A S D E Q) are read. The system's setting for reduced motion, which the page reads as
+//! `prefers-reduced-motion`, is not: the keys always ease the camera.
 
 use super::backend::NativeBackend;
 use super::native_map::NativeMap;
+use super::picking::is_near;
 use isard_map::navigation::controls::Scroll;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta};
 use winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey};
@@ -20,6 +25,28 @@ enum Drag {
     Rotate,
 }
 
+/// Milliseconds between two clicks of a double click at most: the default of macOS's
+/// `NSEvent.doubleClickInterval` and of Windows's `GetDoubleClickTime`
+const DOUBLE_CLICK_MS: f64 = 500.0;
+
+/// The click before, which a second one makes a double click
+#[derive(Clone, Copy, Default)]
+struct LastClick(Option<((f64, f64), f64)>);
+
+impl LastClick {
+    /// Whether a click at `at` (CSS pixels) and `now` (ms) is the second of a double click. The next one is then a first
+    /// click again
+    fn is_doubled(&mut self, at: (f64, f64), now: f64) -> bool {
+        let doubled = self
+            .0
+            .is_some_and(|(before, time)| now - time <= DOUBLE_CLICK_MS && is_near(before, at));
+
+        self.0 = (!doubled).then_some((at, now));
+
+        doubled
+    }
+}
+
 /// The controls' state between events
 #[derive(Default)]
 pub struct Controls {
@@ -28,6 +55,7 @@ pub struct Controls {
     modifiers: ModifiersState,
     /// The button that drags the map, and what its drag does
     drag: Option<(MouseButton, Drag)>,
+    last_click: LastClick,
 }
 
 impl Controls {
@@ -71,6 +99,31 @@ impl Controls {
         }
     }
 
+    /// Where the cursor is (CSS pixels), the corner before it first moved
+    pub fn cursor_at(&self) -> (f64, f64) {
+        self.cursor.unwrap_or_default()
+    }
+
+    /// Whether a button drags the map: `button`, or any for none
+    pub fn is_dragging(&self, button: Option<MouseButton>) -> bool {
+        self.drag
+            .is_some_and(|(held, _)| button.is_none_or(|button| button == held))
+    }
+
+    /// A click at `at` (CSS pixels) and `now` (ms), the mouse's or a finger's: what held the map lets it go without
+    /// inertia, and the second of a double click zooms around it
+    pub fn click(&mut self, map: &mut NativeMap<impl NativeBackend>, at: (f64, f64), now: f64) {
+        if let Some((_, Drag::Rotate)) = self.drag.take() {
+            map.clear_pivot();
+        }
+
+        if self.last_click.is_doubled(at, now) {
+            let levels = if self.modifiers.shift_key() { -1.0 } else { 1.0 };
+
+            map.zoom_by(levels, at.0, at.1);
+        }
+    }
+
     /// The cursor moved (CSS pixels); whether the camera moved
     pub fn cursor(&mut self, map: &mut NativeMap<impl NativeBackend>, (x, y): (f64, f64)) -> bool {
         let last = self.cursor.replace((x, y));
@@ -87,7 +140,8 @@ impl Controls {
         true
     }
 
-    /// The wheel or a trackpad's scroll (`scale`: device pixels per CSS pixel)
+    /// The wheel or a trackpad's scroll (`scale`: the screen's scale factor, by which winit multiplied the
+    /// trackpad's points)
     pub fn wheel(&mut self, map: &mut NativeMap<impl NativeBackend>, delta: MouseScrollDelta, scale: f64) {
         let Some(at) = self.cursor else {
             return;
@@ -168,6 +222,7 @@ impl Controls {
             _ => return false,
         };
 
+        // Reduced motion: not read from the system
         map.key(name, shift, false)
     }
 
@@ -365,6 +420,43 @@ mod tests {
         assert!(controls.cursor(&mut map, (410.0, 300.0)), "still dragged");
         controls.button(&mut map, MouseButton::Left, ElementState::Released);
         assert!(!controls.cursor(&mut map, (420.0, 300.0)), "dropped");
+    }
+
+    #[test]
+    fn two_clicks_close_in_time_and_place_are_a_double_click() {
+        let mut last = LastClick::default();
+
+        assert!(!last.is_doubled((10.0, 10.0), 0.0));
+        assert!(last.is_doubled((12.0, 10.0), 300.0));
+        // A third one starts again
+        assert!(!last.is_doubled((12.0, 10.0), 500.0));
+        // Too late, then too far
+        assert!(!last.is_doubled((12.0, 10.0), 1100.0));
+        assert!(!last.is_doubled((20.0, 10.0), 1200.0));
+    }
+
+    #[test]
+    fn a_double_click_zooms_by_a_level_and_with_shift_out() {
+        let mut map = match NativeMap::<Wgpu>::headless((800, 600), 1.0) {
+            Ok(map) => map,
+            Err(error) => return eprintln!("skipped: nothing to draw natively with ({error})"),
+        };
+        let mut controls = Controls::default();
+        let zoom = map.camera_as_moved().zoom;
+
+        controls.click(&mut map, (400.0, 300.0), 0.0);
+        settle(&mut map);
+        assert!((map.camera_as_moved().zoom - zoom).abs() < 1e-9, "one click");
+
+        controls.click(&mut map, (400.0, 300.0), 200.0);
+        settle(&mut map);
+        assert!((map.camera_as_moved().zoom - zoom - 1.0).abs() < 1e-6);
+
+        controls.modifiers(ModifiersState::SHIFT);
+        controls.click(&mut map, (400.0, 300.0), 2000.0);
+        controls.click(&mut map, (400.0, 300.0), 2200.0);
+        settle(&mut map);
+        assert!((map.camera_as_moved().zoom - zoom).abs() < 1e-6);
     }
 
     #[test]

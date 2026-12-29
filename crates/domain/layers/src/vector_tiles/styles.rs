@@ -200,7 +200,12 @@ fn landmarks_in(layer: &TileLayer, points: &[[f64; 2]]) -> Vec<bool> {
 }
 
 /// Whether a raised building stands where 3D buildings take its place: its first point in a box of `covered`
-fn replaced(feature: mvt::TileFeature, extent: f64, (vz, vx, vy): (u8, u32, u32), covered: &[[f64; 4]]) -> bool {
+fn replaced(
+    feature: mvt::TileFeature,
+    extent: f64,
+    (source_z, source_x, source_y): (u8, u32, u32),
+    covered: &[[f64; 4]],
+) -> bool {
     if covered.is_empty() {
         return false;
     }
@@ -211,12 +216,12 @@ fn replaced(feature: mvt::TileFeature, extent: f64, (vz, vx, vy): (u8, u32, u32)
         .and_then(|p| p.first())
         .copied()
         .unwrap_or_default();
-    let n = f64::from(1u32 << vz);
+    let n = f64::from(1u32 << source_z);
     // The point in Web Mercator metres, from its place in the world's square [0, 1]
     let world = 2.0 * PI * WEB_MERCATOR_RADIUS;
     let (u, v) = (
-        (f64::from(vx) + f64::from(px) / extent) / n,
-        (f64::from(vy) + f64::from(py) / extent) / n,
+        (f64::from(source_x) + f64::from(px) / extent) / n,
+        (f64::from(source_y) + f64::from(py) / extent) / n,
     );
     let lon_lat = Crs::WebMercator.inverse(DVec2::new((u - 0.5) * world, (0.5 - v) * world));
 
@@ -369,8 +374,8 @@ impl Walk<'_> {
 /// it: `layers`, as `source_layers` reads them), in the order they are drawn
 #[must_use]
 pub fn style_tile(style: &Style, layers: &[TileLayer], at: TileAt) -> StyledTile {
-    let d = u32::from(at.z.saturating_sub(at.source_max_zoom));
-    let source = (at.z - d as u8, at.x >> d, at.y >> d);
+    let levels_past = u32::from(at.z.saturating_sub(at.source_max_zoom));
+    let source = (at.z - levels_past as u8, at.x >> levels_past, at.y >> levels_past);
     let deepest = at.deepest.max(at.source_max_zoom);
     let zoom = f64::from(at.z);
     let walk = Walk {
@@ -378,8 +383,8 @@ pub fn style_tile(style: &Style, layers: &[TileLayer], at: TileAt) -> StyledTile
         at,
         source,
         deeper: Deeper {
-            levels: d,
-            offset: (at.x - (source.1 << d), at.y - (source.2 << d)),
+            levels: levels_past,
+            offset: (at.x - (source.1 << levels_past), at.y - (source.2 << levels_past)),
             extent: 0.0,
         },
         zoom,

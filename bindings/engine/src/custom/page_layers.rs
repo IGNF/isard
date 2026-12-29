@@ -378,11 +378,11 @@ impl isard_map::map::layer::Layer for CustomLayer {
         self.depth
     }
 
-    fn repeats(&self) -> bool {
+    fn repeats_on_world_copies(&self) -> bool {
         false
     }
 
-    fn draws_page(&self) -> bool {
+    fn drawn_by_application(&self) -> bool {
         true
     }
 
@@ -657,11 +657,11 @@ impl isard_map::map::layer::Layer for CanvasLayer {
         self.depth
     }
 
-    fn repeats(&self) -> bool {
+    fn repeats_on_world_copies(&self) -> bool {
         false
     }
 
-    fn draws_page(&self) -> bool {
+    fn drawn_by_application(&self) -> bool {
         true
     }
 

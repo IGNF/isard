@@ -329,10 +329,9 @@ impl<'a, F: Fn(u64) -> V, V: Borrow<Volume>> StreamedVolumes<'a, F> {
 
 impl<F: Fn(u64) -> V, V: Borrow<Volume>> streaming::View for StreamedVolumes<'_, F> {
     /// The node's volume as the view sees it: its error on screen, the largest wanted first (the coarse tiles and the
-    /// near ones: the most visible gaps, as Cesium orders the requests of tiles that add to
-    /// their parent), those near the middle of the screen first
-    /// when `foveal`. A node meeting the focus box is refined whatever its error and comes first, the nearest first;
-    /// out of view, it is measured all the same
+    /// near ones: the most visible gaps, as Cesium orders the requests of tiles that add to their parent), those near
+    /// the middle of the screen first when `foveal`. A node meeting the focus box is refined whatever its error and
+    /// comes first, the nearest first; out of view, it is measured all the same
     fn measure<C>(&self, tree: &SpatialTree<C>, node: u32) -> Option<Measure> {
         let volume = (self.volume)(tree.key(node));
         let volume = volume.borrow();

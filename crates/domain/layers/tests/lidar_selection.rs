@@ -6,7 +6,7 @@
 
 use glam::DVec3;
 use isard_graphic_engine::renderer::points::size_level;
-use isard_graphic_engine::streaming::Streaming;
+use isard_graphic_engine::streaming::{Motion, Streaming};
 use isard_layers::lidar::copc::{Copc, Entry, Head, Info, Key, parse_page};
 use isard_layers::lidar::files::PointCloudFile;
 use isard_layers::lidar::files::lidar_hd::read_index_tile;
@@ -156,7 +156,15 @@ fn stream(
     for update in 0..UPDATES {
         let volumes = StreamedVolumes::new(view, None, |key| source.volume(key)).foveal();
 
-        streaming.update(&source, &volumes, (update == 0, false), f64::from(update) * 1000.0);
+        streaming.update(
+            &source,
+            &volumes,
+            Motion {
+                changed: update == 0,
+                moving: false,
+            },
+            f64::from(update) * 1000.0,
+        );
 
         let loads = streaming.take_work().load;
 
@@ -286,7 +294,15 @@ fn lidar_hd_opened(camera: [f64; 7], index: &[PointCloudFile]) -> Vec<String> {
     for update in 0..UPDATES {
         let volumes = StreamedVolumes::new(&view, None, |key| source.volume(key)).foveal();
 
-        streaming.update(&source, &volumes, (update == 0, false), f64::from(update) * 1000.0);
+        streaming.update(
+            &source,
+            &volumes,
+            Motion {
+                changed: update == 0,
+                moving: false,
+            },
+            f64::from(update) * 1000.0,
+        );
 
         let loads = streaming.take_work().load;
 

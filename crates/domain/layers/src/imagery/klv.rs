@@ -95,6 +95,16 @@ pub struct FrameCenter {
     pub altitude: Option<f64>,
 }
 
+// isard's own thresholds and distances, no standard gives them
+/// The vertical part of a direction past which it has no heading: within 0.8° of the vertical
+const VERTICAL: f64 = 0.9999;
+/// Metres to the ground looked at when the packet does not say
+const UNKNOWN_REACH: f64 = 10_000.0;
+/// How far the image is thrown, times the distance to its center: the far edge of a slanted view is farther
+const REACH_SHOWN: f64 = 1.5;
+/// Metres the image is thrown at least
+const LEAST_REACH: f64 = 1000.0;
+
 /// The UAS Datalink Local Set's Universal Label
 const UAS_LS: [u8; 16] = [
     0x06, 0x0e, 0x2b, 0x34, 0x02, 0x0b, 0x01, 0x01, 0x0e, 0x01, 0x03, 0x01, 0x01, 0x00, 0x00, 0x00,
@@ -240,7 +250,8 @@ fn key_at(data: &[u8], from: usize) -> Option<usize> {
         .map(|i| from + i)
 }
 
-/// The UAS Local Sets in `data` (packets one after another, or within other bytes)
+/// The UAS Local Sets in `data` (packets one after another, or within other bytes). Their checksum (tag 1) is not
+/// checked
 fn local_sets(data: &[u8]) -> Vec<&[u8]> {
     let mut sets = Vec::new();
     let mut at = key_at(data, 0);
@@ -506,7 +517,7 @@ pub fn camera(frame: &KlvFrame, ground_at: Option<&dyn Fn([f64; 2]) -> Option<f6
         _ => looking,
     };
     let tilt = (-forward.z).clamp(-1.0, 1.0).asin().to_degrees();
-    let straight_down = forward.z.abs() > 0.9999;
+    let straight_down = forward.z.abs() > VERTICAL;
     // Straight down, the heading is where the image's top points
     let ahead = if straight_down {
         DVec3::new(-down.x, -down.y, 0.0)
@@ -518,18 +529,18 @@ pub fn camera(frame: &KlvFrame, ground_at: Option<&dyn Fn([f64; 2]) -> Option<f6
     // the roll turning the one towards the other
     let across = looking.y.atan2(looking.x);
     let level = DVec3::new(-across.sin(), across.cos(), 0.0);
-    let roll = if straight_down || looking.z.abs() > 0.9999 {
+    let roll = if straight_down || looking.z.abs() > VERTICAL {
         0.0
     } else {
         right.dot(looking.cross(level)).atan2(right.dot(level)).to_degrees()
     };
-    let reach = length.or(sensor.slant_range).unwrap_or(10_000.0);
+    let reach = length.or(sensor.slant_range).unwrap_or(UNKNOWN_REACH);
 
     Some(ProjectorCamera {
         position,
         height: Some(altitude),
         altitude_reference: Some(AltitudeReference::Sea),
-        range: Some((1.5 * reach).max(1000.0)),
+        range: Some((REACH_SHOWN * reach).max(LEAST_REACH)),
         direction: Some(direction),
         tilt: Some(tilt),
         roll: Some(roll),

@@ -885,7 +885,7 @@ impl isard_map::map::layer::Layer for VectorLayer {
         });
     }
 
-    fn held(&self) -> usize {
+    fn gpu_bytes(&self) -> usize {
         self.bytes()
     }
 

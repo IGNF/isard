@@ -75,6 +75,8 @@ pub struct Roof {
     pub peak: f64,
 }
 
+// The sizes and slopes below are isard's own, for ordinary houses and blocks to look right: no standard gives them
+
 /// Slopes of the roofs (rise over run): hipped and pyramidal 30°, gabled 35°, a mansard's 70° up to its flat top
 const HIPPED_SLOPE: f64 = 0.577;
 const GABLED_SLOPE: f64 = 0.7;
@@ -327,7 +329,8 @@ fn height_on((a, b): Plane, q: DVec2) -> f64 {
     a.dot(q) + b
 }
 
-/// A ring as a counterclockwise outline (y down: counterclockwise on the map), its closing point, repeated points and
+/// A ring as a counterclockwise outline (as `area` counts it: with y going up; on the map, whose y goes south, it turns
+/// clockwise), its closing point, repeated points and
 /// those where it turns by less than some 6° from the last one kept dropped (a tile's outlines are rounded to its grid: a
 /// straight wall zigzags a little; a round tower finely drawn turns a little at each point, and keeps one in a few), and
 /// the tip of a spike as thin; none if degenerate

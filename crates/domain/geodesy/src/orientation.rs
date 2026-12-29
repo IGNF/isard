@@ -88,7 +88,8 @@ mod tests {
 
     #[test]
     fn level_the_heading_turns_by_the_convergence() {
-        // The grid's north 1.5° clockwise from the true north: a heading of 90° in the grid is 91.5° from the true north
+        // The grid's north 1.5° clockwise from the true north: a heading of 90° in the grid is 91.5° from the true
+        // north
         let level = Attitude {
             heading: 90.0,
             pitch: 0.0,

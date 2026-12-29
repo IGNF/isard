@@ -25,9 +25,9 @@ pub const OVERZOOM_LEVEL: u8 = 18;
 #[must_use]
 pub fn source_tile(key: u64, max_zoom: u8) -> [u32; 3] {
     let (z, x, y) = key_tile(key);
-    let d = z.saturating_sub(max_zoom);
+    let levels_past = z.saturating_sub(max_zoom);
 
-    [u32::from(z - d), x >> d, y >> d]
+    [u32::from(z - levels_past), x >> levels_past, y >> levels_past]
 }
 
 /// A source's tiles as a quadtree: from level 0 down to `deepest` (past the source's own deepest level, cut from its

@@ -2,7 +2,7 @@
 //! speed over a range, or, given its steps (a series of irregular dates), from one to the next, each held a while.
 //!
 //! It never asks for a frame: whoever draws the map (the page's `requestAnimationFrame`, the native app's loop) calls
-//! `advance` with the frame's time while it runs, and tells the layers when it says the time changed.
+//! `advance` with the frame's time while it runs, and notifies the layers when it returns that the time changed.
 
 use super::steps;
 
@@ -157,8 +157,9 @@ impl Clock {
         self.speed < 0.0 && self.steps.is_empty()
     }
 
-    /// Runs from its time (from the range's start when it is past the range, from its end backwards) from the frame's time `now` (its options
-    /// set before by `configure`). Whether the time or the running changed: the layers to tell
+    /// Runs from its time (from the range's start when it is past the range, from its end backwards) from the frame's
+    /// time `now` (its options set before by `configure`). Whether the time or the running changed: the layers are then
+    /// to be notified
     pub fn play(&mut self, now: f64) -> bool {
         let from = self.range.and_then(|[start, end]| {
             if self.backwards() {
@@ -181,15 +182,16 @@ impl Clock {
         true
     }
 
-    /// Stops where it is. Whether it was running: the layers to tell
+    /// Stops where it is. Whether it was running: the layers are then to be notified
     pub fn pause(&mut self) -> bool {
         std::mem::replace(&mut self.playing, false)
     }
 
     /// A frame drawn at `now` (ms) while it runs: the time moved on by the frames' time since the last one at its speed
-    /// (looping or stopping at the range's end, or at its start backwards), or to the next step once the one shown has been held long enough (the
-    /// first again past the last, or stopped there without looping). Whether the time or the running changed: the
-    /// layers to tell. A frame the map does not draw is not given: the time runs on from the last one
+    /// (looping or stopping at the range's end, or at its start backwards), or to the next step once the
+    /// one shown has been held long enough (the first again past the last, or stopped there without looping). Whether
+    /// the time or the running changed: the layers are then to be notified. A frame the map does not draw is not given:
+    /// the time runs on from the last one
     pub fn advance(&mut self, now: f64) -> bool {
         if !self.playing {
             return false;

@@ -1,7 +1,7 @@
 //! What a map recorded for a few seconds (`GeoMap.report`), read: its frames, their GPU time by part, the main
-//! thread's long tasks, the requests by server, and the causes of slowness found in them, each with what to do about it.
-//! The page records and gives everything at once, as JSON; a layer is named by its place in the page's list: the layers
-//! recorded (`Recording::layers`), then those timed that are not among them (removed or added meanwhile).
+//! thread's long tasks, the requests by server, and the causes of slowness found in them, each with what to do about
+//! it. The page records and gives everything at once, as JSON; a layer is named by its place in the page's list: the
+//! layers recorded (`Recording::layers`), then those timed that are not among them (removed or added meanwhile).
 
 use serde::{Deserialize, Serialize};
 use std::fmt;
@@ -10,7 +10,8 @@ use std::fmt;
 const RUN_GAP_MS: f64 = 100.0;
 /// Frames slower than this on average (ms, under 40 a second) are slow
 const SLOW_FRAME_MS: f64 = 25.0;
-/// Frames slower than this on average (ms, under 55 a second) miss the display's: what takes them holds the map back
+/// Frames slower than this on average (ms, under 55 a second) miss the display's rate, taken as 60 Hz: what
+/// takes their time holds the map back
 const DISPLAY_FRAME_MS: f64 = 18.0;
 /// The engine's work on the main thread a frame past which the frames wait on the CPU (ms)
 const CPU_FRAME_MS: f64 = 12.0;
@@ -24,8 +25,8 @@ const ENOUGH_REQUESTS: u32 = 5;
 const MANY_TILES: u32 = 400;
 /// The share of a frame's time the GPU works past which the frames wait on it: under it, something else holds them
 const GPU_BOUND_SHARE: f64 = 0.8;
-/// A layer is told when it takes more than this of the GPU a frame (ms, a quarter of a frame at 60 Hz), and more than
-/// this share of all the frame's: making it lighter would show
+/// A layer is reported when it takes more than this of the GPU a frame (ms, a quarter of a frame at 60 Hz), and more
+/// than this share of all the frame's: making it lighter would show
 const COSTLY_LAYER_MS: f64 = 4.0;
 const COSTLY_LAYER_SHARE: f64 = 0.4;
 /// Frames drawn while nothing changed, past which something asks for them all the time (half a second at 60 Hz)
@@ -34,8 +35,8 @@ const STILL_FRAMES: u32 = 30;
 const WAITING_TILES: u32 = 60;
 /// The share of the memory budget held past which the tiles start to be thrown away and loaded again
 const FULL_MEMORY_SHARE: f64 = 0.9;
-/// Long tasks are told past these: the time the longest held the thread (ms, a pause one feels), all of them together;
-/// and the longest from which it is severe (half a second without an answer)
+/// Long tasks are reported past these: the time the longest held the thread (ms, a pause one feels), all of them
+/// together; and the longest from which it is severe (half a second without an answer)
 const LONG_TASK_MS: f64 = 200.0;
 const LONG_TASKS_MS: f64 = 250.0;
 const SEVERE_TASK_MS: f64 = 500.0;
@@ -48,7 +49,7 @@ pub struct Recording {
     frames: Vec<Frame>,
     /// The frames timed on the GPU, none where it cannot
     gpu: Vec<GpuFrame>,
-    /// The duration of each long task (ms), absent where the browser does not tell them
+    /// The duration of each long task (ms), absent where the browser does not report them
     long_tasks: Option<Vec<f64>>,
     requests: Vec<Request>,
     layers: Vec<RecordedLayer>,
@@ -486,7 +487,7 @@ impl MapReportFrames {
     }
 
     /// Under the display's rate: the frames wait on what takes most of their time, the GPU's or the engine's
-    fn missing(&self) -> bool {
+    fn misses_display_rate(&self) -> bool {
         self.fps > 0 && self.interval.mean > DISPLAY_FRAME_MS
     }
 }
@@ -511,8 +512,8 @@ impl Memory {
 fn frame_causes(frames: &MapReportFrames, gpu: Option<&Gpu>) -> Vec<Cause> {
     let mean = frames.interval.mean;
     let slow = frames.slow();
-    let gpu_bound = gpu.filter(|gpu| frames.missing() && gpu.ms > GPU_BOUND_SHARE * mean);
-    let cpu_bound = frames.missing() && frames.cpu_ms.median > CPU_FRAME_MS;
+    let gpu_bound = gpu.filter(|gpu| frames.misses_display_rate() && gpu.ms > GPU_BOUND_SHARE * mean);
+    let cpu_bound = frames.misses_display_rate() && frames.cpu_ms.median > CPU_FRAME_MS;
     let bound = if slow { Severity::High } else { Severity::Medium };
     let mut causes = Vec::new();
 

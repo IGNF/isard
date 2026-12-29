@@ -100,6 +100,7 @@ pub struct LoadingProfile {
     pub mesh_requests: usize,
 }
 
+// The numbers of both profiles are isard's own, chosen without a recorded measure
 impl LoadingProfile {
     /// Everything visible loads and shows as soon as it arrives (the default)
     pub const IMMEDIATE: Self = Self {

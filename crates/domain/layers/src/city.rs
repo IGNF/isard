@@ -1,7 +1,12 @@
 //! The city: which buildings are landmarks, drawn as monuments (no office windows, floodlit at night), the roofs a
-//! building's data says (OpenStreetMap's `roof:shape`), the buildings extruded with their roofs and their layer (`extrusion`), the
-//! volumes between a floor and a ceiling (`volumes`: airspace, corridors, range rings) and a glTF model drawn at many positions (`models`), the trees, street lamps and furniture a vector tile's data places (`placed`), the contents of 3D Tiles (`tiles3d`, feature `tiles3d`) and a file of
-//! Gaussian splats placed by hand as a tileset of one tile (`splats`).
+//! building's data says (OpenStreetMap's `roof:shape`), and what is drawn of a city:
+//!
+//! - `extrusion`: the buildings extruded with their roofs, and their layer
+//! - `volumes`: the volumes between a floor and a ceiling (airspace, corridors, range rings)
+//! - `models`: a glTF, COLLADA or IFC model drawn at many positions
+//! - `placed`: the trees, street lamps and furniture a vector tile's data places
+//! - `tiles3d` (feature `tiles3d`): the contents of 3D Tiles
+//! - `splats`: a file of Gaussian splats placed by hand, as a tileset of one tile
 
 pub mod extrusion;
 pub mod ifc;

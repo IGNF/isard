@@ -14,10 +14,10 @@ use std::f64::consts::PI;
 /// Terms of the plane's series around the view's center (`TransverseFrame::uniforms`)
 const TERMS: usize = 5;
 
-/// Points on the circle round the center its coefficients are read from (Cauchy's formula), and its radius (of the
-/// isometric coordinate: some 60 km)
+/// Points on the circle round the center the coefficients are read from (Cauchy's formula)
 const SAMPLES: usize = 32;
-const R: f64 = 0.01;
+/// The radius of that circle (in the isometric coordinate: some 60 km)
+const CIRCLE_RADIUS: f64 = 0.01;
 
 /// A view's plane in a transverse projection: its center's place, its scale, the series `view.wgsl` sums
 #[derive(Clone, Copy, Debug)]
@@ -29,12 +29,12 @@ pub struct TransverseFrame {
     /// Pixels per metre of the projection: Web Mercator's at the equator (the zones' latitude of origin) at this zoom,
     /// the same wherever the view goes
     pub pixels_per_metre: f64,
-    /// The eccentricity's term of the center's latitude, and its isometric coordinate (the tests sum the series from
-    /// it)
-    eccentric: f64,
+    /// What the ellipsoid takes off the sphere's isometric latitude at the center: e·atanh(e·sin φ)
+    isometric_correction: f64,
+    /// The center's isometric coordinate, which the tests sum the series from
     #[cfg(test)]
     zeta: Complex,
-    /// The series' coefficients (metres: northing + i easting for each power of δ, the first first)
+    /// The series' coefficients (metres: northing + i easting for each power of δ, the lowest power first)
     terms: [Complex; TERMS],
 }
 
@@ -45,12 +45,15 @@ impl TransverseFrame {
         let g = isard_geodesy::crs::lon_lat(center);
         let zeta = transverse.isometric(g.x, g.y);
         let at = transverse.plane(zeta);
-        // The coefficients by Cauchy's formula: the offsets on a circle of radius R round the center, their harmonics
+        // The coefficients by Cauchy's formula: the offsets on a circle round the center, their harmonics
         let samples: Vec<(f64, Complex)> = (0..SAMPLES)
             .map(|j| {
                 let theta = 2.0 * PI * j as f64 / SAMPLES as f64;
 
-                (theta, transverse.plane(zeta + Complex::polar(theta).scale(R)) - at)
+                (
+                    theta,
+                    transverse.plane(zeta + Complex::polar(theta).scale(CIRCLE_RADIUS)) - at,
+                )
             })
             .collect();
         let terms = std::array::from_fn(|i| {
@@ -59,14 +62,14 @@ impl TransverseFrame {
                 s + g * Complex::polar(-k * theta)
             });
 
-            sum.scale(1.0 / (SAMPLES as f64 * R.powi(i as i32 + 1)))
+            sum.scale(1.0 / (SAMPLES as f64 * CIRCLE_RADIUS.powi(i as i32 + 1)))
         });
 
         Self {
             transverse,
             center: transverse.forward(g.x, g.y),
             pixels_per_metre: world_size / (2.0 * PI * transverse.ellipsoid().a),
-            eccentric: transverse.ellipsoid().eccentric(g.y.to_radians()),
+            isometric_correction: transverse.ellipsoid().isometric_correction(g.y.to_radians()),
             #[cfg(test)]
             zeta,
             terms,
@@ -92,8 +95,8 @@ impl TransverseFrame {
     }
 
     /// Its uniforms in `view.wgsl` (`plane`): the series' coefficients in pixels (two a vec4, the first's real and
-    /// imaginary parts first); the eccentricity's term at the center, pixels per metre, 2 (a transverse view), the
-    /// ellipsoid's eccentricity
+    /// imaginary parts first); the isometric latitude's correction at the center, pixels per metre, 2 (a transverse
+    /// view), the ellipsoid's eccentricity
     #[must_use]
     pub fn uniforms(&self) -> [[f32; 4]; 4] {
         let t = self.terms.map(|c| (c.0 * self.pixels_per_metre).as_vec2());
@@ -101,7 +104,7 @@ impl TransverseFrame {
         [
             [t[0].x, t[0].y, t[1].x, t[1].y],
             [
-                self.eccentric as f32,
+                self.isometric_correction as f32,
                 self.pixels_per_metre as f32,
                 2.0,
                 self.transverse.ellipsoid().e as f32,
@@ -149,6 +152,25 @@ mod tests {
                 // Within a tenth of a pixel
                 assert!((exact - summed).length() < 0.1, "zoom {zoom}: {exact} {summed}");
                 assert!((frame.mercator(exact) - m).length() < 1e-12);
+            }
+        }
+    }
+
+    #[test]
+    fn the_series_stays_within_a_pixel_across_its_longitudes_at_the_lowest_zoom() {
+        // UTM zone 20, on its central meridian, at the lowest zoom a transverse plane is drawn at: points as far
+        // east and west as it draws (0.5 rad)
+        let tm = Transverse::utm(isard_geodesy::projection::Ellipsoid::GRS80, 20, false);
+        let reach = 0.5f64.to_degrees();
+
+        for lat in [0.0, 16.0, 25.0, 45.0, 55.0] {
+            let frame = TransverseFrame::new(tm, isard_geodesy::crs::mercator(-63.0, lat), 512.0 * 2f64.powi(5));
+
+            for dlon in [reach, -reach] {
+                let m = isard_geodesy::crs::mercator(-63.0 + dlon, lat);
+                let error = (frame.offset(m) - frame.summed(m)).length();
+
+                assert!(error < 1.0, "latitude {lat}, {dlon}: {error} px");
             }
         }
     }

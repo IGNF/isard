@@ -10,7 +10,7 @@
 
 use super::sources::wfs::GetFeature;
 use glam::DVec3;
-use isard_graphic_engine::streaming::Streaming;
+use isard_graphic_engine::streaming::{Motion, Streaming};
 use isard_map::camera::View;
 use isard_map::camera::tiles::key_tile;
 use isard_map::camera::tiles::{ReliefTops, StreamedTiles, TileMeasure};
@@ -141,7 +141,7 @@ impl Follow {
             refine_pixels: FOLLOW_PIXELS,
             first_level: self.source.first_level,
         };
-        let wake = self.streaming.update(&self.source, &tiles, (true, false), now);
+        let wake = self.streaming.update(&self.source, &tiles, Motion::ARRIVED, now);
         let work = self.streaming.take_work();
 
         self.changed |= !work.unload.is_empty();

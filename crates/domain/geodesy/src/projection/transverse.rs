@@ -13,7 +13,7 @@ use super::ellipsoid::{Ellipsoid, asinh, hypot, sin_cos, wrap};
 use glam::DVec2;
 
 /// The step of the derivative the convergence and the scale are read from (of the isometric coordinate)
-const H: f64 = 1e-6;
+const DERIVATIVE_STEP: f64 = 1e-6;
 
 /// A transverse Mercator projection
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -31,19 +31,19 @@ pub struct Transverse {
     beta: [f64; 6],
 }
 
-/// ξ′ + i η′ moved by the series of coefficients `c`: ξ′ + Σ cⱼ sin(2jξ′) cosh(2jη′), η′ + Σ cⱼ cos(2jξ′) sinh(2jη′),
-/// that is ζ + Σ cⱼ sin(2jζ) of ζ = ξ′ + i η′. Summed by Clenshaw's recurrence (as `GeographicLib` and PROJ do), from
-/// sin 2ζ and cos 2ζ alone: bⱼ = 2 cos 2ζ bⱼ₊₁ − bⱼ₊₂ + cⱼ, the sum b₁ sin 2ζ. One sine, cosine and exponential for
-/// the six terms, in place of six of each
+/// ξ′ + i η′ moved by the series of `coefficients` c, times `sign` (1 for α, -1 for β, whose terms are subtracted):
+/// ξ′ + Σ cⱼ sin(2jξ′) cosh(2jη′), η′ + Σ cⱼ cos(2jξ′) sinh(2jη′), that is ζ + Σ cⱼ sin(2jζ) of ζ = ξ′ + i η′. Summed by
+/// Clenshaw's recurrence (as `GeographicLib` and PROJ do), from sin 2ζ and cos 2ζ alone: bⱼ = 2 cos 2ζ bⱼ₊₁ − bⱼ₊₂ +
+/// cⱼ, the sum b₁ sin 2ζ. One sine, cosine and exponential for the six terms, in place of six of each
 fn series(xi: f64, eta: f64, coefficients: &[f64; 6], sign: f64) -> (f64, f64) {
-    let (s, c) = sin_cos(2.0 * xi);
-    let e = (2.0 * eta).exp();
-    let (sh, ch) = (0.5 * (e - 1.0 / e), f64::midpoint(e, 1.0 / e));
-    let sine = Complex::new(s * ch, c * sh);
-    let twice_cosine = Complex::new(c * ch, -s * sh).scale(2.0);
+    let (sin_xi, cos_xi) = sin_cos(2.0 * xi);
+    let exp_eta = (2.0 * eta).exp();
+    let (sinh_eta, cosh_eta) = (0.5 * (exp_eta - 1.0 / exp_eta), f64::midpoint(exp_eta, 1.0 / exp_eta));
+    let sine = Complex::new(sin_xi * cosh_eta, cos_xi * sinh_eta);
+    let twice_cosine = Complex::new(cos_xi * cosh_eta, -sin_xi * sinh_eta).scale(2.0);
     let zero = Complex::new(0.0, 0.0);
-    let (b1, _) = coefficients.iter().rev().fold((zero, zero), |(b1, b2), &k| {
-        (twice_cosine * b1 - b2 + Complex::new(sign * k, 0.0), b1)
+    let (b1, _) = coefficients.iter().rev().fold((zero, zero), |(b1, b2), &coefficient| {
+        (twice_cosine * b1 - b2 + Complex::new(sign * coefficient, 0.0), b1)
     });
     let sum = b1 * sine;
 
@@ -184,7 +184,8 @@ impl Transverse {
     #[must_use]
     pub fn convergence_and_scale(&self, lon: f64, lat: f64) -> (f64, f64) {
         let zeta = self.isometric(lon, lat);
-        let d = (self.plane(zeta + Complex::new(H, 0.0)) - self.plane(zeta - Complex::new(H, 0.0))).scale(0.5 / H);
+        let step = Complex::new(DERIVATIVE_STEP, 0.0);
+        let d = (self.plane(zeta + step) - self.plane(zeta - step)).scale(0.5 / DERIVATIVE_STEP);
 
         (
             (-d.0.y).atan2(d.0.x),

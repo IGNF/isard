@@ -33,7 +33,7 @@ use isard_graphic_engine::renderer::feature_tables::FeatureTables;
 use isard_graphic_engine::renderer::tiles::UploadedTile;
 use isard_graphic_engine::renderer::{FEATURE_TEXELS, feature_texels_of_floats};
 use isard_graphic_engine::scene::shapes::Polygons;
-use isard_graphic_engine::streaming::{RETRY_FIRST_MS, Work};
+use isard_graphic_engine::streaming::{Motion, RETRY_FIRST_MS, Work};
 use isard_map::camera::View;
 use isard_map::camera::tiles::key_tile;
 use isard_map::camera::tiles::{ReliefTops, StreamedTiles, TileMeasure};
@@ -106,9 +106,11 @@ impl VectorTileStream {
             refine_pixels: REFINE_PIXELS,
             first_level: 0,
         };
-        let wake = layer
-            .streaming
-            .update(&self.source, &measure, (changed, at.moving), at.now);
+        let motion = Motion {
+            changed,
+            moving: at.moving,
+        };
+        let wake = layer.streaming.update(&self.source, &measure, motion, at.now);
 
         self.keep(layer.streaming.take_work());
         layer.show_drawn(at.frame);

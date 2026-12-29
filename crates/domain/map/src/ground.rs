@@ -22,7 +22,7 @@ use kept::KeptAltitudes;
 use serde::{Deserialize, Serialize};
 
 /// The relief's altitude under a point, without waiting for the GPU
-pub trait Ground {
+pub trait ReliefAltitude {
     /// The relief's altitude at a Mercator point (metres, exaggeration included), from the copy of its tiles kept on
     /// the CPU; None without relief or before its tiles
     fn relief_at(&self, m: DVec2) -> Option<f64>;
@@ -73,7 +73,7 @@ pub struct Exaggerated<'a> {
     pub exaggeration: f32,
 }
 
-impl Ground for Exaggerated<'_> {
+impl ReliefAltitude for Exaggerated<'_> {
     fn relief_at(&self, m: DVec2) -> Option<f64> {
         self.altitudes?.altitude(m).map(|h| h * f64::from(self.exaggeration))
     }
@@ -120,8 +120,8 @@ pub trait Relief: Raster + Layer {
     fn raised_by_geoid(&self) -> bool;
 }
 
-/// The relief's altitude under a point as the camera reads it (`Ground`), from a map's `terrain`: a function of the
-/// field alone, so that the camera's state (`nav`) stays free to move by it
+/// The relief's altitude under a point as the camera reads it (`ReliefAltitude`), from a map's `terrain`: a function of
+/// the field alone, so that the camera's state (`nav`) stays free to move by it
 #[must_use]
 pub fn relief_ground<R: Relief>(terrain: &Option<(R, f32)>) -> Exaggerated<'_> {
     Exaggerated {

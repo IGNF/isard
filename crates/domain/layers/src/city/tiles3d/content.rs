@@ -151,7 +151,8 @@ fn split_own<T>(given: &[T], count: impl Fn() -> Result<usize, String>) -> Resul
 
 /// An `.i3dm`: its model decoded once, then its triangles repeated at each instance (`tile transform × instance ×
 /// model`), each instance's vertices its feature. Refused before anything is repeated when its vertices, or its indices,
-/// would take more than a GPU's buffer holds (`MAX_BUFFER_BYTES`): a few megabytes of instances may ask for gigabytes
+/// would take more than a GPU's buffer holds (`MAX_BUFFER_BYTES`): a few megabytes of instances may ask for gigabytes.
+/// The model's points and splats are not drawn
 #[cfg(any(feature = "instanced", test))]
 fn decode_i3dm(
     bytes: &[u8],

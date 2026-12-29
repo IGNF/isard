@@ -33,8 +33,9 @@ impl Globe {
 impl Camera {
     /// Levels the blend into the plane is put off by under this camera's tilt: how much farther than its center the
     /// camera sees, the top edge of the view against the center (log2 of their distances on the plane, 0 when looking
-    /// straight down). A view of 1000 km at pitch 66 sees the ground 4,000 km away: on the plane, that far north is
-    /// the Mercator's stretched polar caps, and the horizon a straight line.
+    /// straight down). Without this, a view 1000 km wide at pitch 66, which sees the ground 4,000 km away, would
+    /// already be on the plane: far to the north it would show the polar regions as Mercator stretches them, and its
+    /// horizon would be a straight line instead of the globe's curve
     pub(super) fn globe_tilt(&self) -> f64 {
         let pitch = self.pitch.to_radians();
         let top = pitch + FOV / 2.0;
@@ -45,9 +46,12 @@ impl Camera {
             return GLOBE_TILT_LEVELS;
         }
 
-        let flat = 1.0 / (FOV / 2.0).cos();
+        // The same ratio when looking straight down
+        let ratio_looking_down = 1.0 / (FOV / 2.0).cos();
 
-        ((pitch.cos() / top.cos()) / flat).log2().clamp(0.0, GLOBE_TILT_LEVELS)
+        ((pitch.cos() / top.cos()) / ratio_looking_down)
+            .log2()
+            .clamp(0.0, GLOBE_TILT_LEVELS)
     }
 
     /// The sphere of this camera: its blend with the plane (zoom put off by the tilt), its radius in pixels and the

@@ -47,9 +47,9 @@ pub struct StreetWindTask {
 /// velocities of each cell, row after row from the north
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct StreetFlows {
-    /// The wind towards the east's
+    /// For the wind towards the east: its east and north velocities
     pub east: (Vec<f32>, Vec<f32>),
-    /// The wind towards the north's
+    /// For the wind towards the north: its east and north velocities
     pub north: (Vec<f32>, Vec<f32>),
 }
 

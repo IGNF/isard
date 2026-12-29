@@ -5,7 +5,7 @@
 
 use glam::DVec2;
 use isard_geodesy::crs::{
-    self as geo, CrsParameters, Named, Registry, epsg_code as code_of, grid_north_of as numeric_grid_north,
+    self as geo, CrsParameters, Named, PolarScale, Registry, epsg_code as code_of, grid_north_of as numeric_grid_north,
 };
 use isard_geodesy::projection::Ellipsoid;
 use js_sys::{Array, Float64Array, Function, Reflect};
@@ -362,8 +362,7 @@ pub fn polar_stereographic(a: f64, f: f64, north: bool, lat_ts: f64, k0: f64, lo
     projected(CrsParameters::Polar {
         ellipsoid: Ellipsoid::new(a, f),
         north,
-        lat_ts,
-        k0,
+        scale: PolarScale::of_numbers(lat_ts, k0),
         lon0,
         false_origin: (x0, y0),
     })

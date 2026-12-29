@@ -1,13 +1,13 @@
 //! The raster tiles a view wants on the streaming traversal (`isard_graphic_engine::streaming` over
 //! `ground::pyramid::XyzSource`, measured by `isard_map::camera::tiles::StreamedTiles` at 362 CSS pixels) against a
-//! frozen reference, `tests/fixtures/raster-tiles-in-view.json` (levels 0 to 19): the same tiles, in the same order, for
-//! every view that does not hold the previous one's (`held`: the hysteresis follows the view before, not the measure
-//! alone).
+//! frozen reference, `tests/fixtures/raster-tiles-in-view.json` (levels 0 to 19): the same tiles, in the same order,
+//! for every view that does not hold the previous one's (`held`: the hysteresis follows the view before, not the
+//! measure alone).
 
 mod common;
 
 use common::{camera, tops};
-use isard_graphic_engine::streaming::Streaming;
+use isard_graphic_engine::streaming::{Motion, Streaming};
 use isard_map::camera::tiles::{StreamedTiles, TileMeasure, key_tile};
 use isard_map::ground::pyramid::{RASTER_PIXELS, XyzSource};
 use serde_json::Value as Json;
@@ -40,7 +40,7 @@ fn the_traversal_wants_the_recorded_raster_tiles() {
         };
         let mut streaming = Streaming::<()>::new(glam::DVec3::ZERO, 1.0, usize::MAX);
 
-        streaming.update(&source, &measure, (true, false), 0.0);
+        streaming.update(&source, &measure, Motion::ARRIVED, 0.0);
 
         let wanted: Vec<[u32; 3]> = streaming
             .wanted()

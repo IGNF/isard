@@ -6,9 +6,9 @@ use isard_graphic_engine::formats::gltf::write_glb;
 use serde::{Deserialize, Serialize};
 
 /// Degrees between the rows and the columns of a 360° photo's band
-const STEP: f64 = 5.0;
+const BAND_STEP_DEGREES: f64 = 5.0;
 /// Degrees of a 360° photo shown above and below the horizon
-const TILT: f64 = 40.0;
+const BAND_HALF_HEIGHT_DEGREES: f64 = 40.0;
 /// Width over height of an image whose size its header does not give
 const UNKNOWN_ASPECT: f64 = 4.0 / 3.0;
 
@@ -122,15 +122,15 @@ pub fn mesh(shape: &PhotoShape, aspect: f64) -> PhotoMesh {
         });
     }
     let range = |from: f64, to: f64| -> Vec<f64> {
-        // Steps of about `STEP`, a whole number of them from one end to the other
-        let count = ((to - from) / STEP).round().max(1.0) as usize;
+        // Steps of about `BAND_STEP_DEGREES`, a whole number of them from one end to the other
+        let count = ((to - from) / BAND_STEP_DEGREES).round().max(1.0) as usize;
 
         (0..=count)
             .map(|i| from + (to - from) * i as f64 / count as f64)
             .collect()
     };
     let half = span.min(360.0) / 2.0;
-    let mut rows = range(-TILT, TILT);
+    let mut rows = range(-BAND_HALF_HEIGHT_DEGREES, BAND_HALF_HEIGHT_DEGREES);
 
     rows.reverse();
 
@@ -207,6 +207,11 @@ fn segments(bytes: &[u8]) -> impl Iterator<Item = (u16, std::ops::Range<usize>)>
     let mut at = if u16_at(0) == Some(0xffd8) { 2 } else { bytes.len() };
 
     std::iter::from_fn(move || {
+        // Any number of `FF` may fill the room before a marker (ITU-T T.81, B.1.1.2)
+        while u16_at(at)? == 0xffff {
+            at += 1;
+        }
+
         let (marker, length) = (u16_at(at)?, usize::from(u16_at(at + 2)?));
         let end = at + 2 + length;
         // The last may be cut short: a header alone
@@ -441,6 +446,11 @@ mod tests {
 
         assert_eq!(image_size(&png), Some([640, 480]));
         assert_eq!(image_size(&jpeg), Some([400, 300]));
+        // Fill bytes before a marker
+        assert_eq!(
+            image_size(&[&jpeg[..8], &[0xff, 0xff], &jpeg[8..]].concat()),
+            Some([400, 300])
+        );
         assert_eq!(image_size(b"GIF89a"), None);
     }
 

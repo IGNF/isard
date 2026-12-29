@@ -14,11 +14,18 @@ use isard_geodesy::crs::longitude_near;
 use isard_map::camera::View;
 use serde::{Deserialize, Serialize};
 
-/// Degrees across the view of a line of sight: its middle pixel some ten centimetres wide at 5 km
+/// Degrees across the view of a line of sight: its middle pixel some fourteen centimetres wide at 5 km
 pub const ANGLE: f64 = 0.2;
 
+/// How far short of a line's end its first surface still is the end itself (`sees`): these metres, and this much of the
+/// line's length. isard's own choice, no published rule: 4 m at 1 km, 31 m at 10 km
+const END_TOLERANCE_METRES: f64 = 1.0;
+const END_TOLERANCE_PER_METRE: f64 = 0.003;
+
 /// The view from `from` looking at `to` (the local frame of `view`, `per_metre` its units per metre there): from a
-/// tenth of a metre, or the line's two-thousandth, to past `to`. None for a line shorter than a centimetre
+/// tenth of a metre, or the line's two-thousandth, to past `to`: what stands nearer to `from` than that is not seen
+/// (2.5 m on a line of 5 km), the price of the depth's precision at the other end. None for a line shorter than a
+/// centimetre
 #[must_use]
 pub fn view(view: &View, (from, to): (DVec3, DVec3), per_metre: f64) -> Option<View> {
     let line = to - from;
@@ -47,11 +54,11 @@ pub fn fraction(sight: &View, (from, to): (DVec3, DVec3), depth: f64) -> f64 {
 }
 
 /// Whether the end of a line `metres` long is seen with its first surface at `fraction` of it: that surface at the end
-/// itself (a point on the ground, on a roof, a summit the line grazes up to), a metre and three thousandths of the
-/// line short of it at most (the relief's and the depth's precision)
+/// itself (a point on the ground, on a roof, a summit the line grazes up to), or short of it by the relief's and the
+/// depth's precision at most: `END_TOLERANCE_METRES` and `END_TOLERANCE_PER_METRE` of the line
 #[must_use]
 pub fn sees(fraction: f64, metres: f64) -> bool {
-    fraction >= 1.0 - (1.0 + 0.003 * metres) / metres.max(1e-9)
+    fraction >= 1.0 - (END_TOLERANCE_METRES + END_TOLERANCE_PER_METRE * metres) / metres.max(1e-9)
 }
 
 /// Metres above the surface drawn under it of the point looking, when the page gives none: eye level
@@ -420,8 +427,8 @@ mod tests {
 
     #[test]
     fn an_end_on_a_surface_is_seen() {
-        // Nothing in the way, the end on the ground, a summit grazed three metres short of it on a kilometre; a hill ten
-        // metres short
+        // Nothing in the way, the end on the ground, a summit grazed three metres short of it on a kilometre; a hill
+        // ten metres short
         assert!(sees(f64::INFINITY, 1000.0) && sees(0.997, 1000.0));
         assert!(!sees(0.99, 1000.0));
     }

@@ -28,12 +28,12 @@ too; the demonstration targets macOS.
 | drag | pans, kept going on release |
 | right drag, or Ctrl or Shift and drag | turns and tilts around what the cursor grabbed |
 | wheel, two-finger scroll, pinch | zooms around the cursor (the wheel eased, the trackpad direct) |
+| double click, with Shift | zooms in by a level around the cursor; out |
 | two-finger rotation | turns |
 | arrows, Shift and arrows | pan; turn and tilt |
 | + - 0 | zoom in, out; face north |
-| W A S D E Q, with Shift four times as fast | at street level, fly the eye while held |
 | hover | prints the feature under the pointer when it changes |
-| click | prints the feature clicked: its layer, and a vector tile's style layer, source layer and properties |
+| click, a finger's tap | prints the feature clicked: its layer, and a vector tile's style layer, source layer and properties |
 | N | night and day |
 | Escape | quits |
 
@@ -43,10 +43,12 @@ answer read back a frame or two later, through the same picking pass on both bac
 
 The rates, easings and inertia are the page's own code (`isard_map::navigation::controls`, through the engine's
 `drag`, `release`, `wheel`, `key`, `flyKey`), the moves the navigation's (`pan`, `zoom_at`, `rotate`, `set_pivot`): the
-camera behaves as in a browser. The `--backend metal` window reads its events through the same `src/app/controls.rs`
+camera behaves as in a browser, but for two things. No option puts the camera at street level, though the keys that fly
+the eye there (W A S D E Q) are read. The system's setting for reduced motion is not read: the keys always ease the
+camera, where the page jumps under `prefers-reduced-motion`. The `--backend metal` window reads its events through the same `src/app/controls.rs`
 (its `Gestures` the navigation's calls with the map's surfaces), tested to give wgpu's camera for the same events.
 
-`--profile` waits 15 s for the map to load, then runs the moves of `bun run profile` (a pan of a third of the screen, a
+`--profile` waits 15 s for the map to load, then runs the moves of `bun run profile` (a pan of a sixth of the screen, a
 zoom out of three levels and back, a turn of 60°, a tilt of 15°, back) and prints the frame times per phase: the
 frames a second and their intervals, the engine's CPU time a frame (`render`, as the page's 'render' event), the whole
 frame on the main thread, the GPU time from the frame's timestamps and by part. `--screenshot out.png` draws the map
@@ -68,7 +70,8 @@ each a URL or a file's path; a `camera` or `corners` as on the page), on either 
 `VideoDecode` port of `isard-system`: AVFoundation on Apple's systems; on Linux and Windows the option answers "videos
 are not available on this OS yet" (GStreamer or FFmpeg, Media Foundation: to come). The map's clock drives the video
 (the frame shown is the one at the map's time, the video looping), as Cesium's `VideoSynchronizer` does; a screenshot
-shows its first frame. The drone-video example's file, thrown from its metadata's cameras:
+shows its first frame. A video given by its URL is copied to the temporary folder, for the decoder reads a file, and
+deleted when the application closes. The drone-video example's file, thrown from its metadata's cameras:
 
 ```sh
 cargo run --release -p isard-native -- --center -104.851006,41.106802 --zoom 18 --pitch 50 --bearing 52.61 \

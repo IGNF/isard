@@ -1,8 +1,8 @@
-//! The map's settings (sent again to each new engine), its methods of time (`map.setTime`, `play`, `setSun`…) and its description's keys in the
-//! public API, declared once for every binding. Never compiled: wasm-facade reads it (`wasm-facade.toml`). A method's
-//! `map = "<jsName>"` is the call of the map module's object behind it (`MapModel`, `bindings/map`), which keeps the
-//! map across the page's engines; `option` the map's option that the bindings take again through it (`<isard-map>`'s
-//! attribute, `<IsardMap>`'s prop).
+//! The map's settings (sent again to each new engine), its methods of time (`map.setTime`, `play`, `setSun`…) and its
+//! description's keys in the public API, declared once for every binding. Never compiled: wasm-facade reads it
+//! (`wasm-facade.toml`). A method's `map = "<jsName>"` is the call of the map module's object behind it (`MapModel`,
+//! `bindings/map`), which keeps the map across the page's engines; `option` the map's option that the bindings take
+//! again through it (`<isard-map>`'s attribute, `<IsardMap>`'s prop).
 
 /// The color behind the map, as the map keeps it (its `settings`)
 #[api(settings)]

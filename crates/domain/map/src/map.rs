@@ -6,7 +6,7 @@
 //! - `layer`: what the map asks of a layer, the one contract of a layer (`Layer`)
 //! - `host`: what a layer loading its own data asks of the application (`LayerHost`)
 //! - `update`: the map's turn before a frame (`Map::update`: the relief, the raster layers composed on the ground, the
-//!   other layers in their order, the steps to draw), what it tells its layers, the tiles it unloads past its budget
+//!   other layers in their order, the steps to draw), what it gives its layers, the tiles it unloads past its budget
 //! - `masks`: the raster layers cut by a mask of data, given their mask's tiles
 //! - `pick`: the layers a picking pass draws and the feature its answer names
 //! - `model`: what an application keeps of its map across engines: the layers' order, the clock, the sun (`Model`)
@@ -26,7 +26,7 @@ pub mod update;
 use crate::camera::View;
 use crate::camera::tiles::ReliefTops;
 use crate::ground::tiles::GroundTiles;
-use crate::ground::{Ground as _, Relief, relief_ground};
+use crate::ground::{Relief, ReliefAltitude as _, relief_ground};
 use crate::navigation::{Navigation, Probes};
 use isard_graphic_engine::renderer::glyph_atlas::Atlases;
 use isard_graphic_engine::renderer::ground::{Clock, Ground};
@@ -125,7 +125,7 @@ impl<L: Layer + ?Sized, R: Relief> Map<L, R> {
 
     /// The GPU memory its layers' tiles may hold: its budget less what the raster pools take (theirs and the
     /// relief's; `budgets::tiles_budget`). A raster layer holds its pool whole from its creation, so it counts for
-    /// nothing among the tiles (`Layer::held`)
+    /// nothing among the tiles (`Layer::gpu_bytes`)
     #[must_use]
     pub fn tiles_budget(&self) -> usize {
         let pools: usize = self
@@ -175,9 +175,9 @@ impl<L: Layer + ?Sized, R: Relief> Map<L, R> {
             .map(|altitude| altitude - self.sea_level(lon, lat))
     }
 
-    /// The relief's altitude above the sea at a position in degrees, and the sea level's height above the ellipsoid, both
-    /// without the vertical exaggeration: what an altitude in true metres is compared with. The altitude is None as
-    /// `elevation_at`'s is
+    /// The relief's altitude above the sea at a position in degrees, and the sea level's height above the ellipsoid,
+    /// both without the vertical exaggeration: what an altitude in true metres is compared with. The altitude is None
+    /// as `elevation_at`'s is
     #[must_use]
     pub fn true_heights(&self, lon: f64, lat: f64) -> (Option<f64>, f64) {
         let Some((source, _)) = &self.terrain else {

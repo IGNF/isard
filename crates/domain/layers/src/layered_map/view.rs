@@ -18,7 +18,7 @@ use crate::relief::layer::ReliefLayer;
 use crate::vector_tiles::loading::labels::{LabelImages, LabelsAt};
 use crate::xyz::host::RasterHost;
 use crate::xyz::layer::{UNCLIPPED, as_raster, as_raster_mut};
-use isard_analysis::visibility::probe::{CameraProbes, Look, Probe, SIDE, Solid};
+use isard_analysis::visibility::probe::{CameraProbes, Look, ProbeQueue, SIDE, Solid};
 use isard_analysis::visibility::viewshed::{Reach, relief_tiles};
 use isard_graphic_engine::renderer::depth_copy::{DepthCopy, Due};
 use isard_graphic_engine::renderer::draw::{DrawList, Pass, Passes, Placeholder, Resources};
@@ -58,7 +58,7 @@ pub struct MapView<B: Backend, H: RasterHost> {
     pub placement: Placement,
     /// What the map measures by drawing (the first surface on the camera's arm, the highest round its eye, what stands
     /// at a position), made on first use
-    pub probe: Option<Probe>,
+    pub probe: Option<ProbeQueue>,
     /// What the probes are drawn into, made with the first: the solid scene's depth packed in a color, and its depth
     pub probe_target: Option<(Image, Image)>,
     /// The sun's shadows and the night, None without a sun
@@ -382,10 +382,10 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
         let (steps, loading) = map.map.update(&inputs, (&around, heights), &mut hooks);
         let labels_settling = hooks.labels_settling;
 
-        // The raster layers' masks in the pages their tiles were just copied into
+        // What the raster layers draw into the slots their tiles were just copied into
         for (_, layer) in map.map.layers.iter_mut() {
             if let Some(source) = as_raster_mut::<dyn Layer, H>(&mut **layer) {
-                source.prepare_mask(gpu);
+                source.prepare_slots(gpu);
             }
         }
         // The tiles least recently drawn past the budgets given back
@@ -749,7 +749,7 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
                 continue;
             };
             let layering = Layering {
-                repeats: layer.repeats(),
+                repeats: layer.repeats_on_world_copies(),
                 columns: swipe.and_then(|swipe| swipe.columns(*id, pixel_ratio)),
                 ..Layering::PLAIN
             };

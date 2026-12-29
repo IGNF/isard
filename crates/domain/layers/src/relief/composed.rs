@@ -148,18 +148,18 @@ pub fn coverage(extent: &Extent, tile: TileId) -> Coverage {
     Coverage::Pixels(out)
 }
 
-/// The part of `ancestor`'s altitudes (tile `ancestor`, coarser than `tile`) over `tile`, interpolated between its
-/// pixels; the nearest where one around is missing
+/// The part of the altitudes of a coarser tile (`heights`, of tile `ancestor`) that lies over `tile`, interpolated
+/// between its pixels; the nearest pixel where one around has none
 #[must_use]
-pub fn cut_from_ancestor(ancestor: &[f32], from: TileId, tile: TileId) -> Vec<f32> {
-    let levels = tile.z - from.z;
+pub fn cut_from_ancestor(heights: &[f32], ancestor: TileId, tile: TileId) -> Vec<f32> {
+    let levels = tile.z - ancestor.z;
     let scale = 0.5f64.powi(i32::from(levels));
     let side = SIDE as f64;
     let origin = DVec2::new(
-        f64::from(tile.x - (from.x << levels)) * side * scale,
-        f64::from(tile.y - (from.y << levels)) * side * scale,
+        f64::from(tile.x - (ancestor.x << levels)) * side * scale,
+        f64::from(tile.y - (ancestor.y << levels)) * side * scale,
     );
-    let at = |i: usize, j: usize| f64::from(ancestor[j.min(SIDE - 1) * SIDE + i.min(SIDE - 1)]);
+    let at = |i: usize, j: usize| f64::from(heights[j.min(SIDE - 1) * SIDE + i.min(SIDE - 1)]);
     let mut out = Vec::with_capacity(PIXELS);
 
     for row in 0..SIDE {

@@ -1,6 +1,6 @@
 // A point cloud's points (after `view.wgsl`): each one a quad facing the screen, an instance of its node's vertices
-// (`renderer::points`), colored by its RGB, its class (a palette, which also hides classes), its altitude or its
-// intensity (a ramp), sized in pixels or by the spacing of its level (Potree's adaptive size: the spacing of the
+// (`renderer::points`), colored by its RGB, its class (a palette, which also hides classes), its altitude (a
+// ramp) or its intensity (grey), sized in pixels or by the spacing of its level (Potree's adaptive size: the spacing of the
 // deepest level drawn there, projected at its distance), square or round
 
 struct Node {
@@ -85,6 +85,7 @@ fn vertex(p: Point) -> PointOut {
   } else if (mode == 3u) {
     let t = clamp((f32(p.intensity.x) - look.range.x) / span, 0.0, 1.0);
 
+    // Grey, the dark ones lifted (0.7: chosen by eye)
     rgb = vec3<f32>(pow(t, 0.7));
   }
 

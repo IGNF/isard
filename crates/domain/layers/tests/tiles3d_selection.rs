@@ -13,7 +13,7 @@
 //! capped here (the layer asks a few at a time, in the same order).
 
 use isard_graphic_engine::spatial::{HAS_CONTENT, NO_NODE};
-use isard_graphic_engine::streaming::{Policy, SIBLINGS, Streaming};
+use isard_graphic_engine::streaming::{Motion, Policy, SIBLINGS, Streaming};
 use isard_layers::city::tiles3d::source::{COVERAGE_LEVELS, ROOT, Tiles3dSource};
 use isard_layers::city::tiles3d::tileset::Content;
 use isard_map::camera::volumes::Focus;
@@ -129,7 +129,7 @@ fn settle(
     for _ in 0..200 {
         let read: &Tiles3dSource = source;
 
-        streaming.update(read, &read.seen_from(view, focus), (false, false), 0.0);
+        streaming.update(read, &read.seen_from(view, focus), Motion::STILL, 0.0);
 
         let mut answered = false;
 
@@ -358,7 +358,7 @@ fn a_coarser_error_draws_what_it_draws_from_the_start() {
         refined.max_error = 32.0;
         let read = &source;
 
-        refined.update(read, &read.seen_from(&view, None), (true, false), 0.0);
+        refined.update(read, &read.seen_from(&view, None), Motion::ARRIVED, 0.0);
         settle(&mut refined, &mut source, &files_of, (&view, None), ("all", 0));
 
         let mut source = Tiles3dSource::new(url);
@@ -468,7 +468,10 @@ fn a_box_far_from_the_camera_gets_its_coverage() {
             streaming.update(
                 &*source,
                 &source.seen_from(&view, None),
-                (now == 0, false),
+                Motion {
+                    changed: now == 0,
+                    moving: false,
+                },
                 f64::from(now),
             );
             for load in streaming.take_work().load {

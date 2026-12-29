@@ -504,7 +504,7 @@ mod tests {
     use crate::vector_tiles::prepare::prepare;
     use crate::vector_tiles::styles::TileAt;
 
-    /// A tile of a fill, a line and a raised polygon, prepared under a style drawing them
+    /// An empty tile, prepared under a style of a background, a fill and a line
     fn prepared() -> PreparedTile {
         let style = Style::parse(
             r##"[{"id":"bg","type":"background","paint":{"background-color":"#eee"}},

@@ -1,7 +1,7 @@
-//! The visibility analyses in the public API (`map.setClipVolume`, `map.setViewshed`), declared once for every binding. Never compiled:
-//! wasm-facade reads it (`wasm-facade.toml`), isard's TypeScript target writes the methods into `GeoMap`'s generated
-//! base (`map.api.ts`). The objects they take are declared where the engine reads them (`clip::ClipVolume`,
-//! `viewshed::ViewshedOptions`).
+//! The visibility analyses in the public API (`map.setClipVolume`, `map.setViewshed`), declared once for every binding.
+//! Never compiled: wasm-facade reads it (`wasm-facade.toml`), isard's TypeScript target writes the methods into
+//! `GeoMap`'s generated base (`map.api.ts`). The objects they take are declared where the engine reads them
+//! (`clip::ClipVolume`, `viewshed::ViewshedOptions`).
 
 /// `GeoMap`'s visibility analyses
 #[api(class, map_methods)]

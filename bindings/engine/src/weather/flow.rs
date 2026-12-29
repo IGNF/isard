@@ -143,15 +143,17 @@ impl Engine {
     ///
     /// # Errors
     ///
-    /// Throws (to JavaScript) when it is not such an object
+    /// Throws (to JavaScript) when it is not such an object, or one of its colors is not a CSS color
     #[cfg(target_arch = "wasm32")]
     #[wasm_bindgen(js_name = setFlowStyle)]
     pub fn set_flow_style(&mut self, id: u32, style: &JsValue) -> Result<(), crate::host::Error> {
         let style = FlowStyle::from_json(&crate::js::json_of(style))?;
 
-        self.change_flow(id, |layer| layer.set_style(&style));
+        let mut styled = Ok(());
 
-        Ok(())
+        self.change_flow(id, |layer| styled = layer.set_style(&style));
+
+        styled.map_err(crate::host::Error::from)
     }
 
     /// Moves a flow layer's particles by `seconds` at once, in the current view (a still image after so many steps);

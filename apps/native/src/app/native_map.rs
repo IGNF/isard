@@ -234,8 +234,8 @@ impl<B: NativeBackend> NativeMap<B> {
     pub fn camera_as_moved(&self) -> Camera {
         let mut camera = self.map_view.layered.map.nav.camera.clone();
 
-        if let Some((pitch, zoom)) = self.map_view.layered.map.nav.held() {
-            (camera.pitch, camera.zoom) = (pitch, zoom);
+        if let Some(asked) = self.map_view.layered.map.nav.asked() {
+            (camera.pitch, camera.zoom) = (asked.pitch, asked.zoom);
         }
 
         camera

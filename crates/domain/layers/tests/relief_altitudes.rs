@@ -62,7 +62,7 @@ fn a_tile_raised_to_the_ellipsoid_gains_the_geoid_height_proj_gives() {
 
             let h = f64::from(heights[j * size + i]);
 
-            ((h - expected).abs() >= grid.within + 0.01)
+            ((h - expected).abs() >= grid.max_error_metres + 0.01)
                 .then(|| format!("{} at {lon}, {lat}: {h}, PROJ {expected}", grid.name))
         })
         .collect();

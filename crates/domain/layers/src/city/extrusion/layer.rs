@@ -244,7 +244,12 @@ impl ExtrusionLayer {
             high + MAX_HEIGHT * frame.view.vertical * f64::from(exaggeration.unwrap_or(1.0)),
         );
 
-        (heights, world_shift(batch.origin, frame.view.center), batch.reach, true)
+        Look {
+            heights,
+            world_shift: world_shift(batch.origin, frame.view.center),
+            margin: batch.reach,
+            inside_far_plane: true,
+        }
     }
 
     /// Removes the batch `key` (nothing if there is none)

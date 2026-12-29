@@ -82,21 +82,22 @@ use std::f64::consts::PI;
 /// Size of the world in CSS pixels at zoom 0 (`MapLibre` convention)
 pub const TILE_SIZE: f64 = 512.0;
 /// How much further the far plane goes over relief, whose valleys lie below the center and are seen further than the
-/// plane at its altitude: further would cost depth precision, nearer would cut deep valleys off at the horizon
+/// plane at its altitude: further would cost depth precision, nearer would cut deep valleys off at the horizon. isard's
+/// own
 const VALLEY_MARGIN: f64 = 1.25;
-/// Default pitch limit; `Camera::max_pitch` can raise it up to `PITCH_LIMIT`
+/// Default pitch limit; `Camera::max_pitch` can raise it up to `PITCH_LIMIT`. isard's own
 pub const MAX_PITCH: f64 = 70.0;
 /// Highest pitch a camera accepts: above, the view is almost all horizon
 pub const PITCH_LIMIT: f64 = 85.0;
 /// Under a camera tilted past the horizon, the ground is drawn up to this many center distances away (where the
-/// fog of `Atmosphere` hides the edge)
+/// fog of `Atmosphere` hides the edge). isard's own
 pub const FAR_LIMIT: f64 = 100.0;
 
 /// Default lower zoom bound (`Camera::min_zoom`); on the globe the floor is lowered with the latitude (`clamp`)
 pub const MIN_ZOOM: f64 = 0.0;
 /// Default upper zoom bound (`Camera::max_zoom`)
 pub const MAX_ZOOM: f64 = 22.0;
-/// Globe projection: full sphere up to this zoom…
+/// Globe projection: full sphere up to this zoom… (both zooms isard's own)
 pub const GLOBE_FULL: f64 = 5.0;
 /// …blending into the Mercator plane up to this one
 pub const GLOBE_NONE: f64 = 7.0;
@@ -225,7 +226,8 @@ impl Camera {
         }
 
         // On the globe, the zoom follows the latitude to keep the globe's size (`shift_center`): the floor is the
-        // equator's, lowered by the same amount, so the whole globe can be seen from any latitude
+        // equator's, lowered by the same amount (`MapLibre`'s `getZoomAdjustment` from the equator), so the whole globe
+        // can be seen from any latitude
         let floor = if let Some(plane) = &self.plane {
             self.min_zoom.max(plane::min_zoom(plane))
         } else if self.globe {
@@ -266,7 +268,9 @@ impl Camera {
         let pitch = self.pitch.to_radians();
         let center_distance = 0.5 * self.height / (FOV / 2.0).tan();
         let globe = self.globe();
-        // Far plane: just past the furthest ground point visible at the top of the screen…
+        // `MapLibre`'s near and far planes (`MercatorTransform`, `_calculateNearFarZ`), without its terms for the
+        // horizon and for a center below sea level. Far plane: just past the furthest ground point visible at the top
+        // of the screen, by the law of sines…
         let top_angle = (PI / 2.0 - pitch - FOV / 2.0).max(0.01);
         let top_half = (FOV / 2.0).sin() * center_distance / top_angle.sin();
         // (past the horizon, at `FAR_LIMIT` center distances)
@@ -940,8 +944,8 @@ mod tests {
             let m = v.enu_matrix(DVec3::new(lon, lat, 500.0));
             let (e, n, u) = (m.x_axis.truncate(), m.y_axis.truncate(), m.z_axis.truncate());
 
-            // A rigid frame scaled to the sphere: orthogonal axes of k pixels per metre, east × north = up once the local
-            // frame's y (south) is flipped back, as the view does
+            // A rigid frame scaled to the sphere: orthogonal axes of k pixels per metre, east × north = up once the
+            // local frame's y (south) is flipped back, as the view does
             for axis in [e, n, u] {
                 assert!((axis.length() / k - 1.0).abs() < 1e-9);
             }
@@ -1281,8 +1285,8 @@ mod tests {
         // On the globe, none
         assert_eq!(globe(0.5).view().copies(), Vec::<f64>::new());
 
-        // Tilted to the horizon a few levels in, none: the ground past a quarter of a world is a few rows of pixels there,
-        // and each copy draws the ground and the layers again
+        // Tilted to the horizon a few levels in, none: the ground past a quarter of a world is a few rows of pixels
+        // there, and each copy draws the ground and the layers again
         let mut tilted = Camera::new(2.35, 48.85, 6.0);
 
         tilted.width = 1280.0;

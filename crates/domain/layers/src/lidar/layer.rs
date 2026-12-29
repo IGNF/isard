@@ -36,7 +36,7 @@ use isard_graphic_engine::renderer::meshes::vertices::points::STRIDE;
 use isard_graphic_engine::renderer::picking::{Hit, Nodes};
 use isard_graphic_engine::renderer::points::PointDraws;
 use isard_graphic_engine::spatial::HAS_CONTENT;
-use isard_graphic_engine::streaming::{NextUpdate, Streaming};
+use isard_graphic_engine::streaming::{Motion, NextUpdate, Streaming};
 use isard_map::camera::volumes::StreamedVolumes;
 use isard_map::map::host::LayerHost;
 use isard_map::map::layer::FrameScene;
@@ -215,14 +215,14 @@ impl Loading {
 }
 
 /// The points of a node on the GPU, and where they are
-struct NodePoints {
+struct DrawnNode {
     points: UploadedPoints,
     anchor: Anchor,
     /// The frame that last drew them
     used: u64,
 }
 
-impl NodePoints {
+impl DrawnNode {
     /// Bytes of their vertices on the GPU
     fn bytes(&self) -> usize {
         self.points.count as usize * STRIDE
@@ -260,7 +260,7 @@ pub struct PointCloudLayer {
     /// The application's own files, asked for each cell (`Files::Asked`)
     own: Option<OwnFiles>,
     /// Which nodes the view wants, draws and asks for; each one's points on the GPU, held by its node
-    streaming: Streaming<NodePoints>,
+    streaming: Streaming<DrawnNode>,
     /// Its files once their head is read, by their number in the source
     clouds: Vec<Option<Cloud>>,
     /// The requests in flight, by node
@@ -284,7 +284,7 @@ pub struct PointCloudLayer {
     /// only if one changed
     seen: Option<(DMat4, DVec2, f64, f64, u64)>,
     /// Contents let go, freed at the next frame (the last one may still list them)
-    released: Vec<NodePoints>,
+    released: Vec<DrawnNode>,
     /// The next update the streaming needs, and the frame asked for it
     next_update: NextUpdate,
     /// Counters of the last frame
@@ -293,7 +293,7 @@ pub struct PointCloudLayer {
 }
 
 /// A streaming without a tree yet; the nodes kept besides the view's left to the map's GPU memory budget (`unloadable_nodes`)
-fn new_streaming() -> Streaming<NodePoints> {
+fn new_streaming() -> Streaming<DrawnNode> {
     Streaming::new(DVec3::ZERO, PointStyle::default().max_error, usize::MAX)
 }
 
@@ -471,7 +471,11 @@ impl PointCloudLayer {
         let changed = self.seen != Some(seen);
         let volumes = StreamedVolumes::new(view, None, |key| source.volume(key)).foveal();
 
-        let due = streaming.update(source, &volumes, (changed, loading.moving), self.host.now());
+        let motion = Motion {
+            changed,
+            moving: loading.moving,
+        };
+        let due = streaming.update(source, &volumes, motion, self.host.now());
 
         // A frame when the streaming needs one though nothing moves (a request waiting for its turn, a retry after a
         // failure)
@@ -577,7 +581,7 @@ impl PointCloudLayer {
 
     /// GPU memory of its nodes (bytes): what the map's budget counts
     #[must_use]
-    pub fn held(&self) -> usize {
+    pub fn gpu_bytes(&self) -> usize {
         self.streaming.held_bytes()
     }
 
@@ -646,12 +650,12 @@ impl isard_map::map::layer::Layer for PointCloudLayer {
     }
 
     // Its lit points laid over the frame once
-    fn repeats(&self) -> bool {
+    fn repeats_on_world_copies(&self) -> bool {
         false
     }
 
-    fn held(&self) -> usize {
-        Self::held(self)
+    fn gpu_bytes(&self) -> usize {
+        Self::gpu_bytes(self)
     }
 
     fn unloadable(

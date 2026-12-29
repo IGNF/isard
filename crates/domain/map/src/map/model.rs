@@ -31,7 +31,7 @@ impl<T> Model<T> {
         }
     }
 
-    /// Whether its sun follows its clock: told again at each change of the time
+    /// Whether its sun follows its clock: given again to the map at each change of the time
     #[must_use]
     pub fn sun_follows_clock(&self) -> bool {
         self.sun.is_some_and(|sun| sun.clock)

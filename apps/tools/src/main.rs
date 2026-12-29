@@ -1,7 +1,7 @@
 //! isard's command line: data prepared before the map by the computations the map runs (`isard-geodesy`), so that a
-//! file prepared once and the same file reprojected on the fly give the same numbers; and each crate played on its
-//! own, without the map nor a GPU: a file read by the crate that owns its format, the tiles a camera chooses, a
-//! layer's draw list.
+//! file prepared once and the same file reprojected on the fly give the same numbers; and parts of isard played on
+//! their own, without the map nor a GPU: a file read by the module that owns its format, the tiles a camera chooses,
+//! a layer's draw list.
 //!
 //! ```sh
 //! cargo run --release -p isard-tools -- reproject parcels.geojson parcels-wgs84.geojson
@@ -14,10 +14,11 @@
 //!   latitudes and attitudes against the true north
 //! - `proj-check`: the reference points of the projections (`tests/fixtures/crs.json`) and of the geoid
 //!   (`tests/fixtures/geoid.json`) made again with PROJ and compared
-//! - `splat-tiles`: a file of Gaussian splats cut into 3D Tiles with levels of detail (`isard-layers`'s decoders)
-//! - `inspect`: a file read by the crate that owns its format, found by its first bytes (`isard-layers`' LAS, LAZ and
-//!   COPC, `isard-layers`' GRIB2 and NetCDF, `isard-layers`'s tiles), and what it understands of it
-//! - `tiles`: the tiles a camera chooses (`isard-map`'s camera, the tiles `isard_map::ground::tiles::GroundTiles` streams), on the plane or the globe
+//! - `splat-tiles`: a file of Gaussian splats cut into 3D Tiles with levels of detail, which `isard-layers`' `city::tiles3d` reads
+//! - `inspect`: a file read by the module of `isard-layers` that owns its format, found by its first bytes (`lidar` for
+//!   LAS, LAZ and COPC, `fields` for GRIB2 and NetCDF, `city::tiles3d` for tiles), and what it understands of it
+//! - `tiles`: the tiles a camera chooses (`isard-map`'s camera, the tiles
+//!   `isard_map::ground::tiles::GroundTiles` streams), on the plane or the globe
 //! - `assets`: the files isard loads from third-party hosts by default (web-ifc, fonts, styles and sprites) gathered
 //!   into a folder for a closed network
 //! - `draws`: a scene's layers prepared without a GPU (`isard-layers`), their draw lists and the frame's passes as a
@@ -47,8 +48,9 @@ const USAGE: &str = "isard: data prepared before the map, by the computations th
 usage:
   isard reproject <in> <out> [--from <crs>] [--to <crs>] [--resolution <units>] [--nearest]
       GeoJSON (.geojson, .json) or a GeoTIFF (.tif, .tiff) from its CRS (its `crs` member, its GeoKeys; else --from)
-      to --to (default EPSG:4326). A GeoTIFF is resampled bilinearly (--nearest: the nearest pixel, for classes),
-      its pixels --resolution of the target's units across (default: as many pixels as the source)
+      to --to (default EPSG:4326). A GeoTIFF is resampled bilinearly, coarser pixels averaging the source's
+      under them (--nearest: the nearest pixel, for classes), its pixels --resolution of the target's units across
+      (default: as many pixels along its diagonal as the source)
   isard heights <in> <out> --to ellipsoidal|altitude [--crs <crs>]
       Altitudes (NGF-IGN69 and the overseas networks) to heights above the ellipsoid, or back, by the IGN's geoid
       grids: a GeoJSON's third coordinates, or a GeoTIFF's heights; unchanged out of the grids
@@ -69,14 +71,14 @@ usage:
       The files isard loads from third-party hosts by default gathered into <folder>, for a closed network where it
       is served at --base: web-ifc, the labels' fonts, the known vector styles with their sprites and fonts, the
       styles rewritten to take them from the folder (their sources left as they are); --only a part of them,
-      --last-code the fonts' last character (0x24f: Latin only; default all of Unicode). Prints what to give the map
+      --last-code the fonts' last character (0x24f: Latin only; default the first 65,536 characters). Prints what to give the map
 
-Each crate on its own, without the map nor a GPU:
+Parts of isard on their own, without the map nor a GPU:
   isard inspect <file> [--page <file>] [--chunk <file>]
-      A file read by the crate that owns its format, found by its first bytes: LAS, LAZ and COPC (isard-layers' lidar: the
-      header, the CRS, the octree, points decoded), GRIB2 and classic NetCDF (isard-layers' fields: each grid), a 3D tile's
-      glb, b3dm, i3dm, pnts or cmpt (isard-layers: meshes, points, images, features). A COPC file's head alone takes
-      its hierarchy page (--page) and a chunk of it (--chunk) apart
+      A file read by the module of isard-layers that owns its format, found by its first bytes: LAS, LAZ and COPC
+      (lidar: the header, the CRS, the octree, points decoded), GRIB2 and classic NetCDF (fields: each grid), a 3D
+      tile's glb, b3dm, i3dm, pnts or cmpt (city::tiles3d: meshes, points, images, features). A COPC file's head alone
+      takes its hierarchy page (--page) and a chunk of it (--chunk) apart
   isard tiles [--center <lon,lat>] [--zoom <z>] [--pitch <deg>] [--bearing <deg>] [--size <w>x<h>] [--globe]
       The tiles the camera chooses (isard-map's ground, streamed): how many at each level, the most wanted first,
       on the globe its blend with the plane (defaults: Paris, zoom 15, straight down, 1920x1080)
@@ -87,6 +89,22 @@ Each crate on its own, without the map nor a GPU:
 
 CRSs: EPSG:4326, EPSG:3857, Lambert-93 (EPSG:2154), CC42 to CC50 (3942 to 3950), the UTM zones (326xx, 327xx,
 258xx), the overseas grids (5490, 2972, 2975, 4471, 4467), the polar grids (3413, 3995, 3031, 32661, 32761)";
+
+/// What a command prints, or a program's input, written line by line
+#[derive(Default)]
+pub(crate) struct Report(String);
+
+impl Report {
+    pub fn line(&mut self, line: &str) {
+        self.0.push_str(line);
+        self.0.push('\n');
+    }
+
+    /// Its text, without the last line's end
+    pub fn finish(self) -> String {
+        self.0.trim_end().to_owned()
+    }
+}
 
 /// A command's words: its positional arguments and its options (`--name value` or `--name=value`, `--flag`)
 pub(crate) struct Args {
@@ -144,7 +162,7 @@ impl Args {
     fn paths(&self) -> Result<(&Path, &Path), String> {
         match self.positional.as_slice() {
             [input, output] => Ok((Path::new(input), Path::new(output))),
-            _ => Err("an input file and an output file".into()),
+            _ => Err("expected an input file and an output file".into()),
         }
     }
 
@@ -153,7 +171,7 @@ impl Args {
         self.option(name).map(Named::parse).transpose()
     }
 
-    /// The options none of `known` names
+    /// The first option given that is not in `known`
     fn unknown(&self, known: &[&str]) -> Option<&str> {
         self.options
             .iter()

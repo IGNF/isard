@@ -36,6 +36,9 @@ pub struct QualitySettings {
     pub cached_megabytes: f64,
 }
 
+// The levels' numbers are isard's own (#106), chosen without a recorded measure: each level draws fewer pixels, coarser
+// tiles and keeps less in memory
+
 const HIGH: QualitySettings = QualitySettings {
     pixel_ratio: f64::INFINITY,
     shadows: true,

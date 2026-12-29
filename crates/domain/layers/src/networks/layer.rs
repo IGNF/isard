@@ -55,7 +55,8 @@ pub struct NetworkUniforms {
     unreached: [f32; 4],
 }
 
-/// The heat map's lines' width (texels of the map)
+/// The heat map's lines' width (texels of the map): isard's own choice, thin before the blur that gives the halo its
+/// width
 const HEAT_LINE: f64 = 1.5;
 /// The blur's sigma, a share of the halo's half width, and the opacity's scale: the least color difference with the
 /// halo drawn directly
@@ -559,7 +560,7 @@ impl isard_map::map::layer::Layer for NetworkLayer {
     }
 
     // Its halo laid over the frame once
-    fn repeats(&self) -> bool {
+    fn repeats_on_world_copies(&self) -> bool {
         false
     }
 

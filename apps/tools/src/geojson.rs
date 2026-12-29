@@ -3,6 +3,7 @@
 
 use crate::{Heights, Named};
 use glam::DVec2;
+use isard_geodesy::crs::Crs;
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -29,8 +30,8 @@ pub(crate) fn crs_of(data: &Value) -> Result<Option<Named>, String> {
         .transpose()
 }
 
-/// Every position of a geometry, a feature or a collection, changed by `f` (its numbers: x, y and maybe z…); how many.
-/// The boxes (`bbox`) of each object on the way, which `f` makes false, left out if `stale` says so of them
+/// Calls `f` on every position of a geometry, a feature or a collection (its numbers: x, y and maybe z) and returns how
+/// many there are. Removes each `bbox` for which `stale` is true, since `f` makes it wrong
 fn positions(data: &mut Value, stale: fn(&Value) -> bool, f: &mut impl FnMut(&mut [Value])) -> usize {
     /// The positions of a geometry's coordinates, however deep (arrays of arrays of positions)
     fn coordinates(c: &mut Value, f: &mut impl FnMut(&mut [Value])) -> usize {
@@ -90,7 +91,7 @@ fn set_crs(data: &mut Value, to: Named) {
 }
 
 /// Its positions from `from` to `to`, their heights kept; how many. An error for positions `to` has no coordinates for
-/// (a latitude past Web Mercator's): JSON has no such numbers
+/// (a pole in Web Mercator, whose northing is infinite there)
 pub(crate) fn reproject(data: &mut Value, from: Named, to: Named) -> Result<usize, String> {
     let mut failed = 0;
     let mut first = None;
@@ -98,7 +99,12 @@ pub(crate) fn reproject(data: &mut Value, from: Named, to: Named) -> Result<usiz
         let moved = xy(p).map(|q| {
             let g = from.crs.inverse(q);
 
-            to.crs.forward(g.x, g.y)
+            // The tangent of a pole is a large number in floats, not an infinite one
+            if to.crs == Crs::WebMercator && g.y.abs() >= 90.0 {
+                DVec2::INFINITY
+            } else {
+                to.crs.forward(g.x, g.y)
+            }
         });
 
         if let Some(r) = moved.filter(|r| r.is_finite()) {
@@ -264,6 +270,16 @@ mod tests {
         let error = reproject(&mut data, Named::WGS84, Named::epsg(3857).unwrap()).unwrap_err();
 
         assert!(error.starts_with("1 of 2 positions") && error.contains("91"), "{error}");
+
+        // Both poles, whose northing is infinite; not the latitudes just before them
+        let into_mercator = |lat: f64| {
+            let mut point = json!({ "type": "Point", "coordinates": [0.0, lat] });
+
+            reproject(&mut point, Named::WGS84, Named::epsg(3857).unwrap())
+        };
+
+        assert!(into_mercator(90.0).is_err() && into_mercator(-90.0).is_err());
+        assert!(into_mercator(89.0).is_ok() && into_mercator(-89.0).is_ok());
     }
 
     #[test]

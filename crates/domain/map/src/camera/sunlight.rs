@@ -7,7 +7,8 @@ use super::View;
 use glam::DVec3;
 use isard_graphic_engine::renderer::shadows::{ShadowFrame, Sun};
 
-/// Radius of the ground the sun's map covers around the view's center, in distances from the camera to the center
+/// Radius of the ground the sun's map covers around the view's center, in distances from the camera to the center:
+/// isard's own
 const REACH: f64 = 1.6;
 /// The tallest things the sun's map holds (metres): a tower's
 const TALLEST_METRES: f64 = 1000.0;
@@ -68,7 +69,7 @@ fn toward_sun(azimuth: f64, altitude: f64) -> DVec3 {
 
 /// The color of the sun's light at an altitude (degrees above the horizon) and of the sky's light in the shadows,
 /// multiplied into the frame: nearly white high up, golden under 15°, orange at the horizon, the shadows bluer as the
-/// sun sinks (its light crossing more air, the sky's blue left to the shade)
+/// sun sinks (its light crossing more air, the sky's blue left to the shade). The colors are isard's own, chosen by eye
 fn light_colors(altitude: f64) -> [[f32; 3]; 2] {
     // Stops of altitude and the sun's color there, then the shadows'
     const STOPS: [(f64, [f32; 3], [f32; 3]); 4] = [
@@ -94,8 +95,8 @@ fn light_colors(altitude: f64) -> [[f32; 3]; 2] {
     [mix(sun0, sun1), mix(sky0, sky1)]
 }
 
-/// A view along the sun's rays: an orthographic box along its rays over the disc of `radius` around `center` (local frame),
-/// reaching `height` above it and as far below; its depth range spans what stands in the disc
+/// A view along the sun's rays: an orthographic box over the disc of `radius` around `center` (local frame), reaching
+/// `height` above it and as far below; its depth range spans what stands in the disc
 fn view_along_rays(view: &View, toward: DVec3, center: DVec3, radius: f64, height: f64) -> View {
     let toward = toward.normalize();
     // Far enough up the rays that the tallest things in the disc are in front of the sun

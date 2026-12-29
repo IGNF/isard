@@ -94,22 +94,23 @@ impl Room<'_> {
     }
 }
 
-/// How a camera projects the ground, wherever it stands: the globe or not, parallel rays or not, a street-level eye, a
-/// flat view in a projected CRS, the body
-type Projection = (
-    bool,
-    bool,
-    Option<FirstPerson>,
-    Option<isard_geodesy::projection::Projection>,
-    Body,
-);
+/// How a camera projects the ground, wherever it stands
+#[derive(Clone, Copy, PartialEq)]
+struct CameraProjection {
+    globe: bool,
+    orthographic: bool,
+    first_person: Option<FirstPerson>,
+    /// The projection of a flat view in a projected CRS
+    plane: Option<isard_geodesy::projection::Projection>,
+    body: Body,
+}
 
 /// What a placement depends on: the camera (and the screen), the labels, the relief under them, the style, and the
 /// collision grid as the layers above left it
 #[derive(Clone, Copy, PartialEq)]
 pub(super) struct PlaceKey {
     camera: [u64; 8],
-    projection: Projection,
+    projection: CameraProjection,
     relief: (u64, u32),
     style: [u32; 8],
     grid: u64,
@@ -132,7 +133,13 @@ impl PlaceKey {
                 c.elevation,
             ]
             .map(f64::to_bits),
-            projection: (c.globe, c.orthographic, c.first_person, c.plane, c.body),
+            projection: CameraProjection {
+                globe: c.globe,
+                orthographic: c.orthographic,
+                first_person: c.first_person,
+                plane: c.plane,
+                body: c.body,
+            },
             relief: scene
                 .relief
                 .as_ref()

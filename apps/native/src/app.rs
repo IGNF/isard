@@ -36,8 +36,10 @@ use std::time::{Duration, Instant};
 const SIZE: (f64, f64) = (1280.0, 800.0);
 /// Milliseconds the map loads before a profile's moves (`bun run profile`'s wait)
 const PROFILE_WAIT_MS: f64 = 15_000.0;
-/// A flight's frames (`--fly`: three seconds at 60 frames a second) and how far east it goes (degrees of longitude)
+/// A flight's frames (`--fly`: three seconds at 60 frames a second)
 const FLIGHT_FRAMES: u32 = 180;
+/// The flight's reach (degrees of longitude), times the sine of an angle that grows from 0 to 1 radian: it goes 5° east
+/// (6 × sin 1), a little slower at the end. Kept so: the times measured after it stay comparable
 const FLIGHT_DEGREES: f64 = 6.0;
 /// A screenshot's frames with nothing loading, and how long it may load
 const SCREENSHOT_QUIET: u32 = 30;
@@ -92,8 +94,8 @@ Usage: isard-native [options]
   --trees --lamps --furniture   the trees, the street lamps, the street furniture placed in the basemap's tiles
                            around the view, as the SDK's `trees()`, `lamps()`, `furniture()`, on either backend
 
-Drag to pan, right-drag (or Ctrl or Shift and drag) to turn and tilt, scroll or pinch to zoom, rotate two fingers to
-turn; the arrows pan, Shift and the arrows turn and tilt; N toggles the night; Escape quits.";
+Drag to pan, right-drag (or Ctrl or Shift and drag) to turn and tilt, scroll or pinch to zoom, double-click to zoom in
+(out with Shift), rotate two fingers to turn; the arrows pan, Shift and the arrows turn and tilt; N toggles the night; Escape quits.";
 
 /// What draws the map
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -322,6 +324,8 @@ fn screenshot<B: NativeBackend>(options: &Options, path: &str) -> Result<(), Str
     }
 
     let started = Instant::now();
+    // The end of the last frame with something still loading
+    let mut last_loading = started;
     let mut quiet = 0;
 
     while quiet < SCREENSHOT_QUIET {
@@ -329,15 +333,20 @@ fn screenshot<B: NativeBackend>(options: &Options, path: &str) -> Result<(), Str
             return Err(format!("still loading after {} s", SCREENSHOT_TIMEOUT.as_secs()));
         }
         run_tasks();
-        quiet = if map.draw_frame(None)? { 0 } else { quiet + 1 };
+        if map.draw_frame(None)? {
+            quiet = 0;
+            last_loading = Instant::now();
+        } else {
+            quiet += 1;
+        }
         std::thread::sleep(Duration::from_millis(16));
     }
 
     if options.fly {
-        // The quiet frames counted out: when the last tile came in
-        let loaded = started.elapsed().as_secs_f64() - f64::from(SCREENSHOT_QUIET) * 0.016;
-
-        println!("loaded {loaded:.2} s after the flight");
+        println!(
+            "loaded {:.2} s after the flight",
+            last_loading.duration_since(started).as_secs_f64()
+        );
     }
     if let Some(at) = options.pick {
         let picked = picking::pick_once(&mut map, at, |map| map.draw_frame(None).map(|_| ()))?;

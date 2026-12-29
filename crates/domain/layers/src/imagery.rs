@@ -25,3 +25,6 @@ pub mod panoramax;
 pub mod photo;
 pub mod projector;
 pub mod read;
+
+/// The latitude the images stop at, north and south (degrees): within Web Mercator's, which ends at 85.05
+const LATITUDE_MAX: f64 = 85.0;

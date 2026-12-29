@@ -106,9 +106,9 @@ pub enum Content<'a> {
     },
 }
 
-/// What a node read is
+/// What a node of the tree stands for
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum What {
+enum EntryKind {
     /// The Virtual Point Cloud listing the files: its content
     Vpc,
     /// A file's footprint: opened once its error counts on screen, its one child its head
@@ -129,7 +129,7 @@ enum What {
 
 /// A node read
 struct Entry {
-    what: What,
+    kind: EntryKind,
     /// Longitude, latitude (degrees) and height (metres) of its sphere's center
     center: DVec3,
     /// Its sphere's radius (metres); infinite for a node everywhere (a file's head before it is read)
@@ -195,10 +195,10 @@ impl PointCloudSource {
             Files::One(url) => {
                 let file = source.add_file(url.clone());
 
-                source.push(What::Head { file }, Volume::EVERYWHERE, None);
+                source.push(EntryKind::Head { file }, Volume::EVERYWHERE, None);
             }
             Files::Vpc(_) => {
-                source.push(What::Vpc, Volume::EVERYWHERE, None);
+                source.push(EntryKind::Vpc, Volume::EVERYWHERE, None);
             }
             Files::LidarHd | Files::Asked { .. } => {}
         }
@@ -224,18 +224,18 @@ impl PointCloudSource {
             });
         }
 
-        match self.entries.get(key as usize)?.what {
-            What::Vpc => match &self.files_from {
+        match self.entries.get(key as usize)?.kind {
+            EntryKind::Vpc => match &self.files_from {
                 Files::Vpc(url) => Some(Content::Vpc(url)),
                 _ => None,
             },
-            What::Footprint { .. } | What::Points { count: 0, .. } => None,
-            What::Head { file } => Some(Content::Head {
+            EntryKind::Footprint { .. } | EntryKind::Points { count: 0, .. } => None,
+            EntryKind::Head { file } => Some(Content::Head {
                 file,
                 url: &self.files[file].url,
             }),
-            What::Page { file, key, page } => Some(Content::Page { file, key, page }),
-            What::Points {
+            EntryKind::Page { file, key, page } => Some(Content::Page { file, key, page }),
+            EntryKind::Points {
                 file,
                 key,
                 offset,
@@ -296,7 +296,8 @@ impl PointCloudSource {
     /// to position its points (`frame::node_grid`); None for a node of no octree
     #[must_use]
     pub fn cube(&self, key: u64) -> Option<(([f64; 3], f64), Units)> {
-        let (What::Points { file, key, .. } | What::Page { file, key, .. }) = self.entries.get(key as usize)?.what
+        let (EntryKind::Points { file, key, .. } | EntryKind::Page { file, key, .. }) =
+            self.entries.get(key as usize)?.kind
         else {
             return None;
         };
@@ -310,7 +311,7 @@ impl PointCloudSource {
     #[must_use]
     pub fn spacing(&self, key: u64, levels: u32) -> Option<(f64, f64)> {
         let entry = self.entries.get(key as usize)?;
-        let What::Points { key: node, .. } = entry.what else {
+        let EntryKind::Points { key: node, .. } = entry.kind else {
             return None;
         };
         let deeper = levels.min(31 - node.depth.min(31));
@@ -345,8 +346,8 @@ impl PointCloudSource {
             let file = self.add_file(url);
             let side = side_metres(bbox);
             let volume = ground_volume(bbox, side / ROOT_CELLS);
-            let footprint = self.push(What::Footprint { file }, volume, Some(bbox));
-            let head = self.push(What::Head { file }, volume, Some(bbox));
+            let footprint = self.push(EntryKind::Footprint { file }, volume, Some(bbox));
+            let head = self.push(EntryKind::Head { file }, volume, Some(bbox));
 
             self.entries[footprint as usize].children.push(head);
             self.files[file].footprint = Some(footprint);
@@ -381,7 +382,7 @@ impl PointCloudSource {
         inverse: impl Fn(&[f64]) -> Result<Vec<f64>, String>,
     ) -> Result<Vec<Node>, String> {
         let at = key as usize;
-        let What::Head { file } = self.entries.get(at).ok_or("no such node")?.what else {
+        let EntryKind::Head { file } = self.entries.get(at).ok_or("no such node")?.kind else {
             return Err("not a file's head".into());
         };
 
@@ -401,7 +402,7 @@ impl PointCloudSource {
             on_ground: false,
         };
         let page = self.push(
-            What::Page {
+            EntryKind::Page {
                 file,
                 key: Key::ROOT,
                 page: info.root_page,
@@ -441,7 +442,7 @@ impl PointCloudSource {
         inverse: impl Fn(&[f64]) -> Result<Vec<f64>, String>,
     ) -> Result<Vec<Node>, String> {
         let at = key as usize;
-        let What::Page { file, key: top, .. } = self.entries.get(at).ok_or("no such node")?.what else {
+        let EntryKind::Page { file, key: top, .. } = self.entries.get(at).ok_or("no such node")?.kind else {
             return Err("not a hierarchy page".into());
         };
 
@@ -472,7 +473,7 @@ impl PointCloudSource {
         let mut index: HashMap<Key, u64> = HashMap::new();
 
         // Parents first (the keys by depth): each node under the one above it
-        for ((&node, &what), center) in listed.iter().zip(placed) {
+        for ((&node, &kind), center) in listed.iter().zip(placed) {
             let (radius, error) = sphere(&info, &units, node);
             let volume = Volume {
                 center,
@@ -481,7 +482,7 @@ impl PointCloudSource {
                 oriented: None,
                 on_ground: false,
             };
-            let child = self.push(what, volume, None);
+            let child = self.push(kind, volume, None);
 
             if let Some(parent) = node.parent().and_then(|p| index.get(&p)) {
                 self.entries[*parent as usize].children.push(child);
@@ -580,9 +581,9 @@ impl PointCloudSource {
     }
 
     /// A node read, its key
-    fn push(&mut self, what: What, volume: Volume, ground: Option<[f64; 4]>) -> u64 {
+    fn push(&mut self, kind: EntryKind, volume: Volume, ground: Option<[f64; 4]>) -> u64 {
         self.entries.push(Entry {
-            what,
+            kind,
             center: volume.center,
             radius: volume.radius,
             error: volume.error,
@@ -665,12 +666,12 @@ impl Source for PointCloudSource {
 /// points). Entries outside `top`'s subtree, and under a deeper page (in that page), are left out; of a node listed
 /// twice, the first entry holding something counts. An error on a key out of the octree, whatever the format: the
 /// ancestors of each are walked, and its position shifted by its depth
-fn page_nodes(file: usize, top: Key, entries: &[PageEntry]) -> Result<BTreeMap<Key, What>, String> {
+fn page_nodes(file: usize, top: Key, entries: &[PageEntry]) -> Result<BTreeMap<Key, EntryKind>, String> {
     if let Some(entry) = entries.iter().find(|entry| !entry.key.in_octree()) {
         return Err(format!("a node out of its level: {:?}", entry.key));
     }
 
-    let empty = |key: Key| What::Points {
+    let empty = |key: Key| EntryKind::Points {
         file,
         key,
         offset: 0,
@@ -690,12 +691,12 @@ fn page_nodes(file: usize, top: Key, entries: &[PageEntry]) -> Result<BTreeMap<K
             .any(|ancestor| pages.contains(&ancestor))
     };
     // Ordered as keys are, by depth first: a parent before its children
-    let mut nodes: BTreeMap<Key, What> = BTreeMap::new();
+    let mut nodes: BTreeMap<Key, EntryKind> = BTreeMap::new();
 
     nodes.insert(top, empty(top));
     for e in entries.iter().filter(|e| e.key.within(&top) && !under_page(&e.key)) {
-        let what = match e.count {
-            -1 if e.key != top && e.size > 0 && u64::from(e.size) <= MAX_PAGE => What::Page {
+        let kind = match e.count {
+            -1 if e.key != top && e.size > 0 && u64::from(e.size) <= MAX_PAGE => EntryKind::Page {
                 file,
                 key: e.key,
                 page: Page {
@@ -703,7 +704,7 @@ fn page_nodes(file: usize, top: Key, entries: &[PageEntry]) -> Result<BTreeMap<K
                     size: u64::from(e.size),
                 },
             },
-            1.. if e.size > 0 => What::Points {
+            1.. if e.size > 0 => EntryKind::Points {
                 file,
                 key: e.key,
                 offset: e.offset,
@@ -712,10 +713,10 @@ fn page_nodes(file: usize, top: Key, entries: &[PageEntry]) -> Result<BTreeMap<K
             },
             _ => empty(e.key),
         };
-        let listed = nodes.entry(e.key).or_insert(what);
+        let listed = nodes.entry(e.key).or_insert(kind);
 
         if *listed == empty(e.key) {
-            *listed = what;
+            *listed = kind;
         }
 
         // The nodes between it and `top`, empty where not listed
@@ -770,7 +771,8 @@ fn ground_radius(bbox: [f64; 4]) -> f64 {
     let center = ground_center(bbox);
     let on_globe = geodesy::to_ecef(center.x, center.y, 0.0);
     let on_plane = mercator(center.x, center.y);
-    // The world is 360° of its equator across, a metre of the plane longer by the cosine of its latitude
+    // The Mercator plane's width (1) is the equator's circumference; at a latitude, a length of the plane covers that
+    // length times the cosine of the latitude on the ground
     let plane_metres = Body::EARTH.circumference() * center.y.to_radians().cos();
 
     [south, center.y, north]

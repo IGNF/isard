@@ -138,6 +138,13 @@ impl Camera {
         self.clamp();
     }
 
+    /// What the zoom changes by for the globe to keep its size on screen when the center goes from latitude `from` to
+    /// latitude `to` (degrees; `MapLibre`'s `getZoomAdjustment`): 0 on a flat view, a share of it while the globe
+    /// flattens
+    pub(crate) fn globe_zoom_change(&self, from: f64, to: f64) -> f64 {
+        self.globe().factor * (to.to_radians().cos() / from.to_radians().cos()).log2()
+    }
+
     /// Moves the center by the ground offset from `b` to `a` (Mercator points): on a projected plane, the offset in the
     /// projection, whose plane slides as it is.
     ///
@@ -173,7 +180,7 @@ impl Camera {
         if factor > 0.0 {
             let after = lon_lat(self.center);
 
-            self.zoom += factor * (after.y.to_radians().cos() / before.y.to_radians().cos()).log2();
+            self.zoom += self.globe_zoom_change(before.y, after.y);
             self.clamp();
         }
     }

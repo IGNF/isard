@@ -85,7 +85,7 @@ pub fn flow(mask: &[u8], width: usize, height: usize, east: bool, iterations: us
             }
         })
         .collect();
-    // Over-relaxation near its best for a grid of this size
+    // The best over-relaxation for Laplace's equation on an open square of this size; the buildings make it approximate
     let omega = 2.0 / (1.0 + (std::f64::consts::PI / width.max(height).max(2) as f64).sin());
 
     for _ in 0..iterations {

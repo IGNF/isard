@@ -15,20 +15,21 @@ pub struct SunPosition {
 #[must_use]
 pub fn position(time: f64, lon: f64, lat: f64) -> SunPosition {
     // Days since J2000.0 (noon on the 1st of January 2000, UTC)
-    let d = time / 86_400_000.0 - 10_957.5;
-    let g = (357.529 + 0.985_600_28 * d).to_radians();
-    let q = 280.459 + 0.985_647_36 * d;
-    // Its ecliptic longitude, the obliquity of the ecliptic, then its right ascension and declination
-    let l = (q + 1.915 * g.sin() + 0.02 * (2.0 * g).sin()).to_radians();
-    let e = (23.439 - 0.000_000_36 * d).to_radians();
-    let right_ascension = (e.cos() * l.sin()).atan2(l.cos());
-    let declination = (e.sin() * l.sin()).asin();
-    // Its hour angle at the place, from the sidereal time at Greenwich
-    let sidereal = 280.460_618_37 + 360.985_647_366_29 * d;
-    let h = (sidereal + lon).to_radians() - right_ascension;
+    let days = time / 86_400_000.0 - 10_957.5;
+    // The US Naval Observatory's formulas for an approximate sun (its page `sun_approx`)
+    let mean_anomaly = (357.529 + 0.985_600_28 * days).to_radians();
+    let mean_longitude = 280.459 + 0.985_647_36 * days;
+    let ecliptic_longitude =
+        (mean_longitude + 1.915 * mean_anomaly.sin() + 0.02 * (2.0 * mean_anomaly).sin()).to_radians();
+    let obliquity = (23.439 - 0.000_000_36 * days).to_radians();
+    let right_ascension = (obliquity.cos() * ecliptic_longitude.sin()).atan2(ecliptic_longitude.cos());
+    let declination = (obliquity.sin() * ecliptic_longitude.sin()).asin();
+    // Its hour angle at the place, from the mean sidereal time at Greenwich (degrees)
+    let sidereal = 280.460_618_37 + 360.985_647_366_29 * days;
+    let hour_angle = (sidereal + lon).to_radians() - right_ascension;
     let phi = lat.to_radians();
-    let altitude = (phi.sin() * declination.sin() + phi.cos() * declination.cos() * h.cos()).asin();
-    let azimuth = (-h.sin()).atan2(declination.tan() * phi.cos() - phi.sin() * h.cos());
+    let altitude = (phi.sin() * declination.sin() + phi.cos() * declination.cos() * hour_angle.cos()).asin();
+    let azimuth = (-hour_angle.sin()).atan2(declination.tan() * phi.cos() - phi.sin() * hour_angle.cos());
 
     SunPosition {
         azimuth: azimuth.to_degrees().rem_euclid(360.0),
@@ -37,7 +38,7 @@ pub fn position(time: f64, lon: f64, lat: f64) -> SunPosition {
 }
 
 /// How dark the night is under a sun at `altitude` (degrees): 0 by day, 1 at night, the twilight from 6° above the
-/// horizon to 6° under it, smoothly
+/// horizon to 6° under it, smoothly. The end is civil twilight's; the start, before the sun sets, is isard's own
 #[must_use]
 pub fn night(altitude: f64) -> f64 {
     let dusk = ((6.0 - altitude) / 12.0).clamp(0.0, 1.0);

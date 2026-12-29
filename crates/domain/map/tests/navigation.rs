@@ -9,8 +9,8 @@
 
 use glam::DVec2;
 use isard_map::camera::View;
-use isard_map::ground::Ground;
-use isard_map::navigation::{Arm, EyeTop, Navigation, Probes};
+use isard_map::ground::ReliefAltitude;
+use isard_map::navigation::{Arm, ArmEnds, EyeTop, Navigation, Probes};
 use serde_json::{Value as Json, json};
 
 /// Relief flat at `relief` metres; the depth copy holds `depth` under every point, drawn from the camera's view
@@ -19,7 +19,7 @@ struct Scene {
     depth: Option<(f64, View)>,
 }
 
-impl Ground for Scene {
+impl ReliefAltitude for Scene {
     fn relief_at(&self, _: DVec2) -> Option<f64> {
         Some(self.relief)
     }
@@ -34,7 +34,7 @@ impl Probes for Scene {
         None
     }
 
-    fn arm(&mut self, _: [f64; 6]) -> Option<Arm> {
+    fn arm(&mut self, _: ArmEnds) -> Option<Arm> {
         None
     }
 

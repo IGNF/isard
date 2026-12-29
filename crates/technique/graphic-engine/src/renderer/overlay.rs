@@ -198,7 +198,8 @@ impl Drape {
         let table = pages::table(min, max, source.max_z, source.pool.loaded());
         self.first = table.first;
         self.level = table.level;
-        // Of the same size (its extent's): written over, not made again
+        // Of the same size (its extent's): written over, not made again. A device refuses none: a table is at most
+        // `pages::MAX_SIDE` a side
         if self.texture.as_ref().is_none_or(|texture| texture.size() != table.size) {
             self.texture = gpu.grid(TableFormat::Rgba8Uint, table.size).ok();
         }

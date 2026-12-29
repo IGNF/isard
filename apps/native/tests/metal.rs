@@ -788,14 +788,18 @@ fn show_vector_tiles(layer: &mut VectorLayer, tiles: Vec<VectorTile>) {
     let roots = VectorRoots(tiles.len() as u32);
     let mut tiles: Vec<Option<VectorTile>> = tiles.into_iter().map(Some).collect();
 
-    layer.streaming.update(&roots, &SeesAll, (true, false), 0.0);
+    layer
+        .streaming
+        .update(&roots, &SeesAll, isard_graphic_engine::streaming::Motion::ARRIVED, 0.0);
     for load in layer.streaming.take_work().load {
         let tile = tiles[load.key as usize].take().expect("a tile per root");
         let bytes = tile.bytes();
 
         assert!(layer.streaming.loaded(load.node, tile, bytes).is_ok());
     }
-    layer.streaming.update(&roots, &SeesAll, (false, false), 0.0);
+    layer
+        .streaming
+        .update(&roots, &SeesAll, isard_graphic_engine::streaming::Motion::STILL, 0.0);
     layer.show_drawn(0);
 }
 
@@ -3492,7 +3496,7 @@ fn blocks_with_effects() {
 
     for layer in &layers {
         let layering = isard_graphic_engine::renderer::graph::Layering {
-            repeats: layer.repeats(),
+            repeats: layer.repeats_on_world_copies(),
             above_shadows: layer.above_shadows(),
             ..isard_graphic_engine::renderer::graph::Layering::PLAIN
         };
@@ -3666,17 +3670,17 @@ fn depth_copy() {
     assert!(copy.depth_at((2.0, 2.0)).is_none(), "nothing in the corner");
 }
 
-/// A probe drawn by Metal (`isard_analysis::visibility::probe`): `surface_at` asks for it, `Probe::next` gives the view looking down
+/// A probe drawn by Metal (`isard_analysis::visibility::probe`): `surface_at` asks for it, `ProbeQueue::next` gives the view looking down
 /// at the point, Metal draws the solid triangle of `custom_layer` (10 m over the ground) into the probe's target off the
 /// frame (`frame::depth_node`, `Renderer::draw_off_frame`), its block read back answers: the triangle's top, 10 m
 #[test]
 fn probe_top() {
-    use isard_analysis::visibility::probe::{Look, Probe, SIDE};
+    use isard_analysis::visibility::probe::{Look, ProbeQueue, SIDE};
 
     /// Flat ground at 0
     struct Flat;
 
-    impl isard_map::ground::Ground for Flat {
+    impl isard_map::ground::ReliefAltitude for Flat {
         fn relief_at(&self, _: glam::DVec2) -> Option<f64> {
             Some(0.0)
         }
@@ -3698,7 +3702,7 @@ fn probe_top() {
         gpu.target(isard_rhi::memory::TargetFormat::Depth, (SIDE, SIDE))
             .expect("the probe's depth"),
     );
-    let mut probe = Probe::default();
+    let mut probe = ProbeQueue::default();
 
     layer.draws.set_attributes(gpu, &[&CUSTOM_TRIANGLE]);
     gpu.release();
@@ -3748,7 +3752,7 @@ fn probe_top() {
 fn raster_reprojection() {
     use isard_graphic_engine::renderer::graph::Part;
     use isard_graphic_engine::renderer::pages::slots::CELLS;
-    use isard_graphic_engine::renderer::pages::slots::{Job, MaskJobs, Masking};
+    use isard_graphic_engine::renderer::pages::slots::{Job, SlotDrawing, SlotJobs};
 
     /// The slot's side, texels
     const SLOT: u32 = 16;
@@ -3781,12 +3785,12 @@ fn raster_reprojection() {
             [along(i % side), along(i / side)]
         })
         .collect();
-    let mut jobs = MaskJobs::default();
+    let mut jobs = SlotJobs::default();
 
     jobs.push(Job::Reproject { slot: 0, mosaic, mesh });
     jobs.prepare(gpu, SLOT);
 
-    let masking = Masking {
+    let slot_drawing = SlotDrawing {
         jobs: &jobs,
         pool: &pool,
     };
@@ -3797,11 +3801,11 @@ fn raster_reprojection() {
             view: &view,
             off_camera: false,
             clip: isard_graphic_engine::renderer::view::NO_CLIP,
-            target: Some(Resources::offscreen(&masking, list).expect("the slot's target")),
+            target: Some(Resources::offscreen(&slot_drawing, list).expect("the slot's target")),
             parts: vec![Part {
                 node: "raster slots",
                 pass: isard_graphic_engine::renderer::draw::Pass::Offscreen,
-                lists: vec![(list, &masking as &dyn Resources).into()],
+                lists: vec![(list, &slot_drawing as &dyn Resources).into()],
                 copies: &[],
             }],
         })

@@ -52,7 +52,7 @@ impl KeptAltitudes {
         }
     }
 
-    /// Keeps the kept copy of `tile`, just copied into the pool
+    /// Keeps the copy `heights` of `tile`, whose altitudes just went into the relief's pool
     pub fn install(&mut self, tile: TileId, heights: KeptTile) {
         self.slots.insert(tile, heights);
     }
@@ -81,8 +81,8 @@ impl KeptAltitudes {
         let mut ancestor = tile.parent();
 
         while let Some(a) = ancestor {
-            if let Some(coarse) = self.slots.get(&a) {
-                return Some((a, &coarse.heights));
+            if let Some(kept) = self.slots.get(&a) {
+                return Some((a, &kept.heights));
             }
             ancestor = a.parent();
         }
@@ -102,7 +102,7 @@ impl KeptAltitudes {
         let [lo, hi] = self
             .slots
             .iter()
-            .fold([f32::INFINITY, f32::NEG_INFINITY], |range, (tile, coarse)| {
+            .fold([f32::INFINITY, f32::NEG_INFINITY], |range, (tile, kept)| {
                 let n = f64::from(1u32 << tile.z);
                 let corner = DVec2::new(f64::from(tile.x), f64::from(tile.y));
                 // The extent in the tile's units (0 to 1 across it)
@@ -120,7 +120,7 @@ impl KeptAltitudes {
 
                 (first.y as usize..=last.y as usize)
                     .flat_map(|y| (first.x as usize..=last.x as usize).map(move |x| y * RANGE_CELLS + x))
-                    .filter_map(|k| coarse.ranges.get(k))
+                    .filter_map(|k| kept.ranges.get(k))
                     .fold(range, |[lo, hi], &[l, h]| [lo.min(l), hi.max(h)])
             });
 
@@ -137,8 +137,8 @@ impl KeptAltitudes {
     pub fn tops(&self, scale: f32) -> HashMap<TileId, f32> {
         let mut tops: HashMap<TileId, f32> = HashMap::new();
 
-        for (&tile, coarse) in &self.slots {
-            let high = coarse.ranges.iter().map(|&[_, h]| h).fold(f32::NEG_INFINITY, f32::max) * scale;
+        for (&tile, kept) in &self.slots {
+            let high = kept.ranges.iter().map(|&[_, h]| h).fold(f32::NEG_INFINITY, f32::max) * scale;
 
             if high.is_finite() {
                 for t in std::iter::successors(Some(tile), |t| t.parent()) {
@@ -166,7 +166,7 @@ impl KeptAltitudes {
         for z in (self.min_z..=self.max_z).rev() {
             let n = f64::from(1u32 << z);
             let tile = TileId::new(z, (m.x * n) as u32, (m.y * n) as u32);
-            let Some(heights) = self.slots.get(&tile).map(|coarse| &*coarse.heights) else {
+            let Some(heights) = self.slots.get(&tile).map(|kept| &*kept.heights) else {
                 continue;
             };
             return Some(bilinear(heights, tile, m));
@@ -179,7 +179,7 @@ impl KeptAltitudes {
 /// Altitude at a Mercator point of `tile` from its kept copy (`KEPT_SIDE`² altitudes, rows from the north):
 /// bilinear, the samples at the cell centers
 #[must_use]
-pub fn bilinear(coarse: &[f32], tile: TileId, m: DVec2) -> f64 {
+pub fn bilinear(kept: &[f32], tile: TileId, m: DVec2) -> f64 {
     let n = f64::from(1u32 << tile.z);
     let side = KEPT_SIDE as f64;
     let p = ((m * n - DVec2::new(f64::from(tile.x), f64::from(tile.y))) * side - 0.5)
@@ -188,7 +188,7 @@ pub fn bilinear(coarse: &[f32], tile: TileId, m: DVec2) -> f64 {
     let at = |x: f64, y: f64| {
         let (x, y) = ((x as usize).min(KEPT_SIDE - 1), (y as usize).min(KEPT_SIDE - 1));
 
-        f64::from(coarse[y * KEPT_SIDE + x])
+        f64::from(kept[y * KEPT_SIDE + x])
     };
     let top = at(i.x, i.y) * (1.0 - f.x) + at(i.x + 1.0, i.y) * f.x;
     let bottom = at(i.x, i.y + 1.0) * (1.0 - f.x) + at(i.x + 1.0, i.y + 1.0) * f.x;

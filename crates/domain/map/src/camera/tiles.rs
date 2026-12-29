@@ -14,6 +14,16 @@ use std::collections::HashMap;
 
 /// How much larger on screen than `tile_px` a far tile may stay: its distance over the screen center's, up to this
 pub const FAR_COARSENING: f64 = 2.0;
+/// How much later a tile away from the view's axis loads: at the top edge of the screen it waits as if it were one plus
+/// this many times as far, four times. isard's own
+const EDGE_DELAY: f64 = 3.0;
+/// The most points a tile is sampled at (5 by 5, for the coarse ones)
+const MAX_SAMPLES: usize = 25;
+/// The most points its visibility is tested with: the samples and its point nearest to the camera, on the ground, then
+/// the same raised by the sphere's bulge
+const MAX_RAISED_SAMPLES: usize = 2 * (MAX_SAMPLES + 1);
+/// Those points at the three altitudes the relief may reach
+const MAX_LIFTED_SAMPLES: usize = 3 * MAX_RAISED_SAMPLES;
 /// On the globe, tiles coarser than this are always split (they would be too curved for their mesh)
 pub const GLOBE_MIN_Z: u8 = 2;
 
@@ -178,7 +188,11 @@ impl<'a> TileMeasure<'a> {
     /// How the view sees `tile`; None out of view or past the reach
     #[must_use]
     pub fn measure(&self, tile: TileId) -> Option<SeenTile> {
-        let (apparent, distance, angle) = measure(self.view, tile, (&self.copies, &self.axis), self.tops)?;
+        let SampledTile {
+            apparent,
+            distance,
+            angle,
+        } = sample_tile(self.view, tile, (&self.copies, &self.axis), self.tops)?;
         let far = distance / self.view.center_distance;
 
         if far > self.reach {
@@ -188,7 +202,7 @@ impl<'a> TileMeasure<'a> {
         Some(SeenTile {
             apparent,
             size: apparent / far.clamp(1.0, FAR_COARSENING),
-            priority: distance * (1.0 + 3.0 * angle / (isard_graphic_engine::renderer::view::FOV / 2.0)),
+            priority: distance * (1.0 + EDGE_DELAY * angle / (isard_graphic_engine::renderer::view::FOV / 2.0)),
         })
     }
 
@@ -249,10 +263,19 @@ pub fn contains(tile: TileId, m: DVec2) -> bool {
     (min.x..max.x).contains(&m.x.rem_euclid(1.0)) && (min.y..max.y).contains(&m.y)
 }
 
-/// Size on screen (CSS pixels), distance to the camera and angle from the view axis (radians, of its point nearest
-/// to the axis) of a visible tile, on its copy of the world nearest to the center or on another the view draws
-/// (`copies`); None if out of view
-fn measure(view: &View, tile: TileId, (copies, axis): (&[f64], &Axis), tops: &ReliefTops) -> Option<(f64, f64, f64)> {
+/// What the samples of a visible tile say of it (`sample_tile`)
+struct SampledTile {
+    /// Its size on screen (CSS pixels)
+    apparent: f64,
+    /// Its distance to the camera (pixels of the local frame)
+    distance: f64,
+    /// The angle from the view axis of its point nearest to the axis (radians)
+    angle: f64,
+}
+
+/// A visible tile measured through its samples, on its copy of the world nearest to the center or on another the view
+/// draws (`copies`); None if out of view
+fn sample_tile(view: &View, tile: TileId, (copies, axis): (&[f64], &Axis), tops: &ReliefTops) -> Option<SampledTile> {
     // Coarse tiles are large and curved: more samples
     let n = if tile.z < 4 { 5 } else { 3 };
     let (min, max) = tile.bounds();
@@ -268,7 +291,7 @@ fn measure(view: &View, tile: TileId, (copies, axis): (&[f64], &Axis), tops: &Re
     // the sea), for the size and the distance
     let up = DVec3::new(0.0, 0.0, view.lift);
     let samples = |shift: f64| {
-        let mut points = [DVec3::ZERO; 25];
+        let mut points = [DVec3::ZERO; MAX_SAMPLES];
 
         for j in 0..n {
             for i in 0..n {
@@ -288,7 +311,7 @@ fn measure(view: &View, tile: TileId, (copies, axis): (&[f64], &Axis), tops: &Re
     let (shift, points) = std::iter::once(0.0)
         .chain(copies.iter().copied())
         .map(|copy| (nearest + copy, samples(nearest + copy)))
-        .find(|(shift, points)| coarse || visible(view, tile, *shift, &points[..n * n], (up, tops)))?;
+        .find(|(shift, points)| coarse || samples_in_view(view, tile, *shift, &points[..n * n], (up, tops)))?;
     let points = &points[..n * n];
 
     // Longest side between neighbouring samples, scaled to the whole tile
@@ -327,7 +350,11 @@ fn measure(view: &View, tile: TileId, (copies, axis): (&[f64], &Axis), tops: &Re
             .fold(f64::INFINITY, f64::min)
     };
 
-    Some((side * (n - 1) as f64 * view.scale_at(distance), distance, angle))
+    Some(SampledTile {
+        apparent: side * (n - 1) as f64 * view.scale_at(distance),
+        distance,
+        angle,
+    })
 }
 
 /// Whether the samples of a tile, and on the globe its point nearest to the one under the camera, are in the frustum
@@ -335,8 +362,8 @@ fn measure(view: &View, tile: TileId, (copies, axis): (&[f64], &Axis), tops: &Re
 /// or the highest of twice that and the relief's top under the tile (`tops`) is: a valley at the center
 /// with summits round it (the relief's top unknown, twice the center's); a center at sea level over flat ground tests
 /// sea level only. On the globe, the samples are tested raised by the sphere's bulge between them too (`bulge`)
-fn visible(view: &View, tile: TileId, shift: f64, points: &[DVec3], (up, tops): (DVec3, &ReliefTops)) -> bool {
-    let mut samples = [DVec3::ZERO; 52];
+fn samples_in_view(view: &View, tile: TileId, shift: f64, points: &[DVec3], (up, tops): (DVec3, &ReliefTops)) -> bool {
+    let mut samples = [DVec3::ZERO; MAX_RAISED_SAMPLES];
 
     samples[..points.len()].copy_from_slice(points);
 
@@ -367,7 +394,7 @@ fn visible(view: &View, tile: TileId, shift: f64, points: &[DVec3], (up, tops): 
     let in_view = if view.lift == 0.0 && top <= 0.0 {
         Frustum::reaches_points(&view.view_proj, samples, ALL_PLANES)
     } else {
-        let mut column = [DVec3::ZERO; 156];
+        let mut column = [DVec3::ZERO; MAX_LIFTED_SAMPLES];
         // From 0, at the center's altitude (where the samples stand), up to the highest
         let highest = (2.0 * view.lift).max(top) - view.lift;
 
@@ -506,8 +533,9 @@ mod tests {
             let at = |dy: f64| TileId::new(14, center.x as u32, (center.y + dy) as u32);
 
             (
-                measure(&view, at(1.0), (&[], &Axis::new(&view)), &ReliefTops::default()).map(|m| m.0),
-                measure(&view, at(-1.0), (&[], &Axis::new(&view)), &ReliefTops::default()).map(|m| m.0),
+                sample_tile(&view, at(1.0), (&[], &Axis::new(&view)), &ReliefTops::default()).map(|tile| tile.apparent),
+                sample_tile(&view, at(-1.0), (&[], &Axis::new(&view)), &ReliefTops::default())
+                    .map(|tile| tile.apparent),
             )
         };
         let (near, far) = sizes(false);

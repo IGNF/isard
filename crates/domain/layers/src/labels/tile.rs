@@ -16,6 +16,10 @@
 use super::candidates::{Candidate, LabelStyle, LabelTile, Overlap, Size, candidates};
 use super::glyphs::{self, Glyph};
 use super::placement::{LABEL_FLOATS, QUAD_FLOATS, flag};
+use super::style_layout::{
+    COLORS, DIRECTION, FLAGS, HALO_WIDTH, HEIGHT, ICON_BOX, ICON_COLOR, ICON_SIZE, REPEAT_DISTANCE, TEXT_NUMBER,
+    TEXT_SIZE,
+};
 use crate::mvt::TileLayer;
 use crate::xyz::download::download;
 use glam::DVec2;
@@ -558,23 +562,24 @@ fn label_style(
     let mut style = [0f32; LABEL_FLOATS];
     let rgba = |color: [f64; 4]| color.map(|v| v as f32);
 
-    style[..4].copy_from_slice(&rgba(c.color.0));
-    style[4..8].copy_from_slice(&rgba(c.halo_color.0));
-    style[8] = halo as f32;
-    style[9] = flags as f32;
-    style[10..12].copy_from_slice(&[direction.x as f32, direction.y as f32]);
-    style[12..20].copy_from_slice(&text_scale);
+    style[COLORS][..4].copy_from_slice(&rgba(c.color.0));
+    style[COLORS][4..].copy_from_slice(&rgba(c.halo_color.0));
+    style[HALO_WIDTH] = halo as f32;
+    style[FLAGS] = flags as f32;
+    style[DIRECTION] = direction.x as f32;
+    style[DIRECTION + 1] = direction.y as f32;
+    style[TEXT_SIZE].copy_from_slice(&text_scale);
     match icon {
         Some(i) => {
-            style[20..24].copy_from_slice(&i.bounds);
-            style[24..28].copy_from_slice(&i.color);
-            style[28..36].copy_from_slice(&i.scale);
+            style[ICON_BOX].copy_from_slice(&i.bounds);
+            style[ICON_COLOR].copy_from_slice(&i.color);
+            style[ICON_SIZE].copy_from_slice(&i.scale);
         }
-        None => style[28..36].copy_from_slice(&four_stops(&Size::Fixed(1.0), 1.0)),
+        None => style[ICON_SIZE].copy_from_slice(&four_stops(&Size::Fixed(1.0), 1.0)),
     }
-    style[36] = c.height.unwrap_or(0.0).max(0.0) as f32;
-    style[37] = text_number(c.layer, &c.text);
-    style[38] = repeat as f32;
+    style[HEIGHT] = c.height.unwrap_or(0.0).max(0.0) as f32;
+    style[TEXT_NUMBER] = text_number(c.layer, &c.text);
+    style[REPEAT_DISTANCE] = repeat as f32;
 
     style
 }

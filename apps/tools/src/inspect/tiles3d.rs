@@ -4,10 +4,10 @@
 //! still encoded, its features' properties (a batch table, `EXT_structural_metadata`) and its animations.
 
 use super::size;
+use crate::Report;
 use glam::{DMat4, DVec3};
 use isard_layers::city::tiles3d::content::Mesh;
 use isard_layers::city::tiles3d::task::decode;
-use std::fmt::Write;
 
 /// Property names listed at most
 const NAMES: usize = 12;
@@ -31,24 +31,22 @@ fn container(bytes: &[u8]) -> String {
 }
 
 /// What a decoded tile holds
-fn mesh(out: &mut String, mesh: &Mesh) {
+fn mesh(out: &mut Report, mesh: &Mesh) {
     let anchor = mesh.anchor;
     let on_earth = anchor.length() > ON_EARTH;
 
     if on_earth {
         let geodetic = isard_geodesy::body::from_ecef(anchor);
 
-        let _ = writeln!(
-            out,
+        out.line(&format!(
             "anchor (ECEF): {:.1}, {:.1}, {:.1} = lon {:.5}, lat {:.5}, {:.1} m above the ellipsoid",
             anchor.x, anchor.y, anchor.z, geodetic.x, geodetic.y, geodetic.z
-        );
+        ));
     } else {
-        let _ = writeln!(
-            out,
+        out.line(&format!(
             "anchor: {:.1}, {:.1}, {:.1} (a model's own frame: the tileset's transform places it)",
             anchor.x, anchor.y, anchor.z
-        );
+        ));
     }
 
     if !mesh.primitives.is_empty() {
@@ -65,8 +63,7 @@ fn mesh(out: &mut String, mesh: &Mesh) {
 
         let extent = max - min;
 
-        let _ = writeln!(
-            out,
+        out.line(&format!(
             "{} triangle primitives: {vertices} vertices, {triangles} triangles, {textured} textured; {:.1} × {:.1} × \
              {:.1} m ({})",
             mesh.primitives.len(),
@@ -74,13 +71,12 @@ fn mesh(out: &mut String, mesh: &Mesh) {
             extent.y,
             extent.z,
             if on_earth { "ECEF axes" } else { "z up" }
-        );
+        ));
     }
     for (i, points) in mesh.points.iter().enumerate() {
         let colored = points.colors.iter().any(|c| *c != [255; 4]);
 
-        let _ = writeln!(
-            out,
+        out.line(&format!(
             "points {i}: {} points{}{}",
             points.positions.len() / 3,
             if colored { ", colored" } else { "" },
@@ -89,21 +85,20 @@ fn mesh(out: &mut String, mesh: &Mesh) {
             } else {
                 ", with normals"
             }
-        );
+        ));
     }
     for (i, splats) in mesh.splats.iter().enumerate() {
-        let _ = writeln!(out, "splats {i}: {} Gaussian splats", splats.positions.len() / 3);
+        out.line(&format!("splats {i}: {} Gaussian splats", splats.positions.len() / 3));
     }
     if !mesh.images.is_empty() {
-        let _ = writeln!(
-            out,
+        out.line(&format!(
             "images (left encoded, the GPU's or the browser's to decode): {}",
             mesh.images
                 .iter()
                 .map(|(bytes, mime)| format!("{mime} {}", size(bytes.len())))
                 .collect::<Vec<_>>()
                 .join(", ")
-        );
+        ));
     }
     if let Some(properties) = &mesh.properties {
         let names = &properties.names;
@@ -113,15 +108,14 @@ fn mesh(out: &mut String, mesh: &Mesh) {
             .filter(|&n| n > 0)
             .map_or(String::new(), |n| format!(" and {n} more"));
 
-        let _ = writeln!(
-            out,
+        out.line(&format!(
             "features: {}, their properties {}{more}",
             properties.features.len(),
             names.iter().take(NAMES).cloned().collect::<Vec<_>>().join(", ")
-        );
+        ));
     }
     if let Some(rig) = &mesh.rig {
-        let _ = writeln!(out, "animations: {}", rig.clips().collect::<Vec<_>>().join(", "));
+        out.line(&format!("animations: {}", rig.clips().collect::<Vec<_>>().join(", ")));
     }
 }
 
@@ -129,11 +123,16 @@ fn mesh(out: &mut String, mesh: &Mesh) {
 pub(crate) fn report(bytes: &[u8]) -> Result<String, String> {
     // Decoded as a tileset of 3D Tiles 1.0 holds it (glTF's y up), at no transform of its own
     let decoded = decode(bytes, &DMat4::IDENTITY, true)?;
-    let mut out = format!("{} (isard_layers::city::tiles3d::task::decode)\n", container(bytes));
+    let mut out = Report::default();
+
+    out.line(&format!(
+        "{} (isard_layers::city::tiles3d::task::decode)",
+        container(bytes)
+    ));
 
     mesh(&mut out, &decoded);
 
-    Ok(out.trim_end().to_owned())
+    Ok(out.finish())
 }
 
 #[cfg(test)]

@@ -11,7 +11,7 @@ use super::{ccsds, west_east};
 use isard_data::grids::Grid;
 use isard_map::time::dates;
 
-/// Most points of a grid read (a global grid every 0.03°): a file asking for more is an error, not a huge allocation
+/// Most points of a grid read (a global grid every 0.022°): a file asking for more is an error, not a huge allocation
 const MAX_POINTS: usize = 1 << 27;
 
 /// The grid of a message: its points' count, sides, corner points and how they are scanned
@@ -49,7 +49,8 @@ struct Packing {
     decimal: i32,
     bits: u8,
     /// 5.2 and 5.3: the groups
-    missing: u8,
+    /// Code table 5.5: 0 no missing value, 1 the primary ones, 2 the secondary ones too
+    missing_management: u8,
     groups: usize,
     width_reference: u8,
     width_bits: u8,
@@ -59,7 +60,7 @@ struct Packing {
     length_bits: u8,
     /// 5.3: the order of the spatial differences and the octets of their first values
     order: u8,
-    extra: u8,
+    difference_octets: u8,
     /// 5.42: CCSDS's flags, samples a block and blocks between two reference samples
     ccsds: Option<(u8, usize, usize)>,
 }
@@ -278,7 +279,7 @@ fn packing_of(s: &[u8]) -> Result<Packing, String> {
             if s.len() < if template == 3 { 49 } else { 47 } {
                 return Err("section 5 too short".into());
             }
-            p.missing = s[22];
+            p.missing_management = s[22];
             p.groups = u32_at(s, 31)? as usize;
             p.width_reference = s[35];
             p.width_bits = s[36];
@@ -288,7 +289,7 @@ fn packing_of(s: &[u8]) -> Result<Packing, String> {
             p.length_bits = s[46];
             if template == 3 {
                 p.order = s[47];
-                p.extra = s[48];
+                p.difference_octets = s[48];
             }
         }
         42 => {
@@ -405,24 +406,24 @@ fn compressed(p: &Packing, data: &[u8]) -> Result<Vec<Option<i64>>, String> {
 /// 5.2 and 5.3: the groups' references, widths and lengths, then their values (and for 5.3 the spatial differences
 /// undone); None where a value is missing (5.2's missing value management)
 fn groups(p: &Packing, data: &[u8]) -> Result<Vec<Option<i64>>, String> {
-    if p.template == 3 && p.missing != 0 {
+    if p.template == 3 && p.missing_management != 0 {
         return Err("missing values in spatial differences (not read)".into());
     }
-    if p.groups > p.points.max(1) || p.extra > 4 || p.order > 2 {
+    if p.groups > p.points.max(1) || p.difference_octets > 4 || p.order > 2 {
         return Err("malformed groups".into());
     }
 
     let mut reader = Bits::new(data);
-    // 5.3: the first values and the smallest difference, `extra` octets each, before the groups
+    // 5.3: the first values and the smallest difference, `difference_octets` octets each, before the groups
     let mut firsts = [0i64; 2];
     let mut smallest = 0;
 
     if p.template == 3 {
         for first in firsts.iter_mut().take(usize::from(p.order)) {
             // Unsigned, as ecCodes and NCEP's g2c read them: the smallest difference alone has a sign bit
-            *first = i64::from(reader.read(p.extra * 8)?);
+            *first = i64::from(reader.read(p.difference_octets * 8)?);
         }
-        smallest = reader.signed(p.extra * 8)?;
+        smallest = reader.signed(p.difference_octets * 8)?;
     }
 
     let references = (0..p.groups)
@@ -472,7 +473,8 @@ fn groups(p: &Packing, data: &[u8]) -> Result<Vec<Option<i64>>, String> {
             } else {
                 (u64::from(x), all(width))
             };
-            let missing = (p.missing != 0 && packed == ones) || (p.missing == 2 && ones > 0 && packed == ones - 1);
+            let missing = (p.missing_management != 0 && packed == ones)
+                || (p.missing_management == 2 && ones > 0 && packed == ones - 1);
 
             values.push((!missing).then(|| i64::from(reference) + i64::from(x)));
         }
@@ -755,7 +757,7 @@ mod tests {
             last_length: 4,
             length_increment: 1,
             order: 1,
-            extra: 1,
+            difference_octets: 1,
             ..Packing::default()
         };
         // The first value, 200, then the smallest difference, 1: each value one more than the one before

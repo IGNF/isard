@@ -21,7 +21,7 @@ use isard_graphic_engine::renderer::graph::Listed;
 use isard_graphic_engine::scene::pieces::{Grid, ranges_into};
 use isard_graphic_engine::scene::shapes::{self, OwnedPolygons, Pick, Polygons, Vertex, picks_of};
 use isard_graphic_engine::scene::{split, world_shift};
-use isard_map::camera::visible::Visible;
+use isard_map::camera::visible::{Look, Visible};
 use isard_map::map::layer::FrameScene;
 use isard_rhi::memory::{Buffer, BufferUse, Gpu};
 use isard_rhi::memory::{Group, Handle};
@@ -182,7 +182,12 @@ impl FillLayer {
             &self.grid,
             &self.start,
             frame.view,
-            ((0.0, 0.0), shift, 0.0, true),
+            Look {
+                heights: (0.0, 0.0),
+                world_shift: shift,
+                margin: 0.0,
+                inside_far_plane: true,
+            },
         ));
         if self.ranges.is_empty() {
             return false;

@@ -2,6 +2,9 @@
 // style its layer keeps (`crate::renderer::feature_tables::Layout`), a value turned into a color by the layer's ramp,
 // its visibility; the layer's opacity as zoom stops
 
+// Whether the features are a vector tile's: the only styles of 7 texels (`isard_graphic_engine::renderer::FEATURE_TEXELS`)
+const OF_VECTOR_TILES = STYLE_TEXELS == 7u;
+
 struct FeatureLayer {
   opacity_zooms: vec4<f32>,
   opacity_values: vec4<f32>,
@@ -46,10 +49,10 @@ fn stops(z: vec4<f32>, v: vec4<f32>) -> f32 {
 
 fn feature_visible(f: u32) -> bool {
   if (textureLoad(feature_mask, table_texel(f), 0).r <= 0.5) { return false; }
-  // A vector tile's feature (7: `isard_graphic_engine::renderer::FEATURE_TEXELS`): hidden out of its zoom range (its
+  // A vector tile's feature: hidden out of its zoom range (its
   // filter at each whole zoom); a range whose end is not past its start (0 to 0: a filter that does not read the zoom)
   // shown at every zoom
-  if (STYLE_TEXELS == 7u) {
+  if (OF_VECTOR_TILES) {
     let range = style_texel(f, 5u);
 
     if (range.y > range.x && (zoom() < range.x || zoom() >= range.y)) { return false; }

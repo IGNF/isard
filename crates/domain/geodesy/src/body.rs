@@ -60,8 +60,8 @@ impl Body {
         2.0 * PI * self.radius
     }
 
-    /// Its mean radius (m): the sphere distances are laid out on where its flattening does not count (the Earth's: 6 371
-    /// 008.8 m)
+    /// Its mean radius (m), (2a + b) / 3: the sphere distances are laid out on where its flattening does not count (the
+    /// Earth's: 6 371 008.8 m)
     #[must_use]
     pub fn mean_radius(&self) -> f64 {
         self.radius * (1.0 - self.flattening / 3.0)
@@ -104,7 +104,8 @@ impl Body {
     }
 
     /// Body-centered coordinates to longitude, latitude (degrees) and ellipsoidal height (m): the latitude by
-    /// three fixed-point passes (sub-millimetre near the surface), ±90° on the polar axis, 0 at the center. Within
+    /// three passes of the usual fixed-point iteration on N, the prime vertical's radius, written with `atan2` so that
+    /// it holds on the polar axis (within 0.3 mm up to 36 000 km), ±90° on the polar axis, 0 at the center. Within
     /// about 43 km of the center, inside the ellipsoid's evolute, a place has several normals: the latitude is then not
     /// to be relied on
     #[must_use]
@@ -138,7 +139,7 @@ impl Body {
     ///
     /// Up is the ellipsoid's normal at the position, `(x/a², y/a², z/b²)` normalized, the normal Cesium's
     /// `eastNorthUpToFixedFrame` uses (`Ellipsoid.geodeticSurfaceNormal`): the geodetic normal on the surface, within
-    /// 5e-7 rad of `enu` at the position's longitude and latitude a kilometre above. On the polar axis, east is +Y as
+    /// 6e-7 rad of `enu` at the position's longitude and latitude a kilometre above. On the polar axis, east is +Y as
     /// `enu` gives at longitude 0 (Cesium's convention). `p` must not be the body's center.
     #[must_use]
     pub fn enu_at(&self, p: DVec3) -> [DVec3; 3] {

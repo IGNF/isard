@@ -78,14 +78,14 @@ impl Ellipsoid {
         sphere - self.eatanhe(s)
     }
 
-    /// The eccentricity's part of the isometric latitude of a latitude (radians): `isometric` is the sphere's less this
+    /// What the ellipsoid takes off the sphere's isometric latitude, e atanh(e sin φ), at a latitude (radians)
     #[must_use]
-    pub fn eccentric(&self, lat: f64) -> f64 {
+    pub fn isometric_correction(&self, lat: f64) -> f64 {
         self.eatanhe(lat.sin())
     }
 
-    /// τ′ = sinh ψ of τ = tan φ
-    fn taupf(&self, tau: f64) -> f64 {
+    /// τ′ = sinh ψ, the tangent of the conformal latitude, of τ = tan φ (`GeographicLib`'s `taupf`)
+    fn conformal_tangent(&self, tau: f64) -> f64 {
         let tau1 = hypot(tau, 1.0);
         let sig = self.eatanhe(tau / tau1).sinh();
 
@@ -102,14 +102,15 @@ impl Ellipsoid {
         }
 
         let e2m = 1.0 - self.e * self.e;
-        let mut tau = if taup.abs() > 70.0 {
+        // The start: near the poles τ′ comes close to τ e^(−e atanh e), near the equator to (1 − e²) τ
+        let mut tau = if taup.abs() > POLAR_TANGENT {
             taup * self.eatanhe(1.0).exp()
         } else {
             taup / e2m
         };
 
         for _ in 0..5 {
-            let taupa = self.taupf(tau);
+            let taupa = self.conformal_tangent(tau);
             let dtau = (taup - taupa) * (1.0 + e2m * tau * tau) / (e2m * hypot(tau, 1.0) * hypot(taupa, 1.0));
 
             tau += dtau;
@@ -128,6 +129,9 @@ impl Ellipsoid {
         self.a * lat.cos() / (1.0 - (self.e * lat.sin()).powi(2)).sqrt()
     }
 }
+
+/// The tangent past which a latitude is near a pole for `from_isometric`'s first guess (89.2°)
+const POLAR_TANGENT: f64 = 70.0;
 
 /// √x, in a constant: Newton's steps from x (for an eccentricity squared, under 1)
 const fn const_sqrt(x: f64) -> f64 {

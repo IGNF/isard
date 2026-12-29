@@ -12,6 +12,9 @@
 //!   `libm`, so a point may fall on the other side of a half before it is rounded;
 //! - a ring's last point: the tile made is bytes now, and the reader gives each ring closed (its first point again),
 //!   where the former code gave its rings as it cut them. The test leaves that point out;
+//! - the points along a side that is straight in the source's CRS and bends in Web Mercator: the former code gave its two
+//!   ends alone, up to 40 units off its middle at the scale of a country; the points added are tested in the module
+//!   (`a_long_side_bends_as_in_the_source_s_crs`). The test asks for the recorded corners, in their order;
 //! - the point a ring starts at: one with a corner at the pole itself now starts there (Greenland's tile);
 //! - a feature's id: the former code dropped it, this one keeps it (intended: a pick and a feature state name a
 //!   feature by it). The test asks for the source feature's id.
@@ -25,6 +28,9 @@ use serde_json::Value as Json;
 /// How far a coordinate of a tile made may be from the recorded one, tile units (4096 across a tile): the rounding
 /// of a point computed with another sine and cosine
 const TOLERANCE: i64 = 1;
+
+/// The coordinates inside a tile made and its buffer (128 units), its edge left out
+const BUFFERED: std::ops::Range<i64> = -127..4224;
 
 fn geometry_type(recorded: &Json) -> GeometryType {
     match recorded.as_u64() {
@@ -140,7 +146,18 @@ fn compare(feature: TileFeature<'_>, recorded: &Json, id: Option<u64>) -> Result
         let near = |(p, q): (&[i32; 2], &[i64; 2])| {
             (i64::from(p[0]) - q[0]).abs() <= TOLERANCE && (i64::from(p[1]) - q[1]).abs() <= TOLERANCE
         };
-        let same_from = |start: usize| list.iter().cycle().skip(start).zip(&recorded_points).all(near);
+        // The recorded corners, those cut on the buffer's edge aside: a side that bends meets it elsewhere
+        let corners: Vec<[i64; 2]> = recorded_points
+            .iter()
+            .copied()
+            .filter(|point| point.iter().all(|v| BUFFERED.contains(v)))
+            .collect();
+        // Each found in turn, points added between them along a side that bends
+        let same_from = |start: usize| {
+            let mut points = list.iter().cycle().skip(start).take(list.len());
+
+            corners.iter().all(|corner| points.any(|point| near((point, corner))))
+        };
         // A ring may start at any of its points, a line at its own
         let starts = if feature.geometry_type() == GeometryType::Polygon {
             list.len().max(1)
@@ -148,7 +165,7 @@ fn compare(feature: TileFeature<'_>, recorded: &Json, id: Option<u64>) -> Result
             1
         };
 
-        if list.len() != recorded_points.len() || !(0..starts).any(same_from) {
+        if list.len() < corners.len() || !(0..starts).any(same_from) {
             return Err(format!("points {list:?}, recorded {recorded_points:?}"));
         }
     }

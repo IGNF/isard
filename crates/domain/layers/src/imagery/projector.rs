@@ -3,6 +3,7 @@
 //! from it in the local frame of the camera's view: the engines draw the solid scene's depth from there and lay the
 //! image over the pixels that view sees
 
+use super::LATITUDE_MAX;
 use glam::{DQuat, DVec2, DVec3};
 use isard_graphic_engine::renderer::projections::projectors::ProjectorFrame;
 use isard_map::camera::View;
@@ -52,7 +53,8 @@ pub struct ProjectorCamera {
 }
 
 impl ProjectorCamera {
-    /// A camera thrown from nowhere, nothing drawn (a drone video's before its metadata is read)
+    /// The camera of an image that has none yet (a drone video's before its metadata is read): at longitude and latitude
+    /// 0, seeing 1 m, so that nothing shows
     pub const NOWHERE: Self = Self {
         position: [0.0, 0.0],
         height: None,
@@ -104,7 +106,7 @@ impl Projector {
             observer: Observer {
                 position: DVec2::new(
                     or(Some(camera.position[0]), 0.0),
-                    or(Some(camera.position[1]), 0.0).clamp(-85.0, 85.0),
+                    or(Some(camera.position[1]), 0.0).clamp(-LATITUDE_MAX, LATITUDE_MAX),
                 ),
                 height: or(camera.height, 10.0).clamp(lowest, FARTHEST_HEIGHT),
                 range: or(camera.range, 500.0).clamp(1.0, 100_000.0),

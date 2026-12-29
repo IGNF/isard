@@ -17,7 +17,8 @@ const TRANSVERSE_MIN_ZOOM: f64 = 5.0;
 /// itself
 const CONIC_REACH: f64 = 2.0;
 /// Longitudes a transverse plane draws either side of its central meridian (radians): its series stays within a pixel
-/// there at the zooms it is drawn at (`TRANSVERSE_MIN_ZOOM`)
+/// there at the zooms it is drawn at (`TRANSVERSE_MIN_ZOOM`), at the latitude of a center on that meridian. At the
+/// lowest zoom it is less exact far to the north of the center: some 2 px off 29° north of a center at 16° N
 const TRANSVERSE_REACH: f64 = 0.5;
 
 /// The lowest zoom a plane is drawn at

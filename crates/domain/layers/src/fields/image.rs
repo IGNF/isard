@@ -1,5 +1,5 @@
 //! Fields from an image, as wind maps ship them (PNG): the east component in red, the north in green, each scaled from
-//! 0-255 to its range, none where the image is transparent; several fields one under the other (a model's hours).
+//! 0-255 to its range, none where the image is less than half opaque; several fields one under the other (a model's hours).
 
 use super::wind::FlowField;
 

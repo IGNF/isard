@@ -10,7 +10,7 @@
 //! metres, on Greenwich. Any other key, method or datum is refused by name (`Proj4Error`), never approximated.
 //! Checked against PROJ on `tests/fixtures/proj4.json`.
 
-use crate::crs::{Crs, CrsParameters};
+use crate::crs::{Crs, CrsParameters, PolarScale};
 use crate::datum::taken_as_wgs84;
 use crate::projection::{Conic, Ellipsoid, Transverse};
 // The WKT reader's numbers: one parser of decimals, lighter than the standard library's in WebAssembly
@@ -284,25 +284,24 @@ fn polar(definition: &Definition, ellipsoid: Ellipsoid) -> Result<CrsParameters,
         return Err(Proj4Error::Method("stere (oblique)".to_owned()));
     }
 
-    let (lat_ts, k0) = match definition.text("lat_ts") {
+    let scale = match definition.text("lat_ts") {
         Some(_) => {
             let lat_ts = definition.number("lat_ts", lat0)?;
 
             // At the pole, the scale there is `+k`'s (a UPS as PROJ 4 wrote it: `+lat_ts=90 +k=0.994`), 1 without one
             if is(lat_ts.abs(), 90.0) {
-                (f64::NAN, definition.scale()?)
+                PolarScale::AtPole(definition.scale()?)
             } else {
-                (lat_ts, f64::NAN)
+                PolarScale::TrueAt(lat_ts)
             }
         }
-        None => (f64::NAN, definition.scale()?),
+        None => PolarScale::AtPole(definition.scale()?),
     };
 
     Ok(CrsParameters::Polar {
         ellipsoid,
         north: lat0 > 0.0,
-        lat_ts,
-        k0,
+        scale,
         lon0: definition.number("lon_0", 0.0)?,
         false_origin: definition.false_origin()?,
     })

@@ -36,6 +36,7 @@ const MARS_TERRAIN: (&str, &str) = (
     "https://trek.nasa.gov/mars/trekarcgis/rest/services/mola128_mola64_merge_90Nto90S_SimpleC_clon0/ImageServer",
     "<a href=\"https://trek.nasa.gov/mars/\">NASA Mars Trek</a>: MOLA terrain model, NASA/JPL/GSFC",
 );
+/// Their deepest level: 128 pixels a degree are 46 080 round the body, fewer than level 8's 65 536
 const BODY_TERRAIN_MAX_LEVEL: u8 = 8;
 
 /// The Earth's named terrain models. `'terrain-tiles'`: worldwide, the Terrain Tiles of AWS's open data registry

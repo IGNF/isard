@@ -11,6 +11,7 @@
 
 pub mod vertices;
 
+use super::draw::PICK_ID_MAX;
 use crate::formats::gltf::Primitive;
 use glam::DVec3;
 use isard_rhi::memory::{Buffer, BufferUse, Gpu, Image};
@@ -283,13 +284,13 @@ fn indices_bytes<'a>(primitive: &'a Primitive, short: Option<&'a [u16]>) -> &'a 
     }
 }
 
-/// One past the highest feature of a primitive's vertices
+/// One past the highest feature of a primitive's vertices, within what the picking pass can number
 fn feature_bound(features: impl IntoIterator<Item = f32>) -> u32 {
     features
         .into_iter()
         .filter(|f| f.is_finite() && *f >= 0.0)
         .fold(0.0f32, f32::max)
-        .min(16_000_000.0) as u32
+        .min((PICK_ID_MAX - 1) as f32) as u32
         + 1
 }
 

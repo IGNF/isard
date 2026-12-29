@@ -332,7 +332,8 @@ fn on_tile_edge(q: DVec2, [min, max]: [DVec2; 2]) -> bool {
     near(q.x, min.x) || near(q.x, max.x) || near(q.y, min.y) || near(q.y, max.y)
 }
 
-/// The light on a wall facing `normal` (horizontal, unit): 0.72 to 0.92, the brightest facing the light
+/// The light on a wall facing `normal` (horizontal, unit): 0.72 to 0.92, the brightest facing the light (isard's own
+/// numbers, by eye, as `roof_shade`'s)
 fn wall_shade(normal: DVec2) -> f32 {
     (0.72 + 0.2 * normal.dot(LIGHT).max(0.0)) as f32
 }

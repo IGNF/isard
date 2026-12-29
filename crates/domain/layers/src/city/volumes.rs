@@ -1,10 +1,10 @@
 //! A volume layer: polygons between a floor and a ceiling (airspace, corridors, range rings), translucent, hidden by what
 //! stands before them, picked per feature. What it keeps on the GPU is by handle (`isard_rhi::memory`).
 //!
-//! Each polygon is its prism (`mesh`): ceiling, floor and walls, its rings cut short so that a
-//! wall on the relief follows it. The floor's and the ceiling's heights are the features' (`set_heights`, a table read
-//! by the vertex shader), each above the ground, the sea or the ellipsoid, so that a new floor costs no new mesh. The walls and caps
-//! are shaded by how they face up, and the floor's and ceiling's edges drawn along the walls in the outline's color and
+//! Each polygon is its prism (`mesh`): ceiling, floor and walls, its rings cut short so that a wall on the relief
+//! follows it. The floor's and the ceiling's heights are the features' (`set_heights`, a table read by the vertex
+//! shader), each above the ground, the sea or the ellipsoid: a new floor costs no new mesh. The walls and caps are
+//! shaded by how they face up. The floor's and ceiling's edges are drawn along the walls, in the outline's color and
 //! width (the features' second color and first size).
 
 #[cfg(isard_api)]

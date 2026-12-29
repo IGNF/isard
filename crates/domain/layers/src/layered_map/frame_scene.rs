@@ -17,7 +17,7 @@ use isard_graphic_engine::renderer::custom::ground::OverGround;
 use isard_graphic_engine::renderer::draw::{DrawList, Pass, Passes, Placeholder, Resources};
 use isard_graphic_engine::renderer::frame::SceneAnalyses;
 use isard_graphic_engine::renderer::graph::{Counted, Drawn, Layering, Listed, Part};
-use isard_graphic_engine::renderer::pages::slots::Masking;
+use isard_graphic_engine::renderer::pages::slots::SlotDrawing;
 use isard_graphic_engine::renderer::view::NO_CLIP;
 use isard_map::camera::View;
 use isard_map::ground::tiles::ground_view;
@@ -78,7 +78,7 @@ impl<L: Layer + ?Sized, H: RasterHost> LayeredMap<L, H> {
         let layers = &self.map.layers;
         let ground = &self.map.ground;
         let layering = |id: u32, layer: &L| Layering {
-            repeats: layer.repeats(),
+            repeats: layer.repeats_on_world_copies(),
             above_shadows: layer.above_shadows(),
             columns: columns(id),
             counted: Counted::Layer(id),
@@ -137,7 +137,7 @@ impl<L: Layer + ?Sized, H: RasterHost> LayeredMap<L, H> {
     /// another grid and their masks, their polar caps (`isard_graphic_engine::renderer::pages::slots`); none on a
     /// frame without a tile arrived
     #[must_use]
-    pub fn maskings(&self) -> Vec<Masking<'_>> {
+    pub fn slot_drawings(&self) -> Vec<SlotDrawing<'_>> {
         self.map
             .layers
             .iter()
@@ -145,9 +145,9 @@ impl<L: Layer + ?Sized, H: RasterHost> LayeredMap<L, H> {
             .flat_map(|source| {
                 let caps = source.caps.as_ref().map(crate::xyz::caps::Caps::drawing);
 
-                std::iter::once(source.masking()).chain(caps)
+                std::iter::once(source.slot_drawing()).chain(caps)
             })
-            .filter(|masking| masking.jobs.stages().next().is_some())
+            .filter(|slot_drawing| slot_drawing.jobs.stages().next().is_some())
             .collect()
     }
 
@@ -162,22 +162,22 @@ impl<L: Layer + ?Sized, H: RasterHost> LayeredMap<L, H> {
     }
 }
 
-/// A node for each list `maskings` draw into their pools' pages, off the frame, from `view`
+/// A node for each list `slot_drawings` draw into their pools' pages, off the frame, from `view`
 #[must_use]
-pub fn page_nodes<'a>(maskings: &'a [Masking<'a>], view: &'a View) -> Vec<Drawn<'a, View>> {
-    maskings
+pub fn page_nodes<'a>(slot_drawings: &'a [SlotDrawing<'a>], view: &'a View) -> Vec<Drawn<'a, View>> {
+    slot_drawings
         .iter()
-        .flat_map(|masking| {
-            masking.jobs.stages().filter_map(move |list| {
+        .flat_map(|slot_drawing| {
+            slot_drawing.jobs.stages().filter_map(move |list| {
                 Some(Drawn {
                     view,
                     off_camera: false,
                     clip: NO_CLIP,
-                    target: Some(Resources::offscreen(masking, list)?),
+                    target: Some(Resources::offscreen(slot_drawing, list)?),
                     parts: vec![Part {
                         node: "raster slots",
                         pass: Pass::Offscreen,
-                        lists: vec![(list, masking as &dyn Resources).into()],
+                        lists: vec![(list, slot_drawing as &dyn Resources).into()],
                         copies: &[],
                     }],
                 })

@@ -8,7 +8,7 @@ use isard_map::camera::FirstPerson;
 use isard_map::camera::Pose;
 use isard_map::navigation::controls::{
     Controls, EYE_ZOOM_RATE, Finger, Key, Scroll, TOUCH_PITCH_RATE, TwoFingers, eye_dragged, flown, pinched,
-    two_fingers, wheel_zoom,
+    recognize_two_finger_gesture, wheel_zoom,
 };
 use serde_json::Value;
 
@@ -222,21 +222,21 @@ fn point(value: &Value) -> DVec2 {
 }
 
 #[test]
-fn two_fingers_are_told_as_on_the_page() {
+fn two_finger_gestures_are_recognised_as_on_the_page() {
     let finger = |f: &Value| Finger {
         at: point(&f["point"]),
         moved: point(&f["moved"]),
     };
 
     for case in recorded()["touch"]["told"].as_array().unwrap() {
-        let told = two_fingers(finger(&case["a"]), finger(&case["b"]));
+        let recognised = recognize_two_finger_gesture(finger(&case["a"]), finger(&case["b"]));
         let expected = match case["told"].as_str() {
             Some("tilt") => Some(TwoFingers::Tilt),
             Some("pinch") => Some(TwoFingers::Pinch),
             _ => None,
         };
 
-        assert_eq!(told, expected, "{case}");
+        assert_eq!(recognised, expected, "{case}");
     }
 }
 
