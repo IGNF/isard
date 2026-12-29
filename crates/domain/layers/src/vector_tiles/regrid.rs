@@ -38,6 +38,10 @@ const BEND: f64 = 0.5;
 /// A segment shorter than this bends by less than `BEND` where the curve's radius is over 64 units (its sagitta is
 /// STRAIGHT² / 8 radius), so everywhere but beside a pole (units of the tile made)
 const STRAIGHT: f64 = 16.0;
+/// A segment shorter than this that bends one way then the other (an S) parts from its straight line by less than `BEND`
+/// where the curve's radius at its ends is over 525 units (it parts by `S_SHAPED`² / 62 radius). A great circle's is 652
+/// units at least in the tile of the whole world (`EXTENT` / 2π), and doubles at each level
+const S_SHAPED: f64 = 128.0;
 /// Times a segment is halved at most to follow its bend (32 parts)
 const MAX_HALVINGS: u32 = 5;
 /// Points along each side of a tile projected into the source's CRS for the box it spans
@@ -436,10 +440,9 @@ impl Placing<'_> {
 
         let middle = from.midpoint(to);
         let placed = self.place_point(middle, of_ring);
-        // A side that bends one way then the other (an S) can have its middle on the straight segment, but not its
-        // quarter too. One whose halves are shorter than `STRAIGHT` has no such bend
+        // A side that bends one way then the other can have its middle on the straight segment, but not its quarter too
         let is_bent = distance_to_segment(placed, start, end) > BEND
-            || (start.distance_squared(end) >= 4.0 * STRAIGHT * STRAIGHT
+            || (start.distance_squared(end) >= S_SHAPED * S_SHAPED
                 && distance_to_segment(self.place_point(from.midpoint(middle), of_ring), start, end) > BEND);
 
         if !is_bent {
