@@ -282,4 +282,10 @@ impl Engine {
 
         loading
     }
+
+    /// Lets go of the immersive session's textures, once it is over
+    #[wasm_bindgen(js_name = endXr)]
+    pub fn end_xr(&mut self) {
+        self.xr = None;
+    }
 }

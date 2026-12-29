@@ -48,7 +48,7 @@ impl Engine {
         }
     }
 
-    /// The flow layer `id`, or the street wind layer `id`'s (the native application's)
+    /// The flow layer `id`, or the street wind layer `id`'s
     pub fn flow_mut(&mut self, id: u32) -> Option<&mut FlowLayer> {
         let (_, layer) = self.map_view.layered.map.layers.iter_mut().find(|(i, _)| *i == id)?;
         let layer = layer.as_any_mut()?;
@@ -147,8 +147,7 @@ impl Engine {
     #[cfg(target_arch = "wasm32")]
     #[wasm_bindgen(js_name = setFlowStyle)]
     pub fn set_flow_style(&mut self, id: u32, style: &JsValue) -> Result<(), crate::host::Error> {
-        let json = js_sys::JSON::stringify(style).map_or_else(|_| "{}".into(), String::from);
-        let style = FlowStyle::from_json(&json)?;
+        let style = FlowStyle::from_json(&crate::js::json_of(style))?;
 
         self.change_flow(id, |layer| layer.set_style(&style));
 

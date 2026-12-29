@@ -6,7 +6,6 @@ use crate::engine::{Engine, ground};
 #[cfg(target_arch = "wasm32")]
 use crate::js;
 use glam::DVec2;
-use isard_map::camera::Camera;
 use isard_map::camera::Pose;
 use isard_map::navigation::Movement;
 use isard_map::navigation::controls::{Finger, Key, Scroll};
@@ -100,7 +99,7 @@ impl Engine {
 impl Engine {
     /// The map grabbed (a press): what moved by itself stops (the inertia, the wheel's zoom)
     pub fn grab(&mut self) {
-        self.map_view.layered.map.nav.grab();
+        self.map_view.layered.map.nav.start_gesture();
     }
 
     /// The drag panned from a screen point to another (CSS pixels): the camera moved, the move kept for the speed on
@@ -244,19 +243,6 @@ impl Engine {
             .nav
             .wheel((&ground, &probes), scroll, DVec2::new(x, y), speed);
         (self.map_view.redraw)();
-    }
-
-    /// The camera as set or moved (`camera`): its pitch and zoom those the application set where the collisions drew
-    /// the frame with others
-    #[must_use]
-    pub fn camera_as_moved(&self) -> Camera {
-        let mut camera = self.map_view.layered.map.nav.camera.clone();
-
-        if let Some((pitch, zoom)) = self.map_view.layered.map.nav.held() {
-            (camera.pitch, camera.zoom) = (pitch, zoom);
-        }
-
-        camera
     }
 
     /// Screen point (CSS pixels) of a ground position, or `height` metres above it, None behind the camera

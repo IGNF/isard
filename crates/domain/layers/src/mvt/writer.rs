@@ -7,7 +7,7 @@ use super::{GeometryType, Value};
 use std::collections::HashMap;
 
 /// The field of a feature that holds a polygon's outline where its rings are not (`LayerWriter::polygon`), as lines'
-/// commands: isard's own, past those of the specification (1 to 5), which a reader that does not know it skips
+/// commands: isard's own, past those of the specification (1 to 4: id, tags, type and geometry), which a reader that does not know it skips
 pub(super) const OUTLINE: u32 = 16;
 
 /// A value as a layer's table of values tells two of them apart: a number by its bits

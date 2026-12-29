@@ -391,8 +391,8 @@ pub struct PolarStereographicParameters {
 }
 
 /// Transverse Mercator (EPSG method 9807) by Krüger's series to the sixth order (Karney, 2011), angles in degrees, on
-/// an ellipsoid of semi-major axis `a` and flattening `f` (default GRS80): exact to the tenth of a millimetre within
-/// 4000 km of the central meridian. The projection of the UTM zones
+/// an ellipsoid of semi-major axis `a` and flattening `f` (default GRS80): under 5 nm of error within
+/// 3900 km of the central meridian (Karney's figure). The projection of the UTM zones
 #[cfg_attr(
     isard_api,
     api(

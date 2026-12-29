@@ -3,6 +3,7 @@
 
 use crate::city::prepared_image::PreparedImage;
 use isard_graphic_engine::renderer::images::MeshImage;
+use isard_map::ground::AltitudeReference;
 use isard_system::{DecodeSize, ImageDecode as _};
 use wasm_bindgen::JsValue;
 
@@ -25,8 +26,8 @@ pub(super) async fn decode_image(bytes: &[u8], mime: &str) -> Option<Box<dyn Mes
 }
 
 /// An IFC model's summary taken in (`IfcFile.summary`, parsed by the page): kept for `modelIfc` and `modelFeature`, its
-/// place the model's instance while the page gives none (its altitude its elevation above the sea with
-/// `altitudeReference: 'sea'`, else on the ground)
+/// place the model's instance while the page gives none: at its elevation above the sea, or on the ground with
+/// `altitudeReference: 'ground'`
 pub(super) fn take_ifc(
     source: &mut super::ModelSource,
     held: &mut isard_layers::city::models::layer::HeldModels,
@@ -38,14 +39,16 @@ pub(super) fn take_ifc(
 
     source.file_place = place.and_then(|place| {
         let lon_lat = crate::js::get(&place, "lonLat");
+        let (lon, lat) = (number(&lon_lat, "0")?, number(&lon_lat, "1")?);
+        let above_the_sea = number(&place, "elevation").unwrap_or(0.0);
 
         Some(isard_layers::city::models::Instance {
-            lon: number(&lon_lat, "0")?,
-            lat: number(&lon_lat, "1")?,
-            altitude: if held.models.reference() == isard_map::ground::AltitudeReference::Ground {
-                0.0
-            } else {
-                number(&place, "elevation").unwrap_or(0.0)
+            lon,
+            lat,
+            altitude: match held.models.reference() {
+                AltitudeReference::Ground => 0.0,
+                AltitudeReference::Sea => above_the_sea,
+                AltitudeReference::Ellipsoid => above_the_sea + isard_geodesy::geoid::height(lon, lat),
             },
             heading: number(&place, "heading").unwrap_or(0.0),
             pitch: 0.0,

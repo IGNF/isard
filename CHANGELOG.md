@@ -472,6 +472,19 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 - `<IsardMap>` and `<isard-map>`: `hillshade` changes the default basemap too, and `basemap` taken away gives it back.
 
+- On the globe, the arrow keys keep its size on screen, as a drag does.
+
+- `readGrids`: rejected when the map is destroyed or its GPU lost before the end, instead of never settling.
+
+- `addModels` of an IFC file with `altitudeReference: 'ellipsoid'`: its elevation above the sea is turned into a height
+  above the ellipsoid (the building stood some 45 m too low in France).
+
+- React: `<Popup onOpen>` is called the first time the popup opens; `<Panoramas>` that do not load leave no empty layer
+  on the map.
+
+- An error thrown by a 3D Tiles layer's `featureColor` is said once in the console instead of being passed over; an
+  immersive session's textures are let go at its end.
+
 - Two fingers put down and lifted are no longer a click; the search control reads `2.35,48.85`; a marker's popup opens
   from the keyboard; a marker's own `display` is kept.
 

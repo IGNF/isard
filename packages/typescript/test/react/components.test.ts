@@ -166,6 +166,22 @@ const recorded = async (): Promise<Record<string, unknown>> =>
     ),
   );
 
+test('panoramas that do not load leave no empty layer on the map', async () => {
+  let removed = 0;
+  const failing = { ready: Promise.reject(new Error('404')), enter: () => undefined, remove: () => (removed += 1) };
+  const said = console.error;
+
+  console.error = () => undefined;
+  RETURNS.addPanoramas = () => failing;
+  try {
+    await life(components.Panoramas, { calibrations: 'missing.csv' });
+  } finally {
+    Reflect.deleteProperty(RETURNS, 'addPanoramas');
+    console.error = said;
+  }
+  expect(removed).toBe(1);
+});
+
 test('each component: its calls when it mounts, when its props change and when it unmounts, as recorded', async () => {
   // As JSON writes it: an undefined given is null
   const current: unknown = JSON.parse(JSON.stringify(await recorded()));

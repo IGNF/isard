@@ -115,8 +115,8 @@ pub struct ModelOptions {
     pub altitude_reference: Option<AltitudeReference>,
     /// Where and how each instance stands (`setInstances`): or their numbers packed, seven each (longitude, latitude,
     /// altitude, heading, pitch, roll, scale), as the layers placing thousands of trees send them. None: one where the
-    /// file places it (an IFC file's place: its heading, its elevation above the sea with `altitudeReference: 'sea'`,
-    /// else on the ground)
+    /// file places it (an IFC file's place: its heading, its elevation above the sea, or on the ground with
+    /// `altitudeReference: 'ground'`)
     #[api(ts = "readonly ModelInstance[] | Float64Array | undefined")]
     pub instances: Option<Page>,
     /// An IFC model's storeys shown from the lowest up to this one (`setStoreys`); none: all

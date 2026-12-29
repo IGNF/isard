@@ -1,6 +1,7 @@
 //! The JavaScript values the web adapter's exports take and return (their TypeScript types are declared next to them):
 //! those every module shares (`isard_system::web::values`), and the engine's own
 
+use isard_data::features::PropertyValue;
 pub use isard_system::web::values::{floats, get, list, milliseconds, number, numbers, object};
 use js_sys::Array;
 use wasm_bindgen::JsValue;
@@ -27,7 +28,21 @@ pub fn camera(pose: isard_map::camera::Pose) -> JsValue {
 
 /// The page's object as JSON, read by serde; what JSON cannot hold (a function, a cycle) reads as an empty object
 pub fn json_of(value: &JsValue) -> String {
-    js_sys::JSON::stringify(value).map_or_else(|_| "{}".to_owned(), String::from)
+    // `stringify` throws on a cycle and gives undefined for a function
+    js_sys::JSON::stringify(value)
+        .ok()
+        .and_then(|text| text.as_string())
+        .unwrap_or_else(|| "{}".to_owned())
+}
+
+/// A feature's property as JavaScript reads it
+pub fn property_value(value: &PropertyValue) -> JsValue {
+    match value {
+        PropertyValue::Null => JsValue::NULL,
+        PropertyValue::Bool(flag) => JsValue::from_bool(*flag),
+        PropertyValue::Number(number) => JsValue::from_f64(*number),
+        PropertyValue::Text(text) => JsValue::from_str(text),
+    }
 }
 
 /// The setting the page gives as JSON, None for undefined or null: the setting taken off, or its default

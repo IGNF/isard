@@ -208,6 +208,7 @@ impl Tasks for ModelTasks {
     }
 
     fn finished(&mut self) -> Vec<(u32, Output)> {
+        // The page hands each result to `taskArrived`: none is waited for here
         Vec::new()
     }
 }

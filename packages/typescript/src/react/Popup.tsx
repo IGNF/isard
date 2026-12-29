@@ -1,6 +1,6 @@
 /** `<Popup>`: a box of JSX content at a position or on a `<Marker>` */
 
-import { type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { type ReactNode, useContext, useLayoutEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type { LonLat } from '../types.ts';
 import { Popup as PopupHandle, type PopupOptions } from '../ui/overlay.ts';
@@ -38,8 +38,8 @@ export const Popup = (props: PopupProps): ReactNode => {
   latest.current = props;
 
   // Its open and close events forwarded to the latest props, and tied to the marker around (its click opens it);
-  // removed when unmounted
-  useEffect(() => {
+  // removed when unmounted. A layout effect, before the one that opens it, whose `open` event would be missed otherwise
+  useLayoutEffect(() => {
     if (!map) return;
 
     const offs = [

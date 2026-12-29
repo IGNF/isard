@@ -318,9 +318,16 @@ impl Engine {
 }
 
 /// The page's colors of a tile's features (`(properties, count) → Uint8Array`) as the layer asks for them; a function
-/// that throws or answers something else leaves the tile in the layer's color
+/// that throws or answers something else leaves the tile in the layer's color, and the first failure is said
 #[cfg(target_arch = "wasm32")]
 fn feature_colors(colors: js_sys::Function) -> FeatureColors {
+    let said = std::cell::Cell::new(false);
+    let say = move |why: &str| {
+        if !said.replace(true) {
+            isard_system::platform::warn(&format!("the features' colors: {why}"));
+        }
+    };
+
     Rc::new(move |properties, count| {
         let properties = properties.map_or(JsValue::UNDEFINED, |p| {
             (0..p.features.len())
@@ -328,31 +335,37 @@ fn feature_colors(colors: js_sys::Function) -> FeatureColors {
                 .collect::<js_sys::Array>()
                 .into()
         });
-        let answer = colors.call2(&JsValue::NULL, &properties, &JsValue::from(count)).ok()?;
 
-        Some(answer.dyn_into::<js_sys::Uint8Array>().ok()?.to_vec())
+        match colors.call2(&JsValue::NULL, &properties, &JsValue::from(count)) {
+            Ok(answer) => {
+                let answer = answer.dyn_into::<js_sys::Uint8Array>();
+
+                if answer.is_err() {
+                    say("not a Uint8Array");
+                }
+                Some(answer.ok()?.to_vec())
+            }
+            Err(error) => {
+                let message = crate::js::get(&error, "message").as_string();
+
+                say(&message.or_else(|| error.as_string()).unwrap_or_default());
+                None
+            }
+        }
     })
 }
 
 /// The properties of a tile's feature `row` as a JavaScript object, by their names (undefined past its features)
 #[cfg(target_arch = "wasm32")]
 fn feature_js(properties: &Properties, row: usize) -> JsValue {
-    use isard_data::features::PropertyValue;
-
     let Some(feature) = properties.features.get(row) else {
         return JsValue::UNDEFINED;
     };
     let object = js_sys::Object::new();
 
     for (name, value) in properties.names.iter().zip(feature) {
-        let value = match value {
-            PropertyValue::Null => JsValue::NULL,
-            PropertyValue::Bool(b) => JsValue::from_bool(*b),
-            PropertyValue::Number(n) => JsValue::from_f64(*n),
-            PropertyValue::Text(s) => JsValue::from_str(s),
-        };
         // Setting a property on a fresh plain object cannot fail
-        let _ = js_sys::Reflect::set(&object, &JsValue::from_str(name), &value);
+        let _ = js_sys::Reflect::set(&object, &JsValue::from_str(name), &crate::js::property_value(value));
     }
 
     object.into()

@@ -86,6 +86,16 @@ impl GridReads {
     }
 }
 
+/// The engine gone (the map destroyed, the GPU lost): what was being read is rejected, not left waiting for ever
+impl Drop for GridReads {
+    fn drop(&mut self) {
+        for (_, (_, reject)) in self.waiting.drain() {
+            let gone = js_sys::Error::new("isard: readGrids: the map was destroyed, or its GPU lost, before the end");
+            let _ = reject.call1(&JsValue::NULL, &gone);
+        }
+    }
+}
+
 /// Task `id` cancelled when `signal` aborts, its promise rejected with the signal's reason
 fn abort_with(reads: &Rc<RefCell<GridReads>>, id: u32, signal: &web_sys::AbortSignal) {
     let reads = Rc::downgrade(reads);

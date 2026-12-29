@@ -3,7 +3,7 @@
 //! keeps the features of each page and gathers them at the end (`services/module.ts`, `featureCollection`), so that
 //! no feature crosses into the module and back.
 
-use crate::json;
+use crate::{json, unreadable};
 use isard_layers::feature_layers::sources::{ogc_features, wfs};
 use wasm_bindgen::prelude::*;
 
@@ -37,11 +37,6 @@ pub struct Gathered {
     /// The CRS of their coordinates, where asked in another than longitudes and latitudes
     #[serde(skip_serializing_if = "Option::is_none")]
     pub crs: Option<String>,
-}
-
-/// A failure of a read, as JavaScript sees it
-fn unreadable(service: &str, why: &str) -> JsError {
-    JsError::new(&format!("isard: {service}: {why}"))
 }
 
 /// What the WFS's reads carry: the request of the box, the features asked for at most, and whether the pages after the

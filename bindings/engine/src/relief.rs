@@ -22,7 +22,7 @@ impl Engine {
         self.map_view.layered.map.relief_at(m)
     }
 
-    /// The relief's altitude the camera asks of the engine (`isard_map::ground::Ground`)
+    /// The relief's altitude the camera asks of the engine (`isard_map::ground::ReliefAltitude`)
     pub(crate) fn ground_view(&self) -> isard_map::ground::Exaggerated<'_> {
         ground!(self)
     }

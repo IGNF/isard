@@ -170,6 +170,8 @@ interface RenderXrTexture {
     placement: Float64Array,
     rays: Float64Array,
   ): boolean;
+  /** Lets go of the session's textures, once it is over */
+  endXr(): void;
   gpuDevice(): GPUDevice | undefined;
 }
 
@@ -538,6 +540,9 @@ export const startXR = async (
   if (!running) throw new Error('isard: the immersive session ended before it was drawn');
   giveBack = () => {
     lay();
+    const engine = host.engine();
+
+    if (hasRenderXrTexture(engine)) engine.endXr();
     host.pause(false);
   };
   host.pause(true);

@@ -140,7 +140,7 @@ impl Engine {
     }
 }
 
-/// What a native application calls with its own values, and the exports above with the page's
+/// What the exports above call with the page's values read
 impl Engine {
     /// Network of nodes at `mercator` (Mercator [0, 1], y towards the south, interleaved) and `edges` (node index
     /// pairs), `lines` the line of each edge (`NetworkLayer::new`), drawn by the default style until `style_network`
@@ -182,8 +182,7 @@ impl Engine {
     /// Throws (to JavaScript) when the object is not a network's style (a field of another type)
     #[wasm_bindgen(js_name = setNetworkStyle)]
     pub fn set_network_style(&mut self, id: u32, style: &JsValue) -> Result<(), crate::host::Error> {
-        let json = js_sys::JSON::stringify(style).map_or_else(|_| "{}".to_owned(), String::from);
-        self.style_network(id, &NetworkStyle::from_json(&json)?);
+        self.style_network(id, &NetworkStyle::from_json(&crate::js::json_of(style))?);
 
         Ok(())
     }
