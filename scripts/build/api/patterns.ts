@@ -336,8 +336,7 @@ export interface MapLayerPreset {
 /** A value of a map layer's creation: an option or a field of what `creation` makes, passed as `convert` makes it; or
  * the values a setting gives (`created`) */
 export type LayerCreation =
-  | { name: string; convert: string | undefined; setting?: undefined }
-  | { setting: LayerSetting };
+  { name: string; convert: string | undefined; setting?: undefined } | { setting: LayerSetting };
 
 /** A layer the map adds that is not a feature layer (the models): its class written whole from its declaration */
 export interface MapLayer {

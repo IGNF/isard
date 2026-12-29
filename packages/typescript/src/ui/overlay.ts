@@ -10,15 +10,7 @@ import { RAD } from '../util/geo.ts';
 
 /** Which part of the element sits on the position */
 export type Anchor =
-  | 'center'
-  | 'top'
-  | 'bottom'
-  | 'left'
-  | 'right'
-  | 'top-left'
-  | 'top-right'
-  | 'bottom-left'
-  | 'bottom-right';
+  'center' | 'top' | 'bottom' | 'left' | 'right' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 
 const ANCHOR_TRANSLATE: Record<Anchor, string> = {
   center: 'translate(-50%, -50%)',
