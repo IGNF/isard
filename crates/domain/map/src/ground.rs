@@ -14,9 +14,9 @@ pub mod tiles;
 use crate::camera::tiles::TileId;
 use crate::map::layer::Layer;
 use glam::DVec2;
-use isard_graphic_engine::renderer::draping::{Cut, MaskPages};
 use isard_graphic_engine::renderer::frame;
 use isard_graphic_engine::renderer::ground::GroundSource;
+use isard_graphic_engine::renderer::ground_pages::{Cut, MaskPages};
 use isard_graphic_engine::renderer::pages::{Pool, SourcePages};
 use kept::KeptAltitudes;
 use serde::{Deserialize, Serialize};
@@ -105,6 +105,9 @@ pub trait Raster: GroundSource {
 
     /// Loads these tiles besides its view's (the tiles of the layer it cuts, the relief round an observer)
     fn set_around(&mut self, tiles: Vec<TileId>);
+
+    /// Shows it in these columns of the canvas only (device pixels: its side of a swipe)
+    fn set_columns(&mut self, columns: [f32; 2]);
 
     /// The mask of data that cuts it: the other layer's id, and where that layer's tiles keep this one
     fn data_mask(&self) -> Option<(u32, Cut)>;

@@ -15,15 +15,20 @@ use crate::imagery::projector::{Projector, ProjectorCamera};
 use crate::imagery::read::CameraCalibration;
 use glam::{DVec2, DVec3};
 use isard_geodesy::crs::longitude_near;
+use isard_graphic_engine::renderer::frame::LayerFrame;
 use isard_graphic_engine::renderer::frame::SceneImages;
+use isard_graphic_engine::renderer::graph::Layering;
 use isard_graphic_engine::renderer::graph::Listed;
 use isard_graphic_engine::renderer::projections::panorama::PanoramaImages;
 use isard_graphic_engine::renderer::projections::projectors::{ProjectorImage, SIDE};
 use isard_graphic_engine::renderer::projections::quads::QuadImage;
 use isard_map::camera::View;
 use isard_map::camera::observer::Observer;
+use isard_map::ground::kept::KeptAltitudes;
 use isard_map::ground::{AltitudeReference, Relief, ReliefAltitude as _, frame_relief, relief_ground, sea_level};
+use isard_map::map::layer::FrameScene;
 use isard_map::map::layer::Layer;
+use isard_map::map::update::FrameLoading;
 use isard_map::navigation::Navigation;
 use isard_rhi::memory::{Gpu, Image, ImageSource, Object, TargetFormat};
 
@@ -495,6 +500,13 @@ pub fn scene_images<'a>(
 
 /// Drawn by the frame's walk over the frame, on the camera's view alone
 impl Layer for SceneImage {
+    // Prepared by its host (`ViewHost::prepare_images`)
+    fn update(&mut self, _frame: &LayerFrame<'_, View, KeptAltitudes>, _loading: &FrameLoading<'_>) -> bool {
+        false
+    }
+
+    fn lists<'a>(&'a self, _scene: &mut FrameScene<'a>, _layering: Layering) {}
+
     fn repeats_on_world_copies(&self) -> bool {
         false
     }
@@ -510,6 +522,13 @@ impl Layer for SceneImage {
 
 /// Drawn by the frame's walk over the frame, on the camera's view alone
 impl Layer for PanoramaSet {
+    // Prepared by its host (`ViewHost::prepare_images`)
+    fn update(&mut self, _frame: &LayerFrame<'_, View, KeptAltitudes>, _loading: &FrameLoading<'_>) -> bool {
+        false
+    }
+
+    fn lists<'a>(&'a self, _scene: &mut FrameScene<'a>, _layering: Layering) {}
+
     fn repeats_on_world_copies(&self) -> bool {
         false
     }

@@ -1,11 +1,8 @@
-//! The views along the faces of a cube round a point (the viewshed's, a probe looking straight down), sharing the local
+//! The views along the faces of a cube round a point (the viewshed's), sharing the local
 //! frame of the camera's view
 
 use super::View;
 use glam::DVec3;
-
-/// The face of the cube looking straight down
-pub const DOWN: u32 = 5;
 
 /// The view from `eye` along one face of a cube (the faces in the order of `TEXTURE_CUBE_MAP_POSITIVE_X` + i, their
 /// up vectors those of the cube map's layout), sharing the local frame of `view`

@@ -40,8 +40,9 @@ impl VisibilityMethods {
     /// Tiles, the extrusions, the models; what the map has loaded for its view only: `addLineOfSight` loads the relief
     /// along its line), the first surface in the way placed along the line, the relief's profile under it. As for
     /// `setViewshed`, neither the Earth's curvature nor the air's refraction is counted off the globe. Resolves once
-    /// the map has loaded what it was loading, and a frame or two later; nothing drawn (`addLineOfSight` draws one).
-    /// Rejected after `timeout` milliseconds (default 5000)
+    /// the map has loaded what it was loading, and a frame or two later; nothing drawn (`addLineOfSight` draws one). An
+    /// end where no relief is loaded then stands at its height over the altitude 0, or over what a layer draws there,
+    /// and the profile has no `ground` there. Rejected after `timeout` milliseconds (default 5000)
     #[api(
         function = "lineOfSight",
         from = "analysis/sight.ts",

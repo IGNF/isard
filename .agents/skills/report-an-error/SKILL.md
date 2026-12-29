@@ -27,7 +27,7 @@ description: How isard tells its failures apart and reports them (normal absence
 ## After an error
 
 - A tile that fails is forgotten and requested again after a pause that doubles (`RETRY_FIRST_MS` to `RETRY_MAX_MS` in
-  `crates/technique/graphic-engine/src/streaming.rs`, from 1 s to 30 s), not
+  `crates/technique/graphic-engine/src/streaming/pace.rs`, from 1 s to 30 s), not
   in a loop.
 - A wasm module that traps is made again with a fresh memory, the calls it was running failing (`recoverFromTrap` in
   `decoding/vector-tiles-module.ts`): report it once.

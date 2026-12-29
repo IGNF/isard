@@ -1,6 +1,7 @@
-//! `PMTiles` v3 archives (<https://github.com/protomaps/PMTiles/blob/main/spec/v3/spec.md>): one file of tiles read by
-//! range requests, as Protomaps publishes them. The header and the root directory come in the first request, the leaf
-//! directories as needed (`LEAVES` kept), each tile in its own range; gzip through `flate2`.
+//! `PMTiles` v3 archives, each one file of tiles read by range requests, as Protomaps specifies them
+//! (<https://github.com/protomaps/PMTiles/blob/fb83b768c4f5e42c1c4f083cbee7157a8ad4918a/spec/v3/spec.md>). The header
+//! and the root directory come in the first request, the leaf directories as needed (`LEAVES` kept), each tile in its
+//! own range; gzip through `flate2`.
 
 use super::gunzip;
 use crate::xyz::kept::{Kept, Once};

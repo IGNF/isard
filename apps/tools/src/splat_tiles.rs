@@ -478,8 +478,7 @@ fn spz(content: &PlacedSplats, origin: [f32; 3]) -> Vec<u8> {
 /// The glTF of a tile: one primitive of `KHR_gaussian_splatting`, its SPZ stream (`stream_size` bytes) the binary
 /// chunk. Its node turns the tileset's z up back to glTF's y up (the reader turns it again), at `origin`.
 ///
-/// The SPZ extension is the one tilesets carry today: it is not in Khronos's repository, and `CesiumJS` calls it the
-/// legacy one (`GltfLoader.js`). The accessors have no buffer view, for the stream holds their values; they are those
+/// The SPZ extension is the one `CesiumJS` reads (`fetchSpzExtensionFrom`, `GltfLoader.js`). The accessors have no buffer view, for the stream holds their values; they are those
 /// `CesiumJS` takes from an SPZ stream (`GltfSpzLoader.js`), the opacity being the alpha of `COLOR_0`
 fn gltf(stream_size: usize, content: &PlacedSplats, origin: [f32; 3]) -> serde_json::Value {
     const FLOAT: u32 = 5126;

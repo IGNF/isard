@@ -299,7 +299,7 @@ fn cases() -> Json {
     add("lines spread over the relief", case(prepared, layer.list(), false));
     add(
         "lines spread over the relief into the pages",
-        json!(layer.overlaid(close.zoom).is_some()),
+        json!(layer.page_content(close.zoom).is_some()),
     );
 
     let prepared = layer.prepare(&flat);
@@ -323,7 +323,7 @@ fn cases() -> Json {
     );
     add(
         "line in space into the pages",
-        json!(layer.overlaid(close.zoom).is_some()),
+        json!(layer.page_content(close.zoom).is_some()),
     );
 
     let prepared = layer.prepare(&raised);
@@ -349,7 +349,7 @@ fn cases() -> Json {
     add("fills over the relief", case(prepared, layer.list(), false));
     add(
         "fills over the relief into the pages",
-        json!(layer.overlaid(close.zoom).is_some()),
+        json!(layer.page_content(close.zoom).is_some()),
     );
 
     let prepared = layer.prepare(&flat);

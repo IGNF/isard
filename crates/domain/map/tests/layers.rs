@@ -1,8 +1,14 @@
 //! The layers' order as the page's former TypeScript kept it (`data/layer-order.json`, recorded from it): each
 //! operation replayed on `Layers`, then the order compared with what was recorded
 
+use isard_graphic_engine::renderer::frame::LayerFrame;
+use isard_graphic_engine::renderer::graph::Layering;
+use isard_map::camera::View;
+use isard_map::ground::kept::KeptAltitudes;
+use isard_map::map::layer::FrameScene;
 use isard_map::map::layer::Layer;
 use isard_map::map::layers::{Layers, Rank};
+use isard_map::map::update::FrameLoading;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -10,6 +16,12 @@ use std::collections::BTreeMap;
 struct Named(String);
 
 impl Layer for Named {
+    fn update(&mut self, _frame: &LayerFrame<'_, View, KeptAltitudes>, _loading: &FrameLoading<'_>) -> bool {
+        false
+    }
+
+    fn lists<'a>(&'a self, _scene: &mut FrameScene<'a>, _layering: Layering) {}
+
     fn forget(&mut self, _id: u32) {}
 }
 

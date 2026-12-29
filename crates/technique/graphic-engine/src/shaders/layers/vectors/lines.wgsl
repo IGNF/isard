@@ -206,6 +206,13 @@ fn vertex_bent(b: Bent) -> BentOut {
   return out;
 }
 
+// How far past each of its ends a dash is drawn, in line widths, `across` line widths from the line's middle, for the
+// line's cap (0 butt, 1 round, 2 square). As MapLibre's, a round cap rounds the dashes, a square one lengthens only the
+// ends of the line
+fn dash_reach(cap: i32, across: f32) -> f32 {
+  return select(0.0, sqrt(max(0.25 - across * across, 0.0)), cap == 1);
+}
+
 @fragment
 fn fragment_bent(in: BentOut) -> @location(0) vec4<f32> {
   // Before any branch: the derivatives need every pixel of the quad
@@ -242,13 +249,11 @@ fn fragment_bent(in: BentOut) -> @location(0) vec4<f32> {
   // The edge fades over a pixel, and over as many more as it is blurred (MapLibre's `line-blur`)
   var alpha = clamp((half - d + 0.5) / (max(in.extra.x, 0.0) + 1.0), 0.0, 1.0);
 
-  // A dash has the caps of its line (0 butt, 1 round, 2 square): half a width past each end, round ones less
-  // towards the line's edges
+  // Round dashes reach less far towards the line's edges
   let across = in.at.x / max(in.shape.x, 1e-3);
   let cap = i32(line.params.y);
-  let reach = select(select(0.0, 0.5, cap == 2), sqrt(max(0.25 - across * across, 0.0)), cap == 1);
 
-  alpha *= dashed(in.at.z, w, reach);
+  alpha *= dashed(in.at.z, w, dash_reach(cap, across));
 
   if (alpha <= 0.0) {
     discard;

@@ -205,7 +205,7 @@ fn dash_cover(p: f32, w: f32, length: f32) -> f32 {
 // How much of the dashes covers a point `at` line widths along its line, `w` the derivative of `at` (1 without
 // dashes): the share of the pixel they cover, so that dashes shorter than a pixel keep their ink (a smooth step over
 // two pixels at each end left of a thin path's dashes two thirds of it). `reach`: the line widths a dash is drawn past
-// each of its ends, its caps (as a canvas and MapLibre draw a dash's)
+// each of its ends, its round caps
 fn dashed(at: f32, w: f32, reach: f32) -> f32 {
   let dash = line.dash;
   let period = dash.x + dash.y + dash.z + dash.w;

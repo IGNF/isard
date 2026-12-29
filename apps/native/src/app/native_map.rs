@@ -105,9 +105,8 @@ pub struct NativeMap<B: NativeBackend> {
     projector_depth: Option<isard_rhi::memory::Image>,
     /// The frame's size (device pixels)
     size: (u32, u32),
-    /// The frame's time (ms, the host's clock), and whether the application's layers wait for tiles in it
+    /// The frame's time (ms, the host's clock)
     now: f64,
-    waiting: bool,
     /// When the map was opened (ms, the host's clock): its videos start then
     opened: f64,
     /// When a frame is asked for though nothing moves (a retry due)
@@ -165,7 +164,6 @@ impl<B: NativeBackend> NativeMap<B> {
             projector_depth: None,
             size,
             now: 0.0,
-            waiting: false,
             opened: isard_system::platform::now(),
             wake_at: None,
             picks: Requests::default(),
@@ -204,7 +202,7 @@ impl<B: NativeBackend> NativeMap<B> {
     ///
     /// When the backend refuses the frame
     pub fn draw_frame(&mut self, surface: Option<&B::Surface>) -> Result<bool, String> {
-        let next = frame(&mut ViewFrame(self), surface)?;
+        let next = frame(&mut ViewFrame::new(self), surface)?;
 
         if let Some(due) = next.wake_at {
             ViewHost::wake_at(self, due);
@@ -409,8 +407,9 @@ impl<B: NativeBackend> ViewHost for NativeMap<B> {
         // Taken out while they are given the map they feed
         let (mut buildings, mut labels, mut placed) = (self.buildings.take(), self.labels.take(), self.placed.take());
 
-        self.waiting = buildings.as_mut().is_some_and(|b| b.update(self));
-        self.waiting |= labels.as_mut().is_some_and(|l| l.update(self));
+        for layer in [&mut buildings, &mut labels].into_iter().flatten() {
+            layer.update(self);
+        }
         if let Some(placed) = &mut placed {
             placed.update(self);
         }
@@ -440,14 +439,12 @@ impl<B: NativeBackend> ViewHost for NativeMap<B> {
         }
     }
 
-    fn before_draw(&mut self) -> Result<(), String> {
+    fn show_next_images(&mut self) {
         self.play_videos();
         // Told once: it was taken out to be shown
         if let Err(error) = self.show_panorama() {
             eprintln!("isard-native: panorama: {error}");
         }
-
-        Ok(())
     }
 
     /// The size was given before the frame (`resize`)
@@ -472,9 +469,20 @@ impl<B: NativeBackend> ViewHost for NativeMap<B> {
         self.wake_at = Some(self.wake_at.map_or(at, |sooner| sooner.min(at)));
     }
 
-    /// Whether the buildings, the labels or a model's file are still on their way
+    /// Whether a model's file is still on its way
     fn receive(&mut self) -> bool {
-        self.receive_models() || self.waiting
+        self.receive_models()
+    }
+
+    /// Whether the buildings or the labels are still on their way: their style, or their tiles
+    fn still_loads(&self) -> bool {
+        let layered = &self.map_view.layered;
+        let tiles_load = layered.vector_tiles.loading(&layered.map.layers);
+
+        [&self.buildings, &self.labels]
+            .into_iter()
+            .flatten()
+            .any(|layer| layer.waits_for_its_style() || tiles_load)
     }
 
     fn waits_for_labels(&self) -> bool {

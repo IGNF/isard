@@ -1,4 +1,4 @@
-// A raster layer drawn into a page of the ground composed off the frame (`renderer::draping`): its tile fading in
+// A raster layer drawn into a page of the ground composed off the frame (`renderer::ground_pages`): its tile fading in
 // over its stand-in, its saturation and opacity, premultiplied; the blending lays it over the layers drawn before it.
 // Cut by its mask when it has one: kept where another pool's tile is opaque, or where the altitudes its colors encode
 // lie in a range; or the reverse. After `shown.wgsl`

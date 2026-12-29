@@ -637,12 +637,11 @@ impl Tiles3dLayer {
         (in_flight, prefetching)
     }
 
-    /// Receives and uploads, streams, loads, prepares the draws; true while tiles are loading
+    /// Streams, prepares the draws; true while tiles are loading. The tiles are selected here, those of the frame's
+    /// upload step on the GPU: a request takes the place of a tile just uploaded in the same frame, and the last tile
+    /// uploaded asks for no other frame to be selected in (Cesium's order: `Cesium3DTileset.prePassesUpdate` processes
+    /// the tiles come, its `update` then selects)
     fn prepare(&mut self, frame: &crate::Frame<'_>, loading: &FrameLoading<'_>) -> bool {
-        // The last frame's draws are done with them
-        self.released.clear();
-        self.receive(frame.gpu, loading);
-
         // Splats drawn in the last frame: a layer of them
         let coarse = loading.moving && self.stats.splats > 0;
 
@@ -729,6 +728,16 @@ impl Layer for Tiles3dLayer {
         Some(self)
     }
 
+    fn take_results(&mut self, _now: f64) {
+        // The last frame's draws are done with them
+        self.released.clear();
+        self.receive();
+    }
+
+    fn upload(&mut self, gpu: &dyn Gpu, loading: &FrameLoading<'_>) {
+        self.upload_queued(gpu, loading);
+    }
+
     fn update(&mut self, frame: &crate::Frame<'_>, loading: &FrameLoading<'_>) -> bool {
         self.prepare(frame, loading)
     }
@@ -810,6 +819,7 @@ mod tests {
     use crate::city::tiles3d::task::Loaded;
     use isard_data::features::PropertyValue;
     use isard_map::camera::{Camera, View};
+    use isard_map::map::update::update_alone;
     use isard_map::time::dates::millis;
     use isard_rhi::memory::Numbers;
     use isard_system::{Output, Task, Tasks};
@@ -964,10 +974,7 @@ mod tests {
             let now = self.console.now.get() + 1_000.0;
 
             self.console.now.set(now);
-            self.layer.update(
-                &crate::Frame::of_view(&self.gpu, &self.view, now),
-                &FrameLoading::alone(now),
-            );
+            update_alone(&mut self.layer, &crate::Frame::of_view(&self.gpu, &self.view, now));
         }
 
         /// The map's time at the start of year `at`, then a frame; whether the layer asked for one

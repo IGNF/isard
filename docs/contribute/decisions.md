@@ -37,17 +37,18 @@ world (network, files, clock, threads, GPU, browser), behind ports.
 technique, `rhi` and `system` in the systems; their modules are in [the crates' table](../architecture#the-engines).
 Each crate holds one kind of code, so that a reader can follow the engine without the map and the widgets without the
 engine. The other engines split the same way: deck.gl keeps its engine apart from its layers and its widgets
-([`modules/`](https://github.com/visgl/deck.gl/tree/HEAD/modules)), CesiumJS publishes its engine and its widgets as two
-packages ([its packages](https://github.com/CesiumGS/cesium/tree/HEAD/packages)), iTowns has
-[four packages](https://github.com/iTowns/itowns/tree/HEAD/packages), `Main`, `Geographic`, `Widgets` and `Debug`.
+([`modules/`](https://github.com/visgl/deck.gl/tree/1483a774d71bf3c630513af10110631122f35975/modules)), CesiumJS publishes its engine and its widgets as
+packages of their own ([its packages](https://github.com/CesiumGS/cesium/tree/0ee9f6e35177ed43497831e588863faede0c9969/packages)), iTowns has
+[four packages](https://github.com/iTowns/itowns/tree/0815003bce43966092c9ee1c1d1b0ac324cfc184/packages), `Main`, `Geographic`, `Widgets` and `Debug`.
 
 - **`isard-geodesy`** is a crate of its own because another team may maintain it, and because it is used without a map.
 - **`isard-map` defines what a layer is** (the traits `Layer` and `ReliefAltitude`), the modules of `isard-layers` implement
   them, and the hosts (`bindings/engine`, `apps/native`) assemble them. `map` never imports `layers`, so there is no
   cycle, and the contract of a layer is in one place (`crates/domain/map/src/map/layer.rs`). deck.gl defines
-  [`Layer`](https://github.com/visgl/deck.gl/blob/HEAD/modules/core/src/lib/layer.ts) in its engine and CesiumJS's
-  `Globe` holds a [`TerrainProvider`](https://github.com/CesiumGS/cesium/blob/HEAD/packages/engine/Source/Core/TerrainProvider.js)
-  the same way. A call through the trait happens once per layer and frame, not per feature or per node.
+  [`Layer`](https://github.com/visgl/deck.gl/blob/1483a774d71bf3c630513af10110631122f35975/modules/core/src/lib/layer.ts) in its engine and CesiumJS's
+  `Globe` holds a [`TerrainProvider`](https://github.com/CesiumGS/cesium/blob/0ee9f6e35177ed43497831e588863faede0c9969/packages/engine/Source/Core/TerrainProvider.js)
+  the same way. A frame calls each layer a few times through the trait, never once per feature or
+  per node.
 - **`isard-layers`** holds the data displayed continuously, a module per type, sources included. Networks and military
   symbols are there: they are data to display. The MGRS grid and a projected CRS's grid are a module of their own
   (`coordinate_grids`), as OpenLayers' `Graticule` is a layer of its own: they have rules (steps, labels) and are not
@@ -56,7 +57,7 @@ packages ([its packages](https://github.com/CesiumGS/cesium/tree/HEAD/packages))
 - **`isard-services`** holds the remote services, one question and one answer each, over the `Fetch` port:
   `Geocoder`, `ReverseGeocoder`, `Router`, heights at points, catalogs. The Géoplateforme's are the default
   implementations, an application plugs its own, as with CesiumJS's
-  [`GeocoderService`](https://github.com/CesiumGS/cesium/blob/HEAD/packages/engine/Source/Core/GeocoderService.js). They
+  [`GeocoderService`](https://github.com/CesiumGS/cesium/blob/0ee9f6e35177ed43497831e588863faede0c9969/packages/engine/Source/Core/GeocoderService.js). They
   are apart from the widgets because routes, heights and catalogs have none. The catalog has no trait: a WMTS's
   capabilities or an OGC API's collections are the same document whoever serves them, so there is no provider to swap,
   only a URL to give. What the map displays continuously is not a service but a source, in `isard-layers`.
@@ -72,7 +73,7 @@ A module loaded apart is a crate of `bindings/`, a `cdylib` per WebAssembly file
 nothing; the notion stays a module of its library crate, behind a Cargo feature when it is heavy. A page pays only for
 the modules it uses, and a notion is not cut into a crate for the way it is loaded. CesiumJS also keeps one engine package
 and runs its heavy decoders apart
-([`decodeDraco.js`](https://github.com/CesiumGS/cesium/blob/HEAD/packages/engine/Source/Workers/decodeDraco.js)).
+([`decodeDraco.js`](https://github.com/CesiumGS/cesium/blob/0ee9f6e35177ed43497831e588863faede0c9969/packages/engine/Source/Workers/decodeDraco.js)).
 
 ## One tree, one traversal
 
@@ -81,8 +82,8 @@ indices and no pointer (bounding spheres relative to a 64-bit origin, geometric 
 children, contents), so that they can go to the GPU as storage buffers unchanged. One generic traversal
 (`crates/technique/graphic-engine/src/streaming.rs`) selects the nodes by their error on screen, monomorphized (no `dyn`
 call per node), modelled on cesium-native's
-[`Tileset`](https://github.com/CesiumGS/cesium-native/blob/HEAD/Cesium3DTilesSelection/src/Tileset.cpp) and on
-[3DTilesRendererJS](https://github.com/NASA-AMMOS/3DTilesRendererJS/blob/HEAD/src/core/renderer/tiles/traverseFunctions.js).
+[`Tileset`](https://github.com/CesiumGS/cesium-native/blob/5535c7a87d096f3d319c7686cb761338b314f9e3/Cesium3DTilesSelection/src/Tileset.cpp) and on
+[3DTilesRendererJS](https://github.com/NASA-AMMOS/3DTilesRendererJS/blob/11d084ce0038a0a79fc86db747dd36e4086ed5ae/src/core/renderer/tiles/traverseFunctions.js).
 
 - **An adapter per format, a module and not a crate**: its root, its children (computed, read from a `tileset.json` or
   from a COPC page) and how its content loads. The traversal knows only the `Source` trait.
@@ -99,8 +100,7 @@ call per node), modelled on cesium-native's
 ## The frame
 
 The engine orders the work of a frame, and draws a frame only when something asks for one. One frame function
-(`crates/technique/graphic-engine/src/renderer/frame.rs`) works in this order, as MapLibre's `Map._render`; the requests
-are sent after the draw, as Cesium sends them:
+(`frame` in `crates/technique/graphic-engine/src/renderer/frame.rs`) runs its steps in this order, on every host:
 
 1. take the results of the tasks that finished;
 2. apply the changes the map signalled;
@@ -110,16 +110,40 @@ are sent after the draw, as Cesium sends them:
 6. draw;
 7. after the draw, free the content let go and send the new requests.
 
-The vector tiles follow this order in full. For the other layers, two steps are still inside the draw: their tiles are
-uploaded, and the labels are placed, by the host's draw before it encodes the frame (`FrameSource` in the same file).
+A layer takes part in steps 1, 3, 4 and 6 through the methods of its contract (`crates/domain/map/src/map/layer.rs`):
+`take_results`, `stream`, `upload`, then `update` and `lists` for its draws. The changes and the labels are the map's.
+The vector tiles and the point clouds are uploaded one at a time by the frame itself (`FrameSource::upload_next`).
+
+The order is close to MapLibre's `Map._render` (`src/ui/map.ts`): the style's changes, the sources' tiles
+(`Style._updateSources`), the relief's, the labels (`Style._updatePlacement`), then the draw (`Painter.render`).
+Requests sent after the draw are Cesium's: `Scene.render` ends with `postPassesUpdate`, which calls
+`RequestScheduler.update`.
+
+Two kinds of layers depart from it, on purpose:
+
+- **The 3D Tiles and the point clouds select their tiles, and ask for them, at the start of their `update`**, after the
+  uploads and before the draw. A tile just uploaded frees its place among the requests in flight: selected after, the
+  next tile is asked for in the same frame, and no other frame is needed once the last tile is there. Selected before,
+  each wave of requests would leave one frame later, and each loading would end with one more frame. Cesium orders them so too:
+  `Cesium3DTileset.prePassesUpdate` processes the tiles that came (`processTiles`), and the tiles are selected later, as
+  `Scene`'s `render` updates the primitives.
+- **The raster layers make their requests at step 3**, not after the draw: a request starts a download at once and does
+  not weigh on the frame.
+
+**An immersive session** draws two views in one frame (`bindings/engine/src/xr.rs`). The results, the uploads, the labels
+and what follows the draw run once. The first eye's view selects the tiles; the relief, the raster layers, the 3D Tiles
+and the point clouds select again for the second eye, whose outer edge the first does not see. Cesium updates its
+primitives once for both eyes (`executeWebVRCommands` in `Scene.js`): one selection here would need a view holding both,
+which isard does not make yet.
 
 A next frame is drawn only while something is left to do (uploads, a placement, a task pending, an animation).
 `isard-map` does not run the frame: it raises flags (the camera moved, a style or a layer changed).
 
 **Tile selection** runs in every frame where the view or the tree changed, and is skipped when the view is identical. No
 timer drives it. Requests are held back in two ways: a tile is asked for once it has been on screen long enough (200 ms
-while the view moves: isard's own rule, near Cesium's, which defers the tiles off the screen's center until 0.2 s after
-the camera stops, `foveatedTimeDelay`), and a request no longer wanted is cancelled. Each threshold is one
+while the view moves: isard's own rule, near Cesium's `foveatedTimeDelay`, which defers the tiles off the screen's center
+until 0.2 s after the camera stops, but only additive tiles, or all of them with its skipping of levels of detail on,
+off by default: `isPriorityDeferred` in `Cesium3DTile.js`), and a request no longer wanted is cancelled. Each threshold is one
 constant of `streaming`.
 
 ### Budgets
@@ -188,9 +212,17 @@ triangulation: the same cost for every tile and one loop to read.
 
 ## Draping
 
+Four words, one meaning each, in the code as here:
+
+- a **page of the ground**: the texture composed for one tile of the ground, which the ground then shows
+  (`renderer::ground_pages`, `GroundPages`);
+- **page content**: what a layer of fills or lines draws into these pages, over the rasters (`PageContent`);
+- a **pool**: the texture array holding a source's tiles, a slot each (`renderer::pages`);
+- a **drape**: a raster laid on the faces of a 3D layer (`setDrape`).
+
 Raster layers shown together are composed into one page per tile of the ground, on the GPU, and composed again only when
 what is drawn into it changes (its fingerprint). The ground then reads one page a tile, whatever the number of layers, so
-that its time on the GPU does not grow with them. Vectors draped on the ground are one more layer of the page, drawn at
+that its time on the GPU does not grow with them. Fills and lines are one more layer of the page, drawn at
 twice the size of a tile so that they stay sharp on a dense screen. MapLibre (`RenderToTexture`) and Mapbox
 (`src/terrain/terrain.ts`, a cached texture of twice the tile) drape on their relief the same way.
 
@@ -200,11 +232,16 @@ twice the size of a tile so that they stay sharp on a dense screen. MapLibre (`R
 | 3D Tiles, models, extrusions, a vector tiles layer's buildings (`drape`) | yes | no | one raster a layer | the raster's tiles over the mesh |
 | Point clouds | no | no | | |
 
+Leaving point clouds out is isard's choice, not a common rule. CesiumJS drapes imagery
+on the point tiles of a tileset too ([`Cesium3DTileset.imageryLayers`](https://github.com/CesiumGS/cesium/blob/0ee9f6e35177ed43497831e588863faede0c9969/packages/engine/Source/Scene/Cesium3DTileset.js):
+"glTF, B3DM, PNTS, or GeoJSON tile content"); 3DTilesRendererJS drapes on meshes only
+([`ImageOverlayPlugin`](https://github.com/NASA-AMMOS/3DTilesRendererJS/blob/11d084ce0038a0a79fc86db747dd36e4086ed5ae/src/three/plugins/images/ImageOverlayPlugin.js)).
+
 - **The detail follows the camera.** The tiles in view are loaded, finer ones as the camera comes near. Loads are not driven
   by the pages the screen really samples (virtual texturing, as games do it): that is issue #503.
 - **The cache.** A source keeps its tiles in a pool of 256 slots at most (`MAX_SLOTS`), the least recently drawn let go
-  first. At most 64 pages are composed again in a frame, 4 where vectors are drawn in them (`renderer::draping`).
-- **Picking.** A draped fill is found on the CPU from the ground position clicked (`Layer::pick_ground`), not in its page.
+  first. At most 64 pages are composed again in a frame, 4 where vectors are drawn in them (`renderer::ground_pages`).
+- **Picking.** A fill drawn into a page is found on the CPU from the ground position clicked (`Layer::pick_ground`), not in its page.
 - **Other grids, masks.** A raster in Lambert-93 is reprojected as it arrives (above). A layer may be cut by another
   layer's polygons or by altitudes as it is drawn into its page (`PageMask`).
 
@@ -223,8 +260,8 @@ engine ships no shader parser. A test checks each declaration against naga's rea
 uniforms beside the GLSL, Bevy's `AsBindGroup` its bindings in Rust, MapLibre native its uniform blocks in C++.
 
 **Eye-Dome Lighting** is a generic pass of the renderer, which a point cloud turns on and sets: Potree's
-[`EDLRenderer`](https://github.com/potree/potree/blob/HEAD/src/viewer/EDLRenderer.js) and CesiumJS's
-[`PointCloudEyeDomeLighting`](https://github.com/CesiumGS/cesium/blob/HEAD/packages/engine/Source/Scene/PointCloudEyeDomeLighting.js)
+[`EDLRenderer`](https://github.com/potree/potree/blob/b58a590ed6f1d2d19378f381149539b57f88416f/src/viewer/EDLRenderer.js) and CesiumJS's
+[`PointCloudEyeDomeLighting`](https://github.com/CesiumGS/cesium/blob/0ee9f6e35177ed43497831e588863faede0c9969/packages/engine/Source/Scene/PointCloudEyeDomeLighting.js)
 are passes of the screen too, apart from the points' loading.
 
 ## The GPU behind an interface
@@ -232,7 +269,7 @@ are passes of the screen too, apart from the points' loading.
 `isard-rhi` is one crate with its backends as features, `wgpu` and `metal`. Its interface is a port of the GPU's memory
 (`crates/systems/rhi/src/memory.rs`) and the description of a pipeline (`crates/systems/rhi/src/pipeline.rs`). It knows no
 layer: the materials are the graphic engine's. maplibre-native has one graphics interface
-([`include/mln/gfx`](https://github.com/maplibre/maplibre-native/tree/HEAD/include/mln/gfx)) and its backends chosen when
+([`include/mln/gfx`](https://github.com/maplibre/maplibre-native/tree/2c0dd080675b03c4964edec34a74a145b21bb6ce/include/mln/gfx)) and its backends chosen when
 building; wgpu itself is one crate whose APIs are Cargo features. A backend left out costs nothing: the web module carries
 no Metal code.
 

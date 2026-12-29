@@ -1,11 +1,11 @@
 //! What is drawn under a screen point: the relief, or a surface standing on it (extrusions, 3D Tiles, models), from
-//! the last copy of the camera's depth (`isard_graphic_engine::renderer::depth_copy`: copied small and read back a frame or two later,
-//! any backend's), at once (`surface`, the camera's pivot and grab)
+//! the last copy of the camera's depth, at once (`surface`, the camera's pivot and grab). The copy is small and read
+//! back a frame or two later, on any backend (`isard_graphic_engine::renderer::depth_copy`).
 //!
 //! What stands at a position (`surfaceAt`), the relief as drawn there, whether a point sees another (`lineOfSight`)
-//! and the camera's own questions are measured by probes (`isard_analysis::visibility::probe`: what is asked, when, the answers);
-//! wgpu draws them: the solid scene's depth seen from the probe after the frame, into a target of its own, its block
-//! read back through the GPU's memory
+//! and the camera's own questions are measured by probes: `isard_analysis::visibility::probe` says what is asked, when,
+//! and keeps the answers. wgpu draws them after the frame: the solid scene's depth seen from the probe, into a target
+//! of its own, whose block is read back through the GPU's memory.
 
 use crate::engine::Engine;
 #[cfg(target_arch = "wasm32")]
@@ -65,9 +65,10 @@ impl Engine {
         self.poll_probe();
         self.probes();
 
-        let ground = crate::engine::ground!(self);
+        let relief = crate::engine::ground!(self);
+        let ground = self.map_view.layered.probed_ground(&relief);
         let probe = self.map_view.probe.as_mut()?;
-        let (top, wants) = probe.surface_at((lon, lat), &ground, isard_system::platform::now());
+        let (top, wants) = probe.surface_at((lon, lat), ground, isard_system::platform::now());
 
         if wants {
             (self.map_view.redraw)();
@@ -87,12 +88,12 @@ impl Engine {
         self.poll_probe();
         self.probes();
 
-        let terrain = self.map_view.layered.map.terrain.is_some();
-        let ground = crate::engine::ground!(self);
+        let relief = crate::engine::ground!(self);
+        let ground = self.map_view.layered.probed_ground(&relief);
         let probe = self.map_view.probe.as_mut()?;
         let (measure, wants) = probe.measure_sight(
             ends,
-            (self.map_view.layered.map.nav.drawn.as_ref(), &ground, terrain),
+            (self.map_view.layered.map.nav.drawn.as_ref(), ground),
             isard_system::platform::now(),
         );
 
@@ -100,13 +101,14 @@ impl Engine {
             (self.map_view.redraw)();
         }
 
-        measure
+        // Asked once, not drawn: the answer waited for rather than one measured without some of the tiles
+        measure.filter(|measure| measure.settled)
     }
 }
 
-/// What the camera asks of what was drawn (`isard_analysis::visibility::probe::CameraProbes`), borrowing only the fields it uses:
-/// the camera's state (`nav`) stays free to move by it. `probe`: `Some(&mut engine.map_view.probe)` in a frame or a gesture,
-/// `None` for a question outside them (`&self`), which reads the depth copy alone
+/// What the camera asks of what was drawn (`isard_analysis::visibility::probe::CameraProbes`), borrowing only the fields
+/// it uses: the camera's state (`nav`) stays free to move by it. `probe`: `Some(&mut engine.map_view.probe)` in a frame
+/// or a gesture, `None` for a question outside them (`&self`), which reads the depth copy alone
 macro_rules! probes {
     ($engine:expr, $probe:expr) => {
         isard_analysis::visibility::probe::CameraProbes {

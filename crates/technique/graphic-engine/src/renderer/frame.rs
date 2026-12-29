@@ -16,7 +16,7 @@
 //!
 //! The frame's work in the decided order (`docs/contribute/decisions.md`, "The frame") is `frame`'s: the results of the
 //! tasks that finished, the changes, the tiles' selection, their uploads within the frame's budget (`upload`), the
-//! draw, then the purge; a host (the page, the native app)
+//! labels, the draw, then the purge; a host (the page, the native app)
 //! only asks for a frame and draws another while a flag is raised, or at the time `frame` gives.
 
 pub mod nodes;
@@ -159,13 +159,12 @@ pub struct FrameImages {
     pub scene_depth: Option<Object>,
 }
 
-/// The work of a frame on one host, which `frame` runs in its order. Until they are the renderer's, the host's draw
-/// uploads the tiles of the layers other than the vector tiles and places the labels before it encodes the frame
+/// The work of a frame on one host, which `frame` runs in its order: each method is a step, or a part of one
 pub trait FrameSource {
     /// What a frame is drawn into (the canvas, a window's layer, an eye's texture)
     type Into<'a>;
 
-    /// Takes the results of the tasks that finished: the GPU's timings and reads, the probes' answers
+    /// Takes the results of the tasks that finished: the tiles, the GPU's timings and reads, the probes' answers
     fn take_results(&mut self);
 
     /// Applies the changes the map signalled: the frame counted, the camera following the relief
@@ -183,9 +182,20 @@ pub trait FrameSource {
     /// (`streaming::budgets::UPLOAD_MS`, or the host's loading profile's): when it ends (ms, `now`'s clock)
     fn start_uploads(&mut self) -> f64;
 
-    /// Uploads the first tile come from its task (the vector tiles' today), drawn by this frame; whether others
-    /// still wait
+    /// Uploads the first tile come from its task, of the layers uploading theirs one after the other (the vector
+    /// tiles, the point clouds), drawn by this frame; whether others still wait
     fn upload_next(&mut self) -> bool;
+
+    /// Uploads the tiles of the layers holding a queue of their own (the relief, the raster layers, the 3D Tiles)
+    /// until the time `start_uploads` gave, each one tile at least
+    fn upload_layers(&mut self);
+
+    /// Places the labels, under a time budget while the camera moves (`PLACE_STEP_MS`)
+    ///
+    /// # Errors
+    ///
+    /// The glyphs or the icons the host's GPU refused
+    fn place_labels(&mut self) -> Result<(), String>;
 
     /// Draws the frame into `into`; whether a flag is still raised (tiles loading: another frame asked)
     ///
@@ -207,12 +217,12 @@ pub struct Next {
     pub wake_at: Option<f64>,
 }
 
-/// Runs a frame of `source` into `into`: its results, its changes, its tiles' selection, its draw, its purge
-/// (`docs/contribute/decisions.md`, "The frame"); when the next frame is wanted
+/// Runs a frame of `source` into `into`: its results, its changes, its tiles' selection, its uploads, its labels, its
+/// draw, its purge (`docs/contribute/decisions.md`, "The frame"); when the next frame is wanted
 ///
 /// # Errors
 ///
-/// What the draw's GPU refused, the purge done all the same
+/// What the GPU refused of the labels or of the draw, the purge done all the same
 pub fn frame<S: FrameSource>(source: &mut S, into: S::Into<'_>) -> Result<Next, String> {
     source.take_results();
     source.apply_changes();
@@ -221,18 +231,20 @@ pub fn frame<S: FrameSource>(source: &mut S, into: S::Into<'_>) -> Result<Next, 
 
     upload(source);
 
-    let drawn = source.draw(into);
+    let drawn = source.place_labels().and_then(|()| source.draw(into));
 
     source.purge();
     drawn.map(|again| Next { again, wake_at })
 }
 
 /// The frame's upload step: the tiles come from their tasks uploaded until the frame's budget ends, one at least so
-/// that the tiles never stop coming, the others on the next frames (`docs/contribute/decisions.md`, "Budgets")
+/// that the tiles never stop coming, the others on the next frames (`docs/contribute/decisions.md`, "Budgets"); then,
+/// within the same time, those of the layers holding a queue of their own
 pub fn upload<S: FrameSource + ?Sized>(source: &mut S) {
     let until = source.start_uploads();
 
     while source.upload_next() && source.now() < until {}
+    source.upload_layers();
 }
 
 /// The lists of a frame: each list, what its handles name and how it is laid in the frame (`Layering`)
@@ -847,6 +859,15 @@ mod tests {
             self.0.iter().filter(|&&step| step == "upload").count() < 2
         }
 
+        fn upload_layers(&mut self) {
+            self.0.push("layers' uploads");
+        }
+
+        fn place_labels(&mut self) -> Result<(), String> {
+            self.0.push("labels");
+            Ok(())
+        }
+
         fn draw(&mut self, loading: bool) -> Result<bool, String> {
             self.0.push("draw");
             Ok(loading)
@@ -865,7 +886,16 @@ mod tests {
         assert_eq!(
             host.0,
             [
-                "results", "changes", "stream", "uploads", "upload", "upload", "draw", "purge"
+                "results",
+                "changes",
+                "stream",
+                "uploads",
+                "upload",
+                "upload",
+                "layers' uploads",
+                "labels",
+                "draw",
+                "purge"
             ]
         );
         assert_eq!(
@@ -904,6 +934,12 @@ mod tests {
         fn upload_next(&mut self) -> bool {
             self.waiting = self.waiting.saturating_sub(1);
             self.waiting > 0
+        }
+
+        fn upload_layers(&mut self) {}
+
+        fn place_labels(&mut self) -> Result<(), String> {
+            Ok(())
         }
 
         fn draw(&mut self, (): ()) -> Result<bool, String> {

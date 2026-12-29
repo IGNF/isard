@@ -15,13 +15,13 @@ use glam::{DVec2, DVec3};
 use isard_data::style::layer::{self, LayerRule, ZoomCurve, stops_of};
 use isard_graphic_engine::renderer::collisions;
 use isard_graphic_engine::renderer::compute::{DispatchList, Dispatched};
-use isard_graphic_engine::renderer::draping::{AltitudeRange, Cut, MaskPages, PageMask};
 use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 use isard_graphic_engine::renderer::effects::{EffectDraw, EffectFrame, Effects};
 use isard_graphic_engine::renderer::frame::nodes;
 use isard_graphic_engine::renderer::frame::{Scene, SceneAnalyses, SceneImages, Targets, walk};
 use isard_graphic_engine::renderer::graph::Drawn;
-use isard_graphic_engine::renderer::ground::{Clock, Grid, Ground, GroundSource, Look, OVERLAID_SIDE};
+use isard_graphic_engine::renderer::ground::{Clock, Grid, Ground, GroundSource, Look, VECTOR_PAGE_SIDE};
+use isard_graphic_engine::renderer::ground_pages::{AltitudeRange, Cut, MaskPages, PageMask};
 use isard_graphic_engine::renderer::images;
 use isard_graphic_engine::renderer::meshes::UploadedMesh;
 use isard_graphic_engine::renderer::overlay::{Drape, DrapeStyle};
@@ -946,7 +946,7 @@ fn round_line() -> LayerRule {
 }
 
 /// As the map's frame: the ground's draw recorded into `ground` with the pages `layer` draws its fills and lines into
-/// (`renderer::draping`), over `raster` when given, else over the ground's own tiles of `view`, flat; the pages given
+/// (`renderer::ground_pages`), over `raster` when given, else over the ground's own tiles of `view`, flat; the pages given
 /// to the layer. The draw's index
 fn ground_under(
     (gpu, ground): (&dyn Gpu, &mut Ground),
@@ -959,8 +959,8 @@ fn ground_under(
         now: 0.0,
         fade_ms: 0.0,
     };
-    let overlaid = layer
-        .overlaid(camera.zoom, camera.bearing)
+    let page_content = layer
+        .page_content(camera.zoom, camera.bearing)
         .expect("its tiles over the ground");
     let mut own = isard_map::ground::tiles::GroundTiles::default();
     let tiles = own.update(view, &ReliefTops::default());
@@ -973,11 +973,11 @@ fn ground_under(
             None,
             clock,
             None,
-            Some((&overlaid, tiles)),
+            Some((&page_content, tiles)),
         )
         .expect("tiles to draw");
 
-    layer.take_pages(ground.overlaid_pages());
+    layer.take_pages(ground.vector_pages());
 
     index
 }
@@ -1136,7 +1136,7 @@ fn vector_style_raster_between() {
 }
 
 /// `tests/wgpu.rs`'s `vector_lines_over_relief`: `vector_lines`' style over the hill's relief and a raster, its fill and
-/// its lines drawn into the ground's pages composed under them (`renderer::draping`), each from its page's own view
+/// its lines drawn into the ground's pages composed under them (`renderer::ground_pages`), each from its page's own view
 #[test]
 fn vector_lines_over_relief() {
     let Some(renderer) = Renderer::new() else {
@@ -1169,8 +1169,8 @@ fn vector_lines_over_relief() {
         fade_ms: 0.0,
     };
     // As the map's frame: what the layer draws into the ground's pages, the ground's draw, its pages given to the layer
-    let overlaid = layer
-        .overlaid(camera.zoom, camera.bearing)
+    let page_content = layer
+        .page_content(camera.zoom, camera.bearing)
         .expect("its tile over the ground");
     let index = ground
         .draw(
@@ -1180,11 +1180,11 @@ fn vector_lines_over_relief() {
             Some((&mut relief, 1.0)),
             clock,
             None,
-            Some((&overlaid, &[])),
+            Some((&page_content, &[])),
         )
         .expect("tiles to draw");
 
-    layer.take_pages(ground.overlaid_pages());
+    layer.take_pages(ground.vector_pages());
 
     let frame = Frame {
         relief: relief_of(&relief),
@@ -1560,7 +1560,7 @@ impl GroundSource for Source {
 
 /// `tests/wgpu.rs`'s `masked_raster_layer_over_relief`: a grey layer over a layer in colors on the hill's relief, cut by
 /// the layer under it where its colors, read as Terrarium altitudes, are below sea level
-/// (`renderer::draping::PageMask`)
+/// (`renderer::ground_pages::PageMask`)
 #[test]
 fn masked_raster_layer_over_relief() {
     let Some(renderer) = Renderer::new() else {
@@ -1660,11 +1660,11 @@ fn raster_vector_mask() {
         asked.sort_unstable();
 
         let mut ground = Ground::in_one_frame(Rc::new(Grid::new(gpu)));
-        let overlaid = layer
-            .overlaid(camera.zoom, camera.bearing)
+        let page_content = layer
+            .page_content(camera.zoom, camera.bearing)
             .expect("its tiles over the ground");
         let drawn = ground
-            .draw_mask(gpu, OVERLAID_SIDE, &asked, &overlaid, clock.frame)
+            .draw_mask(gpu, VECTOR_PAGE_SIDE, &asked, &page_content, clock.frame)
             .expect("pages for the mask");
         let pages = ground.pages(drawn).expect("the mask's pages");
         let mask = MaskPages::of(
@@ -1699,14 +1699,14 @@ fn raster_vector_mask() {
 }
 
 /// The picture `name` of a fill or line layer over `raster_over_relief`'s ground, as the map's frame draws it: what the
-/// layer draws into the ground's pages (`overlaid`), the ground's draw, its pages given to the layer (`take_pages`),
+/// layer draws into the ground's pages (`page_content`), the ground's draw, its pages given to the layer (`take_pages`),
 /// the layer prepared, then the compositions, the layer's lists into the pages, the ground
 fn compare_over_relief<L: Resources>(
     renderer: &Renderer,
     layer: &mut L,
-    (overlaid, take_pages, prepare, stages): (
-        impl Fn(&L, f64) -> Option<isard_graphic_engine::renderer::draping::Overlaid>,
-        impl Fn(&mut L, Option<&isard_graphic_engine::renderer::draping::ComposedPages>),
+    (page_content, take_pages, prepare, stages): (
+        impl Fn(&L, f64) -> Option<isard_graphic_engine::renderer::ground_pages::PageContent>,
+        impl Fn(&mut L, Option<&isard_graphic_engine::renderer::ground_pages::GroundPages>),
         impl Fn(&mut L, &Frame),
         impl Fn(&L) -> Vec<&DrawList>,
     ),
@@ -1729,7 +1729,7 @@ fn compare_over_relief<L: Resources>(
         now: 0.0,
         fade_ms: 0.0,
     };
-    let over = overlaid(layer, camera.zoom).expect("the layer over the ground");
+    let over = page_content(layer, camera.zoom).expect("the layer over the ground");
     let index = ground
         .draw(
             gpu,
@@ -1742,7 +1742,7 @@ fn compare_over_relief<L: Resources>(
         )
         .expect("tiles to draw");
 
-    take_pages(layer, ground.overlaid_pages());
+    take_pages(layer, ground.vector_pages());
 
     let frame = Frame {
         relief: relief_of(&relief),
@@ -1789,7 +1789,7 @@ fn fills_over_relief() {
         &renderer,
         &mut fills,
         (
-            FillLayer::overlaid,
+            FillLayer::page_content,
             FillLayer::take_pages,
             |layer: &mut FillLayer, frame: &Frame| {
                 layer.prepare(frame);
@@ -1838,7 +1838,7 @@ fn feature_lines_over_relief() {
         &renderer,
         &mut layer,
         (
-            LineLayer::overlaid,
+            LineLayer::page_content,
             LineLayer::take_pages,
             |layer: &mut LineLayer, frame: &Frame| {
                 layer.prepare(frame);
@@ -3735,13 +3735,18 @@ fn probe_top() {
             .expect("the probe's depth"),
     );
     let mut probe = ProbeQueue::default();
+    let ground = isard_analysis::visibility::probe::ProbedGround {
+        relief: &Flat,
+        terrain: false,
+        tiles_loading: false,
+    };
 
     layer.draws.set_attributes(gpu, &[&CUSTOM_TRIANGLE]);
     gpu.release();
     layer.update(&frame(gpu, (&camera, &view)), &FrameLoading::alone(0.0));
 
     // Asked: nothing known yet, a frame wanted
-    assert_eq!(probe.surface_at(CENTER, &Flat, 0.0), (None, true));
+    assert_eq!(probe.surface_at(CENTER, ground, 0.0), (None, true));
 
     let look = probe
         .next((&view, camera.center), &Flat, 0.0)
@@ -3759,7 +3764,7 @@ fn probe_top() {
     renderer
         .draw_off_frame(&[node])
         .unwrap_or_else(|e| panic!("drawn on {}: {e}", renderer.name()));
-    probe.sent(look, view.clone(), read);
+    probe.sent(look, view.clone(), read, false);
 
     // Without waiting: answered once the GPU is done, within a second here
     let answered = (0..100).any(|_| {
@@ -3769,7 +3774,7 @@ fn probe_top() {
 
     assert!(answered, "an answer, changed");
 
-    let (top, _) = probe.surface_at(CENTER, &Flat, 20.0);
+    let (top, _) = probe.surface_at(CENTER, ground, 20.0);
 
     assert!(
         top.is_some_and(|t| (t - 10.0).abs() < 0.5),

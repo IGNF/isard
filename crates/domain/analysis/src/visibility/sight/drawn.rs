@@ -3,13 +3,12 @@
 //! drawn once the probes have measured it (`ProbeQueue::measure_sight`), in one color up to the first surface in the
 //! way and in another past it.
 
-use crate::visibility::probe::ProbeQueue;
+use crate::visibility::probe::{ProbeQueue, ProbedGround};
 use crate::visibility::sight::SightLine;
 use crate::visibility::viewshed::Reach;
 use isard_graphic_engine::renderer::graph::Listed;
 use isard_graphic_engine::renderer::outlines::{Band, Outlines};
 use isard_map::camera::View;
-use isard_map::ground::ReliefAltitude;
 use isard_rhi::memory::Gpu;
 
 /// The lines drawn and their outlines on the GPU
@@ -37,25 +36,22 @@ impl SightLines {
     }
 
     /// The frame's outlines seen from `view` on a canvas of `canvas` device pixels (`pixel_ratio` of them a CSS
-    /// pixel): each line measured by `probe` on what the last frames drew (`ground`: the relief under a point,
-    /// `terrain`: whether the map has one; at `now`, ms), with the frames drawn anyway, none asked for the lines alone.
-    /// A line is drawn once measured
+    /// pixel). Each line is measured by `probe` on what the last frames drew, over `ground`, at `now` (ms). It is
+    /// measured with the frames drawn anyway: none is asked for the lines alone. A line is drawn once measured
     pub fn prepare(
         &mut self,
         gpu: &dyn Gpu,
         (view, canvas, pixel_ratio): (&View, (u32, u32), f32),
         probe: &mut ProbeQueue,
-        (ground, terrain, now): (&dyn ReliefAltitude, bool, f64),
+        (ground, now): (ProbedGround, f64),
     ) {
         let mut bands = Vec::new();
 
         for line in &self.lines {
-            let (Some(measure), _) = probe.measure_sight(line.ends, (Some(view), ground, terrain), now) else {
+            let (Some(measure), _) = probe.measure_sight(line.ends, (Some(view), ground), now) else {
                 continue;
             };
-            let parts = SightLine::parts(&measure, probe.sight_ends(line.ends, view, ground));
-
-            for (part, color) in parts.into_iter().zip(line.colors) {
+            for (part, color) in SightLine::parts(&measure).into_iter().zip(line.colors) {
                 if let Some(segment) = part {
                     bands.push(Band {
                         segments: vec![segment],

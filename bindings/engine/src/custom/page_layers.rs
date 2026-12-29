@@ -15,9 +15,12 @@
 use crate::engine::Engine;
 use crate::js;
 use crate::layer::{Frame, OwnLayer};
+use isard_graphic_engine::renderer::graph::Layering;
 use isard_graphic_engine::shaders::Shader;
 use isard_map::camera::Pose;
 use isard_map::camera::View;
+use isard_map::map::layer::FrameScene;
+use isard_map::map::update::FrameLoading;
 use std::cell::{Cell, RefCell};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
@@ -370,6 +373,13 @@ fn frame_size(frame: &Frame) -> (u32, u32) {
 }
 
 impl isard_map::map::layer::Layer for CustomLayer {
+    // Prepared and drawn by the engine, on the device itself (`OwnLayer`)
+    fn update(&mut self, _frame: &isard_layers::Frame<'_>, _loading: &FrameLoading<'_>) -> bool {
+        false
+    }
+
+    fn lists<'a>(&'a self, _scene: &mut FrameScene<'a>, _layering: Layering) {}
+
     fn pickable(&self) -> bool {
         self.pick.is_some()
     }
@@ -649,6 +659,13 @@ impl CanvasLayer {
 }
 
 impl isard_map::map::layer::Layer for CanvasLayer {
+    // Prepared and drawn by the engine, on the device itself (`OwnLayer`)
+    fn update(&mut self, _frame: &isard_layers::Frame<'_>, _loading: &FrameLoading<'_>) -> bool {
+        false
+    }
+
+    fn lists<'a>(&'a self, _scene: &mut FrameScene<'a>, _layering: Layering) {}
+
     fn pickable(&self) -> bool {
         self.pick.is_some()
     }
