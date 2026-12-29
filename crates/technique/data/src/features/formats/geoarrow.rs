@@ -6,7 +6,7 @@
 //! (`wkb`).
 //!
 //! The application's Arrow library (apache-arrow, DuckDB-Wasm, parquet-wasm) holds the table; its buffers are listed
-//! by the caller, isard does not depend on one (as geoarrow-js and deck.gl read them).
+//! by the caller, isard does not depend on one.
 
 use super::wkb;
 use crate::features::geometry::{Geometry, GeometryWriter, Kind};

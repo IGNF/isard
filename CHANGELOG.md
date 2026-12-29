@@ -472,6 +472,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- Dashed lines of a MapLibre style with `line-cap: square` keep their dashes at their length, as MapLibre does: each
+  was half a width longer at both ends, which filled the short gaps.
+
+- A `.dbf` without a `.cpg` whose header gives DOS code page 437 or 850 by another code than 1 and 2 shows its accents,
+  as in GDAL: it was read as Windows-1252.
+
+- A style's color mixing two ways of writing (`rgb(1, 2 3)`, `hsl(120, 100, 50)`, `rgb(1 2 3 0.5)`) is not a color, as
+  in MapLibre: the property takes its default.
+
 - SOG files of older converters, whose codebooks start with a null, show the splats of that entry at their size and in
   their color, as PlayCanvas does: the entry was read as 0.
 

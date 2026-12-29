@@ -343,3 +343,23 @@ fn a_transverse_series_gives_its_value_and_its_slope() {
 
     assert_near(&found, &[0.165_62, -0.038_41, 0.4165, 0.428]);
 }
+
+#[test]
+fn only_round_caps_lengthen_the_dashes_of_a_style_line() {
+    // MapLibre (`draw_line.ts`, `line_atlas.ts`): dashes are round or cut square at their length, `line-cap: square`
+    // lengthening the ends of the line alone. A round one goes half a width past its end, in the middle of the line
+    let Some(found) = values(
+        &Shader::VectorLines,
+        &[],
+        &[
+            "dash_reach(0, 0.0)",
+            "dash_reach(2, 0.0)",
+            "dash_reach(1, 0.0)",
+            "dash_reach(1, 0.5)",
+        ],
+    ) else {
+        return;
+    };
+
+    assert_near(&found, &[0.0, 0.0, 0.5, 0.0]);
+}

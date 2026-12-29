@@ -361,8 +361,9 @@ impl PointDraws {
 
 /// How many levels below `node` its points are sized at: the deepest level drawn below it that covers its whole cube
 /// (0: its own, when a child holding points is not drawn, or its children are not known). Points refine additively
-/// (`REFINE_ADD`): where finer nodes are drawn all over a node, its points are drawn as small as theirs, as Potree's
-/// adaptive size does. A node whose children came with its content (a hierarchy page, read) stands for them and is
+/// (`REFINE_ADD`): where finer nodes are drawn all over a node, its points are drawn as small as theirs.
+/// `Potree`'s adaptive size does it point by point (`getLOD`, `pointcloud.vs`); isard finds one level a node. A node
+/// whose children came with its content (a hierarchy page, read) stands for them and is
 /// not a level. `drawn` tells the nodes drawn this frame.
 #[must_use]
 pub fn size_level<C>(tree: &SpatialTree<C>, node: u32, drawn: &impl Fn(u32) -> bool) -> u32 {

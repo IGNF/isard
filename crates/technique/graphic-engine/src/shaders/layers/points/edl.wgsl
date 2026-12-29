@@ -1,6 +1,7 @@
-// Eye-Dome Lighting (Boucheny 2009, as Potree): the points drawn into targets of their own, laid over the frame, the
-// log of the depth compared with eight neighbours at `radius` pixels, a point behind them darkened, one in
-// front of them left as it is; the depth written as the points'
+// Eye-Dome Lighting, after Potree's shader (`edl.fs`, itself adapted from Christian Boucheny's for CloudCompare):
+// the points drawn into targets of their own, laid over the frame, the log of the depth compared with eight neighbours
+// at `radius` pixels, a point behind them darkened, one in front of them left as it is; the depth written as the
+// points'
 
 struct Edl {
   // The distance (units of the local frame) of a depth d: (x + y d) / (z + w d) (`edl::distance_of_depth`)

@@ -1,6 +1,6 @@
 //! The decoded source images of a raster of another grid (`super::grid::Grid`), kept for the next tiles: neighbouring Web
 //! Mercator tiles are drawn from the same source tiles, each downloaded and decoded once while it is kept, a download
-//! shared by the tiles that wait for it. `OpenLayers`' reprojection keeps its source tiles in its tile cache the same way.
+//! shared by the tiles that wait for it.
 
 use super::host::{FetchFailure, RasterHost, SourceImage, TileRequest, with_timeouts};
 use super::kept::Kept;
