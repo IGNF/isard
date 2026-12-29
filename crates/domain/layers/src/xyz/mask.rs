@@ -198,7 +198,7 @@ pub struct DataMask {
     /// The other layer
     pub by: u32,
     /// Where its tiles keep the layer: by their alpha or their altitudes, within or outside
-    pub cut: isard_graphic_engine::renderer::draping::Cut,
+    pub cut: isard_graphic_engine::renderer::ground_pages::Cut,
 }
 
 #[cfg(test)]

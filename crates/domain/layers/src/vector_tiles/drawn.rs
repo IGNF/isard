@@ -25,11 +25,11 @@ use crate::vector_tiles::style_layers::{feature_ranges, ground_translation, patt
 use glam::DVec2;
 use isard_data::style::layer::LayerStyle;
 use isard_data::style::layer::{Kind, LayerAtZoom, LayerRule};
-use isard_graphic_engine::renderer::draping::{ComposedPages, Overlaid, OverlaidPages, PageScale, tile_zoom};
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Passes, Resources};
 use isard_graphic_engine::renderer::feature_tables::{FeatureTables, FeatureUniforms, Layout};
 use isard_graphic_engine::renderer::graph::Layering;
 use isard_graphic_engine::renderer::graph::Listed;
+use isard_graphic_engine::renderer::ground_pages::{GroundPages, LayerPages, PageContent, PageScale, tile_zoom};
 use isard_graphic_engine::renderer::material::PIECE_BYTES;
 use isard_graphic_engine::renderer::overlay::{DRAPE_MARGIN, DrapeStyle};
 use isard_graphic_engine::renderer::pages::bounds;
@@ -138,9 +138,9 @@ pub struct VectorLayer {
     pub parts: Vec<[Range<usize>; 2]>,
     /// How the last frame numbered its features in the picking pass: per tile its first number
     pub pick_nodes: isard_graphic_engine::renderer::picking::Nodes,
-    /// Its fills and lines are drawn into the ground's pages (`overlaid`), not into the frame: this frame's
+    /// Its fills and lines are drawn into the ground's pages (`page_content`), not into the frame: this frame's
     /// pages and its lists into them, the sublayers drawn there (as `at` and `shows`)
-    pages: OverlaidPages,
+    pages: LayerPages,
 }
 
 impl VectorLayer {
@@ -179,7 +179,7 @@ impl VectorLayer {
             pick_nodes: isard_graphic_engine::renderer::picking::Nodes::default(),
             list: DrawList::default(),
             parts: Vec::new(),
-            pages: OverlaidPages::default(),
+            pages: LayerPages::default(),
         }
     }
 
@@ -252,7 +252,7 @@ impl VectorLayer {
     /// pixels of the screen). The zoom is not in it: a page is drawn at its own tile's (`tile_zoom`), once. None
     /// while it draws none (hidden, no tile)
     #[must_use]
-    pub fn overlaid(&self, zoom: f64, bearing: f64) -> Option<Overlaid> {
+    pub fn page_content(&self, zoom: f64, bearing: f64) -> Option<PageContent> {
         use std::hash::{Hash, Hasher};
 
         if !self.shown || self.opacity <= 0.0 || self.drawn.is_empty() {
@@ -273,7 +273,7 @@ impl VectorLayer {
 
         (self.rules_set, self.under, turns.then(|| bearing.round() as i64)).hash(&mut state);
 
-        Some(Overlaid {
+        Some(PageContent {
             pieces: self
                 .tiles()
                 .map(|(_, tile)| {
@@ -287,16 +287,16 @@ impl VectorLayer {
                 .collect(),
             state: state.finish(),
             opacity: self.opacity,
-            ..Overlaid::default()
+            ..PageContent::default()
         })
     }
 
-    /// The ground's pages composed this frame under it (`overlaid`), for its lists to draw into
-    pub fn take_pages(&mut self, pages: Option<&ComposedPages>) {
+    /// The ground's pages composed this frame under it (`page_content`), for its lists to draw into
+    pub fn take_pages(&mut self, pages: Option<&GroundPages>) {
         self.pages.take(pages);
     }
 
-    /// Its lists into the frame's pages (`OverlaidPages`), each the fills and lines of its tiles reaching into the
+    /// Its lists into the frame's pages (`LayerPages`), each the fills and lines of its tiles reaching into the
     /// page, from the page's view (`stages`, `offscreen_view`)
     fn list_pages(&mut self, frame: &Frame) {
         // Out of the layer while its lists are made: its tiles read meanwhile
@@ -911,16 +911,16 @@ impl isard_map::map::layer::Layer for VectorLayer {
         Self::solid(self)
     }
 
-    fn overlaid(
+    fn page_content(
         &self,
         zoom: f64,
         bearing: f64,
         _relief: bool,
-    ) -> Option<isard_graphic_engine::renderer::draping::Overlaid> {
-        Self::overlaid(self, zoom, bearing)
+    ) -> Option<isard_graphic_engine::renderer::ground_pages::PageContent> {
+        Self::page_content(self, zoom, bearing)
     }
 
-    fn take_pages(&mut self, pages: Option<&isard_graphic_engine::renderer::draping::ComposedPages>) {
+    fn take_pages(&mut self, pages: Option<&isard_graphic_engine::renderer::ground_pages::GroundPages>) {
         Self::take_pages(self, pages);
     }
 

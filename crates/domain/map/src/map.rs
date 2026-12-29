@@ -238,10 +238,10 @@ mod tests {
     use crate::ground::Raster;
     use crate::ground::kept::{KEPT_SIDE, KeptAltitudes};
     use crate::map::layer::FrameScene;
-    use isard_graphic_engine::renderer::draping::{Cut, MaskPages};
     use isard_graphic_engine::renderer::frame::LayerFrame;
     use isard_graphic_engine::renderer::graph::Layering;
     use isard_graphic_engine::renderer::ground::{GroundSource, Look};
+    use isard_graphic_engine::renderer::ground_pages::{Cut, MaskPages};
     use isard_graphic_engine::renderer::pages::{Pool, Sample, SourcePages, Tile};
     use isard_rhi::memory::{ArrayFormat, Numbers};
 

@@ -3,7 +3,7 @@
 
 use super::RasterLayer;
 use crate::engine::Engine;
-use isard_graphic_engine::renderer::draping::{AltitudeRange, Cut};
+use isard_graphic_engine::renderer::ground_pages::{AltitudeRange, Cut};
 use isard_layers::relief::encodings::Encoding;
 use isard_layers::xyz::layer::RasterOptions;
 use isard_layers::xyz::mask::{DataMask, Mask};

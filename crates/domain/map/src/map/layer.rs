@@ -14,9 +14,9 @@ use crate::ground::Raster;
 use crate::ground::kept::KeptAltitudes;
 use glam::DVec2;
 use isard_graphic_engine::renderer::compute::{DispatchList, Dispatched};
-use isard_graphic_engine::renderer::draping::{ComposedPages, Overlaid};
 use isard_graphic_engine::renderer::frame::{LayerFrame, Scene};
 use isard_graphic_engine::renderer::graph::Layering;
+use isard_graphic_engine::renderer::ground_pages::{GroundPages, PageContent};
 use isard_graphic_engine::renderer::overlay::DrapeStyle;
 use isard_graphic_engine::renderer::picking::Nodes;
 use isard_graphic_engine::streaming::budgets::Unloadable;
@@ -188,14 +188,14 @@ pub trait Layer {
     }
 
     /// What it draws into the ground's pages at `zoom`, the camera's `bearing` in degrees, in place of the frame (a
-    /// vector style's fills and lines, a fill or line layer's over the `relief`: `renderer::draping`); none for most
+    /// vector style's fills and lines, a fill or line layer's over the `relief`: `renderer::ground_pages`); none for most
     /// layers, and for a layer that draws into the frame this time (no page is composed for it then)
-    fn overlaid(&self, _zoom: f64, _bearing: f64, _relief: bool) -> Option<Overlaid> {
+    fn page_content(&self, _zoom: f64, _bearing: f64, _relief: bool) -> Option<PageContent> {
         None
     }
 
-    /// The ground's pages composed this frame under it, when it draws into them (`overlaid`), before its update
-    fn take_pages(&mut self, _pages: Option<&ComposedPages>) {}
+    /// The ground's pages composed this frame under it, when it draws into them (`page_content`), before its update
+    fn take_pages(&mut self, _pages: Option<&GroundPages>) {}
 
     /// Whether, named as a raster layer's mask of data, it cuts with its polygons (a vector tile layer): the map draws
     /// them into pages of the ground (`masks::draw_polygon_masks`), a raster layer cutting with its own tiles
@@ -328,11 +328,11 @@ impl<T: Layer + ?Sized> Layer for Box<T> {
         (**self).draws_on_ground()
     }
 
-    fn overlaid(&self, zoom: f64, bearing: f64, relief: bool) -> Option<Overlaid> {
-        (**self).overlaid(zoom, bearing, relief)
+    fn page_content(&self, zoom: f64, bearing: f64, relief: bool) -> Option<PageContent> {
+        (**self).page_content(zoom, bearing, relief)
     }
 
-    fn take_pages(&mut self, pages: Option<&ComposedPages>) {
+    fn take_pages(&mut self, pages: Option<&GroundPages>) {
         (**self).take_pages(pages);
     }
 

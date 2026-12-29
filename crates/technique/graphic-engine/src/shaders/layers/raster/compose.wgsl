@@ -1,5 +1,5 @@
 // The ground's colors: the page of each tile (a raster layer's own tile fading in over its stand-in, its saturation and
-// opacity; or a group's page, composed and premultiplied: `renderer::draping`), in the columns of the canvas it shows
+// opacity; or a group's page, composed and premultiplied: `renderer::ground_pages`), in the columns of the canvas it shows
 // in, then the fog; premultiplied out. After `vertex.wgsl` and `shown.wgsl`
 
 @group(1) @binding(1) var tiles_sampler: sampler;

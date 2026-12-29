@@ -9,8 +9,8 @@
 use glam::{DVec2, DVec3};
 use isard_analysis::visibility::clip::PlacedVolume;
 use isard_graphic_engine::renderer::custom::CustomMaterial;
-use isard_graphic_engine::renderer::draping::{AltitudeRange, Cut};
 use isard_graphic_engine::renderer::ground::Look;
+use isard_graphic_engine::renderer::ground_pages::{AltitudeRange, Cut};
 use isard_graphic_engine::renderer::overlay::DrapeStyle;
 use isard_graphic_engine::renderer::picking::Hit;
 use isard_graphic_engine::scene::polylines::Polylines;

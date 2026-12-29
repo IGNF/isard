@@ -1,5 +1,5 @@
 //! Raster tiles (WMTS / XYZ in Web Mercator, 256 px tiles): `RasterLayer` loads the tiles of one layer, the ground
-//! draws the layers shown together from one composed page a tile (`isard_graphic_engine::renderer::draping`).
+//! draws the layers shown together from one composed page a tile (`isard_graphic_engine::renderer::ground_pages`).
 //!
 //! Its tiles are a quadtree streamed by the view (`super::tiles::RasterTiles`, on
 //! `isard_graphic_engine::streaming`): the tiles wanted, those drawn while others load, the requests to make, cancel
@@ -29,10 +29,10 @@ use super::host::{Aborts, DecodedImage, FetchFailure, RasterHost, timed_out};
 use super::mask::{Cover, DataMask, Mask};
 use super::tiles::{Kind, RasterTiles};
 use super::{download, template};
-use isard_graphic_engine::renderer::draping::{MaskPages, PageMask};
 use isard_graphic_engine::renderer::frame::LayerFrame;
 use isard_graphic_engine::renderer::graph::Layering;
 use isard_graphic_engine::renderer::ground::{Clock, GroundSource, Look};
+use isard_graphic_engine::renderer::ground_pages::{MaskPages, PageMask};
 use isard_graphic_engine::renderer::pages::slots::Job;
 use isard_graphic_engine::renderer::pages::{Pool, Sample};
 use isard_map::camera::View;
@@ -128,7 +128,7 @@ pub struct RasterStats {
 }
 
 /// Columns of the canvas a raster layer shows in when it is not cut by a swipe (device pixels)
-pub const UNCLIPPED: [f32; 2] = isard_graphic_engine::renderer::draping::NO_COLUMNS;
+pub const UNCLIPPED: [f32; 2] = isard_graphic_engine::renderer::ground_pages::NO_COLUMNS;
 
 /// A raster source: its tiles streamed into a texture-array pool (`RasterTiles`), their requests and uploads; drawn
 /// by the ground, or read as the relief (`crate::relief::layer::ReliefLayer`, its `A` the relief's source)
@@ -555,7 +555,7 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
     }
 
     /// Shows the layer where another layer's tiles keep it (`DataMask`; None: everywhere): cut as it is drawn
-    /// into the ground's pages (`isard_graphic_engine::renderer::draping`), its own tiles left as they are
+    /// into the ground's pages (`isard_graphic_engine::renderer::ground_pages`), its own tiles left as they are
     pub fn set_data_mask(&mut self, mask: Option<DataMask>) {
         self.data_mask = mask;
         self.mask_pages = None;
@@ -803,7 +803,7 @@ impl<H: RasterHost, A: AltitudeSource<H>> isard_map::ground::Raster for RasterLa
         self.tiles.look.clip = columns;
     }
 
-    fn data_mask(&self) -> Option<(u32, isard_graphic_engine::renderer::draping::Cut)> {
+    fn data_mask(&self) -> Option<(u32, isard_graphic_engine::renderer::ground_pages::Cut)> {
         self.data_mask.map(|mask| (mask.by, mask.cut))
     }
 
