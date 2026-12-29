@@ -166,6 +166,8 @@ pub struct SightMeasure {
     pub altitudes: [f64; 2],
     /// Its ends in the local frame of the camera's view
     pub line: (DVec3, DVec3),
+    /// Whether it holds for the tiles there now: false once they are all there while it was measured without some
+    pub settled: bool,
 }
 
 impl LineOfSightEnds {
@@ -322,6 +324,7 @@ mod tests {
         seen: false,
         altitudes: [101.7, 110.0],
         line: (DVec3::ZERO, DVec3::new(100.0, 0.0, 0.0)),
+        settled: true,
     };
 
     /// `STOPPED` between two points of `view` (degrees, metres)

@@ -112,18 +112,19 @@ The engine orders the work of a frame, and draws a frame only when something ask
 
 A layer takes part in steps 1, 3, 4 and 6 through the methods of its contract (`crates/domain/map/src/map/layer.rs`):
 `take_results`, `stream`, `upload`, then `update` and `lists` for its draws. The changes and the labels are the map's.
-The vector tiles and the point clouds are uploaded one at a time by the frame itself (`FrameSource::upload_next`). The order is close to MapLibre's
-`Map._render` (`src/ui/map.ts`): the style's changes, the sources' tiles (`Style._updateSources`), the relief's, the
-labels (`Style._updatePlacement`), then the draw (`Painter.render`). Requests sent after the draw are Cesium's:
-`Scene.render` ends with `postPassesUpdate`, which calls `RequestScheduler.update`.
+The vector tiles and the point clouds are uploaded one at a time by the frame itself (`FrameSource::upload_next`).
+
+The order is close to MapLibre's `Map._render` (`src/ui/map.ts`): the style's changes, the sources' tiles
+(`Style._updateSources`), the relief's, the labels (`Style._updatePlacement`), then the draw (`Painter.render`).
+Requests sent after the draw are Cesium's: `Scene.render` ends with `postPassesUpdate`, which calls
+`RequestScheduler.update`.
 
 Two kinds of layers depart from it, on purpose:
 
 - **The 3D Tiles and the point clouds select their tiles, and ask for them, at the start of their `update`**, after the
-  uploads and before the draw. A tile
-  just uploaded frees its place among the requests in flight: selected after, the next tile is asked for in the same
-  frame, and no other frame is needed once the last tile is there. Selected before, each wave of requests would leave one
-  frame later, and each loading would end with one more frame. Cesium orders them so too:
+  uploads and before the draw. A tile just uploaded frees its place among the requests in flight: selected after, the
+  next tile is asked for in the same frame, and no other frame is needed once the last tile is there. Selected before,
+  each wave of requests would leave one frame later, and each loading would end with one more frame. Cesium orders them so too:
   `Cesium3DTileset.prePassesUpdate` processes the tiles that came (`processTiles`), and the tiles are selected later, as
   `Scene`'s `render` updates the primitives.
 - **The raster layers make their requests at step 3**, not after the draw: a request starts a download at once and does
@@ -221,7 +222,7 @@ Four words, one meaning each, in the code as here:
 
 Raster layers shown together are composed into one page per tile of the ground, on the GPU, and composed again only when
 what is drawn into it changes (its fingerprint). The ground then reads one page a tile, whatever the number of layers, so
-that its time on the GPU does not grow with them. Vectors draped on the ground are one more layer of the page, drawn at
+that its time on the GPU does not grow with them. Fills and lines are one more layer of the page, drawn at
 twice the size of a tile so that they stay sharp on a dense screen. MapLibre (`RenderToTexture`) and Mapbox
 (`src/terrain/terrain.ts`, a cached texture of twice the tile) drape on their relief the same way.
 
@@ -240,7 +241,7 @@ on the point tiles of a tileset too ([`Cesium3DTileset.imageryLayers`](https://g
   by the pages the screen really samples (virtual texturing, as games do it): that is issue #503.
 - **The cache.** A source keeps its tiles in a pool of 256 slots at most (`MAX_SLOTS`), the least recently drawn let go
   first. At most 64 pages are composed again in a frame, 4 where vectors are drawn in them (`renderer::ground_pages`).
-- **Picking.** A draped fill is found on the CPU from the ground position clicked (`Layer::pick_ground`), not in its page.
+- **Picking.** A fill drawn into a page is found on the CPU from the ground position clicked (`Layer::pick_ground`), not in its page.
 - **Other grids, masks.** A raster in Lambert-93 is reprojected as it arrives (above). A layer may be cut by another
   layer's polygons or by altitudes as it is drawn into its page (`PageMask`).
 
