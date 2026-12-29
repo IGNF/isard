@@ -876,7 +876,27 @@ const callMembers = (c: LayerCall): string[] => [
   '',
 ];
 
-const keyedMembers = (k: LayerKeyed): string[] => [
+/** The setter and getter of the one value each style layer has in a group (`setFilter`) */
+const keyedValueMembers = (k: LayerKeyed): string[] => [
+  tsDoc(k.doc, '  '),
+  `  ${k.setter}(layer: string, ${k.group}: Json): void {`,
+  '    this.checkStyleLayer(layer);',
+  `    this.${k.group}.set(layer, ${k.group});`,
+  '    this.propertiesChanged();',
+  `    if (this.styleSent()) this.map.engine.${k.engine}(this.id, layer, JSON.stringify(${k.group}));`,
+  ...told(k.companion, ''),
+  '    this.map.requestRender();',
+  '  }',
+  '',
+  `  /** The ${k.group} of style layer \`layer\`: as set (\`${k.setter}\`), else as the style has it; undefined: none */`,
+  `  ${k.getter}(layer: string): Json | undefined {`,
+  `    return this.valueOf(this.${k.group}, '${k.group}', layer);`,
+  '  }',
+  '',
+];
+
+/** The setter and getter of the properties each style layer has by name in a group (`setPaintProperty`) */
+const keyedPropertyMembers = (k: LayerKeyed): string[] => [
   tsDoc(k.doc, '  '),
   `  ${k.setter}(layer: string, name: string, value: Json): void {`,
   '    this.checkStyleLayer(layer);',
@@ -895,18 +915,45 @@ const keyedMembers = (k: LayerKeyed): string[] => [
   '',
 ];
 
+/** What was set in a group, kept by style layer */
+const keyedField = (k: LayerKeyed): string[] =>
+  k.named
+    ? [
+        `  /** The ${k.group} properties set, by style layer (\`${k.setter}\`), sent again to an engine made anew */`,
+        `  private readonly ${k.group} = new Map<string, Record<string, Json>>();`,
+      ]
+    : [
+        `  /** The ${k.group} set, by style layer (\`${k.setter}\`), sent again to an engine made anew */`,
+        `  private readonly ${k.group} = new Map<string, Json>();`,
+      ];
+
+/** What was set in a group, sent to the engine */
+const keyedSent = (k: LayerKeyed): string[] =>
+  k.named
+    ? [
+        `    this.${k.group}.forEach((set, layer) => {`,
+        '      if (!this.drawsStyleLayer(layer)) return;',
+        '      Object.entries(set).forEach(([name, value]) => {',
+        `        engine.${k.engine}(id, layer, name, JSON.stringify(value));`,
+        '      });',
+        '    });',
+      ]
+    : [
+        `    this.${k.group}.forEach((value, layer) => {`,
+        `      if (this.drawsStyleLayer(layer)) engine.${k.engine}(id, layer, JSON.stringify(value));`,
+        '    });',
+      ];
+
 const layerClassOf = (layer: LayerClass): string[] => {
   const params = [...layer.deps.map((d) => `${camel(d.name)}: ${d.type}`), `options: ${layer.options.name}`];
-  const groups = layer.keyed.map((k) => k.group);
+  const setTypes = layer.keyed.map((k) => `${k.group}: ${k.named ? 'Record<string, Json>' : 'Json | undefined'}`);
+  const setValues = layer.keyed.map((k) => `${k.group}: this.${k.group}.get(layer)${k.named ? ' ?? {}' : ''}`);
 
   return [
     tsDoc(layer.doc),
     `export class ${layer.name} extends ${layer.name}Base {`,
     ...layer.settings.flatMap((s) => [tsDoc(s.doc, '  '), `  private ${s.name}: ${s.type};`]),
-    ...layer.keyed.flatMap((k) => [
-      `  /** The ${k.group} properties set, by style layer (\`${k.setter}\`), sent again to an engine made anew */`,
-      `  private readonly ${k.group} = new Map<string, Record<string, Json>>();`,
-    ]),
+    ...layer.keyed.flatMap(keyedField),
     '',
     `  /** @internal Made and placed by its maker (\`VectorTiles.vectors\`) */`,
     `  constructor(${params.join(', ')}) {`,
@@ -915,7 +962,7 @@ const layerClassOf = (layer: LayerClass): string[] => {
     '  }',
     '',
     ...layer.settings.flatMap((setting) => settingMembers(setting)),
-    ...layer.keyed.flatMap(keyedMembers),
+    ...layer.keyed.flatMap((k) => (k.named ? keyedPropertyMembers(k) : keyedValueMembers(k))),
     '  /** @internal Its settings to the engine (a layer created, on an engine made anew too) */',
     '  protected applySettings(engine: Engine, id: number): void {',
     ...layer.settings.map((s) => `    ${sentOnCreation(s, 'engine', 'id')}`),
@@ -924,19 +971,12 @@ const layerClassOf = (layer: LayerClass): string[] => {
     '  /** @internal The properties set, to the engine once the style is there; those of a style layer no longer drawn',
     '   * reported */',
     '  protected applyProperties(engine: Engine, id: number): void {',
-    ...layer.keyed.flatMap((k) => [
-      `    this.${k.group}.forEach((set, layer) => {`,
-      '      if (!this.drawsStyleLayer(layer)) return;',
-      '      Object.entries(set).forEach(([name, value]) => {',
-      `        engine.${k.engine}(id, layer, name, JSON.stringify(value));`,
-      '      });',
-      '    });',
-    ]),
+    ...layer.keyed.flatMap(keyedSent),
     '  }',
     '',
     '  /** @internal The properties set to style layer `layer`, by group */',
-    `  protected propertiesSet(layer: string): Record<${groups.map((g) => `'${g}'`).join(' | ')}, Record<string, Json>> {`,
-    `    return { ${groups.map((g) => `${g}: this.${g}.get(layer) ?? {}`).join(', ')} };`,
+    `  protected propertiesSet(layer: string): { ${setTypes.join('; ')} } {`,
+    `    return { ${setValues.join(', ')} };`,
     '  }',
     '}',
     '',

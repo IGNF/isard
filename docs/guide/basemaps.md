@@ -136,6 +136,7 @@ await water.ready; // the style loaded, its layers drawn known (`water.getStyle(
 water.setPaintProperty('water', 'fill-color', '#2f7fc4');
 water.getPaintProperty('water', 'fill-color'); // '#2f7fc4' (`null` set: back to the default, undefined)
 water.setLayoutProperty('waterway', 'visibility', 'none');
+water.setFilter('water', ['==', ['get', 'class'], 'lake']); // the lakes alone, the tiles cut again (`null`: all)
 
 map.on('click', async ({ point }) => {
   const feature = (await map.pickFeature(point, { layers: [water] }))?.feature; // with `layer`, `sourceLayer`

@@ -301,6 +301,33 @@ describe('vectors', () => {
     tiles.remove();
   });
 
+  test('a filter set by style layer: sent to the engine, read back, none with `null`, sent to an engine made anew', async () => {
+    const { tiles, vector, flush, calls, engine } = harness();
+    const sent = () => calls.filter(([n]) => n === 'setVectorFilter').map(([, args]) => args.slice(1));
+    const flat = ['==', ['get', 'type'], 'flat'];
+
+    vector.setFilter('water', flat);
+    expect(sent()).toEqual([]);
+    await flush();
+    expect(sent()).toEqual([['water', JSON.stringify(flat)]]);
+    expect(vector.getFilter('water')).toEqual(flat);
+    expect(vector.getFilter('roads')).toBeUndefined();
+    expect(vector.getStyle().layers[0]?.filter).toEqual(flat);
+    expect(() => vector.setFilter('nowhere', null)).toThrow('no style layer "nowhere"');
+
+    vector.setFilter('water', null);
+    expect(vector.getFilter('water')).toBeUndefined();
+    expect(vector.getStyle().layers[0]).not.toHaveProperty('filter');
+
+    vector.setFilter('roads', flat);
+    vector.attach(engine as never);
+    expect(sent().slice(-2)).toEqual([
+      ['water', 'null'],
+      ['roads', JSON.stringify(flat)],
+    ]);
+    tiles.remove();
+  });
+
   test('its workers start and load the vector tiles module as it is made, while its style downloads', () => {
     const { pool } = harness();
 

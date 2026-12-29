@@ -1,6 +1,6 @@
-//! A vector tile layer's style as the application set it and changed it (`setPaintProperty`, `setLayoutProperty`), and
-//! what each change asks of its tiles: their rules alone, their features' styles evaluated again (a task per tile, its
-//! geometry kept), or the tiles cut again. Its tasks (`VectorTileTasks`): where its tiles are prepared (the `Tasks`
+//! A vector tile layer's style as the application set it and changed it (`setPaintProperty`, `setLayoutProperty`,
+//! `setFilter`), and what each change asks of its tiles: their rules alone, their features' styles evaluated again (a
+//! task per tile, its geometry kept), or the tiles cut again. Its tasks (`VectorTileTasks`): where its tiles are prepared (the `Tasks`
 //! port), the style broadcast to them under a version, the tiles asked, cancelled, let go and restyled. The engine
 //! holds one `VectorTileTasks` per layer, hands it each frame's work and does what each change answers.
 
@@ -26,7 +26,7 @@ pub enum Restyle {
     Rules,
     /// Their features' styles evaluated again, tile by tile, their geometry kept
     Styles,
-    /// The tiles cut again: an outline added or taken away is a feature more or less in each
+    /// The tiles cut again: an outline added or taken away, or another filter, is features more or less in each
     Recut,
 }
 
@@ -201,11 +201,7 @@ impl VectorTileLayer {
     ///
     /// The layer draws no style layer `id`
     pub fn set_property(&mut self, group: Group, id: &str, name: &str, value: Json) -> Result<Restyle, String> {
-        let layer = self
-            .layers
-            .iter_mut()
-            .find(|layer| layer.get("id").and_then(Json::as_str) == Some(id))
-            .ok_or_else(|| format!("no style layer \"{id}\" drawn"))?;
+        let layer = self.style_layer_mut(id)?;
         let properties = layer.get(group.key()).cloned().unwrap_or(Json::Object(Vec::new()));
         // An outline of its own is lines cut from the fill: they appear or go, or only change color
         let outlined = [properties.get(name).is_some(), value != Json::Null];
@@ -224,6 +220,35 @@ impl VectorTileLayer {
             (Group::Paint, "fill-outline-color" | "fill-antialias") => Restyle::Recut,
             _ => Restyle::Styles,
         })
+    }
+
+    /// The filter of style layer `id` set to `filter` (MapLibre's `setFilter`; `null`: every feature of its source
+    /// layer); what that asks of the tiles, nothing more than their rules when it is the filter it had
+    ///
+    /// # Errors
+    ///
+    /// The layer draws no style layer `id`
+    pub fn set_filter(&mut self, id: &str, filter: Json) -> Result<Restyle, String> {
+        let layer = self.style_layer_mut(id)?;
+
+        if *layer.get("filter").unwrap_or(&Json::Null) == filter {
+            return Ok(Restyle::Rules);
+        }
+        *layer = if filter == Json::Null {
+            without(layer, "filter")
+        } else {
+            with(layer, "filter", filter)
+        };
+
+        Ok(Restyle::Recut)
+    }
+
+    /// Style layer `id`, to change it
+    fn style_layer_mut(&mut self, id: &str) -> Result<&mut Json, String> {
+        self.layers
+            .iter_mut()
+            .find(|layer| layer.get("id").and_then(Json::as_str) == Some(id))
+            .ok_or_else(|| format!("no style layer \"{id}\" drawn"))
     }
 }
 
@@ -364,10 +389,28 @@ impl VectorTileTasks {
         (group, layer, name): (Group, &str, &str),
         value: Json,
     ) -> Result<Option<(Restyle, Vec<LayerRule>)>, String> {
+        self.change_style(|style| style.set_property(group, layer, name, value))
+    }
+
+    /// The filter of style layer `layer` set to `filter` (`VectorTileLayer::set_filter`), as `set_property`
+    ///
+    /// # Errors
+    ///
+    /// The layer draws no style layer `layer`
+    pub fn set_filter(&mut self, layer: &str, filter: Json) -> Result<Option<(Restyle, Vec<LayerRule>)>, String> {
+        self.change_style(|style| style.set_filter(layer, filter))
+    }
+
+    /// Its style changed by `change`, broadcast again unless that asks of its tiles their rules alone: what it asks of
+    /// them and the new rules; None before its style is set
+    fn change_style(
+        &mut self,
+        change: impl FnOnce(&mut VectorTileLayer) -> Result<Restyle, String>,
+    ) -> Result<Option<(Restyle, Vec<LayerRule>)>, String> {
         let Some(style) = &mut self.layer else {
             return Ok(None);
         };
-        let restyle = style.set_property(group, layer, name, value)?;
+        let restyle = change(style)?;
         let rules = style.rules()?;
 
         if restyle != Restyle::Rules {
@@ -606,6 +649,22 @@ mod tests {
                 .task_style()
                 .contains(r#"{"id":"water","type":"fill","paint":{}}"#)
         );
+    }
+
+    #[test]
+    fn a_filter_set_cuts_the_tiles_again_and_null_draws_every_feature() {
+        let mut layer = layer();
+        let flat = Json::parse(r#"["==",["get","type"],"flat"]"#).expect("JSON");
+
+        assert_eq!(layer.set_filter("water", flat.clone()), Ok(Restyle::Recut));
+        assert!(layer.task_style().contains(r#""filter":["==",["get","type"],"flat"]"#));
+        // The filter it has: nothing to cut
+        assert_eq!(layer.set_filter("water", flat), Ok(Restyle::Rules));
+
+        assert_eq!(layer.set_filter("water", Json::Null), Ok(Restyle::Recut));
+        assert!(!layer.task_style().contains("filter"));
+        assert_eq!(layer.set_filter("water", Json::Null), Ok(Restyle::Rules));
+        assert!(layer.set_filter("nowhere", Json::Null).is_err());
     }
 
     #[test]

@@ -294,10 +294,40 @@ impl VectorTileLoading {
         let Some(tasks) = self.tasks.get_mut(&id) else {
             return Ok(());
         };
-        let Some((restyle, rules)) = tasks.set_property(property, value)? else {
+        if let Some((restyle, rules)) = tasks.set_property(property, value)? {
+            self.follow_change(layers, id, restyle, rules);
+        }
+
+        Ok(())
+    }
+
+    /// The filter of style layer `layer` of vector tile layer `id` set to `filter` (`null`: every feature), as
+    /// MapLibre's `setFilter`: its tiles cut again, unless it is the filter it had. Nothing before its style is set
+    ///
+    /// # Errors
+    ///
+    /// The layer draws no style layer `layer`
+    pub fn set_filter<T: Layer>(
+        &mut self,
+        layers: &mut Layers<T>,
+        id: u32,
+        layer: &str,
+        filter: Json,
+    ) -> Result<(), String> {
+        let Some(tasks) = self.tasks.get_mut(&id) else {
             return Ok(());
         };
 
+        if let Some((restyle, rules)) = tasks.set_filter(layer, filter)? {
+            self.follow_change(layers, id, restyle, rules);
+        }
+
+        Ok(())
+    }
+
+    /// What a change of the style of vector tile layer `id` asks of it: its new `rules`, then its tiles as `restyle`
+    /// says
+    fn follow_change<T: Layer>(&mut self, layers: &mut Layers<T>, id: u32, restyle: Restyle, rules: Vec<LayerRule>) {
         set_rules(layers, id, rules);
         match restyle {
             Restyle::Rules => {}
@@ -322,8 +352,6 @@ impl VectorTileLoading {
             }
             Restyle::Recut => self.cut_again(layers, id),
         }
-
-        Ok(())
     }
 
     /// Whether vector tiles are on their way: asked of their tasks (labels alone too), or come and not uploaded yet

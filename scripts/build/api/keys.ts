@@ -121,7 +121,7 @@ const METHOD: Keys = {
   setting: ['text', "a layer's setting: its name, the value kept"],
   part: ['text', 'sets one field of this setting'],
   entries: ['text', 'changes one entry of this option, a dictionary'],
-  keyed: ['text', 'sets a property by key, kept by this group'],
+  keyed: ['text', 'sets a property by key, or the one value of a key, kept by this group'],
   call: ['text', 'a change nothing keeps, by a call of the converters'],
   query: ['text', 'asks this call of the engine'],
   wait: ['text', 'waits until this call of the engine answers (`ready`)'],

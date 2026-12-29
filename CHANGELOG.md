@@ -269,6 +269,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- `setFilter(layer, filter)` and `getFilter(layer)` on a vector layer (Python: `set_filter`), as MapLibre's: the
+  features a style layer draws, changed after its creation. Panoramax's photos and sequences are filtered with it by
+  date or kind (360° or flat).
+
 - `addSplats` and `isard splat-tiles` read SOG version 3, which `splat-transform` writes by default, beside version 2,
   and files whose zip entries are deflated.
 

@@ -12,8 +12,8 @@
  * - layer: a class with `layer` (the vector layer), made by another object than the map and reading no data: what its
  *   constructor takes first (`deps`), its options, its settings (a method `setting = "<name>"`: the value kept, its
  *   getter, the engine call `engine` or the function `convert` sending it), its properties by key (a method
- *   `keyed = "<group>"` taking `(key, name, value)`: each key's values kept by group, its getter, the engine call
- *   sending the value as JSON text), the method of its companions each change calls (`companion`), and its companions:
+ *   `keyed = "<group>"` taking `(key, name, value)`, or `(key, value)` for the one value of a key (`setFilter`): each
+ *   key's values kept by group, its getter, the engine call sending the value as JSON text), the method of its companions each change calls (`companion`), and its companions:
  *   the host `companions` names, written by hand in TypeScript
  * - map layer: a class with `map_layer` (the models), a layer the map adds (`method`) that is not a feature layer.
  *   On the class:
@@ -251,9 +251,12 @@ export interface LayerKeyed {
   doc: string;
   /** The group (`paint`), its setter's and getter's names (`setPaintProperty`, `getPaintProperty`) */
   group: string;
+  /** Whether a key has properties by name (`setPaintProperty(layer, name, value)`), or one value
+   * (`setFilter(layer, filter)`) */
+  named: boolean;
   setter: string;
   getter: string;
-  /** The engine call taking `(id, key, name, value as JSON text)` */
+  /** The engine call taking `(id, key, name, value as JSON text)`, without `name` when not `named` */
   engine: string;
   /** The companions' method told of a change */
   companion: string | undefined;
@@ -810,12 +813,16 @@ const layerKeyed = (layer: string, method: Signature): LayerKeyed => {
   const group = String(method.api.keyed);
   const engine = text(method.api.engine);
 
-  if (method.params?.length !== 3) throw new Error(`api: ${layer}.${method.name} (keyed) takes (key, name, value)`);
+  const count = method.params?.length;
+
+  if (count !== 2 && count !== 3)
+    throw new Error(`api: ${layer}.${method.name} (keyed) takes (key, name, value) or (key, value)`);
   if (!engine) throw new Error(`api: ${layer}.${method.name} (keyed) needs its engine call`);
 
   return {
     doc: method.doc,
     group,
+    named: count === 3,
     setter: camel(method.name),
     getter: camel(method.name.replace(/^set_/, 'get_')),
     engine,
