@@ -104,10 +104,7 @@ fn add(elements: &mut Vec<Element>, open: &[usize], tag: &BytesStart) -> Result<
             .map_err(|e| e.to_string())?
             .into_owned();
 
-        attributes.push((
-            attribute.key.local_name().as_ref().to_owned(),
-            value,
-        ));
+        attributes.push((attribute.key.local_name().as_ref().to_owned(), value));
     }
 
     let at = elements.len();

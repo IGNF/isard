@@ -62,10 +62,9 @@ fn open(start: &BytesStart) -> Element {
         .attributes()
         .flatten()
         .map(|a| {
-            let value = a.normalized_value(quick_xml::XmlVersion::Implicit1_0).map_or_else(
-                |_| a.value.clone().into_owned(),
-                std::borrow::Cow::into_owned,
-            );
+            let value = a
+                .normalized_value(quick_xml::XmlVersion::Implicit1_0)
+                .map_or_else(|_| a.value.clone().into_owned(), std::borrow::Cow::into_owned);
 
             (local(a.key.as_ref()), value)
         })
@@ -111,9 +110,7 @@ pub fn parse(text: &[u8]) -> Result<Element, String> {
             Event::GeneralRef(r) => {
                 if let Some(c) = r.resolve_char_ref().map_err(|e| e.to_string())? {
                     open_elements[top].text.push(c);
-                } else if let Some(entity) =
-                    quick_xml::escape::resolve_predefined_entity(r)
-                {
+                } else if let Some(entity) = quick_xml::escape::resolve_predefined_entity(r) {
                     open_elements[top].text += entity;
                 }
             }
