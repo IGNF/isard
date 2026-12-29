@@ -6,11 +6,12 @@ use super::*;
 use isard_layers::city::tiles3d::layer::{Tiles3dHost, Tiles3dLayer, Tiles3dOptions};
 use isard_layers::layered_map::host::LayersHost;
 use isard_layers::lidar::layer::PointCloudLayer;
+use isard_layers::vector_tiles::drawn::VectorLayer;
 use isard_layers::xyz::native::Native;
 use isard_native::NativeMap;
 use std::cell::Cell;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::time::{Duration, Instant};
 
 /// Nothing asked for a frame and no answer came in for this long, the last frame saying nothing loads: it is over
@@ -277,8 +278,9 @@ fn models<B: isard_native::NativeBackend>() {
     loads("models", &mut map, &window, &empty);
 }
 
-/// A server of the basemap's files on this machine: the building tile and the glyphs of the labels, by URL path
-fn serve_basemap() -> u16 {
+/// A server of the basemap's files on this machine: the building tile and the glyphs of the labels, by URL path; none
+/// answered while `held` is locked
+fn serve_basemap(held: &Arc<Mutex<()>>) -> u16 {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a local port");
     let port = listener.local_addr().expect("its address").port();
     let tile = std::fs::read(
@@ -286,14 +288,18 @@ fn serve_basemap() -> u16 {
             .join("../../crates/domain/layers/data/fields/openfreemap_buildings_14_8298_5636.pbf"),
     )
     .expect("the building tile");
+    let held = held.clone();
     let glyphs = std::fs::read(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/noto-sans-regular-0-255.pbf"))
         .expect("the glyphs");
 
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
-            let (tile, glyphs) = (tile.clone(), glyphs.clone());
+            let (tile, glyphs, held) = (tile.clone(), glyphs.clone(), held.clone());
 
-            std::thread::spawn(move || answer(stream, &tile, &glyphs));
+            std::thread::spawn(move || {
+                drop(held.lock().unwrap_or_else(PoisonError::into_inner));
+                answer(stream, &tile, &glyphs);
+            });
         }
     });
 
@@ -336,28 +342,37 @@ fn answer(mut stream: std::net::TcpStream, tile: &[u8], glyphs: &[u8]) {
     };
 }
 
+/// The style layer of the basemap's buildings raised
+const BUILDING_LAYER: &str = r##"{"id":"building","type":"fill-extrusion","source":"openmaptiles","source-layer":"building",
+    "paint":{"fill-extrusion-height":["coalesce",["get","render_height"],10],"fill-extrusion-color":"#d0c8c0"}}"##;
+
 /// The basemap's buildings raised and their labels, the application's own layers (`add_vectors`) on a style of the
 /// building tile that this machine serves; then the labels alone: beside the buildings, none would be missed
 fn vector_tiles<B: isard_native::NativeBackend>() {
-    let buildings = r##"{"id":"building","type":"fill-extrusion","source":"openmaptiles","source-layer":"building",
-        "paint":{"fill-extrusion-height":["coalesce",["get","render_height"],10],"fill-extrusion-color":"#d0c8c0"}}"##;
     let labels = r#"{"id":"name","type":"symbol","source":"openmaptiles","source-layer":"building",
         "layout":{"text-field":"Isard","text-font":["Noto Sans Regular"],"text-size":16}}"#;
 
-    styled_vector_tiles::<B>("vector tiles with their labels", &format!("{buildings},{labels}"));
+    styled_vector_tiles::<B>("vector tiles with their labels", &format!("{BUILDING_LAYER},{labels}"));
     styled_vector_tiles::<B>("vector tiles' labels alone", labels);
 }
 
 /// The building tile drawn by the style layers `layers` (JSON, comma-separated)
 fn styled_vector_tiles<B: isard_native::NativeBackend>(kind: &str, layers: &str) {
-    use isard_layers::maplibre_style::load::{NoArchives, StyleInput, load_style};
-    use isard_system::native::{Network, block_on};
-
     let Some((mut map, window)) = map_of::<B>() else {
         return;
     };
     let empty = forced(&mut map, &window);
-    let port = serve_basemap();
+
+    show_building_tile(&mut map, layers, serve_basemap(&Arc::default()), &window.wake());
+    loads(kind, &mut map, &window, &empty);
+}
+
+/// The application's vector layers added to `map` on a style of the style layers `layers` (JSON, comma-separated), its
+/// files served on this machine's `port`, the camera over the building tile
+fn show_building_tile<B: isard_native::NativeBackend>(map: &mut NativeMap<B>, layers: &str, port: u16, wake: &Wake) {
+    use isard_layers::maplibre_style::load::{NoArchives, StyleInput, load_style};
+    use isard_system::native::{Network, block_on};
+
     let style = format!(
         r#"{{"version":8,"glyphs":"http://127.0.0.1:{port}/fonts/{{fontstack}}/{{range}}.pbf",
         "sources":{{"openmaptiles":{{"type":"vector","tiles":["http://127.0.0.1:{port}/{{z}}/{{x}}/{{y}}.pbf"],"minzoom":0,"maxzoom":14}}}},
@@ -368,7 +383,7 @@ fn styled_vector_tiles<B: isard_native::NativeBackend>(kind: &str, layers: &str)
     let given = isard_native::SharedStyle::default();
 
     assert!(given.set(Some(loaded)).is_ok(), "the style given once");
-    isard_native::add_vectors(&mut map, (&shared, &given), &[], &window.wake()).expect("the vector layers");
+    isard_native::add_vectors(map, (&shared, &given), &[], wake).expect("the vector layers");
 
     // The middle of the tile 14/8298/5636
     let tiles = f64::from(1u32 << 14);
@@ -378,8 +393,73 @@ fn styled_vector_tiles<B: isard_native::NativeBackend>(kind: &str, layers: &str)
         .atan()
         .to_degrees();
 
-    look_at(&mut map, (lon, lat), 16.0, 50.0);
-    loads(kind, &mut map, &window, &empty);
+    look_at(map, (lon, lat), 16.0, 50.0);
+}
+
+/// No answer comes after the last tile's: a frame that says then that something still loads would leave the map loading,
+/// no other coming to say the contrary. The application's layers hidden, their tiles loading all the same: the
+/// ground's pages drawn again under them and the labels fading in ask for frames of their own, which would hide it
+#[test]
+fn once_the_last_vector_tile_is_uploaded_the_last_frame_says_nothing_loads() {
+    let Some((mut map, window)) = map_of::<isard_rhi::wgpu::frame::Wgpu>() else {
+        return;
+    };
+    let served = Arc::new(Mutex::new(()));
+    let tiles_held = served.lock().expect("the tiles held");
+    let (wake, woken) = mpsc::channel();
+    let wake: Wake = Arc::new(move || {
+        // The threads left at the end of the test have nobody to wake
+        let _ = wake.send(());
+    });
+    let answer = || woken.recv_timeout(LIMIT).expect("an answer");
+    // Whether the frame says that something loads, and whether vector tiles are left to come or to upload after it
+    let draw = |map: &mut NativeMap<_>| {
+        window.asked.set(false);
+
+        let said = map.draw_frame(None).expect("a frame");
+        let (vector_tiles, layers) = map.vector_tiles();
+
+        (said, vector_tiles.loading(layers))
+    };
+
+    show_building_tile(&mut map, BUILDING_LAYER, serve_basemap(&served), &wake);
+    for (_, layer) in map.vector_tiles().1.iter_mut() {
+        if let Some(tiles) = layer.as_any_mut().and_then(|layer| layer.downcast_mut::<VectorLayer>()) {
+            tiles.shown = false;
+        }
+    }
+
+    // The style of each of the two layers, then the labels' sprites (this style has none), asked for by the first frame
+    draw(&mut map);
+    (0..3).for_each(|_| answer());
+    assert_eq!(draw(&mut map), (true, true), "the tiles are on their way");
+
+    let start = Instant::now();
+    let in_time = || assert!(start.elapsed() < LIMIT, "frames still asked for after {LIMIT:?}");
+
+    // The ground's first pages, drawn over several frames
+    while window.asked.get() {
+        in_time();
+        draw(&mut map);
+    }
+    drop(tiles_held);
+
+    // The frames asked for, else one for the next answer
+    let mut left = true;
+    let mut said = true;
+
+    while left || window.asked.get() {
+        in_time();
+        if !window.asked.get() {
+            answer();
+        }
+        (said, left) = draw(&mut map);
+    }
+
+    assert!(
+        !said,
+        "every tile is uploaded, the last frame says that something still loads and asks for no other"
+    );
 }
 
 #[test]
