@@ -202,6 +202,7 @@ impl Engine {
             }
         }
         self.map_view.frame_drawn();
+        self.map_view.layered.map.tiles_loading = loading;
         (
             self.map_view.layered.map.nav.camera.width,
             self.map_view.layered.map.nav.camera.height,

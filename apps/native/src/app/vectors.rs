@@ -147,8 +147,8 @@ impl VectorLayer {
 
     /// Once a frame, before it is drawn: the style given to the map once loaded, its tiles streamed from then on, then
     /// its labels once its sprites are loaded too (asked at the screen's density): its fills and lines do not wait for
-    /// them. Whether tiles or labels are still on their way
-    pub fn update(&mut self, map: &mut NativeMap<impl NativeBackend>) -> bool {
+    /// them
+    pub fn update(&mut self, map: &mut NativeMap<impl NativeBackend>) {
         let style = self.style.clone();
 
         if !self.styled
@@ -175,11 +175,11 @@ impl VectorLayer {
                 self.set_labels(map, symbols, (loaded, sprites));
             }
         }
-        style.get().is_none() || (self.symbols.is_some() && !self.labelled) || {
-            let (vector_tiles, layers) = map.vector_tiles();
+    }
 
-            vector_tiles.loading(layers)
-        }
+    /// Whether its style, or its labels, are not given to the map yet: a thread loads them, and wakes the window's
+    pub const fn waits_for_its_style(&self) -> bool {
+        !self.styled || (self.symbols.is_some() && !self.labelled)
     }
 
     /// Loads the sprites of `style` on a thread (none for a style that could not be loaded, or whose labels show no

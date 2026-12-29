@@ -958,13 +958,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - `surfaceAt`, `lineOfSight`, viewsheds: on the globe, what stands at a point far from the view's center is measured
   straight down its own vertical: 1000 km away, it was read 300 m aside. Until the relief is drawn, `surfaceAt` gives
   nothing rather than a height far under it; below the sea's level (the Dead Sea) too.
-- A GeoTIFF whose longitudes go on past ±180° (across the antimeridian, or from 0° to 360°), or a Web Mercator one past
-  the world's edge, shows on both sides of the antimeridian: its part past 180° was missing.
 - `isard reproject`: to Web Mercator, a source in longitudes from 0° to 360° comes into the world's square, unless it
   crosses its edge.
 - `surfaceAt`, `lineOfSight`: a height measured while tiles loaded is measured again once they are there; `surfaceAt`
   gave 0 on a roof. A line whose end has no relief loaded is answered once nothing loads, that end over the altitude 0,
   instead of being rejected after the timeout.
+- The native application's map no longer says that it still loads once its last vector tile is drawn: the frame that
+  uploaded it answered from before the upload, and nothing asked for another until the map moved.
+- A GeoTIFF whose longitudes go on past ±180° (across the antimeridian, or from 0° to 360°), or a Web Mercator one past
+  the world's edge, shows on both sides of the antimeridian: its part past 180° was missing. A tile that crosses the
+  image's own edge still shows one side of it (the world's single tile at zoom 0).
 
 ## [2.38.1] - 2026-11-23
 

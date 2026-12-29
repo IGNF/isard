@@ -154,7 +154,7 @@ pub struct ProbedGround<'a> {
 fn drawn_surface(surfaces: &SurfaceAltitudes, [lon, lat]: [f64; 2], relief: Option<f64>) -> Option<f64> {
     surfaces
         .get(&[lon.to_bits(), lat.to_bits()])
-        .and_then(|measured| measured.altitude)
+        .and_then(|measured| measured.value)
         .filter(|altitude| is_surface_drawn(*altitude, relief))
 }
 
@@ -168,27 +168,34 @@ fn is_surface_drawn(measured: f64, relief: Option<f64>) -> bool {
     })
 }
 
-/// What a probe measured at a position (`surface_at`)
+/// What a probe measured at a position (`surface_at`) or along a line (`measure_sight`)
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct SurfaceMeasured {
+struct Measured {
     /// When (ms)
     when: f64,
-    /// The altitude of its top (metres; None: nothing there)
-    altitude: Option<f64>,
-    /// Whether tiles still loaded: the top may be the plane drawn before the relief, or miss a roof that came later
+    /// At a position, the altitude of its top (metres); along a line, the fraction of it before its first surface.
+    /// None: nothing there
+    value: Option<f64>,
+    /// Whether tiles still loaded: it may be the plane drawn before the relief, or miss a roof that came later
     while_loading: bool,
 }
 
-impl SurfaceMeasured {
+impl Measured {
     /// Whether it is to be measured again at `now` (ms): after a while, or at once when the tiles it was measured
     /// without are there (`tiles_loading`: some still load)
     fn is_due(&self, tiles_loading: bool, now: f64) -> bool {
         (self.while_loading && !tiles_loading) || now - self.when >= PROBE_MS
     }
+
+    /// Whether it says something else than what was `known`: the same again asks for no frame, and the map rests. The
+    /// same measured once the tiles are there is a change: who asked waits for it
+    fn changes(&self, known: Option<Self>) -> bool {
+        known.is_none_or(|known| known.value != self.value || (known.while_loading && !self.while_loading))
+    }
 }
 
 /// The altitudes measured by `surface_at`, per position's bits
-type SurfaceAltitudes = HashMap<[u64; 2], SurfaceMeasured>;
+type SurfaceAltitudes = HashMap<[u64; 2], Measured>;
 
 /// The relief as drawn at a position (`relief_drawn`): when it was asked for or measured, the altitude measured, the
 /// relief's copy there when asked (measured again once the copy changes, finer tiles arrived)
@@ -212,9 +219,8 @@ pub struct ProbeQueue {
     surface_altitudes: SurfaceAltitudes,
     /// Per position of `relief_drawn`: when it was measured, the altitude of the relief as drawn there
     relief_altitudes: HashMap<[u64; 2], ReliefDrawn>,
-    /// Per line of `measure_sight`: when it was measured, the fraction of it before its first surface (None: none); a
-    /// few lines, searched in turn
-    sights: Vec<([u64; 6], f64, Option<f64>)>,
+    /// Per line of `measure_sight`: what was measured along it; a few lines, searched in turn
+    sights: Vec<([u64; 6], Measured)>,
     /// The camera's arm last asked for, and when (ms); the last one measured
     arm_asked: Option<([u64; 6], f64)>,
     arm: Option<Arm>,
@@ -259,13 +265,32 @@ impl ProbeQueue {
         self.pending.is_some()
     }
 
-    /// A line of sight's answer kept (at `now`, ms): the fraction of it before its first surface (None: none)
-    fn answer_sight(&mut self, key: [u64; 6], first_surface: Option<f64>, now: f64) {
+    /// A line of sight's answer kept; whether it changed (`Measured::changes`)
+    fn answer_sight(&mut self, key: [u64; 6], measured: Measured) -> bool {
+        let was = self.sight(key);
+
         self.sights.retain(|(line, ..)| *line != key);
         if self.sights.len() >= KEPT {
             self.sights.remove(0);
         }
-        self.sights.push((key, now, first_surface));
+        self.sights.push((key, measured));
+
+        measured.changes(was)
+    }
+
+    /// What was measured along a line of sight
+    fn sight(&self, key: [u64; 6]) -> Option<Measured> {
+        self.sights
+            .iter()
+            .find(|(line, _)| *line == key)
+            .map(|(_, measured)| *measured)
+    }
+
+    /// Whether both ends of a line of sight were measured with every tile there
+    fn are_ends_settled(&self, [lon_a, lat_a, _, lon_b, lat_b, _]: [u64; 6]) -> bool {
+        [[lon_a, lat_a], [lon_b, lat_b]]
+            .iter()
+            .all(|end| self.surface_altitudes.get(end).is_some_and(|end| !end.while_loading))
     }
 
     /// The top round the eye's answer kept, from its block's altitudes; whether it changed
@@ -339,31 +364,19 @@ impl ProbeQueue {
         let altitudes = pending.block_altitudes(depths);
         let middle_altitude = altitudes.get(middle).copied().flatten();
         let first_surface = pending.first_surface_fraction(depths.get(middle).copied().flatten());
+        let measured = |value| Measured {
+            when: now,
+            value,
+            while_loading: pending.while_loading,
+        };
 
         match pending.ask {
             Ask::Floor => self.answer_floor(&altitudes),
-            Ask::SurfaceAt(key) => self.answer_surface(
-                key,
-                SurfaceMeasured {
-                    when: now,
-                    altitude: middle_altitude,
-                    while_loading: pending.while_loading,
-                },
-            ),
+            Ask::SurfaceAt(key) => self.answer_surface(key, measured(middle_altitude)),
             Ask::ReliefAt(key) => self.answer_relief(key, middle_altitude, now),
             Ask::TopRoundEye(_) => self.answer_eye(&altitudes),
             Ask::Arm(key) => self.answer_arm(key, pending, first_surface),
-            Ask::LineOfSight(key) => {
-                let changed = self
-                    .sights
-                    .iter()
-                    .find(|(line, ..)| *line == key)
-                    .is_none_or(|(_, _, was)| *was != first_surface);
-
-                self.answer_sight(key, first_surface, now);
-
-                changed
-            }
+            Ask::LineOfSight(key) => self.answer_sight(key, measured(first_surface)),
         }
     }
 
@@ -378,9 +391,8 @@ impl ProbeQueue {
         changed
     }
 
-    /// What was measured of the surface at a position kept; whether it changed: the same again asks for no frame, and
-    /// the map rests. The same altitude measured once the tiles are there is a change: a line of sight may wait for it
-    fn answer_surface(&mut self, key: [u64; 2], measured: SurfaceMeasured) -> bool {
+    /// What was measured of the surface at a position kept; whether it changed (`Measured::changes`)
+    fn answer_surface(&mut self, key: [u64; 2], measured: Measured) -> bool {
         let known = self.surface_altitudes.get(&key).copied();
 
         if known.is_none() {
@@ -388,8 +400,7 @@ impl ProbeQueue {
         }
         self.surface_altitudes.insert(key, measured);
 
-        known
-            .is_none_or(|known| known.altitude != measured.altitude || (known.while_loading && !measured.while_loading))
+        measured.changes(known)
     }
 
     /// The altitude of the relief drawn at a position kept, unless it was dropped meanwhile; whether it changed
@@ -473,7 +484,13 @@ impl ProbeQueue {
                     crate::visibility::sight::view(view, line, view.pixels_per_metre(f64::from_bits(bits[1])))
                 else {
                     // A line too short to look along (under a centimetre): nothing in the way, answered at once
-                    self.answer_sight(bits, None, now);
+                    let nothing = Measured {
+                        when: now,
+                        value: None,
+                        while_loading: !self.are_ends_settled(bits),
+                    };
+
+                    self.answer_sight(bits, nothing);
 
                     return None;
                 };
@@ -500,12 +517,15 @@ impl ProbeQueue {
     /// on its way back, answered once the GPU's memory has it (`poll`). `tiles_loading`: tiles still loaded when it was
     /// drawn
     pub fn sent(&mut self, look: Look, view: View, read: Read, tiles_loading: bool) {
+        // A line drawn from ends measured while tiles loaded is no surer than them
+        let from_unsettled_ends = matches!(look.ask, Ask::LineOfSight(key) if !self.are_ends_settled(key));
+
         self.pending = Some(Pending {
             ask: look.ask,
             views: (look.view, view),
             line: look.line,
             read,
-            while_loading: tiles_loading,
+            while_loading: tiles_loading || from_unsettled_ends,
         });
     }
 
@@ -528,9 +548,12 @@ impl ProbeQueue {
 
         // Measured with every tile there, a top taken for the plane drawn before the relief is a coarse relief that
         // stays: the bare ground
-        let stays =
-            !ground.tiles_loading && known.is_some_and(|known| !known.while_loading && known.altitude.is_some());
-        let top = drawn_surface(&self.surface_altitudes, [lon, lat], relief).or(relief.filter(|_| stays));
+        let stays = !ground.tiles_loading && known.is_some_and(|known| !known.while_loading && known.value.is_some());
+        // Once nothing loads, one measured before is not given any more: a roof may have come since
+        let outdated = !ground.tiles_loading && known.is_some_and(|known| known.while_loading);
+        let top = drawn_surface(&self.surface_altitudes, [lon, lat], relief)
+            .filter(|_| !outdated)
+            .or(relief.filter(|_| stays));
 
         (top.map(|top| top - relief.unwrap_or(0.0)), due)
     }
@@ -560,19 +583,17 @@ impl ProbeQueue {
         // By the scale at the middle of the line: Web Mercator's changes with the latitude
         let middle_latitude = f64::midpoint(ends[1], ends[4]);
         let metres = (line.1 - line.0).length() / view.pixels_per_metre(middle_latitude);
-        let known = self
-            .sights
-            .iter()
-            .find(|(line, ..)| *line == key)
-            .map(|&(_, when, first_surface)| (when, first_surface));
-        let due = known.is_none_or(|(when, _)| now - when >= PROBE_MS);
+        let known = self.sight(key);
+        let due = known.is_none_or(|known| known.is_due(ground.tiles_loading, now));
+        // Once nothing loads, the ends are measured again first: the line starts from what stands there now
+        let ends_settled = ground.tiles_loading || self.are_ends_settled(key);
 
-        if due {
+        if due && ends_settled {
             self.ask(Ask::LineOfSight(key));
         }
 
-        let measure = known.map(|(_, first_surface)| {
-            let fraction = first_surface.unwrap_or(f64::INFINITY);
+        let measure = known.map(|known| {
+            let fraction = known.value.unwrap_or(f64::INFINITY);
 
             SightMeasure {
                 fraction,
@@ -580,10 +601,11 @@ impl ProbeQueue {
                 seen: crate::visibility::sight::sees(fraction, metres),
                 altitudes,
                 line,
+                settled: ends_settled && (ground.tiles_loading || !known.while_loading),
             }
         });
 
-        (measure, due)
+        (measure, due || !ends_settled)
     }
 
     /// Whether the surfaces under a line's ends are measured (as `surface_at`: nothing there, or a top not under the
@@ -606,7 +628,7 @@ impl ProbeQueue {
 
             known.is_some_and(|known| {
                 if ground.tiles_loading {
-                    surface_drawn || known.altitude.is_none()
+                    surface_drawn || known.value.is_none()
                 } else {
                     surface_drawn || !known.while_loading
                 }
@@ -952,15 +974,12 @@ mod tests {
             depths[(BLOCK * BLOCK / 2) as usize] = Some(depth_of(altitude));
             depths
         };
-        let top = |probe: &ProbeQueue| probe.surface_altitudes.get(&key).and_then(|known| known.altitude);
+        let top = |probe: &ProbeQueue| probe.surface_altitudes.get(&key).and_then(|known| known.value);
 
         // Nothing there: an answer of nothing, changed from unknown; the same again: unchanged
         assert!(answered(&mut probe, Ask::SurfaceAt(key), &nothing));
         assert!(!answered(&mut probe, Ask::SurfaceAt(key), &nothing));
-        assert_eq!(
-            probe.surface_altitudes.get(&key).map(|known| known.altitude),
-            Some(None)
-        );
+        assert_eq!(probe.surface_altitudes.get(&key).map(|known| known.value), Some(None));
 
         // A roof arrives, stays, then is raised
         assert!(answered(&mut probe, Ask::SurfaceAt(key), &roof(25.0)));
@@ -1130,12 +1149,78 @@ mod tests {
     fn measured(probe: &mut ProbeQueue, (lon, lat): (f64, f64), altitude: Option<f64>, while_loading: bool) {
         probe.answer_surface(
             key(lon, lat),
-            super::SurfaceMeasured {
+            super::Measured {
                 when: 0.0,
-                altitude,
+                value: altitude,
                 while_loading,
             },
         );
+    }
+
+    /// What a line of sight nothing stops is answered at `when` (ms), while tiles loaded or once they were all there
+    fn nothing_in_the_way(when: f64, while_loading: bool) -> super::Measured {
+        super::Measured {
+            when,
+            value: None,
+            while_loading,
+        }
+    }
+
+    #[test]
+    fn a_line_measured_before_a_building_came_is_measured_again_once_nothing_loads() {
+        let mut probe = ProbeQueue::default();
+        let view = Camera::new(6.0, 45.0, 12.0).view();
+        let ends = [6.0, 45.0, 2.0, 6.1, 45.0, 2.0];
+        let line = ends.map(f64::to_bits);
+        let measure = |probe: &mut ProbeQueue, tiles_loading: bool| {
+            probe.measure_sight(ends, (Some(&view), ground(&Flat, tiles_loading)), 10.0)
+        };
+
+        for lon in [6.0, 6.1] {
+            measured(&mut probe, (lon, 45.0), Some(0.0), true);
+        }
+        probe.answer_sight(line, nothing_in_the_way(0.0, true));
+
+        // While tiles load, what the map shows so far
+        assert!(measure(&mut probe, true).0.is_some_and(|measure| measure.settled));
+
+        // All there: still given to the line drawn, no longer settled, its ends measured again before it
+        let (known, frame_wanted) = measure(&mut probe, false);
+
+        assert!(known.is_some_and(|measure| !measure.settled) && frame_wanted);
+        assert!(!probe.asked.contains(&Ask::LineOfSight(line)));
+
+        for lon in [6.0, 6.1] {
+            measured(&mut probe, (lon, 45.0), Some(0.0), false);
+        }
+        assert!(measure(&mut probe, false).0.is_some_and(|measure| !measure.settled));
+        assert!(probe.asked.contains(&Ask::LineOfSight(line)));
+
+        // A building stops it at a quarter
+        probe.answer_sight(
+            line,
+            super::Measured {
+                value: Some(0.25),
+                ..nothing_in_the_way(10.0, false)
+            },
+        );
+
+        let (known, frame_wanted) = measure(&mut probe, false);
+
+        assert!(known.is_some_and(|measure| measure.settled && !measure.seen) && !frame_wanted);
+    }
+
+    #[test]
+    fn a_roof_come_since_a_surface_was_measured_is_waited_for() {
+        let mut probe = ProbeQueue::default();
+        let at = (2.35, 48.85);
+
+        measured(&mut probe, at, Some(0.0), true);
+        assert_eq!(probe.surface_at(at, ground(&Flat, true), 10.0).0, Some(0.0));
+        assert_eq!(probe.surface_at(at, ground(&Flat, false), 10.0), (None, true));
+
+        measured(&mut probe, at, Some(12.0), false);
+        assert_eq!(probe.surface_at(at, ground(&Flat, false), 10.0).0, Some(12.0));
     }
 
     #[test]
@@ -1177,7 +1262,7 @@ mod tests {
 
         measured(&mut probe, (6.0, 45.0), Some(0.0), false);
         measured(&mut probe, (6.0, 46.0), Some(0.0), false);
-        probe.answer_sight(ends.map(f64::to_bits), None, 0.0);
+        probe.answer_sight(ends.map(f64::to_bits), nothing_in_the_way(0.0, false));
 
         let (measure, _) = probe.measure_sight(ends, (Some(&view), ground(&Flat, false)), 10.0);
         let metres = measure.expect("measured").metres;
@@ -1221,7 +1306,7 @@ mod tests {
             (None, true)
         );
         assert!(probe.asked.contains(&Ask::LineOfSight(ends.map(f64::to_bits))));
-        probe.answer_sight(ends.map(f64::to_bits), None, 30.0);
+        probe.answer_sight(ends.map(f64::to_bits), nothing_in_the_way(30.0, false));
 
         let (measure, frame_wanted) = probe.measure_sight(ends, (Some(&view), ground(&Level(90.0), false)), 40.0);
 
@@ -1246,7 +1331,7 @@ mod tests {
         for lon in [6.0, 6.1] {
             measured(&mut probe, (lon, 45.0), None, false);
         }
-        probe.answer_sight(ends.map(f64::to_bits), None, 0.0);
+        probe.answer_sight(ends.map(f64::to_bits), nothing_in_the_way(0.0, false));
 
         // While tiles load, the relief may still come
         assert_eq!(
