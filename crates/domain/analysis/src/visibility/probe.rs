@@ -8,7 +8,7 @@
 //!    back (`ProbeQueue::sent`).
 //! 3. Once the GPU has read it, `ProbeQueue::poll` keeps the answer. It is measured again every `PROBE_MS` at most.
 //!
-//! No GPU call is made here: everything but the drawing is the same for every backend.
+//! Nothing is drawn here: everything but the drawing is the same for every backend.
 
 use crate::visibility::sight::SightMeasure;
 use glam::{DVec2, DVec3, DVec4};
@@ -481,8 +481,7 @@ impl ProbeQueue {
 
     /// The height above the relief (metres) of the top of what stands at a position (degrees): a roof, a mesh, 0 on the
     /// bare ground; None where nothing of the last frame is there, or until measured (asked for, at `now`, ms, when
-    /// due). And whether a frame is wanted (the probe drawn after it). Where a coarse relief is drawn near 0 for good, far
-    /// from its copy, the ground is its copy once no tile loads any more
+    /// due). And whether a frame is wanted (the probe drawn after it)
     pub fn surface_at(&mut self, (lon, lat): (f64, f64), ground: ProbedGround, now: f64) -> (Option<f64>, bool) {
         if !lon.is_finite() || !lat.is_finite() {
             return (None, false);
@@ -497,12 +496,10 @@ impl ProbeQueue {
             self.ask(Ask::SurfaceAt(key));
         }
 
-        let measured = known.and_then(|(_, top)| top);
-        let top = if ground.tiles_loading {
-            drawn_surface(&self.surface_altitudes, [lon, lat], relief)
-        } else {
-            measured.and_then(|_| drawn_surface(&self.surface_altitudes, [lon, lat], relief).or(relief))
-        };
+        // Once no tile loads any more, a top taken for the plane drawn before the relief is a coarse relief that stays:
+        // the bare ground
+        let stays = !ground.tiles_loading && known.is_some_and(|(_, top)| top.is_some());
+        let top = drawn_surface(&self.surface_altitudes, [lon, lat], relief).or(relief.filter(|_| stays));
 
         (top.map(|top| top - relief.unwrap_or(0.0)), due)
     }
