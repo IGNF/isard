@@ -154,12 +154,13 @@ impl Encoding {
         }
     }
 
-    /// The encoding of a `.dbf` without a `.cpg`: by the code page its header names (byte 29: 1 for DOS 437, 2 for DOS
-    /// 850, as GDAL reads it), else Windows-1252
+    /// The encoding of a `.dbf` without a `.cpg`: by the code page its header names (byte 29), DOS 437 or
+    /// DOS 850 for the codes GDAL reads so (`GetEncodingFromLDIDNumber`), else Windows-1252: isard has no
+    /// table of the other code pages GDAL knows
     fn of_code_page(byte: u8) -> Self {
         match byte {
-            1 => Self::Dos437,
-            2 => Self::Dos850,
+            1 | 11 | 13 | 15 | 17 | 21 | 24 | 25 | 27 => Self::Dos437,
+            2 | 10 | 14 | 16 | 18 | 20 | 22 | 26 | 29 | 37 | 55 => Self::Dos850,
             _ => Self::Windows1252,
         }
     }
@@ -595,6 +596,20 @@ pub fn read(parts: &Parts, kind: Kind) -> Result<Features, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_dbf_of_a_dos_code_page_is_read_in_it() {
+        // GDAL's table (`GetEncodingFromLDIDNumber`, `ogrshapelayer.cpp`): the codes of 437, then of 850
+        for byte in [1, 11, 13, 15, 17, 21, 24, 25, 27] {
+            assert_eq!(Encoding::of_code_page(byte), Encoding::Dos437, "{byte}");
+        }
+        for byte in [2, 10, 14, 16, 18, 20, 22, 26, 29, 37, 55] {
+            assert_eq!(Encoding::of_code_page(byte), Encoding::Dos850, "{byte}");
+        }
+        for byte in [0, 3, 88, 89] {
+            assert_eq!(Encoding::of_code_page(byte), Encoding::Windows1252, "{byte}");
+        }
+    }
 
     #[test]
     fn a_hole_goes_into_the_outer_ring_holding_it() {

@@ -202,7 +202,8 @@ fn without_outer_spaces(mut line: Vec<Char>) -> Vec<Char> {
     line
 }
 
-/// Whether a text's letters can be spaced: not in Arabic, whose letters join (`MapLibre`'s `allowsLetterSpacing`)
+/// Whether a text's letters can be spaced: not in Arabic, whose letters join. `MapLibre`'s
+/// `allowsLetterSpacing` asks it of every cursive script; isard knows Arabic's blocks alone
 #[must_use]
 pub fn allows_letter_spacing(text: &str) -> bool {
     !text.chars().any(|c| {

@@ -179,7 +179,8 @@ sienna a0522d silver c0c0c0 skyblue 87ceeb slateblue 6a5acd slategray 708090 sla
 springgreen 00ff7f steelblue 4682b4 tan d2b48c teal 008080 thistle d8bfd8 tomato ff6347 turquoise 40e0d0 \
 violet ee82ee wheat f5deb3 white ffffff whitesmoke f5f5f5 yellow ffff00 yellowgreen 9acd32";
 
-/// A CSS color; None if the text is not one
+/// A CSS color, in the forms of MapLibre's `parseCssColor`: a name, `#`, `rgb()` and `hsl()`; None if the text is not
+/// one. `oklch()`, `oklab()` and `color(display-p3 …)`, which it reads too, are not read here
 #[must_use]
 pub fn parse_css_color(text: &str) -> Option<Color> {
     let c = text.trim().to_ascii_lowercase();
@@ -194,11 +195,7 @@ pub fn parse_css_color(text: &str) -> Option<Color> {
     let Some((function, inside)) = c.strip_suffix(')').and_then(|c| c.split_once('(')) else {
         return named(&c).and_then(hex);
     };
-    let parts: Vec<&str> = inside
-        .split(|ch: char| ch.is_whitespace() || ch == ',' || ch == '/')
-        .filter(|p| !p.is_empty())
-        .collect();
-
+    let parts = color_parts(inside)?;
     // MapLibre reads a hue in degrees only: in turns, radians or gradians, the text is not a color
     let is_hsl = function.starts_with("hsl");
     let is_number = |(i, part): (usize, &&str)| {
@@ -207,7 +204,19 @@ pub fn parse_css_color(text: &str) -> Option<Color> {
         !leading_number(part).is_nan() && number_and_rest(number.unwrap_or(part)).1.is_empty()
     };
 
-    if !(3..=4).contains(&parts.len()) || !parts.iter().enumerate().all(is_number) {
+    if !parts.iter().enumerate().all(is_number) {
+        return None;
+    }
+
+    // The channels are all percentages or all numbers; a saturation and a lightness are percentages
+    let percentages = parts[..3].iter().filter(|part| part.ends_with('%')).count();
+    let is_consistent = if is_hsl {
+        percentages == 2
+    } else {
+        percentages == 0 || percentages == 3
+    };
+
+    if !is_consistent {
         return None;
     }
 
@@ -231,6 +240,27 @@ pub fn parse_css_color(text: &str) -> Option<Color> {
         }
         _ => None,
     }
+}
+
+/// The three channels of a color function, then its alpha if any, from what is between its parentheses: commas between
+/// all of them, or spaces between the channels and a slash before the alpha; None for a mix of the two
+fn color_parts(inside: &str) -> Option<Vec<&str>> {
+    let parts: Vec<&str> = if inside.contains(',') {
+        inside.split(',').map(str::trim).collect()
+    } else {
+        let (channels, alpha) = inside
+            .split_once('/')
+            .map_or((inside, None), |(channels, alpha)| (channels, Some(alpha.trim())));
+        let channels: Vec<&str> = channels.split_whitespace().collect();
+
+        if channels.len() != 3 {
+            return None;
+        }
+
+        channels.into_iter().chain(alpha).collect()
+    };
+
+    (3..=4).contains(&parts.len()).then_some(parts)
 }
 
 /// The `rrggbb` of a named color
@@ -408,6 +438,33 @@ mod tests {
                     .all(|(a, b)| (a - b).abs() < 1e-12),
                 "{text}: {green:?}"
             );
+        }
+    }
+
+    #[test]
+    fn a_color_mixing_two_ways_of_writing_is_none() {
+        // The forms `parseCssColor` refuses: commas and spaces together, a percentage beside a number, a saturation
+        // and a lightness that are no percentages, an alpha after a space or after the other form's separator
+        for text in [
+            "rgb(1, 2 3)",
+            "rgb(1 2, 3)",
+            "rgb(10%, 20, 30)",
+            "hsl(120, 100, 50)",
+            "hsl(120%, 100%, 50%)",
+            "rgb(1 2 3 0.5)",
+            "rgb(1 2 3, 0.5)",
+            "rgb(1, 2, 3 / 0.5)",
+            "rgb(1,, 2, 3)",
+        ] {
+            assert_eq!(parse_css_color(text), None, "{text}");
+        }
+        for text in [
+            "rgb(255,0,0)",
+            "rgb( 100% 0% 0% )",
+            "rgba(255 0 0/1)",
+            "rgba(255, 0, 0, 100%)",
+        ] {
+            assert_eq!(parse_css_color(text), Some(Color([1.0, 0.0, 0.0, 1.0])), "{text}");
         }
     }
 

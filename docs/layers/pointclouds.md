@@ -45,10 +45,10 @@ A 3D Tiles point cloud (`.pnts`, glTF points in a `tileset.json`) is drawn by th
 
 ## Loading
 
-The octree is traversed by screen-space error, as Potree does: nodes taken by priority (the nearest, the coarsest and
-those near the middle of the screen first), each refined while the spacing of its points covers more than
-`maxScreenSpaceError` pixels (1.5), until `pointBudget` points are selected (3 000 000). Points refine additively: a
-node's points stay under its children's. The nodes in view are requested in that order, their downloads aborted when
+The octree's nodes are taken by priority (the nearest, the coarsest and those near the middle of the screen first)
+under a point budget, as in Potree. Each is refined while the spacing of its points covers more than
+`maxScreenSpaceError` pixels (1.5), where Potree goes by the size of the node on the screen, until
+`pointBudget` points are selected (3 000 000). Points refine additively: a node's points stay under its children's. The nodes in view are requested in that order, their downloads aborted when
 they leave the selection; past the map's GPU memory budget ([`memory`](../guide/devices#gpu-memory)), shared with the
 other layers' tiles, the nodes least recently drawn are unloaded.
 
@@ -154,7 +154,7 @@ about the ground under it. Its colors by altitude (`elevationRange`) and `pointC
 | `pointSize`, `maxPointSize` | CSS pixels (2, 4) |
 | `sizeMode` | `'adaptive'` (the spacing of the finest level drawn there, at the point's distance, between the two sizes) or `'fixed'` |
 | `shape` | `'circle'` or `'square'` |
-| `edl` | Eye-Dome Lighting: each point shaded by the depth of its neighbours on screen, the relief of a cloud without colors or normals read at once; `true`, or `{ strength, radius }` |
+| `edl` | Eye-Dome Lighting: each point shaded by the depth of its neighbours on screen, the relief of a cloud without colors or normals read at once; `true`, or `{ strength, radius }`. `strength` is 1 by default; it is on Potree's scale, whose viewer starts at 0.4 |
 | `maxScreenSpaceError`, `pointBudget` | see [loading](#loading) |
 
 The engine reads the style (`isard_layers::lidar::style::PointCloudStyle`): a malformed one (a color that is not a

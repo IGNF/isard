@@ -5,7 +5,7 @@
 /// How a file of splats is placed (`map.addSplats`)
 #[api(options)]
 pub struct SplatsOptions {
-    /// URL of the file: SOG (`.sog`, version 2)
+    /// URL of the file: SOG (`.sog`, versions 2 and 3)
     #[api(required)]
     pub url: String,
     /// Where the scene's origin stands: longitude, latitude (degrees), height over the ellipsoid (metres, 0 if left out)
