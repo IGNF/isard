@@ -478,6 +478,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   TypeScript, React, the web component and Python, and the page and the native application share one frame and one
   renderer.
 
+- An XML file (KML, GPX, COLLADA, a WMTS's capabilities) not in UTF-8 is refused wherever its other bytes are, a comment
+  or an attribute's name too, with the error `cannot decode input using UTF-8`: only those in what is read counted.
+
 ### Fixed
 
 - Dashed lines of a MapLibre style with `line-cap: square` keep their dashes at their length, as MapLibre does: each
@@ -971,6 +974,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - A GeoTIFF whose longitudes go on past ±180° (across the antimeridian, or from 0° to 360°), or a Web Mercator one past
   the world's edge, shows on both sides of the antimeridian: its part past 180° was missing. A tile that crosses the
   image's own edge still shows one side of it (the world's single tile at zoom 0).
+- `GeoMap.metersPerPixel` gives the map's scale over a relief too: measured between two points of a slope, it could be
+  several times too large, which gave the scale bar and the steps of the CRS and MGRS grids now one value, now another.
+- A CRS's or an MGRS grid is fitted again when the map is resized and once it has loaded, not only when it moves.
+- The labels of a vector tile whose task failed are asked for again though the map stays still; natively, a panorama
+  waiting for the relief under it is placed again at the end of its wait at the latest.
 
 ## [2.38.1] - 2026-11-23
 

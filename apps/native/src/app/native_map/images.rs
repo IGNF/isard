@@ -87,6 +87,8 @@ impl<B: NativeBackend> NativeMap<B> {
             }
             Some((_, _, since)) if (map.tiles_loading || self.still_loads()) && self.now - since < RELIEF_WAIT_MS => {
                 self.panorama = Some(shown);
+                // Placed again then at the latest, though the map comes to rest before
+                self.wake_at(since + RELIEF_WAIT_MS);
             }
             Some((index, placed, _)) if (placed - height).abs() > f64::EPSILON => {
                 self.place_panorama(index, &shown, height)?;
