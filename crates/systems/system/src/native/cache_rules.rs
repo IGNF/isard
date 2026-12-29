@@ -22,8 +22,8 @@ const STALE_MAX_SECS: u64 = 86400;
 const LARGEST_SECS: u64 = 1 << 31;
 /// Ends the bytes of an entry: what does not end so was not written by this version, and is not read
 const MARK: &[u8; 8] = b"isard/2\n";
-/// The numbers of a record in an entry: its four values, then the lengths of its four texts, 8 bytes each
-const NUMBERS_BYTES: usize = 8 * 8;
+/// The numbers of a record in an entry: its five values, then the lengths of its four texts, 8 bytes each
+const NUMBERS_BYTES: usize = 9 * 8;
 
 /// What may be done with an answer that was kept
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,6 +39,8 @@ pub enum Freshness {
 /// What is known of an answer that is kept, written after its body
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Record {
+    /// The hash of the URL that gave the answer, where the redirects led
+    pub url_hash: u64,
     /// When its server made or last confirmed it, in seconds since 1970 on this machine's clock
     pub confirmed_at: u64,
     /// How long after that it is fresh
@@ -58,12 +60,13 @@ pub struct Record {
 }
 
 impl Record {
-    /// The record of an answer whose headers are `headers`, asked at `asked_at` by `user_agent` and received at `now`
-    /// (seconds since 1970); None when it must not be kept. `confirmed`: the record this answer confirms (a 304), whose
+    /// The record of an answer of the URL of hash `url_hash` whose headers are `headers`, asked at `asked_at` by
+    /// `user_agent` and received at `now` (seconds since 1970); None when it must not be kept. `confirmed`: the record this answer confirms (a 304), whose
     /// headers stand where the new ones say nothing
     pub fn new(
         headers: &HeaderMap,
         user_agent: &str,
+        url_hash: u64,
         asked_at: u64,
         now: u64,
         confirmed: Option<&Self>,
@@ -102,6 +105,7 @@ impl Record {
         } else if let Some(confirmed) = confirmed
             && !headers.contains_key(CACHE_CONTROL)
         {
+            // From an `Expires` too, which a server that renews it repeats
             confirmed.lifetime_secs
         } else {
             guessed_lifetime(last_modified.as_deref(), date.unwrap_or(now))
@@ -115,6 +119,7 @@ impl Record {
         };
 
         Some(Self {
+            url_hash,
             confirmed_at: now.saturating_sub(age),
             lifetime_secs,
             stale_secs,
@@ -152,6 +157,21 @@ impl Record {
         }
     }
 
+    /// Whether its server is asked each time
+    pub const fn is_always_expired(&self) -> bool {
+        self.lifetime_secs == 0 && self.stale_secs == 0
+    }
+
+    /// Whether it says the same as `before`, but for when its server confirmed it
+    pub fn differs_only_by_date(&self, before: &Self) -> bool {
+        let dated_as_before = Self {
+            confirmed_at: before.confirmed_at,
+            ..self.clone()
+        };
+
+        dated_as_before == *before
+    }
+
     /// What tells one version of the file from another
     pub fn version(&self) -> Option<&str> {
         self.etag.as_deref().or(self.last_modified.as_deref())
@@ -171,6 +191,7 @@ impl Record {
             self.lifetime_secs,
             self.stale_secs,
             u64::from(self.must_revalidate),
+            self.url_hash,
         ]
         .into_iter()
         .chain(texts.map(|text| text.len() as u64))
@@ -184,15 +205,16 @@ impl Record {
     pub fn take_from(entry: &mut Vec<u8>) -> Option<Self> {
         let (rest, numbers) = entry.strip_suffix(MARK)?.split_last_chunk::<NUMBERS_BYTES>()?;
         let number = |n: usize| numbers.as_chunks::<8>().0.get(n).copied().map(u64::from_le_bytes);
-        let (rest, user_agent) = take_text(rest, number(7)?)?;
-        let (rest, last_modified) = take_text(rest, number(6)?)?;
-        let (rest, etag) = take_text(rest, number(5)?)?;
-        let (body, cache_control) = take_text(rest, number(4)?)?;
+        let (rest, user_agent) = take_text(rest, number(8)?)?;
+        let (rest, last_modified) = take_text(rest, number(7)?)?;
+        let (rest, etag) = take_text(rest, number(6)?)?;
+        let (body, cache_control) = take_text(rest, number(5)?)?;
         let record = Self {
             confirmed_at: number(0)?,
             lifetime_secs: number(1)?,
             stale_secs: number(2)?,
             must_revalidate: number(3)? != 0,
+            url_hash: number(4)?,
             cache_control,
             etag,
             last_modified,
@@ -225,7 +247,7 @@ impl Redirects {
     /// With one more, of status `status`. A temporary one (302, 303, 307) without a lifetime gets none by the
     /// heuristic (RFC 9110, 15.1)
     pub fn with(self, status: u16, headers: &HeaderMap, asked_at: u64, now: u64) -> Self {
-        let Some(record) = Record::new(headers, "", asked_at, now, None) else {
+        let Some(record) = Record::new(headers, "", 0, asked_at, now, None) else {
             return Self {
                 fresh_until: 0,
                 must_revalidate: true,
@@ -385,7 +407,7 @@ mod tests {
     }
 
     fn record(lines: &[(&'static str, &'static str)]) -> Option<Record> {
-        Record::new(&headers(lines), "isard-test", NOW, NOW, None)
+        Record::new(&headers(lines), "isard-test", 7, NOW, NOW, None)
     }
 
     #[test]
@@ -462,7 +484,11 @@ mod tests {
         // RFC 9111, 4.2.3: the header's age and the time the answer took, or the time since its date if more
         let aged = headers(&[("age", "30"), ("cache-control", "max-age=60")]);
         let dated = headers(&[("age", "30"), ("date", "Sun, 06 Nov 1994 08:48:37 GMT")]);
-        let confirmed_at = |headers| Record::new(headers, "", NOW - 5, NOW, None).expect("kept").confirmed_at;
+        let confirmed_at = |headers| {
+            Record::new(headers, "", 7, NOW - 5, NOW, None)
+                .expect("kept")
+                .confirmed_at
+        };
 
         assert_eq!(confirmed_at(&aged), NOW - 35);
         assert_eq!(confirmed_at(&dated), NOW - 60);
@@ -497,7 +523,7 @@ mod tests {
         // RFC 9111, 3.2 and 4.3.4
         let kept = record(&[("cache-control", "max-age=60, must-revalidate"), ("etag", "\"1\"")]).expect("kept");
         let renewed = |lines: &[(&'static str, &'static str)]| {
-            Record::new(&headers(lines), "", NOW + 100, NOW + 100, Some(&kept))
+            Record::new(&headers(lines), "", 7, NOW + 100, NOW + 100, Some(&kept))
         };
 
         assert_eq!(
@@ -525,7 +551,7 @@ mod tests {
             ])
             .expect("kept");
             let expires = headers(&[("expires", "Sun, 06 Nov 1994 08:51:17 GMT")]);
-            let renewed = Record::new(&expires, "", NOW, NOW, Some(&kept)).expect("kept");
+            let renewed = Record::new(&expires, "", 7, NOW, NOW, Some(&kept)).expect("kept");
 
             (renewed.lifetime_secs, renewed.stale_secs, renewed.must_revalidate)
         };

@@ -4,7 +4,7 @@
 #![cfg(feature = "native")]
 
 use isard_system::native::Network;
-use isard_system::native::cache::DiskCache;
+use isard_system::native::cache::{DiskCache, MemoryCache};
 use isard_system::{Answer, Cache, Request};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
@@ -331,6 +331,56 @@ fn an_answer_is_kept_no_longer_than_the_redirect_that_led_to_it() {
     }
 }
 
+/// RFC 9111, 4.3.1: only the file that gave an answer can confirm it. A redirect led to a file, then to an older one,
+/// which has not changed since the first one did
+#[test]
+fn a_redirect_that_leads_elsewhere_gives_the_other_file() {
+    let server = Server::new(&[
+        (302, "Location: /v2\r\n", ""),
+        (200, "Last-Modified: Sat, 05 Mar 2022 00:00:00 GMT\r\n", "v2"),
+        (302, "Location: /v1\r\n", ""),
+        (200, "Last-Modified: Sat, 01 Jan 2022 00:00:00 GMT\r\n", "v1"),
+    ]);
+    let network = in_memory();
+
+    assert_eq!(body(&network, &server.url).as_deref(), Some("v2"));
+    assert_eq!(body(&network, &server.url).as_deref(), Some("v1"));
+    assert_eq!(server.last_asked("if-modified-since"), None);
+}
+
+#[test]
+fn a_file_too_large_for_the_cache_is_given_and_not_kept() {
+    let server = Server::new(&[
+        (200, "", "a"),
+        (200, "", "a body of thirty characters..."),
+        (200, "", "again"),
+    ]);
+    let network = Network::with_cache("isard-test", Some(Arc::new(MemoryCache::new(200))));
+    let large = format!("{}/large", server.url);
+
+    assert_eq!(body(&network, &server.url).as_deref(), Some("a"));
+    assert_eq!(
+        body(&network, &large).as_deref(),
+        Some("a body of thirty characters...")
+    );
+    assert_eq!(body(&network, &large).as_deref(), Some("again"));
+    assert_eq!(body(&network, &server.url).as_deref(), Some("a"));
+}
+
+#[test]
+fn only_whole_seconds_are_read_as_the_time_to_wait() {
+    for (header, expected) in [
+        ("Retry-After: 3\r\n", Some(3.0)),
+        ("Retry-After: inf\r\n", None),
+        ("Retry-After: -5\r\n", None),
+    ] {
+        let server = Server::new(vec![(503, header, "")].leak());
+        let answer = in_memory().answer(&server.url, None, false).expect("an answer");
+
+        assert_eq!(answer.retry_after, expected, "{header}");
+    }
+}
+
 #[test]
 fn redirects_without_end_are_no_answer() {
     let server = Server::new(&[(302, "Location: /tile\r\n", ""); 20]);
@@ -509,12 +559,12 @@ fn an_entry_that_cannot_be_read_is_asked_again() {
 
 #[test]
 fn a_folder_stays_within_its_budget() {
-    const ENTRIES: usize = 20;
+    const ENTRIES: usize = 60;
     const ANSWER: Said = (200, "", "a body of thirty characters...");
 
     let folder = TestFolder::new("budget");
     let server = Server::new(&[ANSWER; ENTRIES]);
-    let cache = DiskCache::new(folder.0.clone(), 500);
+    let cache = DiskCache::new(folder.0.clone(), 2000);
     let network = Network::with_cache("isard-test", Some(Arc::new(cache)));
 
     for n in 0..ENTRIES {
@@ -528,7 +578,7 @@ fn a_folder_stays_within_its_budget() {
             .map(|metadata| metadata.len())
             .sum();
 
-        bytes <= 500
+        bytes <= 2000
     });
 }
 

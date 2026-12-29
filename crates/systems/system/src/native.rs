@@ -40,8 +40,8 @@ use ureq::http::HeaderMap;
 /// A server silent this long, before its answer or in the middle of a body, is a network error (a request's own
 /// `Timeout` set aside). A body may take longer as long as it comes: a video, a city model on a slow line
 const SILENCE: Duration = Duration::from_secs(30);
-/// The same while an expired answer is held that may be given instead: short, the map waits for it; a server that is only
-/// slower is asked again by a thread that has the time
+/// While an expired answer is held that may be given instead: a second for the server to answer, five for the whole
+/// body, as the map waits for it; a server that is only slower is asked again by a thread that has the time
 const HELD_TIMEOUT: Timeout = Timeout {
     answer: Duration::from_secs(1),
     body: Duration::from_secs(5),
@@ -60,9 +60,6 @@ const IDLE_CONNECTIONS: usize = 24;
 const DISK_CACHE_MB: u64 = 1024;
 /// The memory cache's budget, for an application that gives no folder: about 2,500 raster tiles of 25 kB
 const MEMORY_CACHE_MB: usize = 64;
-/// Bytes reserved after a body for its record, so that adding it does not move the body: its numbers (64) and its
-/// texts (a `Cache-Control`, an `ETag`, a date, some tens each)
-const RECORD_BYTES: usize = 256;
 
 /// The client: its connections and its cache, which its clones share
 #[derive(Clone)]
@@ -138,6 +135,8 @@ impl Kept {
 
 /// What a server answered, past its redirects
 struct Received {
+    /// The hash of the URL that answered, where the redirects led
+    url_hash: u64,
     status: u16,
     headers: HeaderMap,
     body: Vec<u8>,
@@ -179,7 +178,7 @@ impl Network {
     /// The answer from the cache when it may be given, else from the server
     fn get(&self, get: Get<'_>, reload: bool, timeout: Option<Timeout>) -> Result<Answer, ureq::Error> {
         let kept = if reload { None } else { self.client.kept(get) };
-        let Some(kept) = kept else {
+        let Some(mut kept) = kept else {
             return self.client.ask(get, None, timeout);
         };
 
@@ -191,7 +190,7 @@ impl Network {
                 }
             }
             Freshness::Expired if !kept.stands_for_a_failure() => {
-                return self.client.ask(get, Some(&kept), timeout);
+                return self.client.ask(get, Some(&mut kept), timeout);
             }
             Freshness::Expired => {
                 if !self.client.is_paused(get.url) {
@@ -199,7 +198,7 @@ impl Network {
                         answer: asked.answer.min(HELD_TIMEOUT.answer),
                         body: asked.body.min(HELD_TIMEOUT.body),
                     });
-                    let answer = self.client.ask(get, Some(&kept), Some(timeout));
+                    let answer = self.client.ask(get, Some(&mut kept), Some(timeout));
 
                     if !has_failed(&answer) {
                         return answer;
@@ -319,10 +318,10 @@ impl Client {
     }
 
     /// Asks the server, and keeps its answer when it may be; `kept`: what the cache holds, which the server may
-    /// confirm (304) rather than send again. A failure pauses the server
-    fn ask(&self, get: Get<'_>, kept: Option<&Kept>, timeout: Option<Timeout>) -> Result<Answer, ureq::Error> {
+    /// confirm (304) rather than send again, its body then taken for the answer. A failure pauses the server
+    fn ask(&self, get: Get<'_>, kept: Option<&mut Kept>, timeout: Option<Timeout>) -> Result<Answer, ureq::Error> {
         let answer = self
-            .receive(get, kept, timeout)
+            .receive(get, kept.as_deref(), timeout)
             .map(|received| self.accept(get, kept, received));
 
         if has_failed(&answer) {
@@ -352,7 +351,8 @@ impl Client {
             });
             let mut response = self.request(&url, get.range, kept, timeout).call()?;
             let status = response.status().as_u16();
-            // A redirect's too, so that its connection serves again. Whole whatever its size, as the browser's `fetch`: it grows as it comes, not from the length announced
+            // A redirect's too, so that its connection serves again. Whole whatever its size, as the browser's
+            // `fetch`: it grows as it comes, not from the length announced
             let body = response.body_mut().with_config().limit(u64::MAX).read_to_vec()?;
             let headers = std::mem::take(response.headers_mut());
             let location = headers.get("location").and_then(|location| location.to_str().ok());
@@ -366,6 +366,7 @@ impl Client {
             }
 
             return Ok(Received {
+                url_hash: fnv1a(url.as_bytes()),
                 status,
                 headers,
                 body,
@@ -378,17 +379,18 @@ impl Client {
     }
 
     /// The answer to give for what was received, kept when it may be
-    fn accept(&self, get: Get<'_>, kept: Option<&Kept>, received: Received) -> Answer {
+    fn accept(&self, get: Get<'_>, kept: Option<&mut Kept>, mut received: Received) -> Answer {
         if received.status == 304
             && let Some(kept) = kept
         {
-            self.keep(get, &received, &kept.body, Some(&kept.record));
+            received.body = std::mem::take(&mut kept.body);
+            self.keep(get, &mut received, Some(&kept.record));
 
-            return Answer::new(get.kept_status(), kept.body.clone());
+            return Answer::new(get.kept_status(), received.body);
         }
 
         if received.status == get.kept_status() {
-            self.keep(get, &received, &received.body, None);
+            self.keep(get, &mut received, None);
         } else if matches!(received.status, 204 | 404 | 410)
             && let Some(cache) = &self.cache
         {
@@ -396,11 +398,13 @@ impl Client {
             cache.remove(&get.key());
         }
 
+        // Whole seconds; the other form RFC 9110 allows, a date, is not read
         let retry_after = received
             .headers
             .get("retry-after")
             .and_then(|v| v.to_str().ok())
-            .and_then(|s| s.trim().parse().ok());
+            .and_then(|s| s.trim().parse::<u32>().ok())
+            .map(f64::from);
 
         Answer {
             status: received.status,
@@ -424,6 +428,9 @@ impl Client {
 
             request = request.header("Range", format!("bytes={}-{last}", range.start));
         }
+        // Only the URL that gave what is kept can confirm it: a redirect may lead to another file since
+        let kept = kept.filter(|kept| kept.record.url_hash == fnv1a(url.as_bytes()));
+
         if let Some(etag) = kept.and_then(|kept| kept.record.etag.as_ref()) {
             request = request.header("If-None-Match", etag);
         }
@@ -449,15 +456,17 @@ impl Client {
 
     /// Keeps an answer just received, or renews the one it confirms, when its headers allow it; else lets go of what
     /// the cache held in its place
-    fn keep(&self, get: Get<'_>, received: &Received, body: &[u8], confirmed: Option<&Record>) {
+    fn keep(&self, get: Get<'_>, received: &mut Received, confirmed: Option<&Record>) {
         let Some(cache) = &self.cache else { return };
         let record = Record::new(
             &received.headers,
             &self.user_agent,
+            received.url_hash,
             received.asked_at,
             unix_seconds(),
             confirmed,
         );
+        let record = record.filter(|_| received.body.len() <= cache.largest_entry());
         let Some(record) = record.map(|record| record.limited_to(received.redirects)) else {
             cache.remove(&get.key());
 
@@ -475,11 +484,17 @@ impl Client {
             }
         }
 
-        let mut entry = Vec::with_capacity(body.len() + RECORD_BYTES);
+        // Asked again each time whatever its record says: nothing to write for a 304 that changes nothing else
+        if confirmed.is_some_and(|before| record.is_always_expired() && record.differs_only_by_date(before)) {
+            return;
+        }
 
-        entry.extend_from_slice(body);
-        record.append_to(&mut entry);
-        cache.write(&get.key(), &entry);
+        // The record goes after the body for the time of the writing: a large body is not copied
+        let body_bytes = received.body.len();
+
+        record.append_to(&mut received.body);
+        cache.write(&get.key(), &received.body);
+        received.body.truncate(body_bytes);
     }
 }
 

@@ -8,7 +8,7 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs::{self, DirBuilder, File};
 use std::hash::{BuildHasher, RandomState};
-use std::io::{self, ErrorKind};
+use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -26,6 +26,10 @@ const CLOCK_GAP: Duration = Duration::from_mins(1);
 /// How long the uses of the entries are gathered before a thread notes them on their files: noted by the read itself,
 /// they make a hit twice as long (25 µs rather than 12)
 const NOTING_DELAY: Duration = Duration::from_secs(1);
+
+/// The share of a cache's budget one entry may take, an eighth: one city model or one video does not empty it of the
+/// map's tiles
+const LARGEST_SHARE: u64 = 8;
 
 /// A cache in a folder, one file per entry, shared by several processes if need be. A file's name is a hash of its
 /// key, so the URLs asked are not written on disk (an answer may hold others, as a style or a TileJSON does). Its
@@ -56,6 +60,10 @@ impl DiskCache {
 }
 
 impl Cache for DiskCache {
+    fn largest_entry(&self) -> usize {
+        usize::try_from(self.0.budget / LARGEST_SHARE).unwrap_or(usize::MAX)
+    }
+
     fn read(&self, key: &str) -> Option<Vec<u8>> {
         let hash = fnv1a(key.as_bytes());
         let path = self.0.entry(hash);
@@ -205,7 +213,21 @@ impl Folder {
 
         let number = NEXT_PARTIAL.fetch_add(1, Ordering::Relaxed);
         let partial = self.path.join(format!("{:016x}-{number}{PARTIAL_SUFFIX}", *PROCESS));
-        let write = || fs::write(&partial, entry).and_then(|()| fs::rename(&partial, self.entry(hash)));
+        let write = || {
+            let mut options = File::options();
+
+            // Its user's alone, in a folder made by something else too
+            #[cfg(unix)]
+            std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+
+            options
+                .write(true)
+                .create(true)
+                .truncate(true)
+                .open(&partial)
+                .and_then(|mut file| file.write_all(entry))
+                .and_then(|()| fs::rename(&partial, self.entry(hash)))
+        };
         let written = write().or_else(|error| {
             // The folder was deleted since: a cache may be, at any time
             if error.kind() == ErrorKind::NotFound {
@@ -415,6 +437,10 @@ impl MemoryCache {
 }
 
 impl Cache for MemoryCache {
+    fn largest_entry(&self) -> usize {
+        self.budget / LARGEST_SHARE as usize
+    }
+
     fn read(&self, key: &str) -> Option<Vec<u8>> {
         let entry = self.with_entries(|entries| {
             let entry = entries.remove(key)?;

@@ -9,8 +9,15 @@ pub trait Cache: Send + Sync {
     /// The bytes last written under `key`; None when they were never written, or were let go since
     fn read(&self, key: &str) -> Option<Vec<u8>>;
 
-    /// Keeps `entry` under `key`, in place of what was there, which goes even when `entry` cannot be kept. The key holds the whole URL, with any token in it: an
-    /// implementation that outlives the process does not store it in clear
+    /// Bytes of the largest entry worth keeping: a larger one is not given to `write`, as it would take the place of
+    /// too many others
+    fn largest_entry(&self) -> usize {
+        usize::MAX
+    }
+
+    /// Keeps `entry` under `key`, in place of what was there, which goes even when `entry` cannot be kept. The key
+    /// holds the whole URL, with any token in it: an implementation that outlives the process does not store it in
+    /// clear
     fn write(&self, key: &str, entry: &[u8]);
 
     /// Lets go of what `key` holds, if anything

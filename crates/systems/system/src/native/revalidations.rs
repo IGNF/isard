@@ -1,17 +1,25 @@
 //! The stale answers already given (`Freshness::StaleWhileRevalidate`), asked again on threads of their own.
 
 use super::{Client, Get, console, has_failed, locked};
+use crate::ports::fetch::Timeout;
 use crate::url::origin;
 use std::collections::{HashSet, VecDeque};
 use std::ops::Range;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 /// Threads asking again for the stale answers already given: few, so that they leave the connections to the tiles
 /// the map waits for
 const THREADS: usize = 4;
 
+/// The time a server has for one of them: a thread is not held by a server that sends a byte now and then
+const TIMEOUT: Timeout = Timeout {
+    answer: Duration::from_secs(30),
+    body: Duration::from_mins(2),
+};
+
 /// The stale answers to ask again. Dropped, those waiting are not asked: its threads end with the request each is
-/// making, 30 s at most
+/// making, two minutes at most
 #[derive(Default)]
 pub struct Revalidations(Arc<Mutex<Queue>>);
 
@@ -99,7 +107,7 @@ fn ask_waiting(client: &Client, queue: &Mutex<Queue>) {
         // A failure leaves the entry as it is
         let failed = client
             .kept(get)
-            .is_some_and(|kept| has_failed(&client.ask(get, Some(&kept), None)));
+            .is_some_and(|mut kept| has_failed(&client.ask(get, Some(&mut kept), Some(TIMEOUT))));
         let mut queue = locked(queue);
 
         queue.keys.remove(&*get.key());

@@ -5,6 +5,268 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ## [Unreleased]
 
+### Breaking changes
+
+- Python: `m.add(kind, handle, id='…')`, with data the page holds, raises `ValueError`: the id was ignored. Keep the
+  layer returned.
+
+- The style's expressions, where MapLibre raises an error on a value of another type, no longer convert it: a condition
+  (a filter, `case`, `!`, `all`, `any`) that is a number or a text holds for nothing, `upcase` and `downcase` take a
+  text only, `rgb` and `rgba` out of range give the property's default. Write `["to-boolean", ["get", "oneway"]]` or
+  `["==", ["get", "oneway"], 1]`.
+
+- `atmosphere`: `fogGroundBlend` now goes the way MapLibre's does: where the ground's fog starts, from the eye (0) to
+  the far plane (1, no fog); it was the other way round. A map that sets it writes `1 - fogGroundBlend`; one that does
+  not looks the same (default 0.6, for 0.4 before).
+
+- **WebGPU only.** The WebGL2 fallback is gone: where a browser or a WebView gives no WebGPU, `GeoMap.create` rejects
+  with `isard: WebGPU is not available…` (the browser's error as its `cause`), before the engine is downloaded. Gone
+  with it: `isard_webgl2_bg.wasm`, the options `renderer` and `webgl2WasmUrl`, `GeoMap.renderer`, `MapReport.renderer`
+  and its `webgl2` cause, the `recovery` field of `gpulost`, the immersive sessions on `XRWebGLLayer`
+  (`GeoMap.xrSupported(mode)` is false where the browser does not bind WebXR to WebGPU). The QGIS plugin opens the
+  viewer in the web browser where its panel has no WebGPU.
+
+- **`isard-react-native` is no longer made.** Its versions on npm stay there; an app shows a map as `apps/mobile` does,
+  isard's page in a `react-native-webview` WebView.
+
+- **The files served with the package.** `basemap.worker.js` is gone, with the options `basemapWorkerUrl` (Python's
+  `basemap_worker_url`) and `VectorTilesOptions.workerUrl`: `workerUrl` names the one worker, `decoder.worker.js`.
+  `isard_tess_bg.wasm` is `isard_vector_tiles_bg.wasm` (`tessWasmUrl` is `vectorTilesWasmUrl`), `isard_basis_bg.wasm` is
+  `isard_ktx2_bg.wasm`. New files, each downloaded when first needed: `decoder.page.js` (a map without workers),
+  `isard_archives_bg.wasm` (PMTiles, MBTiles, GeoPackage), `isard_collada_bg.wasm`, `isard_ifc_bg.wasm`,
+  `isard_nitf_bg.wasm`, `isard_regrid_bg.wasm` (vector tiles of another grid), `isard_coordinate_grids_bg.wasm`,
+  `isard_services_bg.wasm` and `isard_report_bg.wasm` (`map.report()`). A page serving the files itself serves the whole
+  folder; `isard/vite` copies them.
+
+- **Altitudes above the sea are above the geoid**, where the relief is raised by it (`terrain: 'ign'`, or `geoid:
+  true`). `altitudeReference: 'sea'` of models, clipping volumes, projected images, videos and lines, `floorReference`
+  and `ceilingReference: 'sea'` of volumes (their default) and a viewshed's `altitude` were metres above the ellipsoid:
+  what they place now stands 44 to 50 m higher in mainland France, on the relief's own altitudes. Remove a correction
+  made by hand, or say that the height is above the ellipsoid (a GNSS height); from a viewshed's `altitude`, subtract
+  `map.geoidHeight(lonLat)`:
+
+  ```ts
+  // Before: the geoid added by the application
+  map.addModels({ url, altitudeReference: 'sea', instances: [{ lonLat, altitude: ngf + map.geoidHeight(lonLat) }] });
+  // Now
+  map.addModels({ url, altitudeReference: 'sea', instances: [{ lonLat, altitude: ngf }] });
+  map.addModels({ url, altitudeReference: 'ellipsoid', instances: [{ lonLat, altitude: gnss }] });
+  ```
+
+- **Altitudes in Corsica** are raised by the island's own geoid grid (the IGN's RAC23, to NGF-IGN78) instead of the edge
+  of the mainland's: they stood 0.9 to 3.7 m too low. Files prepared there by `isard heights` no longer agree with the
+  relief, and nothing says so when they are loaded: make them again from the original files (a converted one would be
+  corrected twice).
+
+- **GeoPackage: a feature's properties have their columns' names as the file writes them**, as in QGIS and GDAL. Up to
+  2.38.1 they were in lower case and cut at the first space. A style, a filter, a label or a popup reading the former
+  name finds nothing, without an error. Write the name the file has:
+
+  ```ts
+  const towns = await openGeoPackage('https://…/towns.gpkg').features('towns'); // columns NOM, "Nom commune", hauteur
+
+  map.addSymbols({ data: towns, text: (p) => p.nom }); // before: NOM or "Nom commune", the last of the two
+  map.addSymbols({ data: towns, text: (p) => p.NOM }); // now; in a style ['get', 'Nom commune']
+  ```
+
+  Names already in lower case and without a space (`hauteur`) do not change.
+
+- **CSV: a column has one type.** It holds numbers when every filled cell reads as one (an empty cell is then null, no
+  longer an empty text), else texts. Each cell had its own type: in a file of the communes, `75056` was a number beside
+  the texts `01001` and `2A004`. One such code now makes the whole column text, and a comparison with a number finds
+  nothing. Compare with a text:
+
+  ```ts
+  map.addCircles({ data: { url, format: 'csv' }, filter: ['==', ['get', 'code'], 75056] }); // before
+  map.addCircles({ data: { url, format: 'csv' }, filter: ['==', ['get', 'code'], '75056'] }); // now
+  ```
+
+  In a function, `code == 75056` becomes `code == "75056"`.
+
+- **`getBounds()` goes past ±180° across the antimeridian**: `[170, -10, 190, 10]`, where the box was cut at 180. With a
+  pole in view it gives every longitude. Before comparing with a longitude or asking a service, bring one back with
+  `((lon + 540) % 360) - 180`, or ask for the two boxes on each side of 180°.
+
+- **CRSs read from a file.**
+  - `crsOfWkt(wkt)` reads longitude first whatever the axes say; it honoured a geographic CRS's latitude-first axes.
+    Write `crsOfWkt(wkt, { axisOrder: true })` for positions written latitude first. A Shapefile's `.prj` is still read
+    with its axes.
+  - A `.prj` (or a GeoPackage's CRS) is refused when its datum is not WGS 84's or one close to it (NTF, ED50, OSGB36,
+    Tokyo, Belge 1972, GGRS87, Israel 1993, Vietnam 2000…), or put in place by a grid file (`PARAMETERFILE`,
+    `PROJ4_GRIDS`), whether latitude or longitude first, or when its unit is not the metre: `crsOfWkt` gives undefined
+    and the layer an error, where the file was drawn metres to hundreds of metres off. Name the CRS yourself, then give
+    it: `registerCrs('EPSG:27572', proj4('EPSG:27572'))` and `crs: 'EPSG:27572'`.
+  - A GeoArrow or GeoParquet geometry column whose CRS has no code (PROJJSON without `id`) is an error, unless it
+    is in degrees on WGS 84, ETRS89 or RGF93: its positions were read as degrees whatever it was. Give the CRS its `id`
+    (`EPSG:2154`) in the column's metadata, or convert the positions; a column without any CRS is still in
+    longitudes and latitudes.
+
+- **Files refused**, with an error saying why, where they were drawn wrongly or in part:
+  - a GeoTIFF or COG in CMYK, YCbCr or Lab whose tiles are not JPEG or WebP images, of 16-bit floats or 64-bit integers,
+    or with a palette but no color map: convert it to RGB (`rio convert --rgb`, `gdal_translate -of COG`);
+  - a KTX2 texture of several layers or faces, a CADRG or CIB frame without its location section, a NITF file of a
+    version other than 2.0, 2.1 and NSIF 1.0, or whose images are all in a compression not read (JPEG 2000, `C8`);
+  - a NetCDF file whose axes are not evenly spaced or whose variables are laid out longitude first;
+  - a damaged SQLite file (MBTiles, GeoPackage); more than 256 MB for a COG's tile, a database's value, a Draco stream,
+    an instanced tile or a glTF's compressed views and images;
+  - an object that is not GeoJSON (a server's `{ "error": … }`), which gave an empty layer.
+
+- **Values refused instead of ignored or repaired**, with an `Error` whose message begins with `isard:`; the setting is
+  not kept:
+  - `body`: a radius that is not over 0, a flattening out of 0 to 1, a `relief` that does not hold 0 between its two
+    heights, a color that is not a CSS color; `atmosphere`: a color that is not one (drawn black before);
+  - `setClipVolume`: a volume without its shape or sizes, a polygon of fewer than 3 or more than 16 vertices (cut at 16
+    before: simplify it);
+  - `ogcFeatures`: a `bbox` that is not `[west, south, east, north]` (six numbers were sent as they were: leave the
+    heights out);
+  - networks: node values, edge costs, edge widths or line starts of a wrong length (cut, or the former ones kept,
+    before);
+  - a tactical graphic's control point without its latitude, splats without a longitude and a latitude, a CRS grid's
+    `spacing` that is not over 0;
+  - `addRaster`: `loader` with `grid: 'equirectangular'` (the loader was never called: give Web Mercator tiles without
+    `grid`, or a `url`).
+
+- **What an application's function throws is thrown to it.** `easeTo`, `flyTo` and `fitBounds` throw what `easing`
+  throws, or when it gives no number; they call it for the whole move before it starts, no longer at each frame.
+  `Tiles3dLayer.find` throws what its function throws. Catch it around the call.
+
+- **`windFields` throws** when an east component has several north ones, none with its name, where it took the first. It
+  no longer mixes the members of an ensemble, two regions, or the wind at 10 m and 100 m. Say which with `{ u, v, level,
+  member }`.
+
+- **`setRequestHeaders` compares whole hosts.** A prefix without its slash (`'https://data.example.org'`) is that host
+  alone, and a relative one (`'/private/'`) the page's own; `'https://tiles.'` no longer matches every host beginning
+  so. Call it once per host.
+
+- **WMS 1.3.0 in EPSG:4326, 4258 or 4171**: `{bbox}` is written latitude first, as the standard says; it was longitude
+  first. For a server that expects longitudes first, write `CRS=CRS:84` or `VERSION=1.1.1` in the URL.
+
+- **The WGSL of an effect, a ground layer or a shader layer** can no longer declare a name the engine declares before it
+  (`latitude`, `section`, `clipped`…, listed in the guide of custom layers): only those prefixed `isard_`
+  were reserved. The error names it; rename it in your code.
+
+- **Vector tiles.**
+  - `VectorTiles.raster()`, `VectorRasterOptions`, React's `<Raster>` and the option `basemapTileSize` are gone:
+    `tiles.vectors()` is drawn into the ground at every quality. Use `tiles.vectors({ layers, extraLayers })`
+    (`<Geometry>`), its `opacity`, and its style layers' `minzoom` and `maxzoom`.
+  - `VectorTiles.extrusions()`, `VectorExtrusionOptions` and React's `<Extrusions>` of vector tiles are gone: the
+    buildings are a `fill-extrusion` layer of `vectors()`, the style's or one of `extraLayers`.
+  - The vector basemaps, and the vector archives of `addPmtiles` and `addMbtiles`, are a `VectorLayer`, no longer a
+    `RasterLayer`: no `saturation` nor mask, and they cannot be the raster of a `Drape` or of a `RasterMask`. An
+    archive's `fill-extrusion` layers are raised.
+  - `layer.layers` is `layer.getStyle().layers`, `layer.tileKeys` is `layer.getTileKeys()`, `layer.buildings3d` is
+    `layer.getBuildings3d()`; `map.addVectorLayer` and `VectorSublayer` are gone. A value given to `setPaintProperty` or
+    `setLayoutProperty` is typed `Json` (`null` takes a property back to its default). `isStreet` needs a map to have
+    loaded the engine.
+  - `labels()` has no `maxTiles` any more and returns a layer without features. `new VectorTiles` no longer takes the
+    function that loads its style.
+  - `await basicStyle(source, layers)`: it is asynchronous. `PmtilesOptions` and `MbtilesOptions` are `ArchiveOptions`.
+
+- **Feature layers.** `layer.features` is a method, `layer.features()`, for the symbols too; `ExtrusionLayer.tileKeys`
+  is `tileKeys()`; `addExtrusions` takes its options object (`addExtrusions({})`). A follow of `map.followWfs` has no
+  `data` any more (the features are the layer's), and `FollowedWfs` is no longer generic. `volumeShapes`,
+  `OgcFeaturesOptions`, `AltitudeReference`, `LabelCandidate`, `CandidateIcon` and `CandidateOverlap` are no longer
+  exported.
+
+- **Files read by the layers.** `parseCsv`, `parseWktGeometry`, `parseGpx`, `parseKml`, `parseTopoJson`,
+  `parseShapefile`, `loadShapefile` and their types are gone: give the file to the layer, `data: { url, format }`. The
+  exports `PMTiles`, `zxyToTileId`, `tileIdToZxy`, `mbtiles`, `mbtilesOf`, `SqliteFile`, `geoPackageOf`, `parseWkb`,
+  `parseGeoPackageGeometry`, `parseNitf`, `blockPixels`, `jpegBlock`, `nitfGrid` and their types are gone (`addPmtiles`,
+  `addMbtiles`, `addGeoPackage`, `addNitf` read the files). `openGeoPackage(url)` keeps `contents()` and
+  `features(table)`: a table the file does not have is an error, and so is a file past 64 MB on a server that ignores
+  range requests.
+
+- **Models.** IFC and COLLADA files are given to `map.addModels({ url, format: 'ifc' | 'collada' })`: `loadIfc`,
+  `IfcModel`, `IfcOptions`, `IfcProperties`, `WEB_IFC`, `storeyModel`, `placeIfc`, React's `<Ifc>`, `loadCollada`,
+  `parseCollada`, `colladaImages` and React's `collada(url)` are gone. An `IfcElement`'s `type` is `class`. `setGlow({
+  from, color })` and `setHighlight({ feature, color })` take one value, `position(index)` is
+  `getInstancePosition(index)`, and `setInstances` no longer takes the altitudes' reference. `treeModel` and
+  `coniferModel` are `addModels({ builtIn: 'broadleaved' })` and `'conifer'`.
+
+- **3D Tiles and point clouds.** The option `tilesCache` and the `cachedMb` of `stats()` are gone: a tile unloaded past
+  `memory` is asked again, from the browser's HTTP cache when its server allows it. `addPointCloud` no longer reads 3D
+  Tiles (`addTiles3d` does); it has no `format` nor `maxFiles`, its layer no `url`, `format` nor `options`; `minZoom` is
+  the zoom of the cells its `files(bbox, { signal })` is called for; `addPointCloud(vpcFiles(url))` takes the whole
+  options; `featureAt(index, node)` gives a GeoJSON Feature; `CLASSIFICATIONS` and `ELEVATION_RAMP` are no longer
+  exported. A malformed style throws.
+
+- **Projections and tile grids.** `Crs` is a class; an application's own object is an `ApplicationCrs`.
+  `lambertConformalConic`, `transverseMercator` and `polarStereographic` take the ellipsoid as `a` and `f` instead of
+  `ellipsoid: [a, f]`. `wmtsGrid(url, layer, { matrixSet })` and `parseWmtsGrid(xml, layer, { matrixSet })` take the set
+  in their options, `parseTileMatrixSet(json)` the JSON text; they are asynchronous and give a `TileMatrixSet`
+  (`TileGrid`, `TileGridMatrix` and `lambert93Grid` are no longer exported). `ogcMapTiles(url, { tileMatrixSet,
+  attribution })` gives the layer's options, to spread with your own.
+
+- **Photos, videos and panoramas.** `addProjectedImage` and `addPanoramas` return their layer at once, not a `Promise`
+  (`ready` once read). `Video.klv` is `getPackets()`; `klv` takes a URL or bytes, not packets already read; `VideoPlace`
+  is gone. `CalibratedPanoramaOptions` and `PhotoPanoramaOptions` are `PanoramaOptions`. The second parameter of
+  `photoModel` is required (`{}` for the defaults). `panoramaxSequence(sequence, { api, max, around })` is its only
+  form, and `PANORAMAX_API` is no longer exported.
+
+- **Wind.** `vectorTiles().streetWind(...)` is `map.addStreetWind({ styleUrl, layers, … })`, its `computed` the layer's
+  `ready`, and React's `<StreetWind>` no longer sits under `<VectorTiles>`. On a flow layer `play()`, `pause()` and
+  `playing` are `setPlaying(playing)` and `getPlaying()`, `field` and `setField` are `fields` and `setFields`.
+  `windFields`, `windAt` and `flowFieldsFromImage` are methods of the map; `flowFieldFromImage` is gone
+  (`flowFieldsFromImage` gives a list, of one field by default).
+
+- **Military symbols.** `addMilitarySymbols(map, { provider: milsymbolProvider(ms), … })` replaces the option
+  `milsymbol` (Python: `ref("milsymbol:provider")`); a symbol's `size` is the layer's only; `MilitaryHost`,
+  `TacticalHost` and `MilsymbolOptions` are gone.
+
+- **The map.** `map.firstPerson` is `map.getFirstPerson()` and `map.setFirstPerson()`, `map.canvas` is
+  `map.getCanvas()`; `fitCamera` is gone (`fitBounds`). During a custom layer's draw, read `frame.camera`:
+  `map.getCamera()` no longer works there. `TERRAIN_TILES_ATTRIBUTION` is gone (the relief gives its credits). The
+  page's own basemap `'hillshade'` throws, as any unknown name.
+
+- **Picking at a point answers what is drawn there**: lines, circles and a network's edges are no longer 8 pixels wider
+  for the picking. A tolerance is the pick's `radius` (`GeoMap.hoverPicking.radius` for the hover).
+
+- **Style expressions are MapLibre's everywhere**, the styles the page evaluated itself included (labels, volumes,
+  roofs, military symbols). A map may change:
+  - `<`, `<=`, `>` and `>=` between two types leave the feature out of a filter: `[">", ["get", "pop"], 1000]` no longer
+    keeps `pop: "5000"`. Write `[">", ["to-number", ["get", "pop"]], 1000]`.
+  - `to-number` reads an empty text, null and a missing property as 0; a text that is no number, without a fallback,
+    gives no value (it gave 0).
+  - A missing property equals null: `["==", ["get", "pop"], null]` keeps the features without `pop`. Add `["has",
+    "pop"]` to leave them out.
+  - `number`, `string` and `boolean` give no value when none of their arguments is of their type.
+  - `interpolate-hcl` and `interpolate-lab` interpolate in their color space and `cubic-bezier` follows its curve.
+
+- **A property a feature lacks, where a style needs a number, a text or a truth, is an evaluation error**, as in
+  MapLibre: arithmetic, comparisons of order, `!`, `all`, `any`, the tests of `case`, `interpolate` and `step`, `rgb`,
+  `upcase`, `length`… It counted as 0, false or an empty text. The property styled takes its default value whatever is
+  around the error (a `coalesce` further out does not catch it), and a filter leaves the feature out. Legacy filters
+  (`["<", "lanes", 2]`) are unchanged. Give the former value where the property is read, `["coalesce", ["get", "lanes"],
+  0]`. Without it:
+  - `"fill-opacity": ["/", ["get", "height"], 24]` hid a building without `height`, now opaque;
+  - `["interpolate", ["linear"], ["get", "population"], 0, "#fff", …]` gave the first stop's color, now black;
+  - `["case", ["<", ["get", "lanes"], 2], 1, 3]` gave 3, now the default; the filter `["!", ["get", "tunnel"]]` kept a
+    road without `tunnel`, now left out (`["!", ["to-boolean", ["get", "tunnel"]]]` keeps it);
+  - in a feature layer, a `radius` without a value gave 0, now 5, a line's `width` 1, a circle's `strokeColor` white; a
+    volume's `color` is `#1c7ed6`, its `outlineWidth` 1.5, its `outlineColor` its color, its `ceilingReference` `'sea'`;
+    a building's `color` is `#e4e1dc`, its `roofHeight` what its slopes make; a label's `haloColor` is white. A function
+    giving `null` or `undefined` takes the same defaults;
+  - a volume whose floor or ceiling has no value is not made: write `["coalesce", ["get", "floor"], 0]`.
+
+- **A date in text has its year first, in four digits** (`Tiles3dOptions.time`, the features' `time`): `March 7, 2020`,
+  `07/03/2020`, `2020.03.07` and a time on twelve hours are no dates; a time without a zone is in UTC. Write
+  `2020-03-07` or `2020/03/07`.
+
+- **Command line.** `npx isard-assets` is `npx isard assets`, with the same options. The `isard` commands refuse a value
+  given to a switch (`--write=false`): leave the switch out.
+
+- **Python.** `Map`'s options are keywords only (`center` no longer by position). `duration` is a keyword of `fly_to`
+  and `ease_to`.
+
+- **Types.** With `exactOptionalPropertyTypes`, code passing on an optional field (`MapReport.gpu`, `FeatureHit.node`)
+  says `| undefined`; `GeoMap.getGestures()` answers `Filled<Gestures>`; `EffectProps` is `EffectOptions`; a picked
+  vector feature's property may be `null`. `FeatureDataLayer`, `OgcTileset` and `OgcTilesOptions` are no longer
+  exported.
+
+- Python: `set_data` and `remove` raise `KeyError` for an unknown id and `TypeError` for a handle, where they did
+  nothing. `ref(…)` to a name isard does not export is an error. A Python function as a layer's option is a `TypeError`
+  (`prop` or `js` instead), and `values` with data the page holds a `ValueError`: both were ignored.
+
 ### Added
 
 - `addSplats` and `isard splat-tiles` read SOG version 3, which `splat-transform` writes by default, beside version 2,
@@ -116,7 +378,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   is asked again, and offline the answer kept is given unless its server forbids it. An answer without a lifetime is
   fresh for a tenth of the time since its last change, or for an hour. A range of a file that changed since is asked
   again, one reached through a redirect is kept no longer than the redirect allows, and a server that fails or takes more
-  than a second does not hold up what is kept. The disk cache holds 1 GB and deletes its least recently used entries; a write that fails is reported once.
+  than a second does not hold up what is kept. The disk cache holds 1 GB and deletes its least recently used entries; an answer
+  larger than an eighth of it is not kept, and a write that fails is reported once.
   `Network::new` without a folder keeps its answers in memory (64 MB); `Network::with_cache` takes the application's
   own `Cache` (a new port of `isard-system`), a `native::cache::DiskCache` of another budget, or none
   (`isard-native --no-cache`). `Request::reload` goes past the cache natively too. The files of the cache before are
@@ -125,7 +388,6 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 - An XML file (KML, GPX, COLLADA, a WMTS's capabilities) not in UTF-8 is refused wherever its other bytes are, a comment
   or an attribute's name too, with the error `cannot decode input using UTF-8`: only those in what is read counted.
-
 - `isard reproject` averages the source's pixels when the target's are coarser, instead of reading the four around each
   center, and weighs the other neighbours beside a pixel without data, as `gdalwarp` does; colors weigh by their alpha,
   and a mean that falls on the no-data value moves to the value beside it. Four bands are RGBA only where the file
@@ -224,20 +486,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   TypeScript, React, the web component and Python, and the page and the native application share one frame and one
   renderer.
 
-### Added
-
-### Changed
-
 ### Fixed
 
 - `GeoMap.metersPerPixel` gives the map's scale over a relief too: measured between two points of a slope, it could be
   several times too large, which gave the scale bar and the steps of the CRS and MGRS grids now one value, now another.
-
 - A CRS's or an MGRS grid is fitted again when the map is resized and once it has loaded, not only when it moves.
-
 - The labels of a vector tile whose task failed are asked for again though the map stays still; natively, a panorama
   waiting for the relief under it is placed again at the end of its wait at the latest.
-
 - The native application's map no longer says that it still loads once its last vector tile is drawn: the frame that
   uploaded it answered from before the upload, and nothing asked for another until the map moved.
 
@@ -425,7 +680,6 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   are stretched as the ground under them (4 % on a polar grid at 60° of latitude).
 
 - `easeTo`, the arrow keys and models on a path cross the antimeridian the short way.
-
 - `easeTo` and `flyTo` with a `duration` of 0 move the camera at once, as in MapLibre and as `fitBounds`, not at the
   next frame: `setCamera({ bearing })` called just after keeps the new center.
 
@@ -709,303 +963,28 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - `isard splat-tiles`: the model's frame is on the ellipsoid, splats are no longer mirrored at the largest offset,
   bounding boxes hold the whole splats, and each run writes the same bytes. `isard proj-check` counts a CRS that is not
   projected as a failure.
-
 - `isard reproject`: a GeoTIFF in longitudes from 0° to 360° keeps its data west of Greenwich, one across 180° no longer
   comes out as a strip round the world (its longitudes go on past ±180°), and a `--resolution` larger than the image
   gives its mean, no longer an empty pixel. Beside a pole, each coarse pixel averages the source's under it, no longer
   those of a pixel up to 8 columns away. `isard heights`: a height that converts to the no-data value is moved to the
   value beside, no longer a hole.
-
 - Vector tiles in another grid: a polygon most of the way round a pole keeps its holes (the ice in a polar sea, its
   islands), which were filled; a long side that bends one way then the other is followed too.
-
 - `lineOfSight`, `addLineOfSight`: on the globe, the line's altitude in the profile and over an obstacle is that of the
   straight line in space (49 m lower at the middle of 50 km). Its length is measured by the scale at its middle latitude:
   a degree northwards from 45° N was 1 km too long. It no longer waits forever, a frame drawn at each call, where a
   coarse relief stays drawn near the sea's level, far under the relief's altitude.
-
 - `surfaceAt`, `lineOfSight`, viewsheds: on the globe, what stands at a point far from the view's center is measured
   straight down its own vertical: 1000 km away, it was read 300 m aside. Until the relief is drawn, `surfaceAt` gives
   nothing rather than a height far under it; below the sea's level (the Dead Sea) too.
-
 - A GeoTIFF whose longitudes go on past ±180° (across the antimeridian, or from 0° to 360°), or a Web Mercator one past
   the world's edge, shows on both sides of the antimeridian: its part past 180° was missing. A tile that crosses the
   image's own edge still shows one side of it (the world's single tile at zoom 0).
-
 - `isard reproject`: to Web Mercator, a source in longitudes from 0° to 360° comes into the world's square, unless it
   crosses its edge.
-
 - `surfaceAt`, `lineOfSight`: a height measured while tiles loaded is measured again once they are there; `surfaceAt`
   gave 0 on a roof. A line whose end has no relief loaded is answered once nothing loads, that end over the altitude 0,
   instead of being rejected after the timeout.
-
-### Removed
-
-### Fixed
-
-### Fixed
-
-### Breaking changes
-
-- Python: `m.add(kind, handle, id='…')`, with data the page holds, raises `ValueError`: the id was ignored. Keep the
-  layer returned.
-
-- The style's expressions, where MapLibre raises an error on a value of another type, no longer convert it: a condition
-  (a filter, `case`, `!`, `all`, `any`) that is a number or a text holds for nothing, `upcase` and `downcase` take a
-  text only, `rgb` and `rgba` out of range give the property's default. Write `["to-boolean", ["get", "oneway"]]` or
-  `["==", ["get", "oneway"], 1]`.
-
-- `atmosphere`: `fogGroundBlend` now goes the way MapLibre's does: where the ground's fog starts, from the eye (0) to
-  the far plane (1, no fog); it was the other way round. A map that sets it writes `1 - fogGroundBlend`; one that does
-  not looks the same (default 0.6, for 0.4 before).
-
-- **WebGPU only.** The WebGL2 fallback is gone: where a browser or a WebView gives no WebGPU, `GeoMap.create` rejects
-  with `isard: WebGPU is not available…` (the browser's error as its `cause`), before the engine is downloaded. Gone
-  with it: `isard_webgl2_bg.wasm`, the options `renderer` and `webgl2WasmUrl`, `GeoMap.renderer`, `MapReport.renderer`
-  and its `webgl2` cause, the `recovery` field of `gpulost`, the immersive sessions on `XRWebGLLayer`
-  (`GeoMap.xrSupported(mode)` is false where the browser does not bind WebXR to WebGPU). The QGIS plugin opens the
-  viewer in the web browser where its panel has no WebGPU.
-
-- **`isard-react-native` is no longer made.** Its versions on npm stay there; an app shows a map as `apps/mobile` does,
-  isard's page in a `react-native-webview` WebView.
-
-- **The files served with the package.** `basemap.worker.js` is gone, with the options `basemapWorkerUrl` (Python's
-  `basemap_worker_url`) and `VectorTilesOptions.workerUrl`: `workerUrl` names the one worker, `decoder.worker.js`.
-  `isard_tess_bg.wasm` is `isard_vector_tiles_bg.wasm` (`tessWasmUrl` is `vectorTilesWasmUrl`), `isard_basis_bg.wasm` is
-  `isard_ktx2_bg.wasm`. New files, each downloaded when first needed: `decoder.page.js` (a map without workers),
-  `isard_archives_bg.wasm` (PMTiles, MBTiles, GeoPackage), `isard_collada_bg.wasm`, `isard_ifc_bg.wasm`,
-  `isard_nitf_bg.wasm`, `isard_regrid_bg.wasm` (vector tiles of another grid), `isard_coordinate_grids_bg.wasm`,
-  `isard_services_bg.wasm` and `isard_report_bg.wasm` (`map.report()`). A page serving the files itself serves the whole
-  folder; `isard/vite` copies them.
-
-- **Altitudes above the sea are above the geoid**, where the relief is raised by it (`terrain: 'ign'`, or `geoid:
-  true`). `altitudeReference: 'sea'` of models, clipping volumes, projected images, videos and lines, `floorReference`
-  and `ceilingReference: 'sea'` of volumes (their default) and a viewshed's `altitude` were metres above the ellipsoid:
-  what they place now stands 44 to 50 m higher in mainland France, on the relief's own altitudes. Remove a correction
-  made by hand, or say that the height is above the ellipsoid (a GNSS height); from a viewshed's `altitude`, subtract
-  `map.geoidHeight(lonLat)`:
-
-  ```ts
-  // Before: the geoid added by the application
-  map.addModels({ url, altitudeReference: 'sea', instances: [{ lonLat, altitude: ngf + map.geoidHeight(lonLat) }] });
-  // Now
-  map.addModels({ url, altitudeReference: 'sea', instances: [{ lonLat, altitude: ngf }] });
-  map.addModels({ url, altitudeReference: 'ellipsoid', instances: [{ lonLat, altitude: gnss }] });
-  ```
-
-- **Altitudes in Corsica** are raised by the island's own geoid grid (the IGN's RAC23, to NGF-IGN78) instead of the edge
-  of the mainland's: they stood 0.9 to 3.7 m too low. Files prepared there by `isard heights` no longer agree with the
-  relief, and nothing says so when they are loaded: make them again from the original files (a converted one would be
-  corrected twice).
-
-- **GeoPackage: a feature's properties have their columns' names as the file writes them**, as in QGIS and GDAL. Up to
-  2.38.1 they were in lower case and cut at the first space. A style, a filter, a label or a popup reading the former
-  name finds nothing, without an error. Write the name the file has:
-
-  ```ts
-  const towns = await openGeoPackage('https://…/towns.gpkg').features('towns'); // columns NOM, "Nom commune", hauteur
-
-  map.addSymbols({ data: towns, text: (p) => p.nom }); // before: NOM or "Nom commune", the last of the two
-  map.addSymbols({ data: towns, text: (p) => p.NOM }); // now; in a style ['get', 'Nom commune']
-  ```
-
-  Names already in lower case and without a space (`hauteur`) do not change.
-
-- **CSV: a column has one type.** It holds numbers when every filled cell reads as one (an empty cell is then null, no
-  longer an empty text), else texts. Each cell had its own type: in a file of the communes, `75056` was a number beside
-  the texts `01001` and `2A004`. One such code now makes the whole column text, and a comparison with a number finds
-  nothing. Compare with a text:
-
-  ```ts
-  map.addCircles({ data: { url, format: 'csv' }, filter: ['==', ['get', 'code'], 75056] }); // before
-  map.addCircles({ data: { url, format: 'csv' }, filter: ['==', ['get', 'code'], '75056'] }); // now
-  ```
-
-  In a function, `code == 75056` becomes `code == "75056"`.
-
-- **`getBounds()` goes past ±180° across the antimeridian**: `[170, -10, 190, 10]`, where the box was cut at 180. With a
-  pole in view it gives every longitude. Before comparing with a longitude or asking a service, bring one back with
-  `((lon + 540) % 360) - 180`, or ask for the two boxes on each side of 180°.
-
-- **CRSs read from a file.**
-  - `crsOfWkt(wkt)` reads longitude first whatever the axes say; it honoured a geographic CRS's latitude-first axes.
-    Write `crsOfWkt(wkt, { axisOrder: true })` for positions written latitude first. A Shapefile's `.prj` is still read
-    with its axes.
-  - A `.prj` (or a GeoPackage's CRS) is refused when its datum is not WGS 84's or one close to it (NTF, ED50, OSGB36,
-    Tokyo, Belge 1972, GGRS87, Israel 1993, Vietnam 2000…), or put in place by a grid file (`PARAMETERFILE`,
-    `PROJ4_GRIDS`), whether latitude or longitude first, or when its unit is not the metre: `crsOfWkt` gives undefined
-    and the layer an error, where the file was drawn metres to hundreds of metres off. Name the CRS yourself, then give
-    it: `registerCrs('EPSG:27572', proj4('EPSG:27572'))` and `crs: 'EPSG:27572'`.
-  - A GeoArrow or GeoParquet geometry column whose CRS has no code (PROJJSON without `id`) is an error, unless it
-    is in degrees on WGS 84, ETRS89 or RGF93: its positions were read as degrees whatever it was. Give the CRS its `id`
-    (`EPSG:2154`) in the column's metadata, or convert the positions; a column without any CRS is still in
-    longitudes and latitudes.
-
-- **Files refused**, with an error saying why, where they were drawn wrongly or in part:
-  - a GeoTIFF or COG in CMYK, YCbCr or Lab whose tiles are not JPEG or WebP images, of 16-bit floats or 64-bit integers,
-    or with a palette but no color map: convert it to RGB (`rio convert --rgb`, `gdal_translate -of COG`);
-  - a KTX2 texture of several layers or faces, a CADRG or CIB frame without its location section, a NITF file of a
-    version other than 2.0, 2.1 and NSIF 1.0, or whose images are all in a compression not read (JPEG 2000, `C8`);
-  - a NetCDF file whose axes are not evenly spaced or whose variables are laid out longitude first;
-  - a damaged SQLite file (MBTiles, GeoPackage); more than 256 MB for a COG's tile, a database's value, a Draco stream,
-    an instanced tile or a glTF's compressed views and images;
-  - an object that is not GeoJSON (a server's `{ "error": … }`), which gave an empty layer.
-
-- **Values refused instead of ignored or repaired**, with an `Error` whose message begins with `isard:`; the setting is
-  not kept:
-  - `body`: a radius that is not over 0, a flattening out of 0 to 1, a `relief` that does not hold 0 between its two
-    heights, a color that is not a CSS color; `atmosphere`: a color that is not one (drawn black before);
-  - `setClipVolume`: a volume without its shape or sizes, a polygon of fewer than 3 or more than 16 vertices (cut at 16
-    before: simplify it);
-  - `ogcFeatures`: a `bbox` that is not `[west, south, east, north]` (six numbers were sent as they were: leave the
-    heights out);
-  - networks: node values, edge costs, edge widths or line starts of a wrong length (cut, or the former ones kept,
-    before);
-  - a tactical graphic's control point without its latitude, splats without a longitude and a latitude, a CRS grid's
-    `spacing` that is not over 0;
-  - `addRaster`: `loader` with `grid: 'equirectangular'` (the loader was never called: give Web Mercator tiles without
-    `grid`, or a `url`).
-
-- **What an application's function throws is thrown to it.** `easeTo`, `flyTo` and `fitBounds` throw what `easing`
-  throws, or when it gives no number; they call it for the whole move before it starts, no longer at each frame.
-  `Tiles3dLayer.find` throws what its function throws. Catch it around the call.
-
-- **`windFields` throws** when an east component has several north ones, none with its name, where it took the first. It
-  no longer mixes the members of an ensemble, two regions, or the wind at 10 m and 100 m. Say which with `{ u, v, level,
-  member }`.
-
-- **`setRequestHeaders` compares whole hosts.** A prefix without its slash (`'https://data.example.org'`) is that host
-  alone, and a relative one (`'/private/'`) the page's own; `'https://tiles.'` no longer matches every host beginning
-  so. Call it once per host.
-
-- **WMS 1.3.0 in EPSG:4326, 4258 or 4171**: `{bbox}` is written latitude first, as the standard says; it was longitude
-  first. For a server that expects longitudes first, write `CRS=CRS:84` or `VERSION=1.1.1` in the URL.
-
-- **The WGSL of an effect, a ground layer or a shader layer** can no longer declare a name the engine declares before it
-  (`latitude`, `section`, `clipped`…, listed in the guide of custom layers): only those prefixed `isard_`
-  were reserved. The error names it; rename it in your code.
-
-- **Vector tiles.**
-  - `VectorTiles.raster()`, `VectorRasterOptions`, React's `<Raster>` and the option `basemapTileSize` are gone:
-    `tiles.vectors()` is drawn into the ground at every quality. Use `tiles.vectors({ layers, extraLayers })`
-    (`<Geometry>`), its `opacity`, and its style layers' `minzoom` and `maxzoom`.
-  - `VectorTiles.extrusions()`, `VectorExtrusionOptions` and React's `<Extrusions>` of vector tiles are gone: the
-    buildings are a `fill-extrusion` layer of `vectors()`, the style's or one of `extraLayers`.
-  - The vector basemaps, and the vector archives of `addPmtiles` and `addMbtiles`, are a `VectorLayer`, no longer a
-    `RasterLayer`: no `saturation` nor mask, and they cannot be the raster of a `Drape` or of a `RasterMask`. An
-    archive's `fill-extrusion` layers are raised.
-  - `layer.layers` is `layer.getStyle().layers`, `layer.tileKeys` is `layer.getTileKeys()`, `layer.buildings3d` is
-    `layer.getBuildings3d()`; `map.addVectorLayer` and `VectorSublayer` are gone. A value given to `setPaintProperty` or
-    `setLayoutProperty` is typed `Json` (`null` takes a property back to its default). `isStreet` needs a map to have
-    loaded the engine.
-  - `labels()` has no `maxTiles` any more and returns a layer without features. `new VectorTiles` no longer takes the
-    function that loads its style.
-  - `await basicStyle(source, layers)`: it is asynchronous. `PmtilesOptions` and `MbtilesOptions` are `ArchiveOptions`.
-
-- **Feature layers.** `layer.features` is a method, `layer.features()`, for the symbols too; `ExtrusionLayer.tileKeys`
-  is `tileKeys()`; `addExtrusions` takes its options object (`addExtrusions({})`). A follow of `map.followWfs` has no
-  `data` any more (the features are the layer's), and `FollowedWfs` is no longer generic. `volumeShapes`,
-  `OgcFeaturesOptions`, `AltitudeReference`, `LabelCandidate`, `CandidateIcon` and `CandidateOverlap` are no longer
-  exported.
-
-- **Files read by the layers.** `parseCsv`, `parseWktGeometry`, `parseGpx`, `parseKml`, `parseTopoJson`,
-  `parseShapefile`, `loadShapefile` and their types are gone: give the file to the layer, `data: { url, format }`. The
-  exports `PMTiles`, `zxyToTileId`, `tileIdToZxy`, `mbtiles`, `mbtilesOf`, `SqliteFile`, `geoPackageOf`, `parseWkb`,
-  `parseGeoPackageGeometry`, `parseNitf`, `blockPixels`, `jpegBlock`, `nitfGrid` and their types are gone (`addPmtiles`,
-  `addMbtiles`, `addGeoPackage`, `addNitf` read the files). `openGeoPackage(url)` keeps `contents()` and
-  `features(table)`: a table the file does not have is an error, and so is a file past 64 MB on a server that ignores
-  range requests.
-
-- **Models.** IFC and COLLADA files are given to `map.addModels({ url, format: 'ifc' | 'collada' })`: `loadIfc`,
-  `IfcModel`, `IfcOptions`, `IfcProperties`, `WEB_IFC`, `storeyModel`, `placeIfc`, React's `<Ifc>`, `loadCollada`,
-  `parseCollada`, `colladaImages` and React's `collada(url)` are gone. An `IfcElement`'s `type` is `class`. `setGlow({
-  from, color })` and `setHighlight({ feature, color })` take one value, `position(index)` is
-  `getInstancePosition(index)`, and `setInstances` no longer takes the altitudes' reference. `treeModel` and
-  `coniferModel` are `addModels({ builtIn: 'broadleaved' })` and `'conifer'`.
-
-- **3D Tiles and point clouds.** The option `tilesCache` and the `cachedMb` of `stats()` are gone: a tile unloaded past
-  `memory` is asked again, from the browser's HTTP cache when its server allows it. `addPointCloud` no longer reads 3D
-  Tiles (`addTiles3d` does); it has no `format` nor `maxFiles`, its layer no `url`, `format` nor `options`; `minZoom` is
-  the zoom of the cells its `files(bbox, { signal })` is called for; `addPointCloud(vpcFiles(url))` takes the whole
-  options; `featureAt(index, node)` gives a GeoJSON Feature; `CLASSIFICATIONS` and `ELEVATION_RAMP` are no longer
-  exported. A malformed style throws.
-
-- **Projections and tile grids.** `Crs` is a class; an application's own object is an `ApplicationCrs`.
-  `lambertConformalConic`, `transverseMercator` and `polarStereographic` take the ellipsoid as `a` and `f` instead of
-  `ellipsoid: [a, f]`. `wmtsGrid(url, layer, { matrixSet })` and `parseWmtsGrid(xml, layer, { matrixSet })` take the set
-  in their options, `parseTileMatrixSet(json)` the JSON text; they are asynchronous and give a `TileMatrixSet`
-  (`TileGrid`, `TileGridMatrix` and `lambert93Grid` are no longer exported). `ogcMapTiles(url, { tileMatrixSet,
-  attribution })` gives the layer's options, to spread with your own.
-
-- **Photos, videos and panoramas.** `addProjectedImage` and `addPanoramas` return their layer at once, not a `Promise`
-  (`ready` once read). `Video.klv` is `getPackets()`; `klv` takes a URL or bytes, not packets already read; `VideoPlace`
-  is gone. `CalibratedPanoramaOptions` and `PhotoPanoramaOptions` are `PanoramaOptions`. The second parameter of
-  `photoModel` is required (`{}` for the defaults). `panoramaxSequence(sequence, { api, max, around })` is its only
-  form, and `PANORAMAX_API` is no longer exported.
-
-- **Wind.** `vectorTiles().streetWind(...)` is `map.addStreetWind({ styleUrl, layers, … })`, its `computed` the layer's
-  `ready`, and React's `<StreetWind>` no longer sits under `<VectorTiles>`. On a flow layer `play()`, `pause()` and
-  `playing` are `setPlaying(playing)` and `getPlaying()`, `field` and `setField` are `fields` and `setFields`.
-  `windFields`, `windAt` and `flowFieldsFromImage` are methods of the map; `flowFieldFromImage` is gone
-  (`flowFieldsFromImage` gives a list, of one field by default).
-
-- **Military symbols.** `addMilitarySymbols(map, { provider: milsymbolProvider(ms), … })` replaces the option
-  `milsymbol` (Python: `ref("milsymbol:provider")`); a symbol's `size` is the layer's only; `MilitaryHost`,
-  `TacticalHost` and `MilsymbolOptions` are gone.
-
-- **The map.** `map.firstPerson` is `map.getFirstPerson()` and `map.setFirstPerson()`, `map.canvas` is
-  `map.getCanvas()`; `fitCamera` is gone (`fitBounds`). During a custom layer's draw, read `frame.camera`:
-  `map.getCamera()` no longer works there. `TERRAIN_TILES_ATTRIBUTION` is gone (the relief gives its credits). The
-  page's own basemap `'hillshade'` throws, as any unknown name.
-
-- **Picking at a point answers what is drawn there**: lines, circles and a network's edges are no longer 8 pixels wider
-  for the picking. A tolerance is the pick's `radius` (`GeoMap.hoverPicking.radius` for the hover).
-
-- **Style expressions are MapLibre's everywhere**, the styles the page evaluated itself included (labels, volumes,
-  roofs, military symbols). A map may change:
-  - `<`, `<=`, `>` and `>=` between two types leave the feature out of a filter: `[">", ["get", "pop"], 1000]` no longer
-    keeps `pop: "5000"`. Write `[">", ["to-number", ["get", "pop"]], 1000]`.
-  - `to-number` reads an empty text, null and a missing property as 0; a text that is no number, without a fallback,
-    gives no value (it gave 0).
-  - A missing property equals null: `["==", ["get", "pop"], null]` keeps the features without `pop`. Add `["has",
-    "pop"]` to leave them out.
-  - `number`, `string` and `boolean` give no value when none of their arguments is of their type.
-  - `interpolate-hcl` and `interpolate-lab` interpolate in their color space and `cubic-bezier` follows its curve.
-
-- **A property a feature lacks, where a style needs a number, a text or a truth, is an evaluation error**, as in
-  MapLibre: arithmetic, comparisons of order, `!`, `all`, `any`, the tests of `case`, `interpolate` and `step`, `rgb`,
-  `upcase`, `length`… It counted as 0, false or an empty text. The property styled takes its default value whatever is
-  around the error (a `coalesce` further out does not catch it), and a filter leaves the feature out. Legacy filters
-  (`["<", "lanes", 2]`) are unchanged. Give the former value where the property is read, `["coalesce", ["get", "lanes"],
-  0]`. Without it:
-  - `"fill-opacity": ["/", ["get", "height"], 24]` hid a building without `height`, now opaque;
-  - `["interpolate", ["linear"], ["get", "population"], 0, "#fff", …]` gave the first stop's color, now black;
-  - `["case", ["<", ["get", "lanes"], 2], 1, 3]` gave 3, now the default; the filter `["!", ["get", "tunnel"]]` kept a
-    road without `tunnel`, now left out (`["!", ["to-boolean", ["get", "tunnel"]]]` keeps it);
-  - in a feature layer, a `radius` without a value gave 0, now 5, a line's `width` 1, a circle's `strokeColor` white; a
-    volume's `color` is `#1c7ed6`, its `outlineWidth` 1.5, its `outlineColor` its color, its `ceilingReference` `'sea'`;
-    a building's `color` is `#e4e1dc`, its `roofHeight` what its slopes make; a label's `haloColor` is white. A function
-    giving `null` or `undefined` takes the same defaults;
-  - a volume whose floor or ceiling has no value is not made: write `["coalesce", ["get", "floor"], 0]`.
-
-- **A date in text has its year first, in four digits** (`Tiles3dOptions.time`, the features' `time`): `March 7, 2020`,
-  `07/03/2020`, `2020.03.07` and a time on twelve hours are no dates; a time without a zone is in UTC. Write
-  `2020-03-07` or `2020/03/07`.
-
-- **Command line.** `npx isard-assets` is `npx isard assets`, with the same options. The `isard` commands refuse a value
-  given to a switch (`--write=false`): leave the switch out.
-
-- **Python.** `Map`'s options are keywords only (`center` no longer by position). `duration` is a keyword of `fly_to`
-  and `ease_to`.
-
-- **Types.** With `exactOptionalPropertyTypes`, code passing on an optional field (`MapReport.gpu`, `FeatureHit.node`)
-  says `| undefined`; `GeoMap.getGestures()` answers `Filled<Gestures>`; `EffectProps` is `EffectOptions`; a picked
-  vector feature's property may be `null`. `FeatureDataLayer`, `OgcTileset` and `OgcTilesOptions` are no longer
-  exported.
-
-- Python: `set_data` and `remove` raise `KeyError` for an unknown id and `TypeError` for a handle, where they did
-  nothing. `ref(…)` to a name isard does not export is an error. A Python function as a layer's option is a `TypeError`
-  (`prop` or `js` instead), and `values` with data the page holds a `ValueError`: both were ignored.
 
 ## [2.38.1] - 2026-11-23
 
