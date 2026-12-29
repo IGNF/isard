@@ -9,7 +9,8 @@
  *   bun scripts/test/coordinate-grids-fixture.ts <that checkout>
  *
  * What was corrected since, the ends of the MGRS lines at their zones' edges, is calculated with PROJ
- * (`fixture-corrections.ts`).
+ * (`fixture-corrections.ts`). Web Mercator's grid over a view that holds the poles, which that TypeScript drew wrong, is
+ * tested apart (packages/typescript/test/cartography/coordinate-grids.test.ts).
  */
 
 import { writeFileSync } from 'node:fs';
@@ -81,7 +82,6 @@ const CRS_VIEWS: [what: string, bounds: Bounds, perPixel: number, options: Recor
   ['Lambert-93 every 100 m, in metres', [2.34, 48.85, 2.345, 48.853], 1, { spacing: 100 }],
   ['Lambert-93 with its footprint', [-6, 41, 11, 52], 3000, { footprint: { color: '#2563eb' } }],
   ['Lambert-93 kept to an extent of its own', [2, 48, 3, 49], 50, { extent: [2.2, 48.5, 2.6, 48.9] }],
-  ['Web Mercator over the world, past its poles', [-180, -90, 180, 90], 30000, { crs: 'EPSG:3857' }],
   ['the NSIDC polar grid', [-180, 55, 180, 90], 8000, { crs: 'EPSG:3413' }],
   ['the Antilles in UTM 20 N', [-62, 15.8, -60.8, 16.6], 100, { crs: 'EPSG:5490' }],
   ['UTM 31 N over Lyon, every 2 km', [4.7, 45.7, 4.95, 45.82], 15, { crs: 'EPSG:32631', spacing: 2000 }],

@@ -20,8 +20,8 @@ GEOJSON = {"Feature", "FeatureCollection", *GEOMETRIES}
 
 
 #: Options whose keys are names of their own (a shader's uniforms and textures, a feature's properties, a TopoJSON's
-#: objects), not options
-KEPT = {"uniforms", "properties", "textures", "objects", "attributes"}
+#: objects, the paths of a COLLADA's images, a service's parameters), not options
+KEPT = {"uniforms", "properties", "textures", "objects", "attributes", "images", "params"}
 
 
 def js(code: str) -> dict[str, str]:
@@ -108,6 +108,12 @@ def to_js(widget: Map, value: Any, key: str | None = None) -> Any:
         # (`str`: the numbers of a point cloud's classes)
         return {(str(k) if key in KEPT else camel(str(k))): to_js(widget, v, camel(str(k))) for k, v in value.items()}
     if isinstance(value, (list, tuple)):
+        if len(value) == 2 and value[0] == "literal":
+            # MapLibre's expression for a value taken as it is: a table's keys are data (`{"high_veg": "#0a0"}`)
+            return list(value)
+        if all(type(v) in (str, int, float, bool) for v in value):
+            # A column of texts (a color per feature), without a call each
+            return plain(list(value))
         return [to_js(widget, v) for v in value]
     return plain(value)
 

@@ -122,8 +122,9 @@ fn rectangle_ring([xmin, ymin, xmax, ymax]: [f64; 4]) -> Vec<[f64; 2]> {
     ring
 }
 
-/// Longitudes and latitudes converted into the CRS, in place; a point that does not convert there, or that Web Mercator
-/// places past its square (its poles, at 238 000 km and at infinity), taken again at the edge of the Mercator map
+/// Longitudes and latitudes converted into the CRS, in place; a point that does not convert there, or that lands past
+/// 20 000 km near a pole (Web Mercator's are at 238 000 km and at infinity), taken again at the latitude where Web
+/// Mercator's square ends
 fn projected<C: Conversion>(conversion: &C, points: &mut [[f64; 2]]) -> Result<(), C::Error> {
     let lon_lats = points.to_vec();
 
@@ -132,9 +133,9 @@ fn projected<C: Conversion>(conversion: &C, points: &mut [[f64; 2]]) -> Result<(
     let missed: Vec<usize> = (0..points.len())
         .filter(|&i| {
             let ([x, y], [_, lat]) = (points[i], lon_lats[i]);
-            let past_the_square = lat.abs() > WEB_MERCATOR_MAX_LATITUDE && y.abs() > WEB_MERCATOR_WORLD / 2.0;
+            let too_far = lat.abs() > WEB_MERCATOR_MAX_LATITUDE && y.abs() > WEB_MERCATOR_WORLD / 2.0;
 
-            !(x.is_finite() && y.is_finite()) || past_the_square
+            !(x.is_finite() && y.is_finite()) || too_far
         })
         .collect();
 

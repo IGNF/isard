@@ -1,10 +1,10 @@
 //! The application: its options, then its map in a window (`event_loop`) or drawn once without one (`--screenshot`), on
 //! either backend (`backend`)
 
-pub mod backend;
 #[cfg(test)]
 #[path = "../tests/scenes/adapter.rs"]
 mod adapter;
+pub mod backend;
 #[cfg(test)]
 #[path = "../tests/scenes/comparison.rs"]
 mod comparison;

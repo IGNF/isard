@@ -98,7 +98,7 @@ fn enu_at(trig: vec4<f32>, d: vec2<f32>) -> mat3x3<f32> {
   // A conic plane: a radian of longitude spans n ρ pixels there, and the parallel's radius on the ground
   if (view.plane[1].z > 0.5) {
     let theta = view.plane[0].z + view.plane[0].x * 6.2831853 * d.x;
-    let rho = view.plane[0].y * (1.0 + isard_conic_growth(d, atan2(sin_lat, cos_lat)));
+    let rho = view.plane[0].y * (1.0 + isard_conic_growth(d, sin_lat));
     let parallel = parallel_radius(cos_lat, sin_lat, view.plane[0].w);
     // Within some 600 m of a pole both are nothing in 32 bits: the plane's own scale, 3 % off at most
     let k = select(abs(view.plane[0].x * rho) / parallel, view.plane[1].y, cos_lat < 1e-4);

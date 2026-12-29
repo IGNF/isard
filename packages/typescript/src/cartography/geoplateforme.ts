@@ -16,6 +16,7 @@ import {
 import { geoplateformeWfs } from '../services/services.api.ts';
 import type { Style } from '../style/style.ts';
 import type { GeoMapOptions } from '../types.ts';
+import { defined } from '../util/defined.ts';
 import type { RasterOptions } from './raster.api.ts';
 import { IGN_ATTRIBUTION } from './vectortiles/styles.api.ts';
 
@@ -148,9 +149,9 @@ export const IGN_PRESETS = {
 /** A preset of `IGN_PRESETS` by name */
 export type IgnPreset = keyof typeof IGN_PRESETS;
 
-/** Options with their preset's under them */
+/** Options with their preset's under them: those left out, or undefined */
 export const withPreset = <T extends Pick<GeoMapOptions, 'preset'>>(options: T): T =>
-  options.preset ? { ...IGN_PRESETS[options.preset], ...options } : options;
+  options.preset ? { ...options, ...IGN_PRESETS[options.preset], ...defined(options) } : options;
 
 /** What a building of the BD TOPO gives its extrusion: its height to the eaves (`hauteur`), the altitudes of its foot,
  * its eaves and its ridge (metres; the ridge's known in some places only) */

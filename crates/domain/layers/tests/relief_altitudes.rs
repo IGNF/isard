@@ -72,7 +72,7 @@ fn a_tile_raised_to_the_ellipsoid_gains_the_geoid_height_proj_gives() {
         })
         .collect();
 
-    assert!(!points.is_empty());
+    assert_ne!(points.len(), 0);
     assert!(failures.is_empty(), "{failures:#?}");
 
     // Far from every grid: left as served

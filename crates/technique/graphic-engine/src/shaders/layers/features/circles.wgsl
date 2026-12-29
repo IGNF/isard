@@ -99,8 +99,8 @@ fn vertex(p: Point) -> CircleOut {
 fn fragment(in: CircleOut) -> @location(0) vec4<f32> {
   let d = length(in.offset);
   let w = max(fwidth(d), 1e-3);
-  // As MapLibre's: the edge fades over the larger of its blur and a pixel, ending half a pixel past the outer radius;
-  // the fill fades into the stroke over the same width, ending half a pixel past the radius
+  // The edge fades over the larger of its blur and a pixel, as MapLibre's, and the fill into the stroke over the same
+  // width; each ends half a pixel past its radius, where MapLibre's end at it (isard's own: half covered at the radius)
   let fade = max(in.radii.z, w);
   let outside = smoothstep(in.radii.y + w * 0.5 - fade, in.radii.y + w * 0.5, d);
 

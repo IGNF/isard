@@ -105,7 +105,7 @@ impl CelestialBody {
 
 impl BodyOptions {
     fn body(&self) -> Result<CelestialBody, String> {
-        // Of a radius that is none (refused by the caller, by its name), the sizes not its relief's fault
+        // The caller refuses a radius that is not positive: 0 here, so that the error names it and not the relief
         let radius = self.radius.max(0.0);
         let relief = self.relief.unwrap_or((-0.01 * radius, 0.01 * radius));
         let (lowest, highest) = relief;

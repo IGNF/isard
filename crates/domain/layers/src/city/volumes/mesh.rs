@@ -244,7 +244,7 @@ mod tests {
         triangles
             .iter()
             .map(|corners| corners.map(|i| mesh.vertices[i as usize]))
-            .filter(|corners| corners.iter().any(|v| v.level == 0.0) && corners.iter().any(|v| v.level == 1.0))
+            .filter(|corners| corners.iter().any(|v| v.level == 0.0) && corners.iter().any(|v| v.level > 0.5))
             .filter(|corners| {
                 corners
                     .iter()

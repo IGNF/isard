@@ -8,6 +8,7 @@ from shapely.geometry import Point
 
 import isard_map
 from isard_map import Map, prop, to_geojson
+from isard_map._js import to_js
 
 
 def shown(m: Map) -> list[dict]:
@@ -362,3 +363,15 @@ def test_a_layer_that_is_not_there_is_an_error():
     with pytest.raises(TypeError, match="remove"):
         m.remove(m.add_raster(url="u"))
     assert [layer["id"] for layer in m.layers] == [key]
+
+
+def test_the_keys_of_a_literal_table_and_of_images_are_data():
+    m = Map()
+    table = ["get", ["get", "class"], ["literal", {"high_veg": "#0a0", "low_veg": "#8f8"}]]
+
+    m.add_circles({"type": "Point", "coordinates": [2.35, 48.85]}, color=table)
+    assert m.layers[-1]["color"] == table
+
+    kept = to_js(m, {"images": {"textures/wall_brick.jpg": b"\x01"}, "params": {"cql_filter": "a_b = 1"}})
+
+    assert kept == {"images": {"textures/wall_brick.jpg": {"$bytes": "AQ=="}}, "params": {"cql_filter": "a_b = 1"}}

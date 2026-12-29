@@ -20,3 +20,18 @@ test('the hillshade changes the default basemap too, and a basemap taken away gi
   // One function: a change of the two sets them once
   expect(LIVE_OPTIONS.basemap).toBe(LIVE_OPTIONS.hillshade);
 });
+
+test("a relief or a projection taken away gives its preset's back", () => {
+  const set: unknown[][] = [];
+  const map = {
+    setTerrain: (terrain: unknown) => set.push(['terrain', terrain]),
+    setProjection: (projection: unknown) => set.push(['projection', projection]),
+  } as unknown as GeoMap;
+
+  LIVE_OPTIONS.terrain?.(map, { preset: 'ign-3d' });
+  LIVE_OPTIONS.projection?.(map, { preset: 'ign', projection: undefined });
+  expect(set).toEqual([
+    ['terrain', { model: 'ign' }],
+    ['projection', 'mercator'],
+  ]);
+});

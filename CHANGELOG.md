@@ -469,6 +469,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- `addGround`: the offsets given to the shader are exact near the anchor whatever the bounds; with those of the whole
+  world, the default, they went by steps of 2.4 m.
+
 - KTX2 textures compressed as ETC1S (3D Tiles, glTF) show their right colors at every mip level: they are given to the
   GPU as ETC2 or BC1, no longer as ASTC or BC7, which the transcoder got wrong away from the finest level.
 
@@ -506,7 +509,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - `fill-extrusion-pattern` stands upright on the walls (it was upside down). A pattern shows alone but over the last
   fifth of a zoom, where it fades into the next one's: two were always mixed.
 
-- `<IsardMap preset="ign">`: a change of `hillshade` keeps the preset's basemap. `enterXR`: a session whose GPU was lost
+- `<IsardMap>` and `<isard-map>` with a `preset`: a change of `hillshade` keeps the preset's basemap, and `terrain` or
+  `projection` taken away gives the preset's back. `enterXR`: a session whose GPU was lost
   while it started ends.
 
 - `isard reproject`: to Web Mercator, it stops at ±85.05° (a world raster came out stretched towards the poles); a polar

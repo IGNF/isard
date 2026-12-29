@@ -1,13 +1,15 @@
 /**
  * Writes the KTX2 contract test's fixture, `crates/technique/graphic-engine/data/ktx2.json`, from the reference
  * transcoder: Basis Universal's own (C++ compiled to WebAssembly), as three.js publishes it. Never edited by hand: run
- * this again when the image or the list of formats changes.
+ * this again when an image or the list of formats changes.
  *
  *   bun scripts/test/ktx2-fixture.ts
  *
- * The image is the one of the Lille tile (`lille_ktx2.glb`). For each format isard transcodes it to, each mip level's size and
- * the fingerprint (FNV-1a, 32 bits) of the bytes the reference transcodes it to, uncompressed pixels included. Read by
- * the Rust test `crates/technique/graphic-engine/tests/ktx2.rs`.
+ * Three images: the Lille tile's (`lille_ktx2.glb`), opaque, compressed as ETC1S; `alpha_etc1s.ktx2`, ETC1S with alpha
+ * (KTX-Software's `tests/resources/ktx2/alpha_simple_blze.ktx2`, The Khronos Group, Apache-2.0); `uastc.ktx2`, UASTC
+ * (three.js's `examples/textures/ktx2/2d_uastc.ktx2`, MIT). For each format isard transcodes them to, each mip level's
+ * size and the fingerprint (FNV-1a, 32 bits) of the bytes the reference gives, uncompressed pixels included. Read by the
+ * Rust test `crates/technique/graphic-engine/tests/ktx2.rs`.
  */
 
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -43,7 +45,7 @@ const three = join(root, 'packages/typescript/node_modules/three');
 const basis = join(three, 'examples/jsm/libs/basis');
 
 /** Basis Universal's number of each format (`transcoder_texture_format`) */
-const FORMATS = { etc1: 0, bc1: 2, uncompressed: 13 };
+const FORMATS = { etc1: 0, etc2: 1, bc1: 2, bc3: 3, bc7: 6, astc: 10, uncompressed: 13 };
 
 /** FNV-1a of `bytes`, 32 bits */
 const fingerprint = (bytes: Uint8Array): number =>
@@ -72,33 +74,41 @@ const transcoder: BasisModule = await makeTranscoder({
 
 transcoder.initializeBasis();
 
-const file = new transcoder.KTX2File(ktx2Image(readFileSync(join(data, 'lille_ktx2.glb'))));
+/** An image as the reference transcodes it to each of `names` */
+const transcoded = (name: string, bytes: Uint8Array, names: readonly (keyof typeof FORMATS)[]) => {
+  const file = new transcoder.KTX2File(bytes);
 
-if (!file.startTranscoding()) {
-  throw new Error('the reference does not read the image');
-}
+  if (!file.startTranscoding()) throw new Error(`the reference does not read ${name}`);
 
-const formats = Object.entries(FORMATS).map(([name, format]) => {
-  const levels = Array.from({ length: file.getLevels() }, (_, level) => {
-    const { origWidth: width, origHeight: height } = file.getImageLevelInfo(level, 0, 0);
-    const bytes = new Uint8Array(file.getImageTranscodedSizeInBytes(level, 0, 0, format));
+  return Object.fromEntries(
+    names.map((format) => [
+      format,
+      Array.from({ length: file.getLevels() }, (_, level) => {
+        const { origWidth: width, origHeight: height } = file.getImageLevelInfo(level, 0, 0);
+        const out = new Uint8Array(file.getImageTranscodedSizeInBytes(level, 0, 0, FORMATS[format]));
 
-    if (!file.transcodeImage(bytes, level, 0, 0, format, 0, -1, -1)) {
-      throw new Error(`the reference does not transcode level ${level} to ${name}`);
-    }
+        if (!file.transcodeImage(out, level, 0, 0, FORMATS[format], 0, -1, -1)) {
+          throw new Error(`the reference does not transcode level ${level} of ${name} to ${format}`);
+        }
 
-    return { width, height, fingerprint: fingerprint(bytes) };
-  });
+        return { width, height, fingerprint: fingerprint(out) };
+      }),
+    ]),
+  );
+};
 
-  return [name, levels];
-});
+const lille = ktx2Image(readFileSync(join(data, 'lille_ktx2.glb')));
+const alpha = new Uint8Array(readFileSync(join(data, 'alpha_etc1s.ktx2')));
+const uastc = new Uint8Array(readFileSync(join(data, 'uastc.ktx2')));
 const { version } = JSON.parse(readFileSync(join(three, 'package.json'), 'utf8'));
 const fixture = {
   $comment:
-    'Made by `bun scripts/test/ktx2-fixture.ts`; never edited by hand. For each format, the size of each mip level and the FNV-1a fingerprint of its bytes as the reference transcodes them',
+    'Made by `bun scripts/test/ktx2-fixture.ts`; never edited by hand. For each image and each format, the size of each mip level and the FNV-1a fingerprint of its bytes as the reference transcodes them',
   reference: `Basis Universal's transcoder, as three ${version} publishes it (examples/jsm/libs/basis)`,
-  formats: Object.fromEntries(formats),
+  lille: transcoded('the Lille tile', lille, ['etc1', 'bc1', 'uncompressed']),
+  alpha: transcoded('alpha_etc1s.ktx2', alpha, ['etc2', 'bc3', 'uncompressed']),
+  uastc: transcoded('uastc.ktx2', uastc, ['astc', 'bc7', 'uncompressed']),
 };
 
 writeFileSync(join(data, 'ktx2.json'), `${JSON.stringify(fixture, null, 2)}\n`);
-console.log(`crates/technique/graphic-engine/data/ktx2.json: ${formats.length} formats of ${file.getLevels()} levels`);
+console.log('crates/technique/graphic-engine/data/ktx2.json: 3 images');

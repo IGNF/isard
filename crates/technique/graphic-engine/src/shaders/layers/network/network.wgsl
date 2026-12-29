@@ -124,7 +124,6 @@ fn vertex(p: Piece) -> NetworkOut {
     return out;
   }
 
-  // The picking pass as wide as the strip, half a pixel wider than the line on each side
   let width = network.draw.x * textureLoad(edge_scales, table_texel(p.edge), 0).r;
   let segments = u32(network.draw.w);
   let k = p.index >> 1u;
@@ -231,5 +230,10 @@ fn fragment_heat(in: NetworkOut) -> @location(0) vec4<f32> {
 // The picking pass: the edge's color over its line
 @fragment
 fn fragment_pick(in: NetworkOut) -> @location(0) vec4<f32> {
+  // The strip is drawn a pixel wider than the line on each side
+  if (abs(in.across) > in.half_width - 1.0) {
+    discard;
+  }
+
   return pick_color(pick_base() + in.edge);
 }

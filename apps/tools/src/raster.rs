@@ -161,6 +161,7 @@ impl Raster {
             .map_err(at)?
             .and_then(|v| v.into_string().ok());
         // Four bands say nothing of the last one: only this tag declares an alpha, as GDAL reads it
+        // (`GTiffRasterBand`'s color interpretation, gtiffrasterband.cpp)
         let extra = decoder
             .find_tag(Tag::ExtraSamples)
             .map_err(at)?

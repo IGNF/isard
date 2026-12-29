@@ -1,5 +1,5 @@
-//! KTX2 images transcoded for each GPU (`formats::ktx2`, feature `ktx2`): the Lille tile's image, byte for byte what
-//! Basis Universal's own transcoder gives (`data/ktx2.json`, made by `bun scripts/test/ktx2-fixture.ts`).
+//! KTX2 images transcoded for each GPU (`formats::ktx2`, feature `ktx2`): three images, byte for byte what Basis
+//! Universal's own transcoder gives (`data/ktx2.json`, made by `bun scripts/test/ktx2-fixture.ts`).
 
 #![cfg(feature = "ktx2")]
 
@@ -26,66 +26,78 @@ fn fingerprint(bytes: &[u8]) -> u32 {
     })
 }
 
-#[test]
-fn each_gpu_gets_its_format_and_the_bytes_the_reference_transcodes() {
-    let fixture: Value =
-        serde_json::from_slice(&std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/data/ktx2.json")).unwrap())
-            .unwrap();
-    let image = image();
-    let none = Formats::default();
+/// The fixture: each image's levels in each format, as the reference transcodes them
+fn fixture() -> Value {
+    serde_json::from_slice(&std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/data/ktx2.json")).unwrap()).unwrap()
+}
 
-    // An image compressed as ETC1S: never ASTC or BC7, which the transcoder gives wrong colors in (`ktx2::target`)
-    for (gpu, formats, format, name) in [
-        (
-            "a phone's or Apple's",
-            Formats {
-                astc: true,
-                etc: true,
-                ..none
-            },
-            TargetFormat::Etc1Rgb,
-            "etc1",
-        ),
-        (
-            "a desktop's",
-            Formats {
-                bptc: true,
-                s3tc: true,
-                ..none
-            },
-            TargetFormat::Bc1Rgb,
-            "bc1",
-        ),
-        (
-            "ASTC alone",
-            Formats { astc: true, ..none },
-            TargetFormat::Rgba32,
-            "uncompressed",
-        ),
-        (
-            "BC7 alone",
-            Formats { bptc: true, ..none },
-            TargetFormat::Rgba32,
-            "uncompressed",
-        ),
-        ("no block format", none, TargetFormat::Rgba32, "uncompressed"),
-    ] {
-        let transcoded = transcode(&image, formats).unwrap();
-        let levels: Vec<Value> = transcoded
-            .levels
-            .iter()
-            .map(|level| {
-                serde_json::json!({
-                    "width": level.width,
-                    "height": level.height,
-                    "fingerprint": fingerprint(&level.data),
-                })
+/// `image` transcoded for a GPU of `formats` is in `format`, its levels those of `expected`
+fn assert_transcoded(image: &[u8], formats: Formats, format: TargetFormat, expected: &Value) {
+    let transcoded = transcode(image, formats).unwrap();
+    let levels: Vec<Value> = transcoded
+        .levels
+        .iter()
+        .map(|level| {
+            serde_json::json!({
+                "width": level.width,
+                "height": level.height,
+                "fingerprint": fingerprint(&level.data),
             })
-            .collect();
+        })
+        .collect();
 
-        assert_eq!(transcoded.format, format, "{gpu}");
-        assert_eq!(Value::from(levels), fixture["formats"][name], "{gpu}: its levels");
+    assert_eq!(transcoded.format, format, "{formats:?}");
+    assert_ne!(levels.len(), 0);
+    assert_eq!(&Value::from(levels), expected, "{formats:?}: its levels");
+}
+
+const NONE: Formats = Formats {
+    astc: false,
+    bptc: false,
+    etc: false,
+    s3tc: false,
+};
+const PHONE: Formats = Formats {
+    astc: true,
+    etc: true,
+    ..NONE
+};
+const DESKTOP: Formats = Formats {
+    bptc: true,
+    s3tc: true,
+    ..NONE
+};
+
+#[test]
+fn an_etc1s_image_goes_to_etc_or_s3tc_as_the_reference_transcodes_it() {
+    // Never ASTC or BC7, which the transcoder gives wrong colors in (`ktx2::target`)
+    let (image, expected) = (image(), &fixture()["lille"]);
+
+    assert_transcoded(&image, PHONE, TargetFormat::Etc1Rgb, &expected["etc1"]);
+    assert_transcoded(&image, DESKTOP, TargetFormat::Bc1Rgb, &expected["bc1"]);
+    for formats in [Formats { astc: true, ..NONE }, Formats { bptc: true, ..NONE }, NONE] {
+        assert_transcoded(&image, formats, TargetFormat::Rgba32, &expected["uncompressed"]);
     }
+}
+
+#[test]
+fn an_etc1s_image_with_alpha_keeps_it_as_the_reference_transcodes_it() {
+    let image = include_bytes!("../data/alpha_etc1s.ktx2");
+    let expected = &fixture()["alpha"];
+
+    assert_transcoded(image, PHONE, TargetFormat::Etc2Rgba, &expected["etc2"]);
+    assert_transcoded(image, DESKTOP, TargetFormat::Bc3Rgba, &expected["bc3"]);
+    assert_transcoded(image, NONE, TargetFormat::Rgba32, &expected["uncompressed"]);
+}
+
+#[test]
+fn a_uastc_image_goes_to_astc_or_bc7_as_the_reference_transcodes_it() {
+    let image = include_bytes!("../data/uastc.ktx2");
+    let expected = &fixture()["uastc"];
+
+    assert_transcoded(image, PHONE, TargetFormat::Astc4x4Rgba, &expected["astc"]);
+    assert_transcoded(image, DESKTOP, TargetFormat::Bc7Rgba, &expected["bc7"]);
+    assert_transcoded(image, NONE, TargetFormat::Rgba32, &expected["uncompressed"]);
 }
 
 #[test]

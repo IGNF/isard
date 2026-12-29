@@ -14,7 +14,7 @@ const LOWEST_EYE: f64 = 0.5;
 /// The east and north offsets from `from` to `to` (longitude, latitude in degrees), in degrees of latitude: the
 /// longitudes, the short way round (across 180° in Fiji), shrunk by the cosine of `from`'s latitude
 fn offset(from: [f64; 2], to: [f64; 2]) -> (f64, f64) {
-    let longitudes = (to[0] - from[0] + 180.0).rem_euclid(360.0) - 180.0;
+    let longitudes = isard_geodesy::crs::wrap_degrees(to[0] - from[0]);
 
     (longitudes * from[1].to_radians().cos(), to[1] - from[1])
 }

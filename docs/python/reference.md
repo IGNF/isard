@@ -336,9 +336,10 @@ The application's fragment shader run over the ground, draped on the relief (wat
 
 code: WGSL defining `fn ground(offset: vec2f) -> vec4f`: the color of the ground (premultiplied alpha, 0 for
     nothing) at `offset`, the Mercator offset of the pixel from `anchor` (times `ISARD_CIRCUMFERENCE`: metres
-    of EPSG:3857), exact to the millimetre at any zoom. Its uniforms (`uniforms`) are read as `u.<name>`, its
-    textures (`textures`) by their names; also there: `isard.zoom`, `isard.pixel_ratio`. Derivatives
-    (`fwidth`, `texture_sample`) before any branch that depends on the pixel (WGSL's uniformity)
+    of EPSG:3857), in 32 bits: exact to the millimetre within some 15 km of the anchor, to 3 cm at 500 km. Its
+    uniforms (`uniforms`) are read as `u.<name>`, its textures (`textures`) by their names; also there:
+    `isard.zoom`, `isard.pixel_ratio`. Derivatives (`fwidth`, `texture_sample`) before any branch that depends
+    on the pixel (WGSL's uniformity)
 anchor: Where the offsets are taken from
 bounds: Box it shows in, `[west, south, east, north]` (default the world): only the ground there is drawn
     again

@@ -1,6 +1,6 @@
 //! A KTX2 image (Basis Universal: `KHR_texture_basisu`) transcoded for the GPU (feature `ktx2`, `basisu`): into the
 //! best block format the GPU reads, its mip levels as the file holds them (`basisu`: the reference C++ transcoder ported
-//! to Rust, byte for byte). The sizes its header announces are checked first: the transcoder allocates them.
+//! to Rust; what it gives in the formats `target` chooses is the reference's, byte for byte: `tests/ktx2.rs`). The sizes its header announces are checked first: the transcoder allocates them.
 
 use super::bytes::u32_at;
 use super::texture::Level;
@@ -35,9 +35,9 @@ pub struct Transcoded {
 
 /// The format a GPU of `formats` best reads an image in (`alpha`: with transparent texels).
 ///
-/// An `etc1s` image never goes to ASTC or BC7: `basisu` 0.1.0 gives wrong colors there (`data/ktx2.json`'s image, up to
-/// 90 of 255 away from its uncompressed pixels, where the reference transcoder stays within 1). ETC1 holds such an image
-/// exactly, in half the memory, and a GPU that reads ASTC reads ETC2 too, as one that reads BC7 reads BC1
+/// An `etc1s` image never goes to ASTC or BC7: `basisu` 0.1.0 gives wrong colors there (the Lille tile's, up to 90 of 255
+/// away from its uncompressed pixels, where the reference transcoder stays within 1). ETC holds its colors exactly, in
+/// half the memory of ASTC when it is opaque, and a GPU that reads ASTC reads ETC2 too, as one that reads BC7 reads BC1
 const fn target(formats: Formats, alpha: bool, etc1s: bool) -> TargetFormat {
     if formats.astc && !etc1s {
         TargetFormat::Astc4x4Rgba

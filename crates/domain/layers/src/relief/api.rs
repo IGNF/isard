@@ -135,8 +135,8 @@ pub enum GroundUniform {
 #[api(options)]
 pub struct GroundOptions {
     /// WGSL defining `fn ground(offset: vec2f) -> vec4f`: the color of the ground (premultiplied alpha, 0 for nothing) at
-    /// `offset`, the Mercator offset of the pixel from `anchor` (times `ISARD_CIRCUMFERENCE`: metres of EPSG:3857), exact
-    /// to the millimetre at any zoom. Its uniforms (`uniforms`) are read as `u.<name>`, its textures (`textures`) by their
+    /// `offset`, the Mercator offset of the pixel from `anchor` (times `ISARD_CIRCUMFERENCE`: metres of EPSG:3857), in
+    /// 32 bits: exact to the millimetre within some 15 km of the anchor, to 3 cm at 500 km. Its uniforms (`uniforms`) are read as `u.<name>`, its textures (`textures`) by their
     /// names; also there: `isard.zoom`, `isard.pixel_ratio`. Derivatives (`fwidth`, `textureSample`) before any branch
     /// that depends on the pixel (WGSL's uniformity)
     #[api(required)]

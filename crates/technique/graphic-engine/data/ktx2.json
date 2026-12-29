@@ -1,7 +1,7 @@
 {
-  "$comment": "Made by `bun scripts/test/ktx2-fixture.ts`; never edited by hand. For each format, the size of each mip level and the FNV-1a fingerprint of its bytes as the reference transcodes them",
+  "$comment": "Made by `bun scripts/test/ktx2-fixture.ts`; never edited by hand. For each image and each format, the size of each mip level and the FNV-1a fingerprint of its bytes as the reference transcodes them",
   "reference": "Basis Universal's transcoder, as three 0.187.0 publishes it (examples/jsm/libs/basis)",
-  "formats": {
+  "lille": {
     "etc1": [
       {
         "width": 256,
@@ -141,6 +141,127 @@
         "width": 1,
         "height": 1,
         "fingerprint": 1588525615
+      }
+    ]
+  },
+  "alpha": {
+    "etc2": [
+      {
+        "width": 8,
+        "height": 8,
+        "fingerprint": 2046685925
+      }
+    ],
+    "bc3": [
+      {
+        "width": 8,
+        "height": 8,
+        "fingerprint": 886411781
+      }
+    ],
+    "uncompressed": [
+      {
+        "width": 8,
+        "height": 8,
+        "fingerprint": 3183778117
+      }
+    ]
+  },
+  "uastc": {
+    "astc": [
+      {
+        "width": 40,
+        "height": 40,
+        "fingerprint": 746287580
+      },
+      {
+        "width": 20,
+        "height": 20,
+        "fingerprint": 1852780642
+      },
+      {
+        "width": 10,
+        "height": 10,
+        "fingerprint": 1241147820
+      },
+      {
+        "width": 5,
+        "height": 5,
+        "fingerprint": 1312824769
+      },
+      {
+        "width": 2,
+        "height": 2,
+        "fingerprint": 1918252501
+      },
+      {
+        "width": 1,
+        "height": 1,
+        "fingerprint": 2590600784
+      }
+    ],
+    "bc7": [
+      {
+        "width": 40,
+        "height": 40,
+        "fingerprint": 2530692223
+      },
+      {
+        "width": 20,
+        "height": 20,
+        "fingerprint": 4061783452
+      },
+      {
+        "width": 10,
+        "height": 10,
+        "fingerprint": 3353229231
+      },
+      {
+        "width": 5,
+        "height": 5,
+        "fingerprint": 2162879118
+      },
+      {
+        "width": 2,
+        "height": 2,
+        "fingerprint": 4014263460
+      },
+      {
+        "width": 1,
+        "height": 1,
+        "fingerprint": 874350029
+      }
+    ],
+    "uncompressed": [
+      {
+        "width": 40,
+        "height": 40,
+        "fingerprint": 2011041532
+      },
+      {
+        "width": 20,
+        "height": 20,
+        "fingerprint": 1583931009
+      },
+      {
+        "width": 10,
+        "height": 10,
+        "fingerprint": 685600147
+      },
+      {
+        "width": 5,
+        "height": 5,
+        "fingerprint": 2971236166
+      },
+      {
+        "width": 2,
+        "height": 2,
+        "fingerprint": 1383566909
+      },
+      {
+        "width": 1,
+        "height": 1,
+        "fingerprint": 1800476313
       }
     ]
   }

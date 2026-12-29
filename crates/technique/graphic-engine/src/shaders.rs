@@ -513,7 +513,7 @@ const GROUND_MAIN: &str = r"
 // copy nearest the camera's center, a layer across the antimeridian vanished once the center crossed it
 fn isard_offset(plane: vec2<f32>) -> vec2<f32> {
   var offset = isard.anchor_offset + plane / view.up.w;
-  offset.x = isard.bounds.x + (offset.x - isard.bounds.x - floor(offset.x - isard.bounds.x));
+  offset.x -= floor(offset.x - isard.bounds.x);
   return offset;
 }
 
