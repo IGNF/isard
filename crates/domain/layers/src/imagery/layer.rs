@@ -13,6 +13,7 @@ use crate::imagery::panorama::Settings;
 use crate::imagery::projector::{Projector, ProjectorCamera};
 use crate::imagery::read::CameraCalibration;
 use glam::{DVec2, DVec3};
+use isard_geodesy::crs::longitude_near;
 use isard_graphic_engine::renderer::frame::SceneImages;
 use isard_graphic_engine::renderer::graph::Listed;
 use isard_graphic_engine::renderer::projections::panorama::PanoramaImages;
@@ -220,7 +221,14 @@ impl SceneImage {
     #[must_use]
     pub fn position(&self) -> DVec2 {
         match &self.place {
-            Place::Quad(quad) => quad.corners.iter().fold(DVec2::ZERO, |sum, c| sum + c.truncate()) / 4.0,
+            Place::Quad(quad) => {
+                // Each corner's longitude near the first one's: a quad may lie across the antimeridian
+                let first = quad.corners[0].x;
+
+                quad.corners.iter().fold(DVec2::ZERO, |sum, corner| {
+                    sum + DVec2::new(longitude_near(corner.x, first), corner.y)
+                }) / 4.0
+            }
             Place::Projector(p) => p.projector.observer.position,
         }
     }

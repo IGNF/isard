@@ -441,6 +441,25 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- GRIB2: a field over an interval (an accumulation, a gust) is dated at the interval's end, not at its start; the first
+  values of spatial differences are read unsigned, and a constant field without groups is read. NetCDF: `degreesN` and
+  `degreesE` are read; a projected grid in metres, and a time in another calendar than the standard one, are errors
+  instead of wrong places and dates.
+
+- A drone video whose packets do not all give the field of view keeps its image, without a jump at those packets.
+
+- A corridor that crosses itself, or comes back on its way, holds what it covers twice (`at`, `along`); one across the
+  antimeridian goes the short way.
+
+- IFC: a map conversion is read in its CRS's `MapUnit`, else in the project's unit. Files in millimetres that give metres
+  without saying so are still read as metres.
+
+- 3D Tiles: a FLOAT32 property of more than 7 digits (an identifier, 12345678) is given as it is.
+
+- `roof:shape=round` is drawn gabled, with its walls at both ends, not hipped.
+
+- The wind through the streets is laid at the middle of its cells, half a cell off before.
+
 - `flyTo` to the same center and zoom with another bearing or pitch turns the camera over 600 ms, as MapLibre falls back
   to an ease; it jumped.
 

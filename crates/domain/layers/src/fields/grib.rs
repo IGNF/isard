@@ -33,8 +33,10 @@ struct Product {
     number: u8,
     level: Option<(u8, f64)>,
     member: Option<i32>,
-    /// Milliseconds after the reference time
+    /// Milliseconds after the reference time: when it is valid, or where its interval starts
     forecast: f64,
+    /// Where its interval ends (milliseconds since 1970), of a field over one (an accumulation, a mean, an extreme)
+    interval_end: Option<f64>,
 }
 
 /// How section 7 packs the values
@@ -117,7 +119,7 @@ fn message_fields(message: &[u8], grids: &mut Vec<Grid>) -> Result<(), String> {
             .ok_or("section past the end")?;
 
         match section[4] {
-            1 => reference = reference_time(section)?,
+            1 => reference = date_at(section, 12)?,
             3 => grid = Some(lat_lon(section)?),
             4 => product = product_of(section)?,
             5 => packing = packing_of(section)?,
@@ -147,10 +149,11 @@ fn message_fields(message: &[u8], grids: &mut Vec<Grid>) -> Result<(), String> {
     Ok(())
 }
 
-/// Section 1's reference time (milliseconds since 1970)
-fn reference_time(s: &[u8]) -> Result<f64, String> {
-    let year = i64::from(u16_at(s, 12)?);
-    let [month, day, hour, minute, second] = *s.get(14..19).ok_or("section 1 too short")? else {
+/// The date a section writes from `at`: its year on two octets, then month, day, hour, minute and second (milliseconds
+/// since 1970)
+fn date_at(s: &[u8], at: usize) -> Result<f64, String> {
+    let year = i64::from(u16_at(s, at)?);
+    let [month, day, hour, minute, second] = *s.get(at + 2..at + 7).ok_or("section cut in a date")? else {
         unreachable!("five octets")
     };
 
@@ -235,12 +238,23 @@ fn product_of(s: &[u8]) -> Result<Product, String> {
         .flatten()
         .map(|(&kind, number)| if kind == 2 { -number } else { number });
 
+    // Over an interval, its end follows the octets of the template at a point in time (4.0, 4.1, 4.2, 4.5 and 4.6)
+    let interval_end_at = match template {
+        8 => Some(34),
+        9 => Some(47),
+        10 => Some(35),
+        11 => Some(37),
+        12 => Some(36),
+        _ => None,
+    };
+
     Ok(Product {
         category: s[9],
         number: s[10],
         level,
         member,
         forecast: f64::from(signed32(s, 18)?) * unit_ms,
+        interval_end: interval_end_at.map(|at| date_at(s, at)).transpose()?,
     })
 }
 
@@ -302,9 +316,14 @@ fn unpack(p: &Packing, data: &[u8], bitmap: Option<&[u8]>, points: usize) -> Res
     let reference = f64::from(p.reference);
     let value = |x: Option<i64>| x.map_or(f32::NAN, |x| ((reference + x as f64 * scale) * decimal) as f32);
 
-    // A constant field (0 bits, simply or CCSDS packed): its value at every point the bitmap has, nothing decoded (a
+    // A constant field (0 bits, simply or CCSDS packed; no group): its value at every point the bitmap has, nothing decoded (a
     // message of a few octets asked for gigabytes of integers)
-    if p.bits == 0 && matches!(p.template, 0 | 42) {
+    let is_constant = match p.template {
+        2 | 3 => p.groups == 0,
+        _ => p.bits == 0,
+    };
+
+    if is_constant {
         let constant = value(Some(0));
 
         return (0..points)
@@ -400,7 +419,8 @@ fn groups(p: &Packing, data: &[u8]) -> Result<Vec<Option<i64>>, String> {
 
     if p.template == 3 {
         for first in firsts.iter_mut().take(usize::from(p.order)) {
-            *first = reader.signed(p.extra * 8)?;
+            // Unsigned, as ecCodes and NCEP's g2c read them: the smallest difference alone has a sign bit
+            *first = i64::from(reader.read(p.extra * 8)?);
         }
         smallest = reader.signed(p.extra * 8)?;
     }
@@ -528,7 +548,8 @@ fn field(discipline: u8, reference: f64, grid: &LatLon, product: &Product, value
         units: units.map(String::from),
         level: product.level.map(|(kind, value)| (surface(kind), value)),
         member: product.member,
-        time: Some(reference + product.forecast),
+        // Over an interval, its end, as ecCodes' `validityTime`
+        time: Some(product.interval_end.unwrap_or(reference + product.forecast)),
         width: ni,
         height: nj,
         bounds: [west, first.1.min(last.1), east, first.1.max(last.1)],
@@ -711,6 +732,51 @@ mod tests {
     }
 
     #[test]
+    fn a_field_over_an_interval_is_valid_at_its_end() {
+        // Template 4.8: from the reference time (0 hours ahead) to 22 October 2026 at 06:00
+        let mut section = vec![0; 58];
+
+        section[8] = 8;
+        section[17] = 1;
+        section[34..41].copy_from_slice(&[0x07, 0xea, 10, 22, 6, 0, 0]);
+
+        assert_eq!(product_of(&section).unwrap().interval_end, Some(1_792_648_800_000.0));
+
+        section[8] = 0;
+        assert_eq!(product_of(&section).unwrap().interval_end, None);
+    }
+
+    #[test]
+    fn the_first_values_of_spatial_differences_are_unsigned() {
+        let packing = Packing {
+            template: 3,
+            points: 4,
+            groups: 1,
+            last_length: 4,
+            length_increment: 1,
+            order: 1,
+            extra: 1,
+            ..Packing::default()
+        };
+        // The first value, 200, then the smallest difference, 1: each value one more than the one before
+        let values = unpack(&packing, &[200, 1], None, 4).unwrap();
+
+        assert_eq!(values, [200.0, 201.0, 202.0, 203.0]);
+    }
+
+    #[test]
+    fn a_constant_field_without_groups_is_its_reference() {
+        let packing = Packing {
+            template: 2,
+            points: 3,
+            reference: 7.5,
+            ..Packing::default()
+        };
+
+        assert_eq!(unpack(&packing, &[], None, 3).unwrap(), [7.5; 3]);
+    }
+
+    #[test]
     fn simple_packing_is_read_as_ec_codes_reads_it() {
         check(
             include_bytes!("../../data/fields/gfs_europe_simple.grib2"),
@@ -850,7 +916,7 @@ mod tests {
         // Template 4.1 (WMO manual on codes 306): octets 8 and 9 the template, 18 the unit of time (1: hours), 23 and 29
         // no surface, 35 the kind of member, 36 its number
         let member = |template: u8, kind: u8, number: u8| {
-            let mut section = [0; 37];
+            let mut section = [0; 61];
 
             (section[8], section[17], section[22], section[28]) = (template, 1, 255, 255);
             (section[34], section[35], section[36]) = (kind, number, 30);

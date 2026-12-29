@@ -241,6 +241,8 @@ pub fn parse(bytes: &[u8]) -> Result<Potree, String> {
     })
 }
 
+/// The type of a node whose children are in a chunk of their own (`PotreeConverter`'s `HierarchyBuilder`)
+const PROXY: u8 = 2;
 /// Bytes of a node in a hierarchy chunk
 const NODE: usize = 22;
 
@@ -271,9 +273,12 @@ pub fn parse_hierarchy(bytes: &[u8], root: Key) -> Result<Vec<Entry>, String> {
         let offset = u64::from_le_bytes(node[6..14].try_into().unwrap_or_default());
         let size = u64::from_le_bytes(node[14..22].try_into().unwrap_or_default());
 
-        for child in 0..8u32 {
-            if mask & (1 << child) != 0 {
-                keys.push(key.child(child).ok_or("a Potree hierarchy too deep")?);
+        // A proxy's children are listed in its own chunk, not in this one (Potree's `OctreeLoader`)
+        if kind != PROXY {
+            for child in 0..8u32 {
+                if mask & (1 << child) != 0 {
+                    keys.push(key.child(child).ok_or("a Potree hierarchy too deep")?);
+                }
             }
         }
 
@@ -281,7 +286,7 @@ pub fn parse_hierarchy(bytes: &[u8], root: Key) -> Result<Vec<Entry>, String> {
             key,
             offset,
             size: u32::try_from(size).map_err(|_| "a Potree node too large")?,
-            count: if kind == 2 {
+            count: if kind == PROXY {
                 -1
             } else {
                 i32::try_from(points).map_err(|_| "a Potree node of too many points")?

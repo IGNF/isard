@@ -538,7 +538,10 @@ impl StreetWindLayer {
         else {
             return;
         };
-        let (north_west, south_east) = (lon_lat(DVec2::new(west, north)), lon_lat(DVec2::new(east, south)));
+        // The flows are at the middles of the cells: the field's corner points lie half a cell inside the square
+        let half = DVec2::new((east - west) / f64::from(width), (south - north) / f64::from(height)) / 2.0;
+        let north_west = lon_lat(DVec2::new(west, north) + half);
+        let south_east = lon_lat(DVec2::new(east, south) - half);
         let bounds = [north_west.x, south_east.y, south_east.x, north_west.y];
         let field = |(u, v): (Vec<f32>, Vec<f32>)| FlowField {
             width: width as usize,

@@ -551,12 +551,13 @@ pub fn camera_at(
     time: f64,
     ground_at: Option<&dyn Fn([f64; 2]) -> Option<f64>>,
 ) -> Option<ProjectorCamera> {
-    // The packets with a camera round `time`: its own computed for those two only, as a video plays
-    let is_placed = |f: &&KlvFrame| f.sensor.position.is_some() && f.sensor.altitude.is_some();
+    // The packets with all a camera needs (`camera`) round `time`: computed for those two only, as a video plays
+    let has_camera =
+        |f: &&KlvFrame| f.sensor.position.is_some() && f.sensor.altitude.is_some() && f.sensor.horizontal_fov.is_some();
     let (past, coming) = frames.split_at(frames.partition_point(|f| f.time <= time));
-    let second = coming.iter().find(is_placed);
+    let second = coming.iter().find(has_camera);
     // Before the first: the first alone
-    let first = past.iter().rfind(is_placed).or(second);
+    let first = past.iter().rfind(has_camera).or(second);
     let before = first.map(|f| (f.time, camera(f, ground_at)));
     let after = second.map(|f| (f.time, camera(f, ground_at)));
 
@@ -666,6 +667,30 @@ mod tests {
         // The center 0.03° to the east: 3 336 m on a sphere of 6 371 km, seen from 1 km above
         assert!((first.direction.unwrap() - 90.0).abs() < 1e-9);
         assert!((first.range.unwrap() - 1.5 * 3_335.85f64.hypot(1000.0)).abs() < 1.0);
+    }
+
+    #[test]
+    fn a_packet_without_a_field_of_view_is_passed_over() {
+        let frame = |time: f64, longitude: f64, horizontal_fov: Option<f64>| KlvFrame {
+            time,
+            sensor: Sensor {
+                position: Some([longitude, 48.0]),
+                altitude: Some(1000.0),
+                horizontal_fov,
+                ..Sensor::default()
+            },
+            ..KlvFrame::default()
+        };
+        let frames = [
+            frame(0.0, 2.0, Some(20.0)),
+            frame(1.0, 2.1, None),
+            frame(2.0, 2.2, Some(20.0)),
+            frame(3.0, 2.3, None),
+        ];
+        let longitude = |time: f64| camera_at(&frames, time, None).unwrap().position[0];
+
+        assert!((longitude(1.5) - 2.15).abs() < 1e-9);
+        assert!((longitude(3.5) - 2.2).abs() < 1e-9);
     }
 
     #[test]

@@ -36,9 +36,11 @@ pub enum RoofMode {
 pub fn roof_shape(shape: &str) -> Option<RoofShape> {
     Some(match shape {
         "flat" | "skillion" => RoofShape::Flat,
-        "hipped" | "half-hipped" | "side_hipped" | "dome" | "onion" | "round" => RoofShape::Hipped,
-        "gabled" | "saltbox" => RoofShape::Gabled,
+        "hipped" | "half-hipped" | "side_hipped" | "dome" | "onion" => RoofShape::Hipped,
+        // Walls at both ends, up to the ridge
+        "gabled" | "saltbox" | "round" => RoofShape::Gabled,
         "pyramidal" | "cone" => RoofShape::Pyramidal,
+        // A gambrel has two slopes a side as a mansard, but walls at both ends: the slopes are preferred
         "mansard" | "gambrel" => RoofShape::Mansard,
         _ => return None,
     })

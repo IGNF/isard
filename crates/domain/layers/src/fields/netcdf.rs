@@ -313,25 +313,41 @@ fn values(
     Ok((0..count).map(|i| number(data, i * size, v.kind)).collect())
 }
 
-/// Whether a variable is a latitude or a longitude (by its standard name, units or name)
+/// Whether a variable is a latitude or a longitude: by its standard name or units (CF 4.1 and 4.2), or by its name,
+/// isard's own tolerance, unless its units are not degrees (a projected grid's `x`, in metres)
 fn is_axis(v: &Variable, latitude: bool) -> bool {
     let (standard, units, names): (&str, &[&str], &[&str]) = if latitude {
         (
             "latitude",
-            &["degrees_north", "degree_north", "degree_N", "degrees_N"],
+            &[
+                "degrees_north",
+                "degree_north",
+                "degree_N",
+                "degrees_N",
+                "degreeN",
+                "degreesN",
+            ],
             &["lat", "latitude", "y"],
         )
     } else {
         (
             "longitude",
-            &["degrees_east", "degree_east", "degree_E", "degrees_E"],
+            &[
+                "degrees_east",
+                "degree_east",
+                "degree_E",
+                "degrees_E",
+                "degreeE",
+                "degreesE",
+            ],
             &["lon", "longitude", "x"],
         )
     };
 
     v.text("standard_name") == Some(standard)
         || v.text("units").is_some_and(|u| units.contains(&u))
-        || names.contains(&v.name.to_ascii_lowercase().as_str())
+        || (v.text("units").is_none_or(|units| units.starts_with("deg"))
+            && names.contains(&v.name.to_ascii_lowercase().as_str()))
 }
 
 /// A dimension's length (the record dimension's: the records)
@@ -579,7 +595,15 @@ fn when_and_where(bytes: &[u8], h: &Header, leading: &[usize], index: &[usize]) 
             .unwrap_or(f64::NAN);
 
         match c.text("units").and_then(dates::units) {
-            Some((unit, epoch)) => found.time = Some(epoch + value * unit),
+            Some((unit, epoch)) => {
+                // CF 4.4: another calendar (of 360 days, without leap years) counts other days
+                let calendar = c.text("calendar").unwrap_or("standard").to_ascii_lowercase();
+
+                if !["standard", "gregorian", "proleptic_gregorian"].contains(&calendar.as_str()) {
+                    return Err(format!("time in the calendar {calendar} (not read)"));
+                }
+                found.time = Some(epoch + value * unit);
+            }
             None if c.text("standard_name") == Some("realization") => found.member = Some(value as i32),
             None => found.level = Some((h.dims[d].0.clone(), value)),
         }

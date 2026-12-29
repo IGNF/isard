@@ -12330,7 +12330,7 @@
         "rename_all": "kebab-case",
         "union": true
       },
-      "doc": "The Earth's named terrain models. `'terrain-tiles'`: worldwide, the Terrain Tiles of AWS's open data registry\n(SRTM, EU-DEM, GMTED… merged by Mapzen, 30 m in most places), the sea floor flattened at sea level. `'ign'`: France,\nthe IGN's RGE ALTI from the Géoplateforme (1 to 5 m), raised by the French geoid to heights above the ellipsoid.",
+      "doc": "The Earth's named terrain models. `'terrain-tiles'`: worldwide, the Terrain Tiles of AWS's open data registry\n(SRTM, EU-DEM, GMTED… merged by Mapzen, 30 m in most places), what is below sea level raised to 0: the sea floor, but also the land there (the\nDead Sea's shore, polders). `'ign'`: France,\nthe IGN's RGE ALTI from the Géoplateforme (1 to 5 m), raised by the French geoid to heights above the ellipsoid.",
       "kind": "enum",
       "name": "TerrainModel",
       "variants": [

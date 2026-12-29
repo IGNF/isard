@@ -244,24 +244,26 @@ impl Document {
             if unit.get(1) != &Value::Enum("LENGTHUNIT".to_owned()) {
                 continue;
             }
-            if unit.class == "IFCSIUNIT" {
-                return prefix(unit.get(2));
-            }
-
-            // A conversion-based unit: its factor, in metres when its unit is
-            let factor = file.follow(unit.get(3));
-            // One that is no size (0, negative) is not taken: what is placed by it would stand nowhere
-            let value = factor
-                .as_ref()
-                .and_then(|f| f.get(0).number())
-                .filter(|v| v.is_finite() && *v > 0.0);
-
-            if let (Some(factor), Some(value)) = (factor, value) {
-                return value * file.follow(factor.get(1)).map_or(1.0, |unit| prefix(unit.get(2)));
+            if let Some(metres) = self.metres_of(&unit) {
+                return metres;
             }
         }
 
         1.0
+    }
+
+    /// Metres of a length unit; none for a conversion-based one without a size
+    fn metres_of(&self, unit: &Entity) -> Option<f64> {
+        if unit.class == "IFCSIUNIT" {
+            return Some(prefix(unit.get(2)));
+        }
+
+        // A conversion-based unit: its factor, in metres when its unit is
+        let factor = self.file.follow(unit.get(3))?;
+        // One that is no size (0, negative) is not taken: what is placed by it would stand nowhere
+        let value = factor.get(0).number().filter(|v| v.is_finite() && *v > 0.0)?;
+
+        Some(value * self.file.follow(factor.get(1)).map_or(1.0, |unit| prefix(unit.get(2))))
     }
 
     /// Its storeys and elements: the products of its spatial structure, walked from its project through what each
@@ -427,7 +429,7 @@ impl Document {
                 let value = match member.class.as_str() {
                     "IFCPROPERTYSINGLEVALUE" => scalar(member.get(2)),
                     "IFCQUANTITYLENGTH" | "IFCQUANTITYAREA" | "IFCQUANTITYVOLUME" | "IFCQUANTITYCOUNT"
-                    | "IFCQUANTITYWEIGHT" | "IFCQUANTITYTIME" => scalar(member.get(3)),
+                    | "IFCQUANTITYWEIGHT" | "IFCQUANTITYTIME" | "IFCQUANTITYNUMBER" => scalar(member.get(3)),
                     _ => None,
                 };
 
@@ -444,23 +446,28 @@ impl Document {
         let file = &self.file;
         let first = |class| file.ids(class).next().and_then(|id| file.entity(id));
         let conversion = first("IFCMAPCONVERSION");
+        let projected_crs = conversion.as_ref().and_then(|c| file.follow(c.get(1)));
+        let map_unit = projected_crs
+            .as_ref()
+            .and_then(|crs| file.follow(crs.get(6)))
+            .and_then(|unit| self.metres_of(&unit));
         let map = conversion.as_ref().map(|c| {
-            // Eastings, northings, height, x axis' abscissa and ordinate, scale. Without a scale, the lengths are the
-            // map's (metres): the scale is the project's unit, as the files that give one write it
+            // Eastings, northings, height, x axis' abscissa and ordinate, scale
             let [e, n, h, ax, ay, scale] = [2, 3, 4, 5, 6, 7].map(|i| c.get(i).number());
+            let [e, n, h] = [e, n, h].map(|length| length.unwrap_or(0.0));
+            let metres = map_unit.unwrap_or_else(|| default_map_unit(unit, [e, n]));
 
             [
-                e.unwrap_or(0.0),
-                n.unwrap_or(0.0),
-                h.unwrap_or(0.0),
+                e * metres,
+                n * metres,
+                h * metres,
                 ax.unwrap_or(1.0),
                 ay.unwrap_or(0.0),
-                scale.unwrap_or(unit),
+                // Without one, a length of the project is the same length on the map
+                scale.map_or(unit, |scale| scale * metres),
             ]
         });
-        let crs = conversion
-            .and_then(|c| file.follow(c.get(1)))
-            .and_then(|crs| crs.get(0).text().map(str::to_owned));
+        let crs = projected_crs.and_then(|crs| crs.get(0).text().map(str::to_owned));
         let site = first("IFCSITE").and_then(|site| {
             let [lat, lon] = [9, 10].map(|i| degrees(site.get(i)));
 
@@ -487,6 +494,19 @@ impl Document {
             site,
             north,
         }
+    }
+}
+
+/// Metres of the unit of a map conversion's `eastings` and `northings` whose CRS names none: the project's (IFC 4.3,
+/// `IfcProjectedCRS.MapUnit`). isard departs from it for the files in millimetres or centimetres that give metres
+/// without saying so: metres where that is a place on the Earth, whose way round is 4·10⁷ m
+fn default_map_unit(project: f64, [eastings, northings]: [f64; 2]) -> f64 {
+    let is_on_earth_in_metres = eastings.abs().max(northings.abs()) < 4e7;
+
+    if project < 0.1 && is_on_earth_in_metres {
+        1.0
+    } else {
+        project
     }
 }
 
@@ -848,6 +868,32 @@ mod tests {
             .forward(placed.lon_lat.x, placed.lon_lat.y);
 
         assert!((there - DVec2::new(650_100.0, 6_860_000.0)).length() < 1e-3, "{there}");
+    }
+
+    #[test]
+    fn a_map_conversion_is_in_its_crs_s_unit_or_the_project_s() {
+        let placed_at = |conversion: &str, map_unit: &str| {
+            let file = FILE.replace(
+                "ENDSEC;\nEND-ISO",
+                &format!(
+                    "#30=IFCMAPCONVERSION(#31,#32,{conversion});\n\
+                     #32=IFCPROJECTEDCRS('EPSG:2154',$,$,$,$,$,{map_unit});\n#33=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);\n\
+                     ENDSEC;\nEND-ISO"
+                ),
+            );
+            let placed = place(&Document::read(file.as_bytes()).unwrap().model().unwrap().placing).unwrap();
+
+            (placed.lon_lat, placed.elevation)
+        };
+        let expected = placed_at("650000.,6860000.,35.,1.,0.,0.001", "#33");
+        // A project in millimetres whose CRS names no unit
+        let in_millimetres = placed_at("650000000.,6860000000.,35000.,1.,0.,1.", "$");
+
+        assert!(
+            (in_millimetres.0 - expected.0).length() < 1e-9,
+            "{in_millimetres:?} {expected:?}"
+        );
+        assert!((in_millimetres.1 - expected.1).abs() < 1e-9);
     }
 
     #[test]

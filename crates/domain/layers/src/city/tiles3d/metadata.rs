@@ -415,7 +415,7 @@ impl Stored {
     }
 }
 
-/// An f32 to 7 significant digits (394.8, not 394.79998779296875)
+/// An f32 to 7 significant digits (394.8, not 394.79998779296875), or as it is when it needs more (12345678)
 fn round_f32(value: f32) -> f64 {
     let v = f64::from(value);
 
@@ -425,7 +425,14 @@ fn round_f32(value: f32) -> f64 {
 
     let scale = 10f64.powi(6 - v.abs().log10().floor() as i32);
 
-    (v * scale).round() / scale
+    let rounded = (v * scale).round() / scale;
+
+    // The same f32, to the bit, once read back
+    if (rounded as f32).to_bits() == value.to_bits() {
+        rounded
+    } else {
+        v
+    }
 }
 
 /// `count` numbers of a component type read from little-endian bytes (None past the end, or not finite)
@@ -772,6 +779,7 @@ pub(super) mod tests {
         );
         assert_eq!(super::batch_table(&json!({}), 2), None);
         assert!((super::round_f32(394.8) - 394.8).abs() < 1e-12);
+        assert_eq!(super::round_f32(12_345_678.0), 12_345_678.0);
 
         // Empty arrays of a million features: none; past `MAX_TABLE_VALUES`, the properties left out
         let empty: serde_json::Map<String, serde_json::Value> =

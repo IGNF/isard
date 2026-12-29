@@ -247,7 +247,7 @@ stand on the ground and the hills hide what lies behind them; fills and ground s
 
 | Model | What it is |
 |---|---|
-| `true`, `'terrain-tiles'` | the [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) of AWS's open data registry: worldwide, SRTM, EU-DEM, GMTED… merged by Mapzen (30 m in most places), Terrarium PNGs decoded in the map's workers; the sea floor flattened at sea level |
+| `true`, `'terrain-tiles'` | the [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) of AWS's open data registry: worldwide, SRTM, EU-DEM, GMTED… merged by Mapzen (30 m in most places), Terrarium PNGs decoded in the map's workers; everything below sea level raised to 0, so that the oceans stay flat: the sea floor, but also the land there (the Dead Sea's shore, polders) |
 | `'ign'` | the IGN's RGE ALTI and its fill-ins (France, 1 to 5 m), raw float altitudes from the Géoplateforme's WMS |
 
 The IGN's model gives altitudes, raised by the height of the [French geoid](#the-french-geoid) (some 45 to 50 m in

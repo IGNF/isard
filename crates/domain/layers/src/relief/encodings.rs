@@ -25,8 +25,8 @@ impl Encoding {
     }
 }
 
-/// The altitudes (metres, rows from the north) of RGBA pixels in `encoding`; those below `floor` raised to it (the sea
-/// floor of a worldwide model flattened at sea level)
+/// The altitudes (metres, rows from the north) of RGBA pixels in `encoding`; those below `floor` raised to it (a
+/// worldwide model's, under the sea)
 #[must_use]
 pub fn altitudes(rgba: &[u8], encoding: Encoding, floor: Option<f32>) -> Vec<f32> {
     let floor = floor.map_or(f64::NEG_INFINITY, f64::from);
