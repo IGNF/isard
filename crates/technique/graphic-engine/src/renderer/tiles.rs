@@ -63,7 +63,7 @@ pub struct ReadyTile<'a> {
     pub line_table: &'a [f32],
     /// Per sublayer, its pieces
     pub line_ranges: Vec<(u32, u32)>,
-    /// Blocks of the raised sublayers (`material::BLOCK_ATTRIBUTES`' layout), as bytes
+    /// Blocks of the raised sublayers (`material::blocks::BLOCK_ATTRIBUTES`' layout), as bytes
     pub blocks: &'a [u8],
     /// Their triangles
     pub block_indices: &'a [u32],

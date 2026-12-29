@@ -14,7 +14,7 @@ from a junction anywhere in the arrondissement, drive a few stretches at random 
 drive back to where it started, on the right of the street; each one's speed is set a little up or down so that a whole
 number of laps fills the clock's loop. The loops are drawn from a seeded generator: the same at each load.
 
-The walkers are [Cesium Man](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CesiumMan) (© 2017
+The walkers are [Cesium Man](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/6927e3f720516e33929f0361d564a2c075f4b3d2/Models/CesiumMan) (© 2017
 Cesium, CC BY 4.0), the vans [Kenney's](https://kenney.nl/assets/car-kit) (Car Kit, CC0).
 
 <LiveExample slug="model-paths" height="520px" />

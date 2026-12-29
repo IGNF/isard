@@ -38,7 +38,7 @@ Where the work goes, by what you want to change.
 | read a new 3D Tiles format or extension | `crates/domain/layers/src/city/tiles3d/content/` (the content), `crates/domain/layers/src/city/tiles3d/tileset.rs` and `source.rs` (the tileset and its tree) |
 | change point clouds | `crates/domain/layers/src/lidar/`, `packages/typescript/src/lidar/` |
 | change the camera, a flat view, the tiles in view | `crates/domain/map/src/camera.rs`, `camera/tiles.rs` |
-| draw a new layer over the ground | its state and draw lists in `crates/domain/layers/src/<trade>/`, its material in `crates/technique/graphic-engine/src/renderer/material.rs`, its WGSL in `crates/technique/graphic-engine/src/shaders/`, its page API in `bindings/engine/src/`, the module of its trade |
+| draw a new layer over the ground | its state and draw lists in `crates/domain/layers/src/<trade>/`, its material in `crates/technique/graphic-engine/src/renderer/material.rs` and its vertices and steps in `material/`, its WGSL in `crates/technique/graphic-engine/src/shaders/`, its page API in `bindings/engine/src/`, the module of its trade |
 | add a public option, setter or getter | declared in Rust and generated (`bun run api`; the skill `generated-api`) |
 | move work off the main thread | a worker's job (`packages/typescript/src/workers/`, the skill `add-a-worker-message`) or a module of `bindings/` |
 

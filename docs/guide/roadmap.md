@@ -130,7 +130,7 @@ point clouds (`.vpc`: a survey's many COPC files as one layer, only the files in
 GeoArrow tables (a GeoParquet file's, read by the application), GPX, KML, TopoJSON, glTF, IFC and COLLADA.
 
 **Standards.** [OGC API - Features](https://ogcapi.ogc.org/features/), [OGC API - Tiles](https://ogcapi.ogc.org/tiles/),
-[COPC](https://copc.io) and the [VPC](https://github.com/PDAL/wrench/blob/main/vpc-spec.md),
+[COPC](https://copc.io) and the [VPC](https://github.com/PDAL/wrench/blob/d70f05a7b0fb99c87380b967936d845baf825ff9/vpc-spec.md),
 [Cloud-Optimized GeoTIFF](https://www.cogeo.org).
 
 ## The whole MapLibre style drawn as vectors
