@@ -6,7 +6,7 @@
 
 import { type FeatureData, featuresOf } from '../data/features.ts';
 import type { GeoMap } from '../map.ts';
-import { styleValues } from '../style/values.ts';
+import { listOf, styleValues } from '../style/values.ts';
 import { MilitarySymbolImages } from '../wasm/isard_defense.js';
 import { defenseModule } from './module.ts';
 import type { MilitarySymbolOptions } from './symbols.api.ts';
@@ -40,10 +40,7 @@ export const militaryIcons = <P>(
   return {
     of: (data) => {
       const features = featuresOf(data);
-      const values = styleValues(
-        { sidc: options.sidc },
-        features.map((f) => f.properties),
-      );
+      const values = styleValues({ sidc: options.sidc }, listOf(features));
       const symbols = JSON.stringify(
         features.map((f, i) => ({
           // An expression may give no value (a property the feature does not have), or a number

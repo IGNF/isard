@@ -5,7 +5,8 @@
 //! grid is planned into the map's Web Mercator tiles is the reprojection's (`super::reprojection`, a matrix made of a
 //! `TileMatrix` by `Matrix::from`).
 
-use isard_geodesy::crs::{WEB_MERCATOR_WORLD, epsg_code, is_geographic_epsg, is_north_first_epsg};
+use isard_geodesy::body::Body;
+use isard_geodesy::crs::{epsg_code, is_geographic_epsg, is_north_first_epsg};
 use serde::{Deserialize, Serialize};
 
 /// The size of a pixel by which WMTS turns scale denominators into resolutions, metres (OGC 07-057r7, 6.1)
@@ -15,7 +16,7 @@ const WMTS_PIXEL: f64 = 0.000_28;
 const TILE_SIZE: f64 = 256.0;
 
 /// Metres in a degree, as WMTS counts the scale of a grid in degrees (OGC 07-057r7, 6.1: on the sphere of Web Mercator)
-const METRES_PER_DEGREE: f64 = WEB_MERCATOR_WORLD / 360.0;
+const METRES_PER_DEGREE: f64 = Body::EARTH.metres_per_degree();
 
 /// The tiles a source has in a matrix, inclusive: minimum column, minimum row, maximum column, maximum row
 pub type TileLimits = [f64; 4];
@@ -76,7 +77,7 @@ pub struct TileMatrixSet {
 
 /// Whether a CRS's corners are written latitude or northing first: as EPSG orders its axes when named by its code there
 /// (`CRS:84` and the IGN's `IGNF:WGS84G`, the same CRS, are longitude first)
-fn north_first(crs: &str) -> bool {
+pub(super) fn north_first(crs: &str) -> bool {
     crs.to_ascii_uppercase().contains("EPSG") && epsg_code(crs).is_some_and(is_north_first_epsg)
 }
 
@@ -120,8 +121,11 @@ impl TileMatrixSet {
         let Some(OgcCrs::Uri(crs) | OgcCrs::Named { uri: crs }) = set.crs else {
             return Err(format!("isard: the tile matrix set {name} names no CRS"));
         };
+        // EPSG:3035's `Y` is its northing: OGC's own EuropeanETRS89_LAEAQuad lists `Y, X`
         let latitude_first = match set.ordered_axes.first() {
-            Some(axis) => ["lat", "latitude", "n", "north", "northing"].contains(&axis.to_ascii_lowercase().as_str()),
+            Some(axis) => {
+                ["lat", "latitude", "n", "north", "northing", "y"].contains(&axis.to_ascii_lowercase().as_str())
+            }
             None => north_first(&crs),
         };
         let mut matrices = Vec::with_capacity(set.tile_matrices.len());

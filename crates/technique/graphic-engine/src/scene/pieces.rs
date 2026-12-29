@@ -235,6 +235,9 @@ fn cut(
                 .map(|w| w[0].distance(w[1]))
                 .sum();
             let mut along = 0.0;
+            // The last direction met, and the next segment that has one: kept from segment to segment, so that a long
+            // run of the same point is walked once
+            let (mut last, mut next) = (None, 0);
 
             for (i, w) in points.windows(2).enumerate().filter(|(_, w)| finite(w)) {
                 let length = w[0].distance(w[1]);
@@ -242,13 +245,17 @@ fn cut(
                 // Its direction, and those of the segments before and after it that have one (a point repeated has
                 // none); none of it for a network
                 let (own, before, after) = if bent {
-                    let own = direction(points, i).unwrap_or(0.0);
+                    let here = direction(points, i);
+                    let own = here.unwrap_or(0.0);
+                    let before = last.unwrap_or(own);
 
-                    (
-                        own,
-                        (0..i).rev().find_map(|j| direction(points, j)).unwrap_or(own),
-                        (i + 1..points.len()).find_map(|j| direction(points, j)).unwrap_or(own),
-                    )
+                    last = here.or(last);
+                    next = next.max(i + 1);
+                    while next < points.len() && direction(points, next).is_none() {
+                        next += 1;
+                    }
+
+                    (own, before, direction(points, next).unwrap_or(own))
                 } else {
                     (0.0, 0.0, 0.0)
                 };
@@ -454,6 +461,38 @@ mod tests {
         assert!(south.iter().any(|b| b[0] == 0.0) && south.iter().all(|b| (b[1] - SOUTH).abs() < 1e-6));
         // Without bends, the same pieces
         assert_eq!(build(&nodes, &[0, 1], Some(&lines), DVec2::ZERO).pieces, built.pieces);
+    }
+
+    #[test]
+    fn points_repeated_many_times_leave_the_directions_around_them() {
+        // Each point a thousand times: north to south, then west to east
+        let points: Vec<DVec2> = [[0.1, 0.1], [0.1, 0.2], [0.2, 0.2]]
+            .iter()
+            .flat_map(|&p| [DVec2::from(p); 1000])
+            .collect();
+        let lines = Lines {
+            start: &[0, points.len() as u32],
+            points: &points,
+        };
+        let nodes = [points[0], points[2999]];
+        let (built, bends) = build_bent(&nodes, &[0, 1], Some(&lines), DVec2::ZERO);
+        // The bends of the pieces that go from a point towards another, the first and the last of each direction
+        let of = |axis: usize| {
+            let mut found: Vec<(f32, [f32; 2])> = built
+                .pieces
+                .iter()
+                .zip(&bends)
+                .filter(|(piece, _)| piece.from[axis] < piece.to[axis])
+                .map(|(piece, &bend)| (piece.from[axis], bend))
+                .collect();
+
+            found.sort_by(|a, b| a.0.total_cmp(&b.0));
+
+            (found[0].1[0], found[found.len() - 1].1[1])
+        };
+
+        // South (1) from its start, east (0) after it; then east, coming from the south
+        assert_eq!((of(1), of(0)), ((1.0, 0.0), (1.0, 0.0)));
     }
 
     fn middle(q: &Piece) -> DVec2 {

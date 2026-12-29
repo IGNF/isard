@@ -22,6 +22,23 @@ const HEAVY_BYTES: f64 = MEGABYTE;
 const ENOUGH_REQUESTS: u32 = 5;
 /// 3D Tiles drawn at once past which the dataset lacks coarse levels
 const MANY_TILES: u32 = 400;
+/// The share of a frame's time the GPU works past which the frames wait on it: under it, something else holds them
+const GPU_BOUND_SHARE: f64 = 0.8;
+/// A layer is told when it takes more than this of the GPU a frame (ms, a quarter of a frame at 60 Hz), and more than
+/// this share of all the frame's: making it lighter would show
+const COSTLY_LAYER_MS: f64 = 4.0;
+const COSTLY_LAYER_SHARE: f64 = 0.4;
+/// Frames drawn while nothing changed, past which something asks for them all the time (half a second at 60 Hz)
+const STILL_FRAMES: u32 = 30;
+/// Raster tiles still waited for at the end of a recording, past which the servers do not follow
+const WAITING_TILES: u32 = 60;
+/// The share of the memory budget held past which the tiles start to be thrown away and loaded again
+const FULL_MEMORY_SHARE: f64 = 0.9;
+/// Long tasks are told past these: the time the longest held the thread (ms, a pause one feels), all of them together;
+/// and the longest from which it is severe (half a second without an answer)
+const LONG_TASK_MS: f64 = 200.0;
+const LONG_TASKS_MS: f64 = 250.0;
+const SEVERE_TASK_MS: f64 = 500.0;
 const MEGABYTE: f64 = 1_048_576.0;
 
 /// What the page recorded
@@ -415,7 +432,7 @@ impl Recording {
             .zip(times)
             .enumerate()
             .filter_map(|(place, (layer, time))| Some((place, layer, time.gpu_ms?)))
-            .filter(|&(_, _, ms)| ms > 4.0 && ms > 0.4 * gpu.ms)
+            .filter(|&(_, _, ms)| ms > COSTLY_LAYER_MS && ms > COSTLY_LAYER_SHARE * gpu.ms)
             .map(|(place, layer, ms)| Cause {
                 code: "gpu-layer",
                 severity,
@@ -476,7 +493,7 @@ impl MapReportFrames {
 
 impl Memory {
     fn full(&self) -> Option<Cause> {
-        (self.budget > 0.0 && self.held > 0.9 * self.budget).then(|| Cause {
+        (self.budget > 0.0 && self.held > FULL_MEMORY_SHARE * self.budget).then(|| Cause {
             code: "memory-full",
             severity: Severity::Low,
             message: format!(
@@ -494,7 +511,7 @@ impl Memory {
 fn frame_causes(frames: &MapReportFrames, gpu: Option<&Gpu>) -> Vec<Cause> {
     let mean = frames.interval.mean;
     let slow = frames.slow();
-    let gpu_bound = gpu.filter(|gpu| frames.missing() && gpu.ms > 0.8 * mean);
+    let gpu_bound = gpu.filter(|gpu| frames.missing() && gpu.ms > GPU_BOUND_SHARE * mean);
     let cpu_bound = frames.missing() && frames.cpu_ms.median > CPU_FRAME_MS;
     let bound = if slow { Severity::High } else { Severity::Medium };
     let mut causes = Vec::new();
@@ -563,9 +580,9 @@ fn gpu_remedy(kind: &str) -> &'static str {
 
 /// The main thread held by long tasks
 fn held_thread(tasks: &LongTasks) -> Option<Cause> {
-    (tasks.ms > 250.0 || tasks.worst > 200.0).then(|| Cause {
+    (tasks.ms > LONG_TASKS_MS || tasks.worst > LONG_TASK_MS).then(|| Cause {
         code: "long-tasks",
-        severity: if tasks.worst > 500.0 {
+        severity: if tasks.worst > SEVERE_TASK_MS {
             Severity::High
         } else {
             Severity::Medium
@@ -584,7 +601,7 @@ fn held_thread(tasks: &LongTasks) -> Option<Cause> {
 
 /// Frames drawn though nothing changed
 fn still_frames(frames: &MapReportFrames) -> Option<Cause> {
-    (frames.still > 30 && 2 * frames.still > frames.count).then(|| Cause {
+    (frames.still > STILL_FRAMES && 2 * frames.still > frames.count).then(|| Cause {
         code: "still-frames",
         severity: Severity::Medium,
         message: format!(
@@ -675,7 +692,7 @@ fn tiles_cause(place: usize, layer: &RecordedLayer) -> Option<Cause> {
         });
     }
 
-    let waiting = layer.tiles_waiting.filter(|&waiting| waiting > 60)?;
+    let waiting = layer.tiles_waiting.filter(|&waiting| waiting > WAITING_TILES)?;
 
     Some(Cause {
         code: "rasters-waiting",
@@ -729,7 +746,10 @@ fn limit_of(
         };
     }
 
-    let slowest = hosts.iter().find(|host| host.slow());
+    let slowest = hosts
+        .iter()
+        .filter(|host| host.slow())
+        .max_by(|a, b| a.ms.median.total_cmp(&b.ms.median));
 
     if let Some(host) = slowest {
         return MapReportLimit {

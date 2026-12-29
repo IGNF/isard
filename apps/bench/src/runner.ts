@@ -13,8 +13,8 @@ const ENGINE_NAMES = {
 };
 type Engine = keyof typeof ENGINE_NAMES;
 
-/** A metric of a phase, and whether higher is better */
-type Metric = [label: string, higher: boolean, value: (p: PhaseResult) => number | undefined];
+/** A metric of a phase, whether higher is better, and what an engine without a value shows (`never` by default) */
+type Metric = [label: string, higher: boolean, value: (p: PhaseResult) => number | undefined, missing?: string];
 
 /** A line of the summary: a few numbers that tell the story, in plain words */
 interface SummaryLine {
@@ -133,7 +133,13 @@ const TILES3D_METRICS: Metric[] = [
   ['3D mesh tiles shown', true, (p) => p.meshTilesEnd],
 ];
 
-/** Detailed metrics per phase of the camera moves: the frames, then the WebGL calls a frame */
+/** Shown for the calls to the GPU an engine could not be counted on, never scored as 0 (`gpu-calls.ts`) */
+const NOT_MEASURED = 'not measured';
+
+/** Shown for a WebGL call to an engine drawing with WebGPU, which has no such call */
+const WEBGL_ONLY = 'n/a (WebGL only)';
+
+/** Detailed metrics per phase of the camera moves: the frames, then the calls to the GPU a frame */
 const MOVES_METRICS: Metric[] = [
   ['fps', true, (p) => p.fps],
   ['frame p50 ms', false, (p) => p.frameP50],
@@ -143,12 +149,12 @@ const MOVES_METRICS: Metric[] = [
   ['frames > 50 ms', false, (p) => p.over50],
   ['long tasks ms', false, (p) => p.longTaskMs],
   ['basemap complete ms', false, (p) => p.groundAfterMs],
-  ['draws / frame', false, (p) => p.gl?.draws],
-  ['bindTexture / frame', false, (p) => p.gl?.bindTexture],
-  ['texture uploads / frame', false, (p) => p.gl?.texUploads],
-  ['buffer uploads / frame', false, (p) => p.gl?.bufferUploads],
-  ['MB uploaded / frame', false, (p) => p.gl?.uploadMb],
-  ['getParameter / frame', false, (p) => p.gl?.getParameter],
+  ['draws / frame', false, (p) => p.gpu?.draws, NOT_MEASURED],
+  ['texture uploads / frame', false, (p) => p.gpu?.textureUploads, NOT_MEASURED],
+  ['buffer uploads / frame', false, (p) => p.gpu?.bufferUploads, NOT_MEASURED],
+  ['MB uploaded / frame', false, (p) => p.gpu?.uploadMb, NOT_MEASURED],
+  ['bindTexture / frame', false, (p) => p.gpu?.bindTexture, WEBGL_ONLY],
+  ['getParameter / frame', false, (p) => p.gpu?.getParameter, WEBGL_ONLY],
 ];
 
 const phase = (result: BenchResult, name: string): PhaseResult | undefined => {
@@ -174,8 +180,8 @@ const motion = (result: BenchResult, key: 'fps' | 'slowFrames'): number | undefi
   return Math.round(phases.reduce((n, p) => n + p.slowFrames * p.frames, 0) / frames);
 };
 
-/** Frame-weighted average of a per-frame WebGL count over the motion phases */
-const glMotion = (result: BenchResult, value: (p: PhaseResult) => number | undefined): number | undefined => {
+/** Frame-weighted average of a per-frame count of calls to the GPU over the motion phases */
+const gpuMotion = (result: BenchResult, value: (p: PhaseResult) => number | undefined): number | undefined => {
   const phases = moving(result).filter((p) => value(p) !== undefined);
   const frames = phases.reduce((n, p) => n + p.frames, 0);
 
@@ -204,7 +210,7 @@ const MAIN_THREAD: SummaryLine = {
   unit: 'ms',
   higher: false,
   value: (r) =>
-    r.phases.every((p) => p.longTaskMs !== undefined)
+    r.phases.length > 0 && r.phases.every((p) => p.longTaskMs !== undefined)
       ? r.phases.reduce((n, p) => n + (p.longTaskMs ?? 0), 0)
       : undefined,
   missing: 'n/a (Chrome only)',
@@ -232,7 +238,7 @@ const GPU_MEMORY: SummaryLine = {
   unit: 'MB',
   higher: false,
   value: (r) => r.gpuMb,
-  missing: 'n/a',
+  missing: NOT_MEASURED,
 };
 
 const FIRST_IMAGE: SummaryLine = {
@@ -310,7 +316,8 @@ const MOVES_SUMMARY: SummaryLine[] = [
     label: 'Hitches while moving',
     unit: 'frames > 50 ms',
     higher: false,
-    value: (r) => moving(r).reduce((n, p) => n + (p.over50 ?? 0), 0),
+    // An engine that timed out has no phase: no value, not 0
+    value: (r) => (moving(r).length ? moving(r).reduce((n, p) => n + (p.over50 ?? 0), 0) : undefined),
   },
   MAIN_THREAD,
   {
@@ -319,12 +326,19 @@ const MOVES_SUMMARY: SummaryLine[] = [
     higher: false,
     value: (r) => seconds(phase(r, '1')?.groundAfterMs),
   },
-  { label: 'Draw calls while moving', unit: 'per frame', higher: false, value: (r) => glMotion(r, (p) => p.gl?.draws) },
+  {
+    label: 'Draw calls while moving',
+    unit: 'per frame',
+    higher: false,
+    value: (r) => gpuMotion(r, (p) => p.gpu?.draws),
+    missing: NOT_MEASURED,
+  },
   {
     label: 'Uploads while moving',
     unit: 'MB per frame',
     higher: false,
-    value: (r) => glMotion(r, (p) => p.gl?.uploadMb),
+    value: (r) => gpuMotion(r, (p) => p.gpu?.uploadMb),
+    missing: NOT_MEASURED,
   },
   MEMORY,
   ALL_MEMORY,
@@ -377,8 +391,8 @@ const SCENARIOS: Record<Scenario, ScenarioSpec> = {
     title: 'Relief and orthophotos: isard vs iTowns vs CesiumJS vs Horizon',
     description:
       "The IGN's orthophotos over its relief (RGE ALTI), on the globe: view of France, flight to the Mont Blanc, " +
-      'orbit, back to France, then a jump to the Écrins. Two rounds, the second the reference. About 6 minutes.',
-    engines: ['isard', 'itowns', 'cesium'],
+      'orbit, back to France, then a jump to the Écrins. Two rounds, the second the reference. About 8 minutes.',
+    engines: ['isard', 'itowns', 'cesium', 'horizon'],
     motion: SCENE_MOTION,
     summary: sceneSummary('relief'),
     metrics: TILES3D_METRICS,
@@ -389,7 +403,7 @@ const SCENARIOS: Record<Scenario, ScenarioSpec> = {
     description:
       "Issue #138's camera moves over PLAN IGN grey drawn from its vector tiles (the Géoplateforme's style, flat, no " +
       'hillshade): from Saint-Mandé, a pan, a zoom out to 12, a pan to Paris, a zoom in to 15.5, a rotation, a tilt ' +
-      'to 60°, back; the camera set each frame, the WebGL calls counted. The goal: p95 ≤ 33 ms, no frame over 100 ms ' +
+      'to 60°, back; the camera set each frame, the calls to the GPU counted (WebGPU for isard, WebGL for MapLibre). The goal: p95 ≤ 33 ms, no frame over 100 ms ' +
       'while zooming. Two rounds, the second (reverse order) the reference. About 2 minutes.',
     engines: ['isard', 'maplibre'],
     motion: ['2', '3', '4', '5', '6', '7', '8'],
@@ -446,7 +460,7 @@ const summaryTable = (results: BenchResult[]): string => {
 const detailTable = (results: BenchResult[]): string => {
   const head = `<tr><th>phase / metric</th>${results.map((r) => `<th>${r.engine}</th>`).join('')}</tr>`;
   const rows = (results[0]?.phases.map((p) => p.phase) ?? []).flatMap((name) =>
-    SPEC.metrics.flatMap(([label, higher, metric]) => {
+    SPEC.metrics.flatMap(([label, higher, metric, missing]) => {
       const values = results.map((r) => {
         const found = r.phases.find((p) => p.phase === name);
 
@@ -459,6 +473,7 @@ const detailTable = (results: BenchResult[]): string => {
         `<tr><td>${name}: ${label}</td>${cells(
           values.map((v) => (typeof v === 'number' ? v : undefined)),
           higher,
+          missing,
         )}</tr>`,
       ];
     }),

@@ -4,20 +4,21 @@
 //! along lines, and every label's text, place and style values (along lines, those whose text fits on its line, as
 //! `MapLibre` places them).
 
-use flate2::read::GzDecoder;
+mod common;
+
+use common::gunzipped;
 use glam::DVec2;
 use isard_layers::labels::candidates::{Candidate, LabelStyle, LabelTile, Overlap, Size, candidates};
 use isard_layers::labels::glyphs;
 use isard_layers::labels::placement::{LABEL_FLOATS, QUAD_FLOATS};
-use isard_layers::labels::tile::{GlyphRanges, label_with_glyphs};
+use isard_layers::labels::tile::{GlyphRanges, TileLabels};
 use isard_layers::maplibre_style::color::parse_css_color;
 use isard_layers::maplibre_style::expression::{Compiler, Context, NoProperties};
 use isard_layers::maplibre_style::json::Json;
-use isard_layers::mvt::{self, GeometryType};
-use isard_system::{Clock, Fetch, FetchError, Request};
+use isard_layers::mvt::{self, GeometryType, TileLayer};
+use isard_system::{Clock, Fetch, FetchError, IntoBytes, Request};
 use serde_json::Value;
 use std::collections::HashMap;
-use std::io::Read;
 use std::pin::pin;
 use std::task::{Poll, Waker};
 use std::time::Duration;
@@ -43,7 +44,7 @@ impl Recorded {
             .map(|(key, entry)| {
                 (
                     entry["url"].as_str().unwrap().to_owned(),
-                    format!("{ROOT}/tests/visual/fixtures/{key}.gz"),
+                    format!("tests/visual/fixtures/{key}.gz"),
                 )
             })
             .collect();
@@ -52,12 +53,7 @@ impl Recorded {
     }
 
     fn bytes(&self, url: &str) -> Option<Vec<u8>> {
-        let file = std::fs::File::open(self.0.get(url)?).unwrap();
-        let mut bytes = Vec::new();
-
-        GzDecoder::new(file).read_to_end(&mut bytes).unwrap();
-
-        Some(bytes)
+        Some(gunzipped(self.0.get(url)?))
     }
 }
 
@@ -234,6 +230,25 @@ fn same_label(what: &str, got: &Candidate, e: &Value, zoom: f64) {
     }
 }
 
+/// A tile's labels, their glyph ranges fetched first when its texts lack some: the worker's first tiles of a font
+/// label twice
+async fn label_with_glyphs<F: Fetch<Body: IntoBytes>>(
+    (fetch, clock): (&F, &impl Clock),
+    glyphs: &GlyphRanges,
+    style: &LabelStyle,
+    layers: &[TileLayer],
+    tile: &LabelTile,
+) -> TileLabels {
+    let (labels, missing) = glyphs.label(style, layers, tile, None, clock.now());
+
+    if missing.is_empty() {
+        return labels;
+    }
+    assert_eq!(glyphs.load(fetch, clock, &missing).await, [""; 0]);
+
+    glyphs.label(style, layers, tile, None, clock.now()).0
+}
+
 #[test]
 fn tiles_are_labelled_as_the_workers_labelled_them() {
     let fixture: Value =
@@ -364,7 +379,7 @@ fn a_tile_task_labels_its_tile_with_the_glyph_ranges_it_fetches() {
     };
 
     // Before any range is read, the texts along lines are not measured: the labels lack them
-    let (first, missing) = ranges.label(&labels, &layers, &tile, None);
+    let (first, missing) = ranges.label(&labels, &layers, &tile, None, 0.0);
 
     assert!(!missing.is_empty() && first.quads.is_empty());
 
@@ -408,7 +423,7 @@ fn a_tile_task_labels_its_tile_with_the_glyph_ranges_it_fetches() {
         assert!(char::from_u32(quad[5] as u32).is_some_and(|c| !c.is_whitespace()));
     }
     // The ranges read are kept: the same tile labels at once the second time
-    assert_eq!(ranges.label(&labels, &layers, &tile, None).1, Vec::new());
+    assert_eq!(ranges.label(&labels, &layers, &tile, None, 0.0).1, Vec::new());
 }
 
 #[test]
@@ -451,7 +466,7 @@ fn the_tiles_cut_from_a_source_tile_put_back_by_rank_give_its_labels_in_its_orde
         .into_iter()
         .flat_map(|(dx, dy)| {
             let at = DVec2::new(f64::from(2 * x + dx), f64::from(2 * y + dy)) / n;
-            let part = ranges.label(&labels, &layers, &tile, Some([at, at + 1.0 / n])).0;
+            let part = ranges.label(&labels, &layers, &tile, Some([at, at + 1.0 / n]), 0.0).0;
 
             (0..part.layers.len())
                 .map(|i| {
@@ -571,7 +586,14 @@ fn a_tile_task_packs_its_labels_with_the_tile() {
     let layers = style.get("layers").unwrap().to_string();
     let glyphs = style.get("glyphs").and_then(Json::as_str).unwrap();
     let plain = TaskStyle::to_json(&layers, fixture["tiles"].as_str().unwrap(), 14, RoofMode::Data);
-    let style = TaskStyle::read(TaskStyle::with_labels(&plain, &layers, glyphs, false).as_bytes()).unwrap();
+    let style = TaskStyle::read(
+        TaskStyle::with_labels(
+            &plain,
+            &format!(r#"{{"glyphs":"{glyphs}","roofs":false,"layers":{layers}}}"#),
+        )
+        .as_bytes(),
+    )
+    .unwrap();
     // A tile of the source's deepest level, and one of its quarters two levels deeper: the labels placed in it alone
     let packed = |z: u8, x: u32, y: u32, labels_alone: bool| {
         let task = VectorTileTask {

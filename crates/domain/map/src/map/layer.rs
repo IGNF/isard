@@ -105,12 +105,6 @@ pub trait Layer {
         false
     }
 
-    /// Whether it needs the depth of the relief's ground to draw at this zoom (`FrameImages::ground_depth`: the
-    /// patterns of fills over the relief, the ground under each pixel)
-    fn wants_ground_depth(&self, _zoom: f64) -> bool {
-        false
-    }
-
     /// What it draws into the ground's pages at `zoom`, the camera's `bearing` in degrees, in place of the frame (a
     /// vector style's fills and lines, a fill or line layer's over the `relief`: `renderer::draping`); none for most
     /// layers, and for a layer that draws into the frame this time (no page is composed for it then)
@@ -266,10 +260,6 @@ impl<T: Layer + ?Sized> Layer for Box<T> {
 
     fn carries_ground(&self) -> bool {
         (**self).carries_ground()
-    }
-
-    fn wants_ground_depth(&self, zoom: f64) -> bool {
-        (**self).wants_ground_depth(zoom)
     }
 
     fn overlaid(&self, zoom: f64, bearing: f64, relief: bool) -> Option<Overlaid> {

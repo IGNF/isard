@@ -11,16 +11,18 @@ import {
   type FeatureData,
   type Filter,
   featuresOf,
+  identitiesOf,
   type Properties,
   polygonGeometry,
   propertiesJson,
+  readsIdentities,
   readsProperties,
   styleJson,
 } from '../data/features.ts';
 import { Layer, sendDrape } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
 import type { NetworkLayer } from '../networks/network.api.ts';
-import { styleValues } from '../style/values.ts';
+import { type FeatureList, styleValues } from '../style/values.ts';
 import type { Drape } from '../types.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import type { ExtrusionStyle } from './extrusions.api.ts';
@@ -51,10 +53,22 @@ interface Tile<P> {
   anchors: Float32Array | undefined;
   /** Whether the engine has its properties, for the style that reads them (again once the batch is sent anew) */
   propertiesSent?: boolean;
+  /** Whether the engine has its features' geometry types and ids, for the style that reads them (as above) */
+  identitiesSent?: boolean;
 }
+
+/** A tile's buildings as its style is evaluated for them: polygons, those of arrays without an id */
+const buildingsOf = <P>({ properties, features }: Tile<P>): FeatureList<P> => ({
+  properties,
+  feature: (index) => features?.[index] ?? { geometry: { type: 'Polygon', coordinates: [] } },
+});
 
 /** TileKey of the set given as `data` */
 const DATA = Symbol('data');
+
+/** What the engine reads as no value (`isard_graphic_engine::renderer::feature_tables::NO_VALUE`): a network without a
+ * limit (`Infinity`, which a shader's comparisons need not keep) reaches up to it */
+const NO_VALUE = 1e29;
 
 /** What the extrusion layer keeps and sends to the engine: its buildings by tile, each tile a batch of the engine, the
  * network coloring them, the raster draped on their roofs; its public methods are the generated `ExtrusionLayer`'s
@@ -273,14 +287,15 @@ export abstract class ExtrusionLayerBase<P = Properties> extends Layer {
     // Each feature's roof as the style names it, and its height, not a number where the style gives none (the engine
     // makes it as its slopes do, where 0 would flatten it); none: all flat
     const flat = roof === 'flat';
-    const values = styleValues(flat ? {} : { roof, roofHeight }, tile.properties);
+    const values = styleValues(flat ? {} : { roof, roofHeight }, buildingsOf(tile));
     const roofs = flat ? [] : tile.properties.map((_, i) => values.of(roof, i) ?? 'flat');
     const heights = flat
       ? new Float32Array()
       : Float32Array.from(tile.properties, (_, i) => values.of(roofHeight, i) ?? Number.NaN);
 
-    // A batch sent anew: the engine forgets its properties
+    // A batch sent anew: the engine forgets its properties and its identities
     tile.propertiesSent = false;
+    tile.identitiesSent = false;
 
     engine.setExtrusionBatch(
       id,
@@ -310,6 +325,13 @@ export abstract class ExtrusionLayerBase<P = Properties> extends Layer {
       engine.setFeatureProperties(id, propertiesJson(properties, count), tile.batch);
       tile.propertiesSent = true;
     }
+    // Buildings given as arrays have no id, and are the polygons the engine takes them for
+    if (tile.features && !tile.identitiesSent && readsIdentities(Object.values(style))) {
+      const { types, ids } = identitiesOf((i) => tile.features?.[i], count);
+
+      engine.setFeatureIdentities(id, types, ids, tile.batch);
+      tile.identitiesSent = true;
+    }
     engine.styleFeatures(id, 'extrusions', styleJson(style, properties, count), this.map.clock.time, tile.batch);
   }
 
@@ -318,7 +340,7 @@ export abstract class ExtrusionLayerBase<P = Properties> extends Layer {
     // A network removed (or not created) links to nothing
     const network = n && n.layer.id >= 0 ? n.layer.id : undefined;
 
-    engine.linkExtrusionNetwork(id, network, n ? Math.min(n.max, 1e29) : 0);
+    engine.linkExtrusionNetwork(id, network, n ? Math.min(n.max, NO_VALUE) : 0);
   }
 
   /** @internal */

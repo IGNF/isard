@@ -1,7 +1,7 @@
 //! An eye of an immersive session (`WebXR`) laid into the session's layer: the eye's image, drawn as any frame is, over
-//! the whole viewport (`Material::Eye`), then the controllers' rays over it (`Material::EyeRays`), with no depth: always
-//! seen, as a pointer is. The layer is the headset's, in a format of its own (`material::EyeLayer`); the caller sets
-//! the eye's viewport in it.
+//! the whole viewport (`Material::Eye`), then the controllers' rays over it (`Material::EyeRays`), with no depth:
+//! always seen, as a pointer is. The layer is the headset's, in a format of its own (`material::EyeLayer`); the caller
+//! sets the eye's viewport in it.
 
 use super::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span};
 use super::graph::Listed;

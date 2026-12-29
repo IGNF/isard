@@ -54,7 +54,7 @@ pub struct BlockUniforms {
 }
 
 /// A batch of blocks: its feature tables, its anchor, its blocks sorted by square. What it keeps on the GPU is by
-/// handle (`isard_rhi::memory`), but its overlay (on the relief's and the rasters' pools until #529's step 4)
+/// handle (`isard_rhi::memory`), but its overlay (on the relief's and the rasters' pools)
 struct Batch {
     features: FeatureTables,
     overlay: Overlay,

@@ -20,26 +20,6 @@ use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 
 #[cfg(target_arch = "wasm32")]
-#[wasm_bindgen(typescript_custom_section)]
-const TYPES: &str = r#"
-/** What the engine expects from a pool of decoding workers (`Engine.setTileLoader`) */
-export interface TileLoaderLike {
-  abort(id: number): void;
-  /**
-   * A raster tile's image decoded at `size` × `size`, with its four edges' pixels (`size` RGBA8 pixels each: the top
-   * and bottom rows from the left, the left and right columns from the top), which the engine reads for the
-   * orthophotos padded with white (`raster::blank`); null when the pool cannot (no worker left): the engine decodes it
-   * then. Rejects when decoding fails or `signal` aborts
-   */
-  decodeImage?(
-    blob: Blob,
-    size: number,
-    signal: AbortSignal,
-  ): Promise<{ bitmap: ImageBitmap; edges: Uint8Array<ArrayBuffer> } | null>;
-}
-"#;
-
-#[cfg(target_arch = "wasm32")]
 impl Engine {
     /// Task `request` of a 3D Tiles content finished (`taskArrived`): its words (`Loaded::to_words`) and the images
     /// the worker prepared for its tile, one per index of its mesh's images (an `ImageBitmap`, a `CompressedTexture`,
@@ -104,7 +84,7 @@ impl Engine {
 
     /// 3D Tiles (b3dm / glb textured meshes, external tilesets) from the URL of a `tileset.json`. `max_error`:
     /// screen-space error (CSS pixels) above which a tile is refined; 16 is the usual value, lower is finer.
-    /// `geoid`: its heights are altitudes (NGF-IGN69), each tile raised by the French geoid onto the relief.
+    /// `geoid`: its heights are altitudes (NGF-IGN69; IGN78 in Corsica), each tile raised by the French geoid onto the relief.
     /// `compress_textures` (default true): its opaque images compressed for the GPU in the workers (BC1 or ETC1, an
     /// eighth of RGBA8's memory). `splats` (`map.addSplats`): the URL is a file of Gaussian splats, not a tileset, placed
     /// by this JSON of `SplatsOptions`' placing fields (`city::splats::Placement`).
@@ -168,6 +148,15 @@ impl Engine {
 
             layer.set_style(max_error, opacity, point_size, color);
         }
+    }
+
+    /// Shows a 3D Tiles layer or hides it, its tiles kept
+    #[wasm_bindgen(js_name = setTiles3dShown)]
+    pub fn set_tiles3d_shown(&mut self, id: u32, shown: bool) {
+        if let Some(layer) = self.layer_mut::<Tiles3dLayer>(id) {
+            layer.shown = shown;
+        }
+        (self.map_view.redraw)();
     }
 
     /// Each feature of a 3D Tiles layer its color (null: the layer's)
@@ -272,27 +261,39 @@ impl Engine {
 
     /// The first feature of a 3D Tiles layer's tiles drawn whose properties `matches` takes, the finest tiles first:
     /// `[properties, feature]`, its properties and its index in its tile; undefined if none
+    ///
+    /// # Errors
+    ///
+    /// Throws (to JavaScript) what `matches` throws
     #[cfg(target_arch = "wasm32")]
     #[wasm_bindgen(js_name = tiles3dFind, unchecked_return_type = "[properties: Record<string, unknown>, feature: number] | undefined")]
-    #[must_use]
     pub fn tiles3d_find(
         &self,
         id: u32,
         #[wasm_bindgen(unchecked_param_type = "(properties: Record<string, unknown>) => boolean")]
         matches: &js_sys::Function,
-    ) -> JsValue {
-        self.layer::<Tiles3dLayer>(id)
-            .and_then(|layer| {
-                layer.find(&|properties, row| {
-                    // A function that throws matches nothing
-                    matches
-                        .call1(&JsValue::NULL, &feature_js(properties, row))
-                        .is_ok_and(|answer| answer.is_truthy())
-                })
-            })
-            .map_or(JsValue::UNDEFINED, |(properties, feature)| {
+    ) -> Result<JsValue, crate::host::Error> {
+        let Some(layer) = self.layer::<Tiles3dLayer>(id) else {
+            return Ok(JsValue::UNDEFINED);
+        };
+        let thrown = std::cell::RefCell::new(None);
+        let found = layer.find(&|properties, row| {
+            match matches.call1(&JsValue::NULL, &feature_js(properties, row)) {
+                Ok(answer) => answer.is_truthy(),
+                // The search ends at the feature the function throws on
+                Err(error) => {
+                    *thrown.borrow_mut() = Some(error);
+                    true
+                }
+            }
+        });
+
+        match thrown.into_inner() {
+            Some(error) => Err(error.into()),
+            None => Ok(found.map_or(JsValue::UNDEFINED, |(properties, feature)| {
                 js_sys::Array::of2(&feature_js(&properties, feature as usize), &JsValue::from(feature)).into()
-            })
+            })),
+        }
     }
 
     /// Counters of a 3D Tiles layer, undefined if there is none with this id

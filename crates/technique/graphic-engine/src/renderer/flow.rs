@@ -1,7 +1,7 @@
 //! The trails of a flow's particles in the GPU's memory (`scene::flow`: the field, the particles, the ring of their
-//! trails), drawn on the globe and the relief, animated: wind maps, currents. The ring is a table (one slot of rows written per step), drawn as segments from the oldest to the newest,
-//! fading with their age, colored by the speed (`Material::Flow`, `flow.wgsl`). Drawn in 3D, the trails stay where they
-//! are as the camera moves.
+//! trails), drawn on the globe and the relief, animated: wind maps, currents. The ring is a table (one slot of rows
+//! written per step), drawn as segments from the oldest to the newest, fading with their age, colored by the speed
+//! (`Material::Flow`, `flow.wgsl`). Drawn in 3D, the trails stay where they are as the camera moves.
 
 use super::draw::{Bindings, Draw, DrawList, Material, Mesh, Passes, Resources, Span};
 use super::frame::LayerFrame;

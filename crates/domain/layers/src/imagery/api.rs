@@ -165,7 +165,7 @@ pub struct PanoramaOptions {
     pub calibration_url: Option<String>,
     /// CRS of the positions (default the GeoJSON's `crs` member, else `EPSG:2154`)
     pub crs: Option<String>,
-    /// Altitudes above the geoid (NGF-IGN69), raised by the RAF20 geoid onto the IGN relief (default true in
+    /// Altitudes above the geoid (NGF-IGN69; IGN78 in Corsica), raised by the French geoid onto the IGN relief (default true in
     /// Lambert-93)
     pub geoid: Option<bool>,
     /// 360° photos instead, in the order of their walk: one equirectangular image each, where it was taken and the way

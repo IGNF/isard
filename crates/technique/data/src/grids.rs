@@ -15,6 +15,10 @@ pub struct Grid {
     /// The level: its kind (`height above ground`, `isobaric`…) and value (metres, pascals…), when the file gives one
     #[cfg_attr(isard_api, api(ts = "{ kind: string; value: number }"))]
     pub level: Option<(String, f64)>,
+    /// The member of an ensemble it is of (a GRIB2 perturbation number, negative for a negative perturbation; a CF
+    /// `realization`), when the file gives one
+    #[cfg_attr(isard_api, api(ts = "number"))]
+    pub member: Option<i32>,
     /// When it is valid (milliseconds since 1970, UTC), when the file gives it
     pub time: Option<f64>,
     /// Columns, from west to east

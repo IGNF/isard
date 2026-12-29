@@ -1,5 +1,5 @@
 /**
- * Horizon (Siradel, 26.1.1: C++ in WebAssembly, WebGL 2) running the benchmark's relief scene. Its 3D Tiles are 1.0
+ * Horizon (Siradel: C++ in WebAssembly, WebGL 2) running the benchmark's relief scene. Its 3D Tiles are 1.0
  * only (Bâtiments 3D, 1.1, refused), it requests no tile of the Lille mesh (no error said) and it reads no COPC: the
  * other scenes are kept here to look at, not in the runs. Horizon tells no loading state, so the view is loaded when the page's network
  * and its threads has been quiet for a second (`network.ts`), and its first image when a tile of the ortho has arrived.
@@ -7,6 +7,7 @@
 import './network.ts';
 import { HrzApi } from '@siradel-oss/horizon-api';
 import { HrzCoreBackend } from '@siradel-oss/horizon-core';
+import { version } from '@siradel-oss/horizon-core/package.json';
 import { HrzProtocol } from '@siradel-oss/horizon-protocol';
 import { countGpuMemory } from './gpu-memory.ts';
 import { answeredSome, downloading, networkIdle } from './network.ts';
@@ -147,7 +148,7 @@ const setPose = (pose: Pose): void => {
 Object.assign(window, { bench: { api } });
 
 await benchmark({
-  name: 'Horizon 26.1.1',
+  name: `Horizon ${version}`,
   setPose,
   // The ground and the mesh load through the same requests: both settled together
   idle: () => {

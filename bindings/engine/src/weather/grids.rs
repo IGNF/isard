@@ -108,7 +108,7 @@ fn against_page(url: &str) -> String {
     crate::js::page_base().map_or_else(|| url.to_owned(), |base| isard_system::url::resolve(&base, url))
 }
 
-/// A grid as the page reads it (`Grid`): no standard name, units, level or time where the file says none
+/// A grid as the page reads it (`Grid`): no standard name, units, level, member or time where the file says none
 fn grid_to_page(grid: &Grid) -> JsValue {
     let object = Object::new();
     let set = |key: &str, value: JsValue| {
@@ -128,6 +128,9 @@ fn grid_to_page(grid: &Grid) -> JsValue {
         let _ = Reflect::set(&level, &"kind".into(), &kind.as_str().into());
         let _ = Reflect::set(&level, &"value".into(), &(*value).into());
         set("level", level.into());
+    }
+    if let Some(member) = grid.member {
+        set("member", member.into());
     }
     if let Some(time) = grid.time.filter(|t| t.is_finite()) {
         set("time", time.into());

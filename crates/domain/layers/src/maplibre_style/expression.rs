@@ -40,8 +40,8 @@ pub struct Context<'a> {
     pub zoom: f64,
     /// The feature's geometry type (`["geometry-type"]`, a legacy filter's `$type`)
     pub geometry_type: GeometryType,
-    /// The feature's id (`["id"]`)
-    pub id: Option<u64>,
+    /// The feature's id (`["id"]`): a tile's whole number, or a GeoJSON feature's (`Identities`)
+    pub id: Option<f64>,
     /// The feature's properties (`["get", …]`)
     pub properties: &'a dyn Properties,
 }
@@ -885,6 +885,15 @@ impl Expression {
         }
     }
 
+    /// Every value it can take, as the style writes them, null where an operator isard does not know stands; None if one
+    /// of them is computed (from a property, by joining texts…)
+    #[must_use]
+    pub fn outcomes(&self) -> Option<Vec<Value<'_>>> {
+        let mut found = Vec::new();
+
+        self.node.outcomes(&mut found).then_some(found)
+    }
+
     /// Whether it holds for a feature at a zoom, as a condition: false for an operator isard does not know, None where
     /// it has no value otherwise, an evaluation error included
     pub(super) fn holds<'a>(&'a self, ctx: &Context<'a>) -> Option<bool> {
@@ -973,7 +982,6 @@ impl Node {
             E::Zoom => Value::Number(ctx.zoom),
             E::Get(name) => ctx.properties.get(name).unwrap_or(Value::Null),
             E::GetComputed(key) => match key.present(ctx, bound)? {
-                Value::String(k) if k == "$type" => Value::str(geometry_name(ctx.geometry_type)),
                 Value::String(k) => ctx.properties.get_text(&k).unwrap_or(Value::Null),
                 Value::Unsupported => Value::Unsupported,
                 _ => Value::Null,
@@ -989,7 +997,7 @@ impl Node {
                 Lookup::Unsupported => Value::Unsupported,
             },
             E::NotHas(name) => Value::Bool(ctx.properties.get(name).is_none()),
-            E::Id => ctx.id.map_or(Value::Null, |id| Value::Number(id as f64)),
+            E::Id => ctx.id.map_or(Value::Null, Value::Number),
             E::GeometryType => Value::str(geometry_name(ctx.geometry_type)),
             E::Concat(parts) | E::Format(parts) => {
                 let mut joined = String::new();
@@ -1149,6 +1157,11 @@ impl Node {
             }
             E::In(needle, haystack) => {
                 let needle = needle.evaluate(ctx, bound)?;
+
+                // A list written in the style is compared in place: no list made for each feature
+                if let E::Literal(Constant::Array(list)) = &**haystack {
+                    return Some(Value::Bool(list.iter().any(|c| constant_is(c, &needle))));
+                }
 
                 Value::Bool(match haystack.evaluate(ctx, bound)? {
                     Value::String(s) => s.contains(sought(&needle).as_ref()),
@@ -1346,6 +1359,34 @@ impl Node {
     /// Whether it or one of its parts is one `test` takes
     fn any(&self, test: &dyn Fn(&Node) -> bool) -> bool {
         test(self) || self.parts().into_iter().any(|p| p.any(test))
+    }
+
+    /// The values it can take added to `found`; false if one is computed (`Expression::outcomes`)
+    fn outcomes<'a>(&'a self, found: &mut Vec<Value<'a>>) -> bool {
+        let mut chosen: Vec<&Node> = match self {
+            Node::Literal(value) => {
+                found.push(value.value());
+
+                return true;
+            }
+            Node::Unsupported => {
+                found.push(Value::Null);
+
+                return true;
+            }
+            Node::Coalesce(values) => values.iter().collect(),
+            Node::Case(branches, _) => branches.iter().map(|(_, value)| value).collect(),
+            Node::Match(_, branches, _) => branches.iter().map(|(_, value)| value).collect(),
+            Node::Step(_, _, stops) => stops.iter().map(|(_, value)| value).collect(),
+            Node::Let(..) => Vec::new(),
+            _ => return false,
+        };
+
+        if let Node::Case(_, last) | Node::Match(_, _, last) | Node::Step(_, last, _) | Node::Let(_, last) = self {
+            chosen.push(last);
+        }
+
+        chosen.into_iter().all(|value| value.outcomes(found))
     }
 
     /// The zooms of its `interpolate` and `step` stops on the zoom, anywhere in it (a step's also just before it)

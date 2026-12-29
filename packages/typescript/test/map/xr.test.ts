@@ -325,6 +325,48 @@ describe('immersive session', () => {
     }
   });
 
+  test('a session whose layer or space cannot be made is ended, not left in the headset', async () => {
+    const host = {
+      engine: () => gpuEngine(() => undefined),
+      center: (): [number, number] => [0, 0],
+      elevationAt: () => undefined,
+      pause: () => undefined,
+      featureAt: () => undefined,
+    };
+    const own = Reflect.get(globalThis, 'XRGPUBinding');
+    const previousSpace = session.requestReferenceSpace;
+    let ended = 0;
+
+    listeners.set('end', [() => (ended += 1)]);
+    Reflect.set(
+      globalThis,
+      'XRGPUBinding',
+      class {
+        getPreferredColorFormat = () => 'rgba8unorm';
+        createProjectionLayer = () => {
+          throw new Error('no layer');
+        };
+      },
+    );
+    await expect(startXR(host, 'immersive-vr')).rejects.toThrow('cannot draw the session');
+    expect(ended).toBe(1);
+    Reflect.set(
+      globalThis,
+      'XRGPUBinding',
+      class {
+        getPreferredColorFormat = () => 'rgba8unorm';
+        createProjectionLayer = () => ({});
+      },
+    );
+    session.requestReferenceSpace = async () => {
+      throw new Error('no space');
+    };
+    await expect(startXR(host, 'immersive-vr')).rejects.toThrow('no space');
+    expect(ended).toBe(2);
+    session.requestReferenceSpace = previousSpace;
+    Reflect.set(globalThis, 'XRGPUBinding', own);
+  });
+
   test('a browser that does not bind WebXR to WebGPU: no session, said so', async () => {
     const host = {
       engine: () => ({ gpuDevice: () => ({}), renderXrTexture: () => false }),
@@ -334,7 +376,7 @@ describe('immersive session', () => {
       featureAt: () => undefined,
     };
 
-    expect(startXR(host, 'immersive-vr')).rejects.toThrow('does not bind WebXR to WebGPU (XRGPUBinding)');
+    await expect(startXR(host, 'immersive-vr')).rejects.toThrow('does not bind WebXR to WebGPU (XRGPUBinding)');
   });
 
   test('supported only where the browser also binds WebXR to WebGPU (XRGPUBinding)', async () => {
@@ -407,4 +449,27 @@ describe('immersive session', () => {
       Reflect.deleteProperty(globalThis, 'XRGPUBinding');
     }
   });
+});
+
+test("two maps made together: the page's `requestAdapter` is its own again once both are", async () => {
+  const requestAdapter = async () => 'the adapter';
+  const gpu = { requestAdapter };
+  const previousGpu = Reflect.get(navigator, 'gpu');
+  let end: () => void = () => undefined;
+
+  Object.defineProperty(navigator, 'gpu', { configurable: true, value: gpu });
+  Reflect.set(globalThis, 'XRGPUBinding', class {});
+  try {
+    const slow = withXrAdapters(() => new Promise<void>((resolve) => (end = resolve)));
+
+    await withXrAdapters(async () => undefined);
+    // The first map still being made
+    expect(gpu.requestAdapter).not.toBe(requestAdapter);
+    end();
+    await slow;
+    expect(gpu.requestAdapter).toBe(requestAdapter);
+  } finally {
+    Object.defineProperty(navigator, 'gpu', { configurable: true, value: previousGpu });
+    Reflect.deleteProperty(globalThis, 'XRGPUBinding');
+  }
 });

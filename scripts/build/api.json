@@ -65,7 +65,7 @@
       ]
     },
     "addFlow": {
-      "doc": "A flow layer of `particles` particles (default 16384, rounded up to a multiple of 4096) with trails of `trail`\npositions (default 24), still and without fields (`setFlowFields`)\n\n# Errors\n\nThrows (to JavaScript) when the trails need a table past the GPU's largest texture",
+      "doc": "A flow layer of `particles` particles (default `PARTICLES`, rounded up to a multiple of 4096) with trails of `trail`\npositions (default `TRAIL`), still and without fields (`setFlowFields`)\n\n# Errors\n\nThrows (to JavaScript) when the trails need a table past the GPU's largest texture",
       "params": [
         {
           "name": "particles",
@@ -142,13 +142,13 @@
           "type": "Option<Vec<f64>>"
         },
         {
-          "name": "sea",
-          "type": "Option<bool>"
+          "name": "reference",
+          "type": "Option<String>"
         }
       ]
     },
     "addModels": {
-      "doc": "A layer of a model file at `url` (resolved against the page, or a `blob:` URL of the page's bytes): a glTF\nbinary, or a COLLADA document (`format` `\"collada\"`, its textures next to it), loaded by the map's model tasks\n(`setTasks`), its instances to come (`setModelInstances`), placed at the map's time (`setMapTime`);\n`altitude_reference` `\"sea\"`: their altitudes above the ellipsoid, else above the relief. `built_in`: a model\nisard makes in place of a file (`placed::models::BuiltInModel::of`: a tree, a street lamp, street furniture), a\ntree's `colors` its trunk's then its crown's (sRGB-encoded RGBA; not numbers: its own). A model that fails to\nload or decode, or a format or a built-in model not known, leaves the layer empty. The `format` is a string, as\nin `TaskHost.start`",
+      "doc": "A layer of a model file at `url` (resolved against the page, or a `blob:` URL of the page's bytes): a glTF\nbinary, or a COLLADA document (`format` `\"collada\"`, its textures next to it), loaded by the map's model tasks\n(`setTasks`), its instances to come (`setModelInstances`), placed at the map's time (`setMapTime`);\n`altitude_reference`: what their altitudes are above (an `AltitudeReference`'s name; the relief without). `built_in`: a model\nisard makes in place of a file (`placed::models::BuiltInModel::of`: a tree, a street lamp, street furniture), a\ntree's `colors` its trunk's then its crown's (sRGB-encoded RGBA; not numbers: its own). A model that fails to\nload or decode, or a format or a built-in model not known, leaves the layer empty. The `format` is a string, as\nin `TaskHost.start`",
       "params": [
         {
           "name": "url",
@@ -341,7 +341,7 @@
       ]
     },
     "addStreetWind": {
-      "doc": "A street wind layer of `particles` particles (default 16384) with trails of `trail` positions (default 24),\nwithout streets yet (`setStreetWindStreets`)\n\n# Errors\n\nThrows (to JavaScript) when the trails need a table past the GPU's largest texture",
+      "doc": "A street wind layer of `particles` particles (default `PARTICLES`) with trails of `trail` positions (default `TRAIL`),\nwithout streets yet (`setStreetWindStreets`)\n\n# Errors\n\nThrows (to JavaScript) when the trails need a table past the GPU's largest texture",
       "params": [
         {
           "name": "particles",
@@ -354,7 +354,7 @@
       ]
     },
     "addTiles3d": {
-      "doc": "3D Tiles (b3dm / glb textured meshes, external tilesets) from the URL of a `tileset.json`. `max_error`:\nscreen-space error (CSS pixels) above which a tile is refined; 16 is the usual value, lower is finer.\n`geoid`: its heights are altitudes (NGF-IGN69), each tile raised by the French geoid onto the relief.\n`compress_textures` (default true): its opaque images compressed for the GPU in the workers (BC1 or ETC1, an\neighth of RGBA8's memory). `splats` (`map.addSplats`): the URL is a file of Gaussian splats, not a tileset, placed\nby this JSON of `SplatsOptions`' placing fields (`city::splats::Placement`).\n\nThe tileset is read later: a bad one leaves the layer empty\n\n# Errors\n\n`splats` is not a placement",
+      "doc": "3D Tiles (b3dm / glb textured meshes, external tilesets) from the URL of a `tileset.json`. `max_error`:\nscreen-space error (CSS pixels) above which a tile is refined; 16 is the usual value, lower is finer.\n`geoid`: its heights are altitudes (NGF-IGN69; IGN78 in Corsica), each tile raised by the French geoid onto the relief.\n`compress_textures` (default true): its opaque images compressed for the GPU in the workers (BC1 or ETC1, an\neighth of RGBA8's memory). `splats` (`map.addSplats`): the URL is a file of Gaussian splats, not a tileset, placed\nby this JSON of `SplatsOptions`' placing fields (`city::splats::Placement`).\n\nThe tileset is read later: a bad one leaves the layer empty\n\n# Errors\n\n`splats` is not a placement",
       "params": [
         {
           "name": "url",
@@ -548,8 +548,8 @@
           "type": "Option<Vec<f64>>"
         },
         {
-          "name": "sea",
-          "type": "Option<bool>"
+          "name": "reference",
+          "type": "Option<String>"
         }
       ]
     },
@@ -612,17 +612,21 @@
       "api": {
         "rename_all": "lowercase"
       },
-      "doc": "Where the lines' points stand when they have a third coordinate",
+      "doc": "What an altitude is above: `'ground'`, `'sea'` or `'ellipsoid'`",
       "kind": "enum",
       "name": "AltitudeReference",
       "variants": [
         {
-          "doc": "Metres above the ground",
+          "doc": "Metres above the ground: the relief, as drawn",
           "name": "Ground"
         },
         {
-          "doc": "Metres above the sea",
+          "doc": "Metres above the sea: the geoid, where the relief draws it",
           "name": "Sea"
+        },
+        {
+          "doc": "Metres above the ellipsoid (a GNSS height, the heights of 3D Tiles)",
+          "name": "Ellipsoid"
         }
       ]
     },
@@ -643,7 +647,7 @@
             "python": false,
             "ts": "(t: number) => number"
           },
-          "doc": "Progress over time, both 0 to 1: a page's function, not Python's (sampled at once by the engine)",
+          "doc": "Progress over time, both 0 to 1: a page's function, not Python's (sampled at once by the\nengine; what it throws the move throws, and a progress that is no number is an error)",
           "name": "easing",
           "type": "Option<Page>"
         }
@@ -805,41 +809,41 @@
       "api": {
         "interface": true
       },
-      "doc": "Sky, horizon and fog over the plane, with the names and meanings of `MapLibre`'s `setSky`",
+      "doc": "Sky, horizon and fog over the plane, with the names and meanings of `MapLibre`'s `setSky`. The defaults are isard's\nown, paler and with less fog than `MapLibre`'s, given beside them",
       "fields": [
         {
           "api": {},
-          "doc": "A CSS color (default `#9cc7ec`)",
+          "doc": "A CSS color (default `#9cc7ec`; `MapLibre`'s: `#88C6FC`)",
           "name": "sky_color",
           "type": "Option<String>"
         },
         {
           "api": {},
-          "doc": "(default `#e8f1f8`)",
+          "doc": "(default `#e8f1f8`; `MapLibre`'s: `#ffffff`)",
           "name": "horizon_color",
           "type": "Option<String>"
         },
         {
           "api": {},
-          "doc": "(default `#f2f5f8`)",
+          "doc": "(default `#f2f5f8`; `MapLibre`'s: `#ffffff`)",
           "name": "fog_color",
           "type": "Option<String>"
         },
         {
           "api": {},
-          "doc": "Blend from the horizon to the sky color, share of the field of view above the horizon, 0-1 (default 0.6)",
+          "doc": "Blend from the horizon to the sky color, share of the field of view above the horizon, 0-1 (default 0.6;\n`MapLibre`'s: 0.8)",
           "name": "sky_horizon_blend",
           "type": "Option<f64>"
         },
         {
           "api": {},
-          "doc": "Blend from the horizon to the fog color below the horizon, 0-1 (default 0.7)",
+          "doc": "Blend from the horizon to the fog color below the horizon, 0-1 (default 0.7; `MapLibre`'s: 0.8)",
           "name": "horizon_fog_blend",
           "type": "Option<f64>"
         },
         {
           "api": {},
-          "doc": "Share of the distance to the far plane over which the ground fades into the fog, 0-1 (default 0.4)",
+          "doc": "Share of the distance to the far plane over which the ground fades into the fog, 0-1 (default 0.4;\n`MapLibre`'s: 0.5)",
           "name": "fog_ground_blend",
           "type": "Option<f64>"
         }
@@ -1384,7 +1388,7 @@
             "returns": "[west: number, south: number, east: number, north: number]"
           },
           "async": false,
-          "doc": "Longitudes and latitudes the view covers on the ground: `[west, south, east, north]`",
+          "doc": "Longitudes and latitudes the view covers on the ground: `[west, south, east, north]`. Across the antimeridian\nthey go past ±180° (`[170, -10, 190, 10]`), so that west stays less than east; every longitude (-180 to 180) for a\nview of more than the world or with a pole in it",
           "export": "get_bounds",
           "flags": [],
           "name": "get_bounds",
@@ -1873,13 +1877,13 @@
       "fields": [
         {
           "api": {},
-          "doc": "Metres of its foot above the ground (or above the ellipsoid, `altitudeReference: 'sea'`); 0 by default",
+          "doc": "Metres of its foot above the ground (or above the sea, `altitudeReference: 'sea'`); 0 by default",
           "name": "altitude",
           "type": "Option<f64>"
         },
         {
           "api": {},
-          "doc": "What the altitude is above: `'ground'` (the relief, the default) or `'sea'` (the ellipsoid), as the models'",
+          "doc": "What the altitude is above: `'ground'` (the relief, the default), `'sea'` (the geoid, as the relief's\naltitudes) or `'ellipsoid'` (a GNSS height)",
           "name": "altitude_reference",
           "type": "Option<AltitudeReference>"
         },
@@ -1921,7 +1925,7 @@
       "fields": [
         {
           "api": {},
-          "doc": "The map's milliseconds a millisecond of the page: 3600 an hour a second (default 1, or the one set before)",
+          "doc": "The map's milliseconds a millisecond of the page: 3600 an hour a second (default 1, or the one set before);\nbelow 0 the time runs backwards",
           "name": "speed",
           "type": "Option<f64>"
         },
@@ -2434,7 +2438,7 @@
       "api": {
         "description": true
       },
-      "doc": "The keys of a map's description (`map.toSpec`, `map.setSpec`), in the order of the SDK's `MapDescription`, whose\nJSON Schema is made from it: the scene's settings, the camera, the layers, the controls. A declaration only: what\nchanges from one description to the next is found by the page (`map/description-state.ts`) until the layers' and\nthe scene's options are held in Rust",
+      "doc": "The keys of a map's description (`map.toSpec`, `map.setSpec`), in the order of the SDK's `MapDescription`, whose\nJSON Schema is made from it: the scene's settings, the camera, the layers, the controls. A declaration only: what\nchanges from one description to the next is found by the page (`map/description-state.ts`), which\nholds the layers' options",
       "kind": "enum",
       "name": "DescriptionKey",
       "variants": [
@@ -3651,7 +3655,7 @@
             "returns": "Promise<Grid[]>"
           },
           "async": false,
-          "doc": "The grids of a GRIB2 or classic NetCDF file (its URL, or its bytes): a weather or ocean model's fields on grids\nof longitudes and latitudes, read on a decoding worker by the grid module (loaded with the first file). GRIB2 on\na regular latitude/longitude grid, packed simply, in groups or in groups of spatial differences (NOAA's GFS);\nNetCDF-3 with the CF conventions. `windFields` pairs a wind's components into the fields of `addFlow`;\n`options.signal` aborts the reading",
+          "doc": "The grids of a GRIB2 or classic NetCDF file (its URL, or its bytes): a weather or ocean model's fields on grids\nof longitudes and latitudes, read on a decoding worker by the grid module (loaded with the first file). GRIB2 on\na regular latitude/longitude grid, packed simply, in groups, in groups of spatial differences (NOAA's GFS) or\nwith CCSDS (Météo-France's AROME, ECMWF's open data);\nNetCDF-3 with the CF conventions. `windFields` pairs a wind's components into the fields of `addFlow`;\n`options.signal` aborts the reading",
           "export": "read_grids",
           "flags": [],
           "name": "read_grids",
@@ -3680,7 +3684,7 @@
             "returns": "TimedField[]"
           },
           "async": false,
-          "doc": "The fields of a flow layer from grids: their east and north components (by their standard names\n`eastward_wind`… or names `UGRD`, `u10`…; `which` names them) paired by time and level, at a level (by default\nthe first found: a model's 10 m wind), sorted by time",
+          "doc": "The fields of a flow layer from grids: their east and north components (by their standard names\n`eastward_wind`… or names `UGRD`, `u10`…; `which` names them) paired by time, level, ensemble member and place,\nsorted by time. One component at one level, of one member and over one region: those of the first found that\n`which` allows (a model's 10 m wind). Throws when an east component has several north ones, none with its name",
           "export": "wind_fields",
           "flags": [],
           "name": "wind_fields",
@@ -3909,7 +3913,7 @@
             "py": "float | dict[str, float]",
             "ts": "number | { top?: number; right?: number; bottom?: number; left?: number }"
           },
-          "doc": "Room left around the box, CSS pixels: one for all sides, or each (`top`, `right`, `bottom`, `left`; default 40)",
+          "doc": "Room left around the box, CSS pixels: one for all sides, or each (`top`, `right`, `bottom`, `left`, none on\na side left out); default 40",
           "name": "padding",
           "type": "Option<f64>"
         },
@@ -4679,7 +4683,7 @@
           "api": {
             "ts": "string | URL"
           },
-          "doc": "The folder isard's files are served from (its engine, `isard_webgpu_bg.wasm`, its modules, `isard_points_bg.wasm`,\n`isard_potree_bg.wasm`, `isard_tiles3d_bg.wasm`, `isard_sog_bg.wasm`, `isard_draco_bg.wasm`, `isard_ktx2_bg.wasm`,\n`isard_collada_bg.wasm`, `isard_ifc_bg.wasm`, `isard_vector_tiles_bg.wasm`, `isard_archives_bg.wasm`, `isard_nitf_bg.wasm`, `isard_regrid_bg.wasm`, `isard_grid_bg.wasm`, and its worker, `decoder.worker.js`): one option for a bundler that moves them, the `…Url` options\nbelow for each one. `isard/vite` sets it for the whole page; default next to the module",
+          "doc": "The folder isard's files are served from: every `isard_*_bg.wasm` of the package's `dist/wasm`, and its worker,\n`decoder.worker.js`. One option for a bundler that moves them, the `…Url` options below for each one. `isard/vite` sets it for the whole page; default next to the module",
           "name": "assets_url",
           "type": "Option<Page>"
         },
@@ -4733,7 +4737,7 @@
           "api": {
             "ts": "number | false"
           },
-          "doc": "Workers decoding 3D Tiles and the model layers' files off the main thread: a count, or false to decode on the main\nthread (default: cores - 1, 1 to 4; without workers a model's file is decoded by the same jobs in the page, loaded\nwith the first model). False (or 0) also decodes the PNG relief and reprojects the equirectangular rasters on the main thread,\nelse done by the vector tiles' workers",
+          "doc": "Workers decoding 3D Tiles and the model layers' files off the main thread: a count, or false to decode on the main\nthread (default: cores - 1, 1 to 4; without workers a model's file is decoded by the same jobs in the page, loaded\nwith the first model). False (or 0) also decodes the PNG relief and reprojects the equirectangular rasters on the\nmain thread, else done by the vector tiles' workers. Vector tiles are read by a worker whatever is given here: a\npage whose security policy forbids workers shows none",
           "name": "workers",
           "type": "Option<Page>"
         },
@@ -4996,6 +5000,14 @@
           "doc": "The level: its kind (`height above ground`, `isobaric`…) and value (metres, pascals…), when the file gives one",
           "name": "level",
           "type": "Option<(String, f64)>"
+        },
+        {
+          "api": {
+            "ts": "number"
+          },
+          "doc": "The member of an ensemble it is of (a GRIB2 perturbation number, negative for a negative perturbation; a CF\n`realization`), when the file gives one",
+          "name": "member",
+          "type": "Option<i32>"
         },
         {
           "api": {},
@@ -6072,7 +6084,7 @@
           "api": {
             "option": true
           },
-          "doc": "Lines in space: each point at its third coordinate, metres above the ground (`'ground'`) or above the sea\n(`'sea'`; a point without one at 0), hidden by what stands in front of it (a measure from a roof to the street, a\nflight path, a cable). Without it, the lines lie on the ground (their third coordinates left out)",
+          "doc": "Lines in space: each point at its third coordinate, metres above the ground (`'ground'`), the sea (`'sea'`) or\nthe ellipsoid (`'ellipsoid'`), 0 for a point without one; hidden by what stands in front of them (a measure from\na roof to the street, a flight path, a cable). Without it, the lines lie on the ground (their third coordinates\nleft out)",
           "name": "altitude_reference",
           "type": "Option<AltitudeReference>"
         }
@@ -7270,7 +7282,7 @@
         },
         {
           "api": {},
-          "doc": "Metres above the ground (or above the ellipsoid, `altitudeReference: 'sea'`); 0 by default",
+          "doc": "Metres above the ground (or the sea, or the ellipsoid: the layer's `altitudeReference`); 0 by default",
           "name": "altitude",
           "type": "Option<f64>"
         },
@@ -7576,12 +7588,11 @@
         },
         {
           "api": {
-            "option": true,
-            "ts": "'ground' | 'sea'"
+            "option": true
           },
-          "doc": "What the altitudes are above: `'ground'` (the relief, the default) or `'sea'` (the ellipsoid)",
+          "doc": "What the altitudes are above: `'ground'` (the relief, the default), `'sea'` (the geoid, where the relief draws the\nsea level) or `'ellipsoid'`",
           "name": "altitude_reference",
-          "type": "Option<String>"
+          "type": "Option<AltitudeReference>"
         },
         {
           "api": {
@@ -7675,7 +7686,7 @@
         },
         {
           "api": {},
-          "doc": "Metres above the ellipsoid, or above the relief (the layer's `altitudeReference`)",
+          "doc": "Metres above the relief, the sea or the ellipsoid (the layer's `altitudeReference`)",
           "name": "altitude",
           "type": "f64"
         },
@@ -8262,7 +8273,7 @@
         },
         {
           "api": {},
-          "doc": "Altitudes above the geoid (NGF-IGN69), raised by the RAF20 geoid onto the IGN relief (default true in\nLambert-93)",
+          "doc": "Altitudes above the geoid (NGF-IGN69; IGN78 in Corsica), raised by the French geoid onto the IGN relief (default true in\nLambert-93)",
           "name": "geoid",
           "type": "Option<bool>"
         },
@@ -8442,7 +8453,7 @@
           },
           "doc": "A flat photo, or a 360° one",
           "name": "projection",
-          "type": "String"
+          "type": "Projection"
         },
         {
           "api": {},
@@ -8659,7 +8670,7 @@
           },
           "doc": "A flat photo, or a 360° one (equirectangular)",
           "name": "projection",
-          "type": "String"
+          "type": "Projection"
         },
         {
           "api": {},
@@ -9019,7 +9030,7 @@
           "api": {
             "option": true
           },
-          "doc": "Its altitudes are above the geoid (NGF-IGN69), raised by the RAF20 geoid height; default for Lambert-93 and the\nCC zones",
+          "doc": "Its altitudes are above the geoid (NGF-IGN69; IGN78 in Corsica), raised by the French geoid's height; default for Lambert-93 and the\nCC zones",
           "name": "geoid",
           "type": "Option<bool>"
         },
@@ -10139,7 +10150,7 @@
             "returns": "number"
           },
           "async": false,
-          "doc": "Height of the French geoid above the ellipsoid at a position (metres; 0 away from France): what turns an\naltitude (NGF-IGN69: the BD TOPO's, the RGE ALTI's) into a height above the ellipsoid (`fitBounds`, `refine`)",
+          "doc": "Height of the French geoid above the ellipsoid at a position (metres; 0 away from France): what turns an\naltitude (NGF-IGN69, IGN78 in Corsica: the BD TOPO's, the RGE ALTI's) into a height above the ellipsoid (`fitBounds`, `refine`)",
           "export": "geoid_height",
           "flags": [],
           "name": "geoid_height",
@@ -10842,7 +10853,7 @@
       "api": {
         "alias": "[lon: number, lat: number, height?: number]"
       },
-      "doc": "A point of a line of sight: where it stands, and metres above the ground (a roof's height, an eye's)",
+      "doc": "A point of a line of sight: where it stands, and metres above what is drawn there (the relief, a roof, a mesh)",
       "fields": [
         {
           "api": {},
@@ -10858,7 +10869,7 @@
         },
         {
           "api": {},
-          "doc": "Metres above the ground",
+          "doc": "Metres above what is drawn there",
           "name": "height",
           "type": "Option<f64>"
         }
@@ -11694,7 +11705,7 @@
           "api": {
             "default": "false"
           },
-          "doc": "Shown without its icon where the icon does not fit (default false)",
+          "doc": "Its icon shown without it where the text does not fit (default false)",
           "name": "text_optional",
           "type": "Styled<bool>"
         },
@@ -11761,7 +11772,7 @@
           "api": {
             "default": "false"
           },
-          "doc": "Shown without its text where the text does not fit (default false)",
+          "doc": "The text shown without it where the icon does not fit (default false)",
           "name": "icon_optional",
           "type": "Styled<bool>"
         },
@@ -12141,7 +12152,7 @@
         },
         {
           "api": {},
-          "doc": "A boundary's echelon, as written on it (`XX` for divisions, `III` for regiments; default the numeric SIDC's)",
+          "doc": "A boundary's echelon, as written on it (`XX` for divisions, `III` for regiments; default the SIDC's)",
           "name": "echelon",
           "type": "Option<String>"
         },
@@ -12375,7 +12386,7 @@
       "api": {
         "interface": true
       },
-      "doc": "A source of relief: a model, the altitudes of a `url`, or in a composed relief (`TerrainOptions.sources`) a\nconstant `height`, where it applies (`bounds`, `mask`) and how (`mode`)",
+      "doc": "A source of relief: a model, the altitudes of a `url`, or a constant `height`, where it applies (`bounds`, `mask`) and how (`mode`)",
       "fields": [
         {
           "api": {},
@@ -12883,7 +12894,7 @@
         },
         {
           "api": {},
-          "doc": "Its heights are altitudes above the geoid (NGF-IGN69), as the IGN's Bâtiments 3D, rather than above the\nellipsoid (3D Tiles as specified): each tile raised by the French geoid, onto the IGN relief (default false)",
+          "doc": "Its heights are altitudes above the geoid (NGF-IGN69; IGN78 in Corsica), as the IGN's Bâtiments 3D, rather than above the\nellipsoid (3D Tiles as specified): each tile raised by the French geoid, onto the IGN relief (default false)",
           "name": "geoid",
           "type": "Option<bool>"
         },
@@ -14141,7 +14152,7 @@
         },
         {
           "api": {},
-          "doc": "A coverage at this altitude (metres above sea level) in place of the scene's tint: the plane at that altitude\n(the shell round the globe) tinted where an observer sees it and where one reaches it hidden by the relief, the\nbuildings or the 3D Tiles (a radar's coverage of an aircraft flying there; the elevation limits by `tilt` and\n`verticalFov`, the azimuth's by `direction` and `fov`), left out under the relief",
+          "doc": "A coverage at this altitude (metres above the sea, as the relief's altitudes) in place of the scene's tint: the\nplane at that altitude (the shell round the globe) tinted where an observer sees it and where one reaches it\nhidden by the relief, the buildings or the 3D Tiles (a radar's coverage of an aircraft flying there; the\nelevation limits by `tilt` and `verticalFov`, the azimuth's by `direction` and `fov`), left out under the relief",
           "name": "altitude",
           "type": "Option<f64>"
         },
@@ -14310,7 +14321,7 @@
           "type": "GeoMap"
         }
       ],
-      "doc": "Volumes between a floor and a ceiling (airspace and safety areas, corridors, range rings): polygons as they are,\npoints as circles of a `radius`, lines as corridors of a `width`, each between its feature's floor and ceiling\n(metres above the ground or the sea; flight levels through `flightLevel`), drawn translucent, hidden by the relief\nwhere it stands before them, picked; a point or a track tested against them (`at`, `along`)",
+      "doc": "Volumes between a floor and a ceiling (airspace and safety areas, corridors, range rings): polygons as they are,\npoints as circles of a `radius`, lines as corridors of a `width`, each between its feature's floor and ceiling\n(metres above the ground, the sea or the ellipsoid; flight levels through `flightLevel`), drawn translucent, hidden by the relief\nwhere it stands before them, picked; a point or a track tested against them (`at`, `along`)",
       "kind": "class",
       "methods": [
         {
@@ -14528,6 +14539,14 @@
           "doc": "The level: its kind (`height above ground`, `isobaric`…) and value (metres, pascals…)",
           "name": "level",
           "type": "Option<(String, f64)>"
+        },
+        {
+          "api": {
+            "ts": "number"
+          },
+          "doc": "The member of an ensemble (default the first found)",
+          "name": "member",
+          "type": "Option<i32>"
         }
       ],
       "kind": "struct",
@@ -14808,7 +14827,7 @@
         },
         {
           "api": {},
-          "doc": "Its matrices, the coarsest first",
+          "doc": "Its matrices, in the document's order",
           "name": "matrices",
           "type": "Vec<WmtsMatrix>"
         }
@@ -15053,6 +15072,26 @@
         }
       ],
       "returns": "Result<JsValue, JsError>"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
+        "module": "geodesy"
+      },
+      "async": false,
+      "doc": "Whether altitudes given with positions in the CRS named are above the geoid (NGF-IGN69) unless the page says:\nLambert-93 and the CC zones (`isard_geodesy::file_crs`, the rule of a point cloud's files too)",
+      "export": "geoidByDefault",
+      "flags": [],
+      "kind": "function",
+      "name": "geoid_by_default",
+      "params": [
+        {
+          "name": "name",
+          "type": "&str"
+        }
+      ],
+      "returns": "bool"
     },
     {
       "api": {
@@ -15341,6 +15380,26 @@
       "params": [
         {
           "name": "name",
+          "type": "&str"
+        }
+      ],
+      "returns": "bool"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
+        "module": "map"
+      },
+      "async": false,
+      "doc": "Whether a URL is a `GeoTIFF`'s (`.tif`, `.tiff`, before its query): read as a Cloud-Optimized one",
+      "export": "isCog",
+      "flags": [],
+      "kind": "function",
+      "name": "is_cog",
+      "params": [
+        {
+          "name": "url",
           "type": "&str"
         }
       ],
@@ -15755,7 +15814,7 @@
         "module": "services"
       },
       "async": false,
-      "doc": "The first request of a collection's features of an OGC API - Features service: its first page",
+      "doc": "The first request of a collection's features of an OGC API - Features service: its first page\n\n# Errors\n\nThe box is not four numbers",
       "export": "ogcFeaturesUrls",
       "flags": [],
       "kind": "function",
@@ -15824,7 +15883,7 @@
           "type": "u32"
         }
       ],
-      "returns": "String"
+      "returns": "Result<String, JsError>"
     },
     {
       "api": {

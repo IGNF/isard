@@ -10,6 +10,7 @@ use crate::camera::View;
 use crate::camera::tiles::key_tile;
 use crate::camera::tiles::{ReliefTops, StreamedTiles, TileId, TileMeasure};
 use glam::{DMat4, DVec2, DVec3};
+use isard_geodesy::projection::Projection;
 use isard_graphic_engine::renderer::ground::{Clock, Ground, GroundSource, GroundView};
 use isard_graphic_engine::renderer::pages::Tile;
 use isard_graphic_engine::streaming::Streaming;
@@ -37,11 +38,15 @@ pub fn ground_view(view: &View) -> GroundView {
 pub struct GroundTiles {
     source: XyzSource,
     stream: Streaming<()>,
-    /// The view (its matrix, center and scale: a pan or a zoom about the center may keep the matrix of the local
-    /// frame) and the relief's tops of the last traversal: the next one runs only if either changed
-    seen: Option<((DMat4, DVec2, f64), ReliefTops)>,
+    /// The view and the relief's tops of the last traversal: the next one runs only if either changed
+    seen: Option<(ViewKey, ReliefTops)>,
     tiles: Vec<Tile>,
 }
+
+/// What the tiles in view depend on: the view's matrix, center and scale (a pan or a zoom about the center may keep the
+/// matrix of the local frame), its pixels per metre of altitude, and its projection (two UTM zones seen from the same
+/// camera have the same numbers)
+type ViewKey = (DMat4, DVec2, [f64; 2], Option<Projection>);
 
 impl Default for GroundTiles {
     fn default() -> Self {
@@ -63,7 +68,12 @@ impl GroundTiles {
     /// The tiles the ground is drawn over in `view`, lifted by the relief's `tops`, the most wanted first (the
     /// nearest to the eye)
     pub fn update(&mut self, view: &View, tops: &ReliefTops) -> &[Tile] {
-        let key = (view.view_proj, view.center, view.world_size);
+        let key = (
+            view.view_proj,
+            view.center,
+            [view.world_size, view.vertical],
+            view.plane.map(|plane| plane.plane()),
+        );
         let changed = self
             .seen
             .as_ref()
@@ -157,6 +167,29 @@ fn uncovered(tiles: &[TileId], drawn: &HashSet<TileId>, depth: u8) -> Vec<TileId
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::camera::Camera;
+
+    #[test]
+    fn another_projection_under_a_still_camera_has_its_own_tiles() {
+        // Two UTM zones at the same place: the same numbers in the view, the grid's north turned by some 16°
+        let view = |epsg: u32| {
+            let mut camera = Camera::new(6.0, 48.0, 9.0);
+
+            (camera.width, camera.height) = (1600.0, 900.0);
+            camera.plane = Projection::from_epsg(epsg);
+            camera.view()
+        };
+        let tops = ReliefTops::default();
+        let mut kept = GroundTiles::default();
+        let before = kept.update(&view(32631), &tops).to_vec();
+        let mut after = kept.update(&view(32635), &tops).to_vec();
+        let mut fresh = GroundTiles::default().update(&view(32635), &tops).to_vec();
+
+        assert_ne!(after, before);
+        after.sort_unstable();
+        fresh.sort_unstable();
+        assert_eq!(after, fresh);
+    }
 
     #[test]
     fn what_is_drawn_is_left_out_of_the_tiles_round_it() {

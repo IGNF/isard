@@ -91,7 +91,6 @@ impl ViewHost for Engine {
         let (memory, targets) = (&self.shared.memory, &self.map_view.targets);
 
         self.scene_depth = targets.camera().map(|images| scene::SceneDepth::of(memory, images));
-        self.ground_depth = targets.ground().map(|images| scene::SceneDepth::of(memory, images));
     }
 
     /// The earliest frame asked for is the only one kept: one asked for later than it is dropped (its asker asks again
@@ -186,10 +185,15 @@ impl Engine {
     /// Draws a frame: the backdrop, the ground; returns true while tiles are still loading (a new frame will be asked
     /// through `redraw`)
     pub fn render(&mut self) -> bool {
-        // A target or a pipeline wgpu does not make is the engine's own fault: its errors on the device are reported
-        // by wgpu
-        let next = isard_graphic_engine::renderer::frame::frame(&mut ViewFrame(self), None)
-            .unwrap_or_else(|e| unreachable!("wgpu reports its errors itself: {e}"));
+        let next = match isard_graphic_engine::renderer::frame::frame(&mut ViewFrame(self), None) {
+            Ok(next) => next,
+            // A target the GPU does not make: this frame is left out, the engine goes on
+            Err(error) => {
+                isard_system::platform::error(&format!("a frame not drawn: {error}"));
+
+                return false;
+            }
+        };
 
         if let Some(at) = next.wake_at {
             self.wake_at(at);

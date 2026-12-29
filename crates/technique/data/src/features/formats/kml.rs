@@ -58,8 +58,13 @@ pub fn read(bytes: &[u8], kind: Kind) -> Result<Features, String> {
     root.descendants("Placemark", &mut found);
     for placemark in found {
         writer.feature();
-        style_properties(&mut writer, shared(placemark.child_text("styleUrl")));
-        style_properties(&mut writer, placemark.child("Style"));
+
+        let mut polygons = Vec::new();
+
+        placemark.descendants("Polygon", &mut polygons);
+        for style in [shared(placemark.child_text("styleUrl")), placemark.child("Style")] {
+            style_properties(&mut writer, style, !polygons.is_empty());
+        }
         for key in ["name", "description", "address", "styleUrl"] {
             if let Some(value) = placemark.child_text(key) {
                 writer.set(key.to_owned(), PropertyValue::Text(value.to_owned()));
@@ -171,8 +176,9 @@ fn color(element: Option<&Element>) -> Option<(String, f64)> {
     Some((css, (alpha / 255.0 * 1000.0).round() / 1000.0))
 }
 
-/// A style's colors as simplestyle's properties
-fn style_properties(writer: &mut FeaturesWriter, style: Option<&Element>) {
+/// A style's colors as simplestyle's properties; `polygon` whether the placemark has one, whose outline the style of the
+/// polygons may leave out (a line sharing that style keeps its own)
+fn style_properties(writer: &mut FeaturesWriter, style: Option<&Element>, polygon: bool) {
     let Some(style) = style else {
         return;
     };
@@ -200,7 +206,7 @@ fn style_properties(writer: &mut FeaturesWriter, style: Option<&Element>) {
     if poly.and_then(|p| p.child_text("fill")) == Some("0") {
         set("fill-opacity", PropertyValue::Number(0.0));
     }
-    if poly.and_then(|p| p.child_text("outline")) == Some("0") {
+    if polygon && poly.and_then(|p| p.child_text("outline")) == Some("0") {
         set("stroke-opacity", PropertyValue::Number(0.0));
     }
     if let Some((css, _)) = color(style.child("IconStyle")) {
@@ -242,5 +248,20 @@ mod tests {
 
         assert_eq!(points.geometry.positions, [1.0, 2.0]);
         assert_eq!(read(KML, Kind::Polygons).unwrap().geometry.offsets[2], [0, 4]);
+    }
+
+    #[test]
+    fn a_style_without_outline_hides_the_polygons_not_the_lines() {
+        let kml = br#"<kml><Document>
+          <Style id="s"><LineStyle><color>ff0000ff</color></LineStyle><PolyStyle><outline>0</outline></PolyStyle></Style>
+          <Placemark><styleUrl>#s</styleUrl><LineString><coordinates>0,0 1,1</coordinates></LineString></Placemark>
+          <Placemark><styleUrl>#s</styleUrl><MultiGeometry><Polygon><outerBoundaryIs><LinearRing>
+            <coordinates>0,0 1,0 1,1 0,0</coordinates></LinearRing></outerBoundaryIs></Polygon></MultiGeometry></Placemark>
+        </Document></kml>"#;
+        let lines = read(kml, Kind::Lines).unwrap();
+        let opacity = |feature: usize| lines.attributes.value("stroke-opacity", feature);
+
+        assert_eq!(opacity(0), PropertyValue::Number(1.0));
+        assert_eq!(opacity(1), PropertyValue::Number(0.0));
     }
 }

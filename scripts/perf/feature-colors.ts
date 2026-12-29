@@ -19,15 +19,16 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import puppeteer, { type CDPSession, type Page, type Protocol } from 'puppeteer-core';
+import { readArgs } from '../shared/args.ts';
 import { gpuFlags, proxyFlags, systemChrome } from '../shared/chrome.ts';
+import { takeMeasureLock } from '../shared/measure-lock.ts';
 import { serveFiles } from '../shared/server.ts';
 
 const root = join(import.meta.dir, '../..');
-const args = process.argv.slice(2);
-const option = (name: string) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
-const example = args.find((a) => !a.startsWith('--')) ?? 'batiments-3d-theme';
+const { named, has, option } = readArgs();
+const example = named[0] ?? 'batiments-3d-theme';
 const tolerance = Number(option('tolerance') ?? 30);
-const headed = args.includes('--headed');
+const headed = has('headed');
 const saved = option('frames');
 const angle = option('angle');
 /** Left to load before the moves */
@@ -37,6 +38,8 @@ const RELAYED = 'https://prd-ign-mut-bat3.s3.sbg.io.cloud.ovh.net/*';
 const MAGENTA = '#ff00ff';
 /** The last step, the features' colors taken off: magenta expected */
 const CONTROL = 'control';
+
+await takeMeasureLock();
 
 // The repository's files: the examples at /examples/
 const { origin, stop } = serveFiles(root);

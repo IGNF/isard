@@ -309,12 +309,15 @@ impl<B: NativeBackend> NativeMap<B> {
                 (&view, &copies),
                 ((x, y), radius, only.as_deref()),
                 (self.size, self.map_view.pixel_ratio),
+                self.map_view.swipe.as_ref(),
                 &(),
             )
             .inspect_err(|e| isard_system::platform::warn(&format!("isard: the picking pass: {e}")))
             .ok()
             .flatten();
         let ground = self.ground_mercator(x, y);
+        // The fills tested on the ground: those shown at the point
+        let only = self.map_view.shown_at(x, only);
 
         self.picks.push(Pick { drawn, ground, only })
     }
@@ -332,6 +335,11 @@ impl<B: NativeBackend> NativeMap<B> {
 
             return None;
         };
+        let pixels = pixels.unwrap_or_else(|error| {
+            isard_system::platform::warn(&format!("isard: a pick not read back: {error}"));
+
+            Vec::new()
+        });
         let drawn = pick.drawn.as_ref().map(|drawn| (drawn, pixels.as_slice()));
 
         Some(PickAnswer {
@@ -417,7 +425,15 @@ impl<B: NativeBackend> ViewHost for NativeMap<B> {
     }
 
     fn place_things(&mut self) {
-        for (id, instances) in self.map_view.layered.choose_placed() {
+        let (chosen, wake_at) = self
+            .map_view
+            .layered
+            .choose_placed(isard_system::platform::now(), &isard_system::platform::warn);
+
+        if let Some(at) = wake_at {
+            ViewHost::wake_at(self, at);
+        }
+        for (id, instances) in chosen {
             if let Some(models) = self.layer_mut::<HeldModels>(id) {
                 models.models.set_instances(instances);
             }
@@ -487,22 +503,30 @@ impl<B: NativeBackend> ViewHost for NativeMap<B> {
         let [r, g, b] = BACKGROUND.map(f64::from);
         let mut renderer = self.map_view.renderer.borrow_mut();
 
-        self.backend
+        let drawn = self
+            .backend
             .draw_into(surface, self.map_view.pixel_ratio, |backend, output| {
                 renderer
                     .draw(backend, (frame.nodes, &effects), [r, g, b, 1.0], output)
                     .map(|_| ())
-            })
+            })?;
+
+        // Skipped: asked for again, unless the window has no size (it asks for a frame once it has one)
+        if !drawn && self.size.0 > 0 && self.size.1 > 0 {
+            (self.map_view.redraw)();
+        }
+
+        Ok(())
     }
 }
 
-/// The light of the application's map (`map::sun`) by day; at `night` the sun is under the horizon: no shadows, the
+/// The light of the application's map over `center` (`map::sun`) by day; at `night` the sun is under the horizon: no shadows, the
 /// night's tint, the lights
-pub(super) fn light(night: bool) -> Option<Sun> {
+pub(super) fn light(night: bool, center: [f64; 2]) -> Option<Sun> {
     let (azimuth, altitude, opacity, dusk) = if night {
         (f64::NAN, f64::NAN, 0.0, 1.0)
     } else {
-        super::map::sun()
+        super::map::sun(center)
     };
 
     sunlight::sunlight(azimuth, altitude, opacity, dusk)

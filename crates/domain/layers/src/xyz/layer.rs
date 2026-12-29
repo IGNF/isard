@@ -15,7 +15,7 @@
 //! same tiles: each is planned as it is asked (`super::reprojection`), its source tiles are downloaded
 //! into a mosaic, and the GPU draws the tile into its slot from it (`isard_graphic_engine::renderer::pages::slots`).
 //!
-//! - `isard_layers::xyz`: its tiles streamed (`tiles`), their URLs (`template`), their download's timeouts, the plan
+//! - `super`: its tiles streamed (`tiles`), their URLs (`template`), their download's timeouts, the plan
 //!   of a tile of another grid (`reprojection`, `grid`, `file_grid`, `source_images`), one attempt at a tile through
 //!   the host (`attempt`, `host`), a server's answers for no data (`blank`), what a layer's mask leaves of a tile
 //!   (`mask`)
@@ -25,7 +25,7 @@ use super::attempt::{self, AltitudeSource, ImagesOnly, Pixels};
 use super::blank::Blank;
 use super::file_grid::FileGrid;
 use super::grid::Grid;
-use super::host::{ANSWER_TIMEOUT_MS, Aborts, BODY_TIMEOUT_MS, DecodedImage, FetchFailure, RasterHost, give_up_after};
+use super::host::{Aborts, DecodedImage, FetchFailure, RasterHost, timed_out};
 use super::mask::{Cover, DataMask, Mask};
 use super::tiles::{Kind, RasterTiles};
 use super::{download, template};
@@ -45,10 +45,10 @@ use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 
-/// Finest level a raster source accepts (tile coordinates stay within `u32`, `1 << z` too)
-pub const MAX_Z: u8 = 30;
+/// Finest level a raster source accepts: the ground's, whose tiles these are drawn on
+pub const MAX_Z: u8 = isard_map::ground::pyramid::MAX_LEVEL;
 /// Texture slots per layer (256 KB each): 256 slots = 64 MB of GPU memory
-const SLOTS: usize = 256;
+const SLOTS: usize = isard_graphic_engine::renderer::pages::MAX_SLOTS;
 /// GPU memory of the pool of a layer with larger tiles (bytes): its slot count follows, from 96 to `SLOTS`
 const POOL_BYTES: usize = 96 << 20;
 /// Pauses before the retries of a tile after a transient error (milliseconds; the last attempt has none): those of a
@@ -59,8 +59,8 @@ const RETRY_PAUSES_MS: [f64; download::ATTEMPTS as usize] = [
     0.0,
 ];
 
-/// What a raster source loads and how it is shown, from the page (`addRaster`, `addRelief`…); `A`: where its tiles'
-/// altitudes come from, for one of altitudes (the relief)
+/// What a raster source loads and how it is shown, from the page (`addRaster` and the other raster layers); `A`: where
+/// its tiles' altitudes come from, for one of altitudes (the relief)
 pub struct RasterOptions<H: RasterHost, A: AltitudeSource<H> = ImagesOnly> {
     /// Template: `{z}`, `{x}`, `{y}` (WMTS, XYZ) or `{bbox}` (WMS `GetMap` in EPSG:3857, `ArcGIS` `exportImage`: west,
     /// south, east, north in Mercator metres of the body)
@@ -164,6 +164,8 @@ pub struct RasterLayer<H: RasterHost, A: AltitudeSource<H> = ImagesOnly> {
     pub caps: Option<super::caps::Caps<H>>,
     /// Its server's blank tiles, the page's and those known of its URL (`Blank::of`)
     blank: Rc<Blank>,
+    /// Whether a tile failed for good, said on the console, since the source was set
+    failure_said: bool,
     /// What reads its images' edges off the page's main thread (`set_decoders`), for a source padded with white
     decoders: Rc<H::Decoders>,
 }
@@ -196,6 +198,7 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
 
         Self {
             blank: Rc::new(Blank::of(&options.url, &options.blank)),
+            failure_said: false,
             decoders: Rc::default(),
             options,
             tiles,
@@ -296,8 +299,32 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
                 Err(FetchFailure::Missing) => self.tiles.missing(node),
                 Err(FetchFailure::Transient) => self.tiles.failed(node, now),
                 Err(FetchFailure::Throttled) => self.tiles.throttled(node, now),
+                Err(FetchFailure::Refused(why)) => {
+                    self.say_failure(&why);
+                    self.tiles.failed(node, now);
+                }
+                Err(FetchFailure::Final(why)) => {
+                    self.say_failure(&why);
+                    self.tiles.missing(node);
+                }
             }
         }
+    }
+
+    /// Says a refusal or a failure for good on the console: the first since the source was set, the others being most
+    /// often the same
+    pub(super) fn say_failure(&mut self, why: &str) {
+        if !self.failure_said {
+            H::warn(&format!(
+                "isard: {why} (this layer's next refusals and failures for good not reported)"
+            ));
+            self.failure_said = true;
+        }
+    }
+
+    /// The blank tiles of its server (`super::blank`)
+    pub(super) fn blank_tiles(&self) -> Rc<[(u32, u64)]> {
+        self.blank.tiles.clone()
     }
 
     /// Uploads queued tiles until `until` (`host::now`'s clock, the frame's budget; at least one), the rest waits for
@@ -400,8 +427,7 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
     }
 
     /// Starts at `now` (ms) the download of the tile of `node`; `urgent`: with a high fetch priority (else low). A
-    /// request its server does not answer within `ANSWER_TIMEOUT_MS`, or not wholly within `BODY_TIMEOUT_MS`, is given
-    /// up as a failure
+    /// request past its time (`timed_out`) is given up as a failure at once, whatever it still waits for
     fn request(&mut self, node: u32, tile: TileId, (urgent, now): (bool, f64)) {
         let inbox = self.inbox.clone();
         let Some(abort) = H::Abort::start() else {
@@ -427,14 +453,27 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
         let decoders = Rc::clone(&self.decoders);
         // A page's loader answers at once: only its whole time counts
         let responded = Rc::new(Cell::new(loader.is_some()));
-        let (done, timed_out) = (Rc::new(Cell::new(false)), Rc::new(Cell::new(false)));
+        let done = Rc::new(Cell::new(false));
         let redraw = self.redraw.clone();
 
         self.requests.insert(node, (number, abort.clone()));
-        give_up_after::<H>(ANSWER_TIMEOUT_MS, &abort, (Some(&responded), &done, &timed_out));
-        give_up_after::<H>(BODY_TIMEOUT_MS, &abort, (None, &done, &timed_out));
+        {
+            let (abort, responded, done) = (abort.clone(), responded.clone(), done.clone());
+            let (inbox, redraw) = (inbox.clone(), redraw.clone());
+
+            H::spawn(async move {
+                timed_out::<H>(&responded, &done).await;
+                if !done.get() && !abort.aborted() {
+                    abort.abort();
+                    inbox
+                        .borrow_mut()
+                        .push((node, number, tile, Err(FetchFailure::Transient)));
+                    redraw();
+                }
+            });
+        }
         H::spawn(async move {
-            // Transient errors (network, server) are retried; "no tile here" and "fewer requests" are final
+            // Transient errors (network, server) are asked again at once; the others are the tree's to ask again, or not
             let mut pixels = Err(FetchFailure::Transient);
 
             for (attempt, pause) in RETRY_PAUSES_MS.iter().enumerate() {
@@ -473,19 +512,11 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
             }
 
             done.set(true);
-            if timed_out.get() {
-                if let Ok(pixels) = &pixels {
-                    pixels.close();
-                }
-                inbox
-                    .borrow_mut()
-                    .push((node, number, tile, Err(FetchFailure::Transient)));
-                redraw();
-            } else if !abort.aborted() {
+            if !abort.aborted() {
                 inbox.borrow_mut().push((node, number, tile, pixels));
                 redraw();
             } else if let Ok(pixels) = pixels {
-                // Cancelled: the tree no longer waits for it
+                // Cancelled or past its time: the tree no longer waits for it
                 pixels.close();
             }
         });
@@ -555,6 +586,7 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
     pub fn set_source(&mut self, url: String) {
         self.blank = Rc::new(Blank::of(&url, &self.options.blank));
         self.options.url = url;
+        self.failure_said = false;
         self.abort_requests();
         self.tiles.invalidate();
     }
@@ -777,6 +809,13 @@ impl<H: RasterHost, A: AltitudeSource<H>> isard_map::ground::Raster for RasterLa
 
 /// The map's relief is a raster layer whose tiles are altitudes
 impl<H: RasterHost, A: AltitudeSource<H>> isard_map::ground::Relief for RasterLayer<H, A> {
+    fn raised_by_geoid(&self) -> bool {
+        self.options
+            .relief
+            .as_ref()
+            .is_some_and(AltitudeSource::raised_by_geoid)
+    }
+
     fn kept_altitudes(&self) -> Option<&isard_map::ground::kept::KeptAltitudes> {
         self.tiles.kept_altitudes()
     }
@@ -811,12 +850,17 @@ pub fn raster_mut<L: Layer + ?Sized, H: RasterHost>(
 #[cfg(all(test, feature = "native"))]
 pub(super) mod tests {
     use super::*;
+    use crate::xyz::scripted::{self, Answer, Scripted};
     use isard_map::camera::Camera;
     use isard_map::camera::tiles::ReliefTops;
     use isard_rhi::memory::Numbers;
 
     /// A raster layer on the ground, none of its tiles loaded
     pub(in crate::xyz) fn source() -> RasterLayer<crate::xyz::native::Native> {
+        layer()
+    }
+
+    fn layer<H: RasterHost>() -> RasterLayer<H> {
         let options = RasterOptions {
             url: "https://tiles.test/{z}/{x}/{y}.png".into(),
             min_z: 0,
@@ -836,7 +880,7 @@ pub(super) mod tests {
             clip: UNCLIPPED,
         };
 
-        RasterLayer::<crate::xyz::native::Native>::new(&Numbers::default(), options, look, Rc::new(|| {}))
+        RasterLayer::new(&Numbers::default(), options, look, Rc::new(|| {}))
     }
 
     #[test]
@@ -879,5 +923,70 @@ pub(super) mod tests {
             .push((load.node, 2, tile, Err(FetchFailure::Transient)));
         source.take_arrivals(20.0);
         assert!(!source.tiles.awaits(load.node));
+    }
+
+    /// The requests a layer makes over a minute of frames, all answered `status`: the tiles asked for, and what is said
+    fn a_minute_of(status: u16) -> (Vec<String>, Vec<String>) {
+        let mut layer = layer::<Scripted>();
+        let mut camera = Camera::new(2.35, 48.85, 12.0);
+
+        (camera.width, camera.height) = (1280.0, 800.0);
+        let before = (scripted::asked().len(), scripted::said().len());
+
+        scripted::answer_all(Answer::Status(status));
+        for _ in 0..60 {
+            let now = Scripted::now();
+
+            layer.tiles.update(&camera.view(), &ReliefTops::default(), (false, now));
+            layer.ask(now);
+            scripted::pass(1000.0);
+            layer.take_arrivals(Scripted::now());
+        }
+
+        (
+            scripted::asked().split_off(before.0),
+            scripted::said().split_off(before.1),
+        )
+    }
+
+    #[test]
+    fn a_tile_refused_is_asked_for_again_the_refusal_said_once() {
+        for (status, again) in [(400, false), (401, true), (403, true)] {
+            let (mut asked, said) = a_minute_of(status);
+            let requests = asked.len();
+
+            assert!(requests > 1, "{requests}");
+            asked.sort_unstable();
+            asked.dedup();
+            // After 1, 2, 4, 8, 16 then 30 s: a handful of times in a minute, no more
+            assert_eq!(
+                requests > asked.len(),
+                again,
+                "{status}: {requests} requests of {} tiles",
+                asked.len()
+            );
+            assert!(
+                requests <= 7 * asked.len(),
+                "{status}: {requests} requests of {} tiles",
+                asked.len()
+            );
+            assert_eq!(said.len(), 1, "{said:?}");
+            assert!(said[0].contains(&status.to_string()), "{said:?}");
+        }
+    }
+
+    #[test]
+    fn a_tile_its_server_fails_to_give_is_asked_for_again_without_a_word() {
+        let (mut asked, said) = a_minute_of(500);
+        let requests = asked.len();
+
+        asked.sort_unstable();
+        asked.dedup();
+        assert!(
+            requests > asked.len() * 3,
+            "{requests} requests of {} tiles",
+            asked.len()
+        );
+        assert!(said.is_empty(), "{said:?}");
     }
 }

@@ -14,7 +14,7 @@ systems; it does not rewrite what the engine does, it sets its parameters.
 - [`services`](services/) (`isard-services`): remote services, one question and one answer each, over the `Fetch`
   port: geocoding, routes and isochrones, altitudes at points, catalogs (WMTS capabilities, OGC API collections); the
   Géoplateforme's by default.
-- [`widgets`](widgets/) (`isard-widgets`): the logic of the map's widgets, without drawing them: the scale bar's
-  length and width.
+- [`widgets`](widgets/) (`isard-widgets`): the logic of the map's widgets, without drawing them: the scale bar,
+  the coordinates' text, the minimap's view.
 
-The target architecture: [the target architecture](../../docs/contribute/target.md).
+Why these crates: [the architecture decisions](../../docs/contribute/decisions.md#ten-crates).

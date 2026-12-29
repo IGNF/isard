@@ -21,19 +21,19 @@ pub struct PointCloudFile {
 /// Whether a URL is an EPT's `ept.json`
 #[must_use]
 pub fn is_ept(url: &str) -> bool {
-    path_of(url).ends_with("ept.json")
+    name_of(url) == "ept.json"
 }
 
 /// Whether a URL is a Potree 2.0's `metadata.json`
 #[must_use]
 pub fn is_potree(url: &str) -> bool {
-    path_of(url).ends_with("metadata.json")
+    name_of(url) == "metadata.json"
 }
 
 /// Whether a URL is a Potree 1.x's `cloud.js`
 #[must_use]
 pub fn is_potree1(url: &str) -> bool {
-    path_of(url).ends_with("cloud.js")
+    name_of(url) == "cloud.js"
 }
 
 /// The folder of a URL, its trailing `/` included: where a cloud's other files are
@@ -42,6 +42,11 @@ pub fn folder(url: &str) -> String {
     let path = path_of(url);
 
     path[..path.rfind('/').map_or(0, |i| i + 1)].to_owned()
+}
+
+/// The file's name of a URL
+fn name_of(url: &str) -> &str {
+    path_of(url).rsplit('/').next().unwrap_or_default()
 }
 
 /// A URL without its query and fragment
@@ -59,6 +64,8 @@ mod tests {
         assert!(is_potree("https://h.org/a/metadata.json"));
         assert!(is_potree1("https://h.org/a/cloud.js#v"));
         assert!(!is_ept("https://h.org/a/b.copc.laz"));
+        assert!(is_ept("ept.json") && !is_ept("https://h.org/concept.json"));
+        assert!(!is_potree("https://h.org/my-metadata.json"));
         assert_eq!(folder("https://h.org/a/ept.json?key=1"), "https://h.org/a/");
         assert_eq!(folder("ept.json"), "");
     }

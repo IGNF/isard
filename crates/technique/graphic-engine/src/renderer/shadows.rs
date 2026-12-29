@@ -1,7 +1,7 @@
 //! The sun's shadows and the night, without a GPU. The solid scene (the relief, buildings, trees and models, 3D Tiles:
 //! the layers' `Pass::Depth`) is drawn from the sun into a depth map, an orthographic view along its rays over the
-//! ground around the view's center (the map's, `isard_map::camera::sunlight`), then from the camera into a depth of its own, both before the
-//! frame (`graph`'s "sun depth" and "scene depth"). Once the layers under the
+//! ground around the view's center (the map's, `isard_map::camera::sunlight`), then from the camera into a depth of its
+//! own, both before the frame (`graph`'s "sun depth" and "scene depth"). Once the layers under the
 //! labels are drawn, a pass over the screen (`Material::Shade`) puts each pixel back in the local frame from that depth
 //! (the plane z = 0 where nothing was drawn, without relief) and darkens it where the sun's map holds something nearer
 //! the sun: multiplied into the frame, the colors and the shading under the shadows stay (`scene.wgsl`).

@@ -1,8 +1,7 @@
 # The Rust crates
 
-isard's Rust is one workspace (`Cargo.toml` at the root). Its crates are in `crates/`, in the architecture described in
-[the target architecture](../docs/contribute/target.md): its crates, their modules, the shared notions and the rules
-that go with them. One folder per level, a crate's level being its folder:
+isard's Rust is one workspace (`Cargo.toml` at the root). Its libraries are in `crates/`, one folder per level, a crate's level being its folder ([how the parts
+talk](../docs/architecture.md), [why they are cut this way](../docs/contribute/decisions.md)):
 
 - [`domain/`](domain/): what to show and by which rules: [`analysis`](domain/analysis/), [`geodesy`](domain/geodesy/),
   [`layers`](domain/layers/), [`map`](domain/map/), [`services`](domain/services/) and
@@ -18,13 +17,12 @@ that go with them. One folder per level, a crate's level being its folder:
 
 A level depends only on its own and on those below it, domain → technique → systems (`bun run lint`).
 
-The former base (`legacy/`) is gone since 26 December 2026: its last crate, the page's engine, is the binding
-[`bindings/engine`](../bindings/engine/README.md), which the npm package and the native app build on.
-
-The target's crates are pure libraries: no `wasm-bindgen`, no `cdylib`, but `isard-system`'s `web` feature, the one
-place that calls the browser. Their WebAssembly modules for the SDK are
-built by the entry points of [`bindings/`](../bindings/README.md), one crate per module (`bindings/geodesy` for
-`isard-geodesy`), which hold the JavaScript boundary and no computation.
+They are pure libraries: no `wasm-bindgen`, no `cdylib`, but two optional features, `isard-system`'s `web`, the one place
+that calls the browser, and `isard-rhi`'s `wgpu`. Two hosts build on them: the page's engine,
+[`bindings/engine`](../bindings/engine/README.md), which the npm package loads, and the native application,
+[`apps/native`](../apps/native/README.md), which uses none of `bindings/`. The other WebAssembly modules of the SDK are
+built by the crates of [`bindings/`](../bindings/README.md), one per module (`bindings/geodesy` for `isard-geodesy`), which
+hold the JavaScript boundary and no computation.
 
 ## Where to start
 

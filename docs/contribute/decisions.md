@@ -1,0 +1,239 @@
+# Architecture decisions, and why
+
+What was decided about isard's architecture, and the reasons, so that a choice can be questioned with its arguments in
+hand rather than guessed from the code. The structure itself is described elsewhere: the crates and how the parts talk
+in [Architecture](../architecture), the rules the code is cut by and the files of each subject in
+[Trades, and where their code lives](./domain).
+
+The decisions were made between November and December 2026 by the maintainers and the team of iTowns, from the needs of
+IGN's applications and from how other engines solve the same problem (MapLibre, CesiumJS and cesium-native, deck.gl,
+OpenLayers, iTowns, Potree), read in their repositories. Two criteria weighed every time: how readable the code is for a
+person, and how fast it runs. A decision that no longer holds is changed here, in the pull request that changes the
+code.
+
+## The criterion
+
+Each notion appears once. The **technique** says how to draw or compute, without knowing what a map is (no longitude,
+no date, no data format with a map's meaning, no MapLibre style). The **domain** says what to show and by which rules: a
+domain module does not rewrite what the engine does, it sets its parameters. The **systems** are what touches the outside
+world (network, files, clock, threads, GPU, browser), behind ports.
+
+## In one table
+
+| Decision | What it means, and why |
+|---|---|
+| **Three levels, ten crates** | `crates/domain/`, `crates/technique/`, `crates/systems/`: a crate's level is its folder, and a level depends only on itself and on those below it ([why ten](#ten-crates)). |
+| **One tree for every tiled source** | Vector tiles, rasters, relief, 3D Tiles and point clouds are all quadtrees or octrees: one `SpatialTree`, one traversal, and an adapter per format ([below](#one-tree-one-traversal)). |
+| **WebGPU only on the web** | No WebGL fallback: two renderers would mean two versions of every shader and pass, and a compute pass usable by one of them only. The known cost is Firefox on Linux, where WebGPU is still behind `dom.webgpu.enabled` in release builds. |
+| **A visualization API only** | Neither the SDK nor the crates open files or take system paths: the application does its own I/O and gives isard data, or implements isard's ports. |
+| **No PROJ, no EPSG database** | `isard-geodesy` reads proj4 definitions and WKT (Lambert conic, transverse Mercator, UTM, polar stereographic) into its own projections; an application plugs proj4js for the other families. One million Lambert-93 points, natively: proj4js about 280 ms, proj4rs about 197 ms, `isard-geodesy` about 41 ms. proj-core was set aside: its 1.1 MB EPSG table is always included, and it fails without an EPSG code. |
+| **The API generated from Rust** | The public API is declared once, in Rust; the TypeScript facade, React, the web component, Python and the reference are generated from it by wasm-facade (`bun run api`), so that one language is maintained. |
+| **A replaceable renderer** | The graphics API is behind `isard-rhi`; the Metal backend, without wgpu, proves it ([below](#the-gpu-behind-an-interface)). |
+| **One name, one type** | Technical terms stay in English (draw call, frame graph, worker, upload), and two types do not share a name where a reader meets both. |
+
+## Ten crates
+
+`geodesy`, `map`, `layers`, `analysis`, `services` and `widgets` in the domain, `graphic-engine` and `data` in the
+technique, `rhi` and `system` in the systems; their modules are in [the crates' table](../architecture#the-engines).
+Each crate holds one kind of code, so that a reader can follow the engine without the map and the widgets without the
+engine. The other engines split the same way: deck.gl keeps its engine apart from its layers and its widgets
+([`modules/`](https://github.com/visgl/deck.gl/tree/HEAD/modules)), CesiumJS publishes its engine and its widgets as two
+packages ([its packages](https://github.com/CesiumGS/cesium/tree/HEAD/packages)), iTowns has
+[four packages](https://github.com/iTowns/itowns/tree/HEAD/packages), `Main`, `Geographic`, `Widgets` and `Debug`.
+
+- **`isard-geodesy`** is a crate of its own because another team may maintain it, and because it is used without a map.
+- **`isard-map` defines what a layer is** (the traits `Layer` and `Ground`), the modules of `isard-layers` implement
+  them, and the hosts (`bindings/engine`, `apps/native`) assemble them. `map` never imports `layers`, so there is no
+  cycle, and the contract of a layer is in one place (`crates/domain/map/src/map/layer.rs`). deck.gl defines
+  [`Layer`](https://github.com/visgl/deck.gl/blob/HEAD/modules/core/src/lib/layer.ts) in its engine and CesiumJS's
+  `Globe` holds a [`TerrainProvider`](https://github.com/CesiumGS/cesium/blob/HEAD/packages/engine/Source/Core/TerrainProvider.js)
+  the same way. A call through the trait happens once per layer and frame, not per feature or per node.
+- **`isard-layers`** holds the data displayed continuously, a module per type, sources included. Networks and military
+  symbols are there: they are data to display. The MGRS grid and a projected CRS's grid are a module of their own
+  (`coordinate_grids`), as OpenLayers' `Graticule` is a layer of its own: they have rules (steps, labels) and are not
+  features an application brings.
+- **`isard-analysis`** keeps the computations on the scene: visibility and street wind.
+- **`isard-services`** holds the remote services, one question and one answer each, over the `Fetch` port:
+  `Geocoder`, `ReverseGeocoder`, `Router`, heights at points, catalogs. The Géoplateforme's are the default
+  implementations, an application plugs its own, as with CesiumJS's
+  [`GeocoderService`](https://github.com/CesiumGS/cesium/blob/HEAD/packages/engine/Source/Core/GeocoderService.js). They
+  are apart from the widgets because routes, heights and catalogs have none. The catalog has no trait: a WMTS's
+  capabilities or an OGC API's collections are the same document whoever serves them, so there is no provider to swap,
+  only a URL to give. What the map displays continuously is not a service but a source, in `isard-layers`.
+- **`isard-widgets`** holds only the logic that computes (a scale's length, the text of coordinates, the minimap's
+  view), so that the web, the native application and the generated packages share it. The drawing and the reading of the
+  gestures stay with the entry points. It is not in `isard-map`, which never imports the services a search needs.
+- **`isard-data`** holds the features in columns, the grids and the style per feature, without knowing where they come
+  from. GeoArrow is accepted as input, read from the buffers the application brings, without depending on Arrow.
+
+### Modules loaded apart
+
+A module loaded apart is a crate of `bindings/`, a `cdylib` per WebAssembly file, which converts and calls and computes
+nothing; the notion stays a module of its library crate, behind a Cargo feature when it is heavy. A page pays only for
+the modules it uses, and a notion is not cut into a crate for the way it is loaded. CesiumJS also keeps one engine package
+and runs its heavy decoders apart
+([`decodeDraco.js`](https://github.com/CesiumGS/cesium/blob/HEAD/packages/engine/Source/Workers/decodeDraco.js)).
+
+## One tree, one traversal
+
+Every hierarchical source fills a `SpatialTree` (`crates/technique/graphic-engine/src/spatial.rs`): columns with `u32`
+indices and no pointer (bounding spheres relative to a 64-bit origin, geometric errors in metres, parents, blocks of
+children, contents), so that they can go to the GPU as storage buffers unchanged. One generic traversal
+(`crates/technique/graphic-engine/src/streaming.rs`) selects the nodes by their error on screen, monomorphized (no `dyn`
+call per node), modelled on cesium-native's
+[`Tileset`](https://github.com/CesiumGS/cesium-native/blob/HEAD/Cesium3DTilesSelection/src/Tileset.cpp) and on
+[3DTilesRendererJS](https://github.com/NASA-AMMOS/3DTilesRendererJS/blob/HEAD/src/core/renderer/tiles/traverseFunctions.js).
+
+- **An adapter per format, a module and not a crate**: its root, its children (computed, read from a `tileset.json` or
+  from a COPC page) and how its content loads. The traversal knows only the `Source` trait.
+- **A tree whose children are computed is kept between frames** (vector tiles, relief, rasters), as Cesium does: a tree
+  built again at each traversal would lose what it keeps per node (a failure, its pause, the content). A branch not
+  visited for some time, with nothing loaded under it, goes back to a free list.
+- **Vector tiles**: the geometric error of a level is the tile's size in metres divided by 724, a tile refined past an
+  error of 1 CSS pixel, which is a tile refined once it covers more than 724 CSS pixels.
+- **Selection on the GPU** (a compute pass over the columns, indirect draws, the requests read back a frame or two late)
+  is not done: it would be adopted only if it measured faster than the traversal on the CPU at isard's sizes, a few
+  thousand nodes loaded.
+
+## The frame
+
+The engine orders the work of a frame, and draws a frame only when something asks for one. One frame function
+(`crates/technique/graphic-engine/src/renderer/frame.rs`) works in this order, as MapLibre's `Map._render`; the requests
+are sent after the draw, as Cesium sends them:
+
+1. take the results of the tasks that finished;
+2. apply the changes the map signalled;
+3. `streaming` selects the tiles, and says which requests to make and which to cancel;
+4. upload to the GPU, under a time budget;
+5. place the labels, under a time budget;
+6. draw;
+7. after the draw, free the content let go and send the new requests.
+
+A next frame is drawn only while something is left to do (uploads, a placement, a task pending, an animation).
+`isard-map` does not run the frame: it raises flags (the camera moved, a style or a layer changed).
+
+**Tile selection** runs in every frame where the view or the tree changed, and is skipped when the view is identical. No
+timer drives it. Requests are held back in two ways: a tile is asked for once it has been on screen long enough (200 ms
+while the view moves, Cesium's foveated delay), and a request no longer wanted is cancelled. Each threshold is one
+constant of `streaming`.
+
+### Budgets
+
+Uploads take 4 ms a frame (`UPLOAD_MS`), one total shared by every layer, and always at least one tile so that loading
+never stops: a budget per layer let three layers take 12 to 24 ms of a 16.7 ms frame. Cesium also gives its whole load
+queue one time slice. Label placement takes 2 ms a step while the camera moves (`PLACE_STEP_MS`), and starts again at
+most every 300 ms, as MapLibre's does.
+
+## Tasks and downloads
+
+A tile's task downloads its own data, in the worker, through the `Fetch` port, so that tiles never go through the main
+thread. A task is input bytes that give output bytes, with an optional affinity key: the tasks of one source tile go to
+the same worker, which keeps the tile decoded for them (a least recently used cache weighed in bytes, that no one else
+knows of). On the web a task runs on the SDK's workers, whose one script loads the module of the task's name; natively,
+on threads. Request limits, priorities and cancellation belong to `streaming`, not to the tasks.
+
+**Fetching by URL stays in isard**: given a URL, isard downloads through the `Fetch` port, in the browser as natively.
+The application can change the requests (headers, tokens, origins allowed), as MapLibre's `transformRequest`, Cesium's
+`Resource` and OpenLayers' `tileLoadFunction` allow, or replace the port natively.
+
+**Natively, isard provides the network and a cache on disk by default** (`isard-system`, feature `native`), so that every
+application does not write its own; the application gives the cache's folder, and may give its own `Fetch`.
+
+## Vector tiles and the MapLibre style
+
+- **One MVT reader, in Rust** (`crates/domain/layers/src/mvt.rs`), straight into columns; a layer no style uses is skipped
+  without being decoded.
+- **The MapLibre style has a module of its own**, `maplibre_style`, which `vector_tiles` and `labels` both import, as
+  MapLibre keeps its style specification apart: in either of them, it would close a cycle.
+- **Per-feature style values** are evaluated on the CPU at the tile's zoom levels and interpolated on the GPU. Each
+  primitive (fill, line, circle, text) has a named layout of these values, declared once in `isard-data::style`.
+- **A layer's values that follow the zoom** (`line-dasharray`, widths, opacities) become curves, evaluated at each
+  frame, as MapLibre evaluates its paint properties. `line-cap` and `line-join` are evaluated per tile, as MapLibre's
+  layout properties are.
+- **Restyling a value that varies per feature** runs a task that returns only the table of the features' values: the
+  geometry stays on the GPU, where MapLibre reads the tile again and rebuilds its buffers.
+- **Sources in another grid**: a vector source in Lambert-93 is made into Web Mercator tiles by its own module
+  (`vector_tiles::regrid`), then read, styled and picked like any other.
+
+### Picking
+
+A feature of a vector tile gives its properties from the tile's own bytes, kept once per source tile and read again for
+the feature touched, as MapLibre does. No copy of the properties per tile is kept.
+
+### Streets lit at night
+
+They are found by a default predicate on the ids of the style's layers (the option `streets`), a convention of isard for
+OpenMapTiles and PLAN IGN: no style says which of its lines are lit streets.
+
+## Labels
+
+The labels' text is shaped in the tile's task, off the main thread, as MapLibre shapes in its worker: the task downloads
+the glyph ranges and gives glyph ids and offsets. The renderer places the glyphs in its atlas when it uploads them and
+does the collisions on screen, for all the layers in one grid.
+
+## Rasters, and tiles in another grid
+
+PMTiles, MBTiles and GeoPackage tiles are read in `isard-layers::xyz`: an archive's reader answers the bytes of a z/x/y
+tile through range requests, and what draws the tile does not know it came from an archive.
+
+A raster in another grid (Lambert-93, longitudes and latitudes, a WMS in its CRS, a COG) is planned by the engine: for each
+Web Mercator tile, a fixed mesh of 17 × 17 points projected through the source's CRS, the source tiles it spans and where
+the mesh falls in their mosaic; the GPU draws it. A fixed mesh, as Cesium reprojects, rather than OpenLayers' adaptive
+triangulation: the same cost for every tile and one loop to read.
+
+## Draping
+
+Raster layers shown together are composed into one page per tile of the ground, on the GPU, and composed again only when
+what is drawn into it changes (its fingerprint). The ground then reads one page a tile, whatever the number of layers, so
+that its time on the GPU does not grow with them. Vectors draped on the ground are one more layer of the page, drawn at
+twice the size of a tile so that they stay sharp on a dense screen. Point clouds are not draped onto: no engine read
+does it.
+
+The page tables, those of the altitudes included, are the renderer's (`renderer::pages`); `isard-layers::relief` only says
+which pages hold altitudes. A second table there would write the notion twice.
+
+## Shaders
+
+A domain module may bring WGSL in two ways: by filling hook functions the engine publishes with fixed signatures
+(`filter_color`), and by adding passes that declare what they read and what they produce. A viewshed is a generic pass that
+renders the depth from a point, plus a hook that colors what that point sees.
+
+The resources a module of WGSL reads are declared beside it, never found by parsing the WGSL in the page: the web's
+engine ships no shader parser. A test checks each declaration against naga's reading of the module
+(`crates/technique/graphic-engine/tests/shaders.rs`). The engines read do the same: Cesium's `CustomShader` declares its
+uniforms beside the GLSL, Bevy's `AsBindGroup` its bindings in Rust, MapLibre native its uniform blocks in C++.
+
+**Eye-Dome Lighting** is a generic pass of the renderer, which a point cloud turns on and sets: Potree's
+[`EDLRenderer`](https://github.com/potree/potree/blob/HEAD/src/viewer/EDLRenderer.js) and CesiumJS's
+[`PointCloudEyeDomeLighting`](https://github.com/CesiumGS/cesium/blob/HEAD/packages/engine/Source/Scene/PointCloudEyeDomeLighting.js)
+are passes of the screen too, apart from the points' loading.
+
+## The GPU behind an interface
+
+`isard-rhi` is one crate with its backends as features, `wgpu` and `metal`. Its interface is a port of the GPU's memory
+(`crates/systems/rhi/src/memory.rs`) and the description of a pipeline (`crates/systems/rhi/src/pipeline.rs`). It knows no
+layer: the materials are the graphic engine's. maplibre-native has one graphics interface
+([`include/mln/gfx`](https://github.com/maplibre/maplibre-native/tree/HEAD/include/mln/gfx)) and its backends chosen when
+building; wgpu itself is one crate whose APIs are Cargo features. A backend left out costs nothing: the web module carries
+no Metal code.
+
+- **Metal without wgpu stays**: it proves that the renderer can be replaced ([#529](https://github.com/IGNF/isard/issues/529)),
+  its pictures compared with wgpu's.
+- **Vulkan goes through wgpu**, on Linux and Windows. A backend written with ash would come only if a measurement of the
+  draw list showed that wgpu's CPU cost exceeds the frame's budget, with an explicit frame graph for the barriers and the
+  Vulkan validation layers in the checks.
+
+## Two exceptions in the SDK
+
+The rule is that the SDK computes nothing: `GeoMap` (`packages/typescript/src/map.ts`) keeps what the page itself owns, the
+canvas and its size, the DOM's events, the handles of the layers. Every option, setting, getter and event is declared in
+Rust and generated. `scripts/lint/map-surface.ts` holds the list of `GeoMap`'s hand-written public methods: one outside it
+fails, and so does a listed name that no longer exists.
+
+**A map's description is compared on the page** (`map.setSpec`, `packages/typescript/src/map/description-state.ts`). In
+Rust, it would have to cross as a JSON text at each call, where the page compares a layer's data by identity. Restyling a
+layer of 5,000 polygons takes 0.02 ms with `setSpec`; writing that description as JSON alone takes 31 to 37 ms. MapLibre
+(`diffStyles`) and deck.gl compare in JavaScript too. What is compared is generated: the layer types, the keys their
+setters take.
+
+**The widgets' DOM** is the SDK's: only what a widget computes is in `isard-widgets`.

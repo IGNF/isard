@@ -19,7 +19,8 @@ tiles.labels()
 m
 ```
 
-The calls are messages, sent in order once the map is shown: they do not wait for their answer. What a call gives
+The calls are messages, sent in order once the map is shown: they do not wait for their answer. They are kept, and
+run again in each new view of the map (the cell run again, `m` shown in another one, the page reloaded). What a call gives
 back reaches a function given as `then` (as plain data: numbers, strings, lists, dicts):
 
 ```python
@@ -45,7 +46,7 @@ calls the functions of an entry point (`isard`, `isard/geoplateforme`, `isard/fo
 | `m`, a handle | the map, the object it names |
 | a GeoDataFrame, shapely, `__geo_interface__` | GeoJSON in longitudes and latitudes |
 | a column, a NumPy array | a list (NaN: none) |
-| `datetime` | a `Date` |
+| `datetime` | a `Date`; without a time zone, it is taken in UTC, not in local time: `datetime(2026, 6, 21, 17, 15, tzinfo=ZoneInfo("Europe/Paris"))` for the time in Paris |
 | `bytes` | a `Uint8Array` (a local file: `path.read_bytes()`) |
 | a function | a callback: `m.on("click", fn)` calls `fn` with the event as plain data |
 | `ref("isStreet")`, `ref("isard/geoplateforme:batiments3d")` | one of isard's exports |
@@ -70,7 +71,7 @@ Python with a few rules:
 | `new Marker({ draggable: true })` | `m.new("Marker", draggable=True)` |
 | `await map.elevationAt(…)`, a value back | `m.elevation_at(…, then=fn)`: `fn` gets it once the page has answered |
 | `map.on('click', (e) => …)` | `m.on("click", fn)`: `fn` gets the event as plain data |
-| `new Date(…)` | `datetime(…)` |
+| `new Date(…)` (local time) | `datetime(…)` (UTC without a `tzinfo`) |
 
 The layers' pages show their code in both. What the package defines itself (`Map`, `add_circles`,
 `geoplateforme_wfs`, `ogc_features`…) is in its [reference](./reference).

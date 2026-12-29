@@ -6,7 +6,6 @@ import type { GeoMap } from '../map.ts';
 import type { BasemapName } from '../types.ts';
 import { rasterBasemap } from './basemaps.ts';
 import type { RasterLayer } from './raster.api.ts';
-import type { SymbolLayer } from './symbols.api.ts';
 import { VECTOR_BASEMAPS, VectorTiles } from './vectortiles.ts';
 
 const isVector = (name: BasemapName): name is keyof typeof VECTOR_BASEMAPS => Object.hasOwn(VECTOR_BASEMAPS, name);
@@ -16,8 +15,8 @@ export class BasemapLayers {
   private readonly map: GeoMap;
   private basemap: Layer | undefined;
   private hillshade: RasterLayer | undefined;
-  /** The vector basemap, if any: its tiles' workers and its labels */
-  private vector: { tiles: VectorTiles; labels: SymbolLayer } | undefined;
+  /** The vector basemap's tiles, if it is one: their workers and labels go with them */
+  private vector: VectorTiles | undefined;
 
   constructor(map: GeoMap) {
     this.map = map;
@@ -46,7 +45,8 @@ export class BasemapLayers {
       // A backdrop: the picking answers the application's layers, not the basemap's streets
       vectors.setPickable(false);
       this.basemap = vectors;
-      this.vector = { tiles, labels: tiles.labels() };
+      this.vector = tiles;
+      tiles.labels();
     } else {
       const raster = rasterBasemap(name);
 
@@ -65,6 +65,6 @@ export class BasemapLayers {
 
   /** Stops the vector basemap's tiles (their layers removed) */
   destroy(): void {
-    this.vector?.tiles.remove();
+    this.vector?.remove();
   }
 }

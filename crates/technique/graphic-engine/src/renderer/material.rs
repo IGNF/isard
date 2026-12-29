@@ -142,11 +142,32 @@ const FILL_ATTRIBUTES: [Attribute; 4] = [
     },
 ];
 
-/// A vector tile's line piece's bytes (`cartography::vector_tiles::TilePiece`, its size checked where both are known:
-/// the vector layer's)
+/// A volume's vertex's bytes (`city::volumes::mesh::VolumeVertex`, its size checked where both are known: the volume
+/// layer's)
+pub const VOLUME_BYTES: u32 = 28;
+
+/// A volume's vertex: a fill's, then the sea level there
+const VOLUME_ATTRIBUTES: [Attribute; 5] = {
+    let [hi, lo, feature, level] = FILL_ATTRIBUTES;
+
+    [
+        hi,
+        lo,
+        feature,
+        level,
+        Attribute {
+            location: 4,
+            format: Format::Float32,
+            offset: 24,
+        },
+    ]
+};
+
+/// A vector tile's line piece's bytes (`isard_layers::vector_tiles::mesh::TilePiece`, its size checked there, where
+/// both are known)
 pub const PIECE_BYTES: u32 = 36;
 
-/// A vector tile's line piece: its ends, its widths, its feature, its bends
+/// A vector tile's line piece: its ends, the fractions of its line's length at them, its line, its bends
 const PIECE_ATTRIBUTES: [Attribute; 4] = [
     Attribute {
         location: 0,
@@ -264,7 +285,8 @@ const NETWORK_HALO: [Step; 1] = [over(
     Stencil::None,
     Blend::Alpha,
 )];
-/// A symbol layer's quad (`isard-layers`' `labels::placement::Quad`): its label, its rect, its atlas rect, its scale, its angle
+/// A symbol layer's quad (`isard-layers`' `labels::placement::Quad`): its label, its rect, its atlas rect, its scale,
+/// its angle
 const QUAD_ATTRIBUTES: [Attribute; 5] = [
     Attribute {
         location: 0,
@@ -528,8 +550,8 @@ const TILE_FEATURED: [VertexBuffer; 2] = [
     },
 ];
 
-/// A point of a point cloud or of a 3D tile (`meshes::vertices::points::STRIDE`): its position, its color and class, its intensity
-/// and returns (a 3D tile's: its normal, and whether it has one), an instance each
+/// A point of a point cloud or of a 3D tile (`meshes::vertices::points::STRIDE`): its position, its color and class,
+/// its intensity and returns (a 3D tile's: its normal, and whether it has one), an instance each
 const POINTS: [VertexBuffer; 1] = [VertexBuffer {
     stride: 20,
     attributes: &[
@@ -1210,7 +1232,7 @@ const OUTLINE: [Step; 1] = [over(
     Blend::Alpha,
 )];
 
-/// A vertex of an outline's band (`outlines::BAND_VERTEX`): its segment's two ends, then its corner (along, across)
+/// A vertex of an outline's band (`outlines::CORNERS`): its segment's two ends, then its corner (along, across)
 const OUTLINE_BUFFER: [VertexBuffer; 1] = [VertexBuffer {
     stride: 32,
     attributes: &[
@@ -1251,6 +1273,11 @@ const BLOCK_BUFFER: [VertexBuffer; 1] = [VertexBuffer {
 const FILL_BUFFER: [VertexBuffer; 1] = [VertexBuffer {
     stride: size_of::<Vertex>() as u32,
     attributes: &FILL_ATTRIBUTES,
+    rate: Rate::Vertex,
+}];
+const VOLUME_BUFFER: [VertexBuffer; 1] = [VertexBuffer {
+    stride: VOLUME_BYTES,
+    attributes: &VOLUME_ATTRIBUTES,
     rate: Rate::Vertex,
 }];
 const PIECE_BUFFER: [VertexBuffer; 1] = [VertexBuffer {
@@ -1346,8 +1373,8 @@ impl Material {
 
     /// Its layer's own targets off the frame (`Pass::Offscreen`): their colors' formats in order, and whether a depth
     /// is tested there. A point cloud's lit points: their colors and their depth packed, a depth (`draw::OFFSCREEN`);
-    /// the splats: their premultiplied colors alone; a fill layer's features: a number a pixel; a network's heat map;
-    /// a vector layer's ground points and pixels' colors over the relief, a depth with its stencil
+    /// the splats: their premultiplied colors alone; a network's heat map; what is drawn into a pool's slot or a page
+    /// of the ground, its colors and a depth with its stencil
     #[must_use]
     pub const fn offscreen(self) -> Offscreen {
         match self {
@@ -1360,9 +1387,8 @@ impl Material {
                 colors: &[ColorFormat::Target(TargetFormat::Heat)],
                 depth: None,
             },
-            // A pool's slot, its stencil
-            // A composed page's slot too, for a vector style's fills and lines and a fill or line layer's drawn into
-            // it (the stencil: a translucent line's pixels blended once)
+            // A pool's slot, cut by a mask in its stencil; a composed page's, for the fills and lines of a vector style
+            // or of a layer (the stencil: a translucent line's pixels blended once)
             Self::RasterMask { .. }
             | Self::TileFills { .. }
             | Self::TileLines { .. }
@@ -1371,8 +1397,7 @@ impl Material {
                 colors: &[ColorFormat::Target(TargetFormat::Colors)],
                 depth: Some(TargetFormat::Depth),
             },
-            // A pool's slot alone, a composed page's slot
-            // Colors; a viewshed's accumulation: seen and within reach
+            // A pool's slot, a composed page's, without a stencil; a viewshed's accumulation: seen and within reach
             Self::RasterReprojection | Self::ComposePage | Self::ViewshedCompare => Offscreen {
                 colors: &[ColorFormat::Target(TargetFormat::Colors)],
                 depth: None,
@@ -1395,8 +1420,8 @@ impl Material {
         }
     }
 
-    /// Whether its module reads the view at group 0 (`ViewUniforms`, as the caller fills it), its bindings' groups after
-    /// it; else its bindings are its groups from 0 (the backdrop's own uniforms, the view's inverse among them)
+    /// Whether its module reads the view at group 0 (`ViewUniforms`, as the caller fills it), its bindings' groups
+    /// after it; else its bindings are its groups from 0 (the backdrop's own uniforms, the view's inverse among them)
     #[must_use]
     pub const fn view(self) -> bool {
         !matches!(
@@ -1431,8 +1456,9 @@ impl Material {
         match self {
             Self::Custom(id) => super::custom::get(id).vertices,
             Self::Blocks { .. } => one(&BLOCK_BUFFER, Topology::Triangles),
-            // A volume's vertex as a fill's (the city volumes' `VolumeVertex`): seen from inside as from outside
-            Self::TileFills { .. } | Self::Fills | Self::Volumes => one(&FILL_BUFFER, Topology::Triangles),
+            Self::TileFills { .. } | Self::Fills => one(&FILL_BUFFER, Topology::Triangles),
+            // Seen from inside as from outside
+            Self::Volumes => one(&VOLUME_BUFFER, Topology::Triangles),
             Self::TileLines { .. } | Self::TilePickedLines | Self::TileGlow => one(&PIECE_BUFFER, Topology::Strip),
             Self::TileCircles | Self::Circles => one(&POINT_BUFFER, Topology::Strip),
             Self::Symbols { .. } => one(&QUAD_BUFFER, Topology::Strip),
@@ -1454,8 +1480,8 @@ impl Material {
                 front: Winding::Counterclockwise,
                 cull: false,
             },
-            // Each segment of a trail a strip, its ends read from the ring of trails by its instance; a quad's four corners,
-            // from their number alone
+            // Each segment of a trail a strip, its ends read from the ring of trails by its instance; a quad's four
+            // corners, from their number alone
             Self::Flow | Self::Quad => Vertices {
                 buffers: &[],
                 topology: Topology::Strip,
@@ -1714,6 +1740,162 @@ mod tests {
                 });
 
                 assert_eq!(end, buffer.stride, "{material:?}");
+            }
+        }
+    }
+
+    /// What a vertex entry point reads (each attribute's location, whether it is an integer, its numbers), by the WGSL
+    fn read_by(module: &naga::Module, entry: &str) -> Vec<(u32, bool, u32)> {
+        let entry = module
+            .entry_points
+            .iter()
+            .find(|e| e.name == entry && e.stage == naga::ShaderStage::Vertex)
+            .expect("the step's vertex entry point");
+        let kind = |ty: naga::Handle<naga::Type>| match module.types[ty].inner {
+            naga::TypeInner::Scalar(scalar) => (scalar.kind != naga::ScalarKind::Float, 1),
+            naga::TypeInner::Vector { size, scalar } => (scalar.kind != naga::ScalarKind::Float, size as u32),
+            ref other => panic!("an attribute of type {other:?}"),
+        };
+        let mut read = Vec::new();
+        let mut take = |binding: Option<&naga::Binding>, ty| {
+            if let Some(naga::Binding::Location { location, .. }) = binding {
+                let (integer, numbers) = kind(ty);
+
+                read.push((*location, integer, numbers));
+            }
+        };
+
+        for argument in &entry.function.arguments {
+            if let naga::TypeInner::Struct { members, .. } = &module.types[argument.ty].inner {
+                for member in members {
+                    take(member.binding.as_ref(), member.ty);
+                }
+            } else {
+                take(argument.binding.as_ref(), argument.ty);
+            }
+        }
+
+        read
+    }
+
+    #[test]
+    #[expect(clippy::too_many_lines, reason = "every material listed, a line or a few each")]
+    fn each_attribute_a_module_reads_is_given_by_its_materials_buffers() {
+        let models = [ModelVertices::Plain, ModelVertices::Featured, ModelVertices::Skinned].map(|vertices| {
+            [false, true].map(|textured| Material::Models {
+                vertices,
+                textured,
+                glass: false,
+                part: ModelPart::Seen,
+            })
+        });
+        let parts = [ModelPart::Seen, ModelPart::Lit, ModelPart::All, ModelPart::Shadow];
+        let tiles = parts.map(|part| {
+            [(false, false), (true, false), (false, true), (true, true)].map(|(featured, textured)| Material::Tiles3d {
+                featured,
+                textured,
+                part,
+            })
+        });
+        let blocks = [Blocks::Batches, Blocks::Tiles].map(|source| Material::Blocks {
+            translucent: false,
+            source,
+        });
+        let lines = [false, true].map(|lifted| Material::Lines {
+            translucent: false,
+            lifted,
+        });
+        let masks = [MaskPart::Rings, MaskPart::Box, MaskPart::Cover].map(|part| Material::RasterMask { part });
+        let others = [
+            Material::TileFills { under: false },
+            Material::TileLines { translucent: false },
+            Material::TilePickedLines,
+            Material::TileGlow,
+            Material::TileCircles,
+            Material::Ground { lifted: false },
+            Material::Ground { lifted: true },
+            Material::Space,
+            Material::Atmosphere,
+            Material::Globe,
+            Material::Caps,
+            Material::Shade,
+            Material::Circles,
+            Material::TilePoints,
+            Material::Points { lit: false },
+            Material::Points { lit: true },
+            Material::Edl,
+            Material::Splats,
+            Material::SplatsAlone,
+            Material::SplatsCompose,
+            Material::NetworkHeat,
+            Material::HeatBlur,
+            Material::HeatLay,
+            Material::DepthCopy,
+            Material::ViewshedCompare,
+            Material::ViewshedTint,
+            Material::ViewshedVolume,
+            Material::Panorama,
+            Material::Projector,
+            Material::Quad,
+            Material::Outline { faint: false },
+            Material::RasterReprojection,
+            Material::ComposePage,
+            Material::Symbols { tested: true },
+            Material::Flow,
+            Material::Network { halo: false },
+            Material::Network { halo: true },
+            Material::Volumes,
+            Material::Fills,
+        ];
+        let materials = models
+            .into_iter()
+            .flatten()
+            .chain(tiles.into_iter().flatten())
+            .chain(blocks)
+            .chain(lines)
+            .chain(masks)
+            .chain(others);
+
+        for material in materials {
+            let source = material.shader().source();
+            let module = naga::front::wgsl::parse_str(&source).unwrap_or_else(|e| panic!("{material:?}: {e}"));
+            let given: Vec<Attribute> = material
+                .vertices()
+                .buffers
+                .iter()
+                .flat_map(|buffer| buffer.attributes.iter().copied())
+                .collect();
+
+            for pass in [Pass::Color, Pass::Depth, Pass::Lights, Pass::Pick, Pass::Offscreen] {
+                for step in material.steps(pass) {
+                    for (location, integer, numbers) in read_by(&module, step.vertex) {
+                        let attribute = given
+                            .iter()
+                            .find(|a| a.location == location)
+                            .unwrap_or_else(|| panic!("{material:?}, {}: nothing at location {location}", step.vertex));
+                        let (is_integer, held) = match attribute.format {
+                            Format::Float32 => (false, 1),
+                            Format::Float32x2 | Format::Unorm16x2 | Format::Float16x2 => (false, 2),
+                            Format::Float32x3 => (false, 3),
+                            Format::Float32x4 | Format::Unorm16x4 | Format::Unorm8x4 => (false, 4),
+                            Format::Uint32 => (true, 1),
+                            Format::Uint32x2 | Format::Uint16x2 => (true, 2),
+                            Format::Uint16x4 => (true, 4),
+                        };
+
+                        // Fewer numbers read than given is allowed, more would read the format's defaults
+                        assert_eq!(
+                            is_integer, integer,
+                            "{material:?}, {}: location {location}",
+                            step.vertex
+                        );
+                        assert!(
+                            numbers <= held,
+                            "{material:?}, {}: location {location} reads {numbers} numbers of {held}",
+                            step.vertex
+                        );
+                    }
+                }
             }
         }
     }

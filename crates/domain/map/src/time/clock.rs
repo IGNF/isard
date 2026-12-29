@@ -9,11 +9,12 @@ use super::steps;
 /// How the clock runs, each left as it was when not given (`GeoMap.play`, `setClock`)
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ClockOptions {
-    /// The map's milliseconds a millisecond of the frames: 3600 an hour a second
+    /// The map's milliseconds a millisecond of the frames: 3600 an hour a second; below 0 it runs backwards, looping
+    /// or stopping at the range's start (its steps, without a speed, go forwards)
     pub speed: Option<f64>,
     /// The times it runs between, and the times `set` is held within, in either order
     pub range: Option<[f64; 2]>,
-    /// At the end of the range, it starts again from its start rather than stopping
+    /// At the end of the range, it starts again from its start rather than stopping (backwards, from its end)
     pub looping: Option<bool>,
     /// Times it steps through one after the other, each held `hold` milliseconds, in place of running at its speed;
     /// its range from the first to the last unless one is given; empty, it runs at its speed again
@@ -151,16 +152,27 @@ impl Clock {
         }
     }
 
-    /// Runs from its time (from the range's start when it is past the range) from the frame's time `now` (its options
+    /// Whether it runs backwards: at its speed, steps going forwards only
+    fn backwards(&self) -> bool {
+        self.speed < 0.0 && self.steps.is_empty()
+    }
+
+    /// Runs from its time (from the range's start when it is past the range, from its end backwards) from the frame's time `now` (its options
     /// set before by `configure`). Whether the time or the running changed: the layers to tell
     pub fn play(&mut self, now: f64) -> bool {
-        let past = self.range.filter(|&[start, end]| self.time < start || self.time >= end);
+        let from = self.range.and_then(|[start, end]| {
+            if self.backwards() {
+                (self.time <= start || self.time > end).then_some(end)
+            } else {
+                (self.time < start || self.time >= end).then_some(start)
+            }
+        });
 
-        if let Some([start, _]) = past {
-            self.set(start);
+        if let Some(from) = from {
+            self.set(from);
         }
         if self.playing {
-            return past.is_some();
+            return from.is_some();
         }
         self.last = now;
         self.reached = now;
@@ -175,7 +187,7 @@ impl Clock {
     }
 
     /// A frame drawn at `now` (ms) while it runs: the time moved on by the frames' time since the last one at its speed
-    /// (looping or stopping at the range's end), or to the next step once the one shown has been held long enough (the
+    /// (looping or stopping at the range's end, or at its start backwards), or to the next step once the one shown has been held long enough (the
     /// first again past the last, or stopped there without looping). Whether the time or the running changed: the
     /// layers to tell. A frame the map does not draw is not given: the time runs on from the last one
     pub fn advance(&mut self, now: f64) -> bool {
@@ -190,17 +202,26 @@ impl Clock {
         let mut next = self.time + elapsed;
 
         self.last = now;
-        if let Some([start, end]) = self.range
-            && next >= end
-        {
-            if !self.looping {
-                // Stopped at the end
-                self.playing = false;
-                self.set(end);
+        if let Some([start, end]) = self.range {
+            let backwards = self.backwards();
+            let past = if backwards { next <= start } else { next >= end };
 
-                return true;
+            if past {
+                if !self.looping {
+                    self.playing = false;
+                    self.set(if backwards { start } else { end });
+
+                    return true;
+                }
+
+                let length = (end - start).max(1.0);
+
+                next = if backwards {
+                    end - (end - next) % length
+                } else {
+                    start + (next - start) % length
+                };
             }
-            next = start + (next - start) % (end - start).max(1.0);
         }
         self.set(next);
 
@@ -254,6 +275,33 @@ mod tests {
         assert!((clock.time() - 50.0).abs() < f64::EPSILON);
         clock.set(-1.0);
         assert!((clock.time() - 10.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn running_backwards_loops_from_the_end_or_stops_at_the_start() {
+        let mut clock = Clock::new(30.0);
+
+        clock.configure(ClockOptions {
+            speed: Some(-1.0),
+            range: Some([0.0, 100.0]),
+            ..ClockOptions::default()
+        });
+        clock.play(1000.0);
+        clock.advance(1020.0);
+        assert!((clock.time() - 10.0).abs() < 1e-9);
+        // 40 ms further: past the start by 30, so 30 before the end
+        clock.advance(1060.0);
+        assert!((clock.time() - 70.0).abs() < 1e-9);
+
+        clock.configure(ClockOptions {
+            looping: Some(false),
+            ..ClockOptions::default()
+        });
+        assert!(clock.advance(1160.0));
+        assert!(clock.time().abs() < 1e-9 && !clock.playing());
+        // Played again from the start, it runs down from the end
+        clock.play(2000.0);
+        assert!((clock.time() - 100.0).abs() < 1e-9);
     }
 
     #[test]

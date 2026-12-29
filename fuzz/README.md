@@ -9,7 +9,7 @@ flowchart LR
   seeds["seeds/&lt;target&gt;<br/>+ crates' test data"] --> fuzzer
   corpus["corpus/&lt;target&gt;<br/>(grows, cached in CI)"] <--> fuzzer
   fuzzer["cargo fuzz run &lt;target&gt;<br/>libFuzzer + sanitizer"] -->|mutated input| target["fuzz_targets/&lt;target&gt;.rs"]
-  target --> crate["isard-layers"]
+  target --> crate["isard-layers,<br/>isard-graphic-engine"]
   fuzzer -->|panic, hang, OOM| artifacts["artifacts/&lt;target&gt;/crash-…"]
 ```
 
@@ -17,16 +17,22 @@ flowchart LR
 
 | Target | Crate | What it is fed | What runs on it |
 |---|---|---|---|
-| `decode` | `tiles3d` | a `.b3dm` or `.glb` tile | `draco_requests`, `spz_requests`, `decode` (y-up and z-up, near the origin and in ECEF) |
-| `pnts` | `tiles3d` | a `.pnts` tile | `draco_requests`, `decode`, with a stand-in Draco geometry of the right count or not |
-| `meshopt` | `tiles3d` | mode, filter, count, stride, then an `EXT_meshopt_compression` stream | `meshopt::decode` |
+| `decode` | `isard-layers` | a `.b3dm` or `.glb` tile | `draco_requests`, `spz_requests`, `decode` (y-up and z-up, near the origin and in ECEF) |
+| `pnts` | `isard-layers` | a `.pnts` tile | `draco_requests`, `decode`, with a stand-in Draco geometry of the right count or not |
+| `meshopt` | `isard-graphic-engine` | mode, filter, count, stride, then an `EXT_meshopt_compression` stream | `meshopt::decode` |
 | `tileset` | `isard-layers` | a tileset JSON | `Tiles3dSource::read` as the root and under its tiles (external tilesets), implicit tiling expanded, the streaming's traversal over Lille |
 | `subtree` | `isard-layers` | the scheme byte, then a subtree file (binary `subt` or JSON) | `Tiles3dSource::read` under a quadtree or octree placeholder, expanded, traversed by the streaming |
-| `copc` | `lidar` | the bytes of a COPC file | its head (`Copc::parse`), then a hierarchy page under the root of an octree, its nodes placed and traversed |
+| `copc` | `isard-layers` | the bytes of a COPC file | its head (`Copc::parse`), then a hierarchy page under the root of an octree, its nodes placed and traversed |
 | `grid` | `isard-layers` | a GRIB2 or NetCDF file | `isard_layers::fields::read` |
-| `sog` | `tiles3d` (feature `sog`) | a SOG file of splats: a zip of a `meta.json` and lossless WebP images | `read_sog` |
-| `shapes` | `core` | polygons as `addFills` and `addExtrusions` get them: points on a grid, ring and polygon offsets unchecked | `shapes::triangulate`, `extrusion::extrude` |
-| `mvt` | `layers` | a vector tile or a glyph range, as the workers and the native application read them | `mvt::decode` (every property and point read back), `labels::glyphs::read` |
+| `sog` | `isard-graphic-engine` | a SOG file of splats: a zip of a `meta.json` and lossless WebP images | `sog::decode` |
+| `shapes` | `isard-graphic-engine` | polygons as `addFills` and `addExtrusions` get them: points on a grid, ring and polygon offsets unchecked | `shapes::triangulate`, `extrusion::extrude` |
+| `mvt` | `isard-layers` | a vector tile or a glyph range, as the workers and the native application read them | `mvt::decode` (every property and point read back), `labels::glyphs::read` |
+| `sqlite` | `isard-graphic-engine` | a SQLite file (an MBTiles archive, a GeoPackage) | `SqliteFile`: the schema, the tables' rows, a row by its id, the indexes |
+| `tiff` | `isard-graphic-engine` | a GeoTIFF | its head, then the first tiles of its images |
+| `nitf` | `isard-graphic-engine` | a NITF file | `nitf::File::parse`, then blocks of its images |
+| `collada` | `isard-graphic-engine` | a COLLADA document | `collada::image_paths`, `collada::decode` |
+| `ktx2` | `isard-graphic-engine` | a KTX2 image | `ktx2::transcode`, to block formats and to pixels |
+| `draco` | `isard-graphic-engine` | a Draco stream | `draco::decode`, as a mesh and as points |
 
 ## Running a target
 

@@ -20,7 +20,7 @@ use isard_graphic_engine::renderer::projections::projectors::{ProjectorImage, SI
 use isard_graphic_engine::renderer::projections::quads::QuadImage;
 use isard_map::camera::View;
 use isard_map::camera::observer::Observer;
-use isard_map::ground::{Ground as _, Relief, relief_ground};
+use isard_map::ground::{AltitudeReference, Ground as _, Relief, frame_relief, relief_ground, sea_level};
 use isard_map::map::layer::Layer;
 use isard_map::navigation::Navigation;
 use isard_rhi::memory::{Gpu, Image, ImageSource, Object, TargetFormat};
@@ -239,10 +239,10 @@ impl SceneImage {
             .map(|p| &p.projector.observer)
     }
 
-    /// Its frame from `frame`, `ground` the relief's altitude under it (metres): a quad's corners in the view's local
-    /// frame; a projector's eye, view and uniforms, with the camera's depth
-    pub fn prepare(&mut self, gpu: &dyn Gpu, frame: &ImageryFrame<'_>, ground: Option<f64>) {
-        let ground = ground.unwrap_or(0.0);
+    /// Its frame from `frame`, `ground` the altitude its own are counted from (metres; the relief's under it, or what a
+    /// camera's `AltitudeReference` says): a quad's corners in the view's local frame; a projector's eye, view and
+    /// uniforms, with the camera's depth
+    pub fn prepare(&mut self, gpu: &dyn Gpu, frame: &ImageryFrame<'_>, ground: f64) {
         let opacity = self.opacity;
 
         match &mut self.place {
@@ -332,6 +332,8 @@ impl PanoramaSet {
 
     /// Its opacity, 0 to 1
     pub fn set_opacity(&mut self, opacity: f32) {
+        let opacity = opacity.clamp(0.0, 1.0);
+
         self.opacity = opacity;
         if let Some((settings, _)) = &mut self.shown {
             settings.opacity = opacity;
@@ -405,6 +407,9 @@ pub fn prepare_images<'a, R: Relief>(
         camera_depth,
     };
     let relief = relief_ground(terrain);
+    let drawn = terrain
+        .as_ref()
+        .and_then(|(source, exaggeration)| frame_relief(source, *exaggeration));
     let mut throws = false;
 
     for layer in layers.filter_map(Layer::as_any_mut) {
@@ -413,7 +418,19 @@ pub fn prepare_images<'a, R: Relief>(
         } else if let Some(image) = layer.downcast_mut::<SceneImage>() {
             let at = image.position();
 
-            image.prepare(gpu, &frame, relief.relief_at(isard_geodesy::crs::mercator(at.x, at.y)));
+            let reference = image
+                .projector()
+                .map_or(AltitudeReference::Ground, |place| place.projector.reference);
+            let from = reference.origin(
+                || {
+                    relief
+                        .relief_at(isard_geodesy::crs::mercator(at.x, at.y))
+                        .unwrap_or(0.0)
+                },
+                || sea_level(drawn, at.x, at.y),
+            );
+
+            image.prepare(gpu, &frame, from);
             throws |= image.projector_view().is_some();
         }
     }

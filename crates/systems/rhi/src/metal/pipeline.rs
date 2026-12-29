@@ -19,10 +19,10 @@ use objc2_metal::{
     MTLVertexStepFunction, MTLWinding,
 };
 
-/// The frame's depth, and its stencil (a shadow volume's count, a translucent line's pixels drawn once)
+/// The frame's depth, and its stencil (a translucent line's pixels drawn once, the finest level of tiles drawn)
 pub const DEPTH: MTLPixelFormat = MTLPixelFormat::Depth32Float_Stencil8;
 
-/// A step's pipeline, its depth and stencil state, what it draws (`Topology`) and its stencil (`Stencil`)
+/// A step's pipeline, its depth and stencil state, what it draws (`Topology`) and its faces
 pub struct Pipeline {
     /// Its state: its functions, its vertices, its attachments and their blending
     pub state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
@@ -30,8 +30,6 @@ pub struct Pipeline {
     pub depth: Retained<ProtocolObject<dyn MTLDepthStencilState>>,
     /// What its vertices draw
     pub primitive: MTLPrimitiveType,
-    /// What it does with the stencil: whether its draws give a reference
-    pub stencil: Stencil,
     /// The faces turned to the camera, and those left out (the encoder's state, set with the pipeline)
     pub winding: MTLWinding,
     /// The faces left out
@@ -111,7 +109,6 @@ pub fn pipeline(
 
     depth.setDepthCompareFunction(match step.compare {
         Compare::Always => MTLCompareFunction::Always,
-        Compare::Less => MTLCompareFunction::Less,
         Compare::LessEqual => MTLCompareFunction::LessEqual,
         Compare::Equal => MTLCompareFunction::Equal,
         Compare::Greater => MTLCompareFunction::Greater,
@@ -137,7 +134,6 @@ pub fn pipeline(
             Topology::LineStrip => MTLPrimitiveType::LineStrip,
             Topology::Points => MTLPrimitiveType::Point,
         },
-        stencil: step.stencil,
         winding: match vertices.front {
             Winding::Counterclockwise => MTLWinding::CounterClockwise,
             Winding::Clockwise => MTLWinding::Clockwise,
@@ -243,18 +239,7 @@ fn stencil_state(stencil: Stencil) -> [Option<Retained<MTLStencilDescriptor>>; 2
 
     match stencil {
         Stencil::None => [None, None],
-        // z-fail: the front faces behind the ground take one away, the back ones add one
-        Stencil::Count => [
-            face(
-                MTLCompareFunction::Always,
-                (keep, MTLStencilOperation::DecrementWrap, keep),
-            ),
-            face(
-                MTLCompareFunction::Always,
-                (keep, MTLStencilOperation::IncrementWrap, keep),
-            ),
-        ],
-        Stencil::Counted => [0, 1].map(|_| face(MTLCompareFunction::NotEqual, (zero, zero, zero))),
+        Stencil::Clear => [0, 1].map(|_| face(MTLCompareFunction::Always, (zero, zero, zero))),
         Stencil::Once => [0, 1].map(|_| face(MTLCompareFunction::NotEqual, (keep, keep, MTLStencilOperation::Replace))),
         // Where the draw's reference is at least the finest level drawn there, which it then holds (Metal compares
         // the reference with the stencil's value as wgpu does: reference >= value)

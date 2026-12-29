@@ -1,5 +1,5 @@
-//! The clipping volume's handles against what the former TypeScript geometry drew and changed
-//! (`tests/fixtures/clip-handles.json`, which says the screen it was recorded on).
+//! The clipping volume's handles against recorded ones: what they draw and what a drag of each changes, for a box, a
+//! cylinder and a polygon (`tests/fixtures/clip-handles.json`, which says the screen it was recorded on).
 
 use glam::DVec2;
 use isard_analysis::visibility::clip::ClipVolume;
@@ -10,6 +10,7 @@ const METRE: f64 = 111_319.49;
 const GROUND: Ground = Ground {
     radius: 6_378_137.0,
     relief: 38.0,
+    sea: 0.0,
 };
 
 fn project(lon: f64, lat: f64, height: f64) -> Option<[f64; 2]> {
@@ -39,7 +40,7 @@ fn same(found: &Value, expected: &Value, tolerance: f64) -> bool {
 }
 
 #[test]
-fn the_handles_stand_and_drag_as_the_former_typescript_ones() {
+fn the_handles_stand_and_drag_as_recorded() {
     let fixture: Value =
         serde_json::from_str(include_str!("../../../../tests/fixtures/clip-handles.json")).expect("the fixture");
     let tolerance = fixture["tolerance"].as_f64().expect("a tolerance");

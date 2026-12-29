@@ -32,7 +32,13 @@ GDAL or PROJ first.
 GeoTIFF is read and written in pure Rust (the `tiff` crate, LZW and Deflate): one image of 8 or 16-bit unsigned, 16 or
 32-bit signed or 32 and 64-bit float samples, interleaved, georeferenced by its pixel scale and a tie point (no
 rotation), in an EPSG CRS. JPEG-compressed images and bands in separate planes are not read; GDAL's `gdal_translate`
-turns them into one that is. The output is Deflate-compressed, its no-data value in GDAL's tag.
+turns them into one that is. The output is Deflate-compressed, its no-data value in GDAL's tag. It is written with 1, 3 or 4
+bands of 8 or 16-bit unsigned samples, 1 or 3 of 32-bit floats, 1 of the other types; another count is refused before
+the output file is touched.
+
+What `isard reproject` did not reach (the corners of a turned image) is marked as such: the source's no-data value; without
+one, NaN for floats, an alpha band added to three bands of integers, for one band the end of its type that the image does
+not use, declared as its no-data value. A pixel is left out when all its bands are no-data, as in `gdalwarp`.
 
 ## Its place, and why
 

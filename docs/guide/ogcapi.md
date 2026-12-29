@@ -58,8 +58,8 @@ else the first) into a template in `{z}/{x}/{y}`:
   levels, credits, grid), `map.addRaster(await ogcMapTiles(url))`, the layer's other options added to them
   (`{ ...(await ogcMapTiles(url)), opacity: 0.5 }`);
 - `ogcSource(url)`: a tileset as a source of a MapLibre style, given to `map.vectorTiles({ style })`, of the kind its
-  metadata says: vector tiles a vector source, images a raster source (a style's `raster` layers are not drawn by
-  `tiles.vectors()`: add a map tileset's images with `ogcMapTiles`, under the vector layers).
+  metadata says: vector tiles a vector source, images a raster source, whose
+  `raster` layers `tiles.vectors()` places under the style's vector layers.
 
 ```ts
 map.addRaster(await ogcMapTiles(`${service}/collections/Daraa_mosaic_2019/map/tiles`));

@@ -1,10 +1,9 @@
 //! `SQLite` read in place against `SQLite` itself: the databases of `tests/fixtures/sqlite.json` (pages of 512 to 65,536
 //! bytes, rows past a page, an index), their schema, every row in rowid order and rows found through an index, as `SQLite`
-//! answered (`scripts/test/archives-fixture.ts`). The former TypeScript reader read the same file
-//! (`packages/typescript/test/data/sqlite-contract.test.ts`).
+//! answered (`scripts/test/archives-fixture.ts`).
 
 use isard_graphic_engine::formats::bytes::ReadBytes;
-use isard_graphic_engine::formats::sqlite::{SqlValue, SqliteFile};
+use isard_graphic_engine::formats::sqlite::{SqlRow, SqlValue, SqliteFile, Table};
 use serde_json::{Value as Json, json};
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -99,6 +98,25 @@ fn value(json: &Json) -> SqlValue {
     }
 }
 
+/// A row by its columns' names as the file writes them, `rowid` added where the table has one
+fn row_json(table: &Table, row: &SqlRow) -> Json {
+    let mut record: serde_json::Map<String, Json> = table
+        .names
+        .iter()
+        .cloned()
+        .zip(row.values.iter().map(written))
+        .collect();
+
+    if let Some(rowid) = row.rowid {
+        record.insert("rowid".to_owned(), json!(rowid));
+    }
+    if let (Some(alias), Some(rowid)) = (table.rowid_alias, row.rowid) {
+        record.insert(table.names[alias].clone(), json!(rowid));
+    }
+
+    Json::Object(record)
+}
+
 fn record_json(record: &HashMap<String, SqlValue>) -> Json {
     Json::Object(record.iter().map(|(k, v)| (k.clone(), written(v))).collect())
 }
@@ -128,16 +146,10 @@ fn sqlite_files_read_as_sqlite_answered() {
 
         for (table, rows) in database["tables"].as_object().expect("tables") {
             let found = now(file.table(&bytes, table)).expect("schema").expect("the table");
-            let read: Vec<Json> = now(file.rows(&bytes, found.root))
+            let read: Vec<Json> = now(file.rows(&bytes, &found))
                 .expect("rows")
                 .into_iter()
-                .map(|row| {
-                    let rowid = row.rowid;
-                    let mut record = record_json(&found.named(row));
-
-                    record["rowid"] = json!(rowid);
-                    record
-                })
+                .map(|row| row_json(&found, &row))
                 .collect();
 
             assert_eq!(&Json::from(read), rows, "{name}: {table}");
@@ -153,11 +165,13 @@ fn sqlite_files_read_as_sqlite_answered() {
             let values: Vec<SqlValue> = lookup["values"].as_array().expect("values").iter().map(value).collect();
             let found =
                 now(file.first(&bytes, lookup["table"].as_str().expect("table"), &columns, &values)).expect("read");
-            let mut expected = lookup["row"].clone();
-
-            if let Some(row) = expected.as_object_mut() {
-                row.remove("rowid");
-            }
+            // A record found is by its columns' names in lower case
+            let expected = lookup["row"].as_object().map_or(Json::Null, |row| {
+                row.iter()
+                    .filter(|(name, _)| *name != "rowid")
+                    .map(|(name, value)| (name.to_lowercase(), value.clone()))
+                    .collect()
+            });
             assert_eq!(
                 found.as_ref().map_or(Json::Null, record_json),
                 expected,
@@ -174,28 +188,27 @@ fn the_first_columns_of_rows_are_theirs_without_their_overflow_pages() {
         env!("CARGO_MANIFEST_DIR")
     );
     let bytes = Bytes(std::fs::read(path).expect("the database"), Cell::new(0));
-    let tables: Vec<u32> = now(SqliteFile::new().schema(&bytes))
-        .expect("schema")
-        .iter()
-        .filter(|e| e.kind == "table")
-        .map(|e| e.root_page)
-        .collect();
+    let tables = ["things", "notes"].map(|name| {
+        now(SqliteFile::new().table(&bytes, name))
+            .expect("schema")
+            .expect("the table")
+    });
     // The values and the bytes read of the first `count` columns, by a file nothing of which is read yet
-    let read = |root: u32, count: usize| {
+    let read = |table: &Table, count: usize| {
         bytes.1.set(0);
 
-        let rows = now(SqliteFile::new().first_columns(&bytes, root, count)).expect("rows");
+        let rows = now(SqliteFile::new().first_columns(&bytes, table, count)).expect("rows");
 
         (rows, bytes.1.get())
     };
     let mut spared = 0;
 
-    for root in tables {
-        let (whole, whole_bytes) = read(root, usize::MAX);
+    for table in &tables {
+        let (whole, whole_bytes) = read(table, usize::MAX);
         let columns = whole.first().map_or(0, |row| row.values.len());
 
         for count in 0..=columns {
-            let (rows, rows_bytes) = read(root, count);
+            let (rows, rows_bytes) = read(table, count);
 
             assert_eq!(rows.len(), whole.len());
             for (row, whole) in rows.iter().zip(&whole) {

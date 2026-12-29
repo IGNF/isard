@@ -60,7 +60,8 @@ pub async fn regridded_tile(
     }
 
     let bodies = JsFuture::from(Promise::all(&reads)).await?;
-    let bodies: Vec<Vec<u8>> = Array::from(&bodies)
+    let bodies: Vec<Vec<u8>> = bodies
+        .unchecked_ref::<Array>()
         .iter()
         .map(|body| body.dyn_ref().map_or_else(Vec::new, Uint8Array::to_vec))
         .collect();

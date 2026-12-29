@@ -11,11 +11,14 @@ cargo test -p isard-widgets      # the unit tests
 | Module | |
 |---|---|
 | `scale` | the scale bar: the round length that fits in its width where a pixel covers some metres (`ScaleBar`), its text (`length_label`) |
+| `coordinates` | the coordinates control's text: a position in a CRS, in UTM or in MGRS (`CoordinatesText`) |
+| `minimap` | the minimap's view, a few levels out, and the outline of what the map shows |
 
 The round length itself (1, 2 or 5 times a power of ten) is the view's, `isard_map::camera::scale`, which the
 coordinate grids of `isard-layers` read too: neither `isard-map` nor `isard-layers` imports this crate
-([the target architecture](../../../docs/contribute/target.md), "Widgets").
+([the architecture decisions](../../../docs/contribute/decisions.md), "Ten crates").
 
 Who uses it: the SDK's controls through the map module (`bindings/map`, `isard_map_bg.wasm`, compiled with the first
-map), whose declarations generate `scaleBar`, `roundLength` and `lengthLabel` (`map/module.api.ts`). The other widgets
-(coordinates, attribution, minimap, overlays, search) come with the next steps of the widgets' slice.
+map), whose declarations generate `scaleBar`, `roundLength`, `lengthLabel` and the minimap's functions (`map/module.api.ts`),
+and through the geodesy texts module (`bindings/geodesy-texts`) for the coordinates' text. The other controls
+(attribution, markers and popups, search) compute nothing worth sharing: they are the SDK's.

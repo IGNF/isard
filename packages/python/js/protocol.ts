@@ -1,7 +1,8 @@
 /**
  * The messages between the app (the Python side of the notebook's widget) and the page that holds the map, as JSON: the
  * app sends the map's options and layers and calls the map; the page answers the calls and tells what happens on the
- * map. Plain data both ways: a layer's options are JSON (no function of the properties).
+ * map. Plain data both ways: a layer's options are JSON, an option read from the properties written `{ property }`, one of
+ * the app's own code `{ $js }` (`withProperties`).
  */
 
 /** Where the map looks: center (longitude, latitude), zoom, tilt and heading in degrees */
@@ -35,22 +36,14 @@ export interface MapClick {
   feature: MapFeature | undefined;
 }
 
-/** The calls the app can make on the map: their arguments and what they answer */
-export interface MapCalls {
-  setCamera: [camera: Partial<MapCamera>];
-  easeTo: [camera: Partial<MapCamera>, duration?: number];
-  flyTo: [camera: Partial<MapCamera>, duration?: number];
-  getCamera: [];
-  pickSurface: [point: [x: number, y: number]];
-}
-
-export type CallName = keyof MapCalls;
-
 /** From the app to the page */
 export type ToPage =
   | { kind: 'init'; options: MapOptions; layers: MapLayer[] }
   | { kind: 'layers'; layers: MapLayer[] }
-  | { kind: 'call'; id: number; method: CallName; args: unknown[] }
+  /** Every call the app made so far, in order, for the view of the map that has just said `ready` */
+  | { kind: 'replay'; view: string; messages: ToPage[] }
+  /** A method of the map that gives nothing back (a setter, a flight) */
+  | { kind: 'call'; id: number; method: string; args: unknown[] }
   /** Any of isard's API: a method of `target` (`'map'`, an object kept, `module:isard/…`), or a class made
    * (`construct`), what it gives back kept as `handle` (see `invoke.ts`) */
   | {
@@ -71,26 +64,24 @@ export type ToPage =
 /** From the page to the app */
 export type ToApp =
   | { kind: 'loaded' }
-  | { kind: 'ready' }
+  /** The map is there; `view` names it among those the app shows, for its `replay` */
+  | { kind: 'ready'; view: string }
   | { kind: 'result'; id: number; value: unknown }
   | { kind: 'failed'; id: number; message: string }
   | { kind: 'click'; click: MapClick }
   | { kind: 'moveend'; camera: MapCamera }
   /** A function the app gave (`{ $callback }`) called, its arguments as plain data */
   | { kind: 'event'; callback: number; args: unknown[] }
+  /** What no call asked for: the map that cannot be made, a layer it refuses, the GPU device lost */
   | { kind: 'error'; message: string };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const CALLS: readonly string[] = ['setCamera', 'easeTo', 'flyTo', 'getCamera', 'pickSurface'] satisfies CallName[];
-
 const isLayer = (value: unknown): value is MapLayer =>
   isRecord(value) && typeof value.id === 'string' && typeof value.type === 'string';
 
 const isLayers = (value: unknown): value is MapLayer[] => Array.isArray(value) && value.every(isLayer);
-
-const isCallName = (value: unknown): value is CallName => typeof value === 'string' && CALLS.includes(value);
 
 /** Whether a value is a message to the page, each kind with its fields */
 const isToPage = (m: unknown): m is ToPage => {
@@ -101,8 +92,10 @@ const isToPage = (m: unknown): m is ToPage => {
       return isRecord(m.options) && isLayers(m.layers);
     case 'layers':
       return isLayers(m.layers);
+    case 'replay':
+      return typeof m.view === 'string' && Array.isArray(m.messages) && m.messages.every(isToPage);
     case 'call':
-      return typeof m.id === 'number' && isCallName(m.method) && Array.isArray(m.args);
+      return typeof m.id === 'number' && typeof m.method === 'string' && Array.isArray(m.args);
     case 'invoke':
       return (
         typeof m.id === 'number' &&

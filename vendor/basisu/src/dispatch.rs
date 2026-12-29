@@ -1,3 +1,4 @@
+// Changed from basisu 0.1.0: see vendor/README.md and vendor/basisu.patch.
 //! Container-independent per-target transcode dispatch, shared by both the KTX2
 //! and `.basis` front-ends. Each front-end parses its own container framing to
 //! recover the same inputs: for ETC1S, the decoded codebooks plus a color slice

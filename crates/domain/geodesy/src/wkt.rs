@@ -187,13 +187,32 @@ fn tokens(text: &str) -> Vec<&str> {
     found
 }
 
+/// The deepest brackets read. A CRS's WKT has ten levels at most; a text of a file that opens thousands would otherwise
+/// overflow the stack, the parser calling itself at each
+const MAX_DEPTH: usize = 32;
+
 /// The tree of a WKT text, its first node; None if it does not parse
 #[must_use]
 pub fn parse(text: &str) -> Option<Node> {
+    node(&tokens(text), &mut 0, MAX_DEPTH)
+}
+
+/// The trees of a WKT text whose nodes follow one another: ESRI writes a vertical CRS after the projected one,
+/// `PROJCS[…],VERTCS[…]`. Those before the first that does not parse
+#[must_use]
+pub fn parse_all(text: &str) -> Vec<Node> {
     let tokens = tokens(text);
     let mut at = 0;
+    let mut roots = Vec::new();
 
-    node(&tokens, &mut at)
+    while let Some(root) = node(&tokens, &mut at, MAX_DEPTH) {
+        roots.push(root);
+        if tokens.get(at) == Some(&",") {
+            at += 1;
+        }
+    }
+
+    roots
 }
 
 /// A quoted token's text: without its quotes, its doubled quotes made single
@@ -218,8 +237,9 @@ fn is_open(token: Option<&&str>) -> bool {
     matches!(token, Some(&"[" | &"("))
 }
 
-/// The node starting at `at`: its keyword, its bracket, its values to the closing bracket
-fn node(tokens: &[&str], at: &mut usize) -> Option<Node> {
+/// The node starting at `at`: its keyword, its bracket, its values to the closing bracket; none past `depth` levels
+fn node(tokens: &[&str], at: &mut usize, depth: usize) -> Option<Node> {
+    let inside = depth.checked_sub(1)?;
     let keyword = *tokens.get(*at)?;
 
     *at += 1;
@@ -249,7 +269,7 @@ fn node(tokens: &[&str], at: &mut usize) -> Option<Node> {
                 values.push(Value::Number(decimal(token.as_bytes()).unwrap_or(f64::NAN)));
                 *at += 1;
             }
-            _ if is_open(tokens.get(*at + 1)) => values.push(Value::Node(node(tokens, at)?)),
+            _ if is_open(tokens.get(*at + 1)) => values.push(Value::Node(node(tokens, at, inside)?)),
             _ => {
                 values.push(Value::Word(token.to_owned()));
                 *at += 1;
@@ -388,5 +408,19 @@ mod tests {
         assert_eq!(root.child("PARAMETER").unwrap().values[1].number(), Some(0.9996));
         assert!(parse("PROJCS[\"unclosed\"").is_none());
         assert!(parse("not wkt").is_none());
+    }
+
+    #[test]
+    fn brackets_opened_without_end_are_refused() {
+        assert!(parse(&"A[".repeat(500_000)).is_none());
+        assert!(parse(&format!("{}{}", "A[".repeat(33), "]".repeat(33))).is_none());
+        assert!(parse(&format!("{}{}", "A[".repeat(32), "]".repeat(32))).is_some());
+    }
+
+    #[test]
+    fn nodes_beside_one_another() {
+        let roots = parse_all(r#"PROJCS["p"],VERTCS["v"]"#);
+
+        assert_eq!(roots.iter().filter_map(Node::name).collect::<Vec<_>>(), ["p", "v"]);
     }
 }

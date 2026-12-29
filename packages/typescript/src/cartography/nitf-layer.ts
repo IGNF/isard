@@ -5,8 +5,8 @@
 
 import type { GeoMap } from '../map.ts';
 import type { NitfOptions } from '../types.api.ts';
+import { absoluteUrl } from '../util/absolute-url.ts';
 import { nitfLayers as layersOfNitf } from '../wasm/isard_nitf.js';
-import { absoluteUrl } from './archives.ts';
 import { withNitf } from './nitf.ts';
 import type { RasterLayer, RasterOptions } from './raster.api.ts';
 

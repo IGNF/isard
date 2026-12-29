@@ -1,7 +1,8 @@
 //! CSV read into columns: a feature per row, a point from its longitude and latitude columns (a decimal comma read as
 //! a point, as French files separated by semicolons write them), or the geometry of its WKT column (`wkt`); the other
-//! columns as properties, numbers where they read as numbers (not a code with leading zeros, such as a commune's). A
-//! row without a position has no geometry. Quoted fields hold separators, line breaks and doubled quotes (RFC 4180).
+//! columns as properties. A column has one type: numbers when every filled cell reads as one, an empty cell null; else
+//! texts, an empty cell an empty text. So the codes of the communes stay texts, `75056` as `01053`, whose leading zero is
+//! no number's. A row without a position has no geometry. Quoted fields hold separators, line breaks and doubled quotes (RFC 4180).
 //! The positions stay in the file's CRS: the layer says which (`CsvOptions::crs` in the API).
 
 use super::wkt;
@@ -80,13 +81,24 @@ fn reads_as_number(text: &str) -> bool {
         && exponent.is_none_or(|e| digits(e.strip_prefix(['-', '+']).unwrap_or(e)))
 }
 
-/// A field's value: a number when it reads as one, else its text
-fn value(field: &str) -> PropertyValue {
-    let trimmed = field.trim();
+/// Whether a column holds numbers: some cell filled, and every filled one reads as a number
+fn holds_numbers(rows: &[Vec<String>], column: usize) -> bool {
+    let mut filled = rows
+        .iter()
+        .filter_map(|row| row.get(column))
+        .map(|field| field.trim())
+        .filter(|field| !field.is_empty())
+        .peekable();
 
-    match trimmed.parse() {
-        Ok(n) if reads_as_number(trimmed) => PropertyValue::Number(n),
-        _ => PropertyValue::Text(field.to_owned()),
+    filled.peek().is_some() && filled.all(reads_as_number)
+}
+
+/// A field's value in a column of numbers (null when empty) or of texts
+fn value(field: &str, numbers: bool) -> PropertyValue {
+    if numbers {
+        field.trim().parse().map_or(PropertyValue::Null, PropertyValue::Number)
+    } else {
+        PropertyValue::Text(field.to_owned())
     }
 }
 
@@ -126,8 +138,8 @@ pub fn read(bytes: &[u8], options: &Options, kind: Kind) -> Result<Features, Str
             }
         })
     });
-    let mut rows = rows(text, delimiter).into_iter();
-    let header = rows.next().unwrap_or_default();
+    let mut rows = rows(text, delimiter);
+    let header = if rows.is_empty() { Vec::new() } else { rows.remove(0) };
     let wkt = column(&header, &["wkt", "geometry", "geom", "the_geom"], options.wkt.as_ref());
     let lon = column(&header, &["lon", "lng", "long", "longitude", "x"], options.lon.as_ref());
     let lat = column(&header, &["lat", "latitude", "y"], options.lat.as_ref());
@@ -140,18 +152,18 @@ pub fn read(bytes: &[u8], options: &Options, kind: Kind) -> Result<Features, Str
     }
 
     let mut writer = FeaturesWriter::new(kind);
-    // Each header's column, once: not a name hashed per cell
-    let columns: Vec<(usize, usize)> = header
+    // Each header's column and whether it holds numbers, once: not a name hashed per cell
+    let columns: Vec<(usize, usize, bool)> = header
         .iter()
         .enumerate()
         .filter(|&(i, _)| Some(i) != wkt)
-        .map(|(i, name)| (i, writer.column(name)))
+        .map(|(i, name)| (i, writer.column(name), holds_numbers(&rows, i)))
         .collect();
 
     for row in rows {
         writer.feature();
-        for &(i, column) in &columns {
-            writer.set_at(column, value(row.get(i).map_or("", String::as_str)));
+        for &(i, column, numbers) in &columns {
+            writer.set_at(column, value(row.get(i).map_or("", String::as_str), numbers));
         }
         if let Some(wkt) = wkt {
             wkt::write(row.get(wkt).map_or("", String::as_str), &mut writer.geometry);
@@ -188,8 +200,31 @@ mod tests {
             PropertyValue::Text("dit \"Laon\"".into())
         );
         assert_eq!(features.attributes.value("x", 0), PropertyValue::Text("5,2257".into()));
-        assert_eq!(value("-0.5e3"), PropertyValue::Number(-500.0));
-        assert_eq!(value("12"), PropertyValue::Number(12.0));
+        assert_eq!(value("-0.5e3", true), PropertyValue::Number(-500.0));
+        assert!(reads_as_number("-0.5e3") && !reads_as_number("01053") && !reads_as_number("2A004"));
         assert!(read(b"a,b\n1,2\n", &Options::default(), Kind::Points).is_err());
+    }
+
+    #[test]
+    fn a_column_has_one_type() {
+        let csv =
+            b"insee,population,lon,lat,note\n75056,2133111,2.35,48.85,\n01053,,5.22,46.2,\n2A004,71361,8.73,41.92,\n";
+        let attributes = read(csv, &Options::default(), Kind::Points).unwrap().attributes;
+        let texts = |name: &str| [0, 1, 2].map(|row| attributes.value(name, row));
+
+        assert_eq!(
+            texts("insee"),
+            ["75056", "01053", "2A004"].map(|code| PropertyValue::Text(code.into()))
+        );
+        assert_eq!(
+            texts("population"),
+            [
+                PropertyValue::Number(2_133_111.0),
+                PropertyValue::Null,
+                PropertyValue::Number(71_361.0)
+            ]
+        );
+        // Nothing says what an empty column holds
+        assert_eq!(texts("note"), [""; 3].map(|text| PropertyValue::Text(text.into())));
     }
 }

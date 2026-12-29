@@ -60,6 +60,11 @@ cargo bench -p isard-layers --features instanced,sog --bench tiles3d   # what re
 | `xyz::layer` | a raster layer (`RasterLayer`): its tiles asked of its host and retried, taken as they arrive, copied into its pool within the frame's upload time, its masks; drawn by the ground (`GroundSource`), read as the relief (`relief::layer`: the relief made from `setTerrain`'s options) |
 | `xyz::blank` | a server's blank tiles (a 200 where it has no data), recognized from their bytes or from a white run along their edges: the Géoplateforme's known |
 | `xyz::grid`, `xyz::file_grid`, `xyz::source_images` | a raster's source in another grid (`Grid`): its tiles planned as they are asked, its grid read from its file with its first tile (a COG), the decoded source images kept for the neighbouring tiles |
+| `xyz::reprojection` | a raster in another tile grid planned into Web Mercator tiles: a mesh of 17 × 17 points a tile projected into the source's CRS, the source level and the source tiles it spans; the drawing reads only the plan |
+| `xyz::cog` | a Cloud-Optimized `GeoTIFF` as a source of tiles in its own grid: its head read once by range requests, its levels the grid's matrices, each tile a range of the file (`cog://<file>/<level>/<column>/<row>`) |
+| `xyz::nitf` | a NITF file's images on the map (`map.addNitf`): each image a raster layer in a grid of its own, placed by its four corners and reprojected, its tiles made from the blocks they cover |
+| `xyz::caps` | the polar caps of a raster layer, past Web Mercator's last latitude (85.05°): each pole's image an azimuthal view drawn from the layer's grid and laid on a disc of the globe |
+| `xyz::kept` | values made once and kept (`Kept`: a file's head, a COG's grid, a decoded source image): whoever asks for a value being made waits for it, and all follow one rule when it fails |
 | `maplibre_style::load` | a style loaded as a vector basemap reads it: fetched through the `Fetch` port (`isard-system`) or given as text, its first vector source resolved, its raster sources, only the layers of those sources kept |
 | `maplibre_style::sprites` | a style's sprites: where their files are, loaded through the `Fetch` port and decoded by the host (`load_sprites`; loaded again, `update_sprites`; those missing, `missing_sprites`), their images cut into the map's icon atlas the first time a label or a pattern shows one (`Sprites`) |
 | `maplibre_style::rule` | a style layer read as the rule a vector layer draws it by (`LayerRule`): what it draws, its zoom range and the values that follow the zoom as curves |
@@ -71,6 +76,7 @@ cargo bench -p isard-layers --features instanced,sog --bench tiles3d   # what re
 | `city::models::file` | a model's file loaded through the `Tasks` port (`ModelFiles`: one task per layer, cancelled with it or with the map, forgotten once arrived), its format (`ModelFormat`: glb or COLLADA, written with the URL in the task's input and read back by `read_task_input`) and its task (`download_and_decode`: the bytes through the `Fetch` port, a glb read by the graphic engine, `Mesh::from_glb`, a COLLADA document by `formats::collada` with its textures downloaded through `Fetch` next to it, turned z-up, handed over as `Mesh::to_words`); it opens no file |
 | `lidar` (feature `lidar`, + `laz`, `brotli`) | a point cloud's formats without the GPU: the LAS header and its records (`las`), the LAZ decompression of a chunk (`laz`), the COPC info and hierarchy pages (`copc`), EPT and Potree 2.0 and 1.x hierarchies (`ept`, `potree`, `potree1`), a node's points to the GPU's vertices (`points`), the file's CRS to ECEF through a grid of positions (`frame`), the files of a cloud cut in tiles (`files`: a VPC, LiDAR HD's index), the default classes and ramp of the altitudes (`style`), the streaming's source (`source`: a cloud's files, their heads, hierarchy pages and nodes as one tree for `graphic-engine::streaming`, LiDAR HD's index as a quadtree of tiles above them); its data in `data/lidar/` (and the fixtures of `tests/lidar_decode.rs` and `tests/lidar_selection.rs`) |
 | `feature_layers::api` | the feature layers of the public API (`addLines`, `addCircles`, `addFills`: `FeatureLayer`, `FeatureLayerData`, `FeatureFile`, `followWfs`), declared for wasm-facade and never compiled: the SDK's `data/features.api.ts` is generated from it, over its hand-written base `data/features.ts`, and `data/files.api.ts`, a module of its own because the decoding workers read it without the map's types |
+| `feature_layers::identities` | what a style's expressions read of a layer's features beside their properties: their geometry's type and their id, given by the page only for a style that reads them |
 | `defense::tactical` | a military plan's tactical graphics (`tacticalGraphic`): a symbol code read in letters (MIL-STD-2525C) or digits (2525D and E, APP-6D and E), its lines, arrows, areas and labels from its control points, as GeoJSON |
 | `defense::symbol_images` | the military symbols' images on the map: the contract "SIDC → image" a provider fulfils (`SymbolImageProvider`: milsymbol on the web; natively isard's own symbols, `symbols::DrawnSymbols`, or the application's), each image asked once (`SymbolImages`), its name among the map's images, the size asked and the icon's offset |
 | `defense::symbols` | a military symbol drawn as an image from its code (`symbols::image`, feature `military-symbols`): MIL-STD-2525C's letters or MIL-STD-2525D and APP-6D's digits read (`defense::sidc`, shared with the tactical graphics), the frame, icon, modifiers and affiliation letter chosen in the tables written from milsymbol (`data/defense/`), its fields placed around the frame (`symbols::amplifiers`), laid out, filled and stroked on `tiny-skia`; see [Military symbols](#military-symbols) |
@@ -89,7 +95,7 @@ cargo bench -p isard-layers --features instanced,sog --bench tiles3d   # what re
 | `city::tiles3d::content` | a 3D tile's content read into the meshes, points and splats the engine uploads: b3dm, pnts and glb always, i3dm and cmpt with `instanced`, SOG files with `sog`, Draco geometry with `draco`; positions in ECEF as f32 around an anchor, every size and offset checked (a malformed tile is an error, never a panic); the glTF itself is read by `isard-graphic-engine::formats::gltf`, SOG by `formats::sog` |
 | `city::tiles3d::metadata` | the properties of a tile's features (`EXT_mesh_features`, `EXT_structural_metadata`, a b3dm's batch table), as `isard_data::features::PropertyValue` |
 | `city::tiles3d::layer` (`dated`) | the 3D Tiles layer without a GPU (`Tiles3dLayer`): its tiles streamed, loaded and listed each frame, its features' colors; its features shown at the map's time only (`set_feature_time`), by the dates in their properties, a tile colored again when the time crosses one of them |
-| `coordinate_grids` | the MGRS grid (`mgrs`) and a projected CRS's grid (`crs`): a view's lines and labels, made with `isard-geodesy`'s projections and squares; the SDK's `addMgrsGrid` and `addCrsGrid` through the geodesy module (`bindings/geodesy`), checked against `tests/fixtures/coordinate-grids.json` |
+| `coordinate_grids` | the MGRS grid (`mgrs`) and a projected CRS's grid (`crs`): a view's lines and labels, made with `isard-geodesy`'s projections and squares; the SDK's `addMgrsGrid` and `addCrsGrid` through a module of its own (`bindings/coordinate-grids`), checked against `tests/fixtures/coordinate-grids.json` |
 | `labels::placing` | the symbol layers of a map placed together each frame, the top layer first: a label shows only where none placed before it is; over several frames while the camera moves, in full once it stops |
 | `fields::step` (feature `fields`) | the flow layers stepped each frame, whatever draws them: a street wind's square following the view, then the particles of every flow layer that plays |
 | `custom` | a layer an application draws with its own WGSL (`addShaderLayer`): placed at an anchor, its vertices in metres east, north and up there, drawn by `isard_graphic_engine::renderer::custom`; its public API in `custom::api` |
@@ -102,7 +108,7 @@ cargo bench -p isard-layers --features instanced,sog --bench tiles3d   # what re
 | `instanced` | `.i3dm` and `.cmpt` tiles: the decoding workers' module and the native engine read them; the web engine, which decodes only the tiles it reads without workers, leaves them out (without it they fail with "i3dm and cmpt tiles need the decoding workers") |
 | `draco` | a tile's Draco geometry decoded here (`tiles3d::task::decode`): the native engine's; in a browser the Draco module (`isard_draco_bg.wasm`) is loaded apart by the workers |
 | `sog` | SOG splats as a tile's content: the SOG module's (`isard_sog_bg.wasm`, loaded apart with the first SOG file) and the native engine's; the web engine leaves out its WebP decoder |
-| `military-symbols` | the military symbols drawn from their code (`defense::symbols`): the symbols module's (`isard_military_symbols_bg.wasm`, loaded apart) and the native applications'; off, the crate holds neither the symbols' tables (2.5 MB) nor `tiny-skia` |
+| `military-symbols` | the military symbols drawn from their code (`defense::symbols`): the symbols module's (`bindings/military-symbols`, not in the package yet) and the native applications'; off, the crate holds neither the symbols' tables (2.5 MB) nor `tiny-skia` |
 
 ## Military symbols
 
@@ -189,18 +195,17 @@ for the edges. It is made by `bun scripts/test/mvt-fixture.ts`, never by hand, a
 `tests/fixtures/maplibre-style.json` holds what `@maplibre/maplibre-gl-style-spec` (MapLibre GL JS's own evaluation)
 gives of expressions and filters written for the edges and of the values and filters of recorded styles (Liberty,
 Positron, PLAN IGN) on features of recorded tiles. It is made by `bun scripts/test/maplibre-style-fixture.ts` and read
-by `tests/maplibre_style.rs`. `tests/fixtures/vector-tile-styles.json` holds the texels the former
-TypeScript evaluation gave the features of recorded tiles: `tests/vector_tile_styles.rs` checks that the Rust one
-gives them again. `tests/fixtures/vector-tile-geometry.json` holds what the former TypeScript cut and the tessellation
-gave the engine for recorded tiles (each array's length, a hash of its bytes, its sum), at their level and past it:
+by `tests/maplibre_style.rs`. `tests/fixtures/vector-tile-styles.json` freezes the texels of the features of recorded tiles
+(`tests/vector_tile_styles.rs`), and `tests/fixtures/vector-tile-geometry.json` the geometry made of recorded tiles for
+the engine (each array's length, a hash of its bytes, its sum), at their level and past it. Both were recorded with an
+earlier implementation, in TypeScript, so that a change of the Rust one that changes a map is seen:
 `tests/vector_tile_geometry.rs` and the SDK's `packages/typescript/test/cartography/vector-tile-geometry.test.ts` check
 that the task gives them again, bit for bit but for one difference they state (the roofs' metres from
 `isard-geodesy`).
 
-`tests/fixtures/model-instances.json` holds what the former TypeScript converters gave the engine for model instances
-(standing, on paths, across the antimeridian and at a pole) and the floats, origin, footprint and places the former
-Rust gave (the floats since in the order of the instances' blocks, each with its index; `visible` the instances of the
-blocks a view shows): `tests/models.rs` and the SDK's `packages/typescript/test/city/models.test.ts` check
+`tests/fixtures/model-instances.json` freezes what the engine gets for model instances (standing, on paths, across the
+antimeridian and at a pole) and the floats, origin, footprint and places it makes of them (the floats in the order of the
+instances' blocks, each with its index; `visible` the instances of the blocks a view shows): `tests/models.rs` and the SDK's `packages/typescript/test/city/models.test.ts` check
 that both sides give them again.
 
 `isard-layers` depends on `isard-map` for the camera's view (`camera::View`: its frustum, the surface a point stands

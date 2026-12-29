@@ -16,6 +16,7 @@ import type { CogRead, CogTile } from '../cartography/archives.ts';
 import type { GeometryKind } from '../data/columns.ts';
 import type { FeatureFileRead, FeatureFileSource } from '../data/files.ts';
 import { compileModule } from '../util/compile.ts';
+import { errorAskingAgain } from '../util/fetch.ts';
 import { hasRules, onRequestRules, requestRules } from '../util/requests.ts';
 import type { TextureFormats } from '../wasm/isard_tiles3d.js';
 import type { TileLoaderLike } from '../wasm/isard_webgpu.js';
@@ -279,11 +280,11 @@ export class TaskPool implements TileLoaderLike {
   }
 
   /** The tile of a COG at `url` (`cog://<file>/<level>/<column>/<row>`) read and decoded by a worker: an image, or
-   * its values; undefined where the file has none. Blocks of 4 × 4 tiles of a level go to the same worker, which
-   * keeps the file open */
+   * its values; undefined where the file has none. Blocks of 4 × 4 tiles of a file's level go to the same worker,
+   * which keeps the file open */
   async cogTile(url: string, read: CogRead, signal: AbortSignal): Promise<CogTile | undefined> {
-    const [, level = 0, column = 0, row = 0] = /\/(\d+)\/(\d+)\/(\d+)$/.exec(url)?.map(Number) ?? [];
-    const affinity = hashOf(`${level}/${column >> 2}/${row >> 2}`);
+    const [, file = url, level = 0, column = 0, row = 0] = /^(.*)\/(\d+)\/(\d+)\/(\d+)$/.exec(url) ?? [];
+    const affinity = hashOf(`${file}/${level}/${Number(column) >> 2}/${Number(row) >> 2}`);
     const result = await this.run({ task: 'cog', url, read }, signal, { affinity });
 
     return result.task === 'cog' ? result.attached : undefined;
@@ -327,6 +328,15 @@ export class TaskPool implements TileLoaderLike {
    * no failure to report */
   destroy(): void {
     this.unfollow();
+    // The page running the tasks itself is not stopped as a worker is: told to give up its tasks and what it kept
+    if (this.inPage) {
+      this.pending.forEach((_, request) => {
+        this.cancel(request);
+      });
+      this.kept.forEach((channel, id) => {
+        channel.post({ type: 'forget', id });
+      });
+    }
     this.channels.forEach((channel) => {
       channel.stop();
     });
@@ -458,11 +468,17 @@ export class TaskPool implements TileLoaderLike {
 
       return;
     }
-    if (!pending) return;
+    if (!pending) {
+      // Its pool destroyed meanwhile: the result let go
+      if (reply.type === 'result') closeBitmaps(reply);
+      if (reply.type === 'result' && reply.kept) channel.post({ type: 'forget', id: reply.id });
+
+      return;
+    }
     channel.busy -= 1;
     this.pending.delete(reply.id);
     if (reply.type === 'error') {
-      pending.taker.failed(reply.aborted ? aborted(reply.id) : new Error(reply.error));
+      pending.taker.failed(reply.aborted ? aborted(reply.id) : errorAskingAgain(reply.error, reply.askAgain));
     } else if (pending.cancelled) {
       closeBitmaps(reply);
       if (reply.kept) channel.post({ type: 'forget', id: reply.id });

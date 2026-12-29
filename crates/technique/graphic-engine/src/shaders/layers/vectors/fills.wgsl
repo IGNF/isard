@@ -41,10 +41,7 @@ struct FillOut {
 
 // The pattern's pixel at a place (CSS pixels of the world at a whole zoom), repeated
 fn pattern_at(at: vec2<f32>, pattern: vec4<f32>, ratio: f32) -> vec4<f32> {
-  let p = at * ratio;
-  let texel = p - pattern.zw * floor(p / pattern.zw);
-
-  return textureLoad(icon_atlas, vec2<i32>(pattern.xy + texel), 0);
+  return textureLoad(icon_atlas, pattern_texel(at, pattern, ratio), 0);
 }
 
 @vertex
@@ -94,7 +91,7 @@ fn fragment(in: FillOut) -> @location(0) vec4<f32> {
   return vec4<f32>(p.rgb / max(p.a, 1e-4), p.a * in.color.a);
 }
 
-// Into the features' ids the effects read (`Layer::encode_ids`): the feature's number across the layer's tiles (its
+// Into the features' ids the effects read (the picking's pass): the feature's number across the layer's tiles (its
 // tile's first, `pick_base`), the layer's ordinal
 @fragment
 fn fragment_ids(in: FillOut) -> @location(0) vec4<f32> {

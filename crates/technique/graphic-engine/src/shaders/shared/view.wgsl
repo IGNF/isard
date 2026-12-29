@@ -5,8 +5,8 @@
 
 struct View {
   matrix: mat4x4<f32>,
-  // The eye; w: its distance to the center standing at its altitude (the depth, clip w, of what is drawn at the center's
-  // scale)
+  // The eye; w: its distance to the center standing at its altitude (the depth, clip w, of what is drawn at the
+  // center's scale)
   eye: vec4<f32>,
   // The globe's axes at the center; w: the globe factor (1 the sphere, 0 the plane), its radius (pixels), the size
   // of the world (pixels)
@@ -22,10 +22,10 @@ struct View {
   // `TransverseFrame`): its series' first two coefficients (pixels, real and imaginary parts); the eccentricity's term,
   // pixels per metre, 2, the eccentricity; the third and fourth coefficients; the fifth. Zeros on Web Mercator's plane
   plane: array<vec4<f32>, 4>,
-  // The clipping volume (`engine::clip`): its center (w: 0 without one, 1 what is outside it cut, 2 what is inside),
-  // its axes across, along and up (unit; w: their half lengths, a cylinder's radius across), the color of the faces
-  // its cut opens (w: 1 to fill them), its shape (x: 0 a box, 1 a cylinder, 2 a prism on a polygon; y: the polygon's
-  // vertices), the polygon's vertices across and along (local units, two a vec4)
+  // The clipping volume (`renderer::view::Clip`): its center (w: 0 without one, 1 what is outside it cut, 2 what is
+  // inside), its axes across, along and up (unit; w: their half lengths, a cylinder's radius across), the color of the
+  // faces its cut opens (w: 1 to fill them), its shape (x: 0 a box, 1 a cylinder, 2 a prism on a polygon; y: the
+  // polygon's vertices), the polygon's vertices across and along (local units, two a vec4)
   clip: array<vec4<f32>, 14>,
 }
 
@@ -34,8 +34,8 @@ struct View {
 // Where a vertex goes to be hidden (outside the clip volume)
 const HIDDEN: vec4<f32> = vec4<f32>(2.0, 2.0, 2.0, 1.0);
 
-// The pipeline cut by the clipping volume (`Material::clipped`, `Kernel::clipped`): without it, no `discard` is left in the shader, which
-// would cost the GPU its hidden surface removal in every frame
+// The pipeline cut by the clipping volume (`Material::clipped`, `Kernel::clipped`): without it, no `discard` is left in
+// the shader, which would cost the GPU its hidden surface removal in every frame
 override CLIPPED: bool = false;
 
 // A point across and along within the clipping volume's polygon (crossings of a ray along across)
@@ -95,19 +95,24 @@ fn section_color(n: vec3<f32>, local: vec3<f32>) -> vec4<f32> {
   return vec4<f32>(view.clip[4].rgb * (0.75 + 0.25 * facing), 1.0);
 }
 
-// Drawn from a view other than the camera's (`engine::scene`'s sun, `engine::surface`'s probe, a viewshed's cube):
+// Drawn from a view other than the camera's (the sun's, a probe's, a viewshed's cube):
 // what works out its matrix in f64 for the camera (3D Tiles) multiplies its own by the view's
 fn off_camera() -> bool {
   return view.body.w > 0.5;
 }
 
-// Drawn in a picking pass (`engine::pick`)
+// Drawn in a picking pass (`renderer::picking`)
 fn picking() -> bool {
   return view.body.z > 0.0;
 }
 
-// The picking pass's color of a feature: its number + 1 (24 bits, little end in red), the layer's ordinal in alpha
+// The picking pass's color of a feature: its number + 1 (24 bits, little end in red), the layer's ordinal in alpha;
+// nothing's for a number that does not fit (`PICK_ID_MAX`), which would read as another feature
 fn pick_color(feature: u32) -> vec4<f32> {
+  if (feature >= 0xffffffu) {
+    return vec4<f32>(0.0);
+  }
+
   let n = feature + 1u;
 
   return vec4<f32>(f32(n & 255u), f32((n >> 8u) & 255u), f32((n >> 16u) & 255u), view.body.z) / 255.0;
@@ -187,6 +192,7 @@ fn isard_series_slope(d: vec2<f32>, lat: f32) -> vec2<f32> {
   return isard_cmul(a, delta) + view.plane[0].xy;
 }
 
+// The same as the origin of `isard_map::camera::View::enu_matrix`, worked out here a vertex: a change goes to both
 fn project_up(plane: vec2<f32>, merc: vec2<f32>, h: f32) -> vec3<f32> {
   let lat = latitude(merc);
 
@@ -226,12 +232,9 @@ fn vertical_at(p: vec3<f32>) -> vec3<f32> {
   return normalize(mix(vec3<f32>(0.0, 0.0, 1.0), normalize(p + vec3<f32>(0.0, 0.0, view.north.w)), factor));
 }
 
-// A scene's depth (`engine::scene`) in a color, 24 bits, alpha 1 where drawn (a depth texture can be read
-// directly under WebGPU, which could replace this packing: not measured)
+// The color a solid surface leaves in a scene's depth, drawn at a pixel's `position`
 fn depth_color(position: vec4<f32>) -> vec4<f32> {
-  let d = u32(clamp(position.z, 0.0, 1.0) * 16777215.0);
-
-  return vec4<f32>(f32(d & 0xffu), f32((d >> 8u) & 0xffu), f32(d >> 16u), 255.0) / 255.0;
+  return isard_pack_depth(position.z);
 }
 
 @fragment
@@ -318,19 +321,8 @@ fn ground_offset(p: vec3<f32>, center: vec2<f32>) -> vec2<f32> {
   return d;
 }
 
-// A depth packed into a color (`depth_color`: 24 bits, alpha 0 where nothing was drawn), 1 where there is none
-fn unpack_depth(packed: vec4<f32>) -> f32 {
-  if (packed.a < 0.5) {
-    return 1.0;
-  }
-
-  let bytes = vec3<u32>(round(packed.rgb * 255.0));
-
-  return f32(bytes.x | (bytes.y << 8u) | (bytes.z << 16u)) / 16777215.0;
-}
-
-// The share of a triangle's area a point lies on the inner side of each edge by (barycentric coordinates, of either
-// winding); a hair outside counted in, so that no pixel falls between two triangles of a polygon
+// Whether `p` lies in the triangle `a`, `b`, `c`, of either winding: none of its barycentric coordinates is negative; a
+// hair outside counts as in, so that no pixel falls between two triangles of a polygon
 fn in_triangle(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>, c: vec2<f32>) -> bool {
   let area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
 

@@ -268,7 +268,10 @@ fn models<B: isard_native::NativeBackend>() {
     map.add_model_file(
         MODEL_URL,
         ModelFormat::Glb,
-        (Instance::parse(&model_instances()), false),
+        (
+            Instance::parse(&model_instances()),
+            isard_map::ground::AltitudeReference::Ellipsoid,
+        ),
     );
     look_at(&mut map, CENTER, 15.6, 55.0);
     loads("models", &mut map, &window, &empty);

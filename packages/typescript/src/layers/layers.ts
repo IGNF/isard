@@ -108,12 +108,15 @@ export abstract class Layer {
     this.map.requestRender();
   }
 
-  /** Moves the layer under `other`, or on top of every layer (above the labels of a vector basemap too) */
+  /** @internal The layer and its companions, theirs too: what moves together */
+  get group(): Layer[] {
+    return [this, ...this.companions.flatMap((c) => c.group)];
+  }
+
+  /** Moves the layer under `other` (under what is drawn with it too), or on top of every layer (above the labels of a
+   * vector basemap too); its companions keep their places around it */
   moveBefore(other: Layer | undefined): void {
-    this.map.moveLayer(this, other);
-    this.companions.forEach((c) => {
-      c.moveBefore(other);
-    });
+    this.map.moveLayers(this.group, other);
   }
 }
 

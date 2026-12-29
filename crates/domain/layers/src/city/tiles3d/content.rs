@@ -25,13 +25,14 @@ mod table;
 use super::metadata::{self, Properties};
 use b3dm::split;
 use glam::{DMat4, DVec3};
-use isard_graphic_engine::formats::bytes::index;
 use isard_graphic_engine::formats::draco;
 use isard_graphic_engine::formats::gltf::{
     Gltf, Inflated, Points, Primitive, Splats, animation::Rig, center, parse_glb, relative,
 };
 #[cfg(feature = "sog")]
 use isard_graphic_engine::formats::sog;
+#[cfg(any(feature = "instanced", test))]
+use isard_rhi::memory::MAX_BUFFER_BYTES;
 use std::rc::Rc;
 
 /// A decoded tile: its triangle primitives, its points, its splats, their images (as `gltf::Mesh`) and its features'
@@ -60,9 +61,9 @@ pub struct Mesh {
 ///
 /// # Errors
 ///
-/// Errors on a malformed tile: a JSON document or an unsupported format (b3dm, pnts and glb only), a truncated or bad
-/// header, feature table or glTF chunk, or glTF content that does not decode (an unsupported required extension, bad
-/// accessors or views, Draco geometry missing from `draco`…); the error says which
+/// Errors on a malformed tile: a JSON document or a format not read, a truncated or bad header, feature table or glTF
+/// chunk, a glTF that does not decode (an unsupported required extension, bad accessors or views, Draco geometry
+/// missing from `draco`…); the error says which
 pub fn decode(
     bytes: &[u8],
     transform: &DMat4,
@@ -92,7 +93,7 @@ pub fn decode(
         return decode_i3dm(bytes, transform, y_up, (draco, spz));
     }
     #[cfg(any(feature = "instanced", test))]
-    if bytes.get(..4) == Some(b"cmpt") {
+    if cmpt::is_cmpt(bytes) {
         return decode_cmpt(bytes, transform, y_up, (draco, spz));
     }
     // The decoding workers read them; the engine of the web page does not
@@ -114,35 +115,43 @@ pub fn decode(
     decode_glb(glb, transform, y_up, rtc, (draco, spz), batch.as_ref())
 }
 
-/// A `.cmpt`: its tiles decoded in turn and merged (`cmpt::merge`)
+/// A `.cmpt`: its tiles decoded in turn and merged (`cmpt::merge`). Each takes its own Draco geometry and SPZ streams:
+/// they come in the order of `draco_requests` and `spz_requests`, one tile's after the other's
 #[cfg(any(feature = "instanced", test))]
 fn decode_cmpt(
     bytes: &[u8],
     transform: &DMat4,
     y_up: bool,
-    (draco, spz): (&[draco::Geometry], &[Inflated]),
+    (mut draco, mut spz): (&[draco::Geometry], &[Inflated]),
 ) -> Result<Mesh, String> {
-    let tiles = cmpt::tiles(bytes)?;
+    let mut meshes = Vec::new();
 
-    if tiles
-        .iter()
-        .filter(|t| !draco_requests(t).unwrap_or_default().is_empty())
-        .count()
-        > 1
-    {
-        return Err("cmpt with Draco in more than one of its tiles: not read".into());
+    for tile in cmpt::tiles(bytes)? {
+        let (own_draco, own_spz);
+
+        (own_draco, draco) = split_own(draco, || Ok(draco_requests(tile)?.len()))?;
+        (own_spz, spz) = split_own(spz, || Ok(spz_requests(tile)?.len()))?;
+        meshes.push(decode(tile, transform, y_up, own_draco, own_spz)?);
     }
-
-    let meshes = tiles
-        .iter()
-        .map(|t| decode(t, transform, y_up, draco, spz))
-        .collect::<Result<Vec<_>, _>>()?;
 
     cmpt::merge(meshes)
 }
 
+/// The first `count()` of `given`, a tile's own, and the others; `count` not asked where nothing is given
+#[cfg(any(feature = "instanced", test))]
+fn split_own<T>(given: &[T], count: impl Fn() -> Result<usize, String>) -> Result<(&[T], &[T]), String> {
+    if given.is_empty() {
+        return Ok((&[], &[]));
+    }
+
+    given
+        .split_at_checked(count()?)
+        .ok_or_else(|| "cmpt: fewer decoded than its tiles asked for".into())
+}
+
 /// An `.i3dm`: its model decoded once, then its triangles repeated at each instance (`tile transform × instance ×
-/// model`), each instance's vertices its feature
+/// model`), each instance's vertices its feature. Refused before anything is repeated when its vertices, or its indices,
+/// would take more than a GPU's buffer holds (`MAX_BUFFER_BYTES`): a few megabytes of instances may ask for gigabytes
 #[cfg(any(feature = "instanced", test))]
 fn decode_i3dm(
     bytes: &[u8],
@@ -159,6 +168,21 @@ fn decode_i3dm(
         requests,
         instances.batch.as_ref(),
     )?;
+    let count = instances.transforms.len();
+    let vertices: usize = model
+        .primitives
+        .iter()
+        .map(|p| size_of_val(p.positions.as_slice()) + size_of_val(&*p.uvs))
+        .sum();
+    let indices: usize = model.primitives.iter().map(|p| size_of_val(&*p.indices)).sum();
+
+    if count.saturating_mul(vertices.max(indices)) > MAX_BUFFER_BYTES {
+        return Err(format!(
+            "i3dm too large: {count} instances of a model of {vertices} bytes of vertices and {indices} of indices, \
+             {MAX_BUFFER_BYTES} bytes of either in all at most"
+        ));
+    }
+
     let to_world: Vec<DMat4> = instances.transforms.iter().map(|t| *transform * *t).collect();
     let world: Vec<Vec<DVec3>> = model
         .primitives
@@ -302,7 +326,7 @@ pub fn draco_requests(bytes: &[u8]) -> Result<Vec<draco::Request>, String> {
     }
 
     #[cfg(any(feature = "instanced", test))]
-    if bytes.get(..4) == Some(b"cmpt") {
+    if cmpt::is_cmpt(bytes) {
         return Ok(cmpt::tiles(bytes)?
             .into_iter()
             .map(draco_requests)
@@ -329,7 +353,7 @@ pub fn spz_requests(bytes: &[u8]) -> Result<Vec<Inflated>, String> {
     }
 
     #[cfg(any(feature = "instanced", test))]
-    if bytes.get(..4) == Some(b"cmpt") {
+    if cmpt::is_cmpt(bytes) {
         return Ok(cmpt::tiles(bytes)?
             .into_iter()
             .map(spz_requests)
@@ -372,25 +396,27 @@ fn decode_glb(
     })
 }
 
-/// The properties of the features: the property table of the first primitive with one (3D Tiles 1.1), else the
-/// b3dm's batch table, None without either
+/// The properties of the features: the property tables its primitives name (3D Tiles 1.1), one after the other as
+/// their features are numbered (`Gltf::property_tables`), else the b3dm's batch table, None without either
 fn feature_properties(gltf: &Gltf, batch: Option<&(serde_json::Value, usize)>) -> Result<Option<Properties>, String> {
-    let table = gltf.json["meshes"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .flat_map(|m| m["primitives"].as_array().into_iter().flatten())
-        .find_map(|p| index(&p["extensions"]["EXT_mesh_features"]["featureIds"][0]["propertyTable"]));
+    let tables = gltf.property_tables();
 
-    match table {
-        Some(table) => metadata::property_table(gltf, table),
-        None => Ok(batch.and_then(|(table, count)| metadata::batch_table(table, *count))),
+    if tables.is_empty() {
+        return Ok(batch.and_then(|(table, count)| metadata::batch_table(table, *count)));
     }
+
+    let tables = tables
+        .iter()
+        .map(|&(table, count)| Ok((metadata::property_table(gltf, table)?, count)))
+        .collect::<Result<_, String>>()?;
+
+    Ok(Properties::joined(tables))
 }
 
 #[cfg(test)]
 pub(super) mod tests {
     use super::*;
+    use isard_data::features::PropertyValue;
     use isard_geodesy::body as geodesy;
     use isard_graphic_engine::formats::gltf::{BIN_CHUNK, JSON_CHUNK};
     use serde_json::{Value, json};
@@ -534,6 +560,239 @@ pub(super) mod tests {
         values.iter().flat_map(|v| v.to_le_bytes()).collect()
     }
 
+    /// A Composite of `tiles`
+    fn cmpt(tiles: &[&[u8]]) -> Vec<u8> {
+        let length = 16 + tiles.iter().map(|tile| tile.len()).sum::<usize>();
+        let mut out = b"cmpt".to_vec();
+
+        for v in [1, length, tiles.len()] {
+            out.extend((v as u32).to_le_bytes());
+        }
+        out.extend(tiles.concat());
+
+        out
+    }
+
+    /// A triangle of three features, its buildings', without properties
+    fn triangle_of_features() -> Vec<u8> {
+        let mut bin = f32s(&[0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
+
+        bin.extend(f32s(&[0.0, 1.0, 2.0]));
+        glb(
+            &json!({
+                "asset": {"version": "2.0"},
+                "buffers": [{"byteLength": bin.len()}],
+                "bufferViews": [
+                    {"buffer": 0, "byteOffset": 0, "byteLength": 36},
+                    {"buffer": 0, "byteOffset": 36, "byteLength": 12}
+                ],
+                "accessors": [
+                    {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"},
+                    {"bufferView": 1, "componentType": 5126, "count": 3, "type": "SCALAR"}
+                ],
+                "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "_BATCHID": 1}}]}],
+                "nodes": [{"mesh": 0}]
+            }),
+            &bin,
+        )
+    }
+
+    #[test]
+    fn the_features_of_a_composite_keep_their_own_properties() {
+        let alone = decode(INSTANCED, &DMat4::IDENTITY, true, &[], &[]).unwrap();
+        let own = alone.properties.unwrap();
+        let bytes = cmpt(&[INSTANCED, &triangle_of_features(), INSTANCED]);
+        let mesh = decode(&bytes, &DMat4::IDENTITY, true, &[], &[]).unwrap();
+        let properties = mesh.properties.unwrap();
+        let features = |k: usize| mesh.primitives[k].features.as_deref().unwrap();
+        let last = mesh.primitives.len() - 1;
+
+        assert_eq!(properties.names, own.names);
+        // 25 trees, the triangle's 3 features without properties, then 25 other trees
+        assert_eq!(properties.features.len(), 25 + 3 + 25);
+        assert_eq!(properties.features[..25], own.features);
+        assert!(
+            properties.features[25..28]
+                .iter()
+                .flatten()
+                .all(|v| *v == PropertyValue::Null)
+        );
+        assert_eq!(properties.features[28..], own.features);
+        assert_eq!(features(0)[0], 0.0);
+        assert!(
+            mesh.primitives
+                .iter()
+                .any(|p| p.features.as_deref() == Some(&[25.0, 26.0, 27.0]))
+        );
+        assert_eq!((features(last)[0], *features(last).last().unwrap()), (28.0, 52.0));
+    }
+
+    #[test]
+    fn a_composite_s_tiles_take_their_own_splats() {
+        let splats = |x: f64| {
+            glb(
+                &json!({
+                    "asset": {"version": "2.0"},
+                    "buffers": [{"byteLength": 4}],
+                    "bufferViews": [{"buffer": 0, "byteLength": 4}],
+                    "meshes": [{"primitives": [{
+                        "mode": 0,
+                        "attributes": {},
+                        "extensions": {"KHR_gaussian_splatting": {
+                            "extensions": {"KHR_gaussian_splatting_compression_spz_2": {"bufferView": 0}}
+                        }}
+                    }]}],
+                    "nodes": [{"mesh": 0, "translation": [x, 0.0, 0.0]}]
+                }),
+                &[0; 4],
+            )
+        };
+        let bytes = cmpt(&[&splats(10.0), &splats(20.0)]);
+
+        assert_eq!(spz_requests(&bytes).unwrap().len(), 2);
+
+        // The second stream's two splats moved a metre up, to tell them from the first's
+        let mut other = spz_stream();
+
+        other[16 + 6..16 + 9].copy_from_slice(&4096i32.to_le_bytes()[..3]);
+
+        let inflated = [spz_stream(), other].map(|bytes| Inflated { view: 0, bytes });
+        let mesh = decode(&bytes, &DMat4::IDENTITY, false, &[], &inflated).unwrap();
+        let first =
+            |tile: usize| mesh.anchor + DVec3::from(std::array::from_fn(|k| f64::from(mesh.splats[tile].positions[k])));
+
+        assert_eq!(mesh.splats.len(), 2);
+        assert!((first(0) - DVec3::new(11.0, 0.0, 0.0)).length() < 1e-3, "{}", first(0));
+        assert!((first(1) - DVec3::new(21.0, 0.0, 1.0)).length() < 1e-3, "{}", first(1));
+    }
+
+    #[test]
+    fn composites_nested_too_deep_are_an_error() {
+        let nested = |levels: usize| {
+            let triangle = triangle_of_features();
+
+            // Written from the innermost out
+            (0..levels).fold(triangle, |inner, _| cmpt(&[&inner]))
+        };
+
+        assert!(decode(&nested(8), &DMat4::IDENTITY, true, &[], &[]).is_ok());
+
+        let error = decode(&nested(9), &DMat4::IDENTITY, true, &[], &[]).err().unwrap();
+
+        assert!(error.contains("one inside the other"), "{error}");
+        assert!(draco_requests(&nested(2000)).is_err());
+        assert!(spz_requests(&nested(2000)).is_err());
+    }
+
+    #[test]
+    fn instances_of_too_many_vertices_are_refused_before_they_are_made() {
+        // The box of 24 vertices of `INSTANCED`, 20 bytes each, at a million instances: 480 MB of vertices
+        let model = i3dm::parse(INSTANCED).unwrap().glb;
+        let count = 1_000_000;
+        let mut table = format!(r#"{{"INSTANCES_LENGTH":{count},"POSITION":{{"byteOffset":0}}}}"#).into_bytes();
+
+        while !table.len().is_multiple_of(8) {
+            table.push(b' ');
+        }
+
+        let positions = vec![0u8; count * 12];
+        let mut bytes = b"i3dm".to_vec();
+
+        for v in [
+            1,
+            32 + table.len() + positions.len() + model.len(),
+            table.len(),
+            positions.len(),
+            0,
+            0,
+            1,
+        ] {
+            bytes.extend((v as u32).to_le_bytes());
+        }
+        bytes.extend(table);
+        bytes.extend(positions);
+        bytes.extend(model);
+
+        let error = decode(&bytes, &DMat4::IDENTITY, true, &[], &[]).err().unwrap();
+
+        assert!(error.contains("too large"), "{error}");
+    }
+
+    /// A glb of two primitives, roofs and walls, each naming a table of its own (or, `None`, none)
+    fn roofs_and_walls(wall_table: Option<usize>) -> Vec<u8> {
+        let mut bin = f32s(&[0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
+
+        // The features of three vertices, then the values of both tables: 2 roofs, 3 walls
+        bin.extend(f32s(&[0.0, 1.0, 1.0]));
+        bin.extend([10u8, 11, 20, 21, 22, 0, 0, 0]);
+
+        let primitive = |table: Option<usize>| {
+            json!({
+                "attributes": {"POSITION": 0, "_FEATURE_ID_0": 1},
+                "extensions": {"EXT_mesh_features": {"featureIds": [{"attribute": 0, "propertyTable": table}]}}
+            })
+        };
+
+        glb(
+            &json!({
+                "asset": {"version": "2.0"},
+                "buffers": [{"byteLength": bin.len()}],
+                "bufferViews": [
+                    {"buffer": 0, "byteOffset": 0, "byteLength": 36},
+                    {"buffer": 0, "byteOffset": 36, "byteLength": 12},
+                    {"buffer": 0, "byteOffset": 48, "byteLength": 2},
+                    {"buffer": 0, "byteOffset": 50, "byteLength": 3}
+                ],
+                "accessors": [
+                    {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"},
+                    {"bufferView": 1, "componentType": 5126, "count": 3, "type": "SCALAR"}
+                ],
+                "meshes": [{"primitives": [primitive(Some(0)), primitive(wall_table)]}],
+                "nodes": [{"mesh": 0}],
+                "extensions": {"EXT_structural_metadata": {
+                    "schema": {"classes": {
+                        "roof": {"properties": {"slope": {"type": "SCALAR", "componentType": "UINT8"}}},
+                        "wall": {"properties": {"height": {"type": "SCALAR", "componentType": "UINT8"}}}
+                    }},
+                    "propertyTables": [
+                        {"class": "roof", "count": 2, "properties": {"slope": {"values": 2}}},
+                        {"class": "wall", "count": 3, "properties": {"height": {"values": 3}}}
+                    ]
+                }}
+            }),
+            &bin,
+        )
+    }
+
+    #[test]
+    fn each_primitive_s_features_have_the_properties_of_its_own_table() {
+        let mesh = decode(&roofs_and_walls(Some(1)), &DMat4::IDENTITY, true, &[], &[]).unwrap();
+        let properties = mesh.properties.unwrap();
+        let of = |primitive: usize, vertex: usize| {
+            let feature = mesh.primitives[primitive].features.as_deref().unwrap()[vertex] as usize;
+            let row = &properties.features[feature];
+
+            properties
+                .names
+                .iter()
+                .cloned()
+                .zip(row.iter().cloned())
+                .collect::<Vec<_>>()
+        };
+        let row = |slope, height| vec![("slope".to_owned(), slope), ("height".to_owned(), height)];
+
+        assert_eq!(properties.features.len(), 5);
+        assert_eq!(of(0, 1), row(PropertyValue::Number(11.0), PropertyValue::Null));
+        assert_eq!(of(1, 1), row(PropertyValue::Null, PropertyValue::Number(21.0)));
+
+        // Walls without a table: features without properties, not the roofs'
+        let mesh = decode(&roofs_and_walls(None), &DMat4::IDENTITY, true, &[], &[]).unwrap();
+        let walls = mesh.primitives[1].features.as_deref().unwrap();
+
+        assert_eq!(mesh.properties.unwrap().features.len(), 2);
+        assert!(walls.iter().all(|&feature| feature >= 2.0), "{walls:?}");
+    }
+
     /// Deterministic pseudo-random numbers (xorshift)
     struct Random(u64);
 
@@ -651,8 +910,9 @@ pub(super) mod tests {
     /// wildly: every outcome is a mesh or an error
     #[test]
     fn malformed_tiles_never_panic() {
-        // The same tile compressed by gltfpack and gltf-pipeline, as glb: `tests/tiles3d_contents.rs`
-        let fixtures: [&[u8]; 1] = [LILLE];
+        // The Lille tile compressed by gltfpack and gltf-pipeline, as glb: `tests/tiles3d_contents.rs`
+        let table = roofs_and_walls(Some(1));
+        let fixtures: [&[u8]; 4] = [LILLE, INSTANCED, COMPOSITE, &table];
         let mut r = Random(0x9E37_79B9_7F4A_7C15);
 
         for fixture in fixtures {
@@ -680,9 +940,12 @@ pub(super) mod tests {
                 try_all(&bytes);
             }
 
-            // JSON fields
-            let (glb_bytes, _, _) = split(fixture).unwrap();
-            let (json, bin) = parse_glb(glb_bytes).unwrap();
+            // JSON fields of its glTF (a composite's are its tiles')
+            if cmpt::is_cmpt(fixture) {
+                continue;
+            }
+
+            let (json, bin) = parse_glb(glb_of(fixture).unwrap()).unwrap();
             let mut paths = Vec::new();
 
             pointers(&json, String::new(), &mut paths);

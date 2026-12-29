@@ -1,11 +1,14 @@
 //! What the uploads of a decoded mesh make in the GPU's memory (`isard_graphic_engine::renderer::{meshes, images}`),
-//! against their characterization (`tests/fixtures/mesh-uploads.json`, recorded once on the uploads
-//! `isard_scene::city::{meshes, images}` made before they moved to the graphic engine; the colors of its two untextured
-//! models rewritten since, their linear base color encoded for the screen): each buffer's use, bytes and checksum, each
+//! against what is recorded in `tests/fixtures/mesh-uploads.json` (`ISARD_RECORD_UPLOADS=1` writes it again after an
+//! intended change, then `bunx biome format --write` gives the file its form back): each buffer's use, bytes and checksum, each
 //! image's format and mip levels, for real content (the Lille photomesh's tiles: b3dm, quantized glb, Draco, KTX2; a
 //! point cloud; models with morph targets, a skin and a texture) and for decoded images compressed or not. The meshes
 //! are decoded by `city::tiles3d::task::decode`, as the native engine decodes them.
 
+#[expect(dead_code, reason = "the recordings' gunzip is not used here")]
+mod common;
+
+use common::root;
 use glam::DMat4;
 use isard_graphic_engine::renderer::images;
 use isard_graphic_engine::renderer::meshes::UploadedMesh;
@@ -16,10 +19,6 @@ use isard_rhi::memory::{
 use serde_json::{Value as Json, json};
 use std::cell::RefCell;
 use std::collections::HashMap;
-
-fn root() -> String {
-    format!("{}/../../..", env!("CARGO_MANIFEST_DIR"))
-}
 
 /// A memory without a GPU that writes down what is made in it: each buffer's use, bytes and checksum, each image's
 /// format and levels

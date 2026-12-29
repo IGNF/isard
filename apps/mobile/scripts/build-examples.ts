@@ -1,15 +1,18 @@
 /**
  * The examples as the app holds them (`src/generated/`): each one's code bundled from `examples/<slug>/main.ts` with
  * the shared modules, isard left out (the page imports it from jsDelivr, the version of `packages/typescript`), its page's
- * markup and styles from its `index.html`; the documentation's groups and titles; the data files examples read next
- * to them (the wind's GRIB2 files, the mall's GeoJSON, a model), copied as the app's assets and asked for by name.
+ * markup and styles from its `index.html`; the documentation's groups and titles; the data files the examples read next
+ * to them (the wind's GRIB2 files, the mall's GeoJSON, a model), found in their code, copied as the app's assets and
+ * asked for by name; isard's entry points, from its package's `exports`.
  *
  *   bun run examples   (from apps/mobile; run again when an example changes)
  */
 
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, dirname, extname, join, resolve } from 'node:path';
 import { CATEGORIES, EXAMPLES } from '../../../docs/examples/catalog.ts';
+import { WORKER_SHIM } from '../../../packages/python/js/worker-shim.ts';
+import { named } from '../../../scripts/docs/example-files.ts';
 
 const app = resolve(import.meta.dir, '..');
 const root = resolve(app, '../..');
@@ -17,21 +20,24 @@ const examples = join(root, 'examples');
 const generated = join(app, 'src/generated');
 const files = join(app, 'assets/files');
 
-/** The examples' local data files: a reference in the code (a quoted name) and where the file is */
-const DATA: Record<string, string> = {
-  'gfs-wind-10m.grib2': 'wind/gfs-wind-10m.grib2',
-  '../wind/gfs-wind-10m.grib2': 'wind/gfs-wind-10m.grib2',
-  'arome-wind-10m.grib2': 'wind-france/arome-wind-10m.grib2',
-  'les-4-temps.geojson': 'mall/les-4-temps.geojson',
-  'wind-turbine.glb': 'models/wind-turbine.glb',
-  'discovery.glb': 'smithsonian/discovery.glb',
-};
+/** The examples the app cannot hold: a `.vpc` is told from its URL's extension, which the `blob:` URL of a file of the app
+ * does not have */
+const LEFT_OUT = new Set(['vpc']);
+
+/** The data files found so far, by the name the pages ask for: two of the same name would be mistaken */
+const data = new Map<string, string>();
+
+/** Whether a file beside an example is its data, not its page nor its code */
+const isData = (file: string): boolean => !['', '.html', '.css', '.ts', '.tsx', '.js'].includes(extname(file));
 
 /** The examples by group, as the documentation's catalog lists them */
 const groups = (): { title: string; examples: { slug: string; title: string }[] }[] =>
   CATEGORIES.map((title) => ({
     title,
-    examples: EXAMPLES.filter((e) => e.category === title).map(({ slug, title }) => ({ slug, title })),
+    examples: EXAMPLES.filter((e) => e.category === title && !LEFT_OUT.has(e.slug)).map(({ slug, title }) => ({
+      slug,
+      title,
+    })),
   }));
 
 /** A page's styles (its links to the shared ones and its own) and its markup, without its scripts */
@@ -62,23 +68,39 @@ const codeOf = async (slug: string): Promise<{ script: string; files: string[] }
   let script = (await output?.text()) ?? '';
   const used = new Set<string>();
 
-  Object.entries(DATA).forEach(([reference, path]) => {
+  named(script).forEach((reference) => {
+    const path = join(examples, slug, reference);
+
+    if (!path.startsWith(examples) || !isData(path) || !existsSync(path)) return;
+
     const name = basename(path);
 
+    if ((data.get(name) ?? path) !== path) throw new Error(`${path} and ${data.get(name)}: two data files of one name`);
+    data.set(name, path);
+    used.add(name);
     for (const quote of ['"', "'", '`']) {
-      const literal = `${quote}${reference}${quote}`;
-
-      if (script.includes(literal)) {
-        script = script.split(literal).join(`__isardFile(${JSON.stringify(name)})`);
-        used.add(name);
-      }
+      script = script.replaceAll(`${quote}${reference}${quote}`, `__isardFile(${JSON.stringify(name)})`);
     }
   });
+
+  // A data file its code does not name whole (a name put together) would be asked of jsDelivr by the page
+  const missed = readdirSync(join(examples, slug)).filter((file) => isData(file) && !used.has(file));
+
+  if (missed.length) throw new Error(`${slug}: ${missed.join(', ')} not found in the example's code`);
 
   return { script, files: [...used] };
 };
 
-const isardVersion = JSON.parse(readFileSync(join(root, 'packages/typescript/package.json'), 'utf8')).version as string;
+const { version: isardVersion, exports }: { version: string; exports: Record<string, string | { default: string }> } =
+  JSON.parse(readFileSync(join(root, 'packages/typescript/package.json'), 'utf8'));
+/** The modules of the package a page can import (`isard/military`), and their files; not its workers nor its wasm */
+const entryPoints = Object.fromEntries(
+  Object.entries(exports).flatMap(([name, target]) =>
+    typeof target === 'object' && target.default.startsWith('./dist/')
+      ? [[name.replace('.', 'isard'), target.default.slice('./'.length)]]
+      : [],
+  ),
+);
 const catalogue = groups().filter((g) => g.examples.length > 0);
 const pages: Record<string, { style: string; body: string; script: string; files: string[] }> = {};
 
@@ -92,12 +114,8 @@ for (const { examples: list } of catalogue) {
 mkdirSync(generated, { recursive: true });
 mkdirSync(files, { recursive: true });
 
-const names = [...new Set(Object.values(DATA).map((path) => basename(path)))];
-
-names.forEach((name) => {
-  const path = Object.values(DATA).find((p) => basename(p) === name) ?? '';
-
-  copyFileSync(join(examples, path), join(files, name));
+data.forEach((path, name) => {
+  copyFileSync(path, join(files, name));
 });
 
 const header = '// Made by `bun run examples` (scripts/build-examples.ts): not to edit\n';
@@ -108,6 +126,12 @@ writeFileSync(
   `${header}
 /** The version of isard the pages load from jsDelivr */
 export const ISARD_VERSION = ${JSON.stringify(isardVersion)};
+
+/** isard's modules by the name they are imported by, and their files in its package */
+export const ENTRY_POINTS: Record<string, string> = ${JSON.stringify(entryPoints, null, 2)};
+
+/** Run before isard is imported, its workers coming from another origin (packages/python/js/worker-shim.ts) */
+export const WORKER_SHIM = ${JSON.stringify(WORKER_SHIM)};
 
 /** The examples by group, as the documentation lists them */
 export const GROUPS: { title: string; examples: { slug: string; title: string }[] }[] = ${JSON.stringify(shown, null, 2)};
@@ -121,7 +145,7 @@ writeFileSync(
   `${header}
 /** The examples' data files, by name: the app's assets */
 export const FILES: Record<string, number> = {
-${names.map((name) => `  ${JSON.stringify(name)}: require('../../assets/files/${name}'),`).join('\n')}
+${[...data.keys()].map((name) => `  ${JSON.stringify(name)}: require('../../assets/files/${name}'),`).join('\n')}
 };
 `,
 );

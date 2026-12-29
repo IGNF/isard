@@ -24,6 +24,7 @@ import type { CustomLayer, CustomLayerInterface } from './layers/custom.ts';
 import type { Layer } from './layers/layers.ts';
 import type { GeoMap } from './map.ts';
 import type { LonLat, Point } from './types.ts';
+import { report } from './util/report.ts';
 
 /** A three.js scene in the map (`addThreeLayer`) */
 export interface ThreeLayerOptions {
@@ -95,6 +96,8 @@ export const addThreeLayer = (map: GeoMap, options: ThreeLayerOptions): ThreeLay
   /** WebGL: three's renderer in a canvas of its own, and the material drawing the depth */
   let gl: WebGLRenderer | undefined;
   let packing: ShaderMaterial | undefined;
+  /** Counts its additions to an engine and its removals: a renderer ready after another is not kept */
+  let additions = 0;
 
   const cameraAt = (matrix: Float32Array, near: number) => {
     camera.projectionMatrix.fromArray(matrix);
@@ -151,16 +154,31 @@ export const addThreeLayer = (map: GeoMap, options: ThreeLayerOptions): ThreeLay
       }
       camera.coordinateSystem = WebGPUCoordinateSystem;
       // On the map's device; drawn once initialized (asynchronous), three's WebGPU renderer loaded then
-      void import('three/webgpu').then(async (three) => {
+      additions += 1;
+
+      const addition = additions;
+      const load = async () => {
+        const three = await import('three/webgpu');
+
+        if (addition !== additions) return;
+
         const made = new three.WebGPURenderer({ device, antialias: false });
 
         made.autoClear = false;
         made.setClearColor(0x000000, 0);
         await made.init();
+        // Removed, or on another device, meanwhile
+        if (addition !== additions) {
+          made.dispose();
+
+          return;
+        }
         webgpu = three;
         gpu = made;
         map.requestRender();
-      });
+      };
+
+      load().catch(report);
     },
     ...(options.renderer === 'webgl'
       ? {}
@@ -223,6 +241,7 @@ export const addThreeLayer = (map: GeoMap, options: ThreeLayerOptions): ThreeLay
       return canvas;
     },
     onRemove() {
+      additions += 1;
       target?.dispose();
       gpu?.dispose();
       gl?.dispose();

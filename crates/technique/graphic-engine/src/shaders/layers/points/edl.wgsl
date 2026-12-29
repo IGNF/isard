@@ -28,12 +28,13 @@ fn vertex_screen(@builtin(vertex_index) i: u32) -> ScreenOut {
   return out;
 }
 
+// What a strength of 1 multiplies the mean of the depths' differences by, as Potree's shader does, so that its
+// strengths give the same look here
+const EDL_SCALE: f32 = 300.0;
+
 // The depth at a pixel, 1 where there is no point
 fn depth_at(p: vec2<i32>) -> f32 {
-  let c = textureLoad(edl_depth, p, 0);
-  let b = vec3<u32>(round(c.rgb * 255.0));
-
-  return select(1.0, f32(b.x | (b.y << 8u) | (b.z << 16u)) / 16777215.0, c.a > 0.5);
+  return unpack_depth(textureLoad(edl_depth, p, 0));
 }
 
 fn log_depth(d: f32) -> f32 {
@@ -69,7 +70,7 @@ fn fragment_edl(in: ScreenOut) -> LaidOut {
     }
   }
 
-  let shade = exp(-sum / 8.0 * 300.0 * edl.params.x);
+  let shade = exp(-sum / 8.0 * EDL_SCALE * edl.params.x);
   var out: LaidOut;
 
   out.color = vec4<f32>(textureLoad(edl_color, p, 0).rgb * shade, 1.0);

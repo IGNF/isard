@@ -5,7 +5,7 @@
 
 use crate::camera::Pose;
 use crate::camera::tiles::{ReliefTops, TileId};
-use crate::camera::{Camera, FirstPerson, View};
+use crate::camera::{Camera, FirstPerson, MAX_LAT, View};
 use crate::camera::{FitBox, Padding};
 use crate::ground::Ground;
 use flight::{Easing, Flight, FlyOptions};
@@ -117,8 +117,9 @@ pub struct Navigation {
     preload_generation: u64,
     /// The highest ground of the relief loaded per tile, what the tiles' traversal lifts them to
     pub relief_tops: ReliefTops,
-    /// The relief's generation the camera last followed (`follow_relief`): finer relief arrived since asks a frame
-    relief_followed: u64,
+    /// The relief's generation the camera last followed (`follow`), None without relief: finer relief arrived since
+    /// asks a frame
+    relief_followed: Option<u64>,
     /// The camera the host last told its moves of (`camera_moved`), None before the first time
     told_camera: Option<[u64; 5]>,
 }
@@ -143,7 +144,7 @@ impl Navigation {
         self.controls.going()
     }
 
-    /// The camera's pitch and zoom as asked while it is held off what is in the way (`held`'s pitch and zoom)
+    /// The pitch (degrees) and the zoom as asked, in this order, while the camera is held off what is in the way
     #[must_use]
     pub fn held(&self) -> Option<(f64, f64)> {
         self.held
@@ -152,7 +153,7 @@ impl Navigation {
     /// Whether the relief changed (its `generation`) since the camera last followed it: a frame to ask for
     #[must_use]
     pub fn relief_changed(&self, generation: u64) -> bool {
-        generation != self.relief_followed
+        generation != self.relief_followed.unwrap_or(0)
     }
 
     /// The turns go around the screen center again (`set_pivot`)
@@ -171,9 +172,12 @@ impl Navigation {
         self.controls.release(now, at)
     }
 
-    /// Zooms by `levels` around `at` (CSS pixels), eased over the next frames (a wheel's notch, a double click)
+    /// Zooms by `levels` around `at` (CSS pixels), eased over the next frames (a wheel's notch, a double click);
+    /// nothing at street level, whose eye has no zoom
     pub fn zoom_by(&mut self, levels: f64, at: DVec2) {
-        self.controls.wheel(levels, at);
+        if self.camera.first_person.is_none() {
+            self.controls.wheel(levels, at);
+        }
     }
 
     /// The flight's keys all released (the map lost the focus)
@@ -205,7 +209,7 @@ impl Default for Navigation {
             preload: None,
             preload_generation: 0,
             relief_tops: ReliefTops::default(),
-            relief_followed: 0,
+            relief_followed: None,
         }
     }
 }
@@ -258,11 +262,7 @@ impl Navigation {
     /// height above the ground and its field of view (degrees)
     #[must_use]
     pub fn first_person(&self) -> Option<(Pose, FirstPerson)> {
-        self.camera.first_person.map(|eye| {
-            let fov = eye.fov.to_degrees();
-
-            (Pose::of(&self.camera), FirstPerson { fov, ..eye })
-        })
+        self.camera.first_person.map(|eye| (Pose::of(&self.camera), eye))
     }
 
     /// Puts the camera at street level: an eye `eye.height` metres above the ground (at `elevation`) at `at`'s center,
@@ -272,7 +272,9 @@ impl Navigation {
         let finite = |v: f64, default: f64| if v.is_finite() { v } else { default };
 
         self.stop_flight();
-        self.camera.center = isard_geodesy::crs::mercator(finite(at.lon, 0.0), finite(at.lat, 0.0).clamp(-85.0, 85.0));
+        self.camera.center =
+            isard_geodesy::crs::mercator(finite(at.lon, 0.0), finite(at.lat, 0.0).clamp(-MAX_LAT, MAX_LAT));
+        self.camera.center.x = self.camera.center.x.rem_euclid(1.0);
         // Fine enough a local frame for an eye a few metres up
         self.camera.zoom = 20.0_f64.min(self.camera.max_zoom);
         self.camera.bearing = finite(at.bearing, 0.0).rem_euclid(360.0);
@@ -280,7 +282,7 @@ impl Navigation {
         self.camera.elevation = elevation;
         self.camera.first_person = Some(FirstPerson {
             height: finite(eye.height, 1.7).max(0.0),
-            fov: finite(eye.fov, 75.0).clamp(10.0, 140.0).to_radians(),
+            fov: finite(eye.fov, 75.0).clamp(10.0, 140.0),
         });
         self.control = Control::App;
         self.held = None;
@@ -309,6 +311,7 @@ impl Navigation {
         } = flight.destination();
         let mut destination = self.camera.clone();
 
+        destination.first_person = None;
         destination.set_view(lon, lat, zoom, pitch, bearing);
         self.preload_generation += 1;
         self.preload = Some((self.preload_generation, destination));
@@ -676,9 +679,11 @@ impl Navigation {
     pub fn follow(&mut self, ground: &dyn Ground, probes: &mut dyn Probes, relief: Option<FollowedRelief>) {
         self.release_held();
 
-        let generation = relief.map_or(0, |(generation, _)| generation);
+        let generation = relief.map(|(generation, _)| generation);
 
-        if generation != self.relief_followed || relief.is_none() != self.relief_tops.is_empty() {
+        // Tops made again are another value to the traversals that keep theirs for the same ones: not while the first
+        // tiles of the relief are waited for, its tops still empty
+        if generation != self.relief_followed {
             self.relief_tops = ReliefTops::new(relief.map(|(_, tops)| tops()).unwrap_or_default());
         }
         self.relief_followed = generation;
@@ -909,6 +914,87 @@ mod tests {
 
         nav.follow_relief(&Flat, &mut Floor, false);
         assert!((nav.camera.elevation - 30.0).abs() < 1e-12);
+    }
+
+    const STREET: Pose = Pose {
+        lon: 2.35,
+        lat: 48.85,
+        zoom: 0.0,
+        pitch: 90.0,
+        bearing: 0.0,
+    };
+    const EYE: FirstPerson = FirstPerson { height: 1.7, fov: 75.0 };
+
+    #[test]
+    fn a_flight_from_street_level_loads_the_view_from_above() {
+        let mut nav = navigation();
+        let above = Pose {
+            zoom: 14.0,
+            pitch: 0.0,
+            ..STREET
+        };
+
+        nav.set_first_person(STREET, EYE, 0.0);
+        nav.move_to(
+            above,
+            Movement::Ease {
+                duration: 500.0,
+                easing: flight::Easing::EaseOut,
+            },
+            0.0,
+        );
+        nav.update_views();
+
+        let loaded = nav.preload_view.as_ref().map(|(_, view)| view.eye);
+
+        nav.set_camera(above);
+        // Looking straight down from its distance, not from an eye 1.7 m up; the elevation is the camera's own
+        nav.camera.elevation = 0.0;
+        assert_eq!(loaded, Some(nav.camera.view().eye));
+    }
+
+    #[test]
+    fn a_street_level_eye_stands_as_far_north_as_the_map_and_on_the_world() {
+        let mut nav = navigation();
+
+        nav.set_first_person(Pose { lat: 89.0, ..STREET }, EYE, 0.0);
+        assert!((nav.pose().lat - MAX_LAT).abs() < 1e-9, "{}", nav.pose().lat);
+
+        nav.set_first_person(Pose { lon: 182.35, ..STREET }, EYE, 0.0);
+        assert!((nav.pose().lon + 177.65).abs() < 1e-9, "{}", nav.pose().lon);
+        assert_eq!(nav.first_person().map(|(_, eye)| eye), Some(EYE));
+    }
+
+    #[test]
+    fn a_double_click_at_street_level_zooms_nothing() {
+        let mut nav = navigation();
+
+        nav.zoom_by(1.0, DVec2::ZERO);
+        assert!(nav.controls_going());
+
+        nav.grab();
+        nav.set_first_person(STREET, EYE, 0.0);
+        nav.zoom_by(1.0, DVec2::ZERO);
+        assert!(!nav.controls_going());
+    }
+
+    #[test]
+    fn the_tops_are_not_made_again_while_the_first_relief_is_waited_for() {
+        let mut nav = navigation();
+        let made = std::cell::Cell::new(0);
+        let tops = || {
+            made.set(made.get() + 1);
+            std::collections::HashMap::new()
+        };
+
+        for _ in 0..3 {
+            nav.follow(&Flat, &mut Floor, Some((0, &tops)));
+        }
+        assert_eq!(made.get(), 1);
+        assert!(!nav.relief_changed(0) && nav.relief_changed(1));
+
+        nav.follow(&Flat, &mut Floor, Some((1, &tops)));
+        assert_eq!(made.get(), 2);
     }
 
     #[test]

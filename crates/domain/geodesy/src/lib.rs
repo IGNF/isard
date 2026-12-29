@@ -4,10 +4,12 @@
 //!
 //! - `body`: the bodies' ellipsoids (the Earth's WGS 84, the Moon, Mars), ECEF to longitude, latitude and height and
 //!   back, the east-north-up frames
-//! - `geoid`: the IGN's geoid grids, mainland France (RAF20) and overseas: altitudes to ellipsoidal heights
+//! - `geoid`: the IGN's geoid grids, mainland France (RAF20), Corsica (RAC23) and overseas: altitudes to ellipsoidal
+//!   heights
 //! - `projection`: the projections built in (Lambert-93, the CC zones, the polar stereographic grids, the UTM zones and
 //!   the overseas territories' grids), forward and inverse, the meridians' convergence and the scale factor
 //! - `crs`: the CRSs built in by EPSG code or name, the projections with longitudes and latitudes and Web Mercator
+//! - `datum`: the datums taken as WGS 84, others being refused: no datum shift is computed
 //! - `proj4`: a proj4 definition read into a CRS (Lambert conformal conic, transverse Mercator and UTM, polar
 //!   stereographic), on WGS 84's datum, without PROJ
 //! - `mgrs`: UTM and MGRS, a position written and read as defence and civil security teams give it
@@ -25,6 +27,7 @@
 pub mod body;
 pub mod coordinate_text;
 pub mod crs;
+mod datum;
 pub mod file_crs;
 pub mod geoid;
 pub mod mgrs;

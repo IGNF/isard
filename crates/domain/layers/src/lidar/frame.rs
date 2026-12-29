@@ -1,9 +1,11 @@
 //! Domain · lidar — from the coordinates of a point cloud's file to ECEF; does not know the file's format or how the
 //! points are drawn. A grid of positions over a node's square, each computed exactly by the reader (the CRS's inverse
-//! projection, the geoid, the ellipsoid), interpolated between for each point. Over the nodes drawn up close (tens to
-//! hundreds of metres) the interpolation is exact to well under a millimetre: the projection and the ellipsoid curve by
-//! a few centimetres over a kilometre, a bilinear cell of a ninth of it by their square. The CRS stays the page's (any
-//! projection of proj4), the points are decoded in the workers.
+//! projection, the geoid, the ellipsoid), interpolated between for each point, within a millimetre of the exact
+//! position. A bilinear cell of side h falls h²/4R short of the ellipsoid at its middle: under a millimetre up to 150 m,
+//! 26 m at the 26 km of the cells of a cloud 200 km wide. So a small square (a kilometre or less) is interpolated
+//! linearly, a larger one cubically, whose error goes with h⁴/R³ (a tenth of a millimetre at 26 km); the geoid's bends
+//! shorter than a cell are smoothed. The CRS stays the page's (any projection of proj4), the points are decoded in the
+//! workers.
 
 use glam::DVec3;
 use isard_geodesy::body as geodesy;
@@ -11,8 +13,13 @@ use isard_geodesy::geoid;
 
 use crate::lidar::copc::Info;
 
-/// Most nodes along a side of a grid
-pub const MAX_SIDE: usize = 17;
+/// Metres between the nodes of a small square's grid at most
+const CELL: f64 = 125.0;
+/// Nodes along a side of a grid at most: a square of a kilometre, `CELL` apart
+pub const MAX_SIDE: usize = 9;
+/// The widest cell (metres) interpolated linearly: past it, 0.9 mm off at its middle and more. Above `CELL`, for a
+/// kilometre of a CRS whose metre is not quite one on the ground
+const LINEAR_CELL: f64 = 150.0;
 
 /// A grid of positions over a square of the CRS: at each of its `side × side` nodes, the ECEF position of the ground
 /// (relative to the anchor, the height of the geoid there when the altitudes are above it) and the vertical. A point
@@ -25,6 +32,8 @@ pub struct PositionGrid {
     pub max: [f64; 2],
     /// Nodes along a side, 2 to `MAX_SIDE`
     pub side: usize,
+    /// Interpolated cubically between its nodes, 4 a side at least; else linearly
+    pub cubic: bool,
     /// Metres of a unit of z
     pub vertical_scale: f64,
     /// ECEF offset of the ground from the anchor at each node, row after row (y), x along each
@@ -33,12 +42,12 @@ pub struct PositionGrid {
     pub up: Vec<DVec3>,
 }
 
-/// Numbers of a grid before its nodes: the corners, the side, the vertical scale
-const HEAD: usize = 6;
+/// Numbers of a grid before its nodes: the corners, the side, the vertical scale, whether it is cubic
+const HEAD: usize = 7;
 
 impl PositionGrid {
-    /// The grid in the numbers the worker gets: min x, min y, max x, max y, side, vertical scale, then base and up of
-    /// each node (6 numbers)
+    /// The grid in the numbers the worker gets: min x, min y, max x, max y, side, vertical scale, 1 when it is cubic,
+    /// then base and up of each node (6 numbers)
     #[must_use]
     pub fn numbers(&self) -> Vec<f64> {
         let mut out = vec![
@@ -48,6 +57,7 @@ impl PositionGrid {
             self.max[1],
             self.side as f64,
             self.vertical_scale,
+            f64::from(u8::from(self.cubic)),
         ];
 
         for (b, u) in self.base.iter().zip(&self.up) {
@@ -63,10 +73,11 @@ impl PositionGrid {
     /// # Errors
     ///
     /// "bad point cloud grid" when the numbers are fewer than the head, the side is not a whole number from 2
-    /// to `MAX_SIDE`, the nodes are not `side × side × 6` numbers, a number is not finite or the box is empty
+    /// to `MAX_SIDE` (from 4 when cubic), the nodes are not `side × side × 6` numbers, a number is not finite or the box
+    /// is empty
     pub fn parse(numbers: &[f64]) -> Result<Self, String> {
         let bad = || "bad point cloud grid".to_owned();
-        let [x0, y0, x1, y1, side, vertical_scale] =
+        let [x0, y0, x1, y1, side, vertical_scale, cubic] =
             numbers.get(..HEAD).ok_or_else(bad)?.try_into().map_err(|_| bad())?;
 
         if !(2.0..=MAX_SIDE as f64).contains(&side) || side.fract() != 0.0 {
@@ -74,6 +85,12 @@ impl PositionGrid {
         }
 
         let side = side as usize;
+        let cubic = cubic != 0.0;
+
+        if cubic && side < 4 {
+            return Err(bad());
+        }
+
         let nodes = numbers.get(HEAD..).ok_or_else(bad)?;
 
         if nodes.len() != side * side * 6 || !numbers.iter().all(|v| v.is_finite()) || x1 <= x0 || y1 <= y0 {
@@ -91,6 +108,7 @@ impl PositionGrid {
             min: [x0, y0],
             max: [x1, y1],
             side,
+            cubic,
             vertical_scale,
             base,
             up,
@@ -113,6 +131,11 @@ impl PositionGrid {
         let last = (self.side - 1) as f64;
         let u = ((x - self.min[0]) / (self.max[0] - self.min[0]) * last).clamp(-1.0, last + 1.0);
         let v = ((y - self.min[1]) / (self.max[1] - self.min[1]) * last).clamp(-1.0, last + 1.0);
+
+        if self.cubic {
+            return self.cubic_point(u, v, z);
+        }
+
         // The cell, kept inside so that its four nodes exist; extrapolated past the edges
         let (i, j) = (u.floor().clamp(0.0, last - 1.0), v.floor().clamp(0.0, last - 1.0));
         let (s, t) = (u - i, v - j);
@@ -126,20 +149,50 @@ impl PositionGrid {
 
         mix(&self.base) + mix(&self.up) * (z * self.vertical_scale)
     }
+
+    /// `point` from the 16 nodes about it (`u`, `v` in cells from the first node): the cubics through them
+    fn cubic_point(&self, u: f64, v: f64, z: f64) -> DVec3 {
+        // The first of the four nodes along an axis, and what each counts for
+        let along = |at: f64| {
+            let first = (at.floor() - 1.0).clamp(0.0, (self.side - 4) as f64);
+
+            (first as usize, cubic_weights(at - first))
+        };
+        let ((i, columns), (j, rows)) = (along(u), along(v));
+        let height = z * self.vertical_scale;
+        let mut out = DVec3::ZERO;
+
+        for (dj, row) in rows.into_iter().enumerate() {
+            for (di, column) in columns.into_iter().enumerate() {
+                let node = (j + dj) * self.side + i + di;
+
+                out += (self.base[node] + self.up[node] * height) * (row * column);
+            }
+        }
+
+        out
+    }
 }
 
-/// Nodes along a side of the grid of a square of `side` metres: a node every 125 m at most (the interpolation then
-/// within a millimetre), 2 to 9
+/// What the values at 0, 1, 2 and 3 count for in the cubic through them, at `t` (Lagrange)
+fn cubic_weights(t: f64) -> [f64; 4] {
+    let (a, b, c) = (t - 1.0, t - 2.0, t - 3.0);
+
+    [-a * b * c / 6.0, t * b * c / 2.0, -t * a * c / 2.0, t * a * b / 6.0]
+}
+
+/// Nodes along a side of the grid of a square of `side` metres: one every `CELL` at most, 2 to `MAX_SIDE` (a square
+/// past a kilometre has them farther apart, and is interpolated cubically)
 #[must_use]
 pub fn grid_side(side: f64) -> usize {
-    ((side / 125.0).ceil() as usize + 1).clamp(2, 9)
+    ((side / CELL).ceil() as usize + 1).clamp(2, MAX_SIDE)
 }
 
 /// What a CRS gives of its units: the ground of its altitudes, the metres of a unit of z, and of x and y (measured on
 /// the projection at the cloud's center); and the metres the page raises the cloud by
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Units {
-    /// Altitudes above the geoid (IGN69): raised by the RAF20 geoid height to ellipsoidal heights
+    /// Altitudes above the geoid (IGN69): raised by the geoid's height there to ellipsoidal heights
     pub geoid: bool,
     /// Metres of a unit of z
     pub vertical: f64,
@@ -171,7 +224,8 @@ pub fn node_grid(
     units: &Units,
     inverse: impl Fn(&[f64]) -> Result<Vec<f64>, String>,
 ) -> Result<(PositionGrid, DVec3, DVec3, f64), String> {
-    let nodes_per_side = grid_side(side * units.metres);
+    let metres = side * units.metres;
+    let nodes_per_side = grid_side(metres);
     let (lo, hi) = ([min[0], min[1]], [min[0] + side, min[1] + side]);
     let nodes = PositionGrid::nodes(lo, hi, nodes_per_side);
     let mut xy: Vec<f64> = nodes.iter().flatten().copied().collect();
@@ -188,6 +242,7 @@ pub fn node_grid(
         min: lo,
         max: hi,
         side: nodes_per_side,
+        cubic: metres / (nodes_per_side - 1) as f64 > LINEAR_CELL,
         vertical_scale: units.vertical,
         base: pairs
             .iter()
@@ -257,6 +312,7 @@ mod tests {
             min,
             max,
             side,
+            cubic: false,
             vertical_scale: 1.0,
             base: nodes
                 .iter()
@@ -282,6 +338,46 @@ mod tests {
         }
         // The numbers handed over give back the grid
         assert_eq!(PositionGrid::parse(&grid.numbers()).unwrap(), grid);
+    }
+
+    #[test]
+    fn points_of_a_large_node_are_exact_to_the_millimetre() {
+        use isard_geodesy::crs::{WEB_MERCATOR_WORLD, lon_lat};
+
+        let world = WEB_MERCATOR_WORLD;
+        // Web Mercator metres to longitudes and latitudes, as an EPT of the USGS gives them
+        let inverse = |x: f64, y: f64| lon_lat(glam::DVec2::new(x / world + 0.5, 0.5 - y / world));
+        let units = Units {
+            geoid: false,
+            vertical: 1.0,
+            metres: 0.83,
+            offset: 0.0,
+        };
+
+        // Los Angeles: a node of 1.5 km, of 50 km, and the root of the USGS's cloud
+        for side in [1_500.0, 50_000.0, 206_728.0] {
+            let min = [-13_271_559.0, 3_934_093.0, 0.0];
+            let (grid, anchor, ..) = node_grid((min, side), &units, |xy| {
+                Ok(xy
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .flat_map(|&[x, y]| inverse(x, y).to_array())
+                    .collect())
+            })
+            .unwrap();
+
+            for k in 0..200 {
+                let part = |step: f64| (f64::from(k) * step).fract();
+                let (x, y) = (min[0] + side * part(0.618_034), min[1] + side * part(0.754_878));
+                let z = 3000.0 * part(0.569_84);
+                let place = inverse(x, y);
+                let error = (anchor + grid.point(x, y, z)).distance(geodesy::to_ecef(place.x, place.y, z));
+
+                assert!(error < 1e-3, "{error} m in a node of {side} m");
+            }
+            assert_eq!(PositionGrid::parse(&grid.numbers()).unwrap(), grid);
+        }
     }
 
     #[test]

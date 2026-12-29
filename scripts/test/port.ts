@@ -50,6 +50,24 @@ interface Taken {
   errors: string[];
 }
 
+/** `https_proxy` as Firefox's preferences: a manual proxy (type 1), its host and port for either scheme */
+const firefoxProxy = () => {
+  if (!proxyServer) return {};
+
+  const { protocol, hostname, port } = new URL(proxyServer);
+  // A URL leaves its scheme's own port out
+  const number = Number(port) || (protocol === 'https:' ? 443 : 80);
+
+  return {
+    'network.proxy.type': 1,
+    'network.proxy.http': hostname,
+    'network.proxy.http_port': number,
+    'network.proxy.ssl': hostname,
+    'network.proxy.ssl_port': number,
+    'network.proxy.no_proxies_on': '127.0.0.1',
+  };
+};
+
 /** Firefox with WebGPU turned on (its preference) */
 const launchFirefox = () =>
   puppeteer.launch({
@@ -57,7 +75,7 @@ const launchFirefox = () =>
     executablePath: process.env.FIREFOX_PATH ?? '/Applications/Firefox.app/Contents/MacOS/firefox',
     extraPrefsFirefox: {
       'dom.webgpu.enabled': true,
-      ...(proxyServer ? { 'network.proxy.type': 1, 'network.proxy.no_proxies_on': '127.0.0.1' } : {}),
+      ...firefoxProxy(),
     },
     defaultViewport: viewport,
   });

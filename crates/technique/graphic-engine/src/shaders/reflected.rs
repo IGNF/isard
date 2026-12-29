@@ -8,7 +8,7 @@ use isard_rhi::reflect::{Binding, Dimension, Reflected, Sample, Sampling};
 /// The bytes of the view's uniforms (`shared/view.wgsl`), group 0 binding 0 of every module reading the view
 pub const VIEW_UNIFORMS: u64 = 432;
 
-/// The bytes of a shader layer's own uniforms (its frame's, `layers/shader/isard.wgsl`), group 1 binding 0 of a custom
+/// The bytes of a shader layer's own uniforms (its frame's: `SHADER_ISARD`), group 1 binding 0 of a custom
 /// material's module
 pub const LAYER_UNIFORMS: u64 = 96;
 

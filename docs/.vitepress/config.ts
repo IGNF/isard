@@ -156,7 +156,7 @@ export default defineConfigWithTheme<ThemeConfig>({
             { text: 'Setup', link: '/contribute/setup' },
             { text: 'Editors', link: '/contribute/editors' },
             { text: 'Trades, and where their code lives', link: '/contribute/domain' },
-            { text: 'The target architecture', link: '/contribute/target' },
+            { text: 'Architecture decisions, and why', link: '/contribute/decisions' },
             { text: 'Changing the geodesy', link: '/contribute/geodesy' },
             { text: 'The host contract (draft)', link: '/contribute/host-contract' },
             { text: 'Visual tests', link: '/contribute/visual-tests' },

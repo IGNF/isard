@@ -63,13 +63,13 @@ impl VisibilityMethods {
     fn add_line_of_sight(options: LineOfSightOptions) {}
 }
 
-/// A point of a line of sight: where it stands, and metres above the ground (a roof's height, an eye's)
+/// A point of a line of sight: where it stands, and metres above what is drawn there (the relief, a roof, a mesh)
 #[api(alias = "[lon: number, lat: number, height?: number]")]
 pub struct SightPoint {
     /// Degrees
     pub lon: f64,
     /// Degrees
     pub lat: f64,
-    /// Metres above the ground
+    /// Metres above what is drawn there
     pub height: Option<f64>,
 }

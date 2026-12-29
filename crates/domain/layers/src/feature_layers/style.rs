@@ -8,8 +8,9 @@
 //! The style comes from the page as JSON (`StyledFeatures::set_style`), with the feature's properties when an
 //! expression, the filter or the dates read them (`StyledFeatures::set_properties`). The features drawn (the mask)
 //! are those the filter keeps and that stand at the map's time (`StyledFeatures::set_time`).
-//! `tests/fixtures/feature-styles.json` holds what the former TypeScript gave for each kind of value.
+//! `tests/fixtures/feature-styles.json` holds what each kind of value gives.
 
+use crate::feature_layers::identities::Identities;
 use crate::maplibre_style::color::parse_css_color;
 use crate::maplibre_style::expression::{Compiler, Context, Expression, Name, NoProperties, Properties};
 use crate::maplibre_style::filter::Filter;
@@ -19,92 +20,10 @@ use crate::mvt::GeometryType;
 use isard_data::style::layer::LayerStyle;
 use isard_data::style::{Rgba, ramp_texels};
 use isard_graphic_engine::renderer::feature_tables::{COLOR, FLOATS, RAMP_TEXELS, SECOND_COLOR, SIZE, SIZE2};
+use isard_graphic_engine::scene::stops::Stops;
 use isard_map::time::dates;
 use isard_map::time::feature_time::{FeatureTime, span, stands_at};
-
-/// A size following the zoom: four zooms, then the value at each, linear between them (the shaders' `stops`)
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Stops {
-    /// Increasing zooms
-    pub zooms: [f32; 4],
-    /// The value at each
-    pub values: [f32; 4],
-}
-
-impl Stops {
-    /// The same value at every zoom; 0 for a value that is not a number
-    #[must_use]
-    pub fn constant(value: f64) -> Self {
-        let value = if value.is_finite() { value as f32 } else { 0.0 };
-
-        Self {
-            zooms: [0.0; 4],
-            values: [value; 4],
-        }
-    }
-
-    /// Zoom stops (`[zoom, value]` in increasing zooms, linear between them): up to four kept, the last repeated;
-    /// more resampled at four zooms over their range
-    #[must_use]
-    pub fn of(stops: &[[f64; 2]]) -> Self {
-        let resampled: Vec<[f64; 2]>;
-        let stops = if stops.len() > 4 {
-            let (first, last) = (stops[0][0], stops[stops.len() - 1][0]);
-
-            resampled = (0..4)
-                .map(|k| {
-                    let zoom = first + (last - first) * f64::from(k) / 3.0;
-
-                    [zoom, value_at(stops, zoom)]
-                })
-                .collect();
-            &resampled
-        } else {
-            stops
-        };
-        let at = |k: usize| {
-            stops
-                .get(k.min(stops.len().saturating_sub(1)))
-                .copied()
-                .unwrap_or_default()
-        };
-
-        Self {
-            zooms: [0, 1, 2, 3].map(|k| at(k)[0] as f32),
-            values: [0, 1, 2, 3].map(|k| at(k)[1] as f32),
-        }
-    }
-
-    /// As the eight floats of a feature's table (zooms, then values)
-    #[must_use]
-    pub fn floats(self) -> [f32; 8] {
-        let [z0, z1, z2, z3] = self.zooms;
-        let [v0, v1, v2, v3] = self.values;
-
-        [z0, z1, z2, z3, v0, v1, v2, v3]
-    }
-}
-
-/// The value of zoom stops at a zoom: linear between two, the first before them, the last past them, 0 without any
-#[must_use]
-pub fn value_at(stops: &[[f64; 2]], zoom: f64) -> f64 {
-    let Some(&[first_zoom, first_value]) = stops.first() else {
-        return 0.0;
-    };
-
-    if zoom <= first_zoom {
-        return first_value;
-    }
-
-    match stops.iter().skip(1).position(|s| zoom <= s[0]) {
-        Some(k) => {
-            let ([z0, v0], [z1, v1]) = (stops[k], stops[k + 1]);
-
-            v0 + (v1 - v0) * (zoom - z0) / (z1 - z0).max(1e-9)
-        }
-        None => stops[stops.len() - 1][1],
-    }
-}
+use std::collections::BTreeSet;
 
 /// A ramp's texels (`RAMP_TEXELS`, RGBA bytes over its range of values) from its values, in any order, and the CSS
 /// color at each: black for what is not a color
@@ -129,8 +48,9 @@ pub enum Binding<T> {
     /// A MapLibre expression of the feature's properties (`["get", "color"]`), evaluated once per feature, and the
     /// style's default, for a feature it has no value for (a property it does not have)
     Expression(Expression, T),
-    /// What the application's function gave for each feature, in their order, the style's default where it gave nothing
-    PerFeature(Vec<T>),
+    /// What the application's function gave for each feature, in their order, and the style's
+    /// default, where it gave nothing
+    PerFeature(Vec<T>, T),
 }
 
 /// A value of the style read from its JSON and from an expression's result: a color or a size
@@ -141,7 +61,7 @@ pub trait StyleValue: Copy {
     fn of_value(value: &Value) -> Self;
 }
 
-/// Black: a color that is not one, as CSS colors the former style read
+/// Black: a color that is not one
 const BLACK: Rgba = [0.0, 0.0, 0.0, 1.0];
 
 /// A CSS color as the feature tables hold it; black for a text that is not one
@@ -222,6 +142,7 @@ impl<T: StyleValue> Binding<T> {
                             value => T::of_json(value),
                         })
                         .collect(),
+                    default,
                 ),
                 None => Self::Constant(T::of_json(json)),
             },
@@ -241,7 +162,7 @@ impl<T: StyleValue> Binding<T> {
                 Value::Null => *default,
                 value => T::of_value(&value),
             },
-            Self::PerFeature(values) => values.get(index).copied().unwrap_or_else(|| T::of_json(&Json::Null)),
+            Self::PerFeature(values, default) => values.get(index).copied().unwrap_or(*default),
         }
     }
 }
@@ -293,7 +214,7 @@ pub enum Look {
     },
 }
 
-/// No second color: the table's zeros, as the former style left them
+/// No second color: the table's zeros
 const NONE: Rgba = [0.0; 4];
 
 impl Look {
@@ -330,7 +251,8 @@ impl Look {
         })
     }
 
-    /// The geometry its features are read as by an expression (`["geometry-type"]`)
+    /// The geometry its features are read as by an expression (`["geometry-type"]`) where theirs is not given
+    /// (`Identities`)
     fn geometry_type(&self) -> GeometryType {
         match self {
             Self::Line { .. } => GeometryType::Line,
@@ -469,9 +391,21 @@ pub struct FeatureStyle {
     pub ramp: Option<Ramp>,
     /// The layer-wide style: opacity, zooms, visibility
     pub layer: LayerStyle,
+    /// The operators of its expressions isard does not know (they give no value)
+    unsupported: BTreeSet<String>,
 }
 
 impl FeatureStyle {
+    /// What to say in the console of the operators isard does not know, those `said` already left out
+    #[must_use]
+    pub fn unsupported_warnings(&self, said: &mut BTreeSet<String>) -> Vec<String> {
+        self.unsupported
+            .iter()
+            .filter(|operator| said.insert((*operator).clone()))
+            .map(|operator| format!("isard: the style expression \"{operator}\" is not supported"))
+            .collect()
+    }
+
     /// From the JSON of a layer's style (`kind`: `lines`, `circles`, `fills`, `extrusions`): the public API's names
     /// (`color`, `width`, `strokeColor`…, `opacity`, `minZoom`, `maxZoom`, `visible`, `filter`, `time`, `ramp`), each
     /// value a constant, zoom stops, an expression or `{ "values": […] }` (what the application's function gave)
@@ -507,6 +441,7 @@ impl FeatureStyle {
             time,
             ramp: style.get("ramp").and_then(Ramp::of),
             layer,
+            unsupported: compiler.unsupported,
         })
     }
 
@@ -569,6 +504,7 @@ pub(super) fn value_of(json: &Json) -> Value<'_> {
 pub struct StyledFeatures {
     count: usize,
     properties: Vec<Json>,
+    identities: Identities,
     style: Option<FeatureStyle>,
     /// When each feature stands, read from its properties for the style's `time`: from, until (ms)
     spans: Vec<[f64; 2]>,
@@ -601,6 +537,11 @@ impl StyledFeatures {
             }
             _ => Err("feature properties that are not a JSON list".to_owned()),
         }
+    }
+
+    /// The features' geometry types and ids, for a style whose expressions read them
+    pub fn set_identities(&mut self, identities: Identities) {
+        self.identities = identities;
     }
 
     /// The style, evaluated at the map's time `now` (ms since 1970): each feature's `FLOATS`, and the mask
@@ -639,12 +580,15 @@ impl StyledFeatures {
         Some(&self.mask)
     }
 
-    /// The context an expression reads feature `index` in
-    fn context(&self, index: usize, geometry_type: GeometryType) -> Context<'_> {
+    /// The context an expression reads feature `index` in, of the layer's `kind` where its own type is not given
+    fn context(&self, index: usize, kind: GeometryType) -> Context<'_> {
         Context {
             zoom: 0.0,
-            geometry_type,
-            id: None,
+            geometry_type: match self.identities.geometry_type(index) {
+                GeometryType::Unknown => kind,
+                own => own,
+            },
+            id: self.identities.id(index),
             properties: self
                 .properties
                 .get(index)
@@ -721,5 +665,49 @@ impl StyledFeatures {
         }
 
         mask
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_feature_s_own_geometry_type_and_id_are_read_the_layer_s_kind_without_them() {
+        let style = |filter: &str| {
+            let text = format!(r#"{{ "color": "red", "filter": {filter} }}"#);
+
+            FeatureStyle::parse("lines", &text).expect("a style")
+        };
+        let mut features = StyledFeatures::new(3);
+
+        // An outlined polygon, a line, a collection
+        features.set_identities(Identities::new(&[3, 2, 0], vec![7.0, 8.0, f64::NAN]));
+        assert_eq!(
+            features
+                .set_style(style(r#"["==", ["geometry-type"], "LineString"]"#), 0.0)
+                .1,
+            [0, 255, 255]
+        );
+        assert_eq!(
+            features.set_style(style(r#"["==", "$type", "Polygon"]"#), 0.0).1,
+            [255, 0, 0]
+        );
+        assert_eq!(features.set_style(style(r#"["==", ["id"], 8]"#), 0.0).1, [0, 255, 0]);
+    }
+
+    #[test]
+    fn a_feature_past_the_values_given_takes_the_style_s_default() {
+        let style = FeatureStyle::parse(
+            "circles",
+            r#"{ "radius": { "values": [2] }, "color": { "values": [] } }"#,
+        );
+        let mut features = StyledFeatures::new(2);
+        let (floats, _) = features.set_style(style.expect("a style"), 0.0);
+        let radius = |feature: usize| floats[feature * FLOATS + SIZE + 4];
+
+        // The public API's default: a radius of 5, black
+        assert_eq!([radius(0), radius(1)], [2.0, 5.0]);
+        assert_eq!(floats[FLOATS + COLOR..FLOATS + COLOR + 4], BLACK);
     }
 }

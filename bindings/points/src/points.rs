@@ -6,7 +6,7 @@
 //! node's whole LAS or LAZ file, a Potree 2.0 node). Only the JavaScript boundary is here.
 
 use isard_layers::lidar::task::{self, PointCloudTask};
-use isard_system::web::{Browser, rules};
+use isard_system::web::Browser;
 use js_sys::BigUint64Array;
 use wasm_bindgen::prelude::*;
 
@@ -39,15 +39,4 @@ pub fn point_cloud_task_needs_brotli(input: &[u8]) -> Result<bool, JsError> {
         .needs_brotli())
 }
 
-/// The headers the page adds to its requests by URL prefix (`setRequestHeaders`): `prefixes[i]` with `counts[i]` name
-/// and value pairs, in order, flattened into `pairs`
-#[wasm_bindgen(js_name = setRequestHeaders)]
-pub fn set_request_headers(prefixes: Vec<String>, counts: Vec<u32>, pairs: Vec<String>) {
-    rules::set_request_headers(prefixes, counts, pairs);
-}
-
-/// `check(url)`: false where a request may not go (`setAllowedOrigins`, reported by it); none for any
-#[wasm_bindgen(js_name = setUrlCheck)]
-pub fn set_url_check(check: Option<js_sys::Function>) {
-    rules::set_url_check(check);
-}
+isard_system::export_request_rules!();

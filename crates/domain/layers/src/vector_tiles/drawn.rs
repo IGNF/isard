@@ -48,7 +48,7 @@ use tile::Tile;
 /// Highest block above its ground, metres, to bound the tiles in view (the tallest towers are lower)
 const MAX_HEIGHT: f64 = 1000.0;
 /// Memory of the vector tiles kept on the GPU out of view per layer (bytes): a pan back or a zoom out and in again
-/// shows them without a download. The former limit was 256 tiles (`PARKED_TILES`); the mesh of a Liberty tile of
+/// shows them without a download. The mesh of a Liberty tile of
 /// Paris (`tests/fixtures/vector-tile-geometry.json`) is 13.6 MB at level 14, 3.9 MB at 15, 0.9 MB at 16, 0.1 MB at
 /// 17 and under 0.13 MB at 18: 256 MB keeps some 256 tiles of a city's levels 16 to 18, where `vector-3d` draws
 pub const KEPT_BYTES: usize = 256 << 20;
@@ -477,8 +477,7 @@ impl VectorLayer {
             .collect()
     }
 
-    /// Its group (3) at the slot `slot` of the sublayers': the icon atlas, the relief's ground depth, the pixels'
-    /// colors (`bound`)
+    /// Its group (3) at the slot `slot` of the sublayers': the icon atlas (`bound`)
     #[must_use]
     pub fn sublayer_bindings(&self, slot: usize) -> Group<'_> {
         self.slots.group(slot, &self.bound)
@@ -807,7 +806,10 @@ impl VectorLayer {
                     continue;
                 };
                 let polygons = tile.polygons.as_polygons();
-                let hit = tile.picks[part.clone()].iter().rev().find(|p| p.holds(&polygons, at));
+                let hit = tile.picks[part.clone()]
+                    .iter()
+                    .rev()
+                    .find(|p| tile.draws_at(p.feature, zoom) && p.holds(&polygons, at));
 
                 if let Some(p) = hit
                     && (p.feature as usize) < tile.features.count

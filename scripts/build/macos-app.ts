@@ -217,7 +217,7 @@ Open Anyway), or after xattr -dr com.apple.quarantine /Applications/isard.app.`)
   if (upload) {
     const tag = `v${version}`;
 
-    // The release is the Release workflow's (`bun run release`): a dmg goes to an existing one only
+    // The release is the Release workflow's (.github/workflows/release.yml): a dmg goes to an existing one only
     if ((await $`gh release view ${tag}`.quiet().nothrow()).exitCode !== 0) {
       fail(`No GitHub release ${tag}: release the version first, then upload its dmg`);
     }

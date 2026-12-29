@@ -17,7 +17,7 @@ pub struct Scratch {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Distance {
     /// From the segment between them: a point past a segment's end, where a line turns back, is kept (the vector
-    /// tiles' lines, as the SDK's TypeScript cut measured them)
+    /// tiles' lines)
     ToSegment,
     /// From the line through them (a network's levels of detail)
     ToLine,

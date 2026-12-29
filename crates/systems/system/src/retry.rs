@@ -31,9 +31,38 @@ impl<F: Fetch, C: Clock> Fetch for Retried<'_, F, C> {
     }
 }
 
+/// When a request that failed is worth asking again
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AskAgain {
+    /// The same request gets the same answer: a request the server does not understand, a file that cannot be read
+    Never,
+    /// Later: the server refuses these credentials (401, 403), and the page may have renewed them since. Worth a word to
+    /// the user
+    Refused,
+    /// Later, with fewer requests at once: the server asks for it (429, 503)
+    Slower,
+    /// Later
+    Later,
+}
+
+/// When a request that failed with `error` is worth asking again: `may_pass`, or past its time or given up, which says
+/// nothing of the next one
+#[must_use]
+pub const fn ask_again(error: &FetchError) -> AskAgain {
+    if error.is_throttled() {
+        AskAgain::Slower
+    } else if matches!(error, FetchError::Status(401 | 403)) {
+        AskAgain::Refused
+    } else if may_pass(error) || matches!(error, FetchError::TimedOut | FetchError::Aborted) {
+        AskAgain::Later
+    } else {
+        AskAgain::Never
+    }
+}
+
 /// Whether the same request may succeed a moment later: no answer, a request the server gave up waiting for, too many
-/// requests, the server's own failure. Never another refusal: the same request, with the same credentials, gets the
-/// same answer (RFC 9110, 15.5: a 403 is not to be repeated with them, a 400 without a change)
+/// requests, the server's own failure. Not a refusal: the same request, with the same credentials, gets the same answer
+/// (RFC 9110, 15.5: a 403 is not to be repeated with them, a 400 without a change)
 #[must_use]
 pub const fn may_pass(error: &FetchError) -> bool {
     matches!(error, FetchError::Network(_) | FetchError::Status(408 | 429 | 500..))
@@ -118,6 +147,21 @@ mod tests {
                 "{status}"
             );
         }
+    }
+
+    #[test]
+    fn an_unreadable_file_is_never_asked_again_a_refusal_later_and_a_busy_server_is_asked_less() {
+        let of_status = |status| ask_again(&FetchError::Status(status));
+
+        assert_eq!(of_status(400), AskAgain::Never);
+        assert_eq!((of_status(401), of_status(403)), (AskAgain::Refused, AskAgain::Refused));
+        assert_eq!((of_status(429), of_status(503)), (AskAgain::Slower, AskAgain::Slower));
+        assert_eq!((of_status(408), of_status(500)), (AskAgain::Later, AskAgain::Later));
+        assert_eq!(ask_again(&FetchError::TimedOut), AskAgain::Later);
+        assert_eq!(
+            ask_again(&FetchError::Unreadable("no TIFF".to_owned())),
+            AskAgain::Never
+        );
     }
 
     #[test]

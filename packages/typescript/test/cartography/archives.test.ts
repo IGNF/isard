@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { archiveDescription, tileBytes } from '../../src/cartography/archives.ts';
 import { setModules } from '../../src/decoding/task-modules.ts';
+import { isCog } from '../../src/map/module.api.ts';
 
 /** A fixture of tests/fixtures (scripts/test/archives-fixture.ts) */
 const fixture = async (name: string) => Bun.file(new URL(`../../../../tests/fixtures/${name}`, import.meta.url));
@@ -50,6 +51,7 @@ describe('archives', () => {
       const description = await archiveDescription(`pmtiles://${url}`);
 
       expect([description.minZoom, description.maxZoom]).toEqual([header.minZoom, header.maxZoom]);
+      expect(description.bounds).toEqual(header.bounds);
       for (const { z, x, y, bytes } of tiles) {
         const read = await tileBytes(`pmtiles://${url}/${z}/${x}/${y}`);
 
@@ -73,4 +75,10 @@ describe('archives', () => {
       }
     }
   });
+});
+
+test('a GeoTIFF by its URL is a COG; a template of tiles that are GeoTIFFs is not', () => {
+  expect(isCog('https://t/ortho.tif')).toBe(true);
+  expect(isCog('https://t/ortho.tiff?v=2')).toBe(true);
+  expect(isCog('https://t/{z}/{x}/{y}.tif')).toBe(false);
 });

@@ -76,3 +76,37 @@ describe('models', () => {
     expect(givenWith(file.url)).toBeUndefined();
   });
 });
+
+describe("a model's path and what is given with its file", () => {
+  test('a path of three points and two times: two points sent, the next path read at its own', () => {
+    const numbers = modelNumbers([
+      {
+        lonLat: [2, 48],
+        path: {
+          times: [0, 10],
+          points: [
+            [2, 48, 0],
+            [2.1, 48, 0],
+            [2.2, 48, 0],
+          ],
+        },
+      },
+      { lonLat: [3, 48], path: { times: [5], points: [[3, 48, 0]] } },
+    ] as never);
+
+    expect(Array.from(numbers.lengths)).toEqual([2, 1]);
+    expect(Array.from(numbers.times)).toEqual([0, 10, 5]);
+    expect(numbers.points).toHaveLength(3 * numbers.times.length);
+  });
+
+  test('two layers of one IFC file: the first removed, the other keeps its own web-ifc', () => {
+    const webIfc = { api: async () => undefined } as never;
+    const make = () => modelFile({ url: 'https://t/house.ifc', webIfc } as never);
+    const [first, second] = [make(), make()];
+
+    first.release();
+    expect(givenWith('https://t/house.ifc')?.webIfc).toBe(webIfc);
+    second.release();
+    expect(givenWith('https://t/house.ifc')).toBeUndefined();
+  });
+});

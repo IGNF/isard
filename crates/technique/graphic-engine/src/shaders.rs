@@ -26,6 +26,9 @@ pub const SHADOW_MAP: u32 = 2048;
 /// The scale of a network's heat map to the canvas, which `network.wgsl` reads it back at
 pub const HEAT_SCALE: f64 = 0.25;
 
+/// From Web Mercator's last latitude (85.05°) to the pole (radians): what a polar cap covers
+pub const CAP: f32 = 0.086_374_1;
+
 /// A WGSL module
 #[derive(Debug, PartialEq)]
 pub enum Shader<'a> {
@@ -189,6 +192,50 @@ impl Shader<'_> {
         }
     }
 
+    /// Whether the code an application gives this module (an effect's, a ground or a shader layer's) can follow the
+    /// engine's
+    ///
+    /// # Errors
+    ///
+    /// It declares a name the engine's part, or its own inputs, declares before it: that name, for the application to
+    /// change it
+    pub fn check_names(&self) -> Result<(), String> {
+        let (before, code) = match self {
+            Self::Effect(code) => (Shader::Effect("").source(), code),
+            Self::Ground {
+                inputs,
+                circumference,
+                code,
+            } => {
+                let without = Shader::Ground {
+                    inputs,
+                    circumference: *circumference,
+                    code: "",
+                };
+
+                (without.source(), code)
+            }
+            Self::PageGeometry { vertex, inputs, code } => {
+                let without = Shader::PageGeometry {
+                    vertex,
+                    inputs,
+                    code: "",
+                };
+
+                (without.source(), code)
+            }
+            _ => return Ok(()),
+        };
+        let taken: std::collections::BTreeSet<&str> = inputs::declared_names(&before).collect();
+
+        match inputs::declared_names(code).find(|name| taken.contains(name)) {
+            Some(name) => Err(format!(
+                "the WGSL declares `{name}`, a name the engine or one of the inputs declares before it: give it another"
+            )),
+            None => Ok(()),
+        }
+    }
+
     /// Its WGSL
     #[must_use]
     #[expect(clippy::too_many_lines, reason = "every module, one after the other")]
@@ -198,16 +245,19 @@ impl Shader<'_> {
         match self {
             Self::StencilClear => isard_rhi::pipeline::STENCIL_CLEAR.to_owned(),
             Self::RasterCompose => format!(
-                "{view}\n{RASTER_VERTEX}\n{}",
+                "{view}\n{RASTER_VERTEX}\n{RASTER_SHOWN}\n{}",
                 include_str!("shaders/layers/raster/compose.wgsl")
             ),
             Self::RasterMask => RASTER_MASK.to_owned(),
-            Self::ComposePage => include_str!("shaders/layers/raster/compose_page.wgsl").to_owned(),
-            Self::Globe => concat!(
+            Self::ComposePage => format!(
+                "{RASTER_SHOWN}\n{}",
+                include_str!("shaders/layers/raster/compose_page.wgsl")
+            ),
+            Self::Globe => format!(
+                "const CAP: f32 = {CAP:?};\n{}{}",
                 include_str!("shaders/passes/backdrop/globe.wgsl"),
                 include_str!("shaders/passes/backdrop/caps.wgsl")
-            )
-            .to_owned(),
+            ),
             Self::Space => format!(
                 "{common}\n{SKY_SCREEN}\n{}",
                 include_str!("shaders/passes/backdrop/space.wgsl")
@@ -242,7 +292,7 @@ impl Shader<'_> {
                 include_str!("shaders/layers/features/volumes.wgsl")
             ),
             Self::Extrusions => format!(
-                "{common}\n{view}\n{}\n{}\n{LINKED}{EXTRUSIONS}",
+                "{common}\n{view}\n{}\n{}\n{WINDOWS}\n{LINKED}{EXTRUSIONS}",
                 overlay(),
                 features(EXTRUSION_TEXELS)
             ),
@@ -258,7 +308,7 @@ impl Shader<'_> {
                  fn block_value(f: u32, own: f32) -> f32 {{ return own; }}\n\
                  fn block_landmark(f: u32) -> f32 {{ return style_texel(f, 5u).z; }}\n\
                  fn block_pattern_texel(t: vec2<i32>) -> vec4<f32> {{ return textureLoad(icon_atlas, t, 0); }}\n\
-                 {EXTRUSIONS}"
+                 {WINDOWS}\n{EXTRUSIONS}"
             )),
             Self::Network => format!(
                 "{view}\n{}\n{TABLE_WGSL}\nconst HEAT_SCALE: f32 = {:?};\n{}",
@@ -290,10 +340,13 @@ impl Shader<'_> {
                 format!("{view}\n{vertex}{SHADER_ISARD}{inputs}\n{code}\n")
             }
             Self::Scene => format!(
-                "const MAP: f32 = {SHADOW_MAP}.0;\n{common}\n{}",
+                "const MAP: f32 = {SHADOW_MAP}.0;\n{common}\n{DEPTH}\n{}",
                 include_str!("shaders/scene.wgsl")
             ),
-            Self::ViewshedCompare => screen(include_str!("shaders/analysis/viewshed/compare.wgsl")),
+            Self::ViewshedCompare => screen(&format!(
+                "{SEEN}\n{}",
+                include_str!("shaders/analysis/viewshed/compare.wgsl")
+            )),
             Self::ViewshedTint => filter(&format!(
                 "{}\n{}",
                 include_str!("shaders/analysis/viewshed/accumulation.wgsl"),
@@ -306,15 +359,15 @@ impl Shader<'_> {
             )),
             Self::Outline => screen(include_str!("shaders/analysis/viewshed/outline.wgsl")),
             Self::Quads => format!("{view}\n{}", include_str!("shaders/media/quads.wgsl")),
-            Self::Projectors => screen(include_str!("shaders/media/projectors.wgsl")),
+            Self::Projectors => screen(&format!("{SEEN}\n{}", include_str!("shaders/media/projectors.wgsl"))),
             Self::Panorama { cameras } => format!(
-                "const CAMERAS: i32 = {cameras};\n{common}\n{}",
+                "const CAMERAS: i32 = {cameras};\n{common}\n{DEPTH}\n{}",
                 include_str!("shaders/media/panorama.wgsl")
             ),
             Self::DepthCopy => DEPTH_COPY.to_owned(),
             Self::RasterReprojection => RASTER_REPROJECTION.to_owned(),
             Self::Tiles3d { projected } => format!(
-                "{common}\n{view}\n{TABLE_WGSL}\n{}\n{}\n{}",
+                "{common}\n{view}\n{TABLE_WGSL}\n{WINDOWS}\n{}\n{}\n{}",
                 include_str!("shaders/layers/tiles3d/tiles3d.wgsl"),
                 draped("drape_page", "drape_pool", "linear"),
                 if *projected {
@@ -330,21 +383,38 @@ impl Shader<'_> {
             Self::SplatsCompose => format!("{common}\n{}", include_str!("shaders/layers/tiles3d/compose.wgsl")),
             Self::Models => format!("{view}\n{}\n{}", overlay(), include_str!("shaders/layers/models.wgsl")),
             Self::Points => format!("{view}\n{}", include_str!("shaders/layers/points/points.wgsl")),
-            Self::Edl => format!("{common}\n{}", include_str!("shaders/layers/points/edl.wgsl")),
-            Self::Custom => format!("{common}\n{}", include_str!("shaders/layers/custom.wgsl")),
+            Self::Edl => format!("{common}\n{DEPTH}\n{}", include_str!("shaders/layers/points/edl.wgsl")),
+            Self::Custom => format!("{common}\n{DEPTH}\n{}", include_str!("shaders/layers/custom.wgsl")),
             Self::CustomPick => format!("{common}\n{view}{}", include_str!("shaders/layers/custom_pick.wgsl")),
             Self::XrEye => format!("{common}\n{}", include_str!("shaders/xr.wgsl")),
         }
     }
 }
 
-/// WGSL several modules share (`common.wgsl`: the triangle over the screen, a depth unpacked, a hash), put before
-/// them. Not in `VIEW`: the page's WGSL is put after `VIEW` (`addEffect`, `addGround`), its names its own
+/// WGSL several modules share (`common.wgsl`: the triangle over the screen, a hash, a pixel put back in the local
+/// frame), put before them. Not in `VIEW`: the page's WGSL is put after `VIEW` (`addEffect`, `addGround`), its names
+/// its own
 const COMMON: &str = include_str!("shaders/shared/common.wgsl");
 
 /// WGSL of the view (`ViewUniforms`, as the caller fills it) and `project_up`, put before a module's own (the page's
 /// WGSL too: its helpers prefixed `isard_`, out of the page's names)
-const VIEW: &str = include_str!("shaders/shared/view.wgsl");
+const VIEW: &str = concat!(
+    include_str!("shaders/shared/depth.wgsl"),
+    "\n",
+    include_str!("shaders/shared/view.wgsl")
+);
+
+/// A scene's depth in a color, for the modules without `VIEW`
+const DEPTH: &str = include_str!("shaders/shared/depth.wgsl");
+
+/// Whether an eye sees a point, from the depths drawn from it (the viewsheds, the projectors)
+const SEEN: &str = include_str!("shaders/shared/seen.wgsl");
+
+/// The windows of the walls without a photo (the blocks, the 3D Tiles), after `COMMON`
+const WINDOWS: &str = include_str!("shaders/shared/windows.wgsl");
+
+/// How a raster layer's tile shows: its fade over its stand-in, its saturation
+const RASTER_SHOWN: &str = include_str!("shaders/layers/raster/shown.wgsl");
 
 /// The ground's vertex over the relief, which a page's ground layer draws with too
 const RASTER_VERTEX: &str = include_str!("shaders/layers/raster/vertex.wgsl");
@@ -363,8 +433,8 @@ const EXTRUSIONS: &str = include_str!("shaders/layers/extrusions.wgsl");
 /// lines
 const LINES: &str = include_str!("shaders/layers/features/lines.wgsl");
 
-/// A line layer's declarations: its uniforms (dashes, then the parts of a piece, the caps, 1 in a page of the ground, whether
-/// the heights are above the sea) and the table of its lines (feature and length of each)
+/// A line layer's declarations: its uniforms (dashes, then the parts of a piece, the caps, 1 in a page of the ground,
+/// whether the heights are above the sea) and the table of its lines (feature and length of each)
 const LINE_DECLARATIONS: &str = "
 struct Line {
   dash: vec4<f32>,
@@ -563,9 +633,9 @@ fn fragment(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
 }
 ";
 
-/// WGSL of the feature styles of `texels` texels per feature (after `VIEW`): `table_texel`, `feature_visible`, `feature_color` (the
-/// second color only if the layout keeps it), `feature_size` (sizes 0 and 1, as given), `ramp_color`, `style_texel`,
-/// `layer_opacity`, `zoom` and `pixel_ratio`
+/// WGSL of the feature styles of `texels` texels per feature (after `VIEW`): `table_texel`, `feature_visible`,
+/// `feature_color` (the second color only if the layout keeps it), `feature_size` (sizes 0 and 1, as given),
+/// `ramp_color`, `style_texel`, `layer_opacity`, `zoom` and `pixel_ratio`
 fn features(texels: usize) -> String {
     format!(
         "const STYLE_TEXELS: u32 = {texels}u;\n{TABLE_WGSL}{}",
@@ -601,16 +671,16 @@ fn vector(own: &str) -> String {
     )
 }
 
-/// A pass over the screen of the analyses and the projectors (after `viewshed/screen.wgsl`)
 /// A filter over the frame: `hook` fills `filter_color` (its fixed signature in `shaders/shared/filter.wgsl`) and
 /// declares what it reads; the module draws a triangle over the screen with the color the hook gives each pixel
 fn filter(hook: &str) -> String {
     screen(&format!("{hook}\n{}", include_str!("shaders/shared/filter.wgsl")))
 }
 
+/// A pass over the screen of the analyses and the projectors (after `viewshed/screen.wgsl`)
 fn screen(own: &str) -> String {
     format!(
-        "{COMMON}\n{}\n{own}",
+        "{COMMON}\n{DEPTH}\n{}\n{own}",
         include_str!("shaders/analysis/viewshed/screen.wgsl")
     )
 }

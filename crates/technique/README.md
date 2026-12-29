@@ -11,4 +11,4 @@ from the domain (a light direction, a delta, typed arrays), never imports it.
 - [`data`](data/) (`isard-data`): the data the engine draws, with their style: the features in columns, grids, zip
   entries and the style of each feature, a named layout per primitive (`style`).
 
-The target architecture, with the shared notions: [the target architecture](../../docs/contribute/target.md).
+Why this level is apart: [the architecture decisions](../../docs/contribute/decisions.md).

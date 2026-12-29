@@ -3,7 +3,7 @@
 //! (longitude, latitude) and, along a line, with its direction and the line around it. Points labelled where they are
 //! (on the roof of a building under them, when asked), lines labelled every `symbol-spacing` at `MapLibre`'s places
 //! (`getAnchors`, the lines of one text joined first), polygons at the middle of their longest ring. Checked against
-//! the workers' job it replaces (`tests/fixtures/label-candidates.json`, `tests/label_candidates.rs`).
+//! the TypeScript written first (`tests/fixtures/label-candidates.json`, `tests/label_candidates.rs`).
 
 use crate::maplibre_style::color::{Color, parse_css_color};
 use crate::maplibre_style::expression::{Compiler, Context, Expression, Name, Properties};
@@ -60,7 +60,7 @@ pub struct CandidateIcon {
     pub size: Size,
     /// The side or corner at its place, `*-anchor`
     pub anchor: String,
-    /// How far it is moved from its place (ems of the text, or the icon's pixels)
+    /// How far it is moved from its place (its own pixels)
     pub offset: [f64; 2],
     /// Its turn (degrees clockwise)
     pub rotate: f64,
@@ -109,7 +109,7 @@ pub struct Candidate {
     pub path: Option<Vec<DVec2>>,
     /// Its text runs along the line (`symbol-placement: line`, `text-rotation-alignment` not `viewport`)
     pub text_along: bool,
-    /// The icon shown without its text where the text does not fit
+    /// The icon shown without the text where the text does not fit
     pub text_optional: bool,
     /// A text along a line: CSS pixels within which it is not shown where the same text shows (half its
     /// `symbol-spacing`, as `MapLibre`'s)
@@ -120,9 +120,9 @@ pub struct Candidate {
     pub height: Option<f64>,
     /// The font its text is shaped with
     pub font: String,
-    /// Its size against the sprite's, `icon-size`
+    /// Its text's size (CSS pixels), `text-size`
     pub size: Size,
-    /// Its color (an SDF icon's, or the text's)
+    /// Its text's color
     pub color: Color,
     /// Its halo's color
     pub halo_color: Color,
@@ -130,7 +130,7 @@ pub struct Candidate {
     pub halo_width: f64,
     /// The side or corner at its place, `*-anchor`
     pub anchor: String,
-    /// How far it is moved from its place (ems of the text, or the icon's pixels)
+    /// How far its text is moved from its place (ems)
     pub offset: [f64; 2],
     /// Past this width (ems) its lines wrap
     pub max_width: f64,
@@ -257,6 +257,7 @@ impl CompiledLayer {
                     && !key.ends_with("-placement")
                     && !key.ends_with("-alignment")
                     && !key.ends_with("-fit")
+                    && key != "text-font"
                     && !key.ends_with("-transform");
 
                 values.push((key.clone(), compiler.property(value, interpolated), value.clone()));
@@ -454,8 +455,9 @@ fn field_text(field: Option<&Field>, ctx: &Context<'_>) -> String {
     }
 }
 
-/// The font of a label from the first of its `text-font`, named as `MapLibre` fetches its glyphs: a family without its
-/// weight takes the regular one (`Noto Sans` is `Noto Sans Regular`)
+/// The font of a label from the first of its `text-font`: a family without its weight takes the regular one (`Noto
+/// Sans` is `Noto Sans Regular`). isard's own choice: `MapLibre` asks for the name as it is, and the glyph servers,
+/// which name their fonts with the weight, have no file for a family alone
 #[must_use]
 pub fn label_font(font: &str) -> String {
     let weights = ["Regular", "Bold", "Italic", "Semibold", "Light", "Medium", "Black"];
@@ -465,6 +467,41 @@ pub fn label_font(font: &str) -> String {
     } else {
         format!("{font} Regular")
     }
+}
+
+/// The font of a label from the value of its `text-font`, none for a value that names no font
+fn font_of(value: &Value<'_>) -> Option<String> {
+    match value {
+        Value::Array(fonts) => match fonts.first() {
+            Some(Value::String(font)) => Some(label_font(font)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// Every font the labels of a symbol layer can take, from its `text-font` as the style writes it: what a closed network
+/// has to serve. None where the style computes a font's name from the features
+#[must_use]
+pub fn layer_fonts(text_font: Option<&Json>) -> Option<Vec<String>> {
+    let expression = text_font.map(|json| Compiler::default().property(json, false));
+    // A feature without the property an expression reads takes the default font
+    let mut fonts = if expression.as_ref().is_none_or(Expression::reads_feature) {
+        vec![DEFAULT_FONT.to_owned()]
+    } else {
+        Vec::new()
+    };
+
+    if let Some(expression) = &expression {
+        for value in expression.outcomes()? {
+            fonts.push(font_of(&value).unwrap_or_else(|| DEFAULT_FONT.to_owned()));
+        }
+    }
+
+    fonts.sort_unstable();
+    fonts.dedup();
+
+    Some(fonts)
 }
 
 /// The tile labels are listed for: its address, its units across, the zoom its style is evaluated at
@@ -495,18 +532,24 @@ impl LabelTile {
 /// `fill-extrusion` layers shown at the zoom, at their `fill-extrusion-height`; None outside them. Found through a
 /// grid of the tile's squares
 struct Roofs<'a> {
-    /// Each building's rings with their boxes, and its height
-    buildings: Vec<(Vec<Ring<'a>>, f64)>,
+    buildings: Vec<Building<'a>>,
     /// Per square, the rings whose box reaches it (their building, their index in it), building after building: a ring
     /// at a time, as `OpenMapTiles` merges a block's buildings into one feature of hundreds of rings
     cells: Vec<Vec<(usize, usize)>>,
+}
+
+/// A building of a tile
+struct Building<'a> {
+    /// Its rings with their boxes, in its layer's units
+    rings: Vec<Ring<'a>>,
+    height: f64,
+    /// Its layer's units across the tile
     extent: f64,
 }
 
 impl<'a> Roofs<'a> {
     fn new(style: &'a LabelStyle, layers: &'a [TileLayer], zoom: f64) -> Self {
         let mut buildings = Vec::new();
-        let mut extent = 4096.0;
 
         for layer in style.buildings.iter().filter(|l| l.shown(zoom)) {
             let Some(data) = layers.iter().find(|d| d.name == layer.source_layer) else {
@@ -515,7 +558,6 @@ impl<'a> Roofs<'a> {
 
             let keys = keys_of(style, data);
 
-            extent = f64::from(data.extent);
             for feature in data.features() {
                 let properties = FeatureProperties {
                     layer: data,
@@ -525,7 +567,7 @@ impl<'a> Roofs<'a> {
                 let ctx = Context {
                     zoom,
                     geometry_type: feature.geometry_type(),
-                    id: feature.id(),
+                    id: feature.id().map(|id| id as f64),
                     properties: &properties,
                 };
 
@@ -539,54 +581,49 @@ impl<'a> Roofs<'a> {
                     continue;
                 }
 
-                buildings.push((
-                    feature
-                        .geometry()
-                        .map(|points| (points, box_of(points)))
-                        .collect::<Vec<Ring<'_>>>(),
+                buildings.push(Building {
+                    rings: feature.geometry().map(|points| (points, box_of(points))).collect(),
                     height,
-                ));
+                    extent: f64::from(data.extent),
+                });
             }
         }
 
-        Self::of(buildings, extent)
+        Self::of(buildings)
     }
 
-    fn of(buildings: Vec<(Vec<Ring<'a>>, f64)>, extent: f64) -> Self {
+    fn of(buildings: Vec<Building<'a>>) -> Self {
         let mut cells = vec![Vec::new(); ROOF_GRID * ROOF_GRID];
 
-        for (b, (rings, _)) in buildings.iter().enumerate() {
+        for (b, &Building { ref rings, extent, .. }) in buildings.iter().enumerate() {
             for (r, (_, [lo, hi])) in rings.iter().enumerate() {
-                for cy in roof_cell(lo.y, extent)..=roof_cell(hi.y, extent) {
-                    for cx in roof_cell(lo.x, extent)..=roof_cell(hi.x, extent) {
+                for cy in roof_cell(lo.y / extent)..=roof_cell(hi.y / extent) {
+                    for cx in roof_cell(lo.x / extent)..=roof_cell(hi.x / extent) {
                         cells[cy * ROOF_GRID + cx].push((b, r));
                     }
                 }
             }
         }
 
-        Self {
-            buildings,
-            cells,
-            extent,
-        }
+        Self { buildings, cells }
     }
 
+    /// The height at `p`, a share of the tile across and down: the labels' layer may have other units than the buildings'
     fn at(&self, p: DVec2) -> Option<f64> {
-        self.cells[roof_cell(p.y, self.extent) * ROOF_GRID + roof_cell(p.x, self.extent)]
+        self.cells[roof_cell(p.y) * ROOF_GRID + roof_cell(p.x)]
             .chunk_by(|(a, _), (b, _)| a == b)
             .filter_map(|reaching| {
-                let (rings, height) = &self.buildings[reaching.first()?.0];
+                let Building { rings, height, extent } = &self.buildings[reaching.first()?.0];
 
-                inside(reaching.iter().map(|&(_, r)| &rings[r]), p).then_some(*height)
+                inside(reaching.iter().map(|&(_, r)| &rings[r]), p * *extent).then_some(*height)
             })
             .reduce(f64::max)
     }
 }
 
-/// The row or column of the roofs' grid a tile's coordinate is in, the nearest for one outside the tile
-fn roof_cell(v: f64, extent: f64) -> usize {
-    ((v / extent * ROOF_GRID as f64).floor().max(0.0) as usize).min(ROOF_GRID - 1)
+/// The row or column of the roofs' grid a coordinate is in (a share of the tile), the nearest for one outside the tile
+fn roof_cell(share: f64) -> usize {
+    ((share * ROOF_GRID as f64).floor().max(0.0) as usize).min(ROOF_GRID - 1)
 }
 
 /// A ring's points and its box
@@ -683,7 +720,7 @@ pub fn candidates(
             let ctx = Context {
                 zoom,
                 geometry_type: feature.geometry_type(),
-                id: feature.id(),
+                id: feature.id().map(|id| id as f64),
                 properties: &properties,
             };
 
@@ -709,7 +746,7 @@ pub fn candidates(
                 for p in feature.geometry().flatten().map(|&p| as_point(p)) {
                     // Points in the buffer belong to the neighbouring tile
                     if in_tile(p) {
-                        let height = roofs.as_ref().and_then(|r| r.at(p));
+                        let height = roofs.as_ref().and_then(|r| r.at(p / extent));
 
                         out.push(Candidate {
                             at: tile.lon_lat(extent, p),
@@ -786,13 +823,10 @@ fn texts_of(layer: &CompiledLayer, ctx: &Context<'_>) -> Option<(String, String)
 /// A feature's label in its layer's style terms, without its text, its icon's image or its place
 fn style_of(layer: &CompiledLayer, ctx: &Context<'_>, on_line: bool, text_along: bool) -> Candidate {
     let values = &layer.values;
-    let font = match values.value("text-font", ctx) {
-        Some(Value::Array(fonts)) => match fonts.first() {
-            Some(Value::String(f)) => label_font(f),
-            _ => DEFAULT_FONT.to_owned(),
-        },
-        _ => DEFAULT_FONT.to_owned(),
-    };
+    let font = values
+        .value("text-font", ctx)
+        .and_then(|value| font_of(&value))
+        .unwrap_or_else(|| DEFAULT_FONT.to_owned());
     let alignment = values.text("icon-rotation-alignment", ctx, "auto");
     let icon = CandidateIcon {
         image: String::new(),
@@ -882,6 +916,31 @@ fn middle(rings: &[&[[i32; 2]]], extent: f64) -> Option<DVec2> {
     let at = lines::every(best, f64::INFINITY, Some(length / 2.0)).first()?.at;
 
     (at.x >= 0.0 && at.y >= 0.0 && at.x < extent && at.y < extent).then_some(at)
+}
+
+/// The centroid of the largest of polygons, given by their outer rings (closed, any unit). None without one that has an
+/// area
+pub(super) fn largest_center(rings: &[Vec<DVec2>]) -> Option<DVec2> {
+    let mut largest = (0.0, None);
+
+    for ring in rings {
+        let Some(&origin) = ring.first() else {
+            continue;
+        };
+        // Around the ring's own first point: around 0, 0 the products of a building's degrees lose its few metres
+        let (area, moment) = ring.windows(2).fold((0.0, DVec2::ZERO), |(area, moment), edge| {
+            let (a, b) = (edge[0] - origin, edge[1] - origin);
+            let cross = a.perp_dot(b);
+
+            (area + cross, moment + (a + b) * cross)
+        });
+
+        if area.abs() > largest.0 {
+            largest = (area.abs(), Some(origin + moment / (3.0 * area)));
+        }
+    }
+
+    largest.1
 }
 
 /// How texts are placed along a tile's lines
@@ -1025,7 +1084,14 @@ mod tests {
             vec![[3000, 3000], [3200, 3000], [3000, 3200]],
             Vec::new(),
         ];
-        let roofs = Roofs::of(vec![(rings(&tower), 40.0), (rings(&block), 12.0)], 4096.0);
+        // The tower of a layer twice as fine
+        let tower = [tower[0].iter().map(|&[x, y]| [2 * x, 2 * y]).collect()];
+        let building = |points, height, extent| Building {
+            rings: rings(points),
+            height,
+            extent,
+        };
+        let roofs = Roofs::of(vec![building(&tower, 40.0, 8192.0), building(&block, 12.0, 4096.0)]);
 
         for (point, height) in [
             ([200.0, 900.0], Some(12.0)),
@@ -1037,7 +1103,7 @@ mod tests {
             ([-20.0, -20.0], Some(40.0)),
             ([2000.0, 2000.0], None),
         ] {
-            assert_eq!(roofs.at(DVec2::from(point)), height, "{point:?}");
+            assert_eq!(roofs.at(DVec2::from(point) / 4096.0), height, "{point:?}");
         }
     }
 }

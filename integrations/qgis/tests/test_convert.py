@@ -1,13 +1,16 @@
 """Provider URIs to tile URLs, colors and bounds, without QGIS."""
 
 import unittest
-from urllib.parse import parse_qs, quote, urlsplit
+from urllib.parse import parse_qs, parse_qsl, quote, urlsplit
 
 from isard_viewer.convert import (
     bounds_close,
+    category_color,
     clamp_bounds,
+    class_color,
     css_color,
     is_copc,
+    is_wmts,
     local_path,
     mm_to_px,
     raster_source,
@@ -48,12 +51,38 @@ class RasterSource(unittest.TestCase):
         for part in ('REQUEST=GetTile', 'TILEMATRIX={z}', 'TILEROW={y}', 'TILECOL={x}', 'TILEMATRIXSET=PM'):
             self.assertIn(part, source['url'])
         self.assertNotIn('GetCapabilities', source['url'])
+        self.assertTrue(is_wmts(uri))
         source, reason = raster_source(uri.replace('EPSG:3857', 'EPSG:2154'))
         self.assertIsNone(source)
         self.assertIn('Web Mercator', reason)
 
+    def test_wmts_keeps_the_key_of_its_url(self):
+        source, _ = raster_source(
+            'crs=EPSG:3857&layers=a&tileMatrixSet=PM'
+            '&url=https://h.org/ows?map%3D/srv/a.map%26apikey%3Dk1%26request%3DGetCapabilities'
+        )
+        query = dict(parse_qsl(urlsplit(source['url']).query))
+        self.assertEqual((query['map'], query['apikey'], query['REQUEST']), ('/srv/a.map', 'k1', 'GetTile'))
+        self.assertNotIn('request', query)
+
     def test_unknown(self):
         self.assertEqual(raster_source('')[0], None)
+
+
+class RendererColors(unittest.TestCase):
+    def test_categories_as_qgis_draws_them(self):
+        color = category_color([('wood', '#0a0', True), ([1.0, 'x'], '#a00', True), ('sea', '#00a', False)])
+        self.assertEqual([color(v) for v in ('wood', 1, '1', 'x')], ['#0a0', '#a00', '#a00', '#a00'])
+        # Unticked, in no category, null: not drawn
+        self.assertEqual([color(v) for v in ('sea', 'rock', None)], [None, None, None])
+
+    def test_the_category_without_a_value_takes_the_others(self):
+        color = category_color([('wood', '#0a0', True), (None, '#888', True), ('sea', '#00a', False)])
+        self.assertEqual([color(v) for v in ('rock', None, 'sea')], ['#888', '#888', None])
+
+    def test_classes_as_qgis_draws_them(self):
+        color = class_color([(0, 10, '#111', True), (10, 20, '#222', True), (20, 30, '#333', False)])
+        self.assertEqual([color(v) for v in (0, 10, '15', 25, 40, None)], ['#111', '#111', '#222', None, None, None])
 
 
 class VectorTileSource(unittest.TestCase):

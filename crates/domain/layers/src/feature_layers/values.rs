@@ -5,12 +5,12 @@
 //! expressions read a column each, not an object a feature: numbers then cross to WebAssembly and back as numbers, not
 //! as text.
 
+use crate::feature_layers::identities::Identities;
 use crate::feature_layers::style::value_of;
 use crate::maplibre_style::expression::{Compiler, Context, Expression, Name, Properties, WriteNumber};
 use crate::maplibre_style::filter::Filter;
 use crate::maplibre_style::json::{self, Json};
 use crate::maplibre_style::value::Value;
-use crate::mvt::GeometryType;
 
 /// The place of the value of a feature that does not have the property (`Column::Values`)
 pub const ABSENT: u32 = u32::MAX;
@@ -72,6 +72,7 @@ pub struct FeatureExpressions {
     names: Vec<String>,
     /// Each name's column, None until given: no feature has the property
     columns: Vec<Option<Column>>,
+    identities: Identities,
     unsupported: Vec<String>,
 }
 
@@ -89,6 +90,7 @@ impl FeatureExpressions {
             filter,
             columns: vec![None; names.len()],
             names,
+            identities: Identities::default(),
             unsupported: compiler.unsupported.into_iter().collect(),
         }
     }
@@ -122,9 +124,15 @@ impl FeatureExpressions {
         }
     }
 
-    /// The columns forgotten, for other features
+    /// The features' geometry types and ids
+    pub fn set_identities(&mut self, identities: Identities) {
+        self.identities = identities;
+    }
+
+    /// The columns and the identities forgotten, for other features
     pub fn clear(&mut self) {
         self.columns.fill(None);
+        self.identities = Identities::default();
     }
 
     /// The values of the expression number `k` for the first `count` features
@@ -210,8 +218,8 @@ impl Properties for Feature<'_> {
 fn context<'a>(feature: &'a Feature) -> Context<'a> {
     Context {
         zoom: 0.0,
-        geometry_type: GeometryType::Unknown,
-        id: None,
+        geometry_type: feature.of.identities.geometry_type(feature.index),
+        id: feature.of.identities.id(feature.index),
         properties: feature,
     }
 }
@@ -347,6 +355,24 @@ mod tests {
         assert_eq!(compiled.values(1, 2), json("[[1,[2]]]"));
         assert_eq!(compiled.values(2, 2), Values::Numbers(vec![3.0]));
         assert_eq!(compiled.kept(2), [] as [u8; 0]);
+    }
+
+    #[test]
+    fn the_features_ids_and_geometry_types_are_read_and_forgotten_with_the_columns() {
+        let mut compiled = with_features(
+            r#"[["id"], ["geometry-type"]]"#,
+            Some(r#"["==", "$type", "Polygon"]"#),
+            "[{}, {}, {}]",
+        );
+
+        compiled.set_identities(Identities::new(&[3, 1, 0], vec![12.0, f64::NAN, -3.0]));
+        assert_eq!(numbers(&compiled.values(0, 3)), [Some(12.0), None, Some(-3.0)]);
+        assert_eq!(compiled.values(1, 3), json(r#"["Polygon","Point","Unknown"]"#));
+        assert_eq!(compiled.kept(3), [1, 0, 0]);
+        assert_eq!(compiled.unsupported(), [] as [String; 0]);
+
+        compiled.clear();
+        assert_eq!(numbers(&compiled.values(0, 1)), [None]);
     }
 
     #[test]

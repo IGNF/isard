@@ -1,9 +1,9 @@
 //! Domain · networks — how a network is drawn: the style the page gives (`NetworkStyle`) and the numbers its lines
 //! and halo are drawn by each frame (`LineStyle`); does not know the GPU.
 
-use crate::feature_layers::style::Stops;
 use crate::maplibre_style::color::parse_css_color;
 use isard_graphic_engine::renderer::feature_tables::RAMP_TEXELS;
+use isard_graphic_engine::scene::stops::Stops;
 use serde::Deserialize;
 
 /// A width in CSS pixels: the same at every zoom, or zoom stops `[[zoom, width], …]`, linear between them
@@ -145,6 +145,41 @@ impl NetworkStyle {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_page_s_defaults_are_these() {
+        // What the page fills in where an option is left out (`addNetwork`), written in the declaration alone
+        let declared = include_str!("api.rs");
+        let NetworkStyle {
+            width: Width::Constant(width),
+            max,
+            contour,
+            opacity,
+            halo: Width::Constant(halo),
+            halo_opacity,
+            ramp: None,
+            unreached_color,
+            fade,
+        } = NetworkStyle::default()
+        else {
+            panic!("constant widths, no ramp")
+        };
+
+        for (option, default) in [
+            ("width", width.to_string()),
+            ("max", max.to_string()),
+            ("contour", contour.to_string()),
+            ("opacity", opacity.to_string()),
+            ("halo", halo.to_string()),
+            ("haloOpacity", halo_opacity.to_string()),
+            ("unreachedColor", format!("'{unreached_color}'")),
+            ("fade", fade.to_string()),
+        ] {
+            let written = format!("{option}: options.{option} ?? {default}");
+
+            assert!(declared.contains(&written), "{written}");
+        }
+    }
 
     #[test]
     fn a_style_left_out_is_drawn_two_pixels_wide_grey_where_unreached() {

@@ -191,8 +191,8 @@ fn area(ring: &[DVec2]) -> f64 {
     shapes::area(ring) / 2.0
 }
 
-/// A mask of data a raster layer is cut by: another raster layer's tiles, or a vector tile layer's polygons
-/// , read where the layer is drawn
+/// A mask of data a raster layer is cut by: another raster layer's tiles, or a vector tile layer's polygons, read
+/// where the layer is drawn
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DataMask {
     /// The other layer

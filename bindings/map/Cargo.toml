@@ -21,6 +21,8 @@ isard-layers = { path = "../../crates/domain/layers" }
 isard-map = { path = "../../crates/domain/map" }
 # The widgets' logic (`scale`), the SDK's controls drawing it
 isard-widgets = { path = "../../crates/domain/widgets" }
+# The page's values read, the plain objects given back (`web::values`)
+isard-system = { path = "../../crates/systems/system", features = ["web"] }
 js-sys.workspace = true
 wasm-bindgen.workspace = true
 

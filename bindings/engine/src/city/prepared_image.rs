@@ -47,21 +47,6 @@ fn bitmap_image(gpu: &dyn Gpu, bitmap: &web_sys::ImageBitmap) -> Result<(Image, 
     Ok((image, (width * height) as usize * 4 * 4 / 3))
 }
 
-/// The format of a WebGL internal format the KTX2 module transcodes to (`bindings/tiles3d`'s `gl_format`: RGBA8, BC1,
-/// BC3, BC7, ETC2 RGB, ETC2 RGBA, ASTC 4×4)
-const fn block_format_of(gl: u32) -> Option<BlockFormat> {
-    Some(match gl {
-        0x8058 => BlockFormat::Rgba8,
-        0x83f0 => BlockFormat::Bc1,
-        0x83f3 => BlockFormat::Bc3,
-        0x8e8c => BlockFormat::Bc7,
-        0x9274 => BlockFormat::Etc2Rgb,
-        0x9278 => BlockFormat::Etc2Rgba,
-        0x93b0 => BlockFormat::Astc4x4,
-        _ => return None,
-    })
-}
-
 /// A `CompressedTexture` (its `format`, its `levels` from the largest) made an image of the GPU's memory, its levels as
 /// they are, and its bytes there
 fn compressed_image(gpu: &dyn Gpu, texture: &JsValue) -> Result<(Image, usize), String> {
@@ -70,9 +55,10 @@ fn compressed_image(gpu: &dyn Gpu, texture: &JsValue) -> Result<(Image, usize), 
             .as_f64()
             .ok_or_else(|| format!("a compressed texture without its {key}"))
     };
-    let gl = number(texture, "format")? as u32;
-    let format = block_format_of(gl).ok_or_else(|| format!("a compressed texture of an unknown format ({gl:#x})"))?;
-    let levels = js_sys::Array::from(&crate::js::get(texture, "levels"))
+    let given = number(texture, "format")? as u32;
+    let format = BlockFormat::from_number(given)
+        .ok_or_else(|| format!("a compressed texture of an unknown format ({given})"))?;
+    let levels = crate::js::list(&crate::js::get(texture, "levels"), "a compressed texture's levels")?
         .iter()
         .map(|level| {
             let data: js_sys::Uint8Array = crate::js::get(&level, "data")

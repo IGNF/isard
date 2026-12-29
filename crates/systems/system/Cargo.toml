@@ -27,7 +27,7 @@ native = [
 [dependencies]
 # The images decoded natively (`native::images`): JPEG and PNG, the raster tiles' and the models' textures; BMP, the
 # tiles made here from a NITF image's blocks (`isard_layers::xyz::nitf`)
-image = { version = "0.25", default-features = false, features = ["bmp", "jpeg", "png"], optional = true }
+image = { version = "0.25", default-features = false, features = ["bmp", "jpeg", "png", "webp"], optional = true }
 js-sys = { workspace = true, optional = true }
 # The requests natively: HTTPS through rustls, gzip, the proxy of `https_proxy`
 ureq = { version = "3", optional = true }
@@ -49,6 +49,7 @@ web-sys = { version = "0.3.106", optional = true, features = [
   "Performance",
   "ResizeQuality",
   "PremultiplyAlpha",
+  "Request",
   "RequestCache",
   "RequestInit",
   "Response",

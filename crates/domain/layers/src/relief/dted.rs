@@ -12,17 +12,17 @@ use std::fmt;
 /// A cell read: its south-west corner, its posts' spacing (degrees), their counts, their heights
 #[derive(Clone, Debug, PartialEq)]
 pub struct Cell {
-    /// South-west corner (degrees)
+    /// Its west side (degrees)
     pub west: f64,
-    /// South-west corner (degrees)
+    /// Its south side (degrees)
     pub south: f64,
-    /// Degrees between meridians, between parallels
+    /// Degrees between meridians
     pub lon_interval: f64,
     /// Degrees between posts on a meridian
     pub lat_interval: f64,
-    /// Meridians (columns, west to east) and posts on each (south to north)
+    /// Meridians, west to east
     pub columns: usize,
-    /// Posts on each meridian
+    /// Posts on each meridian, south to north
     pub rows: usize,
     /// Metres, `heights[column * rows + row]`, NaN where the cell has none
     pub heights: Vec<f32>,
@@ -108,6 +108,8 @@ pub fn parse(bytes: &[u8]) -> Result<Cell, NotACell> {
     if ![west, south, lon_interval, lat_interval, columns, rows]
         .iter()
         .all(|v| v.is_finite())
+        || lon_interval <= 0.0
+        || lat_interval <= 0.0
         || columns < 2.0
         || rows < 2.0
     {
@@ -214,15 +216,10 @@ pub fn is_dted(url: &str) -> bool {
 }
 
 /// The finest level worth drawing a cell at (its posts some 1 km, 90 m and 30 m apart): finer, its tiles of that level
-/// are interpolated. The first `.dt0` to `.dt2` of the URL says its level, 13 for none
+/// are interpolated; 13 for a URL that does not say its level
 #[must_use]
 pub fn max_level(url: &str) -> u8 {
-    let lower = url.to_ascii_lowercase();
-    let level = lower
-        .match_indices(".dt")
-        .find_map(|(at, _)| lower.as_bytes().get(at + 3).filter(|d| (b'0'..=b'2').contains(d)));
-
-    match level {
+    match level(url) {
         Some(b'0') => 8,
         Some(b'1') => 11,
         _ => 13,
@@ -248,6 +245,9 @@ mod tests {
     fn a_url_says_its_level() {
         assert!(is_dted("https://e.fr/n45.DT1?x=1"));
         assert!(!is_dted("https://e.fr/n45.dt3"));
-        assert_eq!(["a.dt0", "a.dt1#f", "a.dt2", "a.tif"].map(max_level), [8, 11, 13, 13]);
+        assert_eq!(
+            ["a.dt0", "a.dt1#f", "data.dt0/a.dt2", "a.tif"].map(max_level),
+            [8, 11, 13, 13]
+        );
     }
 }

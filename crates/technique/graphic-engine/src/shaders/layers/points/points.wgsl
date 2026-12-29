@@ -1,5 +1,5 @@
 // A point cloud's points (after `view.wgsl`): each one a quad facing the screen, an instance of its node's vertices
-// (`lidar::points`), colored by its RGB, its class (a palette, which also hides classes), its altitude or its
+// (`renderer::points`), colored by its RGB, its class (a palette, which also hides classes), its altitude or its
 // intensity (a ramp), sized in pixels or by the spacing of its level (Potree's adaptive size: the spacing of the
 // deepest level drawn there, projected at its distance), square or round
 
@@ -16,8 +16,7 @@ struct Node {
 }
 
 struct Look {
-  // Size, largest size (device pixels), what the color comes from (0 RGB, 1 class, 2 altitude, 3 intensity), 1 when
-  // the palette hides classes
+  // Size, largest size (device pixels), what the color comes from (0 RGB, 1 class, 2 altitude, 3 intensity)
   size: vec4<f32>,
   // The range mapped onto the ramp, 1 for discs, half the viewport's width
   range: vec4<f32>,
@@ -31,6 +30,9 @@ struct Look {
 @group(1) @binding(2) var palette: texture_2d<f32>;
 @group(1) @binding(3) var ramp: texture_2d<f32>;
 @group(1) @binding(4) var linear: sampler;
+
+// The Earth's mean radius (metres)
+const EARTH_RADIUS = 6371000.0;
 
 struct Point {
   @builtin(vertex_index) index: u32,
@@ -60,7 +62,7 @@ fn vertex(p: Point) -> PointOut {
   let mode = u32(look.size.z);
 
   // A hidden class, or a point the clipping volume cuts: out of the clip volume
-  if ((look.size.w > 0.5 && shade.a < 0.5) || clipped((node.local * vec4<f32>(p.position, 1.0)).xyz)) {
+  if (shade.a < 0.5 || clipped((node.local * vec4<f32>(p.position, 1.0)).xyz)) {
     out.position = HIDDEN;
 
     return out;
@@ -73,7 +75,10 @@ fn vertex(p: Point) -> PointOut {
   if (mode == 1u) {
     rgb = shade.rgb;
   } else if (mode == 2u) {
-    let h = node.up.w + dot(p.position, node.up.xyz);
+    // Above the anchor's horizontal plane, then above the ground, which curves away from it (a point's distance to the
+    // vertical, squared, over twice the Earth's radius)
+    let above = dot(p.position, node.up.xyz);
+    let h = node.up.w + above + (dot(p.position, p.position) - above * above) / (2.0 * EARTH_RADIUS);
     let t = clamp((h - look.range.x) / span, 0.0, 1.0);
 
     rgb = textureSampleLevel(ramp, linear, vec2<f32>((t * 255.0 + 0.5) / 256.0, 0.5), 0.0).rgb;
@@ -111,8 +116,7 @@ fn fragment_pick(in: PointOut) -> @location(0) vec4<f32> {
   return pick_color(in.id);
 }
 
-// Into the EDL's targets: the color, and the depth packed in 24 bits (`edl.wgsl` reads it; a depth texture can be read
-// directly under WebGPU, which could replace this packing: not measured)
+// Into the EDL's targets: the color, and the depth packed in 24 bits (`edl.wgsl` reads it)
 struct IntoEdl {
   @location(0) color: vec4<f32>,
   @location(1) depth: vec4<f32>,
@@ -124,11 +128,10 @@ fn fragment_into_edl(in: PointOut) -> IntoEdl {
     discard;
   }
 
-  let d = u32(clamp(in.position.z, 0.0, 1.0) * 16777215.0);
   var out: IntoEdl;
 
   out.color = vec4<f32>(in.color, 1.0);
-  out.depth = vec4<f32>(f32(d & 0xffu), f32((d >> 8u) & 0xffu), f32(d >> 16u), 255.0) / 255.0;
+  out.depth = isard_pack_depth(in.position.z);
 
   return out;
 }

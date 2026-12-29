@@ -145,14 +145,7 @@ fn lawns(layer: Option<&TileLayer>) -> Vec<Green<'_>> {
         .map(|f| {
             let rings: Vec<&[[i32; 2]]> = f.geometry().collect();
             let outer = rings.first().copied().unwrap_or_default();
-            let bounds = outer.iter().fold(
-                [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY],
-                |[x0, y0, x1, y1], &[x, y]| {
-                    let (x, y) = (f64::from(x), f64::from(y));
-
-                    [x0.min(x), y0.min(y), x1.max(x), y1.max(y)]
-                },
-            );
+            let bounds = crate::city::box_of(outer);
 
             Green { rings, bounds }
         })

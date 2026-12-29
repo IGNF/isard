@@ -6,7 +6,7 @@
 //! picture compared with `data/pictures/<name>.png` as the
 //! visual tests compare theirs (pixelmatch's color distance, the same threshold and share of pixels);
 //! `ISARD_NATIVE_UPDATE=1` writes the baseline. Without an adapter (no GPU, no software Vulkan such as lavapipe), the
-//! test says so and passes.
+//! test says so and passes; in CI (`CI` set), where lavapipe is installed for it, it fails.
 
 #[path = "wgpu/loading.rs"]
 mod loading;
@@ -32,6 +32,7 @@ use isard_layers::xyz::host::FetchFailure;
 use isard_layers::xyz::native::{Image, Images, TileLoader, Tiles, cog_grid, set_images, set_network};
 use isard_map::camera::Pose;
 use isard_map::camera::tiles::TileId;
+use isard_map::ground::AltitudeReference;
 use isard_map::navigation::Movement;
 use isard_map::time::feature_time::FeatureTime;
 use isard_native::{NativeBackend as _, PickAnswer};
@@ -212,7 +213,6 @@ fn differing(drawn: &[u8], baseline: &[u8]) -> f64 {
     count as f64 / f64::from(WIDTH * HEIGHT)
 }
 
-/// Draws frames until nothing loads any more (the engine's tasks run between them)
 /// Puts the camera at once at a center (degrees), zoom, pitch and bearing, as the page's `setCamera`
 fn set_camera(engine: &mut WgpuMap, lon: f64, lat: f64, zoom: f64, pitch: f64, bearing: f64) {
     let pose = Pose {
@@ -233,6 +233,7 @@ fn serve(network: Rc<dyn LocalNetwork>) {
     set_images(Images::new(1, &(std::sync::Arc::new(|| {}) as Wake)).expect("a decoding thread"));
 }
 
+/// Draws frames until nothing loads any more (the map's tasks run between them)
 fn draw_loaded(engine: &mut WgpuMap) {
     let mut quiet = 0;
 
@@ -313,6 +314,15 @@ fn compare(name: &str, frame: &Image) {
     }
 }
 
+/// A test left out for want of an adapter, said; in CI a failure, where every picture would pass undrawn
+fn no_adapter(error: &dyn std::fmt::Display) {
+    assert!(
+        std::env::var_os("CI").is_none(),
+        "no adapter to draw natively ({error})"
+    );
+    let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+}
+
 /// The relief of the hill (`Hill`), read by the application's loader as a page's COG is
 fn set_hill(engine: &mut WgpuMap) {
     engine
@@ -325,7 +335,7 @@ fn raster_over_relief() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -352,7 +362,7 @@ fn raster_of_a_cog() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -386,7 +396,7 @@ fn raster_alone() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -403,10 +413,8 @@ fn raster_alone() {
 }
 
 /// Four raster layers over the hill's relief, tilted: each its deepest level (enlarged past it), opacity and
-/// saturation. The characterization of the ground's layers composited over each other, recorded while each fragment
-/// of the ground still sampled every layer (before slice 15 composed them into pages); the pages gave it back to the
-/// rounding of their RGBA8 texels, then their mipmaps softened the tiles' one-texel borders where the ground is seen
-/// from afar (0.7 % of the pixels, the far rows), instead of breaking them into dashes
+/// saturation, composed over each other into the ground's pages. The tiles' one-texel borders stay continuous lines
+/// where the ground is seen from afar, softened by the pages' mipmaps, not broken into dashes
 #[test]
 fn raster_layers_over_relief() {
     raster_layers(
@@ -435,7 +443,7 @@ fn raster_layers_composed_again_to_the_horizon() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -472,9 +480,9 @@ fn raster_layers_composed_again_to_the_horizon() {
     compare("raster-layers-to-the-horizon", &frame);
 }
 
-/// Five raster layers over the hill's relief: one draw of the ground, its pages composed of the five. Before slice 15
-/// the fifth made a second draw over the tiles of its own levels, other vertices on the relief, which fought the first
-/// in depth (streaks over the hill and the plain)
+/// Five raster layers over the hill's relief: one draw of the ground, its pages composed of the five. A second draw for
+/// some of them, over tiles of other levels, would have other vertices on the relief and fight the first in depth
+/// (streaks over the hill and the plain)
 #[test]
 fn five_raster_layers_over_relief() {
     raster_layers(
@@ -498,7 +506,7 @@ fn masked_raster_layer_over_relief() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -537,7 +545,7 @@ fn raster_layers(layers: &[(u8, f32, f32)], (zoom, pitch): (f64, f64), name: &st
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -574,7 +582,7 @@ fn globe_alone() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -596,7 +604,7 @@ fn feature_fills() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -627,7 +635,7 @@ fn fills_over_relief() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -661,7 +669,7 @@ fn raster_mask() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -721,7 +729,7 @@ fn raster_data_mask() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -765,7 +773,7 @@ fn surface_probed() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -801,7 +809,7 @@ fn fills_varied_over_relief() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -851,7 +859,7 @@ fn feature_volumes() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -894,7 +902,7 @@ fn network() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -922,7 +930,7 @@ fn network_heat() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -951,7 +959,7 @@ fn network_over_relief() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -988,7 +996,7 @@ fn feature_lines_over_relief() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -1008,7 +1016,7 @@ fn feature_lines_over_relief() {
     ];
     let (points, start, feature) = line_geometry(center, unit, &lines);
     let layer = engine
-        .add_lines(&points, &start, &feature, lines.len(), None, None)
+        .add_lines(&points, &start, &feature, lines.len(), None, AltitudeReference::Ground)
         .expect("a line layer");
     let style: Vec<f32> = [
         line_style([0.1, 0.1, 0.5, 1.0], 4.0),
@@ -1036,7 +1044,7 @@ fn flow() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -1078,7 +1086,7 @@ fn symbols() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -1120,7 +1128,7 @@ fn picking() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -1141,7 +1149,7 @@ fn picking_over_relief() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -1214,7 +1222,7 @@ fn effect_ids() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -1263,7 +1271,7 @@ fn add_picked_layers(engine: &mut WgpuMap) -> Vec<u32> {
     let ground: Vec<&[(f64, f64)]> = LINES.iter().map(|&(_, points, ..)| points).collect();
     let (points, start, feature) = line_geometry(center, unit, &ground);
     let lines = engine
-        .add_lines(&points, &start, &feature, LINES.len(), None, None)
+        .add_lines(&points, &start, &feature, LINES.len(), None, AltitudeReference::Ground)
         .expect("a line layer");
     let style: Vec<f32> = LINES
         .iter()
@@ -1398,7 +1406,7 @@ fn models() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -1413,7 +1421,7 @@ fn models() {
     engine.map_view.layered.model_files.set_host(Box::new(model_threads()));
     let instances = Instance::parse(&model_instances());
 
-    engine.add_model_file(MODEL_URL, ModelFormat::Glb, (instances, false));
+    engine.add_model_file(MODEL_URL, ModelFormat::Glb, (instances, AltitudeReference::Ellipsoid));
     set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
     draw_loaded_within(&mut engine, 10.0);
 
@@ -1437,7 +1445,7 @@ fn models_follow_a_pan() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -1447,7 +1455,7 @@ fn models_follow_a_pan() {
     engine.map_view.layered.model_files.set_host(Box::new(model_threads()));
     let instances = Instance::parse(&model_instances());
 
-    engine.add_model_file(MODEL_URL, ModelFormat::Glb, (instances, false));
+    engine.add_model_file(MODEL_URL, ModelFormat::Glb, (instances, AltitudeReference::Ellipsoid));
     // Several screens east of the instances, none in view
     set_camera(&mut engine, CENTER.0 + 0.05, CENTER.1, 15.6, 55.0, 20.0);
     draw_loaded_within(&mut engine, 10.0);
@@ -1600,7 +1608,7 @@ fn two_tiles3d_layers() {
         let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
             Ok(engine) => engine,
             Err(error) => {
-                let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+                no_adapter(&error);
 
                 return None;
             }
@@ -1683,7 +1691,7 @@ fn a_tileset_s_stand_in_is_picked_over_another_layer_s_finest_tile() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -1777,7 +1785,7 @@ fn tileset_picture(name: &str, layers: usize, clip: bool, draped: bool) {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -1825,7 +1833,7 @@ fn tiles3d_follow_a_pan() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -1863,7 +1871,7 @@ fn tiles3d_ktx2() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -1896,7 +1904,7 @@ fn tiles3d_features() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -1939,7 +1947,7 @@ fn tiles3d_features_stand_from_their_date() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -2003,7 +2011,7 @@ fn splats_picture(name: &str, clip: Option<&[f64; 7]>) {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -2147,7 +2155,7 @@ fn copc_engine_of(
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return None;
         }
@@ -2406,7 +2414,7 @@ fn feature_lines() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -2420,7 +2428,7 @@ fn feature_lines() {
         .flat_map(|&(_, _, width, color)| line_style(color, width))
         .collect();
     let on_ground = engine
-        .add_lines(&points, &start, &feature, LINES.len(), None, None)
+        .add_lines(&points, &start, &feature, LINES.len(), None, AltitudeReference::Ground)
         .expect("a line layer");
 
     engine.set_feature_style(on_ground, &style, None);
@@ -2429,7 +2437,7 @@ fn feature_lines() {
     let (points, start, feature) = line_geometry(center, unit, &[&rising]);
     let heights: Vec<f64> = SPACE_LINE.iter().map(|&(.., h)| h).collect();
     let in_space = engine
-        .add_lines(&points, &start, &feature, 1, Some(heights), None)
+        .add_lines(&points, &start, &feature, 1, Some(heights), AltitudeReference::Ground)
         .expect("a line layer");
 
     engine.set_feature_style(in_space, &line_style([0.2, 0.4, 0.9, 1.0], 6.0), None);
@@ -2448,7 +2456,7 @@ fn circles() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -2510,7 +2518,7 @@ fn frame_time() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -2551,7 +2559,7 @@ fn composition_burst_time() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -2805,7 +2813,7 @@ fn vector_tiles_follow_a_pan() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -2910,7 +2918,7 @@ fn vector_style_frame_time() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -2999,7 +3007,7 @@ fn vector_lines() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -3015,16 +3023,13 @@ fn vector_lines() {
 
 /// `vector_lines`' style over the hill's relief and a raster (its view): the fill, the opaque road and the translucent
 /// line crossing itself, each pixel of it blended once, drawn into the ground's composed pages (`renderer::draping`)
-/// and following the ground with them. Against the picture recorded before (slice 15.3's characterization: the fill a
-/// prism counted in the stencil, the lines pieces bent along the ground and sorted by their parts), 1.7 % of the
-/// pixels differ, all along the lines: a line is now as wide on the ground all along, where its width followed each
-/// piece's distance to the eye
+/// and following the ground with them: a line is as wide on the ground all along
 #[test]
 fn vector_lines_over_relief() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -3051,7 +3056,7 @@ fn vector_fills_over_relief() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -3112,7 +3117,7 @@ fn vector_line_under_the_camera() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -3161,6 +3166,127 @@ fn vector_line_under_the_camera() {
     );
 }
 
+/// A network's edge close to the ground and tilted, passing under the camera, over the plane and over the hill's relief:
+/// its part in front of the eye is drawn down to the bottom of the frame, as a vector style's line
+/// (`vector_line_under_the_camera`)
+#[test]
+fn network_edge_under_the_camera() {
+    let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+    let center = mercator_center();
+    let unit = squares(center, &[]).unit;
+    let ends = [center.x, center.y - 300.0 * unit, center.x, center.y + 300.0 * unit];
+    let network = engine.add_network_at(&ends, &[0, 1], None).expect("a network");
+    let mut style = network_style(24.0, (0.0, 0.0), 720.0);
+
+    style.unreached_color = "rgb(255, 0, 0)".to_owned();
+    engine.style_network(network, &style);
+    engine.set_network_values(network, Some(&[-1.0, -1.0]));
+
+    for relief in [false, true] {
+        if relief {
+            set_hill(&mut engine);
+        }
+        set_camera(&mut engine, CENTER.0, CENTER.1, 20.0, 60.0, 0.0);
+        draw_loaded(&mut engine);
+
+        let frame = engine.read_frame().expect("a headless frame read back");
+
+        for y in [HEIGHT / 2, HEIGHT - 4] {
+            let i = ((y * WIDTH + WIDTH / 2) * 4) as usize;
+            let p = &frame.pixels()[i..i + 4];
+
+            assert!(
+                p[0] > 200 && p[1] < 60 && p[2] < 60,
+                "the edge at row {y}, relief {relief}: {p:?}"
+            );
+        }
+    }
+}
+
+/// With a swipe, a pick finds a layer only on the side of the line it shows on: those drawn in the picking pass (its
+/// columns), and a fill layer, found on the ground without a pass. The volumes and the fills show on the left of the
+/// middle, the lines and circles on its right; what shows answers as without the swipe
+#[test]
+fn a_pick_finds_a_layer_only_on_its_side_of_the_swipe() {
+    let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+
+            return;
+        }
+    };
+    let ids = add_picked_layers(&mut engine);
+    let middle = f64::from(WIDTH / 2);
+    // Its line at the middle: a point beside it is left out, a pick's own pixel lying on one side or the other
+    let side = |x: f64| (x - middle).abs() > 2.0;
+
+    set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
+    draw_loaded(&mut engine);
+
+    let everywhere = pick_all(&mut engine, &ids, 0.0);
+
+    engine.set_swipe(middle, false, &ids[..1], &ids[1..]);
+    draw_loaded(&mut engine);
+
+    let swiped = pick_all(&mut engine, &ids, 0.0);
+    // Hidden layers that answered without the swipe, on the left and on the right
+    let mut hidden = [0, 0];
+
+    for (&((x, y), before), &(_, after)) in everywhere.iter().zip(&swiped) {
+        let left = f64::from(x) < middle;
+        let shows = |place: u32| (place == 0) == left;
+
+        if !side(f64::from(x)) {
+            continue;
+        }
+        if let Some((place, _)) = after {
+            assert!(shows(place), "at {x}, {y}: layer {place} on the side it is hidden on");
+        }
+        match before {
+            Some((place, _)) if shows(place) => assert_eq!(after, before, "at {x}, {y}"),
+            Some(_) => hidden[usize::from(!left)] += 1,
+            None => assert_eq!(after, None, "at {x}, {y}"),
+        }
+    }
+    assert!(
+        hidden.iter().all(|&count| count > 0),
+        "layers hidden by the swipe on both sides: {hidden:?}"
+    );
+
+    // A square 2 km wide over the whole frame's ground, found by its rings under the point
+    let center = mercator_center();
+    let unit = squares(center, &[]).unit;
+    let (points, ring_start, polygon_start) = fill_geometry(
+        center,
+        unit * 1000.0,
+        &[&[&[(-20.0, -20.0), (20.0, -20.0), (20.0, 20.0), (-20.0, 20.0)]]],
+    );
+    let fills = engine
+        .add_fills(&points, &ring_start, &polygon_start, &[0], 1)
+        .expect("a fill layer");
+
+    engine.set_feature_style(fills, &fill_style([0.95, 0.6, 0.1, 1.0]), None);
+    engine.set_swipe(middle, false, &[fills], &ids);
+    draw_loaded(&mut engine);
+
+    let mut fill_at = |x: f64| {
+        let id = engine.request_pick(x, f64::from(HEIGHT) - 20.0, Some(0.0), Some(Box::from([fills])));
+
+        pick_answer(&mut engine, id).hit.map(|hit| hit.layer)
+    };
+
+    assert_eq!(fill_at(middle - 100.0), Some(fills));
+    assert_eq!(fill_at(middle + 100.0), None);
+}
+
 /// A vector tile's feature picked names its tile and its index there, as the frame the picking pass was drawn with
 /// numbered them: a tile ordered before it that arrives between the request and its answer (the layer numbering its
 /// features tile after tile) shifts nothing. The page once numbered them again at the answer, and named another
@@ -3170,7 +3296,7 @@ fn a_vector_pick_keeps_its_tile_when_another_arrives_before_the_answer() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -3270,7 +3396,7 @@ fn a_vector_line_is_picked_where_it_is_drawn() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -3348,7 +3474,7 @@ fn blocks_with_effects() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -3379,7 +3505,7 @@ fn projections() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -3433,7 +3559,7 @@ fn viewshed() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -3593,7 +3719,7 @@ fn a_timed_frame_draws_the_same_picture() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -3645,7 +3771,7 @@ fn blocks_alone() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -3691,7 +3817,7 @@ fn blocks_in_the_sun() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -3764,7 +3890,7 @@ fn vector_tiles_past_the_upload_budget_ask_for_a_frame() {
     let mut engine = match WgpuMap::headless(redraw) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -3817,7 +3943,7 @@ fn vector_blocks_alone() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -3837,7 +3963,7 @@ fn vector_blocks() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -3910,7 +4036,7 @@ fn cut_in_files(
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return None;
         }
@@ -3948,8 +4074,8 @@ fn vpc_files_over_the_view() {
 }
 
 /// The IGN's `LiDAR HD` (`lidarHd()`): its index's vector tile over Paris read for the cells in view, the files in view
-/// near Notre-Dame opened once their footprint counts on screen, the one under the center among them; none from afar
-/// (decision D1 of slice 21: no `maxFiles`, no `minZoom`)
+/// near Notre-Dame opened once their footprint counts on screen, the one under the center among them; none from afar.
+/// The size on screen decides alone: the layer has no `maxFiles` and no `minZoom`
 #[test]
 fn lidar_hd_files_in_view() {
     let notre_dame = (2.3497, 48.8531);
@@ -4078,7 +4204,7 @@ fn custom_layer() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -4104,7 +4230,7 @@ fn custom_layer_inputs() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -4155,7 +4281,7 @@ fn ground_layer(relief: bool, name: &str) {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -4238,7 +4364,7 @@ fn vector_tile_tasks() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -4354,7 +4480,7 @@ fn a_vector_tile_layer_s_labels_come_after_its_tiles() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -4364,7 +4490,10 @@ fn a_vector_tile_layer_s_labels_come_after_its_tiles() {
     let roofs = isard_layers::city::RoofMode::Data;
     let labels = |roofs: bool| format!(r#"{{"glyphs":"","roofs":{roofs},"layers":[]}}"#);
     let style = TaskStyle::read(TaskStyle::to_json(layers, source.0, source.1, roofs).as_bytes()).expect("a style");
-    let labelled = TaskStyle::with_labels(&TaskStyle::to_json(layers, source.0, source.1, roofs), "[]", "", false);
+    let labelled = TaskStyle::with_labels(
+        &TaskStyle::to_json(layers, source.0, source.1, roofs),
+        r#"{"glyphs":"","roofs":false,"layers":[]}"#,
+    );
     let labelled = TaskStyle::read(labelled.as_bytes()).expect("a style with labels");
     let result = |t: &isard_system::Task| {
         let task = VectorTileTask::from_bytes(&t.input).expect("a vector tile task");
@@ -4470,7 +4599,7 @@ fn a_vector_tile_in_flight_during_a_restyle_is_restyled_on_arrival() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -4595,7 +4724,7 @@ fn vector_style_raster_between() {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return;
         }
@@ -4650,7 +4779,7 @@ fn engine_with_a_raster_on(ground: bool) -> Option<(WgpuMap, u32)> {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
-            let _ = writeln!(std::io::stderr(), "skipped: no adapter to draw natively ({error})");
+            no_adapter(&error);
 
             return None;
         }

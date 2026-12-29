@@ -3,8 +3,8 @@
 //! buildings: it goes round the blocks and faster through the narrow streets, and stands still in closed courtyards.
 //! There is no wake behind the buildings (a potential flow has none): what it shows is where the air can go.
 //!
-//! The flow is linear in the wind far away: the flows of a wind from the east and of one from the north (each of
-//! 1 m/s) make any other one, `u` times the first plus `v` times the second. A new wind needs no new solution.
+//! The flow is linear in the wind far away: the flows of a wind blowing to the east and of one blowing to the north
+//! (each of 1 m/s) make any other one, `u` times the first plus `v` times the second. A new wind needs no new solution.
 
 /// The cells of a `width` × `height` grid (rows from north to south) inside polygons: their rings' points in cells
 /// (x east from the west edge, y south from the north edge, interleaved), `ring_start` the first point of each ring and

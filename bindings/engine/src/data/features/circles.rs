@@ -1,4 +1,4 @@
-//! The circle layer on wgpu: its page API and its part of the frame. The layer itself, without a GPU, is the target's
+//! The circle layer on wgpu: its page API and its part of the frame. The layer itself, without a GPU, is `isard-layers`'
 //! (`isard_layers::feature_layers::circles`), drawn from its list by the renderer.
 
 use crate::engine::Engine;

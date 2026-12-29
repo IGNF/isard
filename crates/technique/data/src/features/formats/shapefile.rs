@@ -173,14 +173,18 @@ impl<'a> Dbf<'a> {
         let mut offset = 1;
         let mut at = 32;
 
-        while at + 32 <= header && bytes.get(at).is_some_and(|&b| b != 0x0d) {
-            let name = &bytes[at..at + 11];
+        // A descriptor of 32 bytes a field, up to the mark that ends them or the end of a file cut short
+        while at + 32 <= header
+            && let Some(descriptor) = bytes.get(at..at + 32)
+            && descriptor[0] != 0x0d
+        {
+            let name = &descriptor[..11];
             let name = &name[..name.iter().position(|&b| b == 0).unwrap_or(11)];
-            let length = usize::from(bytes[at + 16]);
+            let length = usize::from(descriptor[16]);
 
             fields.push(Field {
                 name: Encoding::Latin1.decode(name),
-                kind: bytes[at + 11],
+                kind: descriptor[11],
                 offset,
                 length,
             });
@@ -189,7 +193,7 @@ impl<'a> Dbf<'a> {
         }
 
         let records = bytes
-            .get(header..(header + count * record).min(bytes.len()))
+            .get(header..header.saturating_add(count.saturating_mul(record)).min(bytes.len()))
             .unwrap_or_default();
         let encoding = cpg
             .and_then(Encoding::named)
@@ -215,12 +219,12 @@ impl<'a> Dbf<'a> {
             return;
         }
 
-        let start = self.header + index * self.record;
+        let start = self.header.saturating_add(index.saturating_mul(self.record));
+        let record = self.bytes.get(start..).unwrap_or_default();
 
         for field in &self.fields {
-            let raw = self
-                .bytes
-                .get(start + field.offset..start + field.offset + field.length)
+            let raw = record
+                .get(field.offset..field.offset + field.length)
                 .unwrap_or_default();
             let ascii = || Encoding::Latin1.decode(raw).trim().to_owned();
             let value = match field.kind {
@@ -282,7 +286,67 @@ fn inside((x, y, _): Position, ring: &[Position]) -> bool {
     odd
 }
 
+/// How far off a side a point still lies on it, as a part of the side's length: what rounding the coordinates of a point
+/// put on a side moves it by (a micrometre over a kilometre)
+const ON_EDGE: f64 = 1e-9;
+
+/// Whether a point lies on a ring's edge
+fn on_edge((x, y, _): Position, ring: &[Position]) -> bool {
+    ring.windows(2).any(|edge| {
+        let ((ax, ay, _), (bx, by, _)) = (edge[0], edge[1]);
+        let (dx, dy) = (bx - ax, by - ay);
+        let square = dx * dx + dy * dy;
+        // Across the side and along it, both as parts of its length (times its square)
+        let across = dx * (y - ay) - dy * (x - ax);
+        let along = dx * (x - ax) + dy * (y - ay);
+
+        across.abs() <= ON_EDGE * square && along >= -ON_EDGE * square && along <= (1.0 + ON_EDGE) * square
+    })
+}
+
+/// The box round a ring
+struct Extent {
+    min: (f64, f64),
+    max: (f64, f64),
+}
+
+impl Extent {
+    fn of(ring: &[Position]) -> Self {
+        let empty = Self {
+            min: (f64::INFINITY, f64::INFINITY),
+            max: (f64::NEG_INFINITY, f64::NEG_INFINITY),
+        };
+
+        ring.iter().fold(empty, |held, &(x, y, _)| Self {
+            min: (held.min.0.min(x), held.min.1.min(y)),
+            max: (held.max.0.max(x), held.max.1.max(y)),
+        })
+    }
+
+    /// Whether two boxes have a point in common
+    fn meets(&self, other: &Self) -> bool {
+        self.min.0 <= other.max.0 && other.min.0 <= self.max.0 && self.min.1 <= other.max.1 && other.min.1 <= self.max.1
+    }
+}
+
+/// Whether a ring holds a hole: the hole's first point off the ring's edge says it, or the middle of its first side
+/// when they all touch it
+fn holds(ring: &[Position], hole: &[Position]) -> bool {
+    let middle = (
+        f64::midpoint(hole[0].0, hole[1].0),
+        f64::midpoint(hole[0].1, hole[1].1),
+        None,
+    );
+
+    inside(
+        hole.iter().copied().find(|&p| !on_edge(p, ring)).unwrap_or(middle),
+        ring,
+    )
+}
+
 /// A Shapefile's rings as polygons, in GeoJSON's order (outer rings counter-clockwise)
+///
+/// Holes are looked for in every outer ring: their boxes compared first spare most of the walks along the rings
 fn polygons(rings: Vec<Vec<Position>>) -> Vec<Vec<Vec<Position>>> {
     let mut outers: Vec<Vec<Vec<Position>>> = Vec::new();
     let mut holes = Vec::new();
@@ -297,11 +361,24 @@ fn polygons(rings: Vec<Vec<Position>>) -> Vec<Vec<Vec<Position>>> {
             holes.push(ring);
         }
     }
-    for mut hole in holes {
-        let first = hole[0];
 
-        if let Some(polygon) = outers.iter_mut().find(|polygon| inside(first, &polygon[0])) {
-            polygon.push(hole);
+    if holes.is_empty() {
+        return outers;
+    }
+
+    // The smallest outer ring first: the hole of an island in a lake is the island's, not the land's round the lake
+    let boxes: Vec<Extent> = outers.iter().map(|polygon| Extent::of(&polygon[0])).collect();
+    let mut by_area: Vec<usize> = (0..outers.len()).collect();
+
+    by_area.sort_by_cached_key(|&i| area(&outers[i][0]).abs().to_bits());
+    for mut hole in holes {
+        let around = Extent::of(&hole);
+        let held = by_area
+            .iter()
+            .find(|&&i| boxes[i].meets(&around) && holds(&outers[i][0], &hole));
+
+        if let Some(&held) = held {
+            outers[held].push(hole);
         } else {
             // A hole in no outer ring: a ring of its own, wound the other way by its writer
             hole.reverse();
@@ -311,6 +388,14 @@ fn polygons(rings: Vec<Vec<Position>>) -> Vec<Vec<Vec<Position>>> {
 
     outers
 }
+
+/// A number under it stands for no data (ESRI Shapefile Technical Description, "Numeric Types"). The description says
+/// only measures use it; it is applied to Z too, no height being that low in any unit
+const NO_DATA: f64 = -1e38;
+/// The Z written for a point that has none: -1000 by the IGN in its BD TOPO, -9999 the no-data of ESRI's
+/// ASCII grids (`NODATA_value`, -9999 by default), found in files made from them. GDAL gives both as altitudes; isard
+/// would draw them there
+const NO_Z: [f64; 2] = [-1000.0, -9999.0];
 
 /// The `.shp`'s numbers, little-endian, those past its end NaN
 struct Shp<'a>(&'a [u8]);
@@ -337,24 +422,35 @@ impl Shp<'_> {
             .map_or(0, i32::from_be_bytes)
     }
 
-    /// Position `k` of a shape whose points start at `points` and Z values at `heights` (None without Z). A Z under
-    /// -999 m is none: ESRI's no-data (under -10³⁸), or the IGN's -1000 m of a BD TOPO object without Z
+    /// Position `k` of a shape whose points start at `points` and Z values at `heights` (None without Z). A Z that
+    /// stands for none (`NO_DATA`, `NO_Z`) is none. Every other one is kept: the file does not say the unit of Z, so a low
+    /// number may be a depth in feet or a deep borehole
     fn position(&self, points: usize, heights: Option<usize>, k: usize) -> Position {
-        let z = heights.map(|at| self.f64(at + 8 * k)).filter(|&z| z > -999.0);
+        let z = heights
+            .map(|at| self.f64(at + 8 * k))
+            .filter(|&z| z >= NO_DATA && !NO_Z.contains(&z));
 
         (self.f64(points + 16 * k), self.f64(points + 16 * k + 8), z)
     }
 
-    /// The shape of the record whose content starts at `at`, written into the current feature
-    fn write(&self, writer: &mut FeaturesWriter, at: usize) {
+    /// The shape of the record whose content goes from `at` to `end`, written into the current feature; nothing for one
+    /// whose counts say more than it holds, or whose parts are not in order
+    fn write(&self, writer: &mut FeaturesWriter, (at, end): (usize, usize)) {
         let kind = self.i32(at);
         let with_z = (11..=18).contains(&kind);
         let geometry = &mut writer.geometry;
+        let left = |from: usize| end.saturating_sub(from);
+        let count = |at: usize| usize::try_from(self.i32(at)).unwrap_or(0);
 
         match kind {
             1 | 11 | 21 => geometry.write_point(self.position(at + 4, with_z.then_some(at + 20), 0)),
             8 | 18 | 28 => {
-                let n = usize::try_from(self.i32(at + 36)).unwrap_or(0);
+                let n = count(at + 36);
+
+                if n > left(at + 40) / 16 {
+                    return;
+                }
+
                 let heights = with_z.then_some(at + 40 + 16 * n + 16);
 
                 for k in 0..n {
@@ -362,13 +458,20 @@ impl Shp<'_> {
                 }
             }
             3 | 13 | 23 | 5 | 15 | 25 => {
-                let parts = usize::try_from(self.i32(at + 36)).unwrap_or(0);
-                let n = usize::try_from(self.i32(at + 40)).unwrap_or(0);
+                let (parts, n) = (count(at + 36), count(at + 40));
+
+                if parts > left(at + 44) / 4 || n > left(at + 44 + 4 * parts) / 16 {
+                    return;
+                }
+
                 let points = at + 44 + 4 * parts;
                 let heights = with_z.then_some(points + 16 * n + 16);
-                let starts: Vec<usize> = (0..parts)
-                    .map(|i| usize::try_from(self.i32(at + 44 + 4 * i)).unwrap_or(0))
-                    .collect();
+                let starts: Vec<usize> = (0..parts).map(|i| count(at + 44 + 4 * i)).collect();
+
+                if !starts.is_sorted() {
+                    return;
+                }
+
                 let lines: Vec<Vec<Position>> = starts
                     .iter()
                     .enumerate()
@@ -413,14 +516,17 @@ pub fn read(parts: &Parts, kind: Kind) -> Result<Features, String> {
     let mut index = 0;
 
     while at + 8 <= parts.shp.len() {
-        let length = usize::try_from(shp.i32_big(at + 4)).unwrap_or(0) * 2;
+        let length = usize::try_from(shp.i32_big(at + 4)).unwrap_or(0).saturating_mul(2);
 
         writer.feature();
         if let Some(dbf) = &dbf {
             dbf.write(&mut writer, index);
         }
-        shp.write(&mut writer, at + 8);
-        at += 8 + length;
+
+        let end = at.saturating_add(length).saturating_add(8);
+
+        shp.write(&mut writer, (at + 8, end.min(parts.shp.len())));
+        at = end;
         index += 1;
     }
 
@@ -469,5 +575,143 @@ mod tests {
             "Saint-Étienne €"
         );
         assert_eq!(Encoding::named("ANSI_1252"), Some(Encoding::Windows1252));
+    }
+
+    /// A square from (`from`, `from`) of side `size`, clockwise (an outer ring) or not (a hole)
+    fn square(from: f64, size: f64, clockwise: bool) -> Vec<Position> {
+        let mut ring: Vec<Position> = [(0.0, 0.0), (size, 0.0), (size, size), (0.0, size), (0.0, 0.0)]
+            .iter()
+            .map(|&(x, y)| (from + x, from + y, None))
+            .collect();
+
+        if clockwise {
+            ring.reverse();
+        }
+        ring
+    }
+
+    #[test]
+    fn the_hole_of_an_island_in_a_lake_is_the_island_s() {
+        let made = polygons(vec![
+            square(0.0, 100.0, true),
+            square(10.0, 80.0, false),
+            square(40.0, 20.0, true),
+            square(45.0, 5.0, false),
+        ]);
+
+        assert_eq!(made.iter().map(Vec::len).collect::<Vec<_>>(), [2, 2]);
+        assert!(made[1][1].iter().all(|p| p.0 >= 45.0 && p.0 <= 50.0));
+    }
+
+    #[test]
+    fn each_hole_of_many_islands_goes_into_its_own() {
+        let islands = (0..50).map(|i| f64::from(i) * 20.0);
+        let rings = islands
+            .flat_map(|from| [square(from, 10.0, true), square(from + 4.0, 2.0, false)])
+            .collect();
+
+        for polygon in polygons(rings) {
+            let [island, hole] = &polygon[..] else {
+                panic!("an island of {} rings", polygon.len());
+            };
+
+            assert!(inside(hole[0], island));
+        }
+    }
+
+    #[test]
+    fn a_hole_touching_its_ring_s_edge_is_still_in_it() {
+        // Its first point, then every one, on the outer ring's edge
+        let corner = vec![(10.0, 5.0, None), (5.0, 8.0, None), (5.0, 2.0, None), (10.0, 5.0, None)];
+        let diamond = [(5.0, 0.0), (10.0, 5.0), (5.0, 10.0), (0.0, 5.0), (5.0, 0.0)]
+            .map(|(x, y)| (x, y, None))
+            .to_vec();
+
+        for hole in [corner, diamond] {
+            assert!(area(&hole) > 0.0);
+            assert_eq!(polygons(vec![square(0.0, 10.0, true), hole])[0].len(), 2);
+        }
+    }
+
+    /// A `.shp` of one record of a content
+    fn shp(content: &[u8]) -> Vec<u8> {
+        let mut bytes = vec![0; 100];
+
+        bytes[..4].copy_from_slice(&9994i32.to_be_bytes());
+        bytes.extend(1i32.to_be_bytes());
+        bytes.extend((content.len() as i32 / 2).to_be_bytes());
+        bytes.extend(content);
+        bytes
+    }
+
+    fn read_shp(content: &[u8], kind: Kind) -> crate::features::Geometry {
+        let parts = Parts {
+            shp: shp(content),
+            ..Parts::default()
+        };
+
+        read(&parts, kind).unwrap().geometry
+    }
+
+    #[test]
+    fn low_heights_are_kept_and_the_no_data_left_out() {
+        let height = |z: f64| {
+            let mut content = 11i32.to_le_bytes().to_vec();
+
+            content.extend([2.0, 48.0, z, 0.0].iter().flat_map(|v: &f64| v.to_le_bytes()));
+            read_shp(&content, Kind::Points).heights
+        };
+
+        // Depths of the sea in metres, its deepest in feet
+        for low in [-4300.0, -9998.5, -10_935.0, -35_876.0] {
+            assert_eq!(height(low), Some(vec![low]));
+        }
+        for no_data in [-1000.0, -9999.0, -1.7e308] {
+            assert_eq!(height(no_data), None, "{no_data}");
+        }
+    }
+
+    #[test]
+    fn a_shape_whose_counts_pass_its_record_has_no_geometry() {
+        let line = |parts: i32, points: i32, starts: &[i32]| {
+            let mut content = 3i32.to_le_bytes().to_vec();
+
+            content.extend([0; 32]);
+            content.extend(parts.to_le_bytes());
+            content.extend(points.to_le_bytes());
+            content.extend(starts.iter().flat_map(|s| s.to_le_bytes()));
+            content.extend([0.0, 0.0, 1.0, 1.0].iter().flat_map(|v: &f64| v.to_le_bytes()));
+            read_shp(&content, Kind::Lines).offsets
+        };
+
+        assert_eq!(line(1, 2, &[0]), [vec![0, 1], vec![0, 2]]);
+        for (parts, points, starts) in [(1, i32::MAX, &[0][..]), (i32::MAX, 2, &[0]), (2, 2, &[2, 0])] {
+            assert_eq!(line(parts, points, starts), [vec![0, 0], vec![0]], "{parts} {points}");
+        }
+
+        let mut multipoint = 8i32.to_le_bytes().to_vec();
+
+        multipoint.extend([0; 32]);
+        multipoint.extend(i32::MAX.to_le_bytes());
+        assert_eq!(read_shp(&multipoint, Kind::Points).offsets, [vec![0, 0]]);
+    }
+
+    #[test]
+    fn a_dbf_cut_inside_its_fields_is_read_up_to_there() {
+        let mut dbf = vec![0; 32];
+
+        dbf[4..8].copy_from_slice(&1u32.to_le_bytes());
+        dbf[8..10].copy_from_slice(&(32u16 + 3 * 32 + 1).to_le_bytes());
+        dbf[10..12].copy_from_slice(&11u16.to_le_bytes());
+        dbf.extend(b"NAME\0\0\0\0\0\0\0C\0\0\0\0\x0a");
+        dbf.resize(64, 0);
+        dbf.extend(b"POP");
+
+        let read = Dbf::new(&dbf, None).unwrap();
+
+        assert_eq!(
+            read.fields.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(),
+            ["NAME"]
+        );
     }
 }

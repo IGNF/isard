@@ -1,6 +1,5 @@
 /**
- * What a layer's description changing does, characterized before the description's keys and `add` were generated per
- * class (slice 27.7b), against `tests/fixtures/layer-changes.json`: for every type and every key a description may
+ * What a layer's description changing does, against `tests/fixtures/layer-changes.json`: for every type and every key a description may
  * give, the change `layerChange` finds when that key alone changes (or is given undefined) and the setters
  * `applyLayerChange` then calls on a layer of that type's class; and the engine's calls of `map.setSpec` going through a
  * few descriptions. An intended difference is written in the fixture's `stated`.

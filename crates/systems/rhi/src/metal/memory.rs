@@ -45,7 +45,8 @@ pub struct Objects {
 }
 
 /// A read (`Gpu::read`): asked (the image and its region), copied by the next commands the renderer sends at their end
-/// (`Memory::encode_reads`), into a buffer shared with the CPU taken once they are done (`Gpu::take`, without waiting)
+/// (`Memory::encode_reads`), into a buffer shared with the CPU taken once they are done (`Gpu::take`, without waiting);
+/// failed (what it reads is gone, or its commands failed) or taken already
 enum Reading {
     Asked(Object, (u32, u32, u32, u32)),
     Copying {
@@ -53,6 +54,7 @@ enum Reading {
         bytes: usize,
         commands: Retained<ProtocolObject<dyn MTLCommandBuffer>>,
     },
+    Failed,
 }
 
 impl Objects {
@@ -158,50 +160,56 @@ impl Memory {
         }
     }
 
-    /// The read `id` copied by `commands` into a buffer shared with the CPU; left asked if it cannot be
+    /// The read `id`, if it was only asked so far, copied by `commands` into a buffer shared with the CPU; failed when
+    /// what it reads is gone or Metal makes no buffer
     fn copy_read(&self, commands: &ProtocolObject<dyn MTLCommandBuffer>, id: Handle) {
         let objects = &mut *self.objects.borrow_mut();
-        let Some(&Reading::Asked(image, (x, y, width, height))) = objects.reads.get(id) else {
+        let Some(&Reading::Asked(object, region)) = objects.reads.get(id) else {
             return;
         };
-        // A buffer read whole
-        if let Some(source) = objects.buffer_of(image) {
+        let copied = self.copied(objects, commands, (object, region));
+
+        if let Some(reading) = objects.reads.get_mut(id) {
+            *reading = copied.map_or(Reading::Failed, |(buffer, bytes)| Reading::Copying {
+                buffer,
+                bytes,
+                commands: Retained::from(commands),
+            });
+        }
+    }
+
+    /// `object` (a buffer whole, or an image's region) copied by `commands` into a new buffer shared with the CPU, and
+    /// its bytes; None when it is gone, or Metal makes no buffer or no encoder
+    fn copied(
+        &self,
+        objects: &Objects,
+        commands: &ProtocolObject<dyn MTLCommandBuffer>,
+        (object, (x, y, width, height)): (Object, (u32, u32, u32, u32)),
+    ) -> Option<(MetalBuffer, usize)> {
+        let shared = |bytes: usize| {
+            self.device
+                .newBufferWithLength_options(bytes.max(1), MTLResourceOptions::StorageModeShared)
+        };
+
+        if let Some(source) = objects.buffer_of(object) {
             let bytes = source.length();
-            let (Some(buffer), Some(blit)) = (
-                self.device
-                    .newBufferWithLength_options(bytes.max(1), MTLResourceOptions::StorageModeShared),
-                commands.blitCommandEncoder(),
-            ) else {
-                return;
-            };
+            let buffer = shared(bytes)?;
+            let blit = commands.blitCommandEncoder()?;
 
             // SAFETY: the whole of the source, into a buffer as large
             unsafe {
                 blit.copyFromBuffer_sourceOffset_toBuffer_destinationOffset_size(source, 0, &buffer, 0, bytes);
             }
             blit.endEncoding();
-            if let Some(reading) = objects.reads.get_mut(id) {
-                *reading = Reading::Copying {
-                    buffer,
-                    bytes,
-                    commands: Retained::from(commands),
-                };
-            }
 
-            return;
+            return Some((buffer, bytes));
         }
-        let Some(texture) = objects.texture(image) else {
-            return;
-        };
+
+        let texture = objects.texture(object)?;
         let row = width as usize * 4;
         let bytes = row * height as usize;
-        let (Some(buffer), Some(blit)) = (
-            self.device
-                .newBufferWithLength_options(bytes.max(1), MTLResourceOptions::StorageModeShared),
-            commands.blitCommandEncoder(),
-        ) else {
-            return;
-        };
+        let buffer = shared(bytes)?;
+        let blit = commands.blitCommandEncoder()?;
 
         // SAFETY: the region within the image (the backend's caller asked it of a target of its size), into a buffer
         // as large
@@ -227,13 +235,8 @@ impl Memory {
             );
         }
         blit.endEncoding();
-        if let Some(reading) = objects.reads.get_mut(id) {
-            *reading = Reading::Copying {
-                buffer,
-                bytes,
-                commands: Retained::from(commands),
-            };
-        }
+
+        Some((buffer, bytes))
     }
 
     /// Sends the copies written since the last time: before a frame's commands are committed
@@ -266,7 +269,6 @@ impl Memory {
         .unwrap_or_else(|| panic!("a buffer of {} bytes", bytes.len()))
     }
 
-    /// Copies `bytes` into what `copy` writes, through a staging buffer, in the frame's copies
     /// An RGBA8 texture of `width` × `height` (within `MAX_SIDE`) the GPU reads, its levels down to 1 × 1 when
     /// `mipmapped`, its content written after by copies
     fn rgba_texture(&self, (width, height): (u32, u32), mipmapped: bool) -> Result<MetalTexture, String> {
@@ -289,6 +291,7 @@ impl Memory {
             .ok_or_else(|| format!("an image of {width} × {height}"))
     }
 
+    /// Copies `bytes` into what `copy` writes, through a staging buffer, in the frame's copies
     fn copy(
         &self,
         bytes: &[u8],
@@ -837,8 +840,8 @@ impl Gpu for Memory {
         memory::Read::new(id, self.released.clone())
     }
 
-    /// Once the commands that copied it are done (`encode_reads`), its bytes; None before, without waiting. A read no
-    /// commands have copied yet is copied by commands of its own, sent now: taken once they are done
+    /// Once the commands that copied it are done (`encode_reads`), its bytes, once; None before, without waiting. A read
+    /// no commands have copied yet is copied by commands of its own, sent now: taken once they are done
     fn take(&self, read: &memory::Read) -> Option<Result<Vec<u8>, String>> {
         let id = Handle(read.id());
         let asked = matches!(self.objects.borrow().reads.get(id)?, Reading::Asked(..));
@@ -847,32 +850,35 @@ impl Gpu for Memory {
             let commands = self.queue.commandBuffer()?;
 
             self.copy_read(&commands, id);
+            // What was written before the read is what it reads
+            self.flush();
             commands.commit();
-
-            return None;
         }
 
-        let objects = self.objects.borrow();
-        let Reading::Copying {
-            buffer,
-            bytes,
-            commands,
-        } = objects.reads.get(id)?
-        else {
-            return None;
+        let objects = &mut *self.objects.borrow_mut();
+        let reading = objects.reads.get_mut(id)?;
+        let taken = match reading {
+            Reading::Asked(..) => return None,
+            Reading::Failed => Err("a read that could not be made".to_owned()),
+            Reading::Copying {
+                buffer,
+                bytes,
+                commands,
+            } => match commands.status() {
+                // SAFETY: the buffer holds `bytes` bytes, shared with the CPU, the GPU done with it
+                MTLCommandBufferStatus::Completed => {
+                    // SAFETY: the buffer was made shared, of `bytes` bytes at least, and the command writing it is
+                    // completed: nothing writes it while it is read
+                    Ok(unsafe { std::slice::from_raw_parts(buffer.contents().cast::<u8>().as_ptr(), *bytes) }.to_vec())
+                }
+                MTLCommandBufferStatus::Error => Err("a read's commands failed".to_owned()),
+                _ => return None,
+            },
         };
 
-        match commands.status() {
-            MTLCommandBufferStatus::Completed => {}
-            MTLCommandBufferStatus::Error => return Some(Err("a read's commands failed".to_owned())),
-            _ => return None,
-        }
+        *reading = Reading::Failed;
 
-        // SAFETY: the buffer holds `bytes` bytes, shared with the CPU, the GPU done with it
-        Some(Ok(unsafe {
-            std::slice::from_raw_parts(buffer.contents().cast::<u8>().as_ptr(), *bytes)
-        }
-        .to_vec()))
+        Some(taken)
     }
 
     fn release(&self) {
@@ -1031,5 +1037,33 @@ mod tests {
         });
 
         assert_eq!(taken, Some(Ok(bytes)));
+    }
+    #[test]
+    fn a_read_of_an_image_gone_is_an_error() {
+        let Some(memory) = memory() else { return };
+        let image = memory.target(TargetFormat::Packed, (4, 4)).expect("a target");
+        let read = memory.read(&image, (0, 0, 4, 4));
+
+        drop(image);
+        memory.release();
+
+        assert!(memory.take(&read).expect("answered").is_err());
+    }
+
+    #[test]
+    fn a_read_gives_its_bytes_once() {
+        let Some(memory) = memory() else { return };
+        let buffer = memory.buffer(BufferUse::Instances, &[7; 4]);
+        let read = memory.read_buffer(&buffer);
+
+        assert_eq!(memory.take(&read), None);
+
+        let commands = memory.queue.commandBuffer().expect("a command buffer");
+
+        // Sent after the read's: done once it is
+        commands.commit();
+        commands.waitUntilCompleted();
+        assert_eq!(memory.take(&read), Some(Ok(vec![7; 4])));
+        assert!(memory.take(&read).expect("answered").is_err());
     }
 }

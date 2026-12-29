@@ -82,6 +82,10 @@ describe('tactical graphics', () => {
     expect(tacticalGraphic('GFGPGLB--------', [[5, 45]])).toBeUndefined();
   });
 
+  test('a control point without its latitude is refused', () => {
+    expect(() => tacticalGraphic('GFGPGLB--------', [[5, 45], [6] as never])).toThrow('isard: a control point');
+  });
+
   test('the numeric SIDC (2525D and E, APP-6D and E): its symbol set 25, its entity, identity, status, echelon', () => {
     // Friend (3), present (0), division (21), boundary (110100)
     const boundary = tacticalGraphic('10032500211101000000', LINE);

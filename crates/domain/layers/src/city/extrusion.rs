@@ -83,6 +83,30 @@ impl Roofs<'_> {
     }
 }
 
+/// The shape and the height of each polygon's roof (`Roofs::shapes`, `Roofs::heights`) from those of its feature:
+/// `feature` each polygon's, `names` each feature's roof as the style names it (none: all flat), `heights` each
+/// feature's (metres; missing: as its slopes make it)
+#[must_use]
+pub fn roofs_of_features(feature: &[u32], names: &[String], heights: &[f32]) -> (Vec<u8>, Vec<f32>) {
+    if names.is_empty() {
+        return (Vec::new(), Vec::new());
+    }
+
+    let shapes: Vec<u8> = names.iter().map(|name| super::roof_of_style(name)).collect();
+
+    feature
+        .iter()
+        .map(|&f| {
+            let f = f as usize;
+
+            (
+                shapes.get(f).copied().unwrap_or(0),
+                heights.get(f).copied().unwrap_or(f32::NAN),
+            )
+        })
+        .unzip()
+}
+
 /// A polygon's roof generated from its outline (`Roofs::shapes`)
 pub const GENERATED_ROOF: u8 = 255;
 

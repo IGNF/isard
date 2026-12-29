@@ -815,7 +815,7 @@ mod tests {
     }
 
     #[test]
-    fn a_layer_removed_is_forgotten_by_the_others() {
+    fn a_layer_moved_to_the_bottom_then_removed_is_forgotten_by_the_others() {
         let mut layers: Layers<Box<Linked>> = Layers::default();
 
         layers.add(Box::default());

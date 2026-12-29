@@ -20,6 +20,9 @@ type ChannelMessage = { record: boolean } | { requests: TimedRequest[] };
 const timed = (entry: PerformanceEntry): TimedRequest | undefined => {
   if (!(entry instanceof PerformanceResourceTiming)) return undefined;
 
+  // Given up before its end: the browser gives it an end of 0, and a negative duration
+  if (entry.duration < 0) return undefined;
+
   // `responseStatus`: not in every browser yet
   const status: unknown = Reflect.get(entry, 'responseStatus');
 

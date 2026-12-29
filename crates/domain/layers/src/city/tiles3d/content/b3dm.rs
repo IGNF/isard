@@ -9,15 +9,18 @@ use serde_json::Value;
 /// A b3dm's batch table (its JSON) and its length
 pub(super) type BatchTable = (Value, usize);
 
+/// The contents read, as an error says them (3D Tiles 1.0's, a binary glTF, a SOG file of `addSplats`)
+const FORMATS: &str = "b3dm, i3dm, cmpt, pnts, glb and SOG";
+
 /// The glTF of a tile, its RTC center, and for a b3dm its batch table
 pub(super) fn split(bytes: &[u8]) -> Result<(&[u8], DVec3, Option<BatchTable>), String> {
     match bytes.get(..4) {
         Some(b"b3dm") => b3dm_glb(bytes),
         Some(b"glTF") => Ok((bytes, DVec3::ZERO, None)),
         _ if bytes.trim_ascii_start().starts_with(b"{") => {
-            Err("a JSON document (external tileset?), not a mesh".into())
+            Err("a JSON document (a tileset, or a glTF that is not a glb), not a tile's content".into())
         }
-        _ => Err("unsupported tile content (b3dm, pnts and glb only)".into()),
+        _ => Err(format!("a tile content not read ({FORMATS} only)")),
     }
 }
 

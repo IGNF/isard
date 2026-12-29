@@ -133,10 +133,12 @@ export const addMgrsGrid = (map: MgrsGridHost, options: MgrsGridOptions = {}): M
       })
     : undefined;
   const label = (text: string, kind: number): MgrsGridLabel => ({ text, name: kind === GridLabelKind.Name });
-  const state: { spacing: number; drawn: boolean; zones?: ReturnType<typeof featuresOf<MgrsGridLabel>> } = {
-    spacing: 0,
-    drawn: false,
-  };
+  const state: {
+    spacing: number;
+    drawn: boolean;
+    zones?: ReturnType<typeof featuresOf<MgrsGridLabel>>;
+    removed: boolean;
+  } = { spacing: 0, drawn: false, removed: false };
   /** The view's lines; far out the zones of the whole Earth, the same for every view: made once, and not set again
    * while the view stays that far */
   const draw = () => {
@@ -153,7 +155,9 @@ export const addMgrsGrid = (map: MgrsGridHost, options: MgrsGridOptions = {}): M
     lines.setData(next.lines);
     labelLayer?.setData(next.points);
   };
-  const ready = loadGrids(map.coordinateGridsUrl).then(draw);
+  const ready = loadGrids(map.coordinateGridsUrl).then(() => {
+    if (!state.removed) draw();
+  });
   const off = map.on('moveend', () => {
     if (state.drawn) draw();
   });
@@ -167,6 +171,7 @@ export const addMgrsGrid = (map: MgrsGridHost, options: MgrsGridOptions = {}): M
     ready,
     remove() {
       off();
+      state.removed = true;
       lines.remove();
       labelLayer?.remove();
     },

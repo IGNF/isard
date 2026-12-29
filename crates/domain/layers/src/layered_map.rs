@@ -19,11 +19,14 @@ use isard_map::map::layer::Layer;
 /// the raster layers alike, each boxed as the engine's layer type
 pub type Layers<L> = isard_map::map::layers::Layers<Box<L>>;
 
+/// What `LayeredMap::choose_placed` gives: the instances chosen again by model layer, and when a frame is wanted (ms)
+pub type ChosenPlaced = (Vec<(u32, Vec<crate::city::models::Instance>)>, Option<f64>);
+
 /// The map (`map`) and, beside it, what its layers share that names this crate's layers and the analyses
 pub struct LayeredMap<L: ?Sized, H: RasterHost> {
     /// The map without a GPU: its camera, its layers, its relief, its ground, its budgets
     pub map: Map<L, ReliefLayer<H>>,
-    /// The images of its vector basemaps' sprites, cut into the icon atlas on first use (`add_sprite`)
+    /// The images of its vector basemaps' sprites, cut into the icon atlas on first use (`Sprites::add`)
     pub sprites: crate::maplibre_style::sprites::Sprites,
     /// The glyph ranges its GeoJSON symbol layers' texts are shaped with, as its host fetched them
     /// (`crate::labels::features`)
@@ -112,24 +115,29 @@ impl<L: Layer + ?Sized, H: RasterHost> LayeredMap<L, H> {
 
     /// The frame's part of the placed things: each layer's tiles followed around the camera's view, the instances it
     /// chose again for each of its model layers (by id) when they change; a layer whose first model layer was removed
-    /// removed with it, its tasks cancelled
-    pub fn choose_placed(&mut self) -> Vec<(u32, Vec<crate::city::models::Instance>)> {
+    /// removed with it, its tasks cancelled. A tile that failed is told to `warn`; with the instances, when the first of
+    /// those is asked for again (ms, from `now`): a frame is wanted then
+    pub fn choose_placed(&mut self, now: f64, warn: &dyn Fn(&str)) -> ChosenPlaced {
         let camera = &self.map.nav.camera;
         let bounds = camera.view_bounds();
         let layers = &self.map.layers;
         let mut chosen = Vec::new();
+        let mut wake_at: Option<f64> = None;
 
         self.placed.retain(|_, (models, layer)| {
             let kept = layers.iter().any(|(id, _)| *id == models[0]);
 
-            if !kept {
+            if kept {
+                if let Some(instances) = layer.frame(camera, bounds, (now, warn)) {
+                    chosen.extend(models.iter().copied().zip(instances));
+                }
+                wake_at = wake_at.into_iter().chain(layer.retry_at()).reduce(f64::min);
+            } else {
                 layer.cancel_all();
-            } else if let Some(instances) = layer.frame(camera, bounds) {
-                chosen.extend(models.iter().copied().zip(instances));
             }
             kept
         });
-        chosen
+        (chosen, wake_at)
     }
 
     /// The map's time (ms since 1970) given to the layers that follow it, whichever their trade, and kept for those
@@ -196,19 +204,19 @@ impl<L: Layer + ?Sized, H: RasterHost> LayeredMap<L, H> {
         Ok(())
     }
 
-    /// The clipping volume in `view`'s local frame, on the relief under its foot when it stands on the ground;
-    /// `NO_CLIP` without one
+    /// The clipping volume in `view`'s local frame, its altitude counted from the relief under its foot, the
+    /// sea level or the ellipsoid (`AltitudeReference`); `NO_CLIP` without one
     #[must_use]
     pub fn clip_in(&self, view: &isard_map::camera::View) -> isard_graphic_engine::renderer::view::Clip {
         let Some(volume) = &self.clip_volume else {
             return isard_graphic_engine::renderer::view::NO_CLIP;
         };
-        let ground = if volume.ground {
-            self.map.elevation_at(volume.foot.x, volume.foot.y).unwrap_or(0.0)
-        } else {
-            0.0
-        };
+        let (lon, lat) = (volume.foot.x, volume.foot.y);
+        let from = volume.reference.origin(
+            || self.map.elevation_at(lon, lat).unwrap_or(0.0),
+            || self.map.sea_level(lon, lat),
+        );
 
-        volume.in_view(view, ground)
+        volume.in_view(view, from)
     }
 }

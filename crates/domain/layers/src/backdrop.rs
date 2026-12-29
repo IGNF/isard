@@ -47,7 +47,10 @@ impl Atmosphere {
 }
 
 /// The Earth's halo, a light blue at full strength
-const HALO: [f32; 4] = [0.42, 0.66, 1.0, 1.0];
+pub const HALO: [f32; 4] = [0.42, 0.66, 1.0, 1.0];
+
+/// The Earth's globe under its tiles, before a basemap gives it its sea's color: the grey `#cacaca`
+const EARTH_COLOR: [f32; 3] = [202.0 / 255.0; 3];
 
 /// A halo from the page (RGB 0-1 and its strength), clamped; none without its 4 numbers
 #[must_use]
@@ -83,13 +86,14 @@ pub struct Backdrop {
 }
 
 impl Backdrop {
-    /// Enabled, the Earth's halo, no atmosphere, a light grey globe; the sphere drawn as instances of `grid`
+    /// Enabled, the Earth's halo and globe, no atmosphere (until the page or the application gives another body,
+    /// `settings::CelestialBody`); the sphere drawn as instances of `grid`
     pub fn new(gpu: &dyn Gpu, grid: Rc<Grid>) -> Self {
         Self {
             enabled: true,
             halo: HALO,
             atmosphere: None,
-            color: [0.80, 0.86, 0.90],
+            color: EARTH_COLOR,
             draws: BackdropDraws::new(gpu, grid),
         }
     }

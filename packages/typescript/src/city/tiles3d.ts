@@ -8,6 +8,7 @@ import { Layer } from '../layers/layers.ts';
 import { rgb } from '../settings.ts';
 import type { Tiles3dStyle } from '../types.api.ts';
 import type { FeatureColor, FitBox, LayerHost } from '../types.ts';
+import { absoluteUrl } from '../util/absolute-url.ts';
 import { parseColor } from '../util/color.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import type { SplatsOptions, Tiles3dOptions } from './tiles3d.api.ts';
@@ -63,6 +64,7 @@ export const splatsOptions = (options: SplatsOptions): Tiles3dOptions & PlacedSp
 /** The 3D Tiles layer's base: what its generated class sends with what the layer knows besides its settings */
 export abstract class Tiles3dLayerBase extends Layer {
   #colored: Colored | undefined;
+  #shown = true;
 
   /** @internal */
   constructor(
@@ -79,7 +81,6 @@ export abstract class Tiles3dLayerBase extends Layer {
    * splats its placement as JSON (the engine makes its tileset of one tile) */
   protected engineValues() {
     const { url, geoid, compressTextures, splats } = this.options;
-    const base = typeof document === 'undefined' ? undefined : document.baseURI;
     const placement = splats && {
       position: splats.position,
       heading: splats.heading,
@@ -89,7 +90,7 @@ export abstract class Tiles3dLayerBase extends Layer {
     };
 
     return {
-      url: URL.canParse(url, base) ? new URL(url, base).href : url,
+      url: absoluteUrl(url),
       maxError: this.getStyle().maxScreenSpaceError * this.map.quality.errorScale,
       geoid,
       compressTextures,
@@ -106,9 +107,16 @@ export abstract class Tiles3dLayerBase extends Layer {
 
     engine.setTiles3dStyle(id, error, opacity, pointSize, new Float32Array(color ? rgb(color) : []));
     engine.setTiles3dTime(id, time?.start, time?.end);
+    if (!this.#shown) engine.setTiles3dShown(id, false);
     if (colored?.engine === engine && colored.featureColor === featureColor) return;
     this.#colored = { engine, featureColor };
     engine.setTiles3dFeatureColors(id, featureColor ? featureColors(featureColor) : null);
+  }
+
+  /** @internal Shows the buildings or hides them, with the vector layer they stand on (`VectorsOptions.buildings3d`) */
+  setShown(shown: boolean): void {
+    this.#shown = shown;
+    if (this.id >= 0) this.map.engine.setTiles3dShown(this.id, shown);
   }
 
   /** @internal */
@@ -117,10 +125,17 @@ export abstract class Tiles3dLayerBase extends Layer {
   }
 }
 
+/** The heights of a focus box given without (metres): under and over anything that stands on the Earth */
+const ANY_HEIGHT = { bottom: -10_000, top: 10_000 };
+
 /** @internal The box a 3D Tiles layer loads first and to its finest tiles (`refine`), sent: west, south, east, north,
  * bottom, top; none without */
 export const sendFocus = (engine: Engine, id: number, box: FitBox | FitBox['bounds'] | undefined): void => {
-  const { bounds, bottom = -1e4, top = 1e4 } = !box || Array.isArray(box) ? { bounds: box } : box;
+  const {
+    bounds,
+    bottom = ANY_HEIGHT.bottom,
+    top = ANY_HEIGHT.top,
+  } = !box || Array.isArray(box) ? { bounds: box } : box;
   const focus = bounds ? [...bounds, Math.min(bottom, top), Math.max(bottom, top)] : [];
 
   engine.setTiles3dFocus(id, Float64Array.from(focus));

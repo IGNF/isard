@@ -1,9 +1,13 @@
 //! The native ports: HTTPS on the calling thread (`ureq`: rustls, gzip, the proxy of `https_proxy`) with a cache on
 //! disk standing for the browser's HTTP cache (`Network`), the thread's own sleep (`Thread`), and `block_on` to wait
-//! for a future on a thread; `local`: the tasks, the clock and the network of a thread that never waits (the
-//! application's); `console`: the standard error; `threads`: the `Tasks` port on native threads; `images`: the `ImageDecode` port on native
-//! threads; `video`: the `VideoDecode` port on the operating system's decoder. A request is made when its future is first polled, to its end: call it from a thread of its own, never the
-//! window's.
+//! for a future on a thread. A request is made when its future is first polled, to its end: call it from a thread of
+//! its own, never the window's.
+//!
+//! - `local`: the tasks, the clock and the network of a thread that never waits (the application's)
+//! - `console`: the standard error
+//! - `threads`: the `Tasks` port on native threads
+//! - `images`: the `ImageDecode` port on native threads
+//! - `video`: the `VideoDecode` port on the operating system's decoder
 
 pub mod console;
 pub mod images;
@@ -20,10 +24,9 @@ use std::sync::{Arc, LazyLock};
 use std::task::{Context, Poll, Wake, Waker};
 use std::time::{Duration, Instant};
 
-/// The largest body read (a tile is some kilobytes, a style or a TileJSON less)
-const BODY_LIMIT: u64 = 32 << 20;
-/// A request with no answer by then is a network error (a request's own `Timeout` set aside)
-const TIMEOUT: Duration = Duration::from_secs(30);
+/// A server silent this long, before its answer or in the middle of a body, is a network error (a request's own
+/// `Timeout` set aside). A body may take longer as long as it comes: a video, a city model on a slow line
+const SILENCE: Duration = Duration::from_secs(30);
 /// Connections kept open per server: as many as the application's threads asking at once
 const IDLE_CONNECTIONS: usize = 24;
 
@@ -40,7 +43,11 @@ impl Network {
     #[must_use]
     pub fn new(user_agent: &str, cache: Option<PathBuf>) -> Self {
         let agent = ureq::Agent::config_builder()
-            .timeout_global(Some(TIMEOUT))
+            .timeout_resolve(Some(SILENCE))
+            .timeout_connect(Some(SILENCE))
+            .timeout_send_request(Some(SILENCE))
+            .timeout_recv_response(Some(SILENCE))
+            .timeout_per_read(Some(SILENCE))
             .http_status_as_error(false)
             .max_idle_connections_per_host(IDLE_CONNECTIONS)
             .user_agent(user_agent)
@@ -112,7 +119,8 @@ impl Network {
             .get("retry-after")
             .and_then(|v| v.to_str().ok())
             .and_then(|s| s.trim().parse().ok());
-        let body = response.body_mut().with_config().limit(BODY_LIMIT).read_to_vec()?;
+        // Whole whatever its size, as the browser's `fetch`: it grows as it comes, not from the length announced
+        let body = response.body_mut().with_config().limit(u64::MAX).read_to_vec()?;
 
         // Only the answers that are there: a missing one or an error asked again next time, as a browser's cache does
         if status == kept
@@ -193,6 +201,21 @@ fn now() -> f64 {
     static START: LazyLock<Instant> = LazyLock::new(Instant::now);
 
     START.elapsed().as_secs_f64() * 1000.0
+}
+
+/// What `work` answered, or an error saying why it panicked (a file its decoder trips on): the thread goes on, and what
+/// waits for the answer has one
+fn caught<T>(work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+    // What the work was changing is dropped with it: only its answer leaves
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).unwrap_or_else(|panic| {
+        let why = panic
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .or_else(|| panic.downcast_ref::<&str>().copied())
+            .unwrap_or("no message");
+
+        Err(format!("panicked: {why}"))
+    })
 }
 
 /// Runs a future to its end on this thread, the thread parked while it waits

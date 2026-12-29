@@ -162,7 +162,8 @@ impl Transverse {
         DVec2::new(self.x0 + w.0.y, self.y0 + w.0.x)
     }
 
-    /// Longitude and latitude (degrees) of an easting and northing (metres)
+    /// Longitude and latitude (degrees) of an easting and northing (metres); the longitude within half a turn of the
+    /// central meridian: past ±180° across the antimeridian (zone 60's east, zone 1's west)
     #[must_use]
     pub fn inverse(&self, p: DVec2) -> DVec2 {
         let (xi, eta) = series((p.y - self.y0) / self.ka, (p.x - self.x0) / self.ka, &self.beta, -1.0);

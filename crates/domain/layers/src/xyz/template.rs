@@ -1,11 +1,14 @@
-//! The URL of a tile from its source's template: `{z}`, `{x}`, `{y}` (WMTS, XYZ) or `{bbox}` (a WMS `GetMap` in
+//! The URL of a tile from its source's template: `{z}`, `{x}`, `{y}` (WMTS, XYZ), `{-y}` (TMS) or `{bbox}` (a WMS `GetMap` in
 //! EPSG:3857, an `ArcGIS` `exportImage`), a file of tiles' URL (`pmtiles://`, `mbtiles://`), the template of a series
 //! at one of its times (`{time}`), and a value put in it as JavaScript's `encodeURIComponent` puts it
 
 use super::archive::Kind;
+use super::tile_matrix_set::north_first;
 use isard_geodesy::body::Body;
+use isard_system::url::decoded;
 
-/// The URL of tile `z/x/y` from `template`: `{z}`, `{x}`, `{y}`, or `{bbox}` in the Mercator metres of `body`; a
+/// The URL of tile `z/x/y` from `template`: `{z}`, `{x}`, `{y}` (its row from the north) or `{-y}` (from the south, as a
+/// TMS server counts them), or `{bbox}` in the Mercator metres of `body`; a
 /// file's URL (`pmtiles://<file>`, `mbtiles://<file>`) names its tiles `<file>/{z}/{x}/{y}`, as MapLibre's protocol
 #[must_use]
 pub fn tile_url(template: &str, (z, x, y): (u8, u32, u32), body: &Body) -> String {
@@ -16,7 +19,11 @@ pub fn tile_url(template: &str, (z, x, y): (u8, u32, u32), body: &Body) -> Strin
     let url = template
         .replace("{z}", &z.to_string())
         .replace("{x}", &x.to_string())
-        .replace("{y}", &y.to_string());
+        .replace("{y}", &y.to_string())
+        .replace(
+            "{-y}",
+            &((1u64 << z.min(32)) - 1).saturating_sub(u64::from(y)).to_string(),
+        );
 
     if url.contains("{bbox}") {
         url.replace("{bbox}", &bbox((z, x, y), body))
@@ -26,16 +33,21 @@ pub fn tile_url(template: &str, (z, x, y): (u8, u32, u32), body: &Body) -> Strin
 }
 
 /// The URL of a tile of a source in another grid (`reprojection`): `{z}` its matrix's identifier, `{x}` its column,
-/// `{y}` its row from the north, `{bbox}` its box in the source's CRS (minimum x, minimum y, maximum x, maximum y),
-/// `{width}` and `{height}` its pixels, the numbers written as JavaScript writes them
+/// `{y}` its row from the north, `{bbox}` its box in the source's CRS (minimum x, minimum y, maximum x, maximum y; the
+/// latitudes before the longitudes where WMS 1.3 wants them, `takes_latitude_first`), `{width}` and `{height}` its pixels, the numbers written as JavaScript writes them
 #[must_use]
 pub fn grid_tile_url(
     template: &str,
     matrix: &str,
     (col, row): (i64, i64),
-    bbox: [f64; 4],
+    [x0, y0, x1, y1]: [f64; 4],
     (width, height): (f64, f64),
 ) -> String {
+    let bbox = if takes_latitude_first(template) {
+        [y0, x0, y1, x1]
+    } else {
+        [x0, y0, x1, y1]
+    };
     // `+ 0.0` writes a negative zero as 0, as JavaScript does
     let bbox = bbox.map(|v| (v + 0.0).to_string()).join(",");
 
@@ -46,6 +58,25 @@ pub fn grid_tile_url(
         .replace("{bbox}", &bbox)
         .replace("{width}", &width.to_string())
         .replace("{height}", &height.to_string())
+}
+
+/// Whether a template's `{bbox}` is that of a WMS 1.3 `GetMap` in a CRS the authority writes latitude first (`EPSG:4326`,
+/// `EPSG:4258`…): the standard puts the box in the CRS's own axis order (OGC 06-042, 6.7.2). WMS 1.1 always puts x
+/// first, and so does 1.3 in `CRS:84`
+fn takes_latitude_first(template: &str) -> bool {
+    if !template.contains("{bbox}") {
+        return false;
+    }
+
+    let parameter = |wanted: &str| {
+        template
+            .split(['?', '&'])
+            .filter_map(|part| part.split_once('='))
+            .find_map(|(name, value)| name.eq_ignore_ascii_case(wanted).then_some(value))
+    };
+
+    parameter("VERSION").is_some_and(|version| version.starts_with("1.3"))
+        && parameter("CRS").and_then(decoded).is_some_and(|crs| north_first(&crs))
 }
 
 /// The template of a series at one of its times: `{time}` (or `%7Btime%7D`, the template passed through a URL
@@ -92,44 +123,20 @@ pub fn bbox((z, x, y): (u8, u32, u32), body: &Body) -> String {
     format!("{},{},{},{}", east(min[0]), north(max[1]), east(max[0]), north(min[1]))
 }
 
-/// A URL's component escaped as JavaScript's `encodeURIComponent` escapes it
-#[must_use]
-pub fn encode_component(text: &str) -> String {
-    text.bytes()
-        .map(|b| match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')' => {
-                char::from(b).to_string()
-            }
-            _ => format!("%{b:02X}"),
-        })
-        .collect()
-}
-
-/// A URL's component as it was before `encode_component` escaped it; none where an escape is cut short or the bytes
-/// are not UTF-8
-#[must_use]
-pub fn decode_component(text: &str) -> Option<String> {
-    let mut bytes = Vec::with_capacity(text.len());
-    let mut rest = text.as_bytes();
-
-    while let [first, after @ ..] = rest {
-        if *first == b'%' {
-            let (escape, after) = after.split_at_checked(2)?;
-
-            bytes.push(u8::from_str_radix(std::str::from_utf8(escape).ok()?, 16).ok()?);
-            rest = after;
-        } else {
-            bytes.push(*first);
-            rest = after;
-        }
-    }
-
-    String::from_utf8(bytes).ok()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_row_from_the_south_is_the_mirror_of_the_one_from_the_north() {
+        // TMS 1.0 (OSGeo): row 0 at the south, 2^3 rows at level 3
+        for (y, row) in [(0, 7), (2, 5), (7, 0)] {
+            assert_eq!(
+                tile_url("https://t/{z}/{x}/{-y}.pbf", (3, 4, y), &Body::EARTH),
+                format!("https://t/3/4/{row}.pbf")
+            );
+        }
+    }
 
     #[test]
     fn a_file_s_tiles_are_named_after_it() {
@@ -190,13 +197,26 @@ mod tests {
     }
 
     #[test]
-    fn a_component_decodes_to_what_was_encoded() {
-        let text = r#"{"tiles":"https://s/{z}/{y}/{x}.pbf?clé=é"}"#;
-        let encoded = encode_component(text);
+    fn a_wms_1_3_box_is_in_the_axis_order_of_its_crs() {
+        // Around Paris: longitudes 2 to 3, latitudes 48 to 49
+        let asked = |query: &str| {
+            let template = format!("https://wms.test/?SERVICE=WMS&{query}&BBOX={{bbox}}");
+            let url = grid_tile_url(&template, "0", (0, 0), [2.0, 48.0, 3.0, 49.0], (256.0, 256.0));
 
-        assert!(!encoded.contains(['/', '{', '"']));
-        assert_eq!(decode_component(&encoded).as_deref(), Some(text));
-        assert_eq!(decode_component("a%2"), None);
-        assert_eq!(decode_component("%FF"), None);
+            url.rsplit_once('=').map(|(_, bbox)| bbox.to_owned()).expect("a box")
+        };
+
+        for crs in ["EPSG:4326", "EPSG:4258", "EPSG:4171", "EPSG%3A4258"] {
+            assert_eq!(asked(&format!("VERSION=1.3.0&CRS={crs}")), "48,2,49,3", "{crs}");
+        }
+        assert_eq!(asked("version=1.3.0&crs=EPSG:4258"), "48,2,49,3");
+        // x first: the CRSs written so, and WMS 1.1 whatever the CRS
+        for query in [
+            "VERSION=1.3.0&CRS=CRS:84",
+            "VERSION=1.3.0&CRS=EPSG:2154",
+            "VERSION=1.1.1&SRS=EPSG:4258",
+        ] {
+            assert_eq!(asked(query), "2,48,3,49", "{query}");
+        }
     }
 }

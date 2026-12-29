@@ -20,7 +20,7 @@ use isard_graphic_engine::renderer::graph::Layering;
 use isard_graphic_engine::renderer::graph::Listed;
 use isard_graphic_engine::scene::pieces::{Grid, ranges_into};
 use isard_graphic_engine::scene::shapes::{self, OwnedPolygons, Pick, Polygons, Vertex, picks_of};
-use isard_graphic_engine::scene::split;
+use isard_graphic_engine::scene::{split, world_shift};
 use isard_map::camera::visible::Visible;
 use isard_map::map::layer::FrameScene;
 use isard_rhi::memory::{Buffer, BufferUse, Gpu};
@@ -155,7 +155,11 @@ impl FillLayer {
         }
 
         let camera = frame.camera;
-        let ((xh, xl), (yh, yl)) = (split(camera.center.x), split(camera.center.y));
+        // The copy of the world the polygons are drawn on, the nearest to the center: beyond the antimeridian too
+        let middle =
+            self.grid.min + DVec2::new(f64::from(self.grid.cols), f64::from(self.grid.rows)) * self.grid.size / 2.0;
+        let shift = world_shift(middle, camera.center);
+        let ((xh, xl), (yh, yl)) = (split(camera.center.x - shift), split(camera.center.y));
 
         frame.gpu.write(
             &self.uniforms,
@@ -168,18 +172,17 @@ impl FillLayer {
         if frame.relief.is_some() {
             self.features
                 .prepare(frame.gpu, page_zoom(camera.zoom), frame.pixel_ratio);
-            self.list_pages(frame);
+            self.list_pages(frame, shift);
 
             return self.pages.any();
         }
         self.pages.take(None);
         self.features.prepare(frame.gpu, camera.zoom, frame.pixel_ratio);
-        // The fills are drawn where they are, on no other copy of the world
         self.ranges.extend_from_slice(self.visible.update(
             &self.grid,
             &self.start,
             frame.view,
-            ((0.0, 0.0), 0.0, 0.0, true),
+            ((0.0, 0.0), shift, 0.0, true),
         ));
         if self.ranges.is_empty() {
             return false;
@@ -191,15 +194,16 @@ impl FillLayer {
     }
 
     /// Its lists into the frame's pages (`OverlaidPages`): into each the triangles of the squares reaching into it, as
-    /// on flat ground, from the page's view
-    fn list_pages(&mut self, frame: &Frame) {
+    /// on flat ground, from the page's view; `shift`: the copy of the world they are drawn on, whole worlds east
+    fn list_pages(&mut self, frame: &Frame, shift: f64) {
         // Out of the layer while its lists are made: its grid read meanwhile
         let mut pages = std::mem::take(&mut self.pages);
 
         pages.begin(
             frame.gpu,
             PageScale {
-                center: frame.camera.center,
+                // As the polygons' own offsets: the page is on the first copy of the world
+                center: frame.camera.center - DVec2::new(shift, 0.0),
                 zoom: Some(page_zoom(frame.camera.zoom)),
                 pixel_ratio: frame.pixel_ratio,
             },

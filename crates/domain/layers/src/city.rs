@@ -93,23 +93,27 @@ fn middle_of(ring: &[[i32; 2]]) -> [f64; 2] {
     [x / n, y / n]
 }
 
+/// Whether a point lies in the ring of `points` points `at` gives, by its crossings with the line east of the point; the
+/// ring closed or not
+fn in_ring(points: usize, at: impl Fn(usize) -> [f64; 2], [px, py]: [f64; 2]) -> bool {
+    let mut inside = false;
+
+    for i in 0..points {
+        let ([xi, yi], [xj, yj]) = (at(i), at((i + points - 1) % points));
+
+        if (yi > py) != (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi {
+            inside = !inside;
+        }
+    }
+
+    inside
+}
+
 /// Whether a point lies in rings, even-odd: the holes cut out
 #[must_use]
-pub fn in_rings<'a>(rings: impl IntoIterator<Item = &'a [[i32; 2]]>, [px, py]: [f64; 2]) -> bool {
+pub fn in_rings<'a>(rings: impl IntoIterator<Item = &'a [[i32; 2]]>, p: [f64; 2]) -> bool {
     rings.into_iter().fold(false, |inside, ring| {
-        let n = ring.len();
-        let mut crossings = 0;
-
-        for i in 0..n {
-            let j = (i + n - 1) % n;
-            let ([xi, yi], [xj, yj]) = (ring[i].map(f64::from), ring[j].map(f64::from));
-
-            if (yi > py) != (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi {
-                crossings += 1;
-            }
-        }
-
-        if crossings % 2 == 1 { !inside } else { inside }
+        inside != in_ring(ring.len(), |i| ring[i].map(f64::from), p)
     })
 }
 

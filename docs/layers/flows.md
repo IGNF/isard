@@ -95,8 +95,10 @@ loaded with the first file):
   time and level.
 
 GRIB2 packed in JPEG 2000 or PNG and NetCDF-4 (HDF5) files are not read: convert them first (`cdo -f grb2 copy`,
-`nccopy -k classic`). `map.windFields` pairs the east and north components by time at one level (by their standard names,
-`eastward_wind`…, or names, `UGRD`, `u10`…; `u` and `v` to name others: an ocean's currents).
+`nccopy -k classic`). `map.windFields` pairs the east and north components by time at one level, of one member of an
+ensemble and over one region (by their standard names, `eastward_wind`…, or names, `UGRD`, `u10`…; `u`, `v`, `level` and
+`member` to choose others: an ocean's currents, the wind at 100 m). It throws when several north components could go with
+an east one and none has its name.
 
 ## In a city's streets
 

@@ -3,7 +3,8 @@
 // tints all of it. Multiplied into the frame
 
 struct Shade {
-  // Clip space (WebGL's, z from -1 to 1) to the local frame, the local frame to the sun's clip space (z from 0 to 1)
+  // The camera's clip space (z from -1 to 1) to the local frame, the local frame to the sun's clip space (z from 0 to
+  // 1)
   inverse: mat4x4<f32>,
   light: mat4x4<f32>,
   // Toward the sun (local frame, unit), 1 when it casts shadows
@@ -48,7 +49,7 @@ fn vertex(@builtin(vertex_index) i: u32) -> Out {
   return out;
 }
 
-// The local frame's point of a screen point (`ndc`) at WebGL's clip depth `z`
+// The local frame's point of a screen point (`ndc`) at the camera's clip depth `z` (-1 to 1)
 fn unproject(ndc: vec2<f32>, z: f32) -> vec3<f32> {
   let p = shade.inverse * vec4<f32>(ndc, z, 1.0);
 
@@ -60,8 +61,8 @@ fn inside(p: vec3<f32>) -> f32 {
   return 1.0 - smoothstep(0.75 * shade.area.w, shade.area.w, length(p.xy - shade.area.xy));
 }
 
-// The sun's map at a point of the local frame (in uniform control flow): whether it is lit (compared and filtered by the hardware) at `offset`
-// texels, its depth less `margin`
+// The sun's map at a point of the local frame (in uniform control flow): whether it is lit (compared and filtered by
+// the hardware) at `offset` texels, its depth less `margin`
 fn lit(p: vec3<f32>, offset: vec2<f32>, margin: f32) -> f32 {
   let l = shade.light * vec4<f32>(p, 1.0);
   let s = l.xyz / l.w;
@@ -70,17 +71,26 @@ fn lit(p: vec3<f32>, offset: vec2<f32>, margin: f32) -> f32 {
   return textureSampleCompare(sun_map, compare, uv, s.z - margin);
 }
 
-// The share of the sky hidden from `p` (0 to 1), the sun's map drawn from straight above: in twelve directions round
-// it, at two distances, whether something stands over the line rising from it at 30°
+// The `k`-th of the twelve directions the sky is looked at in (x, y), and the share of the reach it is looked at from:
+// every 60° at half of it, every 60° between those at all of it
+fn sky_direction(k: i32) -> vec3<f32> {
+  let far = k >= 6;
+  let a = f32(k) * 1.0472 + select(0.0, 0.5236, far);
+
+  return vec3<f32>(cos(a), sin(a), select(0.5, 1.0, far));
+}
+
+// The share of the sky hidden from `p` (0 to 1), the sun's map drawn from straight above: in twelve directions
+// round it (`sky_direction`), whether something stands over the line rising from it at 30°
 fn sky_hidden(p: vec3<f32>, normal: vec3<f32>) -> f32 {
   let start = p + normal * 1.5 * shade.area.z;
   var hidden = 0.0;
 
   for (var k = 0; k < 12; k += 1) {
-    let a = f32(k) * 0.5236 + select(0.0, 0.2618, k >= 6);
-    let d = shade.params.w * select(0.5, 1.0, k >= 6);
+    let toward = sky_direction(k);
+    let d = shade.params.w * toward.z;
 
-    hidden += 1.0 - lit(start + vec3<f32>(cos(a) * d, sin(a) * d, d * 0.577), vec2<f32>(0.0), shade.params.x);
+    hidden += 1.0 - lit(start + vec3<f32>(toward.xy * d, d * 0.577), vec2<f32>(0.0), shade.params.x);
   }
 
   return hidden / 12.0 * inside(p);
@@ -118,8 +128,7 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
   let uv = in.position.xy / shade.size.xy;
   let ndc = vec2<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
   let packed = textureLoad(camera_depth, vec2<i32>(in.position.xy), 0);
-  let bytes = vec3<u32>(round(packed.rgb * 255.0));
-  let depth = select(1.0, f32(bytes.x | (bytes.y << 8u) | (bytes.z << 16u)) / 16777215.0, packed.a > 0.5);
+  let depth = unpack_depth(packed);
   let a = unproject(ndc, -1.0);
   let b = unproject(ndc, 1.0);
   let on_plane = shade.params.z > 0.5 && a.z > b.z && a.z * b.z <= 0.0;

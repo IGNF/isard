@@ -1,6 +1,6 @@
-//! What the legacy weather crate gave before slice 22 moved the street wind here, recorded in
-//! `data/characterization.txt`: the flows of a wind from the east and one from the north round two blocks. With
-//! `ISARD_RECORD=1`, the file is written again.
+//! The flows of a wind blowing to the east and of one blowing to the north round two blocks, against those recorded in
+//! `data/characterization.txt`: they hold the solver's results as they are, they do not check them against another.
+//! With `ISARD_RECORD=1`, the file is written again.
 
 use isard_analysis::street_wind;
 use std::fmt::Write;
@@ -42,7 +42,7 @@ fn streets(lines: &mut String) {
 }
 
 #[test]
-fn the_streets_flows_are_the_legacy_crate_s() {
+fn the_streets_flows_are_the_recorded_ones() {
     let mut lines = String::new();
 
     streets(&mut lines);

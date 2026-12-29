@@ -4,9 +4,11 @@
 //! anything out.
 
 use super::{Fx, Label, Labels, Scene, SymbolStyle, flag};
-use glam::{DVec2, DVec4};
+use glam::DVec2;
 use isard_data::style::layer::stops;
+use isard_geodesy::body::Body;
 use isard_graphic_engine::renderer::collisions;
+use isard_map::camera::FirstPerson;
 pub use shown::{ICON, TEXT};
 
 /// What a placed label shows, and how its parts turn (the first number of its state, `Labels::visible`)
@@ -91,11 +93,22 @@ impl Room<'_> {
     }
 }
 
+/// How a camera projects the ground, wherever it stands: the globe or not, parallel rays or not, a street-level eye, a
+/// flat view in a projected CRS, the body
+type Projection = (
+    bool,
+    bool,
+    Option<FirstPerson>,
+    Option<isard_geodesy::projection::Projection>,
+    Body,
+);
+
 /// What a placement depends on: the camera (and the screen), the labels, the relief under them, the style, and the
 /// collision grid as the layers above left it
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq)]
 pub(super) struct PlaceKey {
-    camera: [u64; 9],
+    camera: [u64; 8],
+    projection: Projection,
     relief: (u64, u32),
     style: [u32; 8],
     grid: u64,
@@ -116,9 +129,9 @@ impl PlaceKey {
                 c.width,
                 c.height,
                 c.elevation,
-                f64::from(u8::from(c.globe)),
             ]
             .map(f64::to_bits),
+            projection: (c.globe, c.orthographic, c.first_person, c.plane, c.body),
             relief: scene
                 .relief
                 .as_ref()
@@ -146,7 +159,7 @@ impl PlaceKey {
 
     /// Whether two placements had the same camera (and screen)
     pub(super) fn same_camera(&self, other: &Self) -> bool {
-        self.camera == other.camera
+        self.camera == other.camera && self.projection == other.projection
     }
 }
 
@@ -640,30 +653,14 @@ fn line_angle(scene: &Scene, label: &Label, at: DVec2, (altitude, shift): (f64, 
     screen_point(scene, label.merc + step, altitude, shift).map(|(ahead, _)| angle_of(at, ahead))
 }
 
-/// Screen point (CSS pixels) of a Mercator point at `altitude` (metres) on the copy of the world `shift` worlds east,
-/// and its distance to the eye (pixels of the local frame); none past the horizon of the globe, hidden by the body (as
-/// `Engine::project`), or behind the camera
+/// Where a Mercator point is on the canvas (`View::screen_point`)
 fn screen_point(scene: &Scene, m: DVec2, altitude: f64, shift: f64) -> Option<(DVec2, f64)> {
-    let (camera, view) = (scene.camera, scene.view);
-    let ground = view.position(m, shift);
+    let canvas = (scene.camera.width, scene.camera.height);
 
-    if view.globe.factor > 0.0 && !view.faces_camera(ground) {
-        return None;
-    }
-
-    let p = ground + glam::DVec3::Z * altitude * view.vertical;
-    let clip = view.view_proj * DVec4::new(p.x, p.y, p.z, 1.0);
-
-    (clip.w > 0.0)
-        .then(|| {
-            let at = DVec2::new(
-                f64::midpoint(clip.x / clip.w, 1.0) * camera.width,
-                f64::midpoint(-clip.y / clip.w, 1.0) * camera.height,
-            );
-
-            (at, clip.w)
-        })
-        // An anchor that is not a number is nowhere
+    // An anchor that is not a number is nowhere
+    scene
+        .view
+        .screen_point(m, altitude, shift, canvas)
         .filter(|(at, _)| at.is_finite())
 }
 

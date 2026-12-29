@@ -16,6 +16,11 @@ description: "How a value crosses isard's Rust ↔ JavaScript boundary (wasm-bin
 
 ## Rules
 
+- **A page's value is read by `isard_system::web::values`** (`object`, `number`, `milliseconds`, `list`, `numbers`,
+  `floats`), which answers an error naming it. An import that throws on a wrong value (`js_sys::Array::from(&undefined)`)
+  leaves the exported method without running a destructor: the engine stays borrowed, and every later call of the page
+  fails (« recursive use of an object »). `clippy.toml` refuses those functions. The same goes for a `Vec<String>`
+  given something else than texts: the TypeScript makes them texts where the page's value enters.
 - **No automatic serialization** (`serde-wasm-bindgen`, one JS object per element) on a data path: it is slow on
   thousands of features, and it grows the wasm. Measure before introducing one elsewhere (`perf-measure`).
 - **No call per element**: one wasm call per tile or per batch, never per feature or per point.

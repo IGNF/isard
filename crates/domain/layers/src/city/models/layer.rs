@@ -23,6 +23,7 @@ use isard_graphic_engine::renderer::models::{DrawnModel, InstanceRuns, ModelLook
 use isard_graphic_engine::renderer::overlay::{DRAPE_MARGIN, DrapeStyle, Overlay};
 use isard_map::camera::View;
 use isard_map::ground::kept::KeptAltitudes;
+use isard_map::ground::{AltitudeReference, sea_level};
 use isard_map::map::layer::FrameScene;
 use isard_rhi::memory::{Gpu, Image};
 use std::collections::{HashMap, HashSet};
@@ -252,19 +253,22 @@ impl HeldModels {
         self.heights = Some((generation, version, under));
     }
 
-    /// The instances cut into blocks and their floats written for this frame, again when they, the relief under them
-    /// or the mesh's anchor changed
+    /// The instances cut into blocks and their floats written for this frame, again when they, what their altitudes are
+    /// counted from (the relief under them, the sea level it draws) or the mesh's anchor changed
     fn write_instances(&mut self, frame: &Frame, anchor: glam::DVec3) {
-        let relief = frame.relief.filter(|_| self.models.ground());
+        let reference = self.models.reference();
+        let relief = frame.relief.filter(|_| reference != AltitudeReference::Ellipsoid);
 
-        if let Some(relief) = relief {
+        if let Some(relief) = relief.filter(|_| reference == AltitudeReference::Ground) {
             self.ground_heights(relief);
         }
 
         let key = [
             self.models.version(),
             self.heights.as_ref().map_or(0, |(g, _, _)| *g),
-            relief.map_or(0, |relief| u64::from(relief.exaggeration.to_bits())),
+            relief.map_or(0, |relief| {
+                u64::from(relief.exaggeration.to_bits()) << 1 | u64::from(relief.raised_by_geoid)
+            }),
             anchor.x.to_bits(),
             anchor.y.to_bits(),
             anchor.z.to_bits(),
@@ -275,16 +279,23 @@ impl HeldModels {
         }
 
         let heights = &self.heights;
-        let ground = |i: usize| {
+        let instances = self.models.instances();
+        let foot = |i: usize| {
             let exaggeration = relief?.exaggeration;
+
+            if reference == AltitudeReference::Sea {
+                return instances
+                    .get(i)
+                    .map(|instance| sea_level(relief, instance.lon, instance.lat));
+            }
+
             let (_, _, under) = heights.as_ref()?;
 
             under.get(i).copied().flatten().map(|h| h * f64::from(exaggeration))
         };
-        let instances = self.models.instances();
         let blocks = InstanceBlocks::new(
             instances,
-            &|i| instances.get(i).map_or(0.0, |instance| instance.altitude) + ground(i).unwrap_or(0.0),
+            &|i| instances.get(i).map_or(0.0, |instance| instance.altitude) + foot(i).unwrap_or(0.0),
             self.reach,
             frame.view.body.circumference(),
         );
@@ -293,7 +304,7 @@ impl HeldModels {
         if let Some(drawn) = &mut self.drawn {
             drawn.write_instances(
                 frame.gpu,
-                &instance_data(instances, blocks.order(), anchor, origin, ground),
+                &instance_data(instances, blocks.order(), anchor, origin, foot),
             );
         }
         self.origin = origin;

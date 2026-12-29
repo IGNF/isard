@@ -29,8 +29,9 @@ pub(crate) fn crs_of(data: &Value) -> Result<Option<Named>, String> {
         .transpose()
 }
 
-/// Every position of a geometry, a feature or a collection, changed by `f` (its numbers: x, y and maybe z…); how many
-fn positions(data: &mut Value, f: &mut impl FnMut(&mut [Value])) -> usize {
+/// Every position of a geometry, a feature or a collection, changed by `f` (its numbers: x, y and maybe z…); how many.
+/// The boxes (`bbox`) of each object on the way, which `f` makes false, left out if `stale` says so of them
+fn positions(data: &mut Value, stale: fn(&Value) -> bool, f: &mut impl FnMut(&mut [Value])) -> usize {
     /// The positions of a geometry's coordinates, however deep (arrays of arrays of positions)
     fn coordinates(c: &mut Value, f: &mut impl FnMut(&mut [Value])) -> usize {
         match c {
@@ -44,17 +45,25 @@ fn positions(data: &mut Value, f: &mut impl FnMut(&mut [Value])) -> usize {
         }
     }
 
+    if data.get("bbox").is_some_and(stale)
+        && let Some(object) = data.as_object_mut()
+    {
+        object.remove("bbox");
+    }
+
     match data.get("type").and_then(Value::as_str) {
         Some("FeatureCollection") => data
             .get_mut("features")
             .and_then(Value::as_array_mut)
-            .map_or(0, |features| features.iter_mut().map(|item| positions(item, f)).sum()),
-        Some("Feature") => data.get_mut("geometry").map_or(0, |g| positions(g, f)),
+            .map_or(0, |features| {
+                features.iter_mut().map(|item| positions(item, stale, f)).sum()
+            }),
+        Some("Feature") => data.get_mut("geometry").map_or(0, |g| positions(g, stale, f)),
         Some("GeometryCollection") => data
             .get_mut("geometries")
             .and_then(Value::as_array_mut)
             .map_or(0, |geometries| {
-                geometries.iter_mut().map(|item| positions(item, f)).sum()
+                geometries.iter_mut().map(|item| positions(item, stale, f)).sum()
             }),
         Some(_) => data.get_mut("coordinates").map_or(0, |c| coordinates(c, f)),
         None => 0,
@@ -77,33 +86,49 @@ fn set_crs(data: &mut Value, to: Named) {
                 json!({ "type": "name", "properties": { "name": format!("urn:ogc:def:crs:EPSG::{}", to.code) } }),
             );
         }
-        // Its box in the old CRS, no longer true
-        object.remove("bbox");
     }
 }
 
-/// Its positions from `from` to `to`, their heights kept; how many
-pub(crate) fn reproject(data: &mut Value, from: Named, to: Named) -> usize {
-    let count = positions(data, &mut |p| {
-        if let Some(q) = xy(p) {
+/// Its positions from `from` to `to`, their heights kept; how many. An error for positions `to` has no coordinates for
+/// (a latitude past Web Mercator's): JSON has no such numbers
+pub(crate) fn reproject(data: &mut Value, from: Named, to: Named) -> Result<usize, String> {
+    let mut failed = 0;
+    let mut first = None;
+    let count = positions(data, |_| true, &mut |p| {
+        let moved = xy(p).map(|q| {
             let g = from.crs.inverse(q);
-            let r = to.crs.forward(g.x, g.y);
 
+            to.crs.forward(g.x, g.y)
+        });
+
+        if let Some(r) = moved.filter(|r| r.is_finite()) {
             p[0] = json!(r.x);
             p[1] = json!(r.y);
+        } else {
+            failed += 1;
+            first.get_or_insert_with(|| Value::from(p.to_vec()));
         }
     });
 
+    if let Some(first) = first {
+        return Err(format!(
+            "{failed} of {count} positions have no place in EPSG:{}, the first {first}",
+            to.code
+        ));
+    }
+
     set_crs(data, to);
 
-    count
+    Ok(count)
 }
 
-/// Its third coordinates (in `crs`) to the other system of heights; how many (the positions with one)
+/// Its third coordinates (in `crs`) to the other system of heights; how many (the positions with one). The boxes with
+/// heights are left out
 pub(crate) fn heights(data: &mut Value, crs: Named, heights: Heights) -> usize {
     let mut count = 0;
+    let with_heights = |bbox: &Value| bbox.as_array().is_some_and(|numbers| numbers.len() > 4);
 
-    positions(data, &mut |p| {
+    positions(data, with_heights, &mut |p| {
         if let (Some(q), Some(z)) = (xy(p), p.get(2).and_then(Value::as_f64)) {
             let g = crs.crs.inverse(q);
 
@@ -145,7 +170,7 @@ mod tests {
         let from = crs_of(&data).unwrap().unwrap();
         let count = reproject(&mut data, from, Named::WGS84);
 
-        assert_eq!(count, 7);
+        assert_eq!(count, Ok(7));
         // The Panthéon, as PROJ places it (tests/fixtures/crs.json), back to its longitude and latitude
         let first = &data["features"][0]["geometry"]["coordinates"][0][0];
 
@@ -166,9 +191,9 @@ mod tests {
         let l93 = crs_of(&data).unwrap().unwrap();
         let cc49 = Named::epsg(3949).unwrap();
 
-        reproject(&mut data, l93, cc49);
+        reproject(&mut data, l93, cc49).unwrap();
         assert_eq!(crs_of(&data).unwrap().map(|c| c.code), Some(3949));
-        reproject(&mut data, cc49, l93);
+        reproject(&mut data, cc49, l93).unwrap();
 
         let back = &data["features"][1]["geometry"]["geometries"][1]["coordinates"];
 
@@ -199,6 +224,46 @@ mod tests {
             *z = json!((z.as_f64().unwrap() * 1e6).round() / 1e6);
             data["features"][1].clone()
         });
+    }
+
+    #[test]
+    fn boxes_left_out_at_every_level() {
+        let boxed = |bbox: Value| {
+            json!({ "type": "FeatureCollection", "bbox": bbox, "features": [{
+                "type": "Feature", "bbox": bbox, "properties": { "bbox": "kept" },
+                "geometry": { "type": "Point", "bbox": bbox, "coordinates": [2.35, 48.85, 35.0] }
+            }] })
+        };
+        let has_boxes = |data: &Value| {
+            [
+                data.get("bbox"),
+                data["features"][0].get("bbox"),
+                data["features"][0]["geometry"].get("bbox"),
+            ]
+            .into_iter()
+            .flatten()
+            .count()
+        };
+        let mut flat = boxed(json!([2.35, 48.85, 2.35, 48.85]));
+        let mut raised = boxed(json!([2.35, 48.85, 35.0, 2.35, 48.85, 35.0]));
+
+        // A box of longitudes and latitudes stays true when heights move
+        heights(&mut flat, Named::WGS84, Heights::Ellipsoidal);
+        heights(&mut raised, Named::WGS84, Heights::Ellipsoidal);
+        assert_eq!((has_boxes(&flat), has_boxes(&raised)), (3, 0));
+
+        reproject(&mut flat, Named::WGS84, Named::epsg(2154).unwrap()).unwrap();
+        assert_eq!(has_boxes(&flat), 0);
+        assert_eq!(flat["features"][0]["properties"]["bbox"], "kept");
+    }
+
+    #[test]
+    fn a_position_the_target_cannot_hold_is_an_error() {
+        // PROJ: `echo 0 91 | proj +proj=webmerc` says "Invalid latitude"
+        let mut data = json!({ "type": "MultiPoint", "coordinates": [[2.35, 48.85], [0.0, 91.0]] });
+        let error = reproject(&mut data, Named::WGS84, Named::epsg(3857).unwrap()).unwrap_err();
+
+        assert!(error.starts_with("1 of 2 positions") && error.contains("91"), "{error}");
     }
 
     #[test]

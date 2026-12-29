@@ -13,10 +13,12 @@ use isard_layers::xyz::nitf::NitfTile;
 use isard_map::camera::tiles::TileId;
 use isard_map::ground::kept::SIDE;
 use isard_system::platform;
+use isard_system::retry::AskAgain;
+use isard_system::web::failures;
 use isard_system::web::images::{Images, bitmap_options};
 use isard_system::web::rules::{self, allowed_url, fetch_priority};
 use isard_system::{DecodeSize, Decoded, ImageDecode, Priority};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
@@ -87,10 +89,6 @@ extern "C" {
     fn inverse(this: &PageGrid) -> Option<js_sys::Function>;
 }
 
-/// Numbers the page gives for each matrix of a grid: resolution, its height, origin x and y, tile width and height,
-/// matrix width and height (infinite: unbounded), limits (first column, first row, last column, last row; NaN: none)
-const GRID_NUMBERS: usize = 12;
-
 /// A grid's CRS in the page: its conversions of a batch of points in place
 struct PageCrs {
     forward: js_sys::Function,
@@ -133,22 +131,52 @@ impl GivesGrid<Browser> for PageGrid {
             return self.known().map(GridSource::Known);
         };
 
+        let said = std::rc::Rc::new(Cell::new(false));
+
         Some(GridSource::File(std::rc::Rc::new(FileGrid::new(Box::new(
             move |url| {
-                let (open, url) = (open.clone(), url.to_owned());
+                let (open, url, said) = (open.clone(), url.to_owned(), said.clone());
 
-                async move { opened(&open, &url).await }.boxed_local()
+                async move { opened(&open, &url, &said).await }.boxed_local()
             },
         )))))
     }
 }
 
-/// The grid of the file at `url` as the page's `open` reads it; a file that could not be read is said on the console,
-/// and worth a retry
-async fn opened(open: &js_sys::Function, url: &str) -> Result<std::rc::Rc<Grid<Browser>>, FetchFailure> {
+/// Why a file of the page could not be read, from the error its module or its worker threw
+fn failure(thrown: &JsValue) -> FetchFailure {
+    // The layer writes its own `isard: ` before the message
+    let without_prefix = |message: String| match message.split_once("isard: ") {
+        Some((_, sentence)) => sentence.into(),
+        None => message.into(),
+    };
+
+    match failures::caught(thrown) {
+        (AskAgain::Never, message) => FetchFailure::Final(without_prefix(message)),
+        (AskAgain::Refused, message) => FetchFailure::Refused(without_prefix(message)),
+        (AskAgain::Slower, _) => FetchFailure::Throttled,
+        (AskAgain::Later, _) => FetchFailure::Transient,
+    }
+}
+
+/// The grid of the file at `url` as the page's `open` reads it. A failure that may pass is said on the console the
+/// first time (`said`): asked again without a word, a module that is not found would fail in silence for ever
+async fn opened(
+    open: &js_sys::Function,
+    url: &str,
+    said: &Cell<bool>,
+) -> Result<std::rc::Rc<Grid<Browser>>, FetchFailure> {
     let failed = |thrown: JsValue| {
-        web_sys::console::error_2(&JsValue::from_str(&format!("isard: {url} could not be read:")), &thrown);
-        FetchFailure::Transient
+        let failure = failure(&thrown);
+
+        if !matches!(failure, FetchFailure::Refused(_) | FetchFailure::Final(_)) && !said.replace(true) {
+            web_sys::console::warn_2(
+                &JsValue::from_str(&format!("isard: {url} could not be read, asked again:")),
+                &thrown,
+            );
+        }
+
+        failure
     };
     let promise = open
         .call1(&JsValue::NULL, &JsValue::from_str(url))
@@ -156,7 +184,8 @@ async fn opened(open: &js_sys::Function, url: &str) -> Result<std::rc::Rc<Grid<B
         .map_err(failed)?;
     let grid: PageGrid = JsFuture::from(promise).await.map_err(failed)?.unchecked_into();
 
-    grid.known().ok_or(FetchFailure::Transient)
+    grid.known()
+        .ok_or_else(|| FetchFailure::Final(format!("{url}: its grid cannot be read").into()))
 }
 
 impl PageGrid {
@@ -183,18 +212,8 @@ impl PageGrid {
             self.ids()
                 .unwrap_or_default()
                 .into_iter()
-                .zip(numbers.as_chunks::<GRID_NUMBERS>().0)
-                .map(|(id, n)| Matrix {
-                    id,
-                    resolution: n[0],
-                    resolution_y: n[1],
-                    origin: [n[2], n[3]],
-                    tile_width: n[4],
-                    tile_height: n[5],
-                    matrix_width: n[6],
-                    matrix_height: n[7],
-                    limits: (!n[8].is_nan()).then(|| [n[8], n[9], n[10], n[11]]),
-                })
+                .zip(numbers.as_chunks().0)
+                .map(|(id, numbers)| Matrix::from_numbers(id, numbers))
                 .collect()
         };
 
@@ -206,7 +225,7 @@ impl PageGrid {
                 .ok()
                 .map(|values| values.to_vec());
             let colors = values.map(|values| {
-                let css = js_sys::Array::from(&crate::js::get(&ramp, "css"));
+                let css = crate::js::list(&crate::js::get(&ramp, "css"), "a ramp's colors").unwrap_or_default();
                 let css: Vec<String> = css.iter().map(|c| c.as_string().unwrap_or_default()).collect();
 
                 let rgba = ramp_of(values.iter().copied().zip(css.iter().map(String::as_str)));
@@ -383,12 +402,15 @@ pub fn set_archive_reader(reader: Option<js_sys::Function>) {
     ARCHIVE_READER.with(|r| *r.borrow_mut() = reader);
 }
 
-/// A tile of a file, read by the page (`set_archive_reader`); none there, or no reader, is no tile. A file that could
-/// not be read is an error, retried as a network's
+/// A tile of a file, read by the page (`set_archive_reader`); none there, or no reader, is no tile. The
+/// requests of the file have timeouts of their own (`isard_layers::xyz::archive`): the tile's answer timeout is theirs
 async fn archived(request: &TileRequest<'_>, cog: &JsValue) -> Result<JsValue, FetchFailure> {
     let reader = ARCHIVE_READER
         .with(|r| r.borrow().clone())
         .ok_or(FetchFailure::Missing)?;
+
+    request.responded.set(true);
+
     let priority = JsValue::from_str(if request.urgent { "high" } else { "low" });
     let read = reader
         .call4(
@@ -400,9 +422,8 @@ async fn archived(request: &TileRequest<'_>, cog: &JsValue) -> Result<JsValue, F
         )
         .and_then(JsCast::dyn_into::<js_sys::Promise>)
         .map_err(|_| FetchFailure::Transient)?;
-    let tile = JsFuture::from(read).await.map_err(|_| FetchFailure::Transient)?;
+    let tile = JsFuture::from(read).await.map_err(|thrown| failure(&thrown))?;
 
-    request.responded.set(true);
     if tile.is_undefined() {
         return Err(FetchFailure::Missing);
     }
@@ -453,7 +474,11 @@ impl DrawsTiles<PageImage, PageAbort> for PageTiles {
         let grid: js_sys::Float32Array = value.dyn_into().map_err(|_| FetchFailure::Transient)?;
 
         if grid.length() as usize != SIDE * SIDE {
-            return Err(FetchFailure::Transient);
+            let given = grid.length();
+
+            return Err(FetchFailure::Final(
+                format!("a loader's {given} altitudes, where a tile has {}", SIDE * SIDE).into(),
+            ));
         }
 
         Ok(grid.to_vec())
@@ -522,7 +547,7 @@ async fn fetched(request: &TileRequest<'_>) -> Result<web_sys::Response, FetchFa
     let response = fetch_response(request).await.map_err(|_| FetchFailure::Transient)?;
 
     request.responded.set(true);
-    status(response.status())?;
+    status(request.url, response.status())?;
 
     Ok(response)
 }

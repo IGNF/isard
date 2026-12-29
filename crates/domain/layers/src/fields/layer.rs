@@ -40,6 +40,12 @@ pub struct FlowStyle {
     pub density: f64,
 }
 
+/// The particles of a flow layer when none are said: what the default density (60 for 100 × 100 CSS pixels) shows on a
+/// screen of some 2.7 million CSS pixels, four rows of the trails' table
+pub const PARTICLES: usize = 16_384;
+/// The positions a trail keeps when none are said: the longer, the more memory and vertices a particle takes
+pub const TRAIL: usize = 24;
+
 /// Wind speeds (m/s) from calm to storm
 const COLORS: [(f64, &str); 8] = [
     (0.0, "#3a6fb0"),
@@ -119,27 +125,31 @@ impl FlowLayer {
         Ok(layer)
     }
 
-    /// New fields at their times (a model's hours, sorted here; one field alone at time 0): on another grid, the
-    /// trails start again
+    /// New fields at their times (a model's hours, sorted here; one field alone at time 0; none: no trails):
+    /// on another grid, the trails start again
     pub fn set_fields(&mut self, mut fields: Vec<TimedField>) {
         fields.sort_by(|a, b| a.time.total_cmp(&b.time));
         self.times = fields.iter().map(|f| f.time).collect();
         self.fields = fields;
         self.shown = None;
+        if self.fields.is_empty() {
+            self.trails.set_field((0, 0), (Vec::new(), Vec::new()), &[0.0; 4]);
+        }
         self.show();
     }
 
     /// The time the fields are mixed at (milliseconds since 1970): between two of the model's hours, the field goes
-    /// linearly from one to the other (before the first and after the last, theirs); the particles go on
-    pub fn set_time(&mut self, time: f64) {
-        self.time = Some(time);
+    /// linearly from one to the other (before the first and after the last, theirs); None: the first field's. The
+    /// particles go on
+    pub fn set_time(&mut self, time: Option<f64>) {
+        self.time = time;
         self.show();
     }
 
     /// The map's time: the layer's if it follows the map's clock
     pub fn set_map_time(&mut self, time: f64) {
         if self.clock {
-            self.set_time(time);
+            self.set_time(Some(time));
         }
     }
 
@@ -251,7 +261,7 @@ impl FlowLayer {
 }
 
 impl isard_map::map::layer::Layer for FlowLayer {
-    // Its trails listed; its particles move when its application steps it (`Flow::step`)
+    // Its trails listed; its particles move when its application steps it (`advance`, `step`)
     fn update(&mut self, frame: &crate::Frame<'_>, _loading: &isard_map::map::update::FrameLoading<'_>) -> bool {
         self.trails.prepare(frame);
 

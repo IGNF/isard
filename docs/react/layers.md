@@ -62,7 +62,7 @@ interface Building { hauteur: number | null }
 
 ## Lines in space
 
-`altitudeReference` (`'ground'` or `'sea'`) stands the lines' points at their third coordinate, the line drawn in the
+`altitudeReference` (`'ground'`, `'sea'` or `'ellipsoid'`) stands the lines' points at their third coordinate, the line drawn in the
 scene's depth: declared after the buildings or 3D Tiles, it is hidden by those in front of it. The option is the
 layer's at its creation: changed, the layer is made again.
 

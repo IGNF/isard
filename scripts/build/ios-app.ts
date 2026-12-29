@@ -91,16 +91,26 @@ export const iosPlist = (version: string): string => {
   ].join('\n');
 };
 
-/** The simulator to run on: `name`'s, else the one booted, else the first iPhone available, booted */
+/** A simulator as `simctl` lists it */
+export interface Simulator {
+  udid: string;
+  name: string;
+  state: string;
+}
+
+/** The simulator to run on: `name`'s when one is asked for (never another), else the one booted, else the first iPhone */
+export const chosenSimulator = (devices: Simulator[], name: string | undefined): Simulator | undefined =>
+  name
+    ? devices.find((d) => d.name === name)
+    : (devices.find((d) => d.state === 'Booted') ?? devices.find((d) => d.name.startsWith('iPhone')));
+
+/** The simulator to run on (`chosenSimulator`), booted */
 const simulator = async (name: string | undefined): Promise<string> => {
   const listed = JSON.parse(await $`xcrun simctl list devices available --json`.text()) as {
-    devices: Record<string, { udid: string; name: string; state: string }[]>;
+    devices: Record<string, Simulator[]>;
   };
-  const devices = Object.values(listed.devices).flat();
   const chosen =
-    (name ? devices.find((d) => d.name === name) : undefined) ??
-    devices.find((d) => d.state === 'Booted') ??
-    devices.find((d) => d.name.startsWith('iPhone')) ??
+    chosenSimulator(Object.values(listed.devices).flat(), name) ??
     fail(name ? `No simulator named ${name} (xcrun simctl list devices)` : 'No iPhone simulator: install one in Xcode');
 
   if (chosen.state !== 'Booted') {

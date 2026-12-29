@@ -74,10 +74,11 @@ read the same way (`crates/domain/geodesy/tests/{mgrs,wkt,proj4}.rs`, the SDK's 
 
 No code: data, the manifest and the acceptance test.
 
-1. Add the grid to `crates/domain/geodesy/data/geoid/grids.json`: its `name` (its file, lowercase), `territory`, `proj` (the
-   PROJ grid, `fr_ign_*.tif`), `datum` (the altitudes it lifts), `every` (one node in so many kept: the fewest within
-   about 0.1 m) and `layer` (`base` for a territory, `island` for an island laid over one). The base grids first: the
-   first a place is in wins.
+1. Add the grid to `crates/domain/geodesy/data/geoid/grids.json`: its `name` (its file, lowercase), `territory`, `proj`
+   (the PROJ grid, `fr_ign_*.tif`), `datum` (the altitudes it lifts), `verticalCode` and `verticalName` (their vertical
+   CRS in the EPSG registry: a file naming it is lifted), `every` (one node in so many kept: the fewest within about 0.1
+   m) and `layer` (`base` for a territory, `island` for an island laid over one). The base grids first: the first a
+   place is in wins.
 2. `bun scripts/dev/geoid.ts`: each grid's nodes read through PROJ, written to `<name>.bin`, and its geometry and `within`
    written into the manifest.
 3. A reference point in its territory in `tests/fixtures/geoid.json` (`grid`, `place`, `lon`, `lat`), then

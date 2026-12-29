@@ -1,7 +1,9 @@
 //! `Tasks` on native threads: a few threads take the tasks, those of `High` priority first, each running the task's
-//! function on the shared state of the last `broadcast`, read once per version by the first task that needs it.
-//! A task cancelled before it starts is not run; its result, or that of one cancelled while it ran, is dropped.
+//! function on the shared state of the last `broadcast`, read once per version by the first task that needs it. A task
+//! that panics answers an error, its thread going on. A task cancelled before it starts is not run; its result, or that
+//! of one cancelled while it ran, is dropped.
 
+use super::caught;
 use crate::Priority;
 use crate::ports::tasks::{Output, Task, Tasks};
 use std::collections::{HashMap, VecDeque};
@@ -122,10 +124,10 @@ fn work<S>(
         }
 
         let (bytes, state) = &*next.shared;
-        let output = match state.get_or_init(|| read(bytes)) {
+        let output = caught(|| match state.get_or_init(|| read(bytes)) {
             Ok(state) => run(&next.task.input, state),
             Err(error) => Err(error.clone()),
-        };
+        });
 
         if finished.send((next.task.id, next.cancelled, output)).is_err() {
             return;
@@ -208,6 +210,35 @@ mod tests {
     use super::*;
     use std::sync::atomic::AtomicUsize;
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn a_task_that_panics_answers_an_error_and_its_thread_takes_the_next() {
+        let wake: Wake = Arc::new(|| {});
+        let run = |input: &[u8], (): &()| -> Output {
+            assert!(input != [1], "a file the decoder trips on");
+
+            Ok(Box::from([7]))
+        };
+        let mut threads = Threads::new(1, "test", |_| Ok(()), run, &wake).expect("a thread");
+        let until = Instant::now() + Duration::from_secs(5);
+        let mut results = Vec::new();
+
+        threads.broadcast(0, &[]);
+        threads.start(task(1, &[1], Priority::High));
+        threads.start(task(2, &[2], Priority::High));
+        while results.len() < 2 && Instant::now() < until {
+            results.extend(threads.finished());
+            std::thread::sleep(Duration::from_millis(1));
+        }
+
+        assert_eq!(
+            results,
+            [
+                (1, Err("panicked: a file the decoder trips on".to_owned())),
+                (2, Ok(Box::from([7])))
+            ]
+        );
+    }
 
     fn task(id: u32, input: &[u8], priority: Priority) -> Task {
         Task {

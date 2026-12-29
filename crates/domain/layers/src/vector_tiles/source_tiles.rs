@@ -1,4 +1,4 @@
-//! The source tiles a worker keeps for its tasks (`target.md`, "The decoded tiles a worker keeps"): the bytes of each
+//! The source tiles a worker keeps for its tasks (`docs/contribute/decisions.md`, "Tasks and downloads"): the bytes of each
 //! source tile it downloaded, by URL, and what the tasks read of them more than once (the layers things are placed
 //! from). A vector tile's task, the tasks of the tiles cut from the same source tile past the source's deepest level,
 //! a restyling, a labels task and the tasks placing trees, lamps and furniture all find the tile here instead of
@@ -9,6 +9,9 @@ use crate::mvt::{self, TileLayer};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
+
+/// What a tile kept takes beside its bytes and layers: its URL, some 100 characters, and its entry, rounded up
+const KEPT_ENTRY_BYTES: usize = 256;
 
 /// A source tile kept: its bytes as downloaded (empty: the source has no tile there, which is kept too, so that it is
 /// not asked for again), and its layers read for the tasks that place things
@@ -48,13 +51,14 @@ impl SourceTile {
         Ok(layers)
     }
 
-    /// The bytes the tile takes of the worker's memory: its own and its layers read
+    /// The bytes the tile takes of the worker's memory: its own, its layers read and its place among those kept, so
+    /// that tiles the source has none of count too
     #[must_use]
     pub fn weight(&self) -> usize {
         let read = self.read.borrow();
         let layers = read.iter().flat_map(|(_, layers)| layers.iter());
 
-        self.bytes.len() + layers.map(TileLayer::heap_bytes).sum::<usize>()
+        KEPT_ENTRY_BYTES + self.bytes.len() + layers.map(TileLayer::heap_bytes).sum::<usize>()
     }
 }
 
@@ -161,7 +165,7 @@ mod tests {
 
     #[test]
     fn the_least_recently_used_tile_goes_past_the_capacity() {
-        let mut tiles = SourceTiles::new(250);
+        let mut tiles = SourceTiles::new(2 * (KEPT_ENTRY_BYTES + 100) + 50);
 
         tiles.keep("a", tile(100));
         tiles.keep("b", tile(100));
@@ -192,6 +196,9 @@ mod tests {
         tiles.keep("none", tile(0));
 
         assert!(tiles.get("none").is_some_and(|tile| tile.bytes.is_empty()));
+        // It counts too: any number of them would stay otherwise
+        tiles.keep("none either", tile(0));
+        assert!(tiles.get("none").is_none());
     }
 
     #[test]
@@ -206,11 +213,11 @@ mod tests {
 
     #[test]
     fn a_smaller_capacity_lets_tiles_go_at_once() {
-        let mut tiles = SourceTiles::new(300);
+        let mut tiles = SourceTiles::new(2 * (KEPT_ENTRY_BYTES + 100));
 
         tiles.keep("a", tile(100));
         tiles.keep("b", tile(100));
-        tiles.set_capacity(150);
+        tiles.set_capacity(KEPT_ENTRY_BYTES + 150);
 
         assert!(tiles.get("a").is_none());
         assert!(tiles.get("b").is_some());

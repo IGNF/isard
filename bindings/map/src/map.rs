@@ -11,7 +11,8 @@ use isard_map::map::layers::Rank;
 use isard_map::map::model::Model;
 use isard_map::time::clock::ClockOptions;
 use isard_map::time::sun::{Sun, SunPosition};
-use js_sys::{Array, Date, Object, Reflect};
+use isard_system::web::values;
+use js_sys::{Array, Date};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -116,7 +117,7 @@ impl MapModel {
     /// number that is not finite ignored
     #[wasm_bindgen(js_name = setTime)]
     pub fn set_time(&mut self, #[wasm_bindgen(unchecked_param_type = "Date | number")] time: &JsValue) -> u8 {
-        let Some(time) = milliseconds(time) else {
+        let Some(time) = values::milliseconds(time) else {
             return 0;
         };
 
@@ -163,12 +164,12 @@ impl MapModel {
         unchecked_return_type = "{ speed: number; range: [Date, Date] | undefined; loop: boolean; steps: Date[]; hold: number }"
     )]
     #[must_use]
-    pub fn clock(&self) -> Object {
+    pub fn clock(&self) -> JsValue {
         let clock = &self.0.clock;
         let dates = |times: &[f64]| times.iter().map(|&t| Date::new(&t.into())).collect::<Array>();
         let range = clock.range().map_or(JsValue::UNDEFINED, |range| dates(&range).into());
 
-        object(&[
+        values::object(&[
             ("speed", clock.speed().into()),
             ("range", range),
             ("loop", clock.looping().into()),
@@ -263,38 +264,21 @@ fn rank_of(rank: LayerRank) -> Rank {
     }
 }
 
-/// A time given as a `Date` or as ms since 1970; None for an invalid `Date` or a number that is not finite
-fn milliseconds(value: &JsValue) -> Option<f64> {
-    value
-        .as_f64()
-        .or_else(|| value.dyn_ref::<Date>().map(Date::get_time))
-        .filter(|time| time.is_finite())
-}
-
-/// A field of a page's object; undefined when the object is not one
-fn field(object: &JsValue, name: &str) -> JsValue {
-    if !object.is_object() {
-        return JsValue::UNDEFINED;
-    }
-
-    Reflect::get(object, &name.into()).unwrap_or(JsValue::UNDEFINED)
-}
-
 /// Times given as `Date`s or ms since 1970, those that are neither left out
 fn times(value: &JsValue) -> Option<Vec<f64>> {
     value
         .dyn_ref::<Array>()
-        .map(|array| array.iter().filter_map(|t| milliseconds(&t)).collect())
+        .map(|array| array.iter().filter_map(|t| values::milliseconds(&t)).collect())
 }
 
 /// The page's `ClockOptions`, each left as it is when not given
 fn clock_options(options: &JsValue) -> ClockOptions {
     ClockOptions {
-        speed: field(options, "speed").as_f64(),
-        range: times(&field(options, "range")).and_then(|range| <[f64; 2]>::try_from(range).ok()),
-        looping: field(options, "loop").as_bool(),
-        steps: times(&field(options, "steps")),
-        hold: field(options, "hold").as_f64(),
+        speed: values::get(options, "speed").as_f64(),
+        range: times(&values::get(options, "range")).and_then(|range| <[f64; 2]>::try_from(range).ok()),
+        looping: values::get(options, "loop").as_bool(),
+        steps: times(&values::get(options, "steps")),
+        hold: values::get(options, "hold").as_f64(),
     }
 }
 
@@ -304,29 +288,18 @@ fn sun(options: &JsValue) -> Option<Sun> {
         return None;
     }
 
-    let azimuth = field(options, "azimuth").as_f64();
-    let altitude = field(options, "altitude").as_f64();
+    let azimuth = values::get(options, "azimuth").as_f64();
+    let altitude = values::get(options, "altitude").as_f64();
 
     Some(Sun {
-        date: milliseconds(&field(options, "date")),
-        clock: field(options, "clock").as_bool().unwrap_or(false),
+        date: values::milliseconds(&values::get(options, "date")),
+        clock: values::get(options, "clock").as_bool().unwrap_or(false),
         placed: azimuth
             .zip(altitude)
             .map(|(azimuth, altitude)| SunPosition { azimuth, altitude }),
-        opacity: field(options, "opacity").as_f64(),
-        night: field(options, "night").as_f64(),
+        opacity: values::get(options, "opacity").as_f64(),
+        night: values::get(options, "night").as_f64(),
     })
-}
-
-/// A page's object of these fields
-pub(crate) fn object(fields: &[(&str, JsValue)]) -> Object {
-    let object = Object::new();
-
-    for (name, value) in fields {
-        // Setting a field of a plain object made here cannot fail
-        drop(Reflect::set(&object, &(*name).into(), value));
-    }
-    object
 }
 
 #[cfg(test)]

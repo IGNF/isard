@@ -6,7 +6,7 @@
 //! The CRS converts arrays of points (`Conversion`): a built-in one (`isard_geodesy::crs::Crs`) itself, or one the
 //! application brings (a proj4 converter in the SDK), called back a few times a view.
 
-use super::{GridDrawing, GridView, LabelKind, STEPS, round_half_up, ticks};
+use super::{GridDrawing, GridView, LabelKind, STEPS, ticks};
 use glam::DVec2;
 use isard_geodesy::coordinate_text;
 use isard_geodesy::crs::{Crs, WEB_MERCATOR_MAX_LATITUDE};
@@ -88,7 +88,7 @@ fn french(value: f64) -> String {
 /// A line's coordinate as a label: kilometres from a step of 1 km, metres under it
 fn coordinate(value: f64, spacing: f64) -> String {
     if spacing >= 1000.0 {
-        format!("{} km", french(round_half_up(value / 1000.0)))
+        format!("{} km", french(value / 1000.0))
     } else {
         format!("{} m", french(value))
     }
@@ -260,6 +260,16 @@ impl ProjectedGrid {
             spacing *= 10.0;
         }
 
+        let mut grid = GridDrawing {
+            spacing,
+            ..GridDrawing::default()
+        };
+
+        // A view beside the area, along one axis or both: nothing of the grid in it
+        if xmin > xmax || ymin > ymax {
+            return Ok(grid);
+        }
+
         let vertical: Vec<f64> = ticks(xmin, xmax, spacing).collect();
         let horizontal: Vec<f64> = ticks(ymin, ymax, spacing).collect();
         let along =
@@ -275,10 +285,6 @@ impl ProjectedGrid {
 
         conversion.inverse_many(&mut points)?;
 
-        let mut grid = GridDrawing {
-            spacing,
-            ..GridDrawing::default()
-        };
         let per_line = STEPS as usize + 1;
         let lines = vertical.len() + horizontal.len();
 
@@ -311,5 +317,29 @@ mod tests {
         assert_eq!(french(650.0), "650");
         assert_eq!(french(0.125_4), "0,125");
         assert_eq!(coordinate(652_000.0, 1000.0), "652 km");
+    }
+
+    #[test]
+    fn a_line_between_two_kilometres_says_so() {
+        assert_eq!(coordinate(2500.0, 2500.0), "2,5 km");
+        assert_eq!(coordinate(5000.0, 2500.0), "5 km");
+        assert_eq!(coordinate(-1500.0, 1500.0), "-1,5 km");
+    }
+
+    #[test]
+    fn a_view_beside_the_area_has_no_line() {
+        let crs = Crs::from_epsg(2154).expect("Lambert-93");
+        // Mainland France, then a view of Salzburg, east of it at its latitudes
+        let grid = ProjectedGrid::new(&crs, Some([-5.1, 41.3, 9.6, 51.1]), None).expect("a grid");
+        let salzburg = GridView {
+            west: 12.9,
+            south: 47.7,
+            east: 13.2,
+            north: 47.9,
+            metres_per_pixel: 50.0,
+        };
+        let drawn = grid.lines(&crs, &salzburg).expect("drawn");
+
+        assert_eq!((drawn.points.len(), drawn.labels.len()), (0, 0));
     }
 }

@@ -109,9 +109,10 @@ pub struct ModelOptions {
     /// jsDelivr's web-ifc 0.0.78): self-hosted for offline or locked-down networks (`setAllowedOrigins` checks it)
     #[api(option)]
     pub web_ifc: Option<String>,
-    /// What the altitudes are above: `'ground'` (the relief, the default) or `'sea'` (the ellipsoid)
-    #[api(ts = "'ground' | 'sea'", option)]
-    pub altitude_reference: Option<String>,
+    /// What the altitudes are above: `'ground'` (the relief, the default), `'sea'` (the geoid, where the relief draws the
+    /// sea level) or `'ellipsoid'`
+    #[api(option)]
+    pub altitude_reference: Option<AltitudeReference>,
     /// Where and how each instance stands (`setInstances`): or their numbers packed, seven each (longitude, latitude,
     /// altitude, heading, pitch, roll, scale), as the layers placing thousands of trees send them. None: one where the
     /// file places it (an IFC file's place: its heading, its elevation above the sea with `altitudeReference: 'sea'`,
@@ -143,7 +144,7 @@ pub struct ModelInstance {
     /// Moves along it at the map's time, its heading the path's bearing (plus its own `heading`: a model whose front is
     /// not glTF's +Z), turning smoothly at its points
     pub path: Option<ModelPath>,
-    /// Metres above the ground (or above the ellipsoid, `altitudeReference: 'sea'`); 0 by default
+    /// Metres above the ground (or the sea, or the ellipsoid: the layer's `altitudeReference`); 0 by default
     pub altitude: Option<f64>,
     /// Degrees clockwise from the north of the model's front (glTF +Z); 0 by default
     pub heading: Option<f64>,
@@ -216,7 +217,7 @@ pub struct ModelPosition {
     /// Longitude and latitude
     #[api(ts = "LonLat")]
     pub lon_lat: [f64; 2],
-    /// Metres above the ellipsoid, or above the relief (the layer's `altitudeReference`)
+    /// Metres above the relief, the sea or the ellipsoid (the layer's `altitudeReference`)
     pub altitude: f64,
     /// Degrees clockwise from north
     pub heading: f64,

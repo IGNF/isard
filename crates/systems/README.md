@@ -9,4 +9,4 @@ implementation) and their implementations behind features. A systems crate depen
   disk).
 - [`rhi`](rhi/) (`isard-rhi`): the graphics interface and its backends, `wgpu` and `metal` as features.
 
-The target architecture: [the target architecture](../../docs/contribute/target.md).
+Why the outside is behind ports: [the architecture decisions](../../docs/contribute/decisions.md).

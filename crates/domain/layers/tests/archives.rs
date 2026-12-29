@@ -146,6 +146,11 @@ fn a_pmtiles_description_as_protomaps_reads_it() {
 
         assert_eq!(metadata, archive["metadata"], "{path}");
         assert_eq!(
+            description.bounds,
+            serde_json::from_value(header["bounds"].clone()).expect("bounds"),
+            "{path}"
+        );
+        assert_eq!(
             (description.tile_type.as_str(), description.zooms),
             (
                 types[usize::from(number("tileType"))],

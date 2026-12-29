@@ -12,6 +12,8 @@
 //! test compares every tile's samples with what it decodes (`tests/tiff_reference.rs`).
 
 use super::bytes::ReadBytes;
+use isard_data::bounds;
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::io::Read;
 
@@ -20,6 +22,14 @@ const HEAD: u64 = 64 * 1024;
 
 /// The most directories read of a file (the full image, its overviews and their masks)
 const DIRECTORIES: usize = 64;
+
+/// The most fields of a directory: each has a tag of 16 bits of its own
+const FIELDS: u64 = 1 << 16;
+
+/// The most bytes read for the fields of a file's directories in all. The largest are a level's tile offsets and byte
+/// counts, 16 bytes a tile: 128 MB are those of eight million tiles, an image 1.4 million pixels a side in tiles of
+/// 512. A damaged count would otherwise ask for the rest of the file, tens of gigabytes
+const FIELD_BYTES: u64 = 128 << 20;
 
 /// The tags of the fields read here
 mod tag {
@@ -32,6 +42,7 @@ mod tag {
     pub const SAMPLES: u16 = 277;
     pub const PLANAR: u16 = 284;
     pub const PREDICTOR: u16 = 317;
+    pub const COLOR_MAP: u16 = 320;
     pub const TILE_WIDTH: u16 = 322;
     pub const TILE_HEIGHT: u16 = 323;
     pub const TILE_OFFSETS: u16 = 324;
@@ -60,6 +71,23 @@ pub mod compression {
     pub const DEFLATE_OLD: u16 = 32946;
     /// WebP: a tile is an image
     pub const WEBP: u16 = 50001;
+
+    /// Whether a tile is an image the platform decodes, rather than samples
+    pub(super) const fn is_image(compression: u16) -> bool {
+        matches!(compression, JPEG | WEBP)
+    }
+}
+
+/// TIFF's codes of the photometric interpretations read (JPEG and WebP tiles aside, whose decoder knows their colors)
+pub mod photometric {
+    /// Grey, 0 the lightest
+    pub const WHITE_IS_ZERO: u16 = 0;
+    /// Grey, or values: 0 the darkest
+    pub const BLACK_IS_ZERO: u16 = 1;
+    /// Red, green and blue
+    pub const RGB: u16 = 2;
+    /// An index into the file's color map
+    pub const PALETTE: u16 = 3;
 }
 
 /// A field of a directory
@@ -125,8 +153,10 @@ pub struct Decoding {
     pub samples: usize,
     /// Which of a pixel's samples is its alpha, when the file says one is
     pub alpha: Option<usize>,
-    /// TIFF's photometric interpretation: 1 grey, 2 RGB, 6 `YCbCr` (JPEG)…
+    /// TIFF's code of what the samples are (`photometric`); that of a tile that is an image, whatever it is
     pub photometric: u16,
+    /// The colors of a palette's image, red, green and blue, by sample value; None for another image
+    pub palette: Option<Vec<[u8; 3]>>,
     /// The tiles' samples are little-endian
     pub little: bool,
     /// The JPEG tables the tiles share
@@ -255,11 +285,30 @@ impl Directory {
         })
     }
 
+    /// The colors of the values of `bits` bits of an image with a palette: the color map holds every value's red, then
+    /// their greens, then their blues, of 16 bits each
+    fn palette(&self, bits: u8) -> Result<Vec<[u8; 3]>, String> {
+        let map = self.numbers(tag::COLOR_MAP);
+        let colors = 1_usize << bits.min(16);
+
+        if map.len() != 3 * colors {
+            return Err("a TIFF without the color map of its palette".to_owned());
+        }
+
+        // Some writers give channels of 8 bits: no value is then past 255 (as libtiff's tools tell them)
+        let full_channels = map.iter().any(|&channel| channel > 255.0);
+        let byte = |channel: f64| (channel as u16 >> if full_channels { 8 } else { 0 }) as u8;
+
+        Ok((0..colors)
+            .map(|value| [0, 1, 2].map(|channel| byte(map[channel * colors + value])))
+            .collect())
+    }
+
     /// How the image's tiles are decoded, in a file whose numbers are `little`-endian or not
     ///
     /// # Errors
     ///
-    /// Samples in separate planes, or of a size not read
+    /// Samples in separate planes, of a size not read, or of colors not read (CMYK, `YCbCr` out of a JPEG image…)
     pub fn decoding(&self, little: bool) -> Result<Decoding, String> {
         if self.first(tag::PLANAR, 1.0) as u32 != 1 {
             return Err("a TIFF of separate planes is not read".to_owned());
@@ -289,14 +338,28 @@ impl Directory {
             .position(|&kind| kind == ASSOCIATED_ALPHA || kind == UNASSOCIATED_ALPHA)
             .and_then(|at| Some(samples.checked_sub(extra.len())? + at));
 
+        let compression = self.first(tag::COMPRESSION, 1.0) as u16;
+        let photometric = self.first(tag::PHOTOMETRIC, 1.0) as u16;
+        let palette = match photometric {
+            _ if compression::is_image(compression) => None,
+            photometric::WHITE_IS_ZERO | photometric::BLACK_IS_ZERO | photometric::RGB => None,
+            photometric::PALETTE => Some(self.palette(bits)?),
+            other => {
+                return Err(format!(
+                    "a TIFF of photometric interpretation {other} is not read (grey, RGB, a palette)"
+                ));
+            }
+        };
+
         Ok(Decoding {
-            compression: self.first(tag::COMPRESSION, 1.0) as u16,
+            compression,
             predictor: self.first(tag::PREDICTOR, 1.0) as u16,
             bits,
             format,
             samples,
             alpha,
-            photometric: self.first(tag::PHOTOMETRIC, 1.0) as u16,
+            photometric,
+            palette,
             little,
             jpeg_tables: self.bytes(tag::JPEG_TABLES).map(<[u8]>::to_vec),
         })
@@ -320,7 +383,7 @@ impl Tiles {
             return None;
         }
 
-        let index = (row * across + col) as usize;
+        let index = usize::try_from(u64::from(row) * u64::from(across) + u64::from(col)).ok()?;
         let length = self.counts.get(index).copied().filter(|&length| length > 0)?;
         let within = (
             self.tile.0.min(self.size.0 - col * self.tile.0),
@@ -332,16 +395,18 @@ impl Tiles {
 }
 
 /// The bytes of a file: those of its head read once, the others by a range each
+#[expect(clippy::struct_field_names, reason = "the bytes read first are the head of the file")]
 struct Head<'a, R> {
     file: &'a R,
     head: Vec<u8>,
+    /// Bytes the fields may still take, of `FIELD_BYTES`
+    left: Cell<u64>,
 }
 
 impl<R: ReadBytes> Head<'_, R> {
     async fn read(&self, offset: u64, length: u64) -> Result<Vec<u8>, String> {
-        let within = usize::try_from(offset + length)
-            .ok()
-            .filter(|&end| end <= self.head.len());
+        let end = offset.checked_add(length).ok_or("a TIFF cut short")?;
+        let within = usize::try_from(end).ok().filter(|&end| end <= self.head.len());
         let bytes = match within {
             Some(end) => self.head[offset as usize..end].to_vec(),
             None => self.file.read_bytes(offset, length).await?,
@@ -352,6 +417,16 @@ impl<R: ReadBytes> Head<'_, R> {
         }
 
         Ok(bytes)
+    }
+
+    /// The bytes of the `count` values of `size` bytes each of a field, at `offset`
+    async fn field(&self, offset: u64, count: u64, size: u64) -> Result<Vec<u8>, String> {
+        let length = count.checked_mul(size);
+        let left = length.and_then(|length| self.left.get().checked_sub(length));
+
+        self.left.set(left.ok_or("a TIFF whose fields are too large")?);
+
+        self.read(offset, count * size).await
     }
 }
 
@@ -443,6 +518,11 @@ async fn directory<R: ReadBytes>(head: &Head<'_, R>, offset: u64, order: Order) 
     } else {
         u64::from(order.u16(&count_bytes, 0))
     };
+
+    if count > FIELDS {
+        return Err(format!("a TIFF directory of {count} fields"));
+    }
+
     let entries_size = count * entry_size;
     let entries = head
         .read(offset + count_size, entries_size + if order.big { 8 } else { 4 })
@@ -457,11 +537,11 @@ async fn directory<R: ReadBytes>(head: &Head<'_, R>, offset: u64, order: Order) 
         };
         let value_at = at + if order.big { 12 } else { 8 };
         // A value that fits the entry is in it, else the entry gives where it is
-        let inline = n * size <= if order.big { 8 } else { 4 };
+        let inline = n <= if order.big { 8 } else { 4 } / size;
         let values = if inline {
             entries[value_at..value_at + (n * size) as usize].to_vec()
         } else {
-            head.read(order.word(&entries, value_at), n * size).await?
+            head.field(order.word(&entries, value_at), n, size).await?
         };
         let field = if matches!(kind, 1 | 2 | 7) {
             Field::Bytes(values)
@@ -492,6 +572,7 @@ pub async fn read<R: ReadBytes>(file: &R) -> Result<Tiff, String> {
     let head = Head {
         file,
         head: file.read_bytes(0, HEAD).await?,
+        left: Cell::new(FIELD_BYTES),
     };
     let start = &head.head;
     let little = match start.get(..2) {
@@ -527,7 +608,7 @@ impl Decoding {
     /// Whether a tile is an image the platform decodes (JPEG, WebP) rather than samples
     #[must_use]
     pub fn is_encoded_image(&self) -> bool {
-        matches!(self.compression, compression::JPEG | compression::WEBP)
+        compression::is_image(self.compression)
     }
 
     /// A tile's bytes as the image a platform's decoder reads: a JPEG tile with the tables its file's tiles share, a
@@ -546,30 +627,25 @@ impl Decoding {
     }
 
     /// The samples of a tile of `width` × `height` pixels from its bytes in the file: decompressed, the bytes of a
-    /// big-endian file swapped, the predictor undone. A tile cut short is zero past its end
+    /// big-endian file swapped, the predictor undone. A tile cut short is zero past its end, one that goes on past its
+    /// pixels is read up to them
     ///
     /// # Errors
     ///
-    /// A compression not read (JPEG and WebP are images: `encoded_image`), or bytes that are not of it
+    /// A compression not read (JPEG and WebP are images: `encoded_image`), bytes that are not of it, or a tile too
+    /// large (`bounds`)
     pub fn samples(&self, tile: &[u8], width: usize, height: usize) -> Result<Samples, String> {
         let size = usize::from(self.bits / 8);
-        let length = width * height * self.samples * size;
+        let length = bounds::decoded_size(&[width, height, self.samples, size])
+            .map_err(|error| format!("a TIFF tile: {error}"))?;
         let mut bytes = match self.compression {
             compression::NONE => tile.to_vec(),
-            compression::LZW => {
-                let mut out = Vec::with_capacity(length);
-
-                weezl::decode::Decoder::with_tiff_size_switch(weezl::BitOrder::Msb, 8)
-                    .into_vec(&mut out)
-                    .decode_all(tile)
-                    .status
-                    .map_err(|error| format!("a TIFF tile's LZW: {error}"))?;
-                out
-            }
+            compression::LZW => unlzw(tile, length)?,
             compression::DEFLATE | compression::DEFLATE_OLD => {
                 let mut out = Vec::with_capacity(length);
 
                 flate2::read::ZlibDecoder::new(tile)
+                    .take(length as u64)
                     .read_to_end(&mut out)
                     .map_err(|error| format!("a TIFF tile's Deflate: {error}"))?;
                 out
@@ -586,7 +662,7 @@ impl Decoding {
         let row = width * self.samples;
 
         if self.predictor == 3 {
-            bytes = undo_float_predictor(&mut bytes, row, size);
+            bytes = undo_float_predictor(&mut bytes, row, size, self.samples);
         } else if !self.little && size > 1 {
             bytes.chunks_exact_mut(size).for_each(<[u8]>::reverse);
         }
@@ -631,6 +707,27 @@ impl Decoding {
     }
 }
 
+/// A tile's LZW decompressed into `length` bytes, zero past its end
+fn unlzw(tile: &[u8], length: usize) -> Result<Vec<u8>, String> {
+    let mut decoder = weezl::decode::Decoder::with_tiff_size_switch(weezl::BitOrder::Msb, 8);
+    let mut out = vec![0; length];
+    let (mut read, mut written) = (0, 0);
+
+    while written < length {
+        let step = decoder.decode_bytes(&tile[read..], &mut out[written..]);
+
+        read += step.consumed_in;
+        written += step.consumed_out;
+
+        match step.status.map_err(|error| format!("a TIFF tile's LZW: {error}"))? {
+            weezl::LzwStatus::Ok => {}
+            weezl::LzwStatus::Done | weezl::LzwStatus::NoProgress => break,
+        }
+    }
+
+    Ok(out)
+}
+
 /// The numbers of `N` little-endian bytes each
 fn numbers<T, const N: usize>(bytes: &[u8], read: fn([u8; N]) -> T) -> Vec<T> {
     bytes.as_chunks::<N>().0.iter().map(|&chunk| read(chunk)).collect()
@@ -667,9 +764,9 @@ fn summed<T: Wrapping>(mut samples: Vec<T>, differenced: bool, row: usize, step:
     samples
 }
 
-/// The floating point predictor undone, row by row of `row` values of `size` bytes: the bytes summed along the row,
-/// then each value's bytes, stored most significant first one plane after another, gathered little-endian
-fn undo_float_predictor(bytes: &mut [u8], row: usize, size: usize) -> Vec<u8> {
+/// The floating point predictor undone, row by row of `row` values of `size` bytes: each byte added to the one `step`
+/// (the samples of a pixel) before, as libtiff's `fpAcc` does, then each value's bytes, stored most significant first one plane after another, gathered little-endian
+fn undo_float_predictor(bytes: &mut [u8], row: usize, size: usize, step: usize) -> Vec<u8> {
     let mut out = vec![0; bytes.len()];
 
     if row == 0 {
@@ -677,8 +774,13 @@ fn undo_float_predictor(bytes: &mut [u8], row: usize, size: usize) -> Vec<u8> {
     }
 
     for (line, out) in bytes.chunks_exact_mut(row * size).zip(out.chunks_exact_mut(row * size)) {
-        for k in 1..line.len() {
-            line[k] = line[k].wrapping_add(line[k - 1]);
+        for band in 0..step {
+            let mut sum = 0u8;
+
+            for byte in line[band..].iter_mut().step_by(step) {
+                sum = sum.wrapping_add(*byte);
+                *byte = sum;
+            }
         }
         for k in 0..row {
             for b in 0..size {
@@ -728,7 +830,8 @@ mod tests {
             format,
             samples: 1,
             alpha: None,
-            photometric: 1,
+            photometric: photometric::BLACK_IS_ZERO,
+            palette: None,
             little,
             jpeg_tables: None,
         }
@@ -793,6 +896,92 @@ mod tests {
         assert!(now(read(&Memory(small()[..40].to_vec()))).is_err());
     }
 
+    /// A little-endian `BigTIFF` of one directory at byte 16: its count of fields, then `after`
+    fn big(count: u64, after: &[u8]) -> Memory {
+        let mut file = b"II\x2b\0\x08\0\0\0".to_vec();
+
+        file.extend_from_slice(&16u64.to_le_bytes());
+        file.extend_from_slice(&count.to_le_bytes());
+        file.extend_from_slice(after);
+        file.resize(256, 0);
+
+        Memory(file)
+    }
+
+    /// A field of a `BigTIFF`: 64-bit numbers (type 16)
+    fn big_field(count: u64, value: u64) -> Vec<u8> {
+        [
+            324u16.to_le_bytes().as_slice(),
+            &16u16.to_le_bytes(),
+            &count.to_le_bytes(),
+            &value.to_le_bytes(),
+        ]
+        .concat()
+    }
+
+    #[test]
+    fn counts_and_offsets_that_overflow_are_errors() {
+        // 0x0CCC…CD fields of 20 bytes are 4 bytes once wrapped, 2^61 numbers of 8 bytes none
+        assert!(now(read(&big(0x0ccc_cccc_cccc_cccd, &[]))).is_err());
+        assert!(now(read(&big(1, &big_field(1 << 61, 0)))).is_err());
+        assert!(now(read(&big(1, &big_field(4, u64::MAX - 8)))).is_err());
+
+        let mut far = big(0, &[]);
+
+        far.0[8..16].copy_from_slice(&(u64::MAX - 3).to_le_bytes());
+        assert!(now(read(&far)).is_err());
+        // The same head with a field that is there
+        assert!(now(read(&big(1, &big_field(1, 7)))).is_ok());
+    }
+
+    #[test]
+    fn a_field_larger_than_any_tile_index_is_not_asked_for() {
+        /// A file that is never read for more than the fields may take
+        struct Counted(Memory);
+
+        impl ReadBytes for Counted {
+            async fn read_bytes(&self, offset: u64, length: u64) -> Result<Vec<u8>, String> {
+                assert!(length <= FIELD_BYTES, "{length} bytes asked for");
+                self.0.read_bytes(offset, length).await
+            }
+        }
+
+        assert!(now(read(&Counted(big(1, &big_field(1 << 30, 64))))).is_err());
+        assert!(now(read(&Counted(big(1 << 40, &[])))).is_err());
+    }
+
+    #[test]
+    fn a_tile_is_decompressed_up_to_its_pixels() {
+        use std::io::Write;
+
+        let data: Vec<u8> = (0..200_000u32).map(|i| (i % 7) as u8).collect();
+        let mut deflate = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+
+        deflate.write_all(&data).expect("written in memory");
+
+        let deflate = deflate.finish().expect("written in memory");
+        let lzw = weezl::encode::Encoder::with_tiff_size_switch(weezl::BitOrder::Msb, 8)
+            .encode(&data)
+            .expect("bytes");
+
+        for (compression, tile) in [(compression::DEFLATE, &deflate), (compression::LZW, &lzw)] {
+            let read = |width: usize, height: usize| {
+                decoding(compression, 1, 8, SampleFormat::Unsigned, true).samples(tile, width, height)
+            };
+
+            assert_eq!(read(400, 500), Ok(Samples::U8(data.clone())));
+            assert_eq!(read(4, 4), Ok(Samples::U8(data[..16].to_vec())));
+            // Longer than the stream: zero past it
+            let Ok(Samples::U8(longer)) = read(400, 501) else {
+                panic!("a tile of bytes");
+            };
+
+            assert_eq!((&longer[..200_000], &longer[200_000..]), (&data[..], &[0; 400][..]));
+            assert!(read(u32::MAX as usize, u32::MAX as usize).is_err());
+            assert!(read(1 << 20, 1 << 20).is_err());
+        }
+    }
+
     #[test]
     fn horizontal_differencing_wraps_and_big_endian_bytes_are_swapped() {
         // Two rows of two 16-bit samples, big-endian: 1, +2 then 65535, +2 (wraps to 1)
@@ -845,6 +1034,31 @@ mod tests {
     }
 
     #[test]
+    fn a_palette_gives_its_colors_and_the_colors_not_read_are_refused() {
+        // Photometric interpretation 3 with the color map of tag 320: reds, greens, then blues, of 16 bits
+        let mut map = vec![0.0; 768];
+
+        (map[5], map[256 + 5], map[512 + 5]) = (65535.0, 32768.0, 256.0);
+
+        let read = |photometric: f64, compression: f64, map: &[f64]| {
+            fields(&[(259, &[compression]), (262, &[photometric]), (320, map)]).decoding(true)
+        };
+        let palette = read(3.0, 1.0, &map).expect("a palette").palette.expect("its colors");
+
+        assert_eq!((palette.len(), palette[5], palette[6]), (256, [255, 128, 1], [0; 3]));
+        // Channels of 8 bits
+        (map[5], map[256 + 5], map[512 + 5]) = (255.0, 128.0, 1.0);
+        assert_eq!(
+            read(3.0, 1.0, &map).expect("a palette").palette.expect("its colors")[5],
+            [255, 128, 1]
+        );
+        assert!(read(3.0, 1.0, &map[..700]).is_err());
+        // CMYK and YCbCr as samples; a JPEG image says its own colors
+        assert!(read(5.0, 1.0, &[]).is_err() && read(6.0, 8.0, &[]).is_err());
+        assert!(read(6.0, 7.0, &[]).is_ok() && read(0.0, 1.0, &[]).is_ok());
+    }
+
+    #[test]
     fn the_alpha_is_the_extra_sample_said_to_be_one() {
         let alpha = |samples: f64, extra: &[f64]| {
             fields(&[(277, &[samples]), (338, extra)])
@@ -878,6 +1092,26 @@ mod tests {
             .expect("samples");
 
         assert_eq!(samples, Samples::F32(values.to_vec()));
+    }
+
+    #[test]
+    fn the_floating_point_predictor_sums_the_bytes_of_the_same_band() {
+        // Two pixels of two bands. libtiff's `fpDiff`: the planes of the row's bytes, each less the byte two before
+        let values = [1.5f32, 900.0, 2.5, -7.0];
+        let mut planes: Vec<u8> = (0..4)
+            .flat_map(|b| values.iter().map(move |v| v.to_be_bytes()[b]))
+            .collect();
+
+        for k in (2..planes.len()).rev() {
+            planes[k] = planes[k].wrapping_sub(planes[k - 2]);
+        }
+
+        let two_bands = Decoding {
+            samples: 2,
+            ..decoding(compression::NONE, 3, 32, SampleFormat::Float, true)
+        };
+
+        assert_eq!(two_bands.samples(&planes, 2, 1), Ok(Samples::F32(values.to_vec())));
     }
 
     #[test]

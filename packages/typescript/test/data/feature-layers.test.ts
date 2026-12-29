@@ -1,10 +1,9 @@
 /**
- * The feature layers characterized before they are ported to Rust (slice 17.0): for each case of
- * `tests/fixtures/feature-layers.json` (a layer, its GeoJSON, its style, the map's time, its values), what the layer
- * sends the engine (its geometry's arrays, the floats of each feature's style, its mask, its ramp, its layer-wide
- * style and settings) and its features read back, as GeoJSON and from its columns. Recorded from today's TypeScript
- * (`data/columns.ts`, `data/features.ts`); the Rust columns (17.1) and style (17.4) must give the same, an intended
- * difference written in the fixture's `stated`.
+ * What a feature layer sends the engine: for each case of `tests/fixtures/feature-layers.json` (a layer, its GeoJSON,
+ * its style, the map's time, its values), its geometry's arrays, the floats of each feature's style, its mask, its
+ * ramp, its layer-wide style and settings, and its features read back, as GeoJSON and from its columns. The expected
+ * values are the engine's own, recorded: they hold it where it was, they do not prove it right. A change meant is
+ * written in the fixture's `stated`.
  *
  *   ISARD_RECORD_FEATURE_LAYERS=1 bun test test/data/feature-layers.test.ts    records the fixture again
  */
@@ -419,6 +418,7 @@ const STYLE_CALLS = new Set([
   'setFeatureLayer',
   'styleFeatures',
   'setFeatureProperties',
+  'setFeatureIdentities',
 ]);
 
 const KIND: Record<Kind, GeometryKind> = { circles: 'points', lines: 'lines', fills: 'polygons' };
@@ -468,7 +468,7 @@ describe('feature layers, characterized (tests/fixtures/feature-layers.json)', (
     if (process.env.ISARD_RECORD_FEATURE_LAYERS) {
       const fixture: Fixture = {
         about:
-          'The feature layers (lines, circles, fills) characterized before their port to Rust (slice 17): for each case, ' +
+          'The feature layers (lines, circles, fills) as they send themselves to the engine: for each case, ' +
           'the last arguments of each engine call the layer made (its geometry in Mercator, 0 to 1, as `addLines`, ' +
           "`addCircles`, `addFills` take it; the 32 floats of each feature's style; its mask; its ramp; its layer-wide " +
           'style), its features as `toGeoJson` gives them and as its columns give them back. Lists of numbers are exact ' +

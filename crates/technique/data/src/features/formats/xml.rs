@@ -2,6 +2,7 @@
 //! `Track`), its attributes and the text directly inside it (CDATA included, references resolved), built with
 //! quick-xml. A document's elements are few (a placemark, a track point), so a tree costs little against its text.
 
+use super::MAX_DEPTH;
 use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
 
@@ -82,7 +83,8 @@ fn open(start: &BytesStart) -> Element {
 /// The document's tree, its root an element named `#document` holding the document's element
 ///
 /// # Errors
-/// When the text is not well-formed XML (an element closed that was not open, a text not UTF-8)
+/// When the text is not well-formed XML (an element closed that was not open, a text not UTF-8), or nests its elements
+/// past `MAX_DEPTH`
 pub fn parse(text: &[u8]) -> Result<Element, String> {
     let mut reader = Reader::from_reader(text);
     let mut open_elements = vec![Element {
@@ -96,6 +98,9 @@ pub fn parse(text: &[u8]) -> Result<Element, String> {
 
         match &event {
             Event::Eof => break,
+            Event::Start(_) if open_elements.len() > MAX_DEPTH => {
+                return Err(format!("XML elements nested more than {MAX_DEPTH} deep"));
+            }
             Event::Start(start) => open_elements.push(open(start)),
             Event::Empty(start) => open_elements[top].children.push(open(start)),
             Event::End(_) if top > 0 => {
@@ -141,5 +146,11 @@ mod tests {
         assert_eq!(track.attribute("a"), Some("1 & 2"));
         assert_eq!(track.text, "x & é<y>");
         assert_eq!(track.children("when").count(), 1);
+    }
+
+    #[test]
+    fn elements_nested_past_the_limit_are_an_error_not_a_stack_overflow() {
+        assert!(parse("<a>".repeat(MAX_DEPTH).as_bytes()).is_ok());
+        assert!(parse("<a>".repeat(1_000_000).as_bytes()).is_err());
     }
 }

@@ -60,7 +60,7 @@ pub struct Engine {
     pub(crate) wgpu: Wgpu,
     /// The groups of the views the engine's own layers draw with (`frame::own_view_group`), by their uniforms
     own_view_groups: RefCell<Vec<(isard_rhi::memory::Object, wgpu::BindGroup)>>,
-    /// Pool of decoding workers for 3D Tiles (`load`, `abort`), set by the JavaScript side
+    /// The page's decoding workers for the images of the raster tiles (`TileLoaderLike`), set by `setTileLoader`
     #[cfg(target_arch = "wasm32")]
     pub(crate) loader: Option<JsValue>,
     /// The files being read into grids for the page (`readGrids`), shared with their signals' abort
@@ -75,8 +75,6 @@ pub struct Engine {
     /// The solid scene's depth from the camera (the views on `targets`'), drawn before the frame's pass for the shadows
     /// and for the layers asking for it (`Layer::wants_scene_depth`)
     scene_depth: Option<scene::SceneDepth>,
-    /// The relief's ground alone from the camera, for the layers asking for it (`Layer::wants_ground_depth`)
-    ground_depth: Option<scene::SceneDepth>,
     /// The panorama the page set and the projectors' depth (`setPanorama`); the videos and photos in the scene are
     /// layers (`addSceneImage`)
     pub(crate) imagery: crate::imagery::Imagery,
@@ -85,6 +83,8 @@ pub struct Engine {
     /// The feature layers' styles evaluated feature by feature, by layer and batch (`styleFeatures`)
     pub(crate) feature_styles:
         std::collections::HashMap<(u32, Option<u32>), isard_layers::feature_layers::style::StyledFeatures>,
+    /// The operators of their expressions said unsupported, once each
+    pub(crate) unsupported: std::collections::BTreeSet<String>,
     pub(crate) background: [f32; 3],
     /// The mesh every tile of the ground is drawn as, shared by the ground, the globe's base and the polar caps
     pub(crate) grid: Rc<Grid>,
@@ -192,8 +192,8 @@ impl Engine {
             next_wake: Rc::new(Cell::new(f64::INFINITY)),
             picking: picking::pick::Picking::default(),
             scene_depth: None,
-            ground_depth: None,
             feature_styles: std::collections::HashMap::new(),
+            unsupported: std::collections::BTreeSet::new(),
             imagery: crate::imagery::Imagery::default(),
             copied_images: Vec::new(),
             background: [0.95, 0.95, 0.94],
@@ -203,13 +203,8 @@ impl Engine {
 
 #[wasm_bindgen]
 impl Engine {
-    /// The backend drawing: "browserwebgpu" or "gl"
-    #[must_use]
-    pub fn backend(&self) -> String {
-        self.wgpu.device.backend.clone()
-    }
-
-    /// Viewport in CSS pixels and device pixel ratio
+    /// Viewport in CSS pixels and device pixel ratio, the ratio lowered where the canvas would pass the GPU's largest
+    /// texture (a wall of screens): its targets are of the canvas's size
     pub fn resize(&mut self, width: f64, height: f64, pixel_ratio: f64) {
         // A size that is not a number keeps the last one
         if width.is_finite() && height.is_finite() {
@@ -217,7 +212,10 @@ impl Engine {
             self.map_view.layered.map.nav.camera.height = height.max(1.0);
         }
         if pixel_ratio.is_finite() && pixel_ratio > 0.0 {
-            self.map_view.pixel_ratio = pixel_ratio;
+            let camera = &self.map_view.layered.map.nav.camera;
+            let most = f64::from(self.wgpu.device.device.limits().max_texture_dimension_2d);
+
+            self.map_view.pixel_ratio = pixel_ratio.min(most / camera.width.max(camera.height));
         }
     }
 

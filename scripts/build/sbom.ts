@@ -1,9 +1,9 @@
 /**
  * The software bill of materials of a release (CycloneDX 1.5, JSON), for the audit of a closed network: what each
- * package ships and what it was built from. The npm package (`isard`) has no dependency of
- * its own (React and three.js are its peers, the application's); `isard`'s WebAssembly modules are
- * compiled from the crates listed here, each one with the modules it is in (`cargo tree`, for wasm32, the features of
- * the build); `isard-map` (Python) takes its dependencies from PyPI (its lock file's, the `geo` extra optional). Run by
+ * package ships and what it was built from. The npm package (`isard`) needs none but its own command line, optional
+ * (`isard-cli-*`, a package per platform; React and three.js are its peers, the application's). Its WebAssembly modules
+ * (`modules.ts`) and the command line (`isard-tools`) are compiled from the crates listed here, each one with the
+ * modules and the packages it is in (`cargo tree`, for wasm32 and for each platform); `isard-map` (Python) takes its dependencies from PyPI (its lock file's, the `geo` extra optional). Run by
  * the Release workflow, the file attached to the version's GitHub release.
  *
  *   bun scripts/build/sbom.ts [out.cdx.json]       default isard-<version>.cdx.json
@@ -11,6 +11,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { $ } from 'bun';
+import { MODULES } from './modules.ts';
 
 const root = join(import.meta.dir, '../..');
 const version: string = JSON.parse(readFileSync(join(root, 'packages/typescript/package.json'), 'utf8')).version;
@@ -18,35 +19,14 @@ const out = process.argv[2] ?? `isard-${version}.cdx.json`;
 
 $.cwd(root);
 
-/** The WebAssembly modules and the crate each is built from, with its features (`scripts/build/build.ts`) */
-const MODULES: [module: string, crate: string, features: string][] = [
-  ['isard_webgpu_bg.wasm', 'isard-bindings-engine', ''],
-  ['isard_points_bg.wasm', 'isard-bindings-points', ''],
-  ['isard_potree_bg.wasm', 'isard-bindings-potree', ''],
-  ['isard_tiles3d_bg.wasm', 'isard-bindings-tiles3d', ''],
-  ['isard_sog_bg.wasm', 'isard-bindings-sog', ''],
-  ['isard_draco_bg.wasm', 'isard-bindings-draco', ''],
-  ['isard_ktx2_bg.wasm', 'isard-bindings-ktx2', ''],
-  ['isard_collada_bg.wasm', 'isard-bindings-collada', ''],
-  ['isard_ifc_bg.wasm', 'isard-bindings-ifc', ''],
-  ['isard_vector_tiles_bg.wasm', 'isard-bindings-vector-tiles', ''],
-  ['isard_archives_bg.wasm', 'isard-bindings-archives', ''],
-  ['isard_nitf_bg.wasm', 'isard-bindings-nitf', ''],
-  ['isard_military_symbols_bg.wasm', 'isard-bindings-military-symbols', ''],
-  ['isard_regrid_bg.wasm', 'isard-bindings-regrid', ''],
-  ['isard_grid_bg.wasm', 'isard-bindings-fields', ''],
-  ['isard_coordinate_grids_bg.wasm', 'isard-bindings-coordinate-grids', ''],
-  ['isard_report_bg.wasm', 'isard-bindings-report', ''],
-  ['isard_services_bg.wasm', 'isard-bindings-services', ''],
-  // Embedded in the package's JavaScript (`EMBEDDED` in scripts/build/build.ts)
-  ['isard_geodesy_bg.wasm', 'isard-bindings-geodesy', ''],
-  ['isard_geodesy_texts_bg.wasm', 'isard-bindings-geodesy-texts', ''],
-  ['isard_features_bg.wasm', 'isard-bindings-features', ''],
-  ['isard_map_bg.wasm', 'isard-bindings-map', ''],
-  ['isard_imagery_bg.wasm', 'isard-bindings-imagery', ''],
-  ['isard_panoramax_bg.wasm', 'isard-bindings-panoramax', ''],
-  ['isard_defense_bg.wasm', 'isard-bindings-defense', ''],
-];
+/** The command line's packages and the target each is compiled for, as the Release workflow builds them */
+const CLI = [
+  ...readFileSync(join(root, '.github/workflows/release.yml'), 'utf8').matchAll(
+    /package: (isard-cli-[\w-]+), runner: [\w.-]+, target: ([\w-]+)/g,
+  ),
+].map(([, name = '', target = '']) => ({ name, target }));
+
+if (CLI.length === 0) throw new Error('release.yml: no isard-cli-* package found, its crates would be left out');
 
 interface Component {
   type: 'library';
@@ -94,11 +74,10 @@ const spdx = (license: string): string =>
     .map((l) => l.trim())
     .join(' OR ');
 
-// The crates of each module: `name vX.Y.Z[ (proc-macro)| (path)| (*)]|license`; a procedural macro runs at the build,
-// it is not in the module
-for (const [module, crate, features] of MODULES) {
-  const tree =
-    await $`cargo tree -p ${crate} --target wasm32-unknown-unknown -e normal --prefix none --format ${'{p}|{l}'} ${features ? ['--features', features] : []}`.text();
+/** The crates `crate` is compiled from for `target`, each marked with `property`. A line of the tree:
+ * `name vX.Y.Z[ (proc-macro)| (path)| (*)]|license`; a procedural macro runs at the build, it is not in what ships */
+const addCrates = async (crate: string, target: string, property: [string, string]) => {
+  const tree = await $`cargo tree -p ${crate} --target ${target} -e normal --prefix none --format ${'{p}|{l}'}`.text();
 
   tree
     .split('\n')
@@ -108,12 +87,20 @@ for (const [module, crate, features] of MODULES) {
       const match = /^(\S+) v(\S+)/.exec(spec);
 
       if (!match?.[1] || !match[2] || spec.includes('(proc-macro)')) return;
-      add(`pkg:cargo/${match[1]}@${match[2]}`, match[1], match[2], license?.trim() ? spdx(license.trim()) : undefined, [
-        'isard:module',
-        module,
-      ]);
+      add(
+        `pkg:cargo/${match[1]}@${match[2]}`,
+        match[1],
+        match[2],
+        license?.trim() ? spdx(license.trim()) : undefined,
+        property,
+      );
     });
+};
+
+for (const { name, crate } of MODULES) {
+  await addCrates(crate.replaceAll('_', '-'), 'wasm32-unknown-unknown', ['isard:module', `${name}_bg.wasm`]);
 }
+for (const { name, target } of CLI) await addCrates('isard-tools', target, ['isard:package', name]);
 
 /** The Python package's lock: its packages, their dependencies */
 interface UvPackage {

@@ -34,33 +34,43 @@ pub fn rule(layer: &Json, lit: bool) -> Option<LayerRule> {
         max_zoom: zoom("maxzoom", 24.0),
         visible: layout("visibility").and_then(Json::as_str) != Some("none"),
         opacity: opacity(paint(&format!("{kind}-opacity"))),
-        cap: curve(layout("line-cap"), |v| match v.text().as_ref() {
+        cap: curve(layout("line-cap"), Between::Step, |v| match v.text().as_ref() {
             "round" => 1.0,
             "square" => 2.0,
             _ => 0.0,
         }),
-        join: curve(layout("line-join"), |v| match v.text().as_ref() {
+        join: curve(layout("line-join"), Between::Step, |v| match v.text().as_ref() {
             "round" => 0.0,
             "bevel" => 2.0,
             _ => 1.0,
         }),
-        miter_limit: curve(layout("line-miter-limit"), |v| {
+        miter_limit: curve(layout("line-miter-limit"), Between::Mix, |v| {
             let limit = if v.is_null() { 2.0 } else { number(v) };
 
             if limit.is_finite() { limit } else { 2.0 }
         }),
-        translate: [0, 1].map(|k| curve(paint(&format!("{kind}-translate")), |v| translation(v)[k])),
+        translate: [0, 1].map(|k| curve(paint(&format!("{kind}-translate")), Between::Mix, |v| translation(v)[k])),
         translate_viewport: paint(&format!("{kind}-translate-anchor")).and_then(Json::as_str) == Some("viewport"),
         patterned: paint("fill-pattern").is_some() || paint("background-pattern").is_some(),
         lit: line && lit,
-        dash: [0, 1, 2, 3].map(|k| curve(dashes, |v| dash(v)[k])),
+        dash: [0, 1, 2, 3].map(|k| curve(dashes, Between::Step, |v| dash(v)[k])),
     })
+}
+
+/// What a legacy function of a property (`{ "stops": … }`) gives between two of its stops, as MapLibre's style
+/// specification says of each property (`interpolated`)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Between {
+    /// The value of the stop before (a `line-cap`, a `line-join`, a `line-dasharray`)
+    Step,
+    /// A mix of the two (a number, a translation)
+    Mix,
 }
 
 /// A value of the zoom alone as a curve of `number`, sampled at its stops (`number` of null where the style leaves it
 /// out)
-fn curve(json: Option<&Json>, number: impl Fn(&Value) -> f32) -> ZoomCurve {
-    let Some(expression) = json.map(|j| Compiler::default().value(j)) else {
+fn curve(json: Option<&Json>, between: Between, number: impl Fn(&Value) -> f32) -> ZoomCurve {
+    let Some(expression) = json.map(|j| Compiler::default().property(j, between == Between::Mix)) else {
         return ZoomCurve::constant(number(&Value::Null));
     };
 
@@ -73,12 +83,17 @@ fn curve(json: Option<&Json>, number: impl Fn(&Value) -> f32) -> ZoomCurve {
     }
 }
 
-/// An opacity: 1 where the style leaves it out or where it depends on the feature (its colors hold it)
+/// An opacity: 1 where the style leaves it out, where its expression has no value and where it depends on the feature
+/// (its colors hold it)
 fn opacity(json: Option<&Json>) -> ZoomCurve {
     let compiled = json.map(|j| Compiler::default().value(j));
 
     match compiled {
-        Some(e) if !e.reads_feature() => curve(json, |v| v.number() as f32),
+        Some(e) if !e.reads_feature() => curve(json, Between::Mix, |v| match v.number() as f32 {
+            _ if v.is_null() => 1.0,
+            opacity if opacity.is_nan() => 1.0,
+            opacity => opacity,
+        }),
         _ => ZoomCurve::constant(1.0),
     }
 }
@@ -140,6 +155,43 @@ mod tests {
         assert_eq!(dash(&numbers(&[3.0, 1.0, 1.0])), [3.0, 1.0, 1.0, 3.0]);
         assert_eq!(dash(&numbers(&[0.0, 0.0])), [0.0; 4]);
         assert_eq!(dash(&Value::Null), [0.0; 4]);
+    }
+
+    /// The rule of a line layer with this `layout` and `paint`
+    fn line(layout: &str, paint: &str) -> LayerRule {
+        let layer = format!(r#"{{"id":"a","type":"line","layout":{layout},"paint":{paint}}}"#);
+
+        rule(&Json::parse(&layer).unwrap(), false).unwrap()
+    }
+
+    #[test]
+    fn a_legacy_function_of_a_cap_a_join_or_dashes_steps_at_its_stops() {
+        // MapLibre's specification: `"interpolated": false` for the three, so the value of the last stop reached
+        let rule = line(
+            r#"{"line-cap":{"stops":[[10,"butt"],[14,"round"]]},"line-join":{"stops":[[10,"round"],[14,"bevel"]]}}"#,
+            r#"{"line-dasharray":{"stops":[[10,[2,1]],[14,[4,3]]]}}"#,
+        );
+        let codes = |zoom| [&rule.cap, &rule.join, &rule.dash[0], &rule.dash[1]].map(|curve| curve.at(zoom));
+
+        for zoom in [9.0, 10.0, 12.0, 13.9] {
+            assert_eq!(codes(zoom), [0.0, 0.0, 2.0, 1.0], "zoom {zoom}");
+        }
+        for zoom in [14.0, 16.0] {
+            assert_eq!(codes(zoom), [1.0, 2.0, 4.0, 3.0], "zoom {zoom}");
+        }
+    }
+
+    #[test]
+    fn an_opacity_without_a_value_is_1() {
+        for opacity in [
+            r#"["distance", {}]"#,
+            r#"["interpolate", ["linear"], ["zoom"], 5, ["feature-state", "a"], 8, ["feature-state", "a"]]"#,
+            r#"["at", 9, ["literal", [0.5]]]"#,
+        ] {
+            let rule = line("{}", &format!(r#"{{"line-opacity":{opacity}}}"#));
+
+            assert_eq!(rule.opacity.at(6.0), 1.0, "{opacity}");
+        }
     }
 
     #[test]

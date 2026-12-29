@@ -1,4 +1,4 @@
-//! The second renderer's proof (#529): the scenes of `isard-bindings-engine`'s native tests `blocks_alone` (a grid of blocks and
+//! The second renderer's proof (#529): the scenes of `tests/wgpu.rs`'s native tests `blocks_alone` (a grid of blocks and
 //! a translucent tower), `vector_blocks_alone` (a vector style's tiles: a fill, solid blocks with their windows, a
 //! translucent tower), no ground, no sun, and `raster_alone` (the ground: a raster layer over Web Mercator's plane, its
 //! tiles in a pool written as the host's images are copied in), made by the layers (`isard-layers`) into Metal's memory,
@@ -67,6 +67,7 @@ use isard_map::camera::sunlight;
 use isard_map::camera::tiles::ReliefTops;
 use isard_map::camera::tiles::TileId;
 use isard_map::camera::{Camera, View};
+use isard_map::ground::AltitudeReference;
 use isard_map::ground::kept::KeptAltitudes;
 use isard_map::ground::tiles::ground_view;
 use isard_map::map::layer::Layer as _;
@@ -163,7 +164,7 @@ fn grid() -> Vec<Block> {
 }
 
 /// An extrusion layer of square blocks `side` metres each round `center`, as `blocks_alone` adds them through the page
-/// API (`setExtrusionBatch`, `setFeatureStyle`)
+/// API (`setExtrusionBatch`, `styleFeatures`)
 fn layer(gpu: &dyn Gpu, center: DVec2, blocks: &[Block], side: f64) -> ExtrusionLayer {
     let lat = (std::f64::consts::PI * (1.0 - 2.0 * center.y)).sinh().atan();
     let unit = 1.0 / (WORLD_METRES * lat.cos());
@@ -302,6 +303,7 @@ fn relief_of(tiles: &RasterTiles) -> Option<isard_graphic_engine::renderer::fram
         pages: tiles.pages(),
         exaggeration: 1.0,
         altitudes: tiles.kept_altitudes()?,
+        raised_by_geoid: false,
     })
 }
 
@@ -333,7 +335,6 @@ fn compare_cut(
     name: &str,
 ) {
     let scene = Scene {
-        ground: Vec::new(),
         view,
         backdrop: None,
         layers: lists.iter().map(|&l| l.into()).collect(),
@@ -379,7 +380,6 @@ fn compare_sunlit(
     );
 
     let scene = Scene {
-        ground: Vec::new(),
         view,
         backdrop: None,
         layers: pages
@@ -457,11 +457,11 @@ fn blocks() {
     let lists: Vec<(&DrawList, &dyn Resources)> = layers.iter().map(|l| (l.list(), l as &dyn Resources)).collect();
 
     compare(&renderer, &view, &lists, "blocks-alone");
-    // `isard-bindings-engine`'s `blocks_clipped`: cut by `CITY_CLIP`, the blocks' pipelines the cut variant
+    // `tests/wgpu.rs`'s `blocks_clipped`: cut by `CITY_CLIP`, the blocks' pipelines the cut variant
     compare_cut(&renderer, (&view, &city_clip(&view)), &lists, "blocks_clipped");
 }
 
-/// `isard-bindings-engine`'s `blocks_draped`: a raster layer draped on the blocks' roofs, then on every face
+/// `tests/wgpu.rs`'s `blocks_draped`: a raster layer draped on the blocks' roofs, then on every face
 #[test]
 fn blocks_draped() {
     let Some(renderer) = Renderer::new() else {
@@ -497,7 +497,7 @@ fn blocks_draped() {
     }
 }
 
-/// `isard-bindings-engine`'s `blocks_draped_cut`: the raster draped on every face, cut where another raster's altitudes, rising
+/// `tests/wgpu.rs`'s `blocks_draped_cut`: the raster draped on every face, cut where another raster's altitudes, rising
 /// eastwards across each of its tiles, are below sea level (`Ground::draw_cut`)
 #[test]
 fn blocks_draped_cut() {
@@ -558,7 +558,7 @@ fn blocks_draped_cut() {
 }
 
 /// The pixels of a tile of a relief in Terrarium: from 96 m under the sea at its west edge to 159 m at its east one, a
-/// metre a pixel (`isard-bindings-engine`'s tests serve the same)
+/// metre a pixel (`tests/wgpu.rs`'s tests serve the same)
 fn height_pixels() -> Vec<u8> {
     (0..256u32 * 256)
         .flat_map(|i| {
@@ -574,7 +574,7 @@ fn image((width, height, pixels): &(u32, u32, Vec<u8>)) -> (ImageSource<'_>, (u3
     (ImageSource::Rgba(pixels), (*width, *height))
 }
 
-/// Images in the scene over `blocks_alone`'s blocks, as `isard-bindings-engine`'s `projections` draws them through the engine: a
+/// Images in the scene over `blocks_alone`'s blocks, as `tests/wgpu.rs`'s `projections` draws them through the engine: a
 /// photo laid on a quad, one thrown from a camera (the blocks' depth drawn from it first, the graph's
 /// `ProjectorDepths`), a 360° panorama between the blocks seen from above, their lists drawn over the frame in the
 /// overlays' order (quads, panoramas, projectors), reading the camera's depth of the blocks
@@ -651,7 +651,6 @@ fn projections() {
     let lists: Vec<(&DrawList, &dyn Resources)> = layers.iter().map(|l| (l.list(), l as &dyn Resources)).collect();
     // The blocks' depth drawn from the projector before the frame, the images over the frame in their order: the walk's
     let scene = Scene {
-        ground: Vec::new(),
         view: &view,
         backdrop: None,
         layers: lists.iter().map(|&l| l.into()).collect(),
@@ -673,7 +672,7 @@ fn projections() {
     compare_nodes(&renderer, &nodes, "projections");
 }
 
-/// A viewshed over `blocks_alone`'s blocks, as `isard-bindings-engine`'s `viewshed` draws it through the engine: the blocks' depth
+/// A viewshed over `blocks_alone`'s blocks, as `tests/wgpu.rs`'s `viewshed` draws it through the engine: the blocks' depth
 /// drawn from the six faces of each observer's cube, each observer compared into the accumulation, then the tint, the
 /// coverage volume and the cone's edges over the frame, all the frame's walk's nodes
 #[test]
@@ -711,11 +710,15 @@ fn viewshed() {
 
     viewshed.set(Some(settings.expect("two observers")));
     // Flat ground under the observers, no relief
-    viewshed.prepare(gpu, (&view, canvas, 1.0), targets.camera_depth(), (|_, _| 0.0, None));
+    viewshed.prepare(
+        gpu,
+        (&view, canvas, 1.0),
+        targets.camera_depth(),
+        (|_, _| 0.0, |_, _| 0.0, None),
+    );
 
     let lists: Vec<(&DrawList, &dyn Resources)> = layers.iter().map(|l| (l.list(), l as &dyn Resources)).collect();
     let scene = Scene {
-        ground: Vec::new(),
         view: &view,
         backdrop: None,
         layers: lists.iter().map(|&l| l.into()).collect(),
@@ -911,10 +914,10 @@ fn vector_tile_content(
     tile
 }
 
-/// `isard-bindings-engine`'s `vector_lines` (`basic`'s basemap without its labels): a vector style's fill, an opaque road and a
+/// `tests/wgpu.rs`'s `vector_lines` (`basic`'s basemap without its labels): a vector style's fill, an opaque road and a
 /// translucent line crossing itself, each pixel of it blended once (`Stencil::Once`), drawn from the scene's vector
 /// layer
-/// A line style layer with round caps and joins (`isard-bindings-engine`'s `style_layers`)
+/// A line style layer with round caps and joins (`tests/wgpu.rs`'s `style_layers`)
 fn round_line() -> LayerRule {
     LayerRule {
         cap: ZoomCurve::constant(1.0),
@@ -980,7 +983,7 @@ fn vector_lines() {
     let gpu = renderer.memory();
     let mut layer = VectorLayer::new(gpu);
 
-    // A fill, two line sublayers (`isard-bindings-engine`'s `LINE_SUBLAYERS`)
+    // A fill, two line sublayers (`tests/wgpu.rs`'s `LINE_SUBLAYERS`)
     layer.set_rules(vec![LayerRule::new(layer::Kind::Fill), round_line(), round_line()]);
 
     let ground: [Square; 1] = [(0, ((0.0, 0.0), 400.0, 0.0, [0.35, 0.5, 0.3, 1.0]))];
@@ -1010,7 +1013,7 @@ fn vector_lines() {
 }
 
 /// A vector style of two fill sublayers seen from above at `zoom`, over `raster`, its first `under` sublayers drawn
-/// under the raster in the ground's pages and the whole at `opacity`, compared with `isard-bindings-engine`'s picture `name`
+/// under the raster in the ground's pages and the whole at `opacity`, compared with `tests/wgpu.rs`'s picture `name`
 fn vector_fills_over_a_raster(
     squares: &[Square],
     zoom: f64,
@@ -1081,20 +1084,20 @@ fn vector_fills_over_a_raster(
     compare(&renderer, &view, &lists, name);
 }
 
-/// `isard-bindings-engine`'s two squares of a vector style, an orange one then a blue one over it
+/// `tests/wgpu.rs`'s two squares of a vector style, an orange one then a blue one over it
 const TWO_SQUARES: [Square; 2] = [
     (0, ((-3000.0, 2000.0), 16000.0, 0.0, [0.95, 0.6, 0.1, 1.0])),
     (1, ((5000.0, -4000.0), 14000.0, 0.0, [0.1, 0.4, 0.9, 1.0])),
 ];
 
-/// `isard-bindings-engine`'s `vector_style_translucent`: a vector style at half its opacity as a whole, its pages drawn by a draw
+/// `tests/wgpu.rs`'s `vector_style_translucent`: a vector style at half its opacity as a whole, its pages drawn by a draw
 /// of the ground of their own over the raster's
 #[test]
 fn vector_style_translucent() {
     vector_fills_over_a_raster(&TWO_SQUARES, 10.0, (19, 1.0), (0, 0.5), "vector-style-translucent");
 }
 
-/// `isard-bindings-engine`'s `vector_style_raster_between`: a style's background drawn under a half opaque raster layer of few
+/// `tests/wgpu.rs`'s `vector_style_raster_between`: a style's background drawn under a half opaque raster layer of few
 /// levels in the ground's pages (`Blend::Under`), its other fill over it, the pages those of the ground's own tiles
 #[test]
 fn vector_style_raster_between() {
@@ -1110,7 +1113,7 @@ fn vector_style_raster_between() {
     );
 }
 
-/// `isard-bindings-engine`'s `vector_lines_over_relief`: `vector_lines`' style over the hill's relief and a raster, its fill and
+/// `tests/wgpu.rs`'s `vector_lines_over_relief`: `vector_lines`' style over the hill's relief and a raster, its fill and
 /// its lines drawn into the ground's pages composed under them (`renderer::draping`), each from its page's own view
 #[test]
 fn vector_lines_over_relief() {
@@ -1181,8 +1184,8 @@ fn vector_lines_over_relief() {
     compare(&renderer, &view, &lists, "vector-lines-over-relief");
 }
 
-/// `isard-bindings-engine`'s `vector_blocks`' layer: a fill, solid blocks, translucent blocks (its `VECTOR_SUBLAYERS`, as
-/// `setVectorStyleLayers` reads them), its two tiles, their walls' windows shown
+/// `tests/wgpu.rs`'s `vector_blocks`' layer: a fill, solid blocks, translucent blocks (its `VECTOR_SUBLAYERS`, as
+/// `setVectorTileLayer` reads them), its two tiles, their walls' windows shown
 fn vector_blocks_layer(gpu: &dyn Gpu) -> VectorLayer {
     let mut layer = VectorLayer::new(gpu);
 
@@ -1201,7 +1204,7 @@ fn vector_blocks_layer(gpu: &dyn Gpu) -> VectorLayer {
     layer
 }
 
-/// `isard-bindings-engine`'s `frame_time` on Metal: the frame of `vector_blocks` at night (the raster, the vector style's fills
+/// `tests/wgpu.rs`'s `frame_time` on Metal: the frame of `vector_blocks` at night (the raster, the vector style's fills
 /// and blocks, the sun's map, the camera's depth, the night and the lights), each prepared by the scene, walked from
 /// its graph and encoded, then drawn: its CPU time and whole time until the GPU is done, the median of
 /// `TIMED_FRAMES` (ms), the camera turned a little each frame as wgpu's. `cargo test --release -p isard-native --test
@@ -1263,7 +1266,6 @@ fn frame_time() {
             );
 
             let scene = Scene {
-                ground: Vec::new(),
                 view: &view,
                 backdrop: None,
                 layers: pages_lists(&ground, index, &layer)
@@ -1319,7 +1321,7 @@ fn frame_time() {
     );
 }
 
-/// `isard-bindings-engine`'s `circles`: a circle layer facing the screen, tilted, drawn from the scene's circle layer
+/// `tests/wgpu.rs`'s `circles`: a circle layer facing the screen, tilted, drawn from the scene's circle layer
 /// (`isard_layers::feature_layers::circles`)
 /// `circles`' layer: its discs round `center` (`unit` Mercator units a metre), styled
 fn circle_layer(gpu: &dyn Gpu, center: DVec2, unit: f64) -> CircleLayer {
@@ -1362,7 +1364,7 @@ fn unit_at(center: DVec2) -> f64 {
     1.0 / (WORLD_METRES * lat.cos())
 }
 
-/// `isard-bindings-engine`'s `feature_fills`: a fill layer on flat ground (a square with a hole, a triangle over it,
+/// `tests/wgpu.rs`'s `feature_fills`: a fill layer on flat ground (a square with a hole, a triangle over it,
 /// translucent), drawn from the scene's fill layer (`isard_layers::feature_layers::fills`)
 #[test]
 fn feature_fills() {
@@ -1394,7 +1396,7 @@ fn feature_fills() {
     compare(&renderer, &view, &[(fills.list(), &fills)], "feature-fills");
 }
 
-/// `isard-bindings-engine`'s `raster_layers_over_relief`, `five_raster_layers_over_relief` and `raster_layers_to_the_horizon`:
+/// `tests/wgpu.rs`'s `raster_layers_over_relief`, `five_raster_layers_over_relief` and `raster_layers_to_the_horizon`:
 /// raster layers over the hill's relief, each its deepest level, opacity and saturation, composed into a page a tile
 /// off the frame (its mipmaps made after), then the ground drawn once reading them
 #[test]
@@ -1534,7 +1536,7 @@ impl GroundSource for Source {
     }
 }
 
-/// `isard-bindings-engine`'s `masked_raster_layer_over_relief`: a grey layer over a layer in colors on the hill's relief, cut by
+/// `tests/wgpu.rs`'s `masked_raster_layer_over_relief`: a grey layer over a layer in colors on the hill's relief, cut by
 /// the layer under it where its colors, read as Terrarium altitudes, are below sea level
 /// (`renderer::draping::PageMask`)
 #[test]
@@ -1597,7 +1599,7 @@ fn masked_raster_layer_over_relief() {
     compare(&renderer, &view, &lists, "masked-raster-layer-over-relief");
 }
 
-/// `isard-bindings-engine`'s `raster_vector_mask`: a raster layer cut by a vector layer's polygons, drawn into pages of their own
+/// `tests/wgpu.rs`'s `raster_vector_mask`: a raster layer cut by a vector layer's polygons, drawn into pages of their own
 /// (`Ground::draw_mask`), the raster shown in them, then outside them
 #[test]
 fn raster_vector_mask() {
@@ -1740,7 +1742,7 @@ fn compare_over_relief<L: Resources>(
     compare(renderer, &view, &lists, name);
 }
 
-/// `isard-bindings-engine`'s `fills_over_relief`: a fill layer of one color over `raster_over_relief`'s ground, drawn into the
+/// `tests/wgpu.rs`'s `fills_over_relief`: a fill layer of one color over `raster_over_relief`'s ground, drawn into the
 /// ground's pages composed under it, from the scene's fill layer
 #[test]
 fn fills_over_relief() {
@@ -1776,7 +1778,7 @@ fn fills_over_relief() {
     );
 }
 
-/// `isard-bindings-engine`'s `feature_lines_over_relief`: three opaque lines and a translucent one crossing them over
+/// `tests/wgpu.rs`'s `feature_lines_over_relief`: three opaque lines and a translucent one crossing them over
 /// `raster_over_relief`'s ground, drawn into the ground's pages composed under them, from the scene's line layer
 #[test]
 fn feature_lines_over_relief() {
@@ -1799,7 +1801,8 @@ fn feature_lines_over_relief() {
         start: &start,
         feature: &feature,
     };
-    let mut layer = LineLayer::new(gpu, &geometry, (&[], false), lines.len()).expect("a line layer");
+    let mut layer =
+        LineLayer::new(gpu, &geometry, (&[], AltitudeReference::Ground), lines.len()).expect("a line layer");
     let style: Vec<f32> = [
         line_style([0.1, 0.1, 0.5, 1.0], 4.0),
         line_style([0.8, 0.1, 0.1, 1.0], 4.0),
@@ -1824,7 +1827,7 @@ fn feature_lines_over_relief() {
     );
 }
 
-/// `isard-bindings-engine`'s `feature_volumes`: a volume layer (a square with a hole from the ground, a triangle in the air over
+/// `tests/wgpu.rs`'s `feature_volumes`: a volume layer (a square with a hole from the ground, a triangle in the air over
 /// it), drawn from the scene's volume layer (`isard_layers::city::volumes`)
 #[test]
 fn feature_volumes() {
@@ -1857,7 +1860,7 @@ fn feature_volumes() {
     compare(&renderer, &view, &[(volumes.list(), &volumes)], "feature-volumes");
 }
 
-/// `isard-bindings-engine`'s `network`: a grid of streets on flat ground colored by a front from a corner, drawn from the scene's
+/// `tests/wgpu.rs`'s `network`: a grid of streets on flat ground colored by a front from a corner, drawn from the scene's
 /// network (`isard_layers::networks::layer`)
 #[test]
 fn network() {
@@ -1873,7 +1876,7 @@ fn network() {
 
     network.set_style(gpu, &network_style(6.0, (0.0, 0.0), 600.0));
 
-    network.set_values(gpu, Some(&values));
+    network.set_values(gpu, Some(&values)).expect("a value a node");
 
     let camera = camera();
     let view = camera.view();
@@ -1884,7 +1887,7 @@ fn network() {
     compare(&renderer, &view, &[(network.list(), &network)], "network");
 }
 
-/// `isard-bindings-engine`'s `network_over_relief`: a network over `raster_over_relief`'s ground, its halo drawn directly
+/// `tests/wgpu.rs`'s `network_over_relief`: a network over `raster_over_relief`'s ground, its halo drawn directly
 /// before its lines, drawn from the scene's network
 #[test]
 fn network_over_relief() {
@@ -1931,7 +1934,7 @@ fn network_over_relief() {
 
     network.set_style(gpu, &network_style(4.0, (18.0, 0.4), 720.0));
 
-    network.set_values(gpu, Some(&values));
+    network.set_values(gpu, Some(&values)).expect("a value a node");
 
     let frame = Frame {
         relief: relief_of(&relief),
@@ -1947,7 +1950,7 @@ fn network_over_relief() {
     );
 }
 
-/// `isard-bindings-engine`'s `flow`: wind particles moved for a second on flat ground, their trails drawn from the scene's flow
+/// `tests/wgpu.rs`'s `flow`: wind particles moved for a second on flat ground, their trails drawn from the scene's flow
 /// (`isard_graphic_engine::renderer::flow`)
 #[test]
 fn flow() {
@@ -1978,7 +1981,7 @@ fn flow() {
     compare(&renderer, &view, &[(flow.trails.list(), &flow.trails)], "flow");
 }
 
-/// `isard-bindings-engine`'s `symbols`: four words of distance field glyphs placed and faded in, drawn from the scene's symbol
+/// `tests/wgpu.rs`'s `symbols`: four words of distance field glyphs placed and faded in, drawn from the scene's symbol
 /// layer (`isard_layers::labels::layer`) over a glyph atlas of the GPU's memory
 #[test]
 fn symbols() {
@@ -2038,7 +2041,7 @@ fn symbols() {
     compare(&renderer, &view, &[(symbols.list(), &symbols)], "symbols");
 }
 
-/// `isard-bindings-engine`'s `picking`: the same layers (volumes, lines on the ground, discs) picked by Metal's picking pass
+/// `tests/wgpu.rs`'s `picking`: the same layers (volumes, lines on the ground, discs) picked by Metal's picking pass
 /// (`Renderer::pick`) at the same points, each answer as wgpu's (`data/pictures/picking.txt`)
 #[test]
 fn picking() {
@@ -2070,7 +2073,8 @@ fn picking() {
         start: &start,
         feature: &feature,
     };
-    let mut lines = LineLayer::new(gpu, &geometry, (&[], false), LINES.len()).expect("a line layer");
+    let mut lines =
+        LineLayer::new(gpu, &geometry, (&[], AltitudeReference::Ground), LINES.len()).expect("a line layer");
     let style: Vec<f32> = LINES
         .iter()
         .flat_map(|&(_, _, width, color)| line_style(color, width))
@@ -2109,7 +2113,7 @@ fn picking() {
     check_picks("picking", &hits);
 }
 
-/// `isard-bindings-engine`'s `picking_over_relief`: `circles`' discs spread over `raster_over_relief`'s hill, picked by Metal over
+/// `tests/wgpu.rs`'s `picking_over_relief`: `circles`' discs spread over `raster_over_relief`'s hill, picked by Metal over
 /// the relief's depth (the ground's picking steps first), each answer as wgpu's
 #[test]
 fn picking_over_relief() {
@@ -2197,7 +2201,7 @@ fn check_picks(name: &str, hits: &[Picked]) {
     );
 }
 
-/// `isard-bindings-engine`'s `effect_ids`: `picking`'s layers and an effect reading the features' ids, drawn from the scene's
+/// `tests/wgpu.rs`'s `effect_ids`: `picking`'s layers and an effect reading the features' ids, drawn from the scene's
 /// graph (its `ids` node: the picking pass over the canvas into a target, each layer's ordinal in turn)
 #[test]
 fn effect_ids() {
@@ -2229,7 +2233,8 @@ fn effect_ids() {
         start: &start,
         feature: &feature,
     };
-    let mut lines = LineLayer::new(gpu, &geometry, (&[], false), LINES.len()).expect("a line layer");
+    let mut lines =
+        LineLayer::new(gpu, &geometry, (&[], AltitudeReference::Ground), LINES.len()).expect("a line layer");
     let style: Vec<f32> = LINES
         .iter()
         .flat_map(|&(_, _, width, color)| line_style(color, width))
@@ -2275,7 +2280,6 @@ fn effect_ids() {
     );
 
     let scene = Scene {
-        ground: Vec::new(),
         view: &view,
         backdrop: None,
         layers: vec![
@@ -2294,7 +2298,7 @@ fn effect_ids() {
     compare_with_effects(&renderer, (&walk(&scene, &targets), &effects.draws(read)), "effect-ids");
 }
 
-/// `isard-bindings-engine`'s `models`: its file (`data/pictures/model.glb`) decoded here, its image made a mipmapped image of the
+/// `tests/wgpu.rs`'s `models`: its file (`data/pictures/model.glb`) decoded here, its image made a mipmapped image of the
 /// GPU's memory, drawn from the engine's model layer (`isard_layers::city::models::layer`) at the same instances
 #[test]
 fn models() {
@@ -2325,7 +2329,13 @@ fn models() {
     );
     let rig = mesh.rig.take();
     let scene_mesh = UploadedMesh::of_primitives(gpu, (mesh.anchor, &mesh.primitives), images, mesh.listed_features);
-    let mut models = HeldModels::new(gpu, ModelLayer::new(Instance::parse(&model_instances()), false));
+    let mut models = HeldModels::new(
+        gpu,
+        ModelLayer::new(
+            Instance::parse(&model_instances()),
+            isard_map::ground::AltitudeReference::Ellipsoid,
+        ),
+    );
 
     models.set_mesh(gpu, scene_mesh, rig, reach);
 
@@ -2335,7 +2345,7 @@ fn models() {
 
     models.prepare(&frame);
     compare(&renderer, &view, &[(models.list(), &models)], "models");
-    // `isard-bindings-engine`'s `models_clipped`: cut by `CITY_CLIP`, the models' pipelines the cut variant
+    // `tests/wgpu.rs`'s `models_clipped`: cut by `CITY_CLIP`, the models' pipelines the cut variant
     compare_cut(
         &renderer,
         (&view, &city_clip(&view)),
@@ -2344,21 +2354,21 @@ fn models() {
     );
 }
 
-/// `isard-bindings-engine`'s `tiles3d`: a tileset of one tile (the models' file, decoded with its tile's transform), drawn from
-/// the scene's 3D Tiles draws (`isard_graphic_engine::renderer::tiles3d`), its mesh made as `isard-bindings-engine`'s layer makes it
+/// `tests/wgpu.rs`'s `tiles3d`: a tileset of one tile (the models' file, decoded with its tile's transform), drawn from
+/// the scene's 3D Tiles draws (`isard_graphic_engine::renderer::tiles3d`), its mesh made as `tests/wgpu.rs`'s layer makes it
 #[test]
 fn tiles3d() {
     tileset_picture("tiles3d", false, false);
 }
 
-/// `isard-bindings-engine`'s `tiles3d_clipped`: the tile cut by `TILESET_CLIP`, its sections filled, the meshes' pipelines the cut
+/// `tests/wgpu.rs`'s `tiles3d_clipped`: the tile cut by `TILESET_CLIP`, its sections filled, the meshes' pipelines the cut
 /// variant (`CLIPPED` 1)
 #[test]
 fn tiles3d_clipped() {
     tileset_picture("tiles3d_clipped", true, false);
 }
 
-/// `isard-bindings-engine`'s `tiles3d_draped`: the tests' raster layer draped on every face of the tileset's mesh
+/// `tests/wgpu.rs`'s `tiles3d_draped`: the tests' raster layer draped on every face of the tileset's mesh
 #[test]
 fn tiles3d_draped() {
     tileset_picture("tiles3d_draped", false, true);
@@ -2378,7 +2388,7 @@ fn root_tile(json: &[u8], url: &str) -> isard_layers::city::tiles3d::tileset::Ti
 /// How far round the scenes' center the tileset's drape's page table reaches (Mercator; some 100 metres): past its mesh
 const TILESET_REACH: f64 = 4e-6;
 
-/// `isard-bindings-engine`'s `tileset_picture`: the model's tileset from the scene's 3D Tiles draws, cut by `TILESET_CLIP` when
+/// `tests/wgpu.rs`'s `tileset_picture`: the model's tileset from the scene's 3D Tiles draws, cut by `TILESET_CLIP` when
 /// `clip`, the tests' raster layer on every face of its mesh when `draped`, compared with wgpu's picture `name`
 fn tileset_picture(name: &str, clip: bool, draped: bool) {
     let Some(renderer) = Renderer::new() else {
@@ -2465,7 +2475,7 @@ fn tileset_picture(name: &str, clip: bool, draped: bool) {
     compare_cut(&renderer, (&view, &cut), &[(draws.list(), &one)], name);
 }
 
-/// `isard-bindings-engine`'s `tiles3d_ktx2`: the Lille photomesh tile, its KTX2 images transcoded as the layer transcodes them
+/// `tests/wgpu.rs`'s `tiles3d_ktx2`: the Lille photomesh tile, its KTX2 images transcoded as the layer transcodes them
 /// (`isard_graphic_engine::renderer::images::ktx2`: the best format the GPU reads), drawn from the scene's 3D Tiles draws
 #[test]
 fn tiles3d_ktx2() {
@@ -2522,7 +2532,7 @@ fn tiles3d_ktx2() {
     compare(&renderer, &view, &[(draws.list(), &one)], "tiles3d_ktx2");
 }
 
-/// `isard-bindings-engine`'s `tiles3d_features`: the instanced tile of the 3D Tiles samples, its features colored as an
+/// `tests/wgpu.rs`'s `tiles3d_features`: the instanced tile of the 3D Tiles samples, its features colored as an
 /// application's function gives them (`isard_graphic_engine::renderer::tiles3d::Tile::color_features`), every fifth hidden
 #[test]
 fn tiles3d_features() {
@@ -2586,14 +2596,14 @@ fn tiles3d_features() {
     compare(&renderer, &view, &[(draws.list(), &one)], "tiles3d_features");
 }
 
-/// `isard-bindings-engine`'s `tiles3d_splats`: 36 Gaussian splats at their own depths, sorted and projected by Metal's compute
+/// `tests/wgpu.rs`'s `tiles3d_splats`: 36 Gaussian splats at their own depths, sorted and projected by Metal's compute
 /// from the scene's dispatches (`isard_graphic_engine::renderer::splats`), drawn back to front
 #[test]
 fn tiles3d_splats() {
     splats_picture("tiles3d_splats", None);
 }
 
-/// `isard-bindings-engine`'s `tiles3d_splats_clipped`: the splats cut by `SPLATS_CLIP`, the projection's kernel the cut variant
+/// `tests/wgpu.rs`'s `tiles3d_splats_clipped`: the splats cut by `SPLATS_CLIP`, the projection's kernel the cut variant
 /// (`CLIPPED` 1) with the volume in the view's uniforms
 #[test]
 fn tiles3d_splats_clipped() {
@@ -2695,7 +2705,6 @@ fn splats_picture(name: &str, clip: Option<&[f64; 7]>) {
 
     // The frame's graph: the camera's depth, the splats off the frame, the frame with them laid over it
     let scene = Scene {
-        ground: Vec::new(),
         view: &view,
         backdrop: None,
         layers: vec![(draws.list(), &one as &dyn Resources).into()],
@@ -2741,7 +2750,7 @@ impl Resources for Cloud<'_> {
     }
 }
 
-/// `isard-bindings-engine`'s `copc`: the COPC file of the shared scenes read as the native layer reads it (its head, its
+/// `tests/wgpu.rs`'s `copc`: the COPC file of the shared scenes read as the native layer reads it (its head, its
 /// hierarchy's page, its root's chunk decoded by `isard_layers::lidar::points`, placed by the same CRS), its root's
 /// points drawn by Metal from the graphic engine's list (`Material::Points`), colored by their RGB
 #[test]
@@ -2749,14 +2758,14 @@ fn copc() {
     copc_picture("copc", None, None);
 }
 
-/// `isard-bindings-engine`'s `copc_clipped`: `copc` cut by `COPC_CLIP`, each point tested in its vertex shader (`CLIPPED`, the
+/// `tests/wgpu.rs`'s `copc_clipped`: `copc` cut by `COPC_CLIP`, each point tested in its vertex shader (`CLIPPED`, the
 /// volume in the view's uniforms)
 #[test]
 fn copc_clipped() {
     copc_picture("copc_clipped", None, Some(&COPC_CLIP));
 }
 
-/// `isard-bindings-engine`'s `copc_edl_clipped`: `copc_edl` cut by `COPC_CLIP`, the lit points cut as the frame's are
+/// `tests/wgpu.rs`'s `copc_edl_clipped`: `copc_edl` cut by `COPC_CLIP`, the lit points cut as the frame's are
 #[test]
 fn copc_edl_clipped() {
     copc_picture(
@@ -2768,7 +2777,7 @@ fn copc_edl_clipped() {
     );
 }
 
-/// `isard-bindings-engine`'s `copc_edl`: the same cloud styled as its page's numbers say (round points of 4 pixels, colored by
+/// `tests/wgpu.rs`'s `copc_edl`: the same cloud styled as its page's numbers say (round points of 4 pixels, colored by
 /// their altitude through a grey ramp), lit by Eye-Dome Lighting: drawn into the layer's targets (`Pass::Offscreen`,
 /// the scene's "offscreen" node), then laid over the frame (`Material::Edl`)
 #[test]
@@ -2936,7 +2945,7 @@ impl Resources for OneTile<'_> {
     }
 }
 
-/// `isard-bindings-engine`'s `feature_lines`: line layers on the ground (a road, a translucent line crossing itself) and in space
+/// `tests/wgpu.rs`'s `feature_lines`: line layers on the ground (a road, a translucent line crossing itself) and in space
 /// (a line rising over them), drawn from the scene's line layers (`isard_layers::feature_layers::lines`)
 #[test]
 fn feature_lines() {
@@ -2956,7 +2965,8 @@ fn feature_lines() {
         start: &start,
         feature: &feature,
     };
-    let mut on_ground = LineLayer::new(gpu, &geometry, (&[], false), LINES.len()).expect("a line layer");
+    let mut on_ground =
+        LineLayer::new(gpu, &geometry, (&[], AltitudeReference::Ground), LINES.len()).expect("a line layer");
     let style: Vec<f32> = LINES
         .iter()
         .flat_map(|&(_, _, width, color)| line_style(color, width))
@@ -2972,7 +2982,7 @@ fn feature_lines() {
         start: &start,
         feature: &feature,
     };
-    let mut in_space = LineLayer::new(gpu, &geometry, (&heights, false), 1).expect("a line layer");
+    let mut in_space = LineLayer::new(gpu, &geometry, (&heights, AltitudeReference::Ground), 1).expect("a line layer");
 
     in_space.features.set_style(gpu, &line_style([0.2, 0.4, 0.9, 1.0], 6.0));
 
@@ -3064,14 +3074,14 @@ const SLOTS: usize = 256;
 /// Frames a source is given at most to load what its view wants (each loads what the last one's plan misses)
 const LOADING_FRAMES: u64 = 32;
 
-/// How `isard-bindings-engine` shows a layer added as the native tests add theirs: whole, its colors, unclipped
+/// How `tests/wgpu.rs` shows a layer added as the native tests add theirs: whole, its colors, unclipped
 const SHOWN: Look = Look {
     opacity: 1.0,
     saturation: 1.0,
     clip: [-1e9, 1e9],
 };
 
-/// A raster source as `isard-bindings-engine`'s (the scene's tiles, `RasterTiles`), its tiles of `view` lifted by the relief's
+/// A raster source as `tests/wgpu.rs`'s (the scene's tiles, `RasterTiles`), its tiles of `view` lifted by the relief's
 /// `tops` loaded as the host's images are copied in: frame after frame, each the tiles its tree asks
 fn raster(gpu: &dyn Gpu, view: &isard_map::camera::View, tops: &ReliefTops) -> RasterTiles {
     raster_to(gpu, view, tops, 19)
@@ -3138,7 +3148,7 @@ fn hill(tile: TileId) -> Vec<f32> {
         .collect()
 }
 
-/// The relief of the hill under `camera` (exaggerated 1), loaded as `isard-bindings-engine`'s engine loads it: frame after frame
+/// The relief of the hill under `camera` (exaggerated 1), loaded as `tests/wgpu.rs`'s engine loads it: frame after frame
 /// its tiles the view lifted by the tops so far wants, the camera set at the ground under its center (the application's
 /// camera rises and sinks with it)
 fn relief(gpu: &dyn Gpu, camera: &mut Camera) -> RasterTiles {
@@ -3175,14 +3185,14 @@ fn relief(gpu: &dyn Gpu, camera: &mut Camera) -> RasterTiles {
     relief
 }
 
-/// `isard-bindings-engine`'s `ground_layer_over_relief`: a ground layer (the application's WGSL `ground(offset)` over the
+/// `tests/wgpu.rs`'s `ground_layer_over_relief`: a ground layer (the application's WGSL `ground(offset)` over the
 /// ground's tiles drawn again) over a raster on the hill, Metal's slots for the ground's group and the layer's own
 #[test]
 fn ground_layer_over_relief() {
     ground_layer(true, "ground-layer-over-relief");
 }
 
-/// `isard-bindings-engine`'s `ground_layer_flat`: the same on flat ground, drawn over everything there
+/// `tests/wgpu.rs`'s `ground_layer_flat`: the same on flat ground, drawn over everything there
 #[test]
 fn ground_layer_flat() {
     ground_layer(false, "ground-layer-flat");
@@ -3276,7 +3286,7 @@ fn ground_layer(lifted: bool, name: &str) {
     compare(&renderer, &view, &[(&list, &ground), (layer.draws.list(), &over)], name);
 }
 
-/// `isard-bindings-engine`'s `raster_over_relief`: a raster layer over the hill's relief, the camera tilted (zoom 10, pitch 70°,
+/// `tests/wgpu.rs`'s `raster_over_relief`: a raster layer over the hill's relief, the camera tilted (zoom 10, pitch 70°,
 /// bearing 30°), the ground lifted and drawn with its depth by the scene's ground from its relief and raster
 #[test]
 fn raster_over_relief() {
@@ -3321,7 +3331,7 @@ fn raster_over_relief() {
     compare(&renderer, &view, &[(&list, &ground)], "raster-over-relief");
 }
 
-/// `isard-bindings-engine`'s `raster_alone`: a raster layer over Web Mercator's plane from above, turned, its tiles covering the
+/// `tests/wgpu.rs`'s `raster_alone`: a raster layer over Web Mercator's plane from above, turned, its tiles covering the
 /// frame, drawn by the renderer's ground (`isard_graphic_engine::renderer::ground`) from its draw list
 #[test]
 fn raster_alone() {
@@ -3356,7 +3366,7 @@ fn raster_alone() {
     compare(&renderer, &view, &[(&list, &ground)], "raster-alone");
 }
 
-/// `isard-bindings-engine`'s `blocks_in_the_sun`: `blocks_alone`'s blocks over `raster_alone`'s raster, the sun casting their
+/// `tests/wgpu.rs`'s `blocks_in_the_sun`: `blocks_alone`'s blocks over `raster_alone`'s raster, the sun casting their
 /// shadows (azimuth 220°, altitude 35°, opacity 0.6): the blocks' depth drawn from the sun into its map and from the
 /// camera, then the frame, the ground and the blocks, and the shadows multiplied into it (`isard_graphic_engine::renderer::shadows`), the
 /// passes of the frame's graph drawn on Metal in turn
@@ -3408,7 +3418,7 @@ fn blocks_in_the_sun() {
     );
 }
 
-/// `isard-bindings-engine`'s `blocks_with_effects`: `blocks_alone`'s blocks, the camera's depth drawn, then the page's effects over
+/// `tests/wgpu.rs`'s `blocks_with_effects`: `blocks_alone`'s blocks, the camera's depth drawn, then the page's effects over
 /// the frame from the scene's (`isard_graphic_engine::renderer::effects`), each from the last one's image into the next. The layers held
 /// as a host without wgpu holds them (`isard_map::map::layer::Layer`): prepared, listed and laid through it
 #[test]
@@ -3469,7 +3479,6 @@ fn blocks_with_effects() {
     );
 
     let mut scene = Scene {
-        ground: Vec::new(),
         view: &view,
         backdrop: None,
         layers: Vec::new(),
@@ -3501,7 +3510,7 @@ fn blocks_with_effects() {
     );
 }
 
-/// `isard-bindings-engine`'s `globe_alone`: the globe seen from afar, no layer, drawn by the scene's backdrop
+/// `tests/wgpu.rs`'s `globe_alone`: the globe seen from afar, no layer, drawn by the scene's backdrop
 /// (`isard_layers::backdrop`: space, its stars and halo, the globe's sphere) from its draw list
 #[test]
 fn globe_alone() {
@@ -3530,7 +3539,7 @@ fn globe_alone() {
     );
 }
 
-/// `isard-bindings-engine`'s `custom_layer`: a custom layer (`isard_graphic_engine::renderer::custom`: an application's own WGSL, a native host's
+/// `tests/wgpu.rs`'s `custom_layer`: a custom layer (`isard_graphic_engine::renderer::custom`: an application's own WGSL, a native host's
 /// shader layer), a red triangle over the flat ground, its material interned and its pipelines made by Metal
 #[test]
 fn custom_layer() {
@@ -3551,7 +3560,7 @@ fn custom_layer() {
     compare(&renderer, &view, &[(layer.draws.list(), &layer.draws)], "custom-layer");
 }
 
-/// `isard-bindings-engine`'s `custom_layer_inputs`: a custom layer reading a uniform and a texture sampled nearest, Metal's slots
+/// `tests/wgpu.rs`'s `custom_layer_inputs`: a custom layer reading a uniform and a texture sampled nearest, Metal's slots
 /// for the graphic engine's declarations (`isard_nearest` its own sampler)
 #[test]
 fn custom_layer_inputs() {
@@ -3631,7 +3640,6 @@ fn depth_copy() {
     assert_eq!(frame_at(320.0, false), Due::Copy);
 
     let scene = Scene {
-        ground: Vec::new(),
         view: &view,
         backdrop: None,
         layers: vec![(layer.draws.list(), &layer.draws as &dyn Resources).into()],

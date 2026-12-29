@@ -9,9 +9,9 @@ const { styleValues } = await import('../../src/style/values.ts');
 
 /** A value of a style for one feature, and whether a filter keeps it */
 const evaluate = <T, P>(value: Styled<T, P>, properties: P, i: number): T | null =>
-  styleValues({ value }, [properties], undefined, i).of(value, 0);
+  styleValues({ value }, { properties: [properties] }, undefined, i).of(value, 0);
 const passes = <P>(filter: Filter<P>, properties: P, i: number): boolean =>
-  styleValues({}, [properties], filter, i).keeps(0);
+  styleValues({}, { properties: [properties] }, filter, i).keeps(0);
 const { Layer } = await import('../../src/layers/layers.ts');
 const { setAllowedOrigins, setRequestHeaders } = await import('../../src/util/requests.ts');
 
@@ -107,10 +107,12 @@ describe('map.load', () => {
     routes.set('https://data.test/gone.geojson', () => new Response('', { status: 404 }));
     routes.set('https://data.test/not.geojson', () => Response.json({ hello: 'world' }));
 
-    expect(map.load({ type: 'circles', data: 'https://data.test/gone.geojson' })).rejects.toThrow(
+    await expect(map.load({ type: 'circles', data: 'https://data.test/gone.geojson' })).rejects.toThrow(
       'gone.geojson: HTTP 404',
     );
-    expect(map.load({ type: 'fills', data: 'https://data.test/not.geojson' })).rejects.toThrow('no GeoJSON features');
+    await expect(map.load({ type: 'fills', data: 'https://data.test/not.geojson' })).rejects.toThrow(
+      'no GeoJSON features',
+    );
   });
 
   test("a data's URL asked for with the page's headers, refused out of the allowed origins", async () => {

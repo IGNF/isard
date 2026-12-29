@@ -1,5 +1,5 @@
 //! The map's basemaps by name, whatever their tiles (the Géoplateforme's rasters, `geoplateforme::basemap`; the vector
-//! styles, `vector_tiles::known_styles`): the sea's color under each and the names they had before. The SDK's
+//! styles, `vector_tiles::known_styles`): the sea's color under each and the names isard 0.5 replaced. The SDK's
 //! `setBasemap` and the native app read them.
 
 use super::geoplateforme;
@@ -21,7 +21,7 @@ pub fn sea(name: &str) -> Option<[f64; 3]> {
     }
 }
 
-/// The name now of a Géoplateforme basemap named as before isard 0.5 (`plan` is `ign-plan`); none for another name
+/// The name now of a Géoplateforme basemap by the name isard 0.5 replaced (`plan` is `ign-plan`); none for another name
 #[must_use]
 pub fn renamed(name: &str) -> Option<&'static str> {
     match name {
@@ -38,7 +38,7 @@ pub fn renamed(name: &str) -> Option<&'static str> {
 ///
 /// # Errors
 ///
-/// A name before isard 0.5, with the one it has now; a name no basemap has
+/// A name isard 0.5 replaced, with the one it has now; a name no basemap has
 pub fn check(name: &str) -> Result<(), String> {
     if let Some(now) = renamed(name) {
         return Err(format!("the basemap '{name}' is now named '{now}'"));

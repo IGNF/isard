@@ -142,10 +142,10 @@ impl Opened {
 /// `verticalOffset`): each, when said, over what a file says
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct PointCloudCrs {
-    /// Its altitudes are above the geoid (NGF-IGN69), raised by the RAF20 geoid height; else as the file's CRS says
+    /// Its altitudes are above the geoid (NGF-IGN69), raised by the geoid's height; else as the file's CRS says
     /// (Lambert 93 and the CC zones, a WKT naming IGN69 or NGF: `isard_geodesy::file_crs::geoid_by_default`)
     pub geoid: Option<bool>,
-    /// Metres of a unit of z; else the WKT's vertical unit, else 1
+    /// Metres of a unit of z; else the WKT's vertical unit (its projected one when it names no vertical), else 1
     pub vertical_scale: Option<f64>,
     /// Metres added to its altitudes where it stands (after the scale and the geoid); else 0
     pub vertical_offset: Option<f64>,
@@ -378,6 +378,7 @@ impl PointCloudLayer {
         self.queue.clear();
         self.clouds.clear();
         self.drawn.clear();
+        self.auto_intensity = None;
         self.seen = None;
     }
 
@@ -422,8 +423,8 @@ impl PointCloudLayer {
         self.host.redraw();
     }
 
-    /// Requests a second at most from now on (a server limiting them: `lidar::files::requests_per_second`); infinite
-    /// for none
+    /// Requests a second at most from now on (a server limiting them: `Opened::requests_per_second`); infinite
+    /// for no limit, as what is not a rate (0, a negative number)
     pub fn set_requests_per_second(&mut self, per_second: f64) {
         self.requests_per_second = if per_second > 0.0 { per_second } else { f64::INFINITY };
     }
@@ -506,8 +507,8 @@ impl PointCloudLayer {
     }
 
     /// Whether nodes the view wants wait for their request (wanted for too short a while as the camera moves, or held
-    /// back by the rate): still loading. Not past the budget (nothing is asked then), nor after a failure (asked again
-    /// after a pause, the layer does not hold the map back meanwhile)
+    /// back by the rate): still loading. Neither what is not there (a 404), nor what the budget has no room for (it is
+    /// not asked), nor what failed (asked again after a pause, the layer does not hold the map back meanwhile)
     fn waiting(&self) -> bool {
         let streaming = &self.streaming;
         let tree = streaming.tree();
@@ -515,7 +516,7 @@ impl PointCloudLayer {
         streaming.max_requests > 0
             && streaming.wanted().iter().any(|&node| {
                 tree.has(node, HAS_CONTENT)
-                    && !streaming.holds(node)
+                    && streaming.may_come(node)
                     && !streaming.awaits(node)
                     && !streaming.failed_before(node)
             })
@@ -622,7 +623,7 @@ impl PointCloudLayer {
         let node_points = self.streaming.content(node)?;
         let cloud = self.cloud_of(node)?;
 
-        super::pick::point(vertex, &node_points.anchor, cloud.colors)
+        super::pick::point(vertex, &node_points.anchor, &cloud.crs.units, cloud.colors)
     }
 }
 

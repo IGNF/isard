@@ -187,7 +187,7 @@ impl ProjectedGrid {
     #[wasm_bindgen(js_name = ofEpsg)]
     pub fn of_epsg(code: u32, extent: Option<Vec<f64>>, spacing: Option<f64>) -> Result<Self, JsValue> {
         let crs = Crs::from_epsg(code).ok_or_else(|| JsError::new(&format!("isard: EPSG:{code} is not built in")))?;
-        let grid = Grid::new(&crs, extent_of(extent), spacing).map_err(|e| {
+        let grid = Grid::new(&crs, extent_of(extent)?, spacing).map_err(|e| {
             thrown::<JsValue>(match e {
                 GridError::Spacing(step) => GridError::Spacing(step),
                 GridError::Conversion(never) => match never {},
@@ -212,7 +212,7 @@ impl ProjectedGrid {
         spacing: Option<f64>,
     ) -> Result<Self, JsValue> {
         let conversion = PageConversion(project);
-        let grid = Grid::new(&conversion, extent_of(extent), spacing).map_err(thrown)?;
+        let grid = Grid::new(&conversion, extent_of(extent)?, spacing).map_err(thrown)?;
 
         Ok(Self {
             grid,
@@ -261,6 +261,12 @@ impl ProjectedGrid {
     }
 }
 
-fn extent_of(extent: Option<Vec<f64>>) -> Option<[f64; 4]> {
-    extent.and_then(|e| <[f64; 4]>::try_from(e).ok())
+/// The page's `extent`, an error for what is not four numbers
+fn extent_of(extent: Option<Vec<f64>>) -> Result<Option<[f64; 4]>, JsValue> {
+    extent
+        .map(|e| {
+            <[f64; 4]>::try_from(e)
+                .map_err(|_| JsError::new("isard: a grid's extent is [west, south, east, north]").into())
+        })
+        .transpose()
 }

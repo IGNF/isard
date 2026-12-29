@@ -4,6 +4,7 @@
 use crate::engine::Engine;
 use isard_graphic_engine::renderer::feature_tables::FeatureTables;
 use isard_layers::city::extrusion::ExtrusionLayer;
+use isard_layers::feature_layers::identities::Identities;
 use isard_layers::feature_layers::style::{FeatureStyle, StyledFeatures};
 use isard_layers::feature_layers::tables::with_features;
 use wasm_bindgen::prelude::*;
@@ -28,6 +29,11 @@ impl Engine {
         key: Option<u32>,
     ) -> Result<(), JsError> {
         let style = FeatureStyle::parse(kind, style).map_err(|e| JsError::new(&e))?;
+
+        for warning in style.unsupported_warnings(&mut self.unsupported) {
+            isard_system::platform::warn(&warning);
+        }
+
         let (ramp, layer) = (style.ramp.clone(), style.layer);
         let shared = self.shared.clone();
 
@@ -77,24 +83,19 @@ impl Engine {
     /// If the text is not a JSON list
     #[wasm_bindgen(js_name = setFeatureProperties)]
     pub fn set_feature_properties(&mut self, id: u32, properties: &str, key: Option<u32>) -> Result<(), JsError> {
-        let mut count = None;
+        self.styled_features(id, key).map_or(Ok(()), |styled| {
+            styled.set_properties(properties).map_err(|e| JsError::new(&e))
+        })
+    }
 
-        with_features(
-            &mut self.map_view.layered.map.layers,
-            id,
-            key,
-            |features: &mut FeatureTables| {
-                count = Some(features.count);
-            },
-        );
-
-        let Some(count) = count else { return Ok(()) };
-        let styled = self
-            .feature_styles
-            .entry((id, key))
-            .or_insert_with(|| StyledFeatures::new(count));
-
-        styled.set_properties(properties).map_err(|e| JsError::new(&e))
+    /// The geometry types and ids of the features of a line, circle, fill, volume or extrusion layer (batch `key` of
+    /// the last; `isard_layers::feature_layers::identities::Identities::new`), sent before a style whose expressions
+    /// read them, again when the features change
+    #[wasm_bindgen(js_name = setFeatureIdentities)]
+    pub fn set_feature_identities(&mut self, id: u32, types: &[u8], ids: Vec<f64>, key: Option<u32>) {
+        if let Some(styled) = self.styled_features(id, key) {
+            styled.set_identities(Identities::new(types, ids));
+        }
     }
 
     /// The map's time (ms since 1970) for the features of layer `id` shown by their dates (`time` of their style):
@@ -129,6 +130,28 @@ impl Engine {
 }
 
 impl Engine {
+    /// The features of a layer (batch `key` of an extrusion layer) as their style sees them; none without such a layer
+    fn styled_features(&mut self, id: u32, key: Option<u32>) -> Option<&mut StyledFeatures> {
+        let mut count = None;
+
+        with_features(
+            &mut self.map_view.layered.map.layers,
+            id,
+            key,
+            |features: &mut FeatureTables| {
+                count = Some(features.count);
+            },
+        );
+
+        let count = count?;
+
+        Some(
+            self.feature_styles
+                .entry((id, key))
+                .or_insert_with(|| StyledFeatures::new(count)),
+        )
+    }
+
     /// Style of the features of a layer as their tables take it (`FeatureTables::set_style`: `FLOATS` per feature): the
     /// native scenes' (`apps/native/tests/scenes`), written already
     pub fn set_feature_style(&mut self, id: u32, style: &[f32], key: Option<u32>) {

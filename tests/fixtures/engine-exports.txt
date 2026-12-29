@@ -26,7 +26,6 @@ Engine.addTiles3d
 Engine.addVectorTiles
 Engine.addVolumes
 Engine.adoptAtlases
-Engine.backend
 Engine.bounds
 Engine.camera
 Engine.cameraMoved
@@ -48,6 +47,7 @@ Engine.followAnswered
 Engine.followShown
 Engine.geoidHeight
 Engine.getFirstPerson
+Engine.glyphRangeFailed
 Engine.gpuDevice
 Engine.gpuTimings
 Engine.grab
@@ -102,6 +102,7 @@ Engine.setEffectValues
 Engine.setExtrusionAnchors
 Engine.setExtrusionBatch
 Engine.setFacades
+Engine.setFeatureIdentities
 Engine.setFeatureProperties
 Engine.setFeatureTime
 Engine.setFeatureValues
@@ -175,6 +176,7 @@ Engine.setTileLoader
 Engine.setTiles3dFacades
 Engine.setTiles3dFeatureColors
 Engine.setTiles3dFocus
+Engine.setTiles3dShown
 Engine.setTiles3dStyle
 Engine.setTiles3dTime
 Engine.setUrlCheck
@@ -231,6 +233,7 @@ FeatureExpressions.computesNames
 FeatureExpressions.constructor
 FeatureExpressions.kept
 FeatureExpressions.names
+FeatureExpressions.setIdentities
 FeatureExpressions.setNumbers
 FeatureExpressions.setValues
 FeatureExpressions.unsupported

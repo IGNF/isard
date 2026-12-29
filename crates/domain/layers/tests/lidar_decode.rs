@@ -45,7 +45,7 @@ fn through_task(points: NodePoints, bytes: &'static [u8], grid: PositionGrid) ->
         url: "https://points.test/node".to_owned(),
         range: None,
         points,
-        grid,
+        grid: Box::new(grid),
         urgent: true,
     });
     let (served, input) = (Served(bytes), node.to_bytes());

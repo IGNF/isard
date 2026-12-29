@@ -85,7 +85,7 @@ impl Engine {
 
         change(image);
 
-        let ground = |[lon, lat]: [f64; 2]| self.map_view.layered.map.elevation_at(lon, lat);
+        let ground = |[lon, lat]: [f64; 2]| self.map_view.layered.map.altitude_above_sea(lon, lat);
         let camera = self.layer::<SceneImage>(id).and_then(|image| image.camera(&ground));
 
         if let (Some(camera), Some(image)) = (camera, self.layer_mut::<SceneImage>(id)) {
@@ -195,7 +195,7 @@ impl Engine {
         Ok(self.add_layer(Box::new(image)))
     }
 
-    /// Moves an image in the scene: to `place` (`PagePlace` as JSON: `{"camera": …}`, thrown from a camera, its
+    /// Moves an image in the scene: to `place` (`NewPlace` as JSON: `{"camera": …}`, thrown from a camera, its
     /// metadata's cameras let go of, or `{"corners": …}`, laid on a quad); from a camera to a quad or back, its image
     /// copied again after (`setSceneImageFrame`)
     ///

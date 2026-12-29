@@ -6,7 +6,9 @@ by range requests.
 - **Tile table**: PLAN IGN in the Géoplateforme's Lambert-93 tile matrix set, drawn as a raster layer
   (`map.addGeoPackage`) and reprojected from its grid as a WMTS's is.
 - **Feature table**: the forts, stored in Lambert-93, read as GeoJSON in longitudes and latitudes
-  (`openGeoPackage(url).features`) and drawn with the feature layers. Their positions are approximate.
+  (`openGeoPackage(url).features`) and drawn with the feature layers. Their positions are approximate. Their properties
+  are the table's columns, named exactly as the file writes them: this file's `name` is `p.name`, a column `NOM` would
+  be `p.NOM`.
 
 Beyond the file's area, OpenStreetMap's basemap. See [GeoPackage](../layers/rasters#geopackage).
 

@@ -11,6 +11,7 @@ use isard_layers::city::models::layer::{HeldModels, upload};
 use isard_layers::city::models::{Glow, Instance, ModelLayer};
 use isard_layers::city::native::decode_images;
 use isard_layers::city::placed::models::{BuiltInModel, TreeColors};
+use isard_map::ground::AltitudeReference;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -25,15 +26,15 @@ pub struct ModelFiles {
 
 impl<B: NativeBackend> NativeMap<B> {
     /// Adds a layer of the model file at `url`, loaded by the map's model tasks, standing at `instances`, their
-    /// altitudes above the relief (`above_ground`) or above the ellipsoid; its id. A file that cannot be loaded is told
+    /// altitudes above `reference`; its id. A file that cannot be loaded is told
     /// and leaves the layer empty
     pub fn add_model_file(
         &mut self,
         url: &str,
         format: ModelFormat,
-        (instances, above_ground): (Vec<Instance>, bool),
+        (instances, reference): (Vec<Instance>, AltitudeReference),
     ) -> u32 {
-        let mut layer = HeldModels::new(self.gpu(), ModelLayer::new(Vec::new(), above_ground));
+        let mut layer = HeldModels::new(self.gpu(), ModelLayer::new(Vec::new(), reference));
 
         layer.models.set_instances(instances);
         layer.models.place_at(self.map_view.layered.map.time);
@@ -58,7 +59,7 @@ impl<B: NativeBackend> NativeMap<B> {
         let model = BuiltInModel::of(name).ok_or_else(|| format!("no built-in model {name}"))?;
         let mesh = model.mesh(TreeColors::default());
         let gpu = self.gpu();
-        let mut models = HeldModels::new(gpu, ModelLayer::new(Vec::new(), true));
+        let mut models = HeldModels::new(gpu, ModelLayer::new(Vec::new(), AltitudeReference::Ground));
         let (uploaded, reach) = upload(gpu, &mesh, Vec::new());
 
         models.models.glow = glow;
@@ -148,7 +149,7 @@ mod tests {
 
         map.map_view.layered.map.time = time;
 
-        let file = map.add_model_file("missing.glb", ModelFormat::Glb, (Vec::new(), true));
+        let file = map.add_model_file("missing.glb", ModelFormat::Glb, (Vec::new(), AltitudeReference::Ground));
         let built_in = map.add_built_in_models("broadleaved", None).expect("a built-in tree");
 
         for id in [file, built_in] {

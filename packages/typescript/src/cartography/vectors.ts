@@ -76,6 +76,8 @@ export abstract class VectorLayerBase extends Layer {
   private changedStyle: VectorLayerStyle | undefined;
   /** The whole layer shown (`setVisible`), over each style layer's visibility */
   private shown = true;
+  /** @internal Called as the layer is shown or hidden (`setVisible`): the raster layers of its style follow it */
+  readonly whenShown: (() => void)[] = [];
   /** Whether the picking answers its features (`setPickable`) */
   private pickable = true;
   /** How many of its first style layers are drawn under the raster layers it is over (`setUnder`) */
@@ -278,9 +280,17 @@ export abstract class VectorLayerBase extends Layer {
     };
   }
 
+  /** @internal Whether the layer is shown (`setVisible`) */
+  get visible(): boolean {
+    return this.shown;
+  }
+
   setVisible(visible: boolean): void {
     this.shown = visible;
     this.sendShown(this.map.engine, this.id);
+    this.whenShown.forEach((follow) => {
+      follow();
+    });
     this.map.requestRender();
   }
 

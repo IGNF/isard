@@ -8,13 +8,14 @@
  *   own reader (the `pmtiles` package): each archive's header and metadata, and the bytes of tiles asked by level and
  *   position (decompressed, null where the archive has none); tile ids on the Hilbert curve.
  * - `tests/fixtures/sqlite.json`: SQLite databases (`tests/fixtures/archives/*.sqlite`) written by SQLite itself (Bun's
- *   `bun:sqlite`), pages of 512 to 65,536 bytes, rows longer than a page, an index; the rows each table holds in rowid
+ *   `bun:sqlite`), pages of 512 to 65,536 bytes, rows longer than a page, an index, a table `WITHOUT ROWID`; the rows each table holds in rowid
  *   order and rows found through an index, as SQLite answers them.
  * - `tests/fixtures/mbtiles.json`: MBTiles files (`tests/fixtures/archives/*.mbtiles`) in both layouts the
- *   specification allows (a `tiles` table; `map` and `images`), their metadata and their tiles by level and position
+ *   specification allows (a `tiles` table; `map` and `images`) and Planetiler's (`tiles_shallow` and `tiles_data`),
+ *   their metadata and their tiles by level and position
  *   (rows counted from the north, gzipped tiles ungzipped), as SQLite answers the specification's query.
  *
- * Read by the TypeScript tests (`packages/typescript/test/data/sqlite.test.ts` and those of the archives) and by the
+ * Read by the TypeScript tests (`packages/typescript/test/cartography/archives.test.ts`, `geopackage.test.ts`) and by the
  * Rust tests (`crates/technique/graphic-engine/tests/sqlite.rs`, `crates/domain/layers/tests/archives.rs`).
  */
 
@@ -222,13 +223,77 @@ const sqliteCases = [
   return result;
 });
 
+/** The keys a table may have: a table `WITHOUT ROWID` over several pages, an INTEGER primary key written after the
+ * columns, names in quotes, indexes that do not hold every row or not in the usual order */
+const fillKeys = (db: Database) => {
+  db.run(
+    'CREATE TABLE shallow (tile_row INTEGER, label TEXT, zoom INTEGER, id INTEGER, PRIMARY KEY (zoom, tile_row)) WITHOUT ROWID',
+  );
+  db.run(
+    'CREATE TABLE apart (NOM TEXT, "Nom commune" TEXT, "Nom voie" TEXT, id INTEGER, PRIMARY KEY (id), UNIQUE (NOM))',
+  );
+  db.run('CREATE TABLE some (n INTEGER, m INTEGER, label TEXT COLLATE NOCASE)');
+  db.run('CREATE INDEX some_large ON some (n) WHERE n > 5');
+  db.run('CREATE INDEX some_descending ON some (m DESC)');
+  db.run('CREATE INDEX some_labels ON some (label)');
+  for (let i = 0; i < 400; i += 1) {
+    const label = i % 40 === 7 ? `long ${i} `.repeat(200) : `row ${i}`;
+
+    db.run('INSERT INTO shallow VALUES (?, ?, ?, ?)', [(i * 7) % 100, label, Math.floor(i / 100), i]);
+  }
+  for (let i = 1; i <= 20; i += 1) {
+    db.run('INSERT INTO apart VALUES (?, ?, ?, ?)', [`nom ${i}`, `commune ${i}`, `voie ${i}`, i * 10]);
+    db.run('INSERT INTO some VALUES (?, ?, ?)', [i, i, i % 2 ? `Label ${i}` : `label ${i}`]);
+  }
+};
+
+const keysCase = () => {
+  const db = database('keys.sqlite', 512, fillKeys);
+  const rows = (sql: string) => (db.query(sql).all() as Record<string, unknown>[]).map(jsonRow);
+  const lookup = (table: string, columns: string[], values: (string | number)[]) => ({
+    table,
+    columns,
+    values,
+    row:
+      rows(
+        `SELECT * FROM ${table} WHERE ${columns.map((c, i) => `${c} = ${JSON.stringify(values[i]).replaceAll('"', "'")}`).join(' AND ')}`,
+      )[0] ?? null,
+  });
+  const result = {
+    file: 'archives/keys.sqlite',
+    pageSize: 512,
+    schema: rows('SELECT type, name, tbl_name AS tableName, sql FROM sqlite_master ORDER BY rowid'),
+    tables: {
+      shallow: rows('SELECT * FROM shallow ORDER BY zoom, tile_row'),
+      apart: rows('SELECT rowid AS rowid, * FROM apart ORDER BY rowid'),
+      some: rows('SELECT rowid AS rowid, * FROM some ORDER BY rowid'),
+    },
+    lookups: [
+      lookup('shallow', ['zoom', 'tile_row'], [2, 49]),
+      lookup('shallow', ['zoom', 'tile_row'], [0, 0]),
+      lookup('shallow', ['zoom', 'tile_row'], [3, 100]),
+      lookup('shallow', ['id'], [207]),
+      lookup('apart', ['id'], [70]),
+      lookup('apart', ['nom'], ['nom 7']),
+      lookup('some', ['n'], [3]),
+      lookup('some', ['n'], [8]),
+      lookup('some', ['m'], [3]),
+      lookup('some', ['label'], ['Label 13']),
+    ],
+  };
+
+  db.close();
+
+  return result;
+};
+
 writeFileSync(
   join(fixtures, 'sqlite.json'),
   `${JSON.stringify({
     about:
       'SQLite databases written by SQLite, their schema (sqlite_master), each table in rowid order (`rowid` added), rows found through an index (the first in rowid order, null for none); bytes as { blob: base64 }; written by scripts/test/archives-fixture.ts',
     reference: `SQLite ${(new Database(':memory:').query('SELECT sqlite_version() AS v').get() as { v: string }).v}`,
-    databases: sqliteCases,
+    databases: [...sqliteCases, keysCase()],
   })}\n`,
 );
 
@@ -286,6 +351,29 @@ const mbtilesCases = [
       }
     },
   },
+  {
+    name: 'compact.mbtiles',
+    about: "Planetiler's default: `tiles_shallow` (WITHOUT ROWID) and `tiles_data`, the `tiles` view over them",
+    fill: (db: Database) => {
+      db.run('CREATE TABLE metadata (name TEXT, value TEXT)');
+      // The statements of Planetiler's `Mbtiles.java`
+      db.run(
+        'CREATE TABLE tiles_shallow (zoom_level integer, tile_column integer, tile_row integer, tile_data_id integer, primary key(zoom_level,tile_column,tile_row)) without rowid',
+      );
+      db.run('CREATE TABLE tiles_data (tile_data_id integer primary key, tile_data blob)');
+      db.run(
+        'CREATE VIEW tiles AS select tiles_shallow.zoom_level as zoom_level, tiles_shallow.tile_column as tile_column, tiles_shallow.tile_row as tile_row, tiles_data.tile_data as tile_data from tiles_shallow join tiles_data on tiles_shallow.tile_data_id = tiles_data.tile_data_id',
+      );
+      for (const [name, value] of metadata) db.run('INSERT INTO metadata VALUES (?, ?)', [name ?? '', value ?? '']);
+      present.forEach(([z, x, y], i) => {
+        // Every tile of an odd column the same image
+        const id = x % 2 ? 0 : i + 1;
+
+        db.run('INSERT INTO tiles_shallow VALUES (?, ?, ?, ?)', [z, x, 2 ** z - 1 - y, id]);
+        db.run('INSERT OR IGNORE INTO tiles_data VALUES (?, ?)', [id, stored(z, x, y)]);
+      });
+    },
+  },
 ].map(({ name, about, fill }) => {
   const db = database(name, 1024, fill);
   const tile = db.query('SELECT tile_data FROM tiles WHERE zoom_level = ? AND tile_column = ? AND tile_row = ?');
@@ -317,7 +405,7 @@ writeFileSync(
   join(fixtures, 'mbtiles.json'),
   `${JSON.stringify({
     about:
-      'MBTiles files in both layouts, read by SQLite with the specification query (rows counted from the south in the file, from the north here: y), gzipped tiles ungzipped, bytes in base64, null where the file has none; written by scripts/test/archives-fixture.ts',
+      'MBTiles files in their three layouts, read by SQLite with the specification query (rows counted from the south in the file, from the north here: y), gzipped tiles ungzipped, bytes in base64, null where the file has none; written by scripts/test/archives-fixture.ts',
     reference: 'MBTiles 1.3 (mapbox/mbtiles-spec) through SQLite',
     files: mbtilesCases,
   })}\n`,
@@ -517,7 +605,7 @@ const featuresFile = new Database(featuresPath);
   "INSERT INTO gpkg_contents VALUES ('sites', 'features', 'Sites', 'Some sites', 2154), ('notes', 'attributes', 'Notes', '', NULL)",
   'CREATE TABLE gpkg_geometry_columns (table_name TEXT, column_name TEXT, geometry_type_name TEXT, srs_id INTEGER, z INTEGER, m INTEGER, PRIMARY KEY (table_name, column_name))',
   "INSERT INTO gpkg_geometry_columns VALUES ('sites', 'Shape', 'GEOMETRY', 2154, 2, 0)",
-  'CREATE TABLE sites (fid INTEGER PRIMARY KEY AUTOINCREMENT, Shape BLOB, name TEXT, height REAL, floors INTEGER, photo BLOB)',
+  'CREATE TABLE sites (fid INTEGER PRIMARY KEY AUTOINCREMENT, Shape BLOB, name TEXT, "Nom commune" TEXT, "Nom voie" TEXT, HAUTEUR REAL, floors INTEGER, photo BLOB)',
   'CREATE TABLE notes (id INTEGER PRIMARY KEY, note TEXT)',
   "INSERT INTO notes VALUES (4, 'une « note »')",
 ].forEach((sql) => {
@@ -529,12 +617,19 @@ geometriesWritten.forEach((geometry, i) => {
   const blob = Buffer.concat([header, geometry ? wkbOf(geometry) : Buffer.alloc(0)]);
 
   featuresFile
-    .query('INSERT INTO sites (Shape, name, height, floors, photo) VALUES (?, ?, ?, ?, ?)')
-    .run(blob, i % 5 === 4 ? null : `Site « ${i} »\n`, i / 4, i - 3, Buffer.from([i]));
+    .query(
+      'INSERT INTO sites (Shape, name, "Nom commune", "Nom voie", HAUTEUR, floors, photo) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    )
+    .run(blob, i % 5 === 4 ? null : `Site « ${i} »\n`, `commune ${i % 3}`, `voie ${i}`, i / 4, i - 3, Buffer.from([i]));
 });
 
 const featureTables = [
-  { table: 'sites', srs: 2154, columns: 'fid, name, height, floors', geometries: geometriesWritten },
+  {
+    table: 'sites',
+    srs: 2154,
+    columns: 'fid, name, "Nom commune", "Nom voie", HAUTEUR, floors',
+    geometries: geometriesWritten,
+  },
   { table: 'notes', srs: null, columns: 'id, note', geometries: [null] },
 ].map(({ table, srs, columns, geometries }) => ({
   table,

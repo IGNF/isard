@@ -1,15 +1,18 @@
-//! Domain · geodesy — a proj4 definition read into a CRS (`parse`) or its parameters (`parameters`), as an application registers one
-//! (`'+proj=lcc +lat_1=49 …'`, the form of proj4js's `defs`) or a Potree's metadata gives it, without PROJ.
+//! Domain · geodesy — a proj4 definition read into a CRS (`parse`) or its parameters (`parameters`), as an application
+//! registers one (`'+proj=lcc +lat_1=49 …'`, the form of proj4js's `defs`) or a Potree's metadata gives it, without
+//! PROJ.
 //!
 //! Read: a Lambert conformal conic of one or two standard parallels (`lcc`), a transverse Mercator (`tmerc`) or a UTM
 //! zone (`utm`), a polar stereographic (`stere` at a pole), longitudes and latitudes (`longlat`), Web Mercator (`merc`
 //! on its sphere), and `+init=epsg:N` for a CRS built in. Only on WGS 84's datum, as the rest of isard: the ellipsoid
-//! GRS 80 or WGS 84 (`+ellps`, `+datum=WGS84`, or one within a metre by `+a` with `+rf` or `+b`), without a shift; in
+//! GRS 80 or WGS 84 (`+ellps`, `+datum=WGS84` or `NAD83`, or one within a metre by `+a` with `+rf` or `+b`), without a
+//! shift (`datum`, the WKT reader's rule too); in
 //! metres, on Greenwich. Any other key, method or datum is refused by name (`Proj4Error`), never approximated.
 //! Checked against PROJ on `tests/fixtures/proj4.json`.
 
 use crate::crs::{Crs, CrsParameters};
-use crate::projection::{Ellipsoid, Transverse};
+use crate::datum::taken_as_wgs84;
+use crate::projection::{Conic, Ellipsoid, Transverse};
 // The WKT reader's numbers: one parser of decimals, lighter than the standard library's in WebAssembly
 use crate::wkt::decimal;
 use std::fmt;
@@ -79,7 +82,7 @@ impl<'a> Definition<'a> {
         if !pairs.iter().any(|(key, _)| *key == "proj" || *key == "init") {
             return Err(Proj4Error::NotProj4);
         }
-        // `wktext` and `nadgrids=@null` come with Web Mercator only (checked there)
+        // `wktext` comes with Web Mercator only, `nadgrids` is read as `@null` alone: both checked in `parse`
         if let Some((key, _)) = pairs
             .iter()
             .find(|(key, _)| !KEYS.contains(key) && *key != "wktext" && *key != "nadgrids")
@@ -101,25 +104,28 @@ impl<'a> Definition<'a> {
     /// A number, or `default` when the key is not there
     fn number(&self, key: &str, default: f64) -> Result<f64, Proj4Error> {
         self.text(key).map_or(Ok(default), |value| {
-            decimal(value.as_bytes()).ok_or_else(|| Proj4Error::Parameter(key.to_owned()))
+            decimal(value.as_bytes())
+                .filter(|number| number.is_finite())
+                .ok_or_else(|| Proj4Error::Parameter(key.to_owned()))
         })
     }
 
-    /// The ellipsoid, if the datum is WGS 84's
+    /// The ellipsoid, if the datum is taken as WGS 84. Of PROJ's named datums, only these three are on its ellipsoid
+    /// or GRS 80
     fn ellipsoid(&self) -> Result<Ellipsoid, Proj4Error> {
-        let named = match (self.text("datum"), self.text("ellps")) {
+        let datum = self.text("datum");
+        let named = match (datum, self.text("ellps")) {
             (Some("WGS84"), _) | (None, Some("WGS84")) => Some(Ellipsoid::WGS84),
-            (Some(_), _) => return Err(Proj4Error::Datum),
-            (None, Some("GRS80")) => Some(Ellipsoid::GRS80),
-            (None, Some(_)) => None,
+            (Some("NAD83" | "GGRS87"), _) | (None, Some("GRS80")) => Some(Ellipsoid::GRS80),
+            (Some(_), _) | (None, Some(_)) => None,
             (None, None) => self.axes()?,
         };
-        let shifted = self
+        let shift = self
             .text("towgs84")
-            .is_some_and(|shift| shift.split(',').any(|n| decimal(n.as_bytes()) != Some(0.0)));
+            .map(|shift| shift.split(',').map(|n| decimal(n.as_bytes())));
 
         named
-            .filter(|ellipsoid| ellipsoid.is_wgs84() && !shifted)
+            .filter(|ellipsoid| taken_as_wgs84(datum.unwrap_or_default(), *ellipsoid, shift))
             .ok_or(Proj4Error::Datum)
     }
 
@@ -192,10 +198,14 @@ pub fn parameters(text: &str) -> Result<CrsParameters, Proj4Error> {
 
     let method = definition.text("proj").unwrap_or_default();
 
+    // `@null` is PROJ's grid of null shifts; any other is a shift isard does not compute
+    if definition.text("nadgrids").is_some_and(|grids| grids != "@null") {
+        return Err(Proj4Error::Datum);
+    }
     if method == "merc" {
         return web_mercator(&definition);
     }
-    if definition.has("nadgrids") || definition.has("wktext") {
+    if definition.has("wktext") {
         return Err(Proj4Error::Datum);
     }
 
@@ -211,18 +221,24 @@ pub fn parameters(text: &str) -> Result<CrsParameters, Proj4Error> {
     }
 }
 
-/// Lambert's conformal conic: of two standard parallels, or one (`+lat_2` left out); no scale
+/// Lambert's conformal conic: of two standard parallels, or one (`+lat_2` left out); no scale. What is left out is
+/// PROJ's: 0, but the origin's latitude of a conic of one parallel, that parallel
 fn conic(definition: &Definition, ellipsoid: Ellipsoid) -> Result<CrsParameters, Proj4Error> {
     if !is(definition.scale()?, 1.0) {
         return Err(Proj4Error::Parameter("k_0".to_owned()));
     }
 
-    let lat1 = definition.number("lat_1", definition.number("lat_0", 0.0)?)?;
+    let lat1 = definition.number("lat_1", 0.0)?;
     let lat2 = definition.number("lat_2", lat1)?;
+    let lat0 = definition.number("lat_0", if definition.has("lat_2") { 0.0 } else { lat1 })?;
+
+    if !Conic::is_defined(lat1, lat2) {
+        return Err(Proj4Error::Parameter("lat_1".to_owned()));
+    }
 
     Ok(CrsParameters::Conic {
         ellipsoid,
-        origin: (definition.number("lat_0", lat1)?, definition.number("lon_0", 0.0)?),
+        origin: (lat0, definition.number("lon_0", 0.0)?),
         parallels: (lat1, lat2),
         false_origin: definition.false_origin()?,
     })
@@ -328,7 +344,8 @@ mod tests {
                 "+proj=utm +zone=31 +ellps=intl +towgs84=-87,-98,-121",
                 Proj4Error::Datum,
             ),
-            ("+proj=utm +zone=18 +datum=NAD83", Proj4Error::Datum),
+            ("+proj=tmerc +lon_0=24 +datum=GGRS87", Proj4Error::Datum),
+            ("+proj=utm +zone=18 +datum=NAD27", Proj4Error::Datum),
             (
                 "+proj=tmerc +ellps=GRS80 +units=us-ft",
                 Proj4Error::Unit("us-ft".to_owned()),
@@ -342,9 +359,22 @@ mod tests {
                 Proj4Error::Parameter("zone".to_owned()),
             ),
             ("+init=epsg:27572", Proj4Error::UnknownCode(27572)),
+            ("+proj=longlat +ellps=GRS80 +nadgrids=foo.gsb", Proj4Error::Datum),
+            (
+                "+proj=merc +a=6378137 +b=6378137 +nadgrids=foo.gsb +wktext",
+                Proj4Error::Datum,
+            ),
         ] {
             assert_eq!(parse(text), Err(error), "{text}");
         }
+    }
+
+    #[test]
+    fn a_grid_of_null_shifts_is_no_shift() {
+        assert_eq!(
+            parse("+proj=longlat +ellps=GRS80 +nadgrids=@null"),
+            parse("+proj=longlat +ellps=GRS80")
+        );
     }
 
     #[test]

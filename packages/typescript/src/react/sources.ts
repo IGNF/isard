@@ -9,10 +9,10 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FeatureCollection, Properties } from '../data/features.ts';
 import type { FeatureFile } from '../data/files.api.ts';
+import { download } from '../map/layer-spec.ts';
 import type { GeoMap } from '../map.ts';
 import type { ogcFeatures as ogcFeaturesOf } from '../services/services.api.ts';
 import type { TimedField, WindComponents } from '../types.api.ts';
-import { request } from '../util/fetch.ts';
 import { useMap } from './context.ts';
 
 /** Something a component loads: `$source` tells two sources apart (the same key, the same thing loaded), `load` loads
@@ -31,13 +31,7 @@ export const source = <T>(key: string, load: (signal: AbortSignal) => Promise<T>
 
 /** A GeoJSON file */
 export const geojson = <P = Properties>(url: string): Source<FeatureCollection<P>> =>
-  source(`geojson:${url}`, async (signal) => {
-    const response = await request(url, { signal });
-
-    if (!response.ok) throw new Error(`${url}: ${response.status}`);
-
-    return response.json();
-  });
+  source(`geojson:${url}`, async (signal) => (await download(url, signal)) as FeatureCollection<P>);
 
 /** A Shapefile (its zip, or its `.shp` with its parts beside it), read by the layer it is given to off the page,
  * reprojected from its `.prj` */

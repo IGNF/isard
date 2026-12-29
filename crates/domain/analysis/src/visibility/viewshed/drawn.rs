@@ -49,19 +49,19 @@ impl Viewshed {
 
     /// The frame's passes seen from `view` on a canvas of `canvas` device pixels (`pixel_ratio` of them a CSS pixel),
     /// reading `camera_depth` (the camera's depth of the solid scene packed in a color). `ground` is the relief's
-    /// altitude under a point as drawn there (degrees; 0 without relief), `exaggeration` the relief's (None: the map
-    /// has none)
+    /// altitude under a point as drawn there (degrees; 0 without relief), `sea` the sea level's there as the relief
+    /// draws it, `exaggeration` the relief's (None: the map has none)
     pub fn prepare(
         &mut self,
         gpu: &dyn Gpu,
         (view, canvas, pixel_ratio): (&View, (u32, u32), f32),
         camera_depth: Option<Object>,
-        (ground, exaggeration): (impl FnMut(f64, f64) -> f64, Option<f64>),
+        (ground, sea, exaggeration): (impl FnMut(f64, f64) -> f64, impl Fn(f64, f64) -> f64, Option<f64>),
     ) {
         let Some(settings) = &self.settings else {
             return;
         };
-        let frame = settings.frame(view, ground, exaggeration, pixel_ratio);
+        let frame = settings.frame(view, ground, (sea, exaggeration), pixel_ratio);
         let drawn = self
             .drawn
             .get_or_insert_with(|| Drawn::new(gpu, crate::visibility::viewshed::OBSERVERS));
@@ -70,6 +70,11 @@ impl Viewshed {
         self.outlines
             .prepare(gpu, &view.view_proj, canvas, frame.outline.as_slice());
         self.faces = frame.faces;
+    }
+
+    /// Why its targets could not be made, given once: nothing is then drawn
+    pub fn refusal(&mut self) -> Option<String> {
+        self.drawn.as_mut()?.refusal()
     }
 
     /// What the frame's walk draws before the frame (`SceneAnalyses::observer_depths`): each face of the observers'

@@ -42,6 +42,8 @@ const OTHERS: [code: number, lon: number, lat: number][] = [
 
 /** Definitions as files and applications write them (a Potree's `projection`, proj4js's `defs`) */
 const WRITTEN: [what: string, definition: string, lon: number, lat: number][] = [
+  ['NAD83, a null shift from WGS 84 in EPSG', '+proj=utm +zone=18 +datum=NAD83 +units=m', -73.98, 40.75],
+  ['GGRS87 by its name', '+proj=tmerc +lat_0=0 +lon_0=24 +k=0.9996 +x_0=500000 +y_0=0 +datum=GGRS87', 23.72, 37.98],
   ['Lambert-93 by its code', '+init=epsg:2154', 2.35, 48.85],
   ["a Potree's UTM zone", '+proj=utm +zone=31 +datum=WGS84 +units=m +no_defs', 2.35, 48.85],
   ['a UTM zone south', '+proj=utm +zone=40 +south +ellps=WGS84 +units=m', 55.45, -20.88],
@@ -58,6 +60,12 @@ const WRITTEN: [what: string, definition: string, lon: number, lat: number][] = 
     48.85,
   ],
   ['a conic of one parallel', '+proj=lcc +lat_1=45 +lat_0=45 +lon_0=0 +x_0=0 +y_0=0 +datum=WGS84 +units=m', 1.0, 46.0],
+  ['a conic of two parallels, no latitude of origin', '+proj=lcc +lat_1=49 +lat_2=44 +lon_0=3 +ellps=GRS80', 3.0, 46.5],
+  ['a conic of one parallel, no latitude of origin', '+proj=lcc +lat_1=45 +lon_0=3 +ellps=GRS80', 3.0, 46.5],
+  ['a conic without parallels', '+proj=lcc +ellps=GRS80', 3.0, 46.5],
+  ['a conic of a latitude of origin only', '+proj=lcc +lat_0=45 +ellps=GRS80', 3.0, 46.5],
+  ['a conic of opposite parallels', '+proj=lcc +lat_1=30 +lat_2=-30 +ellps=GRS80', 3.0, 46.5],
+  ['a conic of a parallel at the pole', '+proj=lcc +lat_1=90 +lat_2=45 +ellps=GRS80', 3.0, 46.5],
   [
     'a polar stereographic of scale 1 at the pole',
     '+proj=stere +lat_0=90 +lon_0=-45 +k=1 +x_0=0 +y_0=0 +datum=WGS84',
@@ -97,9 +105,10 @@ const WRITTEN: [what: string, definition: string, lon: number, lat: number][] = 
 /**
  * Whether isard reads a definition: a Lambert conformal conic without a scale, a transverse Mercator or a UTM zone, a
  * polar stereographic, longitudes and latitudes, Web Mercator; on WGS 84's datum (the ellipsoid GRS 80 or WGS 84, no
- * `+towgs84` but a null one), in metres, on Greenwich. The rest is not read: another ellipsoid, another datum (Belge 1972, OSGB36, NTF, ED50,
- * GGRS87, CH1903+, Amersfoort), a scale on a conic (NTF's Lambert II), US feet, kilometres, another method (oblique
- * Mercator, Lambert azimuthal, oblique stereographic), another prime meridian. A definition of crs.json is read.
+ * `+towgs84` but a null one), in metres, on Greenwich. The rest is not read: another ellipsoid, another datum
+ * (Belge 1972, OSGB36, NTF, ED50, GGRS87, CH1903+, Amersfoort), a scale on a conic (NTF's Lambert II), a conic PROJ
+ * refuses too (its parallels opposite, absent or at a pole), US feet, kilometres, another method (oblique Mercator,
+ * Lambert azimuthal, oblique stereographic), another prime meridian. A definition of crs.json is read.
  */
 const EXPECTED: Record<string, { code: number | null } | null> = {
   'EPSG:3812': { code: null },
@@ -114,12 +123,20 @@ const EXPECTED: Record<string, { code: number | null } | null> = {
   'EPSG:23031': null,
   'EPSG:3857': { code: 3857 },
   'EPSG:4326': { code: 4326 },
+  'NAD83, a null shift from WGS 84 in EPSG': { code: null },
+  'GGRS87 by its name': null,
   'Lambert-93 by its code': { code: 2154 },
   "a Potree's UTM zone": { code: 32631 },
   'a UTM zone south': { code: 32740 },
   'ETRS89 / UTM 31 N as a transverse Mercator with a null shift': { code: 25831 },
   'Lambert-93 with its ellipsoid by its axes': { code: 2154 },
   'a conic of one parallel': { code: null },
+  'a conic of two parallels, no latitude of origin': { code: null },
+  'a conic of one parallel, no latitude of origin': { code: null },
+  'a conic without parallels': null,
+  'a conic of a latitude of origin only': null,
+  'a conic of opposite parallels': null,
+  'a conic of a parallel at the pole': null,
   'a polar stereographic of scale 1 at the pole': { code: null },
   'UPS north as PROJ 4 wrote EPSG:32661': { code: 32661 },
   'International 1924 with a null shift, as PROJ 4 wrote EPSG:2984': null,

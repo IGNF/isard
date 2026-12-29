@@ -202,8 +202,8 @@ pub fn reflect(wgsl: &str) -> Result<Reflected, String> {
 }
 
 /// What the texels of a texture of `class` are, filterable when `filtered`
-#[cfg(feature = "reflect")]
-fn sample(class: naga::ImageClass, filtered: bool) -> Result<Sample, String> {
+#[cfg(any(feature = "reflect", feature = "metal"))]
+pub(crate) fn sample(class: naga::ImageClass, filtered: bool) -> Result<Sample, String> {
     Ok(match class {
         naga::ImageClass::Sampled { kind, .. } => match kind {
             naga::ScalarKind::Uint => Sample::Uint,
@@ -218,8 +218,8 @@ fn sample(class: naga::ImageClass, filtered: bool) -> Result<Sample, String> {
 }
 
 /// The dimension of a texture of `dim`, an array of them when `arrayed`
-#[cfg(feature = "reflect")]
-const fn dimension(dim: naga::ImageDimension, arrayed: bool) -> Dimension {
+#[cfg(any(feature = "reflect", feature = "metal"))]
+pub(crate) const fn dimension(dim: naga::ImageDimension, arrayed: bool) -> Dimension {
     match (dim, arrayed) {
         (naga::ImageDimension::D1, _) => Dimension::D1,
         (naga::ImageDimension::D2, false) => Dimension::D2,

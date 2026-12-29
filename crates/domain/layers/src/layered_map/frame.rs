@@ -1,6 +1,6 @@
 //! A map's frame, the same on every host: the one implementation of the renderer's frame
 //! (`isard_graphic_engine::renderer::frame::FrameSource`) for a `MapView`, whichever host shows it (the page's engine
-//! on wgpu, the native application on Metal).
+//! on wgpu, the native application on wgpu or Metal).
 //!
 //! `ViewFrame` runs the steps in the renderer's order and draws a view of the frame (`ViewFrame::draw_view`); what a
 //! host alone knows is asked through `ViewHost`: where the frame goes, its clock and its wake-ups, the layers and
@@ -376,8 +376,8 @@ impl<T: ViewHost> ViewFrame<'_, T> {
         drop(own);
         map_view.upload_ground(backend.memory());
 
-        // What loads may wait for the camera to rest: a frame asked for then, as a host draws a frame only when asked.
-        // None if nothing loads
+        // What loads may wait for the camera to rest: a frame asked for then, as a host draws a frame only when asked,
+        // and only while something loads
         let rests = map_view.layered.map.nav.moving_until();
 
         if moving && updated.loading {

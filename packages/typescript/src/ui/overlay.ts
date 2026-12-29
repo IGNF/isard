@@ -3,6 +3,7 @@
  * (camera moves, finer relief arriving), with a CSS transform from `map.project`: the browser only composites them,
  * nothing is laid out again.
  */
+import { MapListeners } from '../map/events.ts';
 import type { GeoMap } from '../map.ts';
 import type { LonLat, Point } from '../types.ts';
 import { RAD } from '../util/geo.ts';
@@ -54,26 +55,6 @@ const DRAG_TOLERANCE = 3;
 export interface Positioned {
   /** Places the overlay for the current camera; `size` is the canvas size in CSS pixels */
   position(size: Point): void;
-}
-
-/** Typed listeners of an overlay */
-class Emitter<E> {
-  private readonly listeners: { [K in keyof E]?: Set<(event: E[K]) => void> } = {};
-
-  on<K extends keyof E>(type: K, listener: (event: E[K]) => void): () => void {
-    const set = this.listeners[type] ?? new Set();
-
-    this.listeners[type] = set;
-    set.add(listener);
-
-    return () => set.delete(listener);
-  }
-
-  emit<K extends keyof E>(type: K, event: E[K]): void {
-    this.listeners[type]?.forEach((listener) => {
-      listener(event);
-    });
-  }
 }
 
 /** Moves `element` so that its anchor sits on `lonLat`, `height` metres above the ground, or hides it when the
@@ -154,7 +135,7 @@ export interface MarkerEvents {
 export class Marker {
   private readonly element: HTMLElement;
   private readonly anchor: Anchor;
-  private readonly events = new Emitter<MarkerEvents>();
+  private readonly events = new MapListeners<MarkerEvents>();
   private offset: Point;
   private draggable: boolean;
   private lonLat: LonLat = [0, 0];
@@ -409,7 +390,7 @@ export class Popup {
   private readonly closeButton: HTMLButtonElement | undefined;
   private readonly anchor: Anchor;
   private readonly closeOnClick: boolean;
-  private readonly events = new Emitter<PopupEvents>();
+  private readonly events = new MapListeners<PopupEvents>();
   private offset: Point;
   private lonLat: LonLat = [0, 0];
   private height = 0;
@@ -513,7 +494,7 @@ export class Popup {
     this.map = map;
     map.attachOverlay(this, this.container);
     if (this.closeOnClick) {
-      // From the next task on: a popup opened by a map click must not be closed by that same click
+      // Once the click's listeners are done: a popup opened by a map click must not be closed by that same click
       queueMicrotask(() => {
         if (this.map === map && !this.stopListening) this.stopListening = map.on('click', () => this.remove());
       });
@@ -565,7 +546,7 @@ const multiply = (a: ArrayLike<number>, b: ArrayLike<number>): number[] =>
 
 /**
  * An element standing in 3D at a position: a video, a web page, a sign, `width` metres wide on the ground, facing
- * `heading`. Placed after each frame by a CSS 3D transform (the element is not drawn by WebGL: the scene does not
+ * `heading`. Placed after each frame by a CSS 3D transform (the element is not drawn by the engine: the scene does not
  * hide it); hidden when its position is behind the camera
  */
 export class Panel {
@@ -625,7 +606,7 @@ export class Panel {
 
   addTo(map: GeoMap): this {
     if (this.map === map) return this;
-    // From another map: off it first (its popup with it); a popup opened before the marker is added stays open
+    // From another map: off it first
     if (this.map) this.remove();
     this.map = map;
     map.attachOverlay(this, this.element);

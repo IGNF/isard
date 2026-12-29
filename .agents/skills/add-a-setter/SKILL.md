@@ -9,8 +9,8 @@ The why is in `readable-parameters`. Here, the steps.
 
 ## 1. Declared in Rust, or written by hand?
 
-**In the target, a public setter is always declared in Rust and generated** (`generated-api`). Writing it by hand as in
-section 2 is only for `main` code not yet ported, and for the web host layer (DOM).
+**A public setter is always declared in Rust and generated** (`generated-api`). Writing it by hand as in
+section 2 is only for the web host layer (DOM).
 
 - **A map setting, or a layer wasm-facade can generate** (feature layers, settings): declare it in
   its trade's module with its attributes, then `bun run api`. Example:

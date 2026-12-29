@@ -6,6 +6,7 @@
 //! `ept-data/{d-x-y-z}.laz`, decoded in the workers (`laz::decompress_file`).
 
 use crate::lidar::copc::{Entry, Info, Key, Page};
+use crate::lidar::json::{cube_side, numbers};
 use serde_json::Value;
 
 /// What the reader keeps of an `ept.json`
@@ -23,18 +24,6 @@ pub struct Ept {
     pub altitudes: [f64; 2],
 }
 
-/// The numbers of a JSON array of `N` numbers
-fn numbers<const N: usize>(value: &Value) -> Option<[f64; N]> {
-    let list = value.as_array().filter(|a| a.len() == N)?;
-    let mut out = [0.0; N];
-
-    for (o, v) in out.iter_mut().zip(list) {
-        *o = v.as_f64().filter(|v| v.is_finite())?;
-    }
-
-    Some(out)
-}
-
 /// The metadata of an EPT (`ept.json`)
 ///
 /// # Errors
@@ -44,15 +33,7 @@ fn numbers<const N: usize>(value: &Value) -> Option<[f64; N]> {
 pub fn parse(bytes: &[u8]) -> Result<Ept, String> {
     let json: Value = serde_json::from_slice(bytes).map_err(|e| format!("ept.json: {e}"))?;
     let [xmin, ymin, zmin, xmax, ymax, zmax] = numbers::<6>(&json["bounds"]).ok_or("ept.json without its bounds")?;
-    let side = xmax - xmin;
-
-    if side.is_nan()
-        || side <= 0.0
-        || ((ymax - ymin) - side).abs() > side * 1e-6
-        || ((zmax - zmin) - side).abs() > side * 1e-6
-    {
-        return Err("ept.json's bounds are not a cube".into());
-    }
+    let side = cube_side([xmin, ymin, zmin], [xmax, ymax, zmax]).ok_or("ept.json's bounds are not a cube")?;
 
     let span = json["span"]
         .as_f64()

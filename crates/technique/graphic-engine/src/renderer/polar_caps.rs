@@ -1,18 +1,17 @@
-//! The polar caps of a raster layer: past Web Mercator's last latitude (85.05°), where no tile reaches, each pole's image
-//! (the pole seen from above) laid on a disc of the globe's sphere, over it and under the tiles (`Material::Caps`,
-//! `shaders/passes/backdrop/caps.wgsl`).
+//! The polar caps of a raster layer: past Web Mercator's last latitude (85.05°), where no tile reaches, each pole's
+//! image (the pole seen from above) laid on a disc of the globe's sphere, over it and under the tiles
+//! (`Material::Caps`, `shaders/passes/backdrop/caps.wgsl`).
 
 use super::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources};
 use super::ground::Grid;
 use crate::scene::tile_grid;
+use crate::shaders::CAP;
 use isard_rhi::memory::{Buffer, BufferUse, Gpu, Group, Handle, Image};
 use std::f32::consts::PI;
 use std::rc::Rc;
 
 /// Patches of a cap, around the pole: their outer edge as round as the tiles' it meets (a chord of 1.4°)
 const PATCHES: u32 = 16;
-/// From Web Mercator's last latitude to the pole (radians), as `caps.wgsl`'s `CAP`
-const CAP: f32 = 0.086_374_1;
 /// A cap is drawn a little wider than that, under the tiles' edge (drawn after it): no crack between their vertices and
 /// the cap's shows the globe's color
 const REACH: f32 = 1.01;

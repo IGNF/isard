@@ -1,10 +1,10 @@
 /**
  * Writes tests/fixtures/wkt.json, read by isard-geodesy's tests (crates/domain/geodesy/tests/wkt.rs) and the SDK's
  * (packages/typescript/test/geodesy/contracts.test.ts): each CRS's WKT as PROJ writes it (`projinfo EPSG:<code> -o
- * WKT1_GDAL|WKT1_ESRI|WKT2_2019`, and the same without its AUTHORITY and ID), what isard must read of it (`EXPECTED`
- * below: a name, `projection` for one made from its parameters, null for one isard does not place), whether its axes
- * put the latitude first, and where PROJ places a point with its projection (`projinfo <wkt> -o PROJ`, its datum shift
- * left out, then `proj`).
+ * WKT1_GDAL|WKT1_ESRI|WKT2_2019|WKT2_2015`, and the same without its AUTHORITY and ID), what isard must read of it
+ * (`EXPECTED` below: a name, `projection` for one made from its parameters, null for one isard does not place),
+ * whether its axes put the latitude first, and where PROJ places a point with its projection (`projinfo <wkt> -o
+ * PROJ`, its datum shift left out, then `proj`).
  *
  *   bun scripts/test/wkt-fixture.ts          PROJ's `projinfo` and `proj` on the PATH
  */
@@ -12,6 +12,7 @@
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { projRelease } from './proj.ts';
 
 const root = join(import.meta.dir, '../..');
 
@@ -38,19 +39,29 @@ const CRSS: [code: number, lon: number, lat: number][] = [
   [23031, 2.35, 48.85],
   [2263, -73.98, 40.75],
 ];
-const VARIANTS = ['WKT1_GDAL', 'WKT1_GDAL without its codes', 'WKT1_ESRI', 'WKT2_2019', 'WKT2_2019 without its codes'];
+const VARIANTS = [
+  'WKT1_GDAL',
+  'WKT1_GDAL without its codes',
+  'WKT1_ESRI',
+  'WKT2_2019',
+  'WKT2_2019 without its codes',
+  'WKT2_2015',
+  'WKT2_2015 without its codes',
+];
 
 /**
  * What isard reads where a WKT has no code of its own to name (its codes are read as they are: `EPSG:<code>`).
  * Without codes: Lambert-93 by its name; a conic (one or two parallels, no scale) or a transverse Mercator from its
  * parameters, on a datum taken as WGS 84's; Web Mercator by ESRI's name; longitudes and latitudes on WGS 84's datum.
- * Not placed: another datum (ED50, Belge 1972, CH1903+, Amersfoort, NTF, GGRS87 with its shift), another prime
- * meridian, US feet, another method (oblique, azimuthal, polar), WKT2 without codes
+ * Not placed: another datum (ED50, Belge 1972, CH1903+, Amersfoort, NTF; GGRS87, whose ellipsoid is GRS 80 but which
+ * EPSG puts 326 m from WGS 84, whether its WKT gives the shift or, as ESRI's, does not), another prime meridian, US
+ * feet, another method (oblique, azimuthal, polar), a WKT2 projected CRS without codes
  */
 const EXPECTED: Record<string, string | null> = {
   '2154 WKT1_GDAL without its codes': 'EPSG:2154',
   '2154 WKT1_ESRI': 'EPSG:2154',
   '2154 WKT2_2019 without its codes': 'EPSG:2154',
+  '2154 WKT2_2015 without its codes': 'EPSG:2154',
   '3949 WKT1_GDAL without its codes': 'projection',
   '3949 WKT1_ESRI': 'projection',
   '32631 WKT1_GDAL without its codes': 'projection',
@@ -67,19 +78,23 @@ const EXPECTED: Record<string, string | null> = {
   '4326 WKT1_GDAL without its codes': 'EPSG:4326',
   '4326 WKT1_ESRI': 'EPSG:4326',
   '4326 WKT2_2019 without its codes': 'EPSG:4326',
+  '4326 WKT2_2015 without its codes': 'EPSG:4326',
   '4171 WKT1_GDAL without its codes': 'EPSG:4326',
   '4171 WKT1_ESRI': 'EPSG:4326',
   '4171 WKT2_2019 without its codes': 'EPSG:4326',
-  '2100 WKT1_GDAL without its codes': 'projection',
-  '2100 WKT1_ESRI': 'projection',
+  '4171 WKT2_2015 without its codes': 'EPSG:4326',
 };
 
 /** Whether the axes put the latitude first: EPSG's geographic CRSs as WKT2 writes them */
 const LATITUDE_FIRST = new Set([
   '4326 WKT2_2019',
   '4326 WKT2_2019 without its codes',
+  '4326 WKT2_2015',
+  '4326 WKT2_2015 without its codes',
   '4171 WKT2_2019',
   '4171 WKT2_2019 without its codes',
+  '4171 WKT2_2015',
+  '4171 WKT2_2015 without its codes',
 ]);
 
 const projinfo = (definition: string, output: string): string =>
@@ -137,7 +152,23 @@ const cases = CRSS.flatMap(([code, lon, lat]) =>
   }),
 );
 
-/** The cases the SDK's shapefile tests held */
+/** A WKT's text as GDAL and ESRI write a longitudes and latitudes CRS, on a datum, a prime meridian and a unit */
+const geographic = (datum: string, meridian: string, unit: string): string =>
+  `GEOGCS["A CRS",DATUM["${datum}",SPHEROID["GRS_1980",6378137.0,298.257222101]],PRIMEM[${meridian}],UNIT[${unit}]]`;
+const DEGREE = '"Degree",0.0174532925199433';
+
+/**
+ * Geographic CRSs on GRS 80 or WGS 84's ellipsoid, as ESRI writes them: without a shift, whatever their datum. Near
+ * WGS 84: those EPSG gives a null shift (NAD83 and its HARN and Canadian realizations, GDA94, GDA2020, NZGD2000,
+ * SIRGAS 2000, JGD2011, China's CGCS2000). Far: those it gives none but metres to hundreds of metres (GGRS87,
+ * Israel 1993, Kuwait Utility, ST87 Ouvéa, Vietnam 2000, Cyprus 1993, Kuwait's NGN)
+ */
+const NEAR_WGS84 = [4269, 4152, 4617, 4283, 7844, 4167, 4674, 6668, 4490];
+const FAR_FROM_WGS84 = [4121, 4141, 4319, 4750, 4756, 6311, 4318];
+const datumCases = (codes: number[], read: string | null): [string, string, string | null, boolean][] =>
+  codes.map((code) => [`EPSG:${code}'s datum without a shift`, projinfo(`EPSG:${code}`, 'WKT1_ESRI'), read, false]);
+
+/** Cases written by hand, and compound CRSs as PROJ writes them: those of a projected CRS and of altitudes */
 const HAND_WRITTEN: [what: string, wkt: string, read: string | null, latitudeFirst: boolean][] = [
   [
     'Lambert-93 by its code',
@@ -160,15 +191,61 @@ const HAND_WRITTEN: [what: string, wkt: string, read: string | null, latitudeFir
     true,
   ],
   ['a name as an EPSG one', 'PROJCS["EPSG:32631",GEOGCS["WGS 84"]]', 'EPSG:32631', false],
+  [
+    'a bound CRS shifted from WGS 84',
+    'BOUNDCRS[SOURCECRS[GEOGCRS["unknown",DATUM["Unknown based on GRS 1980 ellipsoid using towgs84=-199.87,74.79,246.62",ELLIPSOID["GRS 1980",6378137,298.257222101]],CS[ellipsoidal,2],AXIS["longitude",east],AXIS["latitude",north]]],TARGETCRS[GEOGCRS["WGS 84",DATUM["World Geodetic System 1984",ELLIPSOID["WGS 84",6378137,298.257223563]],CS[ellipsoidal,2],AXIS["latitude",north],AXIS["longitude",east],ID["EPSG",4326]]],ABRIDGEDTRANSFORMATION["to WGS84",METHOD["Geocentric translations (geog2D domain)"],PARAMETER["X-axis translation",-199.87],PARAMETER["Y-axis translation",74.79],PARAMETER["Z-axis translation",246.62]]]',
+    null,
+    false,
+  ],
+  [
+    'a bound CRS whose shift is null',
+    'BOUNDCRS[SOURCECRS[GEOGCRS["unknown",DATUM["Unknown based on GRS 1980 ellipsoid using towgs84=0,0,0,0,0,0,0",ELLIPSOID["GRS 1980",6378137,298.257222101]],CS[ellipsoidal,2],AXIS["longitude",east],AXIS["latitude",north]]],TARGETCRS[GEOGCRS["WGS 84",ID["EPSG",4326]]],ABRIDGEDTRANSFORMATION["to WGS84",METHOD["Position Vector transformation (geog2D domain)"],PARAMETER["X-axis translation",0],PARAMETER["Y-axis translation",0],PARAMETER["Z-axis translation",0],PARAMETER["X-axis rotation",0],PARAMETER["Y-axis rotation",0],PARAMETER["Z-axis rotation",0],PARAMETER["Scale difference",1]]]',
+    'EPSG:4326',
+    false,
+  ],
+  ...(['WKT2_2019', 'WKT1_GDAL', 'WKT1_ESRI'] as const).map((flavour): [string, string, null, boolean] => [
+    `a shift given by a grid's file, ${flavour}`,
+    projinfo('+proj=longlat +ellps=GRS80 +nadgrids=foo.gsb +type=crs', flavour),
+    null,
+    false,
+  ]),
+  ...(['WKT2_2019', 'WKT1_GDAL', 'WKT1_ESRI'] as const).map((flavour): [string, string, string, boolean] => [
+    `a shift given by PROJ's null grid, ${flavour}`,
+    projinfo('+proj=longlat +ellps=GRS80 +nadgrids=@null +type=crs', flavour),
+    'EPSG:4326',
+    false,
+  ]),
+  // ESRI's WKT gives a shift in the datum's name alone
+  ...(
+    [
+      ['-199,74,246', null],
+      ['0,0,0', 'EPSG:4326'],
+    ] as const
+  ).map(([shift, read]): [string, string, string | null, boolean] => [
+    `a shift of ${shift} in the datum's name, WKT1_ESRI`,
+    projinfo(`+proj=longlat +ellps=GRS80 +towgs84=${shift} +type=crs`, 'WKT1_ESRI'),
+    read,
+    false,
+  ]),
   ['not WKT', 'Lambert 93, more or less', null, false],
+  ['Lambert-93 with NGF-IGN69 altitudes, WKT1', projinfo('EPSG:5698', 'WKT1_GDAL'), 'EPSG:2154', false],
+  ['Lambert-93 with NGF-IGN69 altitudes, WKT2', projinfo('EPSG:5698', 'WKT2_2019'), 'EPSG:2154', false],
+  ['Lambert-93 with NGF-IGN69 altitudes, ESRI', projinfo('EPSG:5698', 'WKT1_ESRI'), 'EPSG:2154', false],
+  ['UTM 40 S with altitudes, ESRI', projinfo('EPSG:2975+5758', 'WKT1_ESRI'), 'projection', false],
+  ['WGS 84 in three dimensions, WKT2', withoutCodes(projinfo('EPSG:4979', 'WKT2_2015')), 'EPSG:4326', true],
+  ['body-centered coordinates, WKT2', withoutCodes(projinfo('EPSG:4978', 'WKT2_2015')), null, false],
+  ['degrees on RGF93', geographic('D_RGF_1993', '"Greenwich",0.0', DEGREE), 'EPSG:4326', false],
+  ['the meridian of Paris', geographic('D_RGF_1993', '"Paris",2.33722917', DEGREE), null, false],
+  ['grads', geographic('D_RGF_1993', '"Greenwich",0.0', '"Grad",0.01570796326794897'), null, false],
+  ...datumCases(NEAR_WGS84, 'EPSG:4326'),
+  ...datumCases(FAR_FROM_WGS84, null),
 ];
 
 writeFileSync(
   join(root, 'tests/fixtures/wkt.json'),
   `${JSON.stringify(
     {
-      generator:
-        "scripts/test/wkt-fixture.ts: each CRS's WKT from PROJ 9.8 (`projinfo`), with and without its codes; `read` what isard must read (the script's EPSG table), `latitudeFirst` whether its axes say so, `x`, `y` where PROJ places `lon`, `lat` with the WKT's projection (its datum shift left out), for a projection made",
+      generator: `scripts/test/wkt-fixture.ts: each CRS's WKT from ${projRelease()} (\`projinfo\`), with and without its codes; \`read\` what isard must read (the script's EPSG table), \`latitudeFirst\` whether its axes say so, \`x\`, \`y\` where PROJ places \`lon\`, \`lat\` with the WKT's projection (its datum shift left out), for a projection made`,
       tolerance: 1e-3,
       cases: [...cases, ...HAND_WRITTEN.map(([what, wkt, read, first]) => caseOf(what, wkt, read, first, 3.1, 49.2))],
     },

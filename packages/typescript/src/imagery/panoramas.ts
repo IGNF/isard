@@ -15,7 +15,7 @@
  * await panoramas.show(panoramas.nearest([2.3345, 48.8505])?.index ?? 0);
  * ```
  */
-import { gridNorth, inverseMany } from '../geodesy/geodesy.api.ts';
+import { geoidByDefault, gridNorth, inverseMany } from '../geodesy/geodesy.api.ts';
 import { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
 import type { LonLat } from '../types.ts';
@@ -38,7 +38,7 @@ export interface Panorama {
   index: number;
   id: number | string;
   lonLat: LonLat;
-  /** Metres above the ellipsoid */
+  /** Metres above the ellipsoid; a photo's follows the ground under it as the relief loads */
   height: number;
   /** Degrees clockwise from north */
   heading: number;
@@ -57,6 +57,9 @@ interface PanoramaSource {
   rotation(index: number): readonly number[];
   cameras(index: number): string;
   images(index: number): string[];
+  /** Where a photo stands now, metres above the ellipsoid: its height counts from the ground, known once the relief
+   * there is loaded (undefined until) */
+  height?(index: number): number | undefined;
 }
 
 /** The panoramas of a set, one shown at a time: their files read, the walk */
@@ -78,6 +81,8 @@ export abstract class PanoramasBase extends Layer {
   #shown = 0;
   /** The downloads of the panorama shown, aborted by the next one shown, by `hide` or by the removal */
   #loading: AbortController | undefined;
+  /** The image files received of the panorama shown, by camera: what gives its images again without downloading them */
+  #files = new Map<number, Blob>();
   /** Stops the walk (`enter`) */
   #stopWalking: (() => void) | undefined;
   /** A step of the wheel under way */
@@ -97,6 +102,7 @@ export abstract class PanoramasBase extends Layer {
     this.whenRemoved.push(() => {
       this.#shown++;
       this.#loading?.abort();
+      this.#files.clear();
       this.current = undefined;
       if (this.#stopWalking) this.#leaveStreet();
     });
@@ -142,18 +148,10 @@ export abstract class PanoramasBase extends Layer {
     this.#loading?.abort();
     this.#loading = controller;
     this.current = pano;
-    if (this.id >= 0) {
-      this.map.engine.setPanorama(
-        this.id,
-        pano.lonLat[0],
-        pano.lonLat[1],
-        pano.height,
-        Float64Array.from(source.rotation(index)),
-        source.cameras(index),
-        this.#backgroundDistance,
-      );
-    }
-    this.map.requestRender();
+    this.#files = new Map();
+    this.#stand(pano);
+    this.#followRelief(pano).catch(report);
+    this.#place(pano, source);
 
     const images = Promise.all(
       source.images(index).map(async (src, k) => {
@@ -163,13 +161,8 @@ export abstract class PanoramasBase extends Layer {
 
         if (controller.signal.aborted) return;
 
-        const image = await createImageBitmap(blob, { premultiplyAlpha: 'none' });
-
-        // Another panorama shown since: this image is not its. The engine takes it (closes it once copied)
-        if (shown === this.#shown && this.id >= 0) {
-          this.map.engine.setPanoramaImage(this.id, k, image);
-          this.map.requestRender();
-        } else image.close();
+        this.#files.set(k, blob);
+        this.#give(shown, k, await decoded(blob));
       }),
     );
 
@@ -179,10 +172,56 @@ export abstract class PanoramasBase extends Layer {
     });
   }
 
+  /** Tells the engine where a panorama stands and what shows it; the images it had of the one before are let go */
+  #place(pano: Panorama, source: PanoramaSource): void {
+    if (this.id >= 0) {
+      this.map.engine.setPanorama(
+        this.id,
+        pano.lonLat[0],
+        pano.lonLat[1],
+        pano.height,
+        Float64Array.from(source.rotation(pano.index)),
+        source.cameras(pano.index),
+        this.#backgroundDistance,
+      );
+    }
+    this.map.requestRender();
+  }
+
+  /** Gives the engine the image of camera `k` for the panorama shown as number `shown` */
+  #give(shown: number, k: number, image: ImageBitmap): void {
+    // Another panorama shown since: this image is not its. The engine takes it (closes it once copied)
+    if (shown === this.#shown && this.id >= 0) {
+      this.map.engine.setPanoramaImage(this.id, k, image);
+      this.map.requestRender();
+    } else image.close();
+  }
+
+  /** Puts the panorama shown where it stands now, its downloads going on. The engine lets go of its images with its
+   * former place: those received are decoded again before, and given with the new place, no frame drawn without them */
+  async #placeAgain(pano: Panorama, source: PanoramaSource): Promise<void> {
+    const shown = this.#shown;
+    const files = [...this.#files];
+
+    if (files.length === 0) {
+      this.#place(pano, source);
+
+      return;
+    }
+
+    const images = await Promise.all(files.map(async ([k, file]) => [k, await decoded(file)] as const));
+
+    if (shown === this.#shown) this.#place(pano, source);
+    images.forEach(([k, image]) => {
+      this.#give(shown, k, image);
+    });
+  }
+
   /** Hides the panorama shown */
   hide(): void {
     this.#shown++;
     this.#loading?.abort();
+    this.#files.clear();
     this.current = undefined;
     if (this.id >= 0) this.map.engine.clearPanorama(this.id);
     this.map.requestRender();
@@ -196,6 +235,8 @@ export abstract class PanoramasBase extends Layer {
    */
   async enter(start: { index?: number; near?: LonLat } = {}): Promise<void> {
     await this.#read;
+    // Removed while its files were read: nothing to walk in
+    if (this.removed) return;
 
     const first = start.index ?? (start.near && this.nearest(start.near)?.index) ?? 0;
 
@@ -264,7 +305,8 @@ export abstract class PanoramasBase extends Layer {
 
     const pano = this.list[index];
 
-    if (!pano) return;
+    if (!pano || this.removed) return;
+    this.#stand(pano);
 
     const eye = this.#map.getFirstPerson();
 
@@ -275,18 +317,28 @@ export abstract class PanoramasBase extends Layer {
       bearing: bearing ?? eye?.bearing ?? pano.heading,
       ...(eye ? { pitch: eye.pitch, fov: eye.fov } : {}),
     });
-    this.#followRelief(pano).catch(report);
     await this.show(index);
+  }
+
+  /** Puts a photo at its height above the ground as the map has it now */
+  #stand(pano: Panorama): void {
+    pano.height = this.#source?.height?.(pano.index) ?? pano.height;
   }
 
   /**
    * Keeps the eye at the panorama's cameras while the relief under it refines: the eye's height counts from the ground
    * the map has loaded, of which a walk entered right after the map was made, or a street first seen from afar, gets
    * the finer tiles only later. Once the map has loaded what it shows (`RELIEF_WAIT_MS` at most: a map drawing a video
-   * never goes idle), the height is set again from the ground then, if the eye is still on that panorama.
+   * never goes idle), the height is set again from the ground then, if the eye is still on that panorama; a photo, whose
+   * own height counts from the ground, is placed again where it stands, its image kept.
    */
   async #followRelief(pano: Panorama): Promise<void> {
     await Promise.race([this.#map.whenIdle(), new Promise((resolve) => setTimeout(resolve, RELIEF_WAIT_MS))]);
+    if (this.removed) return;
+
+    const before = pano.height;
+
+    this.#stand(pano);
 
     const eye = this.#map.getFirstPerson();
     const height = panoramaEyeHeight(pano.height, this.#map.elevationAt(pano.lonLat));
@@ -294,6 +346,7 @@ export abstract class PanoramasBase extends Layer {
     const there = eye && Math.hypot(eye.lonLat[0] - pano.lonLat[0], eye.lonLat[1] - pano.lonLat[1]) < 1e-8;
 
     if (eye && there && eye.height !== height) this.#map.setFirstPerson({ ...eye, height });
+    if (this.current === pano && this.#source && pano.height !== before) await this.#placeAgain(pano, this.#source);
   }
 
   /** Ends the walk: the panorama hidden, the camera turning around a point again, above where the eye stood */
@@ -310,17 +363,21 @@ export abstract class PanoramasBase extends Layer {
   }
 }
 
+/** An image file decoded, its colors as they are */
+const decoded = (file: Blob): Promise<ImageBitmap> => createImageBitmap(file, { premultiplyAlpha: 'none' });
+
 /** 360° photos as panoramas, above the ground where they were taken */
 const photoPanoramas = (
   map: GeoMap,
   photos: readonly PanoramaPhoto[],
 ): { list: Panorama[]; source: PanoramaSource } => {
+  const above = (photo: PanoramaPhoto) => photo.height ?? 2.5;
   const list = photos.map((photo, index) => ({
     index,
     id: photo.id ?? index,
     lonLat: photo.lonLat,
     // Above the ground there as the relief has it (the ellipsoid without one)
-    height: (map.elevationAt(photo.lonLat) ?? 0) + (photo.height ?? 2.5),
+    height: (map.elevationAt(photo.lonLat) ?? 0) + above(photo),
     heading: photo.heading ?? 0,
   }));
 
@@ -331,6 +388,12 @@ const photoPanoramas = (
       rotation: () => identity,
       cameras: (i) => JSON.stringify([panoramaPhotoCamera(photos[i]?.heading ?? 0)]),
       images: (i) => [photos[i]?.url ?? ''],
+      height: (i) => {
+        const photo = photos[i];
+        const ground = photo && map.elevationAt(photo.lonLat);
+
+        return photo && ground !== undefined ? ground + above(photo) : undefined;
+      },
     },
   };
 };
@@ -361,8 +424,8 @@ const calibratedPanoramas = async (
   const frames = panoramasToTrueNorth(new Float64Array(read.panoramas.flatMap((p) => p.attitude)), gridNorths);
   const cameras = readPanoramaCalibrations(calibrations);
   const camerasJson = JSON.stringify(cameras);
-  // Altitudes above the geoid in Lambert-93 (NGF-IGN69)
-  const geoid = options.geoid ?? /2154/.test(crs);
+  // Altitudes above the geoid (NGF-IGN69) in Lambert-93 and the CC zones, as a point cloud's
+  const geoid = options.geoid ?? geoidByDefault(crs);
   const list: Panorama[] = read.panoramas.map(({ id, position: [, , altitude] }, index) => {
     const lonLat = lonLatOf(index);
 

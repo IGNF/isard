@@ -1,4 +1,4 @@
-//! The metres between two points of the ground, as the former TypeScript worked them out
+//! The metres between two points of the ground, against a frozen reference
 //! (`tests/fixtures/map-settings.json`, `distances`).
 
 use glam::DVec2;

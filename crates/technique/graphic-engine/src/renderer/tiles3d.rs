@@ -14,6 +14,7 @@ use super::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Span};
 use super::material::ModelPart;
 use super::meshes::UploadedMesh;
 use super::meshes::vertices::Quantization;
+use super::refusal::Refusal;
 use super::splats::{BINS, SplatPiece};
 use glam::{DMat4, DVec3};
 use isard_rhi::memory::{Buffer, BufferUse, Gpu, Group, Handle, Image, Object, Table, TableFormat, TargetFormat};
@@ -234,7 +235,7 @@ pub struct Ordered<'a> {
     pub reference: u8,
     /// Its content
     pub content: &'a Tile,
-    /// How far it faded in (1: whole)
+    /// Its share of the pixels while it fades (`Fades::weight`)
     pub fade: f32,
     /// Where it is drawn from
     pub place: TilePlace,
@@ -272,6 +273,7 @@ pub struct TileDraws {
     /// The splats' own target off the frame (`Material::SplatsAlone`): their colors at the canvas's size, kept while
     /// the canvas keeps its size; and the scene's depth that hides them
     alone: Option<(Image, (u32, u32))>,
+    refused: Refusal,
     scene_depth: Option<Object>,
 }
 
@@ -317,20 +319,23 @@ impl TileDraws {
             // Its handles in the picking pass: one a feature, one at least (the tile as a whole)
             let handles = mesh.feature_count.max(1);
             let place = &ordered.place;
+            // Past the last number: a tile hiding what is behind it, not picked
+            let numbered = base.saturating_add(handles) < super::draw::PICK_ID_MAX;
+            let first = if numbered { base } else { super::draw::PICK_ID_MAX };
             let uniforms = TileUniforms {
                 matrix: super::view::clip_matrix(&place.to_clip),
                 local: super::view::matrix(&place.local),
                 frame: tile_frame(place, ordered.tile, ordered.drape.as_ref()),
                 own: [
                     if by_feature { 1.0 } else { 0.0 },
-                    base as f32,
+                    first as f32,
                     handles as f32,
                     ordered.fade,
                 ],
                 quantized: quantized(mesh.quantization.as_ref()),
             };
 
-            if base.saturating_add(handles) < super::draw::PICK_ID_MAX {
+            if numbered {
                 self.picked.push((base, ordered.tile));
                 base += handles;
             }
@@ -504,6 +509,11 @@ impl TileDraws {
         &self.list
     }
 
+    /// Why the splats' own target could not be made, given once: they are then drawn in the frame's pass
+    pub fn refusal(&mut self) -> Option<String> {
+        self.refused.take()
+    }
+
     /// The dispatches of the frame: its splats sorted where the view turned, then projected
     #[must_use]
     pub const fn dispatches(&self) -> &DispatchList {
@@ -531,7 +541,10 @@ impl TileDraws {
         let material = match into {
             SplatsInto::Alone { size, depth } if !splatted.is_empty() => {
                 if self.alone.as_ref().is_none_or(|(_, at)| *at != size) {
-                    self.alone = gpu.target(TargetFormat::Packed, size).ok().map(|color| (color, size));
+                    self.alone = None;
+                    self.alone = self
+                        .refused
+                        .make(size, || Ok((gpu.target(TargetFormat::Packed, size)?, size)));
                 }
                 self.scene_depth = Some(depth);
                 if self.alone.is_some() {

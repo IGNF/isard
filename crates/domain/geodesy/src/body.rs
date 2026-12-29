@@ -1,6 +1,7 @@
 //! Geodesy of the body the map is drawn on (the Earth's WGS 84 by default): body-centered coordinates (ECEF,
 //! EPSG:4978 on the Earth, the frame of 3D Tiles) to longitude, latitude and height, and the local east-north-up axes.
 
+use crate::projection::Ellipsoid;
 use glam::DVec3;
 use std::f64::consts::PI;
 
@@ -19,8 +20,8 @@ pub struct Body {
 impl Body {
     /// The WGS 84 ellipsoid
     pub const EARTH: Self = Self {
-        radius: 6_378_137.0,
-        flattening: 1.0 / 298.257_223_563,
+        radius: Ellipsoid::WGS84.a,
+        flattening: Ellipsoid::WGS84.f,
         // Its dry land, from the shore of the Dead Sea (-430 m) up past the summit of Everest (8849 m)
         relief: (-450.0, 8900.0),
     };
@@ -55,8 +56,23 @@ impl Body {
 
     /// Length of the equator (m): the width of the Web Mercator world
     #[must_use]
-    pub fn circumference(&self) -> f64 {
+    pub const fn circumference(&self) -> f64 {
         2.0 * PI * self.radius
+    }
+
+    /// Its mean radius (m): the sphere distances are laid out on where its flattening does not count (the Earth's: 6 371
+    /// 008.8 m)
+    #[must_use]
+    pub fn mean_radius(&self) -> f64 {
+        self.radius * (1.0 - self.flattening / 3.0)
+    }
+
+    /// Metres of a degree of latitude, and of longitude at the equator: a 360th of the equator (111.32 km on the
+    /// Earth, where the mean sphere gives 111.19), as Web Mercator scales its world. Turns degrees into metres over a
+    /// few metres or a few kilometres, where the flattening does not matter
+    #[must_use]
+    pub const fn metres_per_degree(&self) -> f64 {
+        self.circumference() / 360.0
     }
 
     /// Half the width of the Web Mercator world (m): its bounds in the body's Mercator metres (EPSG:3857 on the Earth)

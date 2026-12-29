@@ -8,6 +8,7 @@ use isard_layers::relief::composed::{self, Coverage, Extent, TerrainMode};
 use isard_layers::relief::dted;
 use isard_layers::relief::encodings::{self, Encoding};
 use isard_layers::relief::source::{Altitudes, Downloads, ReliefSource, Source};
+use isard_layers::xyz::host::FetchFailure;
 use isard_map::camera::tiles::TileId;
 use serde_json::Value;
 use std::cell::RefCell;
@@ -270,17 +271,17 @@ struct Grids<'a> {
 
 #[expect(clippy::unused_async_trait_impl, reason = "the grids are made at once")]
 impl Downloads for Grids<'_> {
-    type Error = String;
+    fn waits_for_shared(&self) {}
 
-    async fn bytes(&self, url: &str, _: bool) -> Result<Option<Vec<u8>>, String> {
-        Err(format!("no download in the test ({url})"))
+    async fn bytes(&self, url: &str, _: bool) -> Result<Option<Vec<u8>>, FetchFailure> {
+        Err(FetchFailure::Final(format!("no download in the test ({url})").into()))
     }
 
-    async fn pixels(&self, url: &str, _: bool) -> Result<Option<Vec<u8>>, String> {
-        Err(format!("no download in the test ({url})"))
+    async fn pixels(&self, url: &str, _: bool) -> Result<Option<Vec<u8>>, FetchFailure> {
+        Err(FetchFailure::Final(format!("no download in the test ({url})").into()))
     }
 
-    async fn loader(&self, source: usize, tile: TileId, _: bool) -> Result<Option<Vec<f32>>, String> {
+    async fn loader(&self, source: usize, tile: TileId, _: bool) -> Result<Option<Vec<f32>>, FetchFailure> {
         self.loaded
             .borrow_mut()
             .push(format!("{source} {}/{}/{}", tile.z, tile.x, tile.y));
@@ -311,12 +312,8 @@ impl Downloads for Grids<'_> {
     }
 
     #[expect(clippy::unused_async_trait_impl, reason = "no COG among the recorded reliefs")]
-    async fn cog(&self, _: usize, url: &str, _: TileId, _: bool) -> Result<Option<Vec<f32>>, String> {
-        Err(format!("no COG in the fixture ({url})"))
-    }
-
-    fn unreadable(&self, why: String) -> String {
-        why
+    async fn cog(&self, _: usize, url: &str, _: TileId) -> Result<Option<Vec<f32>>, FetchFailure> {
+        Err(FetchFailure::Final(format!("no COG in the fixture ({url})").into()))
     }
 }
 

@@ -70,7 +70,7 @@ fuzz_target!(|data: &[u8]| {
         for load in streaming.take_work().load {
             if streaming.tree().has(load.node, CHILDREN_IN_CONTENT) {
                 let children = source.read(load.key, &[], "").unwrap_or_default();
-                streaming.children_loaded(load.node, &children);
+                streaming.children_loaded(load.node, &source, &children);
             } else if load.node % 3 > 0 {
                 let _ = streaming.loaded(load.node, (), 1);
             }

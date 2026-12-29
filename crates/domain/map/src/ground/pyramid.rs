@@ -8,13 +8,14 @@ use isard_geodesy::body::Body;
 use isard_graphic_engine::spatial::{HAS_CONTENT, Node};
 use isard_graphic_engine::streaming::Source;
 
-/// The deepest level a key holds (its column and row in 29 bits each)
+/// The deepest level a key holds (its column and row in 29 bits each); the finest of the ground and of the rasters drawn on it
 pub const MAX_LEVEL: u8 = 29;
 /// A raster tile is refined once it covers more than this on screen (CSS pixels): its tiles show between 181 and 362
-/// pixels, 256-pixel images a little enlarged (the former ground's `TILE_PX`)
+/// pixels, 256-pixel images a little enlarged or reduced (√2 either
+/// way of 256)
 pub const RASTER_PIXELS: f64 = 362.0;
-/// Side of a raster tile, pixels
-pub const TILE: i32 = 256;
+/// Side of a raster tile, pixels (`kept::SIDE`, an elevation tile's, as the images' calls take it)
+pub const TILE: i32 = super::kept::SIDE as i32;
 
 /// Tile `z/x/y` as a node: its bounding sphere in Mercator (the world 0 to 1, the tree's origin at its corner), its
 /// geometric error (its size over `refine_pixels`, so that the streaming's threshold of one pixel refines it past

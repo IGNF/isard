@@ -15,7 +15,8 @@ const SPACE: f64 = 20.0;
 /// The texts' color: milsymbol's icon color, black
 const BLACK: [u8; 4] = [0, 0, 0, 255];
 
-/// The fields milsymbol writes, by its option names; when none has a text, nothing is written
+/// The fields milsymbol looks for a text in, by its option names: when none has one, nothing is written. `country`,
+/// which it writes beside others, is not among them: a symbol with a country alone goes without it, there as here
 const NAMES: [&str; 26] = [
     "quantity",
     "reinforcedReduced",

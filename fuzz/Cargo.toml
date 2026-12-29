@@ -6,6 +6,7 @@ name = "isard-fuzz"
 version = "0.0.0"
 publish = false
 edition = "2024"
+license = "MIT"
 
 [package.metadata]
 cargo-fuzz = true
@@ -15,7 +16,7 @@ libfuzzer-sys = "0.4"
 arbitrary = { version = "1", features = ["derive"] }
 glam = "0.34"
 isard-map = { path = "../crates/domain/map" }
-isard-graphic-engine = { path = "../crates/technique/graphic-engine", features = ["sog"] }
+isard-graphic-engine = { path = "../crates/technique/graphic-engine", features = ["sog", "animation", "draco", "ktx2"] }
 isard-layers = { path = "../crates/domain/layers", features = ["sog", "instanced", "lidar", "fields"] }
 
 # Its own workspace: the main one excludes this folder
@@ -90,6 +91,48 @@ bench = false
 [[bin]]
 name = "mvt"
 path = "fuzz_targets/mvt.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "tiff"
+path = "fuzz_targets/tiff.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "nitf"
+path = "fuzz_targets/nitf.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "collada"
+path = "fuzz_targets/collada.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "ktx2"
+path = "fuzz_targets/ktx2.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "draco"
+path = "fuzz_targets/draco.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "sqlite"
+path = "fuzz_targets/sqlite.rs"
 test = false
 doc = false
 bench = false

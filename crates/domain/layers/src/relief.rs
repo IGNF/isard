@@ -35,11 +35,11 @@ pub fn terrain_levels(body: &Body, max_z: Option<u8>) -> (u8, u8) {
     (min_z, max_z.unwrap_or(MAX_LEVEL).clamp(min_z, MAX_LEVEL))
 }
 
-/// Whether the altitudes of a relief are raised by the French geoid: when asked (not by default: the altitudes as
-/// served), and only on the Earth, whose geoid it is
+/// Whether the altitudes of a relief are raised by the French geoid: when asked, or its model's (`presets::resolve`),
+/// and only on the Earth, whose geoid it is
 #[must_use]
-pub fn terrain_geoid(geoid: Option<bool>, body: &Body) -> bool {
-    geoid.unwrap_or(false) && body.is_earth()
+pub fn terrain_geoid(geoid: bool, body: &Body) -> bool {
+    geoid && body.is_earth()
 }
 
 #[cfg(test)]
@@ -48,11 +48,10 @@ mod tests {
 
     #[test]
     fn the_geoid_only_when_asked_and_on_the_earth() {
-        assert!(!terrain_geoid(None, &Body::EARTH));
-        assert!(terrain_geoid(Some(true), &Body::EARTH));
-        assert!(!terrain_geoid(Some(false), &Body::EARTH));
-        assert!(!terrain_geoid(Some(true), &Body::MOON));
-        assert!(!terrain_geoid(Some(true), &Body::MARS));
+        assert!(terrain_geoid(true, &Body::EARTH));
+        assert!(!terrain_geoid(false, &Body::EARTH));
+        assert!(!terrain_geoid(true, &Body::MOON));
+        assert!(!terrain_geoid(true, &Body::MARS));
     }
 
     #[test]

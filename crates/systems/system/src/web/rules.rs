@@ -40,6 +40,26 @@ pub fn set_url_check(check: Option<js_sys::Function>) {
     URL_CHECK.with(|c| *c.borrow_mut() = check);
 }
 
+/// The two exports by which a module that downloads is given the page's rules: written once here, each module of
+/// `bindings/` needing its own (its memory is its own)
+#[macro_export]
+macro_rules! export_request_rules {
+    () => {
+        /// The headers the page adds to its requests by URL prefix (`setRequestHeaders`): `prefixes[i]` with `counts[i]`
+        /// name and value pairs, in order, flattened into `pairs`
+        #[wasm_bindgen::prelude::wasm_bindgen(js_name = setRequestHeaders)]
+        pub fn set_request_headers(prefixes: Vec<String>, counts: Vec<u32>, pairs: Vec<String>) {
+            $crate::web::rules::set_request_headers(prefixes, counts, pairs);
+        }
+
+        /// `check(url)`: false where a request may not go (`setAllowedOrigins`, reported by it); none for any
+        #[wasm_bindgen::prelude::wasm_bindgen(js_name = setUrlCheck)]
+        pub fn set_url_check(check: Option<js_sys::Function>) {
+            $crate::web::rules::set_url_check(check);
+        }
+    };
+}
+
 /// Whether a request may go to `url` (`setAllowedOrigins`), the page reporting it when not. The check is called
 /// outside the borrow (the page's report may set the rules again), and a check that throws refuses
 #[must_use]
@@ -53,6 +73,12 @@ pub fn allowed_url(url: &str) -> bool {
     })
 }
 
+/// `url` as the rules' prefixes are written: absolute, as the browser resolves it in this page or worker (a raster's
+/// template may be relative); as it is when the browser cannot
+fn absolute(url: &str) -> String {
+    web_sys::Request::new_with_str(url).map_or_else(|_| url.to_owned(), |request| request.url())
+}
+
 /// The headers of the rules matching `url`, in order (a longer prefix after, so that it wins); none when no rule
 /// applies. The URL checked before (`allowed_url`)
 ///
@@ -60,6 +86,11 @@ pub fn allowed_url(url: &str) -> bool {
 ///
 /// The browser refused a header
 pub fn headers(url: &str) -> Result<Option<web_sys::Headers>, JsValue> {
+    if REQUEST_HEADERS.with(|r| r.borrow().is_empty()) {
+        return Ok(None);
+    }
+
+    let url = absolute(url);
     let matching: Vec<(String, String)> = REQUEST_HEADERS.with(|r| {
         r.borrow()
             .iter()

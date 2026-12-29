@@ -4,15 +4,12 @@
 use super::Description;
 use serde_json::Value;
 
-/// The deepest level a raster file is drawn at, at least: past the file's deepest, its tiles are stretched
-const RASTER_MAX_ZOOM: u8 = 19;
-
 /// A file of tiles as a layer of the map
 #[derive(Debug, PartialEq, Eq)]
 pub struct ArchiveLayer {
     /// Vector tiles (`mvt`), else images
     pub vector: bool,
-    /// The shallowest and deepest levels of its tiles; images at least to `RASTER_MAX_ZOOM`
+    /// The shallowest and deepest levels of its tiles: past the deepest, its tiles are stretched
     pub zooms: (u8, u8),
     /// Its `attribution` metadata reduced to text (`plain_text`), if any
     pub attribution: Option<String>,
@@ -43,11 +40,9 @@ impl Description {
             .flatten()
             .filter_map(|layer| layer["id"].as_str().map(str::to_owned))
             .collect();
-        let (min, max) = self.zooms;
-
         ArchiveLayer {
             vector,
-            zooms: (min, if vector { max } else { max.max(RASTER_MAX_ZOOM) }),
+            zooms: self.zooms,
             attribution,
             layers,
         }
@@ -105,6 +100,7 @@ mod tests {
         Description {
             tile_type: tile_type.to_owned(),
             zooms,
+            bounds: None,
             metadata: metadata.to_owned(),
         }
     }
@@ -154,7 +150,7 @@ mod tests {
         assert_eq!(vector.layers, vec!["places".to_owned()]);
         assert_eq!(
             (images.vector, images.zooms, images.attribution),
-            (false, (0, 19), None)
+            (false, (0, 12), None)
         );
     }
 }

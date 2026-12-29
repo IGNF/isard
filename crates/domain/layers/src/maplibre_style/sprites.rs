@@ -216,7 +216,10 @@ pub fn sprite_images(index: &Json) -> HashMap<String, IconImage> {
                     at: [0.0, 0.0],
                     width: number("width", 0.0),
                     height: number("height", 0.0),
-                    pixel_ratio: number("pixelRatio", 1.0),
+                    // As `Sprites`: a ratio of 0 would divide by it
+                    pixel_ratio: Some(number("pixelRatio", 1.0))
+                        .filter(|&ratio| ratio > 0.0)
+                        .unwrap_or(1.0),
                     sdf: matches!(image.get("sdf"), Some(Json::Bool(true))),
                     stretch_x: pairs(image.get("stretchX")),
                     stretch_y: pairs(image.get("stretchY")),
@@ -384,10 +387,12 @@ impl Sprites {
 /// An image's rows out of its sheet (RGBA); None when its rectangle is empty or leaves the sheet
 fn cut(image: &SheetImage) -> Option<Vec<u8>> {
     let sheet = &image.sheet;
+    // The index is a file from outside: a sum past `u32` is outside the sheet
+    let within = |from: u32, size: u32, whole: u32| from.checked_add(size).is_some_and(|end| end <= whole);
     let inside = image.width > 0
         && image.height > 0
-        && image.x + image.width <= sheet.width
-        && image.y + image.height <= sheet.height
+        && within(image.x, image.width, sheet.width)
+        && within(image.y, image.height, sheet.height)
         && sheet.rgba.len() >= (sheet.width as usize) * (sheet.height as usize) * 4;
 
     if !inside {
@@ -509,6 +514,19 @@ mod tests {
     }
 
     #[test]
+    fn a_ratio_that_nothing_can_be_divided_by_is_1() {
+        let images = sprite_images(&json(
+            r#"{"none":{"width":2,"height":2},"zero":{"width":2,"height":2,"pixelRatio":0},
+                "less":{"width":2,"height":2,"pixelRatio":-2},"half":{"width":2,"height":2,"pixelRatio":0.5}}"#,
+        ));
+
+        assert_eq!(
+            ["none", "zero", "less", "half"].map(|name| images[name].pixel_ratio),
+            [1.0, 1.0, 1.0, 0.5]
+        );
+    }
+
+    #[test]
     fn an_image_is_cut_from_its_sheet_on_first_use_and_keeps_its_place() {
         let mut sprites = Sprites::default();
         let mut atlas = IconAtlas::default();
@@ -546,6 +564,23 @@ mod tests {
 
         sprites.remove("map/");
         assert_eq!(sprites.place("map/right", &mut atlas), None);
+    }
+
+    #[test]
+    fn an_image_whose_rectangle_leaves_the_sheet_is_not_cut() {
+        for (x, y, width, height) in [(3, 0, 2, 1), (0, 2, 1, 1), (u32::MAX, 0, 2, 1), (0, u32::MAX, 1, 2)] {
+            let image = SheetImage {
+                x,
+                y,
+                width,
+                height,
+                pixel_ratio: 1.0,
+                sheet: sprite("{}").sheet,
+                packing: Packing::NotAsked,
+            };
+
+            assert_eq!(cut(&image), None, "{x}, {y}, {width} × {height}");
+        }
     }
 
     #[test]

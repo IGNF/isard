@@ -154,7 +154,8 @@ pub struct SunOptions {
 /// How the map's clock runs (`GeoMap.play`)
 #[api(keywords)]
 pub struct ClockOptions {
-    /// The map's milliseconds a millisecond of the page: 3600 an hour a second (default 1, or the one set before)
+    /// The map's milliseconds a millisecond of the page: 3600 an hour a second (default 1, or the one set before);
+    /// below 0 the time runs backwards
     pub speed: Option<f64>,
     /// The times it runs between, and the times `setTime` is held within (default none, or the one set before)
     #[api(ts = "[start: Date | number, end: Date | number]", py = "Sequence[Any]")]
@@ -182,8 +183,8 @@ pub enum TimeEvents {
 
 /// The keys of a map's description (`map.toSpec`, `map.setSpec`), in the order of the SDK's `MapDescription`, whose
 /// JSON Schema is made from it: the scene's settings, the camera, the layers, the controls. A declaration only: what
-/// changes from one description to the next is found by the page (`map/description-state.ts`) until the layers' and
-/// the scene's options are held in Rust
+/// changes from one description to the next is found by the page (`map/description-state.ts`), which
+/// holds the layers' options
 #[api(description)]
 pub enum DescriptionKey {
     /// The preset whose settings the description's own complete
@@ -280,20 +281,23 @@ pub struct BodyOptions {
     pub relief: Option<[f64; 2]>,
 }
 
-/// Sky, horizon and fog over the plane, with the names and meanings of `MapLibre`'s `setSky`
+/// Sky, horizon and fog over the plane, with the names and meanings of `MapLibre`'s `setSky`. The defaults are isard's
+/// own, paler and with less fog than `MapLibre`'s, given beside them
 #[api(interface)]
 pub struct AtmosphereOptions {
-    /// A CSS color (default `#9cc7ec`)
+    /// A CSS color (default `#9cc7ec`; `MapLibre`'s: `#88C6FC`)
     pub sky_color: Option<String>,
-    /// (default `#e8f1f8`)
+    /// (default `#e8f1f8`; `MapLibre`'s: `#ffffff`)
     pub horizon_color: Option<String>,
-    /// (default `#f2f5f8`)
+    /// (default `#f2f5f8`; `MapLibre`'s: `#ffffff`)
     pub fog_color: Option<String>,
-    /// Blend from the horizon to the sky color, share of the field of view above the horizon, 0-1 (default 0.6)
+    /// Blend from the horizon to the sky color, share of the field of view above the horizon, 0-1 (default 0.6;
+    /// `MapLibre`'s: 0.8)
     pub sky_horizon_blend: Option<f64>,
-    /// Blend from the horizon to the fog color below the horizon, 0-1 (default 0.7)
+    /// Blend from the horizon to the fog color below the horizon, 0-1 (default 0.7; `MapLibre`'s: 0.8)
     pub horizon_fog_blend: Option<f64>,
-    /// Share of the distance to the far plane over which the ground fades into the fog, 0-1 (default 0.4)
+    /// Share of the distance to the far plane over which the ground fades into the fog, 0-1 (default 0.4;
+    /// `MapLibre`'s: 0.5)
     pub fog_ground_blend: Option<f64>,
 }
 
@@ -523,10 +527,8 @@ pub struct GeoMapOptions {
     /// A preset of map options (`IGN_PRESETS`: `'ign'`, `'ign-3d'`, `'ign-ortho-3d'`), the other options over it
     #[api(attribute, ts = "'ign' | 'ign-3d' | 'ign-ortho-3d'")]
     pub preset: Option<Page>,
-    /// The folder isard's files are served from (its engine, `isard_webgpu_bg.wasm`, its modules, `isard_points_bg.wasm`,
-    /// `isard_potree_bg.wasm`, `isard_tiles3d_bg.wasm`, `isard_sog_bg.wasm`, `isard_draco_bg.wasm`, `isard_ktx2_bg.wasm`,
-    /// `isard_collada_bg.wasm`, `isard_ifc_bg.wasm`, `isard_vector_tiles_bg.wasm`, `isard_archives_bg.wasm`, `isard_nitf_bg.wasm`, `isard_regrid_bg.wasm`, `isard_grid_bg.wasm`, and its worker, `decoder.worker.js`): one option for a bundler that moves them, the `…Url` options
-    /// below for each one. `isard/vite` sets it for the whole page; default next to the module
+    /// The folder isard's files are served from: every `isard_*_bg.wasm` of the package's `dist/wasm`, and its worker,
+    /// `decoder.worker.js`. One option for a bundler that moves them, the `…Url` options below for each one. `isard/vite` sets it for the whole page; default next to the module
     #[api(ts = "string | URL")]
     pub assets_url: Option<Page>,
     /// Where to load the engine on WebGPU from (`isard_webgpu_bg.wasm`), when a bundler does not resolve the default URL
@@ -557,8 +559,9 @@ pub struct GeoMapOptions {
     pub glyphs: Option<String>,
     /// Workers decoding 3D Tiles and the model layers' files off the main thread: a count, or false to decode on the main
     /// thread (default: cores - 1, 1 to 4; without workers a model's file is decoded by the same jobs in the page, loaded
-    /// with the first model). False (or 0) also decodes the PNG relief and reprojects the equirectangular rasters on the main thread,
-    /// else done by the vector tiles' workers
+    /// with the first model). False (or 0) also decodes the PNG relief and reprojects the equirectangular rasters on the
+    /// main thread, else done by the vector tiles' workers. Vector tiles are read by a worker whatever is given here: a
+    /// page whose security policy forbids workers shows none
     #[api(ts = "number | false")]
     pub workers: Option<Page>,
     /// Where to load the decoding worker from, when a bundler does not resolve the default URL

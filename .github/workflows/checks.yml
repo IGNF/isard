@@ -69,7 +69,7 @@ jobs:
       - run: bun run lint
       - run: bun run typecheck
       # A software Vulkan (lavapipe): the engine's native frame drawn headless without a GPU (tests/wgpu.rs of
-      # apps/native; skipped where no adapter exists)
+      # apps/native; without an adapter they fail here, and are skipped on a machine of ours)
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers
       - run: bun run test
       # The command line (apps/tools), built for the runner and run on a GeoTIFF of the tests
@@ -86,6 +86,9 @@ jobs:
       # The site built as the Documentation workflow builds it once merged (a page that does not compile: a `<tag>` of
       # the changelog read as an element), the engines and the package built above
       - run: bun run docs:site
+      # The fuzz targets, a workspace of their own run each night (fuzz.yml): compiled here, on the nightly they need
+      - run: rustup toolchain install nightly --profile minimal && cargo check --bins
+        working-directory: fuzz
       # The crates' dependencies: known vulnerabilities (RustSec), licences, sources (deny.toml)
       - uses: EmbarkStudios/cargo-deny-action@v2
       # The bill of materials a release attaches (scripts/build/sbom.ts): made here too, so that it never breaks unseen

@@ -96,14 +96,24 @@ const placedLayers = (context: VectorTilesContext, kind: PlacedKind): ModelLayer
       host,
     );
   };
+  /** Started, a failure of `layers` or of a style's option (`spacing`), the application's functions, said here; the
+   * style's own is said by its `ready`, a destroyed basemap has none */
+  const begin = () => {
+    start().catch((error: unknown) => {
+      if (context.destroyed()) return;
+      context.ready.then(
+        () => console.warn("isard: the models of a vector basemap's tiles", error),
+        () => undefined,
+      );
+    });
+  };
   const restored = ({ restored }: { restored: boolean }) => {
-    if (restored) start().catch(() => undefined);
+    if (restored) begin();
   };
 
   layers[0].companions.push(...layers.slice(1));
   context.layers.push(...layers);
-  // Reported by the style's `ready`
-  start().catch(() => undefined);
+  begin();
 
   const stopFollowing = map.on('gpulost', restored);
 
@@ -116,8 +126,7 @@ const placedLayers = (context: VectorTilesContext, kind: PlacedKind): ModelLayer
 };
 
 /** The trees' layers: broadleaved in full (the one returned, holding the others), conifers, then both simplified far
- * away; with a model of the
- * page's (`url`, `data`), that one alone, every tree in full */
+ * away; with a model of the page's (`url`, `data`), that one alone, every tree in full */
 export const trees = (context: VectorTilesContext, options: TreesOptions = {}): ModelLayer => {
   const engine = loadedEngine();
   const {

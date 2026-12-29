@@ -6,10 +6,11 @@
 use super::attempt;
 use super::file_grid::FileGrid;
 use super::host::{FetchFailure, Mosaic, RasterHost, TileRequest};
+use super::kept::Kept;
 use super::reprojection::{Matrix, Plan, Reprojection, SourceCrs};
-use super::source_images::{Kept, SourceImages};
+use super::source_images::{SOURCE_IMAGES, SourceImages, SourceTiles};
 use isard_map::camera::tiles::TileId;
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
 
 /// A source in another grid than Web Mercator (`super::reprojection`): its grid and its CRS, each Web
@@ -22,7 +23,7 @@ pub struct Grid<H: RasterHost> {
     /// The source images its tiles were drawn from lately, for the next ones
     pub sources: SourceImages<H>,
     /// The values of a COG's source tiles a relief's tiles were sampled from lately
-    pub(super) values: Kept<super::cog::TileValues>,
+    pub(super) values: SourceTiles<super::cog::TileValues>,
 }
 
 /// A raster's grid: known as the raster is added, or its file's, read with its first tile (a COG's)
@@ -41,7 +42,7 @@ impl<H: RasterHost> Grid<H> {
             reprojection: Reprojection::new(matrices, bounds, crs.as_mut()),
             crs: RefCell::new(crs),
             sources: SourceImages::default(),
-            values: Kept::default(),
+            values: Kept::new(SOURCE_IMAGES),
         }
     }
 
@@ -72,33 +73,26 @@ impl<H: RasterHost> Grid<H> {
         self.reprojection.reaches_cap(true) || self.reprojection.reaches_cap(false)
     }
 
-    /// The mosaic of a polar cap's image (the north or the south pole, `size` pixels a side) from the source at
-    /// `template`, drawn by the GPU as a tile of the grid is (`Reprojection::plan_cap`)
+    /// The mosaic of a polar cap's image (the north or the south pole, `size` pixels a side) from the source
+    /// whose template is `request`'s URL, its server's `blank` tiles left out, drawn by the GPU as a tile of the grid is
+    /// (`Reprojection::plan_cap`)
     ///
     /// # Errors
     ///
     /// `FetchFailure::Missing` where the source has nothing there, else as a tile's sources fail
     pub async fn cap(
         &self,
-        template: &str,
         north: bool,
         size: u32,
-        abort: &H::Abort,
+        blank: &Rc<[(u32, u64)]>,
+        request: &TileRequest<'_, H::Abort>,
     ) -> Result<Mosaic<H::Image>, FetchFailure> {
         let plan = self
             .reprojection
-            .plan_cap(template, north, f64::from(size), self.crs.borrow_mut().as_mut())
+            .plan_cap(request.url, north, f64::from(size), self.crs.borrow_mut().as_mut())
             .ok_or(FetchFailure::Missing)?;
-        let responded = Cell::new(false);
-        let request = TileRequest {
-            url: template,
-            abort,
-            responded: &responded,
-            reload: false,
-            urgent: false,
-        };
 
-        attempt::mosaic(&plan, &self.sources, &Rc::from([]), &request).await
+        attempt::mosaic(&plan, &self.sources, blank, request).await
     }
 
     /// The plan of Web Mercator tile `tile` of `size` pixels from the source at `template`; none where it has nothing

@@ -1,16 +1,21 @@
 //! Domain · geodesy — the CRS a file says it is in; does not know the file's format (its reader hands the text).
 //!
 //! - `read`: from its WKT (WKT1 or WKT2: a LAS file's), a proj4 definition (a Potree's) or an EPSG name (an EPT's), its
-//!   EPSG code (the projected CRS's first) and the metres of a unit of z (its vertical CRS's unit, else the projected
-//!   one's); `geoid_by_default`: whether its altitudes are above the geoid by default (NGF-IGN69: Lambert 93 and the
-//!   CC zones, or named so).
+//!   EPSG code (a compound CRS's projected one's) and the metres of a unit of z (its vertical CRS's unit, else the
+//!   projected one's); `geoid_by_default`: whether its altitudes are above the geoid by default (Lambert-93 and the CC
+//!   zones, or altitudes named as those a geoid grid lifts).
 //! - `read_prj`: from a WKT (a shapefile's or a `GeoPackage`'s `.prj`, OGC or ESRI flavour), the CRS itself: its EPSG
 //!   code when it names one, else a Lambert Conformal Conic or a Transverse Mercator made from its parameters, Web
 //!   Mercator by its ESRI name, longitudes and latitudes for a geographic CRS, on WGS 84's datum and in metres only;
-//!   and whether its axes put the latitude first.
+//!   and whether its axes put the latitude first. The parameters are WKT1's (`PROJECTION`, `PARAMETER`): a WKT2
+//!   projected CRS is read by its code, or not at all.
 //!
-//! Both read the WKT's tree (`wkt`). The CRS of a code, when built in, is `crs::Crs::from_epsg`'s.
+//! Both find the CRS in the WKT's tree (`wkt`) with `horizontal` and read it with `crs_of`. The CRS of a code, when
+//! built in, is `crs::Crs::from_epsg`'s.
 
+use crate::crs::Crs;
+use crate::datum::{key, taken_as_wgs84};
+use crate::geoid;
 use crate::proj4::Proj4Error;
 use crate::projection::{Conic, Ellipsoid, Projection, Transverse};
 use crate::wkt::{self, Node, Value};
@@ -18,7 +23,8 @@ use crate::wkt::{self, Node, Value};
 /// What a file says of its CRS (`read`)
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct FileCrs {
-    /// Its EPSG code, the projected CRS's first; none when it names none known
+    /// Its EPSG code: the one its WKT gives, else that of the built-in CRS its parameters make; none when it names
+    /// none known
     pub code: Option<u32>,
     /// Metres of a unit of z, when it says
     pub vertical_scale: Option<f64>,
@@ -47,45 +53,129 @@ fn last_unit(node: &Node) -> Option<f64> {
         .rfind(|&factor| factor > 0.0)
 }
 
-/// What a WKT (or a proj4 definition, or an EPSG name) says of a CRS: its EPSG code (projected first), the metres of a
-/// unit of z
-#[must_use]
-pub fn read(wkt: &str) -> FileCrs {
-    let root = wkt::parse(wkt);
-    let section = |keywords: &[&str]| root.as_ref().and_then(|root| root.find(keywords));
-    let projected = section(&["PROJCS", "PROJCRS"]);
-    let geographic = section(&["GEOGCS", "GEOGCRS"]);
-    // The projected CRS's own code, or the geographic one's when nothing is projected: never a code of their parts (a
-    // datum's, a method's, the CRS a projected one is based on, whose degrees its metres are not)
-    let code = projected
-        .or(geographic)
-        .and_then(Node::epsg_code)
-        .or_else(|| names_lambert_93(wkt).then_some(2154))
-        .or_else(|| match crate::proj4::parse(wkt) {
-            // A proj4 definition (a Potree's): the code of the built-in CRS it is, or the one `+init=epsg:N` names
-            Ok(crs) => crs.built_in_code(),
-            Err(Proj4Error::UnknownCode(code)) => Some(code),
-            Err(_) => None,
+/// The keywords of a projected, a geographic and a vertical CRS: WKT1's (GDAL's, ESRI's), then WKT2's
+const PROJECTED: [&str; 2] = ["PROJCS", "PROJCRS"];
+const GEOGRAPHIC: [&str; 3] = ["GEOGCS", "GEOGCRS", "GEODCRS"];
+const VERTICAL: [&str; 3] = ["VERT_CS", "VERTCS", "VERTCRS"];
+
+/// Whether a WKT2 bound CRS's shift to its target is known to be null: its parameters are given, and are translations
+/// and rotations of 0 and a scale of 1, as WKT2 writes it (OGC 18-010r7, 20.2.3), or of 0. A shift read from a grid's
+/// file (`PARAMETERFILE`, 20.2.4) is not, the file not being at hand, but for `@null`, PROJ's grid of null shifts
+fn shift_is_null(bound: &Node) -> bool {
+    let Some(shift) = bound.child("ABRIDGEDTRANSFORMATION") else {
+        return false;
+    };
+    let is_null = |parameter: &Node| {
+        let value = parameter.values.get(1).and_then(Value::number);
+        let is_scale = parameter.name().is_some_and(|name| key(name).starts_with("scale"));
+
+        value == Some(0.0) || is_scale && value == Some(1.0)
+    };
+    let is_null_grid = |file: &Node| file.values.get(1).and_then(Value::text) == Some("@null");
+    let mut are_null = shift
+        .children("PARAMETER")
+        .map(is_null)
+        .chain(shift.children("PARAMETERFILE").map(is_null_grid))
+        .peekable();
+
+    are_null.peek().is_some() && are_null.all(|null| null)
+}
+
+/// The projected or geographic CRS of a WKT's node: itself, or the one inside a compound or a bound CRS (a CRS given
+/// with its shift to another one).
+///
+/// Inside a bound CRS, one without an EPSG code counts only if the shift is null. It cannot be left to the datum's
+/// check (`datum::taken_as_wgs84`), which knows the datums far from WGS 84 by their names: PROJ names this one after its
+/// ellipsoid (`Unknown based on GRS 1980 ellipsoid using towgs84=…`), a name on no list
+fn horizontal(node: &Node) -> Option<&Node> {
+    if node.keyword == "BOUNDCRS" {
+        let source = node.child("SOURCECRS").and_then(horizontal)?;
+
+        return (source.epsg_code().is_some() || shift_is_null(node)).then_some(source);
+    }
+    if PROJECTED.contains(&node.keyword.as_str()) || is_geographic(node) {
+        return Some(node);
+    }
+
+    matches!(node.keyword.as_str(), "COMPD_CS" | "COMPOUNDCRS" | "SOURCECRS")
+        .then(|| {
+            node.values.iter().find_map(|value| match value {
+                Value::Node(node) => horizontal(node),
+                _ => None,
+            })
         })
-        .or_else(|| crate::crs::epsg_code(wkt));
-    let vertical = section(&["VERT_CS", "VERTCRS"]);
+        .flatten()
+}
+
+/// The first vertical CRS of a WKT: inside its compound CRS, or beside its projected one as ESRI writes it
+fn vertical(roots: &[Node]) -> Option<&Node> {
+    roots.iter().find_map(|root| root.find(&VERTICAL))
+}
+
+/// What a WKT (or a proj4 definition, or an EPSG name) says of a CRS: its EPSG code (the projected CRS's of a compound
+/// one), the metres of a unit of z
+#[must_use]
+pub fn read(text: &str) -> FileCrs {
+    let roots = wkt::parse_all(text);
+    let Some(crs) = roots.iter().find_map(horizontal) else {
+        return FileCrs {
+            code: code_of_text(text),
+            vertical_scale: None,
+        };
+    };
+    let projected = PROJECTED.contains(&crs.keyword.as_str()).then_some(crs);
 
     FileCrs {
-        code,
-        vertical_scale: vertical.or(projected).and_then(last_unit),
+        code: crs_of(crs).and_then(|crs| match crs {
+            WktCrs::Epsg(code) => Some(code),
+            WktCrs::Projection(parameters) => Crs::Projected(parameters.projection()).built_in_code(),
+        }),
+        vertical_scale: vertical(&roots).or(projected).and_then(last_unit),
     }
 }
 
-/// Whether a file's altitudes are above the geoid (NGF-IGN69) unless the page says: Lambert 93 and the CC zones, or a
-/// WKT naming IGN69 or NGF
+/// The EPSG code of a CRS given otherwise than by a WKT: Lambert-93's name, a proj4 definition, an EPSG name
+fn code_of_text(text: &str) -> Option<u32> {
+    if names_lambert_93(text) {
+        return Some(2154);
+    }
+
+    match crate::proj4::parse(text) {
+        // A proj4 definition (a Potree's): the code of the built-in CRS it is, or the one `+init=epsg:N` names
+        Ok(crs) => crs.built_in_code(),
+        Err(Proj4Error::UnknownCode(code)) => Some(code),
+        Err(_) => crate::crs::epsg_code(text),
+    }
+}
+
+/// Whether a file's altitudes are above the geoid unless the page says: in Lambert-93 (NGF-IGN69, NGF-IGN78 in
+/// Corsica) and the CC zones, or in a WKT whose altitudes are those a geoid grid lifts, by their EPSG code or their
+/// name (`data/geoid/grids.json`: Réunion 1989, Guadeloupe 1988…), or that names IGN69 or NGF
 #[must_use]
 pub fn geoid_by_default(code: Option<u32>, wkt: Option<&str>) -> bool {
-    code.is_some_and(|c| c == 2154 || (3942..=3950).contains(&c))
-        || wkt.is_some_and(|w| {
-            find(w.as_bytes(), b"IGN69", (0, false))
-                .or_else(|| find(w.as_bytes(), b"NGF", (0, false)))
-                .is_some()
+    code.is_some_and(|c| matches!(c, 2154 | 9793 | 9794 | 3942..=3950 | 9822..=9830 | 9842..=9850))
+        || wkt.is_some_and(|text| {
+            names(text, b"IGN69") || names(text, b"NGF") || vertical(&wkt::parse_all(text)).is_some_and(lifted)
         })
+}
+
+/// Whether a text holds a word written so
+fn names(text: &str, word: &[u8]) -> bool {
+    find(text.as_bytes(), word, (0, false)).is_some()
+}
+
+/// Whether a vertical CRS's altitudes are those a geoid grid lifts
+fn lifted(vertical: &Node) -> bool {
+    if let Some(code) = vertical.epsg_code() {
+        return geoid::grids().iter().any(|grid| grid.vertical_code == code);
+    }
+
+    // `Reunion 1989 height`, ESRI's `IGN_1989`, `IGN 1989`
+    let name = vertical.name().map(key).unwrap_or_default();
+
+    geoid::grids()
+        .iter()
+        .any(|grid| name.starts_with(&key(grid.datum)) || name.starts_with(&key(grid.vertical_name)))
 }
 
 /// The CRS a WKT describes (`Prj::crs`)
@@ -154,27 +244,24 @@ impl ProjectionParameters {
 
 /// Whether a node is a geographic CRS
 fn is_geographic(node: &Node) -> bool {
-    node.keyword == "GEOGCS" || node.keyword == "GEOGCRS"
+    // WKT2's GEODCRS is also a body-centered CRS (EPSG:4978), by its axes: `CS[Cartesian,3]`
+    GEOGRAPHIC.contains(&node.keyword.as_str())
+        && node
+            .child("CS")
+            .and_then(Node::name)
+            .is_none_or(|axes| axes.eq_ignore_ascii_case("ellipsoidal"))
 }
 
 /// Whether a geographic CRS writes its latitude first (`AXIS["Geodetic latitude", NORTH]` first)
-fn latitude_first(root: &Node) -> bool {
-    is_geographic(root)
-        && root.child("AXIS").is_some_and(|axis| {
+fn latitude_first(crs: &Node) -> bool {
+    is_geographic(crs)
+        && crs.child("AXIS").is_some_and(|axis| {
             let words = axis.values.iter().take(2).filter_map(Value::text);
 
             words
                 .map(str::as_bytes)
                 .any(|w| find(w, b"lat", (0, true)).is_some() || find(w, b"north", (0, true)).is_some())
         })
-}
-
-/// A name lowered, its separators gone: `Lambert_Conformal_Conic_2SP`, `lambert conformal conic` alike
-fn key(name: &str) -> String {
-    name.chars()
-        .filter(char::is_ascii_alphanumeric)
-        .map(|c| c.to_ascii_lowercase())
-        .collect()
 }
 
 /// Whether a name says Lambert-93 as the IGN and ESRI write it (`RGF93_Lambert_93`, `Lambert-93`, `Lambert93`)
@@ -191,47 +278,73 @@ fn names_lambert_93(name: &str) -> bool {
     })
 }
 
-/// Whether a geographic CRS's datum may be taken as WGS 84, as isard takes WGS 84, ETRS89 and RGF93 (within a metre):
-/// the WGS 84 or GRS 80 ellipsoid (or, without one, a datum named so) and no shift to WGS 84 but of zeros. ED50, OSGB36, Tokyo, the NTF and the others are a hundred metres or more away: not placed
+/// A datum's ellipsoid, when its WKT gives one
+fn ellipsoid_of(datum: &Node) -> Option<Ellipsoid> {
+    let spheroid = datum.find(&["SPHEROID", "ELLIPSOID"])?;
+    let a = spheroid.values.get(1)?.number()?;
+    let inverse = spheroid.values.get(2)?.number()?;
+
+    // A sphere's inverse flattening is written 0
+    Some(Ellipsoid::new(a, if inverse > 0.0 { 1.0 / inverse } else { 0.0 }))
+}
+
+/// Whether a geographic CRS's datum is taken as WGS 84 (`datum::taken_as_wgs84`). Without its ellipsoid, only a datum
+/// named WGS 84, RGF93 or ETRS89
 fn on_wgs84(geographic: &Node) -> bool {
     // WKT2 writes WGS 84 as an ensemble of datums
     let Some(datum) = geographic.find(&["DATUM", "ENSEMBLE"]) else {
         return false;
     };
+    let name = datum.name().unwrap_or_default();
+    // GDAL and PROJ write in WKT1 the grid file of a shift to WGS 84 (proj4's `+nadgrids`) as this extension: refused,
+    // as `proj4` does, but for `@null`, PROJ's grid of null shifts
+    let shifted_by_a_grid = datum.children("EXTENSION").any(|extension| {
+        extension.name() == Some("PROJ4_GRIDS") && extension.values.get(1).and_then(Value::text) != Some("@null")
+    });
 
-    let shifted = datum
-        .child("TOWGS84")
-        .is_some_and(|shift| shift.values.iter().any(|v| v.number() != Some(0.0)));
-
-    if shifted {
+    if shifted_by_a_grid {
         return false;
     }
 
-    let ellipsoid = datum.find(&["SPHEROID", "ELLIPSOID"]).and_then(|e| {
-        let a = e.values.get(1)?.number()?;
-        let inverse = e.values.get(2)?.number()?;
+    if let Some(ellipsoid) = ellipsoid_of(datum) {
+        let shift = datum
+            .child("TOWGS84")
+            .map(|shift| shift.values.iter().map(Value::number));
 
-        // A sphere's inverse flattening is written 0
-        Some(Ellipsoid::new(a, if inverse > 0.0 { 1.0 / inverse } else { 0.0 }))
-    });
-
-    if let Some(ellipsoid) = ellipsoid {
-        return ellipsoid.is_wgs84();
+        return taken_as_wgs84(name, ellipsoid, shift);
     }
 
-    let name = datum.name().map(key).unwrap_or_default();
+    let name = key(name);
 
     ["wgs84", "wgs1984", "rgf93", "rgf1993", "etrs89", "etrs1989"]
         .iter()
-        .any(|known| name.contains(known))
+        .any(|known| name.trim_start_matches('d').starts_with(known))
+}
+
+/// Whether a geographic CRS counts its angles in degrees from Greenwich: not the NTF's grads from Paris
+fn in_degrees_from_greenwich(geographic: &Node) -> bool {
+    let greenwich = geographic
+        .child("PRIMEM")
+        .and_then(|meridian| meridian.values.get(1))
+        .is_none_or(|longitude| longitude.number() == Some(0.0));
+    // The CRS's own unit (WKT1), or its axes' (WKT2)
+    let units = geographic
+        .children("UNIT")
+        .chain(geographic.children("ANGLEUNIT"))
+        .chain(geographic.children("AXIS").flat_map(|axis| axis.children("ANGLEUNIT")));
+    // A degree in radians as files round it (0.0174532925), a grad's being 0.0157
+    let mut factors = units.filter_map(|unit| unit.values.get(1)?.number());
+
+    greenwich && factors.all(|factor| (factor - 1f64.to_radians()).abs() < 1e-6)
 }
 
 /// What a `.prj` (any WKT CRS) says (`read_prj`)
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Prj {
     /// Its CRS, longitude first whatever its axes say; None for one isard cannot place (an application names it then):
-    /// a datum other than WGS 84's (ED50, OSGB36, Tokyo, the NTF), a prime meridian other than Greenwich's, a unit other
-    /// than the metre (US feet), a conic with a scale factor, a projection of another method
+    /// a datum other than WGS 84's (ED50, OSGB36, Tokyo, the NTF, GGRS87), a prime meridian other than Greenwich's,
+    /// angles in grads, a unit other than the metre (US feet), a conic with a scale factor, a projection of another
+    /// method, a WKT2 projected CRS without its code
     pub crs: Option<WktCrs>,
     /// Whether its geographic CRS's axes put the latitude first: a WFS's output in EPSG:4326 does, and so do the IGN's
     /// shapefiles in EPSG:4326; a `GeoPackage` stores x then y whatever they say
@@ -241,15 +354,16 @@ pub struct Prj {
 /// What a `.prj` (any WKT CRS) says: its CRS and the order of its axes, the text read once
 #[must_use]
 pub fn read_prj(text: &str) -> Prj {
-    let root = wkt::parse(text.trim());
+    let root = wkt::parse(text);
+    let crs = root.as_ref().and_then(horizontal);
 
     Prj {
-        crs: root.as_ref().and_then(crs_of),
-        latitude_first: root.as_ref().is_some_and(latitude_first),
+        crs: crs.and_then(crs_of),
+        latitude_first: crs.is_some_and(latitude_first),
     }
 }
 
-/// The CRS of a WKT's tree (`Prj::crs`)
+/// The CRS of a projected or geographic CRS's node (`horizontal`)
 fn crs_of(root: &Node) -> Option<WktCrs> {
     if let Some(code) = root.epsg_code() {
         return Some(WktCrs::Epsg(code));
@@ -265,10 +379,7 @@ fn crs_of(root: &Node) -> Option<WktCrs> {
         }
     }
     if is_geographic(root) {
-        return on_wgs84(root).then_some(WktCrs::Epsg(4326));
-    }
-    if root.keyword != "PROJCS" && root.keyword != "PROJCRS" {
-        return None;
+        return (on_wgs84(root) && in_degrees_from_greenwich(root)).then_some(WktCrs::Epsg(4326));
     }
 
     projection_of(root)
@@ -290,28 +401,20 @@ fn projection_of(root: &Node) -> Option<WktCrs> {
         })
     };
     let geographic = root.child("GEOGCS")?;
-    let spheroid = geographic.child("DATUM").and_then(|d| d.child("SPHEROID"));
-    let ellipsoid = spheroid.and_then(|s| {
-        let a = s.values.get(1)?.number()?;
-        let inverse = s.values.get(2)?.number()?;
-
-        (inverse > 0.0).then(|| (a, 1.0 / inverse))
-    });
     let method = root
         .child("PROJECTION")
         .and_then(Node::name)
         .map(key)
         .unwrap_or_default();
-    let meridian = geographic.child("PRIMEM").and_then(|p| p.values.get(1));
     // Metres a unit of the coordinates: the projected CRS's own UNIT, the metre without one
     let unit = root
         .child("UNIT")
         .and_then(|u| u.values.get(1))
         .map_or(Some(1.0), Value::number);
 
-    // A datum other than WGS 84's, a prime meridian other than Greenwich's (the NTF's Paris), a unit other than the
-    // metre (a State Plane's US feet): left to the application
-    if !on_wgs84(geographic) || meridian.is_some_and(|m| m.number() != Some(0.0)) || unit != Some(1.0) {
+    // A datum other than WGS 84's, angles from another meridian or in grads (the NTF's), a unit other than the metre
+    // (a State Plane's US feet): left to the application
+    if !on_wgs84(geographic) || !in_degrees_from_greenwich(geographic) || unit != Some(1.0) {
         return None;
     }
 
@@ -319,7 +422,10 @@ fn projection_of(root: &Node) -> Option<WktCrs> {
     let y0 = parameter(&["falsenorthing"]).unwrap_or(0.0);
     let lon0 = parameter(&["centralmeridian", "longitudeofcenter", "longitudeoforigin"]).unwrap_or(0.0);
     let lat0 = parameter(&["latitudeoforigin", "latitudeofcenter"]).unwrap_or(0.0);
-    let (a, f) = ellipsoid.unwrap_or((Ellipsoid::GRS80.a, 1.0 / 298.257_222_101));
+    let Ellipsoid { a, f, .. } = geographic
+        .child("DATUM")
+        .and_then(ellipsoid_of)
+        .unwrap_or(Ellipsoid::GRS80);
     let parameters = |method, lat1, lat2, k0| ProjectionParameters {
         method,
         a,
@@ -338,7 +444,8 @@ fn projection_of(root: &Node) -> Option<WktCrs> {
     {
         let lat1 = parameter(&["standardparallel1"]).unwrap_or(lat0);
         let lat2 = parameter(&["standardparallel2"]).unwrap_or(lat1);
-        return Some(WktCrs::Projection(parameters(Method::Conic, lat1, lat2, 1.0)));
+
+        return Conic::is_defined(lat1, lat2).then(|| WktCrs::Projection(parameters(Method::Conic, lat1, lat2, 1.0)));
     }
     if method == "transversemercator" && lat0 == 0.0 {
         let k0 = parameter(&["scalefactor"]).unwrap_or(1.0);
@@ -397,6 +504,70 @@ mod tests {
         assert!(placed("6378137,298.257222101"));
         assert!(placed("6378137,298.257"));
         assert!(!placed("6378388,297"));
+    }
+
+    #[test]
+    fn overseas_altitudes_are_above_their_geoid_by_default() {
+        // As `projinfo` writes them: WKT1 with its codes, without, ESRI's beside the projected CRS
+        for vertical in [
+            r#"VERT_CS["Reunion 1989 height",VERT_DATUM["Reunion 1989",2005],UNIT["metre",1],AUTHORITY["EPSG","5758"]]"#,
+            r#"VERT_CS["Guadeloupe 1988 height",VERT_DATUM["Guadeloupe 1988",2005],UNIT["metre",1]]"#,
+            r#"VERTCS["IGN_1987",VDATUM["IGN_1987"],UNIT["Meter",1.0]]"#,
+            r#"VERTCS["NGG_1977",VDATUM["Nivellement_General_Guyanais_1977"],UNIT["Meter",1.0]]"#,
+            r#"VERTCRS["Mayotte 1950 height",VDATUM["Mayotte 1950"]]"#,
+        ] {
+            let compound = format!(r#"COMPD_CS["C",PROJCS["P",UNIT["metre",1]],{vertical}]"#);
+            let beside = format!(r#"PROJCS["P",UNIT["metre",1]],{vertical}"#);
+
+            assert!(geoid_by_default(None, Some(&compound)), "{compound}");
+            assert!(geoid_by_default(None, Some(&beside)), "{beside}");
+        }
+        for vertical in [
+            r#"VERT_CS["EGM2008 height",VERT_DATUM["EGM2008 geoid",2005],AUTHORITY["EPSG","3855"]]"#,
+            r#"VERTCS["WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],UNIT["Meter",1.0]]"#,
+        ] {
+            assert!(!geoid_by_default(None, Some(vertical)), "{vertical}");
+        }
+    }
+
+    #[test]
+    fn esris_wkt_names_its_crs_by_its_parameters_and_its_altitudes_unit_beside() {
+        let esri = |name: &str, spheroid: &str, meridian: &str| {
+            format!(
+                r#"PROJCS["{name}",GEOGCS["G",DATUM["{spheroid}]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]],PROJECTION["Transverse_Mercator"],PARAMETER["False_Easting",500000.0],PARAMETER["False_Northing",0.0],PARAMETER["Central_Meridian",{meridian}],PARAMETER["Scale_Factor",0.9996],PARAMETER["Latitude_Of_Origin",0.0],UNIT["Meter",1.0]],VERTCS["NAVD_1988",VDATUM["North_American_Vertical_Datum_1988"],UNIT["Foot_US",0.3048006096012192]]"#
+            )
+        };
+        let utm = read(&esri(
+            "WGS_1984_UTM_Zone_31N",
+            r#"D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563"#,
+            "3.0",
+        ));
+
+        assert_eq!(utm.code, Some(32_631));
+        assert_eq!(utm.vertical_scale, Some(0.304_800_609_601_219_2));
+        // A central meridian of no zone: a projection isard places, without a code
+        assert_eq!(
+            read(&esri(
+                "Own",
+                r#"D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563"#,
+                "4.5"
+            ))
+            .code,
+            None
+        );
+    }
+
+    #[test]
+    fn a_conic_of_opposite_parallels_is_not_placed() {
+        let conic = |lat2: &str| {
+            read_prj(&format!(
+                r#"PROJCS["P",GEOGCS["G",DATUM["D_RGF_1993",SPHEROID["GRS_1980",6378137.0,298.257222101]]],PROJECTION["Lambert_Conformal_Conic"],PARAMETER["Standard_Parallel_1",30.0],PARAMETER["Standard_Parallel_2",{lat2}],UNIT["Meter",1.0]]"#
+            ))
+            .crs
+        };
+
+        assert!(conic("40.0").is_some());
+        assert_eq!(conic("-30.0"), None);
     }
 
     #[test]

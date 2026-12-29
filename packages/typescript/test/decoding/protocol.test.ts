@@ -4,6 +4,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TaskReply, TaskRequest } from '../../src/decoding/tasks.ts';
+import { errorAskingAgain } from '../../src/util/fetch.ts';
 import {
   bitmap,
   colladaWasm,
@@ -236,6 +237,20 @@ describe('decoding worker', () => {
 
     expect(answer?.message).toEqual({ type: 'error', id: 6, error: 'Error: isard: 6.b3dm: HTTP 500', aborted: false });
   });
+
+  test.each(['never', 'refused', 'slower', 'later'] as const)(
+    "a module's failure to ask again '%s' is answered with it",
+    async (askAgain) => {
+      tiles3dWasm.runTiles3dTask.mockImplementation(async () => {
+        throw errorAskingAgain('isard: 6.b3dm: it failed', askAgain);
+      });
+      task(6);
+
+      const [answer] = await answered(1);
+
+      expect(answer?.message).toMatchObject({ type: 'error', id: 6, askAgain });
+    },
+  );
 
   test('an abort cancels that task only, answered as aborted', async () => {
     tiles3dWasm.runTiles3dTask.mockImplementation(

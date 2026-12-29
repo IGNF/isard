@@ -37,7 +37,7 @@ General-purpose map libraries spend their time on things these maps do not need.
   turns into Web Mercator. The Géoplateforme's data for France in one option or call: PLAN.IGN, orthophotos,
   hillshade, the IGN relief, any WMTS, WMS or WFS layer ([Géoplateforme (IGN) data](https://ideal-adventure-zqn6y6p.pages.github.io/guide/geoplateforme)).
 - ⛰️ **Everything on the relief.** Lines, circles, labels and buildings stand on the ground; fills of any size are
-  exact to the pixel over hills and valleys; your own GLSL is drawn over the ground like the basemap.
+  exact to the pixel over hills and valleys; your own WGSL is drawn over the ground like the basemap.
 - 🪐 **The Moon, Mars, any body.** `body: 'moon'`, `'mars'` or an ellipsoid of your own: the globe at its radius
   with its own atmosphere halo (or none), its metres in the camera, the relief and 3D Tiles, NASA's planetary mosaics
   reprojected in the page from longitudes and latitudes, and their relief: `terrain: true` raises Olympus Mons and
@@ -55,7 +55,7 @@ General-purpose map libraries spend their time on things these maps do not need.
   relief), a survey of many files as one (a VPC, LiDAR HD over France), 3D Tiles points; colored by RGB, class, altitude or intensity, Eye-Dome Lighting, a point budget, picked.
 - 🧊 **Your own 3D.** glTF models at positions, instanced and picked; custom layers for your WebGPU or WebGL code or a three.js
   scene, in the map's frame and depth, with camera-relative matrices exact at any zoom.
-- 🦀 **Exact, and loaded as needed.** The engine in one WebAssembly module (some 1273 KB gzipped through WebGPU, 3D Tiles included), each format's decoder loaded apart with its first layer, f64 on the CPU and f32 relative to the camera on the GPU
+- 🦀 **Exact, and loaded as needed.** The engine in one WebAssembly module (some 1362 KB gzipped through WebGPU, 3D Tiles included), each format's decoder loaded apart with its first layer, f64 on the CPU and f32 relative to the camera on the GPU
   (centimetres at any zoom), frames on demand only, strict TypeScript types end to end.
 
 ## Quick start
@@ -97,7 +97,7 @@ Live in the [documentation](https://ideal-adventure-zqn6y6p.pages.github.io/exam
     <td><a href="https://ideal-adventure-zqn6y6p.pages.github.io/examples/buildings"><img src="docs/public/screenshots/buildings.jpg" alt="" /></a><br /><b>Buildings</b><br />raised to their height, colored by it</td>
   </tr>
   <tr>
-    <td><a href="https://ideal-adventure-zqn6y6p.pages.github.io/examples/relief"><img src="docs/public/screenshots/relief.jpg" alt="" /></a><br /><b>Relief and a ground shader</b><br />your GLSL over the mountains</td>
+    <td><a href="https://ideal-adventure-zqn6y6p.pages.github.io/examples/relief"><img src="docs/public/screenshots/relief.jpg" alt="" /></a><br /><b>Relief and a ground shader</b><br />your WGSL over the mountains</td>
     <td><a href="https://ideal-adventure-zqn6y6p.pages.github.io/examples/network"><img src="docs/public/screenshots/network.jpg" alt="" /></a><br /><b>Travel times on hover</b><br />a network recolored at every move</td>
   </tr>
   <tr>
@@ -169,14 +169,15 @@ drives both. Each crate has its README; [crates/README.md](crates/README.md) gui
 level, `bindings/` their WebAssembly modules and the page's engine, `apps/` the applications.
 
 ```
-crates/domain/geodesy/                 ellipsoids, the French geoid, the projections, the meridians' convergence             tested natively
-bindings/geodesy/               the geodesy module: the SDK's built-in CRSs on crates/domain/geodesy, its JavaScript boundary only
-bindings/engine/   the engine exported to JavaScript, on wgpu (WebGPU); natively too
+crates/domain/geodesy/          ellipsoids, the French geoid, the projections, the meridians' convergence             tested natively
+crates/domain/, technique/, systems/   the other libraries: the map and its layers; the renderer; the GPU's and the outside's interfaces
+bindings/engine/                the page's engine: the map and its layers exported to JavaScript, drawn through WebGPU
+bindings/                       the WebAssembly modules loaded apart: decoders, projections, services
 apps/tools/                     the command line isard: data reprojected, heights, panoramas prepared before the map  tested natively
 packages/typescript/            the npm package isard: GeoMap, layer handles, overlays, workers
 packages/python/                the Python package isard-map: the map as a Jupyter widget (anywidget)
 apps/                           the demo, the viewer (local files, a bridge for other apps), the benchmark, the Expo app (mobile/),
-                                the native app (native/: the engine in a window on Metal, Vulkan or DirectX 12, no browser)
+                                the native app (native/: the same crates in a window on Metal, Vulkan or DirectX 12, no browser)
 examples/                       one page per example; in React (react/), Python (python/)
 docs/                           the documentation site (VitePress)
 scripts/                        the tools by folder (scripts/README.md): build, test, lint, perf, docs, release, dev
@@ -191,11 +192,11 @@ Built to be kept up for ten years by many trades, so each finds its own code in 
 
 - **Performance above everything**: nothing gets slower against `main`; a cost in bytes may be accepted on purpose, a
   cost in time may not.
-- **Crates by layer**: the domain and the graphic engine, pure (no GPU, no browser); the renderer, the only code that knows the GPU, so that
-  replacing WebGPU one day rewrites one crate; the tools, the command line. A trade has a crate of its own only when
-  it is owned apart (geodesy); a module loaded apart (lidar, weather, 3D Tiles: maps without them do not download
-  them) is a crate of `bindings/`.
-- **Folders by trade**, the same English names in every layer: geodesy, data, networks, relief, weather, lidar, city,
+- **Crates by layer**: the domain and the graphic engine, pure (no GPU, no browser); the systems, the only code that
+  knows the GPU and the browser, so that replacing WebGPU one day rewrites one backend; then what builds on them: the
+  page's engine, the native application, the command line. A module loaded apart (lidar, weather, 3D Tiles: maps without
+  them do not download them) is a crate of `bindings/`.
+- **Folders by trade**, the same English names in every layer: geodesy, services, data, networks, relief, weather, lidar, city,
   cartography, imagery, defense, analysis (`packages/typescript/src/<trade>/`, `test/<trade>/`, the layers'
   `src/<trade>/`). The base holds only what every trade uses.
 - **Checked by `bun run lint`**: the dependencies between trades as `scripts/lint/trades.json` declares them, without cycles
@@ -209,16 +210,10 @@ The rules, why each one, and the table of the trades:
 
 By priority:
 
-- **P1**, next, what digital twin applications ask of the engine: the memory budget measured on a phone (#248),
-  WebXR (#185). Done: a time for layers (#180), objects moving along paths (#181), photos projected onto the meshes
-  (#187) and video in the scene (#192), 3D Tiles colored by an attribute checked never to flicker (#249), effects over
-  the frame (#182).
-- **P2**, then: for defence and civil security, on a closed network (#262), MGRS and UTM (#263), a sensor's coverage
-  volume in 3D (#264; lines of sight and the coverage at an altitude done), volumes between a floor and a ceiling (#265), military symbols (#266), DTED, GeoPackage,
-  MBTiles and NITF (#267); the fills of GeoJSON layers held to the ground (#251), several projections on the globe
-  (#252).
-- **P3**, later: Gaussian splats further (#253), flood maps by river
-  section (#256), BIM further (#257).
+- **P1**, next: the memory budget measured on a phone (#248), what is left of WebXR (#185).
+- **P2**, then: what is left of the formats defence and civil security use (a GeoPackage's elevations, NITF's JPEG 2000,
+  #267), several projections on the globe (#252).
+- **P3**, later: Gaussian splats further (#253), flood maps by river section (#256), BIM further (#257).
 - **P4**, when time allows: a 3D vector map to walk through (#258), Panoramax further (#259), fluids further (#260).
 
 See [Roadmap](https://ideal-adventure-zqn6y6p.pages.github.io/guide/roadmap).

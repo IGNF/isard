@@ -3,6 +3,7 @@
 
 use crate::engine::Engine;
 use glam::DVec2;
+use isard_geodesy::body::Body;
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::city::volumes::VolumeLayer;
 use isard_layers::city::volumes::shapes::{CIRCLE_POINTS, Shapes, VolumeFeatures, circle, stretches};
@@ -21,6 +22,7 @@ const NO_POLYGONS: Polygons<'static> = Polygons {
     reason = "a wasm-bindgen export's arguments: the JavaScript API"
 )]
 fn shapes_of(
+    body: &Body,
     polygon_points: &[f64],
     ring_start: &[u32],
     polygon_start: &[u32],
@@ -36,30 +38,48 @@ fn shapes_of(
     let pairs =
         |numbers: &[f64]| -> Vec<DVec2> { numbers.as_chunks::<2>().0.iter().map(|&p| DVec2::from(p)).collect() };
 
-    Shapes::of(&VolumeFeatures {
-        polygon_points: &pairs(polygon_points),
-        ring_start,
-        polygon_start,
-        polygon_feature,
-        points: &pairs(points),
-        point_feature,
-        line_points: &pairs(line_points),
-        line_start,
-        line_feature,
-        radius,
-        width,
-    })
+    Shapes::of(
+        body,
+        &VolumeFeatures {
+            polygon_points: &pairs(polygon_points),
+            ring_start,
+            polygon_start,
+            polygon_feature,
+            points: &pairs(points),
+            point_feature,
+            line_points: &pairs(line_points),
+            line_start,
+            line_feature,
+            radius,
+            width,
+        },
+    )
 }
 
-/// A closed ring of `points` points round a longitude and latitude at `radius` metres, the first one north of it
+/// A closed ring of `points` points round a longitude and latitude of the Earth at `radius` metres, the first one north of it
 /// (`shapes::circle`; `CIRCLE_POINTS` by default, a volume's), longitude and latitude pairs
 #[wasm_bindgen(js_name = circleRing)]
 #[must_use]
 pub fn circle_ring(lon: f64, lat: f64, radius: f64, points: Option<usize>) -> Vec<f64> {
-    circle(DVec2::new(lon, lat), radius, points.unwrap_or(CIRCLE_POINTS))
-        .iter()
-        .flat_map(|p| [p.x, p.y])
-        .collect()
+    circle(
+        &Body::EARTH,
+        DVec2::new(lon, lat),
+        radius,
+        points.unwrap_or(CIRCLE_POINTS),
+    )
+    .iter()
+    .flat_map(|p| [p.x, p.y])
+    .collect()
+}
+
+impl Engine {
+    /// What the points of a track are compared with at a position in degrees: the ground's altitude above the sea, 0
+    /// where no relief is loaded, and the sea level's height above the ellipsoid (`Map::true_heights`)
+    fn ground_and_sea(&self, lon: f64, lat: f64) -> (f64, f64) {
+        let (ground, sea) = self.map_view.layered.map.true_heights(lon, lat);
+
+        (ground.unwrap_or(0.0), sea)
+    }
 }
 
 #[wasm_bindgen]
@@ -93,11 +113,13 @@ impl Engine {
         width: &[f64],
         feature_count: usize,
     ) -> Result<u32, crate::host::Error> {
+        let body = self.map_view.layered.map.nav.camera.body;
         let mut layer = VolumeLayer::new(&*self.shared.memory, &NO_POLYGONS, &[], feature_count)?;
 
         layer.set_shapes(
             &*self.shared.memory,
             shapes_of(
+                &body,
                 polygon_points,
                 ring_start,
                 polygon_start,
@@ -137,9 +159,11 @@ impl Engine {
         width: &[f64],
     ) {
         let shared = self.shared.clone();
+        let body = self.map_view.layered.map.nav.camera.body;
 
         if let Some(layer) = self.layer_mut::<VolumeLayer>(id) {
             let shapes = shapes_of(
+                &body,
                 polygon_points,
                 ring_start,
                 polygon_start,
@@ -157,7 +181,8 @@ impl Engine {
         }
     }
 
-    // Four numbers a feature: floor and ceiling (metres), then 1 where each is above the sea, 0 above the ground
+    // Four numbers a feature: floor and ceiling (metres), then what each is above:
+    // the ground (0), the sea (1) or the ellipsoid (2)
     /// Floors and ceilings of a volume layer
     #[wasm_bindgen(js_name = setVolumeHeights)]
     pub fn set_volume_heights(&mut self, id: u32, heights: &[f32]) {
@@ -168,28 +193,21 @@ impl Engine {
         }
     }
 
-    // Each point of a track (longitude, latitude, metres above the sea; `ground` the relief's altitude under each)
+    // Each point of a track (longitude, latitude, metres above the sea)
     // tested against the volumes: for each, the number of features holding it then them; the features shown only
     // (`shown`: one byte a feature, 0 hidden; empty: all)
     /// The features of a volume layer holding each point of a track
     #[wasm_bindgen(js_name = volumesAt)]
     #[must_use]
-    pub fn volumes_at(&self, id: u32, track: &[f64], ground: &[f64], shown: &[u8]) -> Vec<u32> {
+    pub fn volumes_at(&self, id: u32, track: &[f64], shown: &[u8]) -> Vec<u32> {
         let Some(layer) = self.layer::<VolumeLayer>(id) else {
             return Vec::new();
         };
 
-        track
-            .as_chunks::<3>()
-            .0
-            .iter()
-            .zip(ground)
-            .flat_map(|(&[lon, lat, altitude], &ground)| {
-                let mut found = layer.at(DVec2::new(lon, lat), altitude, ground);
-
-                found.retain(|&f| shown.get(f as usize).is_none_or(|&s| s != 0));
-                std::iter::once(found.len() as u32).chain(found)
-            })
+        layer
+            .at_each(track.as_chunks().0, |lon, lat| self.ground_and_sea(lon, lat), shown)
+            .into_iter()
+            .flat_map(|found| std::iter::once(found.len() as u32).chain(found))
             .collect()
     }
 
@@ -198,19 +216,12 @@ impl Engine {
     /// The stretches of a track inside the volumes of a volume layer
     #[wasm_bindgen(js_name = volumeStretches)]
     #[must_use]
-    pub fn volume_stretches(&self, id: u32, track: &[f64], ground: &[f64], shown: &[u8]) -> Vec<u32> {
-        let at = self.volumes_at(id, track, ground, shown);
-        let mut inside = Vec::new();
-        let mut rest = at.as_slice();
+    pub fn volume_stretches(&self, id: u32, track: &[f64], shown: &[u8]) -> Vec<u32> {
+        let Some(layer) = self.layer::<VolumeLayer>(id) else {
+            return Vec::new();
+        };
 
-        while let [count, more @ ..] = rest {
-            let (features, after) = more.split_at((*count as usize).min(more.len()));
-
-            inside.push(features.to_vec());
-            rest = after;
-        }
-
-        stretches(&inside)
+        stretches(&layer.at_each(track.as_chunks().0, |lon, lat| self.ground_and_sea(lon, lat), shown))
             .iter()
             .flat_map(|s| [s.feature, s.from, s.to])
             .collect()

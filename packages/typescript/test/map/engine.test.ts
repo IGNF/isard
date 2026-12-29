@@ -11,7 +11,6 @@ import { mapHarness } from '../shared/map-harness.ts';
 const { frames, downloads, fetchMock, gpu, create, loseDevice, restoreDevice } = await mapHarness();
 const { TaskPool } = await import('../../src/decoding/task-pool.ts');
 
-/** A model task's input as the engine writes it (`ModelFormat::task_input`) */
 /** A model task's input: its file's URL */
 const modelInput = (url: string) => new TextEncoder().encode(url);
 

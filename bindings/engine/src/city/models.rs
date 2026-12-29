@@ -14,6 +14,7 @@ use isard_layers::city::models::layer::HeldModels;
 use isard_layers::city::models::paths::Path;
 use isard_layers::city::models::{Animation, Glow, Highlight, Instance, ModelLayer};
 use isard_layers::city::placed::models::{BuiltInModel, TreeColors};
+use isard_map::ground::AltitudeReference;
 use isard_rhi::memory::Gpu;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -149,7 +150,7 @@ impl Engine {
     /// A layer of a model file at `url` (resolved against the page, or a `blob:` URL of the page's bytes): a glTF
     /// binary, or a COLLADA document (`format` `"collada"`, its textures next to it), loaded by the map's model tasks
     /// (`setTasks`), its instances to come (`setModelInstances`), placed at the map's time (`setMapTime`);
-    /// `altitude_reference` `"sea"`: their altitudes above the ellipsoid, else above the relief. `built_in`: a model
+    /// `altitude_reference`: what their altitudes are above (an `AltitudeReference`'s name; the relief without). `built_in`: a model
     /// isard makes in place of a file (`placed::models::BuiltInModel::of`: a tree, a street lamp, street furniture), a
     /// tree's `colors` its trunk's then its crown's (sRGB-encoded RGBA; not numbers: its own). A model that fails to
     /// load or decode, or a format or a built-in model not known, leaves the layer empty. The `format` is a string, as
@@ -167,8 +168,10 @@ impl Engine {
         built_in: Option<String>,
         colors: Option<Vec<f32>>,
     ) -> u32 {
-        let ground = altitude_reference.is_none_or(|r| r != "sea");
-        let mut layer = HeldModels::new(&*self.shared.memory, ModelLayer::new(Vec::new(), ground));
+        let reference = altitude_reference
+            .and_then(|name| AltitudeReference::named(&name))
+            .unwrap_or_default();
+        let mut layer = HeldModels::new(&*self.shared.memory, ModelLayer::new(Vec::new(), reference));
         let source = ModelSource {
             url,
             inbox: Rc::default(),
@@ -416,9 +419,8 @@ impl Engine {
     #[must_use]
     pub fn model_feature(&self, id: u32, index: u32) -> JsValue {
         self.model_source(id)
-            .and_then(|source| js_sys::Reflect::get(&source.ifc, &"elements".into()).ok())
-            .filter(js_sys::Array::is_array)
-            .map_or(JsValue::UNDEFINED, |elements| js_sys::Array::from(&elements).get(index))
+            .and_then(|source| crate::js::list(&crate::js::get(&source.ifc, "elements"), "elements").ok())
+            .map_or(JsValue::UNDEFINED, |elements| elements.get(index))
     }
 }
 

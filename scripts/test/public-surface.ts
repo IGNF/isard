@@ -9,8 +9,8 @@
  *
  * The generated files (`*.api.ts`) are read as the hand-written ones: run `bun run api` first. Documentation is not
  * part of the surface, nor the order of the members, nor the file a name is declared in: moving a type from a
- * hand-written file to a generated one changes nothing here, which is what the file is for (slice 27 of the
- * migration replaces hand-written TypeScript by generated code, the surface kept). Python's surface is frozen the
+ * hand-written file to a generated one changes nothing here, which is what the file is for (hand-written
+ * TypeScript may be replaced by generated code, the surface kept). Python's surface is frozen the
  * same way by `packages/python/tests/test_surface.py`.
  */
 

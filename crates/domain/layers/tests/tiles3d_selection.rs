@@ -1,6 +1,6 @@
 //! What the streaming of a tileset selects (`graphic-engine::streaming` over `city::tiles3d::source`, measured by
-//! `map::camera::volumes`), against what the former traversal selected (`tests/fixtures/tiles3d-selection.json`,
-//! recorded on `isard_tiles3d::tileset::select_into` before slice 20.3 replaced it): for real tilesets
+//! `map::camera::volumes`), against what a plain traversal of the tree selects, without
+//! hysteresis nor holding (`tests/fixtures/tiles3d-selection.json`): for real tilesets
 //! (`data/tiles3d/tilesets`), seen from recorded cameras with the tiles' contents all ready, none ready, or the coarse
 //! ones only, a focus box and a flight: the tiles drawn, those standing in, the tiles asked, the siblings out of view
 //! asked ahead, compared as sets. Where the streaming chooses otherwise on purpose, the fixture says so: the scenario's
@@ -231,7 +231,7 @@ fn streamed(files: &HashMap<String, Vec<u8>>, url: &str, scenario: &Json, (max_e
         .filter(|&node| streaming.holds(node))
         .collect();
     let siblings: BTreeSet<u32> = streaming.siblings().iter().copied().collect();
-    // The siblings the former traversal prefetched: those whose content the scenario does not have ready (it never
+    // The siblings the plain traversal prefetches: those whose content the scenario does not have ready (it never
     // asked for the others, held as they are)
     let prefetch = siblings
         .iter()
@@ -242,7 +242,9 @@ fn streamed(files: &HashMap<String, Vec<u8>>, url: &str, scenario: &Json, (max_e
         .wanted()
         .iter()
         .filter(|&&node| tree.has(node, HAS_CONTENT) && !streaming.holds(node))
-        .filter(|&&node| focus.is_some_and(|focus| focus.meets(source.volume(tree.key(node)))))
+        .filter(|&&node| {
+            focus.is_some_and(|focus| focus.meets(source.volume(tree.key(node)), &isard_geodesy::body::Body::EARTH))
+        })
         .count();
 
     json!({
@@ -254,7 +256,7 @@ fn streamed(files: &HashMap<String, Vec<u8>>, url: &str, scenario: &Json, (max_e
     })
 }
 
-/// What the streaming selects, as sets, from a scenario's former selection or its `streamed` one
+/// What the streaming selects, as sets, from a scenario's plain selection or its `streamed` one
 fn expected(scenario: &Json) -> Json {
     let kept = if scenario["streamed"].is_null() {
         scenario
@@ -272,7 +274,7 @@ fn expected(scenario: &Json) -> Json {
 }
 
 #[test]
-fn the_streaming_selects_what_the_former_traversal_did_or_what_the_fixture_states() {
+fn the_streaming_selects_what_the_plain_traversal_does_or_what_the_fixture_states() {
     let mut fixture: Json = serde_json::from_slice(&std::fs::read(fixture_path()).expect("the fixture")).expect("JSON");
     let max_error = fixture["maxError"].as_f64().expect("maxError");
     let coarse = fixture["coarseDepth"].as_u64().expect("coarseDepth") as u32;
@@ -334,7 +336,7 @@ fn the_streaming_selects_what_the_former_traversal_did_or_what_the_fixture_state
 
 /// The tiles a layer draws once its error grows (a layer of splats coarser while the camera moves,
 /// `MOVING_SPLATS_ERROR`): the same as at that error from the start, none held split by the finer one before (no
-/// hysteresis, as the former traversal had none). The fixture's scenarios each start from nothing: they do not see it
+/// hysteresis, the plain traversal has none). The fixture's scenarios each start from nothing: they do not see it
 #[test]
 fn a_coarser_error_draws_what_it_draws_from_the_start() {
     let url = "https://webimaging.lillemetropole.fr/externe/maillage/2020_mel_5cm/tileset.json";

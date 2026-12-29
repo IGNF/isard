@@ -171,7 +171,7 @@ fn a_projector_takes_the_camera_of_the_page_with_its_defaults() {
             p.roll,
             p.cone.across,
             p.cone.up,
-            f64::from(u8::from(p.above_sea)),
+            f64::from(u8::from(p.reference == isard_map::ground::AltitudeReference::Sea)),
         ];
 
         for (i, (read, sent)) in read.iter().zip(&sent).enumerate() {

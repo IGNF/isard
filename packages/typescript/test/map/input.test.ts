@@ -348,6 +348,35 @@ describe('gestures', () => {
     expect(prevented).not.toHaveBeenCalled();
   });
 
+  test('a click still picks where the drag is turned off; a pan that was not one gives no speed to the map', async () => {
+    const { map, engine } = await create({ gestures: { dragPan: false } });
+    const clicks = mock(() => undefined);
+    const at = { pointerId: 1, pointerType: 'mouse', button: 0, clientX: 100, clientY: 100, timeStamp: 0 };
+
+    map.on('click', clicks);
+    canvasOf(map).dispatch('pointerdown', at);
+    canvasOf(map).dispatch('pointerup', at);
+    expect(clicks).toHaveBeenCalledTimes(1);
+    expect(engine.args('drag')).toEqual([]);
+  });
+
+  test('two fingers pinch where the drag of one is turned off', async () => {
+    const { map, engine } = await create({ gestures: { dragPan: false } });
+    const finger = (pointerId: number, clientX: number) => ({
+      pointerId,
+      pointerType: 'touch',
+      button: 0,
+      clientX,
+      clientY: 400,
+      timeStamp: 0,
+    });
+
+    canvasOf(map).dispatch('pointerdown', finger(0, 300));
+    canvasOf(map).dispatch('pointerdown', finger(1, 500));
+    canvasOf(map).dispatch('pointermove', finger(1, 540));
+    expect(engine.args('twoFingers')).toHaveLength(1);
+  });
+
   test('a turn at its speed', async () => {
     const { map, engine } = await create({ gestures: { rotateSpeed: 2 } });
 

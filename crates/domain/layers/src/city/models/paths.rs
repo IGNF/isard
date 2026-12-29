@@ -3,6 +3,7 @@
 //! last part of a segment into the first part of the next).
 
 use glam::DVec3;
+use isard_geodesy::crs::{longitude_near, wrap_degrees};
 
 /// The share of a segment, at each of its ends, over which an instance turns between its bearing and the next or the
 /// last segment's
@@ -71,19 +72,22 @@ impl Path {
         } else {
             1.0
         };
-        let p = a.lerp(b, along);
+        // The short way round, across the antimeridian where it is shorter
+        let p = a.lerp(b.with_x(longitude_near(b.x, a.x)), along);
         let here = self.bearing(k).unwrap_or(0.0);
         // Half the turn at the end of a segment, the other half at the start of the next: halfway at the point
         let heading = match (self.bearing(k + 1), self.bearing(k - 1)) {
             (Some(next), _) if along > 1.0 - TURN && k < last => {
-                here + wrap(next - here) * (along - (1.0 - TURN)) / TURN * 0.5
+                here + wrap_degrees(next - here) * (along - (1.0 - TURN)) / TURN * 0.5
             }
-            (_, Some(before)) if along < TURN && k > 1 => before + wrap(here - before) * (0.5 + along / TURN * 0.5),
+            (_, Some(before)) if along < TURN && k > 1 => {
+                before + wrap_degrees(here - before) * (0.5 + along / TURN * 0.5)
+            }
             _ => here,
         };
 
         Some(Place {
-            lon: p.x,
+            lon: wrap_degrees(p.x),
             lat: p.y,
             altitude: p.z,
             heading: heading.rem_euclid(360.0),
@@ -95,7 +99,7 @@ impl Path {
     fn bearing(&self, k: usize) -> Option<f64> {
         let moving = |k: usize| {
             let (a, b) = (self.points.get(k.checked_sub(1)?)?, self.points.get(k)?);
-            let east = (b.x - a.x) * a.y.to_radians().cos();
+            let east = wrap_degrees(b.x - a.x) * a.y.to_radians().cos();
             let north = b.y - a.y;
 
             (east != 0.0 || north != 0.0).then(|| east.atan2(north).to_degrees())
@@ -106,11 +110,6 @@ impl Path {
             .find_map(moving)
             .or_else(|| (k..self.points.len()).find_map(moving))
     }
-}
-
-/// An angle (degrees) between -180 and 180
-fn wrap(degrees: f64) -> f64 {
-    (degrees + 180.0).rem_euclid(360.0) - 180.0
 }
 
 #[cfg(test)]
@@ -140,6 +139,15 @@ mod tests {
         // Before it starts and after it ends: at its ends
         assert_eq!(path.at(-1.0).unwrap().lat, 48.0);
         assert!((path.at(99_000.0).unwrap().lon - 2.01).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_path_across_the_antimeridian_takes_the_short_way() {
+        let path = Path::parse(&[0.0, 10.0], &[179.0, 0.0, 0.0, -179.0, 0.0, 0.0], &[2]).remove(0);
+
+        assert!((path.at(2.5).unwrap().lon - 179.5).abs() < 1e-9);
+        assert!((path.at(7.5).unwrap().lon + 179.5).abs() < 1e-9);
+        assert!((path.at(5.0).unwrap().heading - 90.0).abs() < 1e-9, "eastward");
     }
 
     #[test]

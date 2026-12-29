@@ -186,10 +186,10 @@ pub const SPACE_LINE: [(f64, f64, f64); 4] = [
     (200.0, 120.0, 300.0),
 ];
 
-/// Floats of a feature's style (`setFeatureStyle`): its color, its second color, its two sizes as zoom stops
+/// Floats of a feature's style (`styleFeatures`): its color, its second color, its two sizes as zoom stops
 pub const STYLE_FLOATS: usize = 32;
 
-/// A vector tile's features of these styles, each the same at every zoom (`setVectorTileStyles`)
+/// A vector tile's features of these styles, each the same at every zoom (`TileStyles`)
 #[must_use]
 pub fn vector_tile_styles(primitives: impl IntoIterator<Item = Primitive>) -> TileStyles {
     TileStyles {
@@ -581,7 +581,7 @@ pub fn clip_box(numbers: [f64; 7], section: Option<[f32; 3]>) -> isard_analysis:
 
     isard_analysis::visibility::clip::PlacedVolume {
         foot: glam::DVec3::new(lon, lat, altitude),
-        ground: false,
+        reference: isard_map::ground::AltitudeReference::Ellipsoid,
         height,
         heading: heading.to_radians(),
         shape: isard_analysis::visibility::clip::Shape::Box(glam::DVec2::new(width, length) / 2.0),

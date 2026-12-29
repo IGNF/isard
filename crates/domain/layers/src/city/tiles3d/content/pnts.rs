@@ -3,7 +3,7 @@
 //! `NORMAL_OCT16P`), around `RTC_CENTER`; or the same compressed by Draco (`3DTILES_draco_point_compression`), decoded
 //! by the caller. The batch table (per-point properties, `BATCH_ID`) is not read.
 
-use super::table::{FeatureTable, f32_at};
+use super::table::{FeatureTable, f32_at, oct_decode};
 use glam::{DMat4, DVec3};
 use isard_graphic_engine::formats::bytes::index;
 use isard_graphic_engine::formats::bytes::slice;
@@ -11,7 +11,7 @@ use isard_graphic_engine::formats::draco;
 use isard_graphic_engine::formats::gltf::{Points, float_colors};
 
 /// Points a tile may hold: past it, refused before anything is allocated
-pub const MAX_POINTS: usize = 1 << 24;
+const MAX_POINTS: usize = 1 << 24;
 
 /// A `.pnts`'s feature table: after a 28-byte header, its length `POINTS_LENGTH`
 const PNTS: super::table::Kind = super::table::Kind {
@@ -22,18 +22,10 @@ const PNTS: super::table::Kind = super::table::Kind {
 };
 
 /// A unit normal from its two oct-encoded bytes (`NORMAL_OCT16P`)
-#[must_use]
-pub fn oct_decode(x: u8, y: u8) -> [f32; 3] {
-    let (mut u, mut v) = (f32::from(x) / 255.0 * 2.0 - 1.0, f32::from(y) / 255.0 * 2.0 - 1.0);
-    let w = 1.0 - u.abs() - v.abs();
-
-    if w < 0.0 {
-        (u, v) = ((1.0 - v.abs()) * u.signum(), (1.0 - u.abs()) * v.signum());
-    }
-
-    let n = glam::Vec3::new(u, v, w).normalize_or_zero();
-
-    n.to_array()
+fn normal_of(x: u8, y: u8) -> [f32; 3] {
+    oct_decode(f64::from(x) / 255.0, f64::from(y) / 255.0)
+        .as_vec3()
+        .to_array()
 }
 
 /// The Draco-compressed points of a `.pnts` (`3DTILES_draco_point_compression`), for the external Draco decoder
@@ -201,7 +193,7 @@ fn normals(
             .map(|e| [f32_at(e, 0), f32_at(e, 4), f32_at(e, 8)])
             .collect()
     } else if let Some(b) = table.semantic("NORMAL_OCT16P", 2)? {
-        b.as_chunks::<2>().0.iter().map(|&[x, y]| oct_decode(x, y)).collect()
+        b.as_chunks::<2>().0.iter().map(|&[x, y]| normal_of(x, y)).collect()
     } else {
         return Ok(Vec::new());
     };
@@ -235,7 +227,7 @@ mod tests {
             [-0.36, 0.48, -0.8],
         ] {
             let [x, y] = oct_encode(n);
-            let back = oct_decode(x, y);
+            let back = normal_of(x, y);
             let dot: f32 = n.iter().zip(back).map(|(a, b)| a * b).sum();
 
             assert!(dot > 0.999, "{n:?} → {back:?}");
@@ -335,12 +327,12 @@ mod tests {
 
     #[test]
     fn oct_decoding_covers_both_hemispheres() {
-        assert_eq!(oct_decode(128, 128).map(|v| (v * 100.0).round()), [0.0, 0.0, 100.0]);
+        assert_eq!(normal_of(128, 128).map(|v| (v * 100.0).round()), [0.0, 0.0, 100.0]);
 
-        let n = oct_decode(0, 0);
+        let n = normal_of(0, 0);
 
         assert!((glam::Vec3::from(n).length() - 1.0).abs() < 1e-5 && n[2] < 0.0);
-        assert_eq!(oct_decode(255, 128).map(|v| (v * 10.0).round()), [10.0, 0.0, 0.0]);
+        assert_eq!(normal_of(255, 128).map(|v| (v * 10.0).round()), [10.0, 0.0, 0.0]);
     }
 
     #[test]
@@ -357,14 +349,14 @@ mod tests {
         assert_eq!(r.data.len(), 15_300);
         assert!(decode_tile(bytes, &DMat4::IDENTITY, true, &[], &[]).is_err());
 
-        // Stand-in output of the Draco module: positions, colors as bytes in floats, normals
+        // Stand-in output of the Draco module: positions, colors from 0 to 1, normals
         let geometry = draco::Geometry {
             mesh: 0,
             primitive: 0,
             positions: (0..3000).map(|i| (i % 7) as f32).collect(),
             uvs: Vec::new(),
             indices: Vec::new(),
-            colors: [255.0, 0.0, 128.0].repeat(1000),
+            colors: [1.0, 0.0, 128.0 / 255.0].repeat(1000),
             normals: [0.0, 0.0, 1.0].repeat(1000),
         };
         let mesh = decode_tile(bytes, &DMat4::IDENTITY, true, &[geometry], &[]).unwrap();

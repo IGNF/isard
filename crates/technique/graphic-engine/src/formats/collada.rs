@@ -1,8 +1,8 @@
-//! COLLADA documents (`.dae`: `SketchUp`'s, Blender's, the BIM tools' exports) read into the meshes glTF's are read into
-//! (`gltf::Mesh`): their meshes (triangles, polylists, polygons) where their scene's nodes put them, in metres (the
-//! document's `unit`) and turned from the document's up axis to glTF's (y up), then through the caller's root matrix;
-//! their materials' diffuse colors, transparencies and textures. Lights, cameras, animations and skins are left out;
-//! normals too (the models are shaded by their faces).
+//! COLLADA documents (`.dae`: `SketchUp`'s, Blender's, the BIM tools' exports) read into the meshes glTF's are read
+//! into (`gltf::Mesh`): their meshes (triangles, polylists, polygons) where their scene's nodes put them, in metres
+//! (the document's `unit`) and turned from the document's up axis to glTF's (y up), then through the caller's root
+//! matrix; their materials' diffuse colors, transparencies and textures. Lights, cameras, animations and skins are left
+//! out; normals too (the models are shaded by their faces).
 //!
 //! A document names its textures by paths (`image_paths`); the caller fetches them and gives their bytes to `decode`,
 //! a material whose image is not given taking its color alone.
@@ -12,6 +12,7 @@
 mod xml;
 
 use self::xml::Tree;
+use super::budget::{Budget, MAX_VALUES, VALUES_PER_PRIMITIVE, VALUES_PER_VERTEX};
 use super::gltf::{Mesh, Primitive, bounds, center, relative};
 use glam::{DMat4, DVec3, DVec4};
 use std::collections::HashMap;
@@ -20,6 +21,10 @@ use std::rc::Rc;
 
 /// The nodes walked below the scene at most: deeper ones (a node instancing itself) are left out
 const MAX_DEPTH: usize = 64;
+/// Values a document may ask for by byte of its text, beside `MAX_VALUES`: a corner takes two bytes at least (a digit
+/// and a space) and gives nine values (its number, its index and up to two more of its fan, its vertex), so that a
+/// document whose geometries are used once is always read, however large
+const VALUES_PER_BYTE: usize = 5;
 
 /// The paths of the images a COLLADA document uses (its `library_images`), as written in it (relative to the
 /// document, most often), for the caller to fetch before `decode`
@@ -46,7 +51,8 @@ pub fn image_paths(document: &[u8]) -> Result<Vec<String>, String> {
 ///
 /// # Errors
 ///
-/// Not XML, not a COLLADA document, or one without a mesh in its scene
+/// Not XML, not a COLLADA document, one without a mesh in its scene, or one whose nodes and geometries are used so many
+/// times that they ask for too much (`budget`)
 pub fn decode<S: BuildHasher>(
     document: &[u8],
     images: &HashMap<String, Vec<u8>, S>,
@@ -66,6 +72,14 @@ pub fn decode<S: BuildHasher>(
         colors: Vec::new(),
         image_of_material: Vec::new(),
         triangles: Vec::new(),
+        sources: HashMap::new(),
+        budget: Budget::new(
+            document
+                .len()
+                .saturating_mul(VALUES_PER_BYTE)
+                .saturating_add(MAX_VALUES),
+            "COLLADA",
+        ),
     };
 
     for at in 0..tree.elements.len() {
@@ -86,7 +100,7 @@ pub fn decode<S: BuildHasher>(
 
     if let Some(scene) = scene {
         for node in tree.children(scene, "node") {
-            reading.add_node(node, &axes, 0);
+            reading.add_node(node, &axes, 0)?;
         }
     }
     if reading.triangles.is_empty() {
@@ -96,8 +110,8 @@ pub fn decode<S: BuildHasher>(
     Ok(reading.mesh(root))
 }
 
-/// The document's unit and up axis, as a matrix to glTF's axes (y up) in metres: `Z_UP`'s (x, y, z) is (x, z, -y), `X_UP`'s
-/// (-y, x, z)
+/// The document's unit and up axis, as a matrix to glTF's axes (y up) in metres: `Z_UP`'s (x, y, z) is (x, z, -y),
+/// `X_UP`'s (-y, x, z)
 fn document_axes(tree: &Tree) -> DMat4 {
     let asset = tree.child(0, "asset");
     let metres = asset
@@ -139,10 +153,49 @@ fn corner_counts(tree: &Tree, part: usize, len: usize, stride: usize) -> Vec<f64
                 .and_then(|c| c.trim().parse::<usize>().ok())
                 .unwrap_or(0);
 
-            vec![3.0; count.min(len / (3 * stride))]
+            vec![3.0; count.min(len / 3 / stride)]
         }
         "polylist" => numbers(tree, tree.child(part, "vcount")),
         _ => vec![len as f64 / stride as f64],
+    }
+}
+
+/// The opacity a material's `transparent` color and `transparency` give (COLLADA 1.4.1, "Determining Transparency"), by
+/// the color's `opaque`: its alpha times the transparency (`A_ONE`, the default), or what its luminance times the
+/// transparency leaves (`RGB_ZERO`); 1.5's `A_ZERO` and `RGB_ONE` are their opposites. A `transparent` given by a
+/// texture is not read: opaque
+fn opacity(tree: &Tree, shading: usize) -> f64 {
+    let transparency = tree
+        .child(shading, "transparency")
+        .and_then(|t| tree.child_text(t, "float"))
+        .and_then(|f| f.trim().parse().ok())
+        .filter(|t: &f64| t.is_finite())
+        .unwrap_or(1.0);
+    let Some(transparent) = tree.child(shading, "transparent") else {
+        return transparency;
+    };
+    let color = numbers(tree, tree.child(transparent, "color"));
+    let opaque = tree.attribute(transparent, "opaque").unwrap_or("A_ONE");
+    let opacity = match (color.as_slice(), opaque) {
+        (&[r, g, b, ..], "RGB_ZERO" | "RGB_ONE") => {
+            let luminance = (0.212_671 * r + 0.715_160 * g + 0.072_169 * b) * transparency;
+
+            if opaque == "RGB_ZERO" {
+                1.0 - luminance
+            } else {
+                luminance
+            }
+        }
+        (&[_, _, _, alpha, ..], "A_ZERO") => 1.0 - alpha * transparency,
+        (&[_, _, _, alpha, ..], _) => alpha * transparency,
+        (_, "A_ONE") => transparency,
+        _ => 1.0,
+    };
+
+    if opacity.is_finite() {
+        opacity.clamp(0.0, 1.0)
+    } else {
+        1.0
     }
 }
 
@@ -218,6 +271,10 @@ struct Reading<'a, S> {
     /// Each material's image path, if it has one and its bytes were given
     image_of_material: Vec<Option<&'a str>>,
     triangles: Vec<Triangles>,
+    /// The sources read so far by their element: the parts of a geometry most often share them
+    sources: HashMap<usize, Rc<Source>>,
+    /// What its nodes and geometries may still ask for
+    budget: Budget,
 }
 
 impl<S: BuildHasher> Reading<'_, S> {
@@ -227,20 +284,23 @@ impl<S: BuildHasher> Reading<'_, S> {
     }
 
     /// A node and those under it, under `parent`'s transform
-    fn add_node(&mut self, node: usize, parent: &DMat4, depth: usize) {
+    fn add_node(&mut self, node: usize, parent: &DMat4, depth: usize) -> Result<(), String> {
         if depth > MAX_DEPTH {
-            return;
+            return Ok(());
         }
 
         let tree = self.tree;
+
+        self.budget.spend(self.cost(node))?;
+
         let matrix = *parent * node_transform(tree, node);
 
         for &child in &tree.elements[node].children {
             match tree.elements[child].name.as_str() {
-                "node" => self.add_node(child, &matrix, depth + 1),
+                "node" => self.add_node(child, &matrix, depth + 1)?,
                 "instance_node" => {
                     if let Some(target) = self.reference(tree.attribute(child, "url")) {
-                        self.add_node(target, &matrix, depth + 1);
+                        self.add_node(target, &matrix, depth + 1)?;
                     }
                 }
                 "instance_geometry" => {
@@ -261,16 +321,29 @@ impl<S: BuildHasher> Reading<'_, S> {
                         .unwrap_or_default();
 
                     if let Some(geometry) = self.reference(tree.attribute(child, "url")) {
-                        self.add_geometry(geometry, &matrix, &binding);
+                        self.add_geometry(geometry, &matrix, &binding)?;
                     }
                 }
                 _ => {}
             }
         }
+
+        Ok(())
+    }
+
+    /// What reading a node or a geometry once costs, in values: its elements, and the numbers their texts may hold
+    fn cost(&self, element: usize) -> usize {
+        let children = &self.tree.elements[element].children;
+        let texts: usize = children
+            .iter()
+            .map(|&child| self.tree.elements[child].text.len() / 2)
+            .sum();
+
+        1 + children.len() + texts
     }
 
     /// A source's values and stride; a `vertices` element's those of its POSITION input
-    fn source(&self, url: Option<&str>) -> Option<Source> {
+    fn source(&mut self, url: Option<&str>) -> Option<Rc<Source>> {
         let tree = self.tree;
         let mut element = self.reference(url)?;
 
@@ -282,6 +355,10 @@ impl<S: BuildHasher> Reading<'_, S> {
             element = self.reference(tree.attribute(position, "source"))?;
         }
 
+        if let Some(known) = self.sources.get(&element) {
+            return Some(known.clone());
+        }
+
         let stride = tree
             .child(element, "technique_common")
             .and_then(|technique| tree.child(technique, "accessor"))
@@ -289,20 +366,30 @@ impl<S: BuildHasher> Reading<'_, S> {
             .and_then(|s| s.trim().parse().ok())
             .unwrap_or(3);
 
-        Some(Source {
+        let source = Rc::new(Source {
             values: numbers(tree, tree.child(element, "float_array")),
             stride,
-        })
+        });
+
+        self.sources.insert(element, source.clone());
+
+        Some(source)
     }
 
     /// The primitives of a geometry instanced under `matrix`, its materials bound by `binding`: each polygon fanned into
     /// triangles, each corner (a position and a texture coordinate) one vertex
-    fn add_geometry(&mut self, geometry: usize, matrix: &DMat4, binding: &HashMap<&str, &str>) {
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one pass over a part, from its inputs to its triangles"
+    )]
+    fn add_geometry(&mut self, geometry: usize, matrix: &DMat4, binding: &HashMap<&str, &str>) -> Result<(), String> {
         let tree = self.tree;
         let Some(mesh) = tree.child(geometry, "mesh") else {
-            return;
+            return Ok(());
         };
         let mirrored = matrix.determinant() < 0.0;
+
+        self.budget.spend(self.cost(mesh))?;
 
         for &part in &tree.elements[mesh].children {
             let kind = tree.elements[part].name.as_str();
@@ -311,13 +398,16 @@ impl<S: BuildHasher> Reading<'_, S> {
                 continue;
             }
 
+            self.budget
+                .spend(self.cost(part).saturating_add(VALUES_PER_PRIMITIVE))?;
+
             let inputs: Vec<usize> = tree.children(part, "input").collect();
             let offset = |input: usize| -> usize {
                 tree.attribute(input, "offset")
                     .and_then(|o| o.trim().parse().ok())
                     .unwrap_or(0)
             };
-            let stride = inputs.iter().map(|&i| offset(i) + 1).max().unwrap_or(1);
+            let stride = inputs.iter().map(|&i| offset(i).saturating_add(1)).max().unwrap_or(1);
             let input = |semantic: &str| {
                 inputs
                     .iter()
@@ -351,7 +441,8 @@ impl<S: BuildHasher> Reading<'_, S> {
             let mut corners: HashMap<(usize, Option<usize>), u32> = HashMap::new();
             let mut corner = |p: &[f64], at: usize| -> u32 {
                 let index = |k: usize| {
-                    p.get(at + k)
+                    at.checked_add(k)
+                        .and_then(|at| p.get(at))
                         .map_or(0, |&i| if i >= 0.0 { i as usize } else { usize::MAX })
                 };
                 let v = index(vertex_offset);
@@ -360,7 +451,7 @@ impl<S: BuildHasher> Reading<'_, S> {
                 *corners.entry((v, t)).or_insert_with(|| {
                     let value = |values: &[f64], k: usize| {
                         v.checked_mul(positions.stride)
-                            .and_then(|start| values.get(start + k))
+                            .and_then(|start| values.get(start.checked_add(k)?))
                             .copied()
                             .unwrap_or(0.0)
                     };
@@ -373,7 +464,7 @@ impl<S: BuildHasher> Reading<'_, S> {
                     if let Some(uvs) = &uvs {
                         let uv = |k: usize| {
                             t.and_then(|t| t.checked_mul(uvs.stride))
-                                .and_then(|start| uvs.values.get(start + k))
+                                .and_then(|start| uvs.values.get(start.checked_add(k)?))
                                 .copied()
                                 .unwrap_or(0.0)
                         };
@@ -394,6 +485,10 @@ impl<S: BuildHasher> Reading<'_, S> {
                 let mut at = 0;
 
                 for n in counts {
+                    if at >= corners_in_list {
+                        break;
+                    }
+
                     let first = corner(p, at * stride);
                     let mut k = 1;
 
@@ -404,14 +499,21 @@ impl<S: BuildHasher> Reading<'_, S> {
                         indices.extend(if mirrored { [first, c, b] } else { [first, b, c] });
                         k += 1;
                     }
-                    at += if n.is_finite() && n > 0.0 { n as usize } else { 0 };
+                    at = at.saturating_add(if n.is_finite() && n > 0.0 { n as usize } else { 0 });
                 }
             }
             out.indices = indices;
+            self.budget.spend(
+                out.indices
+                    .len()
+                    .saturating_add(out.positions.len().saturating_mul(VALUES_PER_VERTEX)),
+            )?;
             if !out.indices.is_empty() {
                 self.triangles.push(out);
             }
         }
+
+        Ok(())
     }
 
     /// A material's place by its id, read from its effect the first time: its diffuse (or emission) color, its
@@ -442,11 +544,7 @@ impl<S: BuildHasher> Reading<'_, S> {
         let diffuse = shading.and_then(|s| tree.child(s, "diffuse").or_else(|| tree.child(s, "emission")));
         let color = numbers(tree, diffuse.and_then(|d| tree.child(d, "color")));
         let [r, g, b, a] = std::array::from_fn(|k| color.get(k).copied().unwrap_or(if k < 3 { 0.8 } else { 1.0 }));
-        let transparency = shading
-            .and_then(|s| tree.child(s, "transparency"))
-            .and_then(|t| tree.child_text(t, "float"))
-            .map_or(1.0, |f| f.parse().unwrap_or(f64::NAN));
-        let opacity = a.min(if transparency.is_finite() { transparency } else { 1.0 });
+        let opacity = a.min(shading.map_or(1.0, |shading| opacity(tree, shading)));
         // The texture: its sampler's param, that sampler's surface's param, the surface's image (or the texture's
         // own name, an image's id, as some exporters write it)
         let param = |sid: Option<&str>| {

@@ -6,6 +6,10 @@
 use super::{GeometryType, Value};
 use std::collections::HashMap;
 
+/// The field of a feature that holds a polygon's outline where its rings are not (`LayerWriter::polygon`), as lines'
+/// commands: isard's own, past those of the specification (1 to 5), which a reader that does not know it skips
+pub(super) const OUTLINE: u32 = 16;
+
 /// A value as a layer's table of values tells two of them apart: a number by its bits
 #[derive(PartialEq, Eq, Hash)]
 enum ValueKey {
@@ -44,6 +48,29 @@ impl LayerWriter {
         properties: impl Iterator<Item = (&'a str, Value<'a>)>,
         lists: &[Vec<[i32; 2]>],
     ) {
+        self.write(id, kind, properties, lists, None);
+    }
+
+    /// `feature` for a polygon whose `rings` run along edges that are not its own (those of the tile it was cut to):
+    /// `outline`, the lines to outline it by, none where all its edges are such
+    pub fn polygon<'a>(
+        &mut self,
+        id: Option<u64>,
+        properties: impl Iterator<Item = (&'a str, Value<'a>)>,
+        rings: &[Vec<[i32; 2]>],
+        outline: &[Vec<[i32; 2]>],
+    ) {
+        self.write(id, GeometryType::Polygon, properties, rings, Some(outline));
+    }
+
+    fn write<'a>(
+        &mut self,
+        id: Option<u64>,
+        kind: GeometryType,
+        properties: impl Iterator<Item = (&'a str, Value<'a>)>,
+        lists: &[Vec<[i32; 2]>],
+        outline: Option<&[Vec<[i32; 2]>]>,
+    ) {
         let mut tags = Vec::new();
 
         for (key, value) in properties {
@@ -59,6 +86,11 @@ impl LayerWriter {
         bytes_field(&mut feature, 2, &tags);
         varint_field(&mut feature, 3, kind as u64);
         bytes_field(&mut feature, 4, &geometry_commands(kind, lists));
+        if let Some(outline) = outline {
+            let commands = geometry_commands(GeometryType::Line, outline);
+
+            bytes_field(&mut feature, u64::from(OUTLINE), &commands);
+        }
         bytes_field(&mut self.features, 2, &feature);
     }
 
@@ -249,5 +281,41 @@ mod tests {
             (3, features[1].tags()[0])
         );
         assert_eq!(features[2].geometry().next().unwrap(), [&ring[..], &ring[..1]].concat());
+        assert!(features.iter().all(|feature| feature.outline().is_none()));
+    }
+
+    #[test]
+    fn a_polygon_s_outline_written_apart_reads_back_beside_its_rings() {
+        let ring = vec![[0, 0], [100, 0], [100, 100], [0, 100]];
+        let outlines = [
+            vec![],
+            vec![vec![[0, 0], [100, 0]], vec![[100, 100], [0, 100], [0, 50]]],
+        ];
+        let mut layer = LayerWriter::default();
+        let mut tile = Vec::new();
+
+        layer.feature(
+            None,
+            GeometryType::Polygon,
+            std::iter::empty(),
+            std::slice::from_ref(&ring),
+        );
+        for outline in &outlines {
+            layer.polygon(None, std::iter::empty(), std::slice::from_ref(&ring), outline);
+        }
+        layer.finish("l", 4096, &mut tile);
+
+        let layers = mvt::decode(&tile, |_| true).unwrap();
+        let read: Vec<Option<Vec<Vec<[i32; 2]>>>> = layers[0]
+            .features()
+            .map(|feature| {
+                assert_eq!(feature.geometry().next().unwrap()[..4], ring[..]);
+
+                feature.outline().map(|lines| lines.map(<[_]>::to_vec).collect())
+            })
+            .collect();
+        let [none, two] = outlines;
+
+        assert_eq!(read, [None, Some(none), Some(two)]);
     }
 }

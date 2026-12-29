@@ -156,6 +156,45 @@ impl<L: Layer + ?Sized, R: Relief> Map<L, R> {
         self.relief_at(isard_geodesy::crs::mercator(lon, lat))
     }
 
+    /// Where the relief draws the sea level at a position in degrees (`ground::sea_level`)
+    #[must_use]
+    pub fn sea_level(&self, lon: f64, lat: f64) -> f64 {
+        let relief = self
+            .terrain
+            .as_ref()
+            .and_then(|(source, exaggeration)| crate::ground::frame_relief(source, *exaggeration));
+
+        crate::ground::sea_level(relief, lon, lat)
+    }
+
+    /// The relief's altitude above the sea at a position in degrees (`elevation_at` less `sea_level`), as a sensor's
+    /// altitude is given
+    #[must_use]
+    pub fn altitude_above_sea(&self, lon: f64, lat: f64) -> Option<f64> {
+        self.elevation_at(lon, lat)
+            .map(|altitude| altitude - self.sea_level(lon, lat))
+    }
+
+    /// The relief's altitude above the sea at a position in degrees, and the sea level's height above the ellipsoid, both
+    /// without the vertical exaggeration: what an altitude in true metres is compared with. The altitude is None as
+    /// `elevation_at`'s is
+    #[must_use]
+    pub fn true_heights(&self, lon: f64, lat: f64) -> (Option<f64>, f64) {
+        let Some((source, _)) = &self.terrain else {
+            return (None, 0.0);
+        };
+        let sea = crate::ground::sea_level(crate::ground::frame_relief(source, 1.0), lon, lat);
+        let ground = (lon.is_finite() && lat.is_finite())
+            .then(|| {
+                source
+                    .kept_altitudes()?
+                    .altitude(isard_geodesy::crs::mercator(lon, lat))
+            })
+            .flatten();
+
+        (ground.map(|altitude| altitude - sea), sea)
+    }
+
     /// The relief's altitude at a Mercator point (metres, exaggeration included), from the copy of its tiles kept on
     /// the CPU; None without relief or before its tiles
     #[must_use]
@@ -189,4 +228,133 @@ pub fn follow_camera<R: Relief>(nav: &mut Navigation, terrain: &Option<(R, f32)>
         .map(|(source, _)| (source.generation(), &tops as &dyn Fn() -> _));
 
     nav.follow(&relief_ground(terrain), probes, relief);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::camera::tiles::TileId;
+    use crate::ground::Raster;
+    use crate::ground::kept::{KEPT_SIDE, KeptAltitudes};
+    use isard_graphic_engine::renderer::draping::{Cut, MaskPages};
+    use isard_graphic_engine::renderer::ground::{GroundSource, Look};
+    use isard_graphic_engine::renderer::pages::{Pool, Sample, SourcePages, Tile};
+    use isard_rhi::memory::{ArrayFormat, Numbers};
+
+    /// A relief of one altitude everywhere, raised by the geoid, its tiles drawn nowhere
+    struct Plateau {
+        pool: Pool,
+        altitudes: KeptAltitudes,
+    }
+
+    impl Plateau {
+        /// At a height above the ellipsoid (metres), as a relief raised by the geoid keeps its altitudes
+        fn at(height: f32) -> Self {
+            let mut altitudes = KeptAltitudes::new(0, 0);
+            let heights = vec![height; KEPT_SIDE * KEPT_SIDE].into_boxed_slice();
+
+            altitudes.install(TileId::new(0, 0, 0), heights.into());
+
+            Self {
+                pool: Pool::new(&Numbers::default(), ArrayFormat::Rgba8, 4, 1).expect("a pool"),
+                altitudes,
+            }
+        }
+    }
+
+    impl Layer for Plateau {}
+
+    impl GroundSource for Plateau {
+        fn pool(&self) -> &Pool {
+            &self.pool
+        }
+
+        fn max_z(&self) -> u8 {
+            0
+        }
+
+        fn tiles(&self) -> &[Tile] {
+            &[]
+        }
+
+        fn look(&self) -> Look {
+            unreachable!("it is not drawn")
+        }
+
+        fn sample(&mut self, _tile: Tile, _clock: Clock) -> Sample {
+            unreachable!("it is not drawn")
+        }
+
+        fn heights(&mut self, _tile: Tile, _frame: u64) -> [f32; 4] {
+            unreachable!("it is not drawn")
+        }
+    }
+
+    impl Raster for Plateau {
+        fn on_ground(&self) -> bool {
+            false
+        }
+
+        fn pages(&self) -> SourcePages<'_> {
+            SourcePages {
+                pool: &self.pool,
+                max_z: 0,
+                strength: [1.0, 1.0],
+            }
+        }
+
+        fn pool_bytes(&self) -> usize {
+            0
+        }
+
+        fn set_around(&mut self, _tiles: Vec<TileId>) {}
+
+        fn data_mask(&self) -> Option<(u32, Cut)> {
+            None
+        }
+
+        fn mask_changed(&self, _pool: &Pool) -> bool {
+            false
+        }
+
+        fn set_mask_pages(&mut self, _pages: Option<MaskPages>) {}
+
+        fn finish(&self) {}
+    }
+
+    impl Relief for Plateau {
+        fn kept_altitudes(&self) -> Option<&KeptAltitudes> {
+            Some(&self.altitudes)
+        }
+
+        fn generation(&self) -> u64 {
+            0
+        }
+
+        fn raised_by_geoid(&self) -> bool {
+            true
+        }
+    }
+
+    #[test]
+    fn the_true_heights_are_those_without_the_exaggeration_of_the_relief() {
+        // Paris, where the geoid is some 44 m above the ellipsoid
+        let (lon, lat) = (2.35, 48.85);
+        let geoid = isard_geodesy::geoid::height(lon, lat);
+        let map: Map<dyn Layer, Plateau> = Map {
+            terrain: Some((Plateau::at(100.0), 2.0)),
+            ..Map::default()
+        };
+        let (ground, sea) = map.true_heights(lon, lat);
+
+        assert!((40.0..50.0).contains(&geoid), "{geoid}");
+        assert!((sea - geoid).abs() < 1e-9, "the sea at {sea}, the geoid at {geoid}");
+        assert!(
+            (ground.expect("a tile there") - (100.0 - geoid)).abs() < 1e-3,
+            "{ground:?}"
+        );
+        // What is drawn is twice as high, the sea level too
+        assert!((map.sea_level(lon, lat) - 2.0 * geoid).abs() < 1e-9);
+        assert_eq!(map.elevation_at(lon, lat), Some(200.0));
+    }
 }

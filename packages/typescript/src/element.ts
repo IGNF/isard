@@ -48,6 +48,20 @@ const attributeValue = (name: Attribute, text: string | null): unknown => {
 /** One of the map's events, which the element tells as `isard-<name>` */
 const isMapEvent = (name: string): name is keyof MapEvents => EVENTS.some((event) => event === name);
 
+/** The map's event a DOM event of the element tells (`isard-<name>`), if it is one */
+const mapEventOf = (type: string): keyof MapEvents | undefined => {
+  const name = type.replace(/^isard-/, '');
+
+  return type.startsWith('isard-') && isMapEvent(name) ? name : undefined;
+};
+
+/** A listener of the page, as the DOM tells it from another: the function and whether it captures */
+interface Listening {
+  listener: unknown;
+  capture: boolean;
+  once: boolean;
+}
+
 /** The element's DOM events and their `detail` */
 export type IsardMapEventMap = { [K in keyof MapEvents as `isard-${K}`]: CustomEvent<MapEvents[K]> } & {
   'isard-load': CustomEvent<GeoMap>;
@@ -61,6 +75,10 @@ const Base: typeof HTMLElement =
 /** The element's own style, put in the page once by `defineIsardMap`: a block that takes its size from the page
  * (give it a height), under any rule of the page (`:where`, no specificity) */
 const style = (tag: string) => `:where(${tag}) { display: block; position: relative; }`;
+
+/** What a listener is given with: options, or `capture` alone; null as none, as the DOM takes it */
+const optionsOf = (options: boolean | AddEventListenerOptions | null | undefined): AddEventListenerOptions =>
+  typeof options === 'boolean' ? { capture: options } : (options ?? {});
 
 /** A promise and its ends: `ready`, made again for each map */
 const deferred = () => {
@@ -83,9 +101,14 @@ export class IsardMapElement extends Base {
   #options: GeoMapOptions = {};
   #map: GeoMap | undefined;
   #creating = false;
-  /** The map's events listened to: only those the page listens to (`hoverfeature` picks at every move) */
-  readonly #listened = new Map<keyof MapEvents, () => void>();
+  /** The map's events the page listens to, and only those (`hoverfeature` picks at every move): its listeners of each,
+   * and what stops the map's own */
+  readonly #listened = new Map<keyof MapEvents, { listeners: Listening[]; off: () => void }>();
   #ready = deferred();
+  /** The last map could not be made: `ready` is the next one's once its creation starts */
+  #failed = false;
+  /** What changed while the map was made, given to it once there */
+  #late: { attributes: Set<Attribute>; camera: Partial<Camera> } = { attributes: new Set(), camera: {} };
 
   constructor() {
     super();
@@ -128,12 +151,19 @@ export class IsardMapElement extends Base {
 
   set camera(camera: Partial<Camera>) {
     if (this.#map) this.#map.setCamera(camera);
-    else this.#options = { ...this.#options, ...camera };
+    else {
+      this.#options = { ...this.#options, ...camera };
+      this.#late.camera = { ...this.#late.camera, ...camera };
+    }
   }
 
   connectedCallback(): void {
     if (this.#map || this.#creating) return;
     this.#creating = true;
+    if (this.#failed) {
+      this.#ready = deferred();
+      this.#failed = false;
+    }
     // Once the task that put it in the page is done: the options set after it (a framework's bindings, a script after
     // `defineIsardMap`) are taken
     queueMicrotask(() => this.#create());
@@ -146,6 +176,7 @@ export class IsardMapElement extends Base {
       return;
     }
 
+    this.#late = { attributes: new Set(), camera: {} };
     GeoMap.create(this, { ...this.#options, ...this.#attributeOptions() }).then(
       (map) => {
         this.#creating = false;
@@ -160,11 +191,16 @@ export class IsardMapElement extends Base {
         this.#listened.forEach((_, event) => {
           this.#listen(event);
         });
+        this.#late.attributes.forEach((name) => {
+          this.#applyAttribute(map, name);
+        });
+        if (Object.keys(this.#late.camera).length > 0) map.setCamera(this.#late.camera);
         this.#ready.resolve(map);
         this.dispatchEvent(new CustomEvent('isard-load', { detail: map }));
       },
       (error: unknown) => {
         this.#creating = false;
+        this.#failed = true;
         this.#ready.reject(error);
         if (!this.dispatchEvent(new CustomEvent('isard-error', { detail: error, cancelable: true }))) return;
         console.error(error);
@@ -176,7 +212,7 @@ export class IsardMapElement extends Base {
     // Moved in the page (removed, then inserted in the same task): the map stays
     queueMicrotask(() => {
       if (this.isConnected || !this.#map) return;
-      this.#listened.forEach((off) => {
+      this.#listened.forEach(({ off }) => {
         off();
       });
       this.#map.destroy();
@@ -187,12 +223,15 @@ export class IsardMapElement extends Base {
   }
 
   attributeChangedCallback(name: string, before: string | null, after: string | null): void {
-    const map = this.#map;
+    if (before === after || !isAttribute(name)) return;
+    if (this.#map) this.#applyAttribute(this.#map, name);
+    else this.#late.attributes.add(name);
+  }
 
-    if (!map || before === after || !isAttribute(name)) return;
-
+  /** The value of an attribute now, given to the map */
+  #applyAttribute(map: GeoMap, name: Attribute): void {
     const { option, camera } = ATTRIBUTES[name];
-    const value = attributeValue(name, after);
+    const value = attributeValue(name, this.getAttribute(name));
 
     if (camera) {
       if (value !== undefined) map.setCamera({ [option]: value });
@@ -220,21 +259,77 @@ export class IsardMapElement extends Base {
   ): void {
     super.addEventListener(type, listener as EventListenerOrEventListenerObject, options);
 
-    const event = type.replace(/^isard-/, '');
+    const event = mapEventOf(type);
+    const { capture = false, once = false, signal } = optionsOf(options);
 
-    if (type.startsWith('isard-') && isMapEvent(event) && !this.#listened.has(event)) {
-      this.#listened.set(event, () => undefined);
-      this.#listen(event);
+    if (!event || signal?.aborted) return;
+
+    const listened = this.#listened.get(event);
+
+    // The same listener again: told once, as the DOM's
+    if (listened?.listeners.some((l) => l.listener === listener && l.capture === capture)) return;
+
+    const listening = { listener, capture, once };
+
+    // This registration alone: the same listener may have been removed, then given again without the signal
+    signal?.addEventListener('abort', () => this.#forget(event, (l) => l === listening));
+    // Listened to already, its list empty while its last listener, a `once` one, is told
+    if (listened) {
+      listened.listeners.push(listening);
+
+      return;
     }
+    this.#listened.set(event, { listeners: [listening], off: () => undefined });
+    this.#listen(event);
+  }
+
+  /** Stops listening to the map's event once the page no longer listens to it */
+  override removeEventListener<K extends keyof IsardMapEventMap>(
+    type: K,
+    listener: (this: IsardMapElement, event: IsardMapEventMap[K]) => void,
+    options?: boolean | EventListenerOptions,
+  ): void;
+  override removeEventListener(
+    type: string,
+    listener: EventListenerOrEventListenerObject,
+    options?: boolean | EventListenerOptions,
+  ): void;
+  override removeEventListener(
+    type: string,
+    listener: EventListenerOrEventListenerObject | ((event: Event) => void),
+    options?: boolean | EventListenerOptions,
+  ): void {
+    super.removeEventListener(type, listener as EventListenerOrEventListenerObject, options);
+
+    const event = mapEventOf(type);
+    const { capture = false } = optionsOf(options);
+
+    if (event) this.#forget(event, (l) => l.listener === listener && l.capture === capture);
+  }
+
+  /** Forgets the page's listeners of `type` that `gone` says, the map's own with the last */
+  #forget(type: keyof MapEvents, gone: (listening: Listening) => boolean): void {
+    const listened = this.#listened.get(type);
+
+    if (!listened) return;
+    listened.listeners = listened.listeners.filter((l) => !gone(l));
+    if (listened.listeners.length > 0) return;
+    listened.off();
+    this.#listened.delete(type);
   }
 
   /** The map's event `type` told as `isard-<type>`, if the map is there */
   #listen(type: keyof MapEvents): void {
-    if (!this.#map) return;
-    this.#listened.set(
-      type,
-      this.#map.on(type, (detail) => this.dispatchEvent(new CustomEvent(`isard-${type}`, { detail }))),
-    );
+    const listened = this.#listened.get(type);
+
+    if (!this.#map || !listened) return;
+    listened.off = this.#map.on(type, (detail) => {
+      // Those listening once leave before they are told, as the DOM's: one added meanwhile waits for the next event
+      listened.listeners = listened.listeners.filter((l) => !l.once);
+      this.dispatchEvent(new CustomEvent(`isard-${type}`, { detail }));
+      // The map's own let go of if nobody is left
+      this.#forget(type, () => false);
+    });
   }
 
   /** The options the attributes give */

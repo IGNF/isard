@@ -1,3 +1,4 @@
+// Changed from basisu 0.1.0: see vendor/README.md and vendor/basisu.patch.
 //! A complete, bit-exact pure-Rust Basis Universal transcoder.
 //!
 //! Open a `.ktx2` or `.basis` Basis Universal texture and transcode any image

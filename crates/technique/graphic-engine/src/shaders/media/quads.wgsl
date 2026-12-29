@@ -1,4 +1,4 @@
-// An image laid on a quad in space (`engine::quads`, after `view.wgsl`): its four corners in the local frame, drawn in
+// An image laid on a quad in space (after `view.wgsl`): its four corners in the local frame, drawn in
 // the frame's pass behind what stands before it; its texture coordinates projective (`uvq`), the image not broken
 // along the diagonal of a quad that is not a parallelogram
 

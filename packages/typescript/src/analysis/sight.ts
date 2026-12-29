@@ -10,13 +10,19 @@ import type { LineOfSightEnds, LineOfSightOptions, LineOfSightResult } from '../
 /** @internal What a line of sight needs of its map */
 type SightMap = Pick<GeoMap, 'engine' | 'requestRender' | 'whenIdle' | 'sightLines'>;
 
+/** The wait for a measure before it is given up (ms), unless the caller says: the relief along a line off the view is
+ * downloaded in that time, and a map that cannot draw does not hold its caller for ever */
+const MEASURE_TIMEOUT_MS = 5000;
+/** How often the engine is asked for its measure (ms): it reads it back a frame or two after it was drawn */
+const MEASURE_STEP_MS = 50;
+
 /** @internal Measures the line between `ends` once the map has loaded what it was loading (the relief along a line
  * drawn, off the view too: the measure is the one the line will keep), at most half of `timeout` (a map that never
  * rests: a video playing), then once the engine has (a frame or two): rejected after `timeout` milliseconds */
 export const lineOfSight = async (
   map: SightMap,
   ends: LineOfSightEnds,
-  { timeout = 5000 }: { timeout?: number | undefined } = {},
+  { timeout = MEASURE_TIMEOUT_MS }: { timeout?: number | undefined } = {},
 ): Promise<LineOfSightResult> => {
   const until = performance.now() + timeout;
 
@@ -29,7 +35,7 @@ export const lineOfSight = async (
     if (performance.now() >= until) throw new Error('isard: the line of sight was not measured in time');
 
     map.requestRender();
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await new Promise((resolve) => setTimeout(resolve, MEASURE_STEP_MS));
   }
 };
 

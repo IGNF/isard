@@ -1,5 +1,6 @@
-//! Points made ready for the GPU, for the circle layers (`Material::Circles`): offsets from the middle of their bounds in two f32 parts (exact
-//! for a layer as large as the world), sorted by square of a grid over them so that only the squares in view are drawn
+//! Points made ready for the GPU, for the circle layers (`Material::Circles`): offsets from the middle of their bounds
+//! in two f32 parts (exact for a layer as large as the world), sorted by square of a grid over them so that only the
+//! squares in view are drawn
 
 use crate::scene;
 use crate::scene::pieces::{self, Grid};

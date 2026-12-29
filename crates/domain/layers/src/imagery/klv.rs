@@ -3,8 +3,9 @@
 //! (timed by their Precision Time Stamp), each the platform's attitude, the sensor's place, angles and fields of view;
 //! the camera a frame was taken from, as a projector throws it (`ProjectorCamera`).
 
-use super::projector::{AltitudeReference, ProjectorCamera};
+use super::projector::ProjectorCamera;
 use glam::{DMat3, DVec3};
+use isard_map::ground::AltitudeReference;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -188,7 +189,10 @@ fn items(set: &[u8]) -> HashMap<u64, &[u8]> {
         let (length, start) = ber_length(set, length_at);
 
         found.insert(tag, slice(set, start, length));
-        at = start + length;
+
+        let Some(next) = start.checked_add(length) else { break };
+
+        at = next;
     }
 
     found
@@ -244,12 +248,12 @@ fn local_sets(data: &[u8]) -> Vec<&[u8]> {
     while let Some(key) = at {
         let (length, start) = ber_length(data, key + UAS_LS.len());
 
-        if start + length > data.len() {
+        let Some(end) = start.checked_add(length).filter(|&end| end <= data.len()) else {
             break;
-        }
+        };
 
-        sets.push(&data[start..start + length]);
-        at = key_at(data, start + length);
+        sets.push(&data[start..end]);
+        at = key_at(data, end);
     }
 
     sets
@@ -270,6 +274,16 @@ fn pes_time(pes: &[u8]) -> Option<f64> {
             + p(3) * 2f64.powi(7)
             + f64::from(byte(pes, 13) >> 1),
     )
+}
+
+/// The ticks from a time stamp to another, less than half their range apart: they start again from 0 after 33 bits
+/// (26.5 hours; ISO/IEC 13818-1, 2.4.3.7)
+fn since(first: f64, pts: f64) -> f64 {
+    const RANGE: f64 = (1_u64 << 33) as f64;
+
+    let ticks = pts - first;
+
+    ticks - RANGE * (ticks / RANGE).round()
 }
 
 /// A PES packet's payload, past its header
@@ -388,26 +402,27 @@ fn from_transport_stream(data: &[u8]) -> Vec<KlvFrame> {
         .collect();
     let first_stamp = timed.iter().find_map(|(_, f)| f.timestamp);
     let first_pts = video_start.or_else(|| timed.iter().find_map(|(pts, _)| *pts));
-    let mut frames: Vec<KlvFrame> = timed
+
+    timed
         .into_iter()
         .map(|(pts, frame)| KlvFrame {
             time: match (pts, first_pts) {
-                (Some(pts), Some(first)) => (pts - first) / PES_HZ,
+                (Some(pts), Some(first)) => since(first, pts) / PES_HZ,
                 _ => (frame.timestamp.unwrap_or(0.0) - first_stamp.unwrap_or(0.0)) / 1e6,
             },
             ..frame
         })
-        .collect();
-
-    frames.sort_by(|a, b| a.time.total_cmp(&b.time));
-
-    frames
+        .collect()
 }
 
 /// The packets of a stream of KLV packets alone, timed by their Precision Time Stamp from the first
 fn from_packets(data: &[u8]) -> Vec<KlvFrame> {
     let frames: Vec<KlvFrame> = local_sets(data).into_iter().map(|set| frame_of(&items(set))).collect();
-    let first = frames.iter().find_map(|f| f.timestamp).unwrap_or(0.0);
+    let first = frames
+        .iter()
+        .filter_map(|f| f.timestamp)
+        .min_by(f64::total_cmp)
+        .unwrap_or(0.0);
 
     frames
         .into_iter()
@@ -423,11 +438,15 @@ fn from_packets(data: &[u8]) -> Vec<KlvFrame> {
 /// Time Stamp from the first); in the order of their times
 #[must_use]
 pub fn parse(data: &[u8]) -> Vec<KlvFrame> {
-    if is_transport_stream(data) {
+    let mut frames = if is_transport_stream(data) {
         from_transport_stream(data)
     } else {
         from_packets(data)
-    }
+    };
+
+    frames.sort_by(|a, b| a.time.total_cmp(&b.time));
+
+    frames
 }
 
 /// A rotation about z (yaw), then y (pitch), then x (roll), in north-east-down axes (degrees)
@@ -449,17 +468,17 @@ fn offset(a: [f64; 2], b: [f64; 2]) -> (f64, f64) {
     let metres = 6_371_000.0 * 1f64.to_radians();
 
     (
-        (b[0] - a[0]) * metres * f64::midpoint(a[1], b[1]).to_radians().cos(),
+        turn(a[0], b[0]) * metres * f64::midpoint(a[1], b[1]).to_radians().cos(),
         (b[1] - a[1]) * metres,
     )
 }
 
 /// The camera of a packet, as a projector throws it (`None` without the sensor's place, altitude and field of view
-/// across). It looks at the frame's center where the packet gives it, at the altitude `ground_at` gives there (the
-/// map's relief), else the packet's: the platform's and the sensor's angles of a packet often disagree with its
-/// center by degrees, which at kilometres is the image elsewhere. Else, and for its roll, the platform's heading, pitch
-/// and roll composed with the sensor's azimuth, elevation and roll relative to it. Its range a half again the distance
-/// to the center (the slant range, else 10 km)
+/// across). It looks at the frame's center where the packet gives it, at the altitude above the sea, as the sensor's,
+/// that `ground_at` gives there (the map's relief), else the packet's: the platform's and the sensor's angles of a
+/// packet often disagree with its center by degrees, which at kilometres is the image elsewhere. Else, and for its
+/// roll, the platform's heading, pitch and roll composed with the sensor's azimuth, elevation and roll relative to it.
+/// Its range a half again the distance to the center (the slant range, else 10 km)
 #[must_use]
 pub fn camera(frame: &KlvFrame, ground_at: Option<&dyn Fn([f64; 2]) -> Option<f64>>) -> Option<ProjectorCamera> {
     let (sensor, platform) = (&frame.sensor, &frame.platform);
@@ -533,21 +552,11 @@ pub fn camera_at(
     ground_at: Option<&dyn Fn([f64; 2]) -> Option<f64>>,
 ) -> Option<ProjectorCamera> {
     // The packets with a camera round `time`: its own computed for those two only, as a video plays
-    let placed: Vec<&KlvFrame> = frames
-        .iter()
-        .filter(|f| f.sensor.position.is_some() && f.sensor.altitude.is_some())
-        .collect();
-    let (first, second) = match placed.iter().position(|f| f.time > time) {
-        // Past the last: the last alone; before the first: the first alone
-        None => (placed.last().copied(), None),
-        Some(next) => (
-            next.checked_sub(1)
-                .and_then(|i| placed.get(i))
-                .or(placed.get(next))
-                .copied(),
-            placed.get(next).copied(),
-        ),
-    };
+    let is_placed = |f: &&KlvFrame| f.sensor.position.is_some() && f.sensor.altitude.is_some();
+    let (past, coming) = frames.split_at(frames.partition_point(|f| f.time <= time));
+    let second = coming.iter().find(is_placed);
+    // Before the first: the first alone
+    let first = past.iter().rfind(is_placed).or(second);
     let before = first.map(|f| (f.time, camera(f, ground_at)));
     let after = second.map(|f| (f.time, camera(f, ground_at)));
 
@@ -573,7 +582,7 @@ pub fn camera_at(
 
     Some(ProjectorCamera {
         position: [
-            mix(Some(a.position[0]), Some(b.position[0])),
+            turn(0.0, a.position[0] + turn(a.position[0], b.position[0]) * f),
             mix(Some(a.position[1]), Some(b.position[1])),
         ],
         height: Some(mix(a.height, b.height)),
@@ -605,5 +614,67 @@ mod tests {
     fn a_long_ber_length_and_a_two_byte_tag() {
         assert_eq!(ber_length(&[0x82, 0x01, 0x02], 0), (258, 3));
         assert_eq!(ber_tag(&[0x81, 0x01], 0), (129, 2));
+    }
+
+    /// A packet of the UAS Local Set holding `items`, its length on one byte
+    fn packet(items: &[u8]) -> Vec<u8> {
+        [&UAS_LS[..], &[items.len() as u8], items].concat()
+    }
+
+    #[test]
+    fn a_length_past_the_end_of_the_data_ends_the_reading() {
+        let endless = [&[0x88][..], &[0xff; 8]].concat();
+
+        // The packet's own length, then an item's
+        assert_eq!(parse(&[&UAS_LS[..], &endless].concat()), []);
+        assert_eq!(parse(&packet(&[&[5][..], &endless].concat())).len(), 1);
+    }
+
+    #[test]
+    fn packets_alone_are_given_in_the_order_of_their_times() {
+        let stamped = |stamp: u64| packet(&[&[2, 8][..], &stamp.to_be_bytes()].concat());
+        let frames = parse(&[stamped(5_000_000), stamped(2_000_000)].concat());
+
+        assert_eq!(frames.iter().map(|f| f.time).collect::<Vec<_>>(), [0.0, 3.0]);
+    }
+
+    #[test]
+    fn a_camera_crosses_the_antimeridian_the_short_way() {
+        let frame = |time: f64, longitude: f64| KlvFrame {
+            time,
+            sensor: Sensor {
+                position: Some([longitude, 0.0]),
+                altitude: Some(1000.0),
+                horizontal_fov: Some(20.0),
+                ..Sensor::default()
+            },
+            frame_center: Some(FrameCenter {
+                position: [-179.98, 0.0],
+                altitude: Some(0.0),
+            }),
+            ..KlvFrame::default()
+        };
+        let frames = [frame(0.0, 179.99), frame(1.0, -179.99)];
+        let between = camera_at(&frames, 0.5, None).unwrap();
+        let first = camera(&frames[0], None).unwrap();
+
+        assert!(
+            (between.position[0].abs() - 180.0).abs() < 1e-9,
+            "{:?}",
+            between.position
+        );
+        // The center 0.03° to the east: 3 336 m on a sphere of 6 371 km, seen from 1 km above
+        assert!((first.direction.unwrap() - 90.0).abs() < 1e-9);
+        assert!((first.range.unwrap() - 1.5 * 3_335.85f64.hypot(1000.0)).abs() < 1.0);
+    }
+
+    #[test]
+    fn a_time_stamp_goes_on_past_its_33_bits() {
+        let last = 2f64.powi(33) - 1.0;
+
+        assert_eq!(since(last - 89_999.0, 90_000.0), 180_000.0);
+        // A metadata packet a little before the video's first frame
+        assert_eq!(since(0.0, last), -1.0);
+        assert_eq!(since(100.0, 190.0), 90.0);
     }
 }

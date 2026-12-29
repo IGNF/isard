@@ -66,7 +66,8 @@ impl Tiles3dLayer {
     }
 
     /// Reads the tileset (or implicit subtree) of tile `key` (node `node`), downloaded from `url`, into its children;
-    /// one that cannot be read leaves the tile without children (an error in the console for the root tileset)
+    /// one that cannot be read leaves the tile without children (an error in the console for the root tileset), or with
+    /// those it has already, without a content then
     fn read_tileset(&mut self, node: u32, key: u64, json: &[u8], url: &str) {
         let children = self.source.read(key, json, url).unwrap_or_else(|e| {
             let message = format!("3D Tiles {}: {e}", self.url);
@@ -79,6 +80,13 @@ impl Tiles3dLayer {
 
             Vec::new()
         });
+
+        // The tree would ignore other children for a tile that has some, and ask for its content again without end
+        if children.is_empty() && !self.streaming.tree().children(node).is_empty() {
+            self.streaming.missing(node);
+
+            return;
+        }
 
         self.streaming.children_loaded(node, &self.source, &children);
     }
@@ -188,16 +196,18 @@ impl Tiles3dLayer {
     }
 
     /// The tasks of its requests that finished, made arrivals: natively a tile's images decoded first by the
-    /// application's decoder (as it answers later), in a browser those the worker prepared taken with it
+    /// application's decoder (as it answers later), in a browser those the worker prepared taken with it; in the order
+    /// they were asked, the most wanted first (their numbers grow: `isard_system::next_task_id`)
     fn take_finished_tasks(&mut self) {
         let mut tasks = self.app.tasks.borrow_mut();
-        let finished: Vec<_> = self
+        let mut finished: Vec<_> = self
             .requests
             .iter()
             .filter_map(|(&node, &id)| Some((node, id, Loaded::from_output(tasks.take(id)?))))
             .collect();
 
         drop(tasks);
+        finished.sort_unstable_by_key(|&(_, id, _)| id);
         for (node, id, loaded) in finished {
             let key = self.streaming.tree().key(node);
             let arrival = match loaded {
@@ -324,6 +334,68 @@ pub(super) mod tests {
             self.errors.borrow_mut().push(message.to_owned());
         }
         fn warn(&self, _: &str) {}
+    }
+
+    /// A server of a tileset whose root tile has a child, and a tileset again behind its content's URL
+    #[derive(Default)]
+    struct TilesetsOnly {
+        asked: Rc<Cell<usize>>,
+        finished: Vec<(u32, Output)>,
+    }
+
+    impl Tasks for TilesetsOnly {
+        fn broadcast(&mut self, _: u32, _: &[u8]) {}
+        fn start(&mut self, task: Task) {
+            let tile = r#""boundingVolume":{"region":[0.041,0.852,0.042,0.853,0,100]},"geometricError""#;
+            let json = format!(
+                r#"{{"asset":{{"version":"1.0"}},"geometricError":1e6,"root":{{{tile}:1e6,"content":{{"uri":"a.b3dm"}},"children":[{{{tile}:0}}]}}}}"#
+            );
+
+            self.asked.set(self.asked.get() + 1);
+            self.finished
+                .push((task.id, Ok(Loaded::Children(json.into_bytes()).to_words())));
+        }
+        fn cancel(&mut self, _: u32) {}
+        fn forget(&mut self, _: u32) {}
+        fn finished(&mut self) -> Vec<(u32, Output)> {
+            std::mem::take(&mut self.finished)
+        }
+    }
+
+    #[test]
+    fn a_tileset_as_the_content_of_a_tile_with_children_is_asked_once() {
+        let mut tasks = HostedTasks::default();
+        let asked = Rc::new(Cell::new(0));
+        let console = Rc::new(Console::default());
+
+        tasks.set_host(Box::new(TilesetsOnly {
+            asked: asked.clone(),
+            finished: Vec::new(),
+        }));
+
+        let mut layer = Tiles3dLayer::new(
+            Tiles3dOptions {
+                url: "https://t/tileset.json".into(),
+                max_error: 16.0,
+                geoid: false,
+                compress_textures: false,
+                splats: None,
+            },
+            Tiles3dHost {
+                tasks: Rc::new(RefCell::new(tasks)),
+                decode_images: None,
+                host: console.clone(),
+            },
+        );
+        let (gpu, view) = (Numbers::default(), Camera::new(2.38, 48.84, 14.0).view());
+
+        for frame in 0..50 {
+            let now = f64::from(frame) * 1_000.0;
+
+            console.now.set(now);
+            layer.update(&crate::Frame::of_view(&gpu, &view, now), &FrameLoading::alone(now));
+        }
+        assert_eq!(asked.get(), 2, "the tileset, then the tile's content");
     }
 
     #[test]

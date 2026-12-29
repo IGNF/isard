@@ -36,6 +36,26 @@ struct Copy<View> {
 /// What a copy was drawn with: the view, its size, its step (device pixels a texel)
 type Copied<View> = (View, (u32, u32), u32);
 
+/// The latest of `reads` (in the order they were asked) that `take` has the bytes of: what it was made with and its
+/// bytes. It is taken out with those asked before it, answered or not: an answer is given once, a read left after its
+/// own would wait for ever. The failed ones are let go
+fn latest<R, Made>(
+    reads: &mut Vec<(R, Made)>,
+    mut take: impl FnMut(&R) -> Option<Result<Vec<u8>, String>>,
+) -> Option<(Made, Vec<u8>)> {
+    for k in (0..reads.len()).rev() {
+        match take(&reads[k].0) {
+            Some(Ok(bytes)) => return reads.drain(..=k).next_back().map(|(_, made)| (made, bytes)),
+            Some(Err(_)) => {
+                reads.remove(k);
+            }
+            None => {}
+        }
+    }
+
+    None
+}
+
 /// What a frame does about the copy (`DepthCopy::prepare`)
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Due {
@@ -78,25 +98,13 @@ impl<View: Clone> DepthCopy<View> {
 
     /// Reads the copies the GPU's memory has back: the latest becomes the last copy, those before it let go
     pub fn poll(&mut self, gpu: &dyn Gpu) {
-        let answered: Vec<(usize, Result<Vec<u8>, String>)> = self
-            .reads
-            .iter()
-            .enumerate()
-            .filter_map(|(k, (read, _))| gpu.take(read).map(|result| (k, result)))
-            .collect();
-
-        for (k, result) in answered.into_iter().rev() {
-            let (_, (view, size, step)) = self.reads.remove(k);
-
-            if let Ok(bytes) = result {
-                self.last = Some(Copy {
-                    view,
-                    size,
-                    step,
-                    pixels: bytes.as_chunks::<4>().0.to_vec(),
-                });
-                break;
-            }
+        if let Some(((view, size, step), bytes)) = latest(&mut self.reads, |read| gpu.take(read)) {
+            self.last = Some(Copy {
+                view,
+                size,
+                step,
+                pixels: bytes.as_chunks::<4>().0.to_vec(),
+            });
         }
     }
 
@@ -260,13 +268,35 @@ pub fn unpack_depth([r, g, b, a]: [u8; 4]) -> Option<f64> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Due, Timing, unpack_depth};
+    use super::{Due, Timing, latest, unpack_depth};
 
     #[test]
     fn a_pixel_holds_its_depth_in_24_bits_or_nothing() {
         assert_eq!(unpack_depth([0, 0, 0, 0]), None);
         assert_eq!(unpack_depth([255, 255, 255, 255]), Some(1.0));
         assert!((unpack_depth([0, 0, 128, 255]).unwrap_or(0.0) - 0.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_later_copy_answered_lets_go_of_those_asked_before_it() {
+        // The second and the fourth answered, each once; the third failed
+        let mut answers = [
+            None,
+            Some(Ok(vec![2])),
+            Some(Err("lost".to_owned())),
+            Some(Ok(vec![4])),
+            None,
+        ];
+        let mut reads: Vec<(usize, u32)> = (0..5).map(|k| (k, 10 * (k as u32 + 1))).collect();
+
+        assert_eq!(latest(&mut reads, |&k| answers[k].take()), Some((40, vec![4])));
+        assert_eq!(
+            reads,
+            [(4, 50)],
+            "one kept there would wait for an answer already given"
+        );
+        assert_eq!(latest(&mut reads, |&k| answers[k].take()), None);
+        assert_eq!(reads.len(), 1);
     }
 
     #[test]

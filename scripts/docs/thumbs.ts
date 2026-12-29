@@ -8,6 +8,7 @@ import { existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import puppeteer from 'puppeteer-core';
 import { EXAMPLES } from '../../docs/examples/catalog.ts';
+import { readArgs } from '../shared/args.ts';
 import { systemChrome } from '../shared/chrome.ts';
 import { serveFiles } from '../shared/server.ts';
 
@@ -19,9 +20,8 @@ const [WIDTH, HEIGHT] = [640, 400];
 const TIMEOUT_MS = 60_000;
 const QUIET_MS = Number(process.env.QUIET_MS ?? 2500);
 
-const args = process.argv.slice(2);
-const all = args.includes('--all');
-const named = args.filter((a) => !a.startsWith('--'));
+const { named, has } = readArgs();
+const all = has('all');
 const built = new Set(readdirSync(join(root, 'examples/dist')));
 const wanted = EXAMPLES.map((e) => e.slug).filter(
   (slug) =>

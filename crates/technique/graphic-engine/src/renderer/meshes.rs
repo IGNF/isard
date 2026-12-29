@@ -186,8 +186,8 @@ impl UploadedMesh {
     }
 
     /// A mesh decoded on this thread written into `gpu`'s memory, its vertices in f32, with its skins and morph
-    /// targets (what a model needs): its `primitives` about `anchor`, its `textures` (one per image of the decoded mesh, none where
-    /// it could not be made, and their bytes in the GPU's memory), the features its properties list
+    /// targets (what a model needs): its `primitives` about `anchor`, its `textures` (one per image of the decoded
+    /// mesh, none where it could not be made, and their bytes in the GPU's memory), the features its properties list
     #[must_use]
     pub fn of_primitives(
         gpu: &dyn Gpu,
@@ -229,8 +229,8 @@ impl UploadedMesh {
 
     /// A mesh decoded on this thread written into `gpu`'s memory, drawn at rest (what a 3D tile needs): its
     /// `primitives` about `anchor`, their vertices quantized in 12 bytes each in their box (`Quantization`), its
-    /// `textures` (one per image of the decoded mesh, none where it could not be made, and their bytes in the GPU's memory), the features its
-    /// properties list. Its points are added after (`add_points`)
+    /// `textures` (one per image of the decoded mesh, none where it could not be made, and their bytes in the GPU's
+    /// memory), the features its properties list. Its points are added after (`add_points`)
     #[must_use]
     pub fn of_quantized(
         gpu: &dyn Gpu,

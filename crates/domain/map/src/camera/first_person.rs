@@ -9,7 +9,8 @@ use glam::{DMat4, DVec3};
 pub struct FirstPerson {
     /// Metres above the ground of the center (its `elevation`)
     pub height: f64,
-    /// Vertical field of view, radians
+    /// Vertical field of view, degrees (10 to 140 as `Navigation::set_first_person` keeps it: a wider one would only
+    /// show stretched edges, a narrower one is a telescope's)
     pub fov: f64,
 }
 
@@ -24,7 +25,7 @@ impl Camera {
     /// distance to the center (the tiles measured from the eye as ever)
     pub(super) fn first_person_view(&self, eye: FirstPerson) -> View {
         let globe = self.globe();
-        let fov = eye.fov.clamp(0.1, 2.5);
+        let fov = eye.fov.to_radians();
         let focal = 0.5 * self.height / (fov / 2.0).tan();
         let vertical = self.vertical(&globe);
         let lift = self.elevation * vertical;

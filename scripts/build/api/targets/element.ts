@@ -6,12 +6,11 @@
  */
 
 import type { Output, Target } from 'wasm-facade';
-import { HEADER, joined, kebab } from '../model.ts';
+import { HEADER, isNumber, joined, kebab } from '../model.ts';
 import { type Model, outputsOf } from '../patterns.ts';
 import { hostEvents } from './typescript.ts';
 
 const PATH = 'packages/typescript/src/element.api.ts';
-const NUMERIC = new Set(['f64', 'f32', 'u32']);
 
 const file = (model: Model): string => {
   const attributes = [
@@ -21,7 +20,7 @@ const file = (model: Model): string => {
       .map((s) => ({
         name: kebab(s.name),
         option: s.name,
-        read: NUMERIC.has(s.field.type) ? 'number' : 'text',
+        read: isNumber(s.field.type) ? 'number' : 'text',
         camera: false,
       })),
     ...model.attributes.filter((a) => !a.camera),

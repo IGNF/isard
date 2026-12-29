@@ -8,6 +8,8 @@
 //!   read at its time (a model's hours)
 //! - `step`: the flow and street wind layers of a map stepped in a frame
 //! - `wind`: a velocity's fields paired from grids (`wind_fields`), the velocity at a place and a time (`wind_at`)
+//! - `bytes`: how a task's input and output are written
+//! - `task`: a model's file read into grids away from the page's thread
 //! - `image`: fields from an image's pixels (the components in red and green)
 //! - `street_wind`: the wind through a city's streets, a square of buildings read from vector tiles and solved
 //!   (`isard_analysis::street_wind`) away from the page's thread
@@ -19,6 +21,7 @@
 //! whatever the file's order. Every size and offset read from a file is checked before it is used: a malformed file is
 //! an error, never a panic. JPEG 2000 and PNG packed GRIB2 and NetCDF-4 (HDF5) files are not read.
 
+mod bytes;
 pub mod ccsds;
 pub mod grib;
 pub mod image;

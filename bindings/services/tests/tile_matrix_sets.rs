@@ -1,5 +1,5 @@
-//! The tile matrix sets of WMTS layers, OGC's JSON and OGC API tilesets against what the former TypeScript readers gave
-//! (`tests/fixtures/tile-matrix-sets.json`, `scripts/test/tile-matrix-sets-fixture.ts`), the services module's steps
+//! The tile matrix sets of WMTS layers, OGC's JSON and OGC API tilesets placed where other tools read their
+//! documents to place them (`tests/fixtures/tile-matrix-sets.json`, `scripts/test/tile-matrix-sets-fixture.ts`), the services module's steps
 //! played as the SDK plays them.
 
 use isard_bindings_services::{Step, map_tiles, ogc_tiles_step, ogc_tiles_urls, wmts_grid};
@@ -7,7 +7,7 @@ use isard_layers::xyz::tile_matrix_set::TileMatrixSet;
 use isard_services::catalog::wmts;
 use serde_json::Value;
 
-/// The tile matrix sets' fixture, first recorded on the TypeScript readers (`scripts/test/tile-matrix-sets-fixture.ts`)
+/// The tile matrix sets' fixture (`scripts/test/tile-matrix-sets-fixture.ts`)
 const FIXTURE: &str = include_str!("../../../tests/fixtures/tile-matrix-sets.json");
 
 /// Where `actual` differs from `expected`, numbers within the fixture's relative tolerance
@@ -55,7 +55,7 @@ fn text(case: &Value, key: &str) -> Option<String> {
 }
 
 #[test]
-fn tile_matrix_sets_as_the_typescript_readers_gave_them() {
+fn tile_matrix_sets_placed_as_other_tools_place_them() {
     let fixture: Value = serde_json::from_str(FIXTURE).unwrap();
     let tolerance = fixture["tolerance"].as_f64().unwrap();
 

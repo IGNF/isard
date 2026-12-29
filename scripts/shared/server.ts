@@ -7,50 +7,56 @@ import { join, normalize } from 'node:path';
 /** A URL path prefix served from a folder of the repository: `['/viewer/', 'apps/viewer/dist/']` */
 export type Mount = [prefix: string, folder: string];
 
-/** A request's path, decoded, `..` at its start removed: it cannot leave the folder it is served from */
-export const requestPath = (request: Request): string => {
-  const raw = new URL(request.url).pathname;
-  const decoded = (() => {
-    try {
-      return decodeURIComponent(raw);
-    } catch {
-      return raw;
-    }
-  })();
-
-  return normalize(decoded).replace(/^(\.\.[/\\])+/, '');
+/** A part of a URL decoded, or as it is when it is not an encoding (`%zz`) */
+export const decoded = (part: string): string => {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
 };
+
+/** A request's path, decoded, `..` at its start removed: it cannot leave the folder it is served from */
+export const requestPath = (request: Request): string =>
+  normalize(decoded(new URL(request.url).pathname)).replace(/^(\.\.[/\\])+/, '');
 
 export const notFound = () => new Response('Not found', { status: 404 });
 
 /** The file at `path` (a folder's `index.html`), or a 404 */
-export const fileResponse = async (path: string): Promise<Response> => {
+export const fileResponse = async (path: string, headers: Record<string, string> = {}): Promise<Response> => {
   const file = Bun.file(path.endsWith('/') ? `${path}index.html` : path);
 
-  return (await file.exists()) ? new Response(file) : notFound();
+  return (await file.exists()) ? new Response(file, { headers }) : notFound();
 };
 
-/**
- * Serves `root`: every path under it, or only those of `mounts` when given (each prefix from its folder). `route`
- * answers some paths first (a page made on the fly); undefined lets the files answer
- */
-export const serveFiles = (
-  root: string,
-  { mounts, route }: { mounts?: Mount[]; route?: (path: string) => Response | undefined } = {},
-) => {
+export interface ServeOptions {
+  /** Only these paths, each prefix from its folder, the first that matches (every path under the root otherwise) */
+  mounts?: Mount[];
+  /** Answers some paths first (a page made on the fly, another server's file); undefined lets the files answer */
+  route?: (path: string) => Response | undefined | Promise<Response | undefined>;
+  /** What a file is sent with */
+  headers?: (path: string) => Record<string, string>;
+  /** Any free port by default */
+  port?: number;
+}
+
+/** Serves the files of `root` */
+export const serveFiles = (root: string, { mounts, route, headers = () => ({}), port = 0 }: ServeOptions = {}) => {
   const server = Bun.serve({
     hostname: '127.0.0.1',
-    port: 0,
-    fetch: (request) => {
+    port,
+    // A routed answer may wait for another server's
+    idleTimeout: 60,
+    fetch: async (request) => {
       const path = requestPath(request);
-      const routed = route?.(path);
+      const routed = await route?.(path);
 
       if (routed) return routed;
-      if (!mounts) return fileResponse(join(root, path));
+      if (!mounts) return fileResponse(join(root, path), headers(path));
 
       const mount = mounts.find(([prefix]) => path.startsWith(prefix));
 
-      return mount ? fileResponse(join(root, mount[1], path.slice(mount[0].length))) : notFound();
+      return mount ? fileResponse(join(root, mount[1], path.slice(mount[0].length)), headers(path)) : notFound();
     },
   });
 

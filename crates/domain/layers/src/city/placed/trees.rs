@@ -88,14 +88,8 @@ type Scattered = ([f64; 2], f64);
 #[must_use]
 pub fn scatter(rings: &[&[[i32; 2]]], extent: f64, spacing: f64, tile: TileId, max_cells: f64) -> Vec<Scattered> {
     let outer = rings.first().copied().unwrap_or_default();
-    let [mut x0, mut y0, mut x1, mut y1] = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
-
-    for &[x, y] in outer {
-        let (x, y) = (f64::from(x), f64::from(y));
-
-        (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
-    }
-    (x0, y0, x1, y1) = (x0.max(0.0), y0.max(0.0), x1.min(extent), y1.min(extent));
+    let [x0, y0, x1, y1] = crate::city::box_of(outer);
+    let (x0, y0, x1, y1) = (x0.max(0.0), y0.max(0.0), x1.min(extent), y1.min(extent));
 
     if !positive(spacing) || x0 >= x1 || y0 >= y1 {
         return Vec::new();
@@ -137,11 +131,12 @@ fn number_of(k: f64) -> i64 {
 
 /// The trees over the polygons kept by the style's layers in a tile (`spacing[s]` metres apart in style layer `s`, 0:
 /// none), scale 0.75 to 1.25, kind 1 a conifer (as many as its wood's `conifer_share`), else 0; past `max_trees`,
-/// thinned evenly
+/// thinned evenly. A wood in several style layers (a color and a pattern) has its trees once
 #[must_use]
 pub fn trees(layers: &[TileLayer], style: &Style, tile: TileId, spacing: &[f64], max_trees: usize) -> Vec<Placed> {
     // Metres across the tile at its middle: the cells in tile units
     let across = tile_metres(tile);
+    let mut seen = std::collections::HashSet::new();
     let mut found: Vec<(Scattered, f64, f64)> = Vec::new();
 
     for (s, layer) in style.layers.iter().enumerate() {
@@ -158,9 +153,13 @@ pub fn trees(layers: &[TileLayer], style: &Style, tile: TileId, spacing: &[f64],
         let cell = metres / across * extent;
 
         for feature in data.features() {
-            if !is(feature, GeometryType::Polygon) || !kept(style, s, feature, tile.z) {
+            if !is(feature, GeometryType::Polygon)
+                || seen.contains(&(&raw const *data, feature.index()))
+                || !kept(style, s, feature, tile.z)
+            {
                 continue;
             }
+            seen.insert((&raw const *data, feature.index()));
 
             let conifers = conifer_share(feature);
 
@@ -226,10 +225,15 @@ mod tests {
 
     /// The trees every 25 m over the wood of the tile (15, 16600, 11270), its one polygon of `rings`
     fn wood(rings: &[Vec<[i32; 2]>]) -> Vec<Placed> {
-        let style = Style::parse(
+        wood_in(
             r##"[{ "id": "wood", "type": "fill", "source-layer": "landcover", "paint": { "fill-color": "#0a0" } }]"##,
+            rings,
         )
-        .expect("a style");
+    }
+
+    /// The same under the layers of `style`
+    fn wood_in(style: &str, rings: &[Vec<[i32; 2]>]) -> Vec<Placed> {
+        let style = Style::parse(style).expect("a style");
         let mut writer = LayerWriter::default();
         let mut tile = Vec::new();
 
@@ -246,9 +250,24 @@ mod tests {
                 x: 16_600,
                 y: 11_270,
             },
-            &[25.0],
+            &vec![25.0; style.layers.len()],
             5000,
         )
+    }
+
+    #[test]
+    fn a_wood_two_layers_draw_has_its_trees_once() {
+        let rings = [vec![[0, 0], [4096, 0], [4096, 4096], [0, 4096]]];
+        let twice = wood_in(
+            r##"[{ "id": "wood", "type": "fill", "source-layer": "landcover", "paint": { "fill-color": "#0a0" } },
+                { "id": "wood-pattern", "type": "fill", "source-layer": "landcover", "paint": { "fill-color": "#0b0" } }]"##,
+            &rings,
+        );
+
+        let once = wood(&rings).len();
+
+        assert!(once > 0);
+        assert_eq!(twice.len(), once);
     }
 
     #[test]

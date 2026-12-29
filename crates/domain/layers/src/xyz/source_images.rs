@@ -3,14 +3,11 @@
 //! shared by the tiles that wait for it. `OpenLayers`' reprojection keeps its source tiles in its tile cache the same way.
 
 use super::host::{FetchFailure, RasterHost, SourceImage, TileRequest, with_timeouts};
-use futures_util::FutureExt;
-use futures_util::future::{LocalBoxFuture, Shared};
-use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use super::kept::Kept;
 use std::rc::Rc;
 
-/// Source images a raster of another grid keeps decoded (Lambert-93's are 256 × 256: 256 KB each, 24 MB in all), as
-/// the page's worker kept before the engine planned these tiles: the 54 Web Mercator tiles of a 1920 × 1080 view of
+/// Source images a raster of another grid keeps decoded (Lambert-93's are 256 × 256: 256 KB each, 24 MB in
+/// all): the 54 Web Mercator tiles of a 1920 × 1080 view of
 /// `lambert93` (levels 9, 12, 15) are drawn from 70 source tiles, decoded 216 times without them
 /// (`a_view_decodes_each_source_once`); the rest leaves room for the tiles a pan or a zoom adds
 pub const SOURCE_IMAGES: usize = 96;
@@ -18,33 +15,14 @@ pub const SOURCE_IMAGES: usize = 96;
 /// A source image as its tiles wait for it: decoded, or nothing there (`FetchFailure::Missing`, kept too)
 pub type Decoded<I> = Result<Rc<SourceImage<I>>, FetchFailure>;
 
-/// A source tile on its way or arrived, shared by the tiles that wait for it
-type Loading<T> = Shared<LocalBoxFuture<'static, Result<T, FetchFailure>>>;
-
-/// A source image's URL and the size it is decoded at (pixels)
-type Key = (String, (u32, u32));
-
-/// What a raster of another grid keeps of its source tiles (their images, a COG's values), the `SOURCE_IMAGES` last
-/// used; released with the raster (its grid), so with the engine on a GPU loss
-pub struct Kept<T: Clone> {
-    /// Each one with the use it was last asked for at
-    kept: RefCell<HashMap<Key, (Loading<T>, u64)>>,
-    /// Uses so far, the last one's number
-    uses: Cell<u64>,
-}
-
-impl<T: Clone> Default for Kept<T> {
-    fn default() -> Self {
-        Self {
-            kept: RefCell::default(),
-            uses: Cell::default(),
-        }
-    }
-}
+/// What a raster of another grid keeps of its source tiles (their images, a COG's values), by URL and the size an image
+/// is decoded at (pixels): the `SOURCE_IMAGES` last used; released with the raster (its grid), so with the engine on a
+/// GPU loss
+pub type SourceTiles<T> = Kept<(String, (u32, u32)), T, FetchFailure>;
 
 /// The source images of a raster of another grid
 pub struct SourceImages<H: RasterHost> {
-    images: Kept<Rc<SourceImage<H::Image>>>,
+    images: SourceTiles<Rc<SourceImage<H::Image>>>,
     /// The colors of a COG of one sample (`RasterOptions.ramp`, else grey over its values)
     pub colors: Option<Rc<super::cog::Colors>>,
 }
@@ -52,7 +30,7 @@ pub struct SourceImages<H: RasterHost> {
 impl<H: RasterHost> Default for SourceImages<H> {
     fn default() -> Self {
         Self {
-            images: Kept::default(),
+            images: Kept::new(SOURCE_IMAGES),
             colors: None,
         }
     }
@@ -60,8 +38,8 @@ impl<H: RasterHost> Default for SourceImages<H> {
 
 impl<H: RasterHost> SourceImages<H> {
     /// The source image at `url` decoded at `size`: the one kept, else downloaded with `request`'s `reload` and
-    /// `urgent` (not its abort: the download is the tiles' that wait for it, under timeouts of its own). A failure is
-    /// not kept: the retry of a tile downloads it again
+    /// `urgent` (not its abort: the download is the tiles' that wait for it, under timeouts of its own). A
+    /// failure that may pass is not kept: the retry of a tile downloads it again
     ///
     /// # Errors
     ///
@@ -77,60 +55,11 @@ impl<H: RasterHost> SourceImages<H> {
         let colors = self.colors.clone();
 
         self.images
-            .kept((url.clone(), size), move || {
-                download::<H>(url, size, blank, colors, reload, urgent).boxed_local()
-            })
+            .get(
+                (url.clone(), size),
+                download::<H>(url, size, blank, colors, reload, urgent),
+            )
             .await
-    }
-}
-
-impl<T: Clone> Kept<T> {
-    /// The source tile of `key` (its URL, and the size an image is decoded at) kept, else loaded by `load` and kept,
-    /// the least recently used let go past `SOURCE_IMAGES`; its failure (other than `FetchFailure::Missing`) let go
-    ///
-    /// # Errors
-    ///
-    /// What `load` fails with
-    pub async fn kept(
-        &self,
-        key: Key,
-        load: impl FnOnce() -> LocalBoxFuture<'static, Result<T, FetchFailure>>,
-    ) -> Result<T, FetchFailure> {
-        let use_number = self.uses.get() + 1;
-
-        self.uses.set(use_number);
-        let loading = {
-            let mut kept = self.kept.borrow_mut();
-
-            if let Some((loading, used)) = kept.get_mut(&key) {
-                *used = use_number;
-                loading.clone()
-            } else {
-                if kept.len() >= SOURCE_IMAGES
-                    && let Some(oldest) = kept
-                        .iter()
-                        .min_by_key(|(_, (_, used))| *used)
-                        .map(|(key, _)| key.clone())
-                {
-                    kept.remove(&oldest);
-                }
-                let loading = load().shared();
-
-                kept.insert(key.clone(), (loading.clone(), use_number));
-                loading
-            }
-        };
-        let decoded = loading.clone().await;
-
-        if matches!(decoded, Err(FetchFailure::Transient | FetchFailure::Throttled)) {
-            let mut kept = self.kept.borrow_mut();
-
-            if kept.get(&key).is_some_and(|(kept, _)| kept.ptr_eq(&loading)) {
-                kept.remove(&key);
-            }
-        }
-
-        decoded
     }
 }
 
@@ -165,7 +94,6 @@ mod tests {
     use crate::xyz::grid::Grid;
     use crate::xyz::host::SourceImage;
     use crate::xyz::native::{Image, Native};
-    use futures_util::FutureExt;
     use isard_map::camera::tiles::TileId;
     use std::cell::Cell;
     use std::pin::pin;
@@ -213,14 +141,14 @@ mod tests {
                 };
 
                 for source in &plan.sources {
-                    let load = || {
+                    let load = async {
                         loads.set(loads.get() + 1);
                         let image: Decoded<Image> =
                             Ok(Rc::new(SourceImage(Image::new(1, 1, vec![0; 4]).expect("4 bytes"))));
 
-                        async move { image }.boxed_local()
+                        image
                     };
-                    let mut image = pin!(grid.sources.images.kept((source.url.clone(), (256, 256)), load));
+                    let mut image = pin!(grid.sources.images.get((source.url.clone(), (256, 256)), load));
 
                     asked += 1;
                     distinct.insert(source.url.clone());

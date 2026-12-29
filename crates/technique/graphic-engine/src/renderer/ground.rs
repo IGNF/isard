@@ -21,7 +21,7 @@ use std::ops::Range;
 use std::rc::Rc;
 
 /// The side of a page layers draw a vector style into (texels): twice a tile of 256 CSS pixels, the style as sharp as
-/// on a screen of two device pixels a CSS pixel (`docs/contribute/target.md`, Draping: vectors at twice the tile)
+/// on a screen of two device pixels a CSS pixel (`docs/contribute/decisions.md`, Draping: vectors at twice the tile)
 pub const OVERLAID_SIDE: u32 = 512;
 
 /// The pages of a ground no raster layer draws, under a vector style alone, at least: the tiles of a tilted view of
@@ -514,8 +514,8 @@ impl Ground {
     }
 
     /// Records the pages of a mask made of a layer's polygons over `tiles`, `side` texels a side, for the layer to draw
-    /// into (`pages`): `overlaid`, what it draws there. The frame shows none of them (a draw of no tile); a raster layer
-    /// is cut by them (`draping::MaskPages`), its own draw recorded after. All composed at once, however many: a
+    /// into (`pages`): `overlaid`, what it draws there. The frame shows none of them (a draw of no tile); a raster
+    /// layer is cut by them (`draping::MaskPages`), its own draw recorded after. All composed at once, however many: a
     /// layer waits for its mask. The draw's index, None when the GPU makes no such pages
     pub fn draw_mask(
         &mut self,
@@ -943,10 +943,10 @@ fn runs<T>(items: &[T], keep: impl Fn(&T) -> bool) -> Vec<Range<u32>> {
 
 /// The tiles a group's `sources` (the deepest level of each and its tiles) are drawn over, and the source they are the
 /// tiles of (none: the ground's `own`): those of the source with the finest ones (each samples its own level there,
-/// enlarged past its deepest): the first's would draw an ortho over a plan of fewer levels at the plan's, and nothing of
-/// the group where the first starts deeper (a region's) than the view. The ground's `own` tiles, given under what layers
-/// draw into the pages, where the sources stop short of the view's level: a page of a source's deepest tile, enlarged,
-/// would blur the fills and lines drawn into it. None when there is no tile to draw
+/// enlarged past its deepest): the first's would draw an ortho over a plan of fewer levels at the plan's, and nothing
+/// of the group where the first starts deeper (a region's) than the view. The ground's `own` tiles, given under what
+/// layers draw into the pages, where the sources stop short of the view's level: a page of a source's deepest tile,
+/// enlarged, would blur the fills and lines drawn into it. None when there is no tile to draw
 #[must_use]
 pub fn tiles_drawn<'a>(sources: &[(u8, &'a [Tile])], own: &'a [Tile]) -> Option<(Option<usize>, &'a [Tile])> {
     let deepest = |tiles: &[Tile]| tiles.iter().map(|tile| tile.0).max();

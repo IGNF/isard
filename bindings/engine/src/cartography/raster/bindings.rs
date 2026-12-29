@@ -31,6 +31,26 @@ export interface RasterLayerStats {
 }
 "#;
 
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen(typescript_custom_section)]
+const TYPES: &str = r#"
+/** What the engine asks of the page's decoding workers for the raster tiles (`Engine.setTileLoader`) */
+export interface TileLoaderLike {
+  abort(id: number): void;
+  /**
+   * A raster tile's image decoded at `size` × `size`, with its four edges' pixels (`size` RGBA8 pixels each: the top
+   * and bottom rows from the left, the left and right columns from the top), which the engine reads for the
+   * orthophotos padded with white (`raster::blank`); null when the pool cannot (no worker left): the engine decodes it
+   * then. Rejects when decoding fails or `signal` aborts
+   */
+  decodeImage?(
+    blob: Blob,
+    size: number,
+    signal: AbortSignal,
+  ): Promise<{ bitmap: ImageBitmap; edges: Uint8Array<ArrayBuffer> } | null>;
+}
+"#;
+
 #[wasm_bindgen]
 impl Engine {
     /// Opacity and saturation (0-1) of a raster layer; nothing for another id

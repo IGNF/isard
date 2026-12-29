@@ -1,11 +1,11 @@
 # isard-map
 
-> **The map, pure.** No GPU API, no browser, no I/O. For now its camera (where it looks, the view of a frame it makes), its
-> navigation (the gestures, keys and wheel, the flights, the application's camera requests, the camera methods the SDKs
-> are generated from: one implementation for the page, the native app and the Metal window) and its time (the dates the
-> files and the features give, the step of a series shown at a time, the map's clock, the sun's position) and its
-> layers' drawing order (the labels kept over the others); the layers themselves join it with the slices that port
-> them ([the target architecture](../../../docs/contribute/target.md)).
+> **The map, pure.** No GPU API, no browser, no I/O. It holds the camera (where it looks, the view of a frame it makes),
+> the navigation (the gestures, keys and wheel, the flights, the application's camera requests: one implementation for
+> the page and the native app), the ground's tiles and their altitudes, the layers in their drawing order and the loop of
+> a frame over them, the time (the dates the files and the features give, the map's clock, the sun) and the reading of a
+> map's report. What each layer shows and loads is `isard-layers`'
+> ([why](../../../docs/contribute/decisions.md#ten-crates)).
 
 ```mermaid
 flowchart LR
@@ -15,7 +15,7 @@ flowchart LR
   camera --> engine["isard-layers, isard-bindings-engine, the native app<br/>the view of each frame, its uniforms"]
   navigation --> sdk2["the SDKs and the apps<br/>the camera methods, generated from api"]
   time["isard-map::time<br/>dates · steps · clock · sun"]
-  time --> weather["the weather crate<br/>a GRIB2 or NetCDF file's times"]
+  time --> weather["isard-layers::fields<br/>a GRIB2 or NetCDF file's times"]
   time --> sdk["isard_map_bg.wasm (bindings/map)<br/>GeoMap's clock, sunPosition, a raster's {time}"]
   time --> native["the native app<br/>its sun at a date"]
   layers["isard-map::map::layers<br/>Layers · Rank · Layer"]
@@ -24,12 +24,12 @@ flowchart LR
 ```
 
 ```sh
-cargo test -p isard-map     # the unit tests, and the references (tests/: PROJ, ecCodes and cftime, NREL's SPA, the TypeScript clock and layer order)
+cargo test -p isard-map     # the unit tests, and the references (tests/: PROJ, ecCodes and cftime, NREL's SPA, recorded sequences of the clock and of the layers' order)
 ```
 
 | Module | |
 |---|---|
-| `map` | the map kept across a page's engines (`Map`): its layers, its clock, its sun; `map::api` declares its settings (the background), its methods of time (`setTime`, `play`, `setSun`…) and its description's keys (`DescriptionKey`: the SDK's `MapDescription` and its JSON Schema) the SDKs are generated from; what changes from one description to the next stays in the SDK's TypeScript (`map/description-state.ts`) until the layers' and the scene's options are held here: read from the page's objects through js-sys, it made `setSpec` three times slower |
+| `map` | the map kept across a page's engines (`Map`): its layers, its clock, its sun; `map::api` declares its settings (the background), its methods of time (`setTime`, `play`, `setSun`…) and its description's keys (`DescriptionKey`: the SDK's `MapDescription` and its JSON Schema) the SDKs are generated from; what changes from one description to the next stays in the SDK's TypeScript (`map/description-state.ts`): read from the page's objects through js-sys, it made `setSpec` three times slower |
 | `map::layers` | the layers in their drawing order, each with its id (`Layers`), the application's labels over all and a basemap's kept on top of the layers added after them (`Rank`), what a layer removed tells the others (`Layer::forget`); the page keeps one across its engines (`MapModel`), the map holds one (`Map`) |
 | `map::layer` | what a layer is to the map (`Layer`): `update`, the lists it writes in the frame's scene (`lists`), `pickable`, its tiles counted and unloaded, `frame_drawn` |
 | `map::update` | the map's loop of a frame (`Map::update`): the relief, the raster layers composed on the ground, the other layers in their order; what it asks its host meanwhile (`FrameHooks`) |
@@ -56,14 +56,14 @@ cargo test -p isard-map     # the unit tests, and the references (tests/: PROJ, 
 | `ground::pyramid` | a raster's tiles as the quadtree `graphic-engine::streaming` traverses (`XyzSource`: four children a tile down to the deepest level, content from the first level, a level's error its size over 362 pixels, `RASTER_PIXELS`); a raster tile as a node (`tile_node`; its key in the tree, `camera::tiles::tile_key`, is shared with the vector tiles and the point clouds' index) |
 | `ground::tiles` | the tiles of the ground drawn alone, under the layers drawn on it (`GroundTiles`: streamed as a raster's, levels 0 to 20 at 362 pixels, with no content; checked against `tests/fixtures/ground-tiles-in-view.json`), how the renderer's ground places them in a view (`ground_view`), the relief round a viewshed's observers drawn where the frame's does not cover them (`draw_around`; the ground's draws checked against `ground-draws.json` in `isard-layers`) |
 | `navigation` | the camera's state without a GPU (`Navigation`): who placed it, what its eye does not go through, the user's grab and pivot, the relief it follows, a flight's destination preloaded |
-| `navigation::controls` | the gestures, keys and wheel: their rates and what two fingers, the street-level drag and wheel do, from raw values (pixels, lines or notches, Shift, the fingers' moves) handed over by the page, the native app and the Metal window; checked against `data/camera-trajectories.json` (`tests/controls.rs`) |
+| `navigation::controls` | the gestures, keys and wheel: their rates and what two fingers, the street-level drag and wheel do, from raw values (pixels, lines or notches, Shift, the fingers' moves) handed over by the page and the native app; checked against `data/camera-trajectories.json` (`tests/controls.rs`) |
 | `navigation::flight` | `easeTo`, `flyTo` and the street-level flight, stepped by the engine's frame |
 | `navigation::requests` | the application's camera requests (`setCamera`, `easeTo`, `flyTo`, `fitBounds`), read once a frame |
 | `navigation::api` | the camera methods and their option types, declared for the generator: `map.api.ts`, the Python methods and the option interfaces come from it |
 | `time::dates` | civil dates to milliseconds since 1970 and back, a CF time's units (`hours since 2026-10-22 00:00:00`), the date in a feature's property, checked against ecCodes, cftime, UDUNITS and `Date.parse` (`tests/dates.rs`) |
 | `time::feature_time` | the features shown by the dates in their properties (`FeatureTime`: the `time` of the feature layers, the extrusions and 3D Tiles): when each one stands |
 | `time::steps` | a series of dates sorted: the step at or before a time, the next one, the two around it |
-| `time::clock` | the map's clock: set by hand, running at a speed over a range (looping or not), or from step to step, each held a while; moved forward by `advance(now)` with the frames' time, checked against the TypeScript clock it replaced (`tests/clock.rs`) |
+| `time::clock` | the map's clock: set by hand, running at a speed over a range (looping or not), or from step to step, each held a while; moved forward by `advance(now)` with the frames' time, checked against recorded sequences (`tests/clock.rs`) |
 | `time::sun` | the sun's azimuth and altitude at a place and time (within 0.05° of NREL's SPA from 1950 to 2050, `tests/sun.rs`), the night under it, the light the map draws from them (`Sun::light`) |
 
 Times are milliseconds since 1970 (UTC) in an `f64`, as JavaScript's `Date` keeps them: nothing to convert at the
@@ -72,11 +72,11 @@ boundary, a tenth of a microsecond of precision.
 ## Dependencies
 
 `isard-map` is of the domain level: it may import the technique and the systems. It imports `isard-geodesy` (Web
-Mercator, the bodies, the projections of the flat views), `isard-graphic-engine` (the uniforms' layout, the
-field of view, the frame's lists) and `isard-rhi` (the GPU's memory port the layers write through), `serde_json` in its tests. It is pure like the other domain crates (`scripts/lint/dependency-rule.ts`),
-so the same code runs in the page, in the native app and in the command line. It is imported by `isard-layers` and `isard-analysis` (the camera, its views, the tiles in view), by the renderer on wgpu (the camera, the navigation), by `isard-tools` (the CF dates of a file's times, the camera), by the map module `isard-bindings-map` (`bindings/map`, which exposes
-it to JavaScript) and by the native app (its sun, its camera and its keys). Nothing of the engine or the renderer is imported here: they ask the
-map for the time and the sun, the map never asks them for anything.
+Mercator, the bodies, the projections of the flat views), `isard-graphic-engine` (the uniforms' layout, the field of
+view, the frame's lists, the tiles' streaming), `isard-rhi` (the GPU's memory port the layers write through), and `serde`
+with `serde_json` for the report (`report`), read and answered as JSON. It is pure like the other domain crates
+(`scripts/lint/dependency-rule.ts`), so the same code runs in the page, in the native app and in the command line: it
+never asks the renderer or the page for anything but through the ports it declares (`map::host`, `Ground`, `Probes`).
 
 ## Layout
 

@@ -1,7 +1,7 @@
 # Volumes
 
 `map.addVolumes` draws volumes between a floor and a ceiling: airspace and safety areas, corridors, the reach of a
-weapon or a sensor. Each floor and ceiling is a height above the ground (the relief under it) or above the sea, so a
+weapon or a sensor. Each floor and ceiling is a height above the ground (the relief under it), the sea or the ellipsoid, so a
 control zone can rise from the surface to 1500 m above the sea while a corridor stays 150 to 600 m above the valley it
 follows. The volumes are translucent, hidden by the relief where it stands before them, and picked like the other
 feature layers.
@@ -13,7 +13,7 @@ const volumes = map.addVolumes({
   data: airspace, // GeoJSON
   color: (p) => p.color,
   floor: (p) => p.floor, // metres
-  floorReference: (p) => p.floorReference, // 'ground' (default) or 'sea'
+  floorReference: (p) => p.floorReference, // 'ground' (default), 'sea' or 'ellipsoid'
   ceiling: (p) => (p.ceilingFl ? flightLevel(p.ceilingFl) : p.ceiling),
   ceilingReference: 'sea', // the default
   radius: 6000, // a point's circle, metres
@@ -36,8 +36,10 @@ const volumes = map.addVolumes({
 
 - **Above the ground** (`'ground'`): the height is added to the relief's altitude under each point of the floor or the
   ceiling, so the volume follows the valleys and the summits. A floor at 0 above the ground stands on the relief (SFC).
-- **Above the sea** (`'sea'`): the height is an altitude, the same over the whole volume. It is raised with the relief
-  when the relief is exaggerated.
+- **Above the sea** (`'sea'`): the height is an altitude above the geoid, the same over the whole volume. It is raised
+  with the relief when the relief is exaggerated.
+- **Above the ellipsoid** (`'ellipsoid'`): the height a GPS receiver measures from WGS 84, some 45 to 50 m more than the
+  altitude in mainland France.
 - **Flight levels**: `flightLevel(115)` gives 3505.2 m, the pressure altitude of FL 115 in the standard atmosphere,
   to use above the sea. The real altitude of a flight level differs from it with the day's pressure and temperature.
 

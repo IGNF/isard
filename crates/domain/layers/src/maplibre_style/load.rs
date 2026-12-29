@@ -1,8 +1,10 @@
 //! A style loaded as a vector basemap reads it, in one place for the page and the native application: fetched by its
-//! URL through the `Fetch` port (or given as text), its first vector source resolved to its tiles' URL template and
-//! deepest level (its TileJSON fetched when the source names one instead of its tiles), its raster sources of tiles,
-//! and only the layers of those sources and the background kept. A source in an archive (`pmtiles://`, `mbtiles://`)
-//! is read by the host (`Archives`).
+//! URL through the `Fetch` port (or given as text), its first vector source and its raster sources resolved to their
+//! tiles' URL template and deepest level (their TileJSON fetched when they name one instead of their tiles), and only
+//! the layers of those sources and the background kept. A source in an archive (`pmtiles://`, `mbtiles://`) is read by
+//! the host (`Archives`).
+//!
+//! A source's `minzoom` and `bounds` are not read: its tiles are asked for there too, and found missing.
 
 use super::json::Json;
 use isard_system::{Fetch, FetchError, IntoBytes, Request};
@@ -27,7 +29,8 @@ pub enum StyleInput<'a> {
 /// A source's tiles: their URL template (`…/{z}/{x}/{y}…`) and the source's deepest level, if it says
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SourceTiles {
-    /// The URL template of its tiles
+    /// The URL template of its tiles (`{-y}` for the row of a source whose rows are counted from the south,
+    /// `"scheme": "tms"`)
     pub tiles: String,
     /// Its deepest level, if known
     pub max_zoom: Option<u8>,
@@ -59,6 +62,9 @@ pub struct LoadedStyle {
     pub max_zoom: u8,
     /// Its raster sources of tiles, in the style's order
     pub rasters: Vec<RasterSource>,
+    /// Why some of its raster sources could not be read, for the host to say: their layers are left out, the rest of
+    /// the style is drawn
+    pub unread: Vec<LoadError>,
 }
 
 impl LoadedStyle {
@@ -142,7 +148,7 @@ pub enum LoadError {
     NotATileJson(String),
     /// The style has no vector source
     NoVectorSource,
-    /// The vector source has no tiles: its name
+    /// A source has no tiles: its name
     NoTiles(String),
     /// An archive could not be read: its URL and why
     Archive(String, String),
@@ -164,14 +170,14 @@ impl fmt::Display for LoadError {
 
 impl std::error::Error for LoadError {}
 
-/// The style at `input` loaded: fetched through `fetch` if it is a URL, its first vector source resolved (in an
-/// archive through `archives`, else its tiles, else its TileJSON), its raster sources of tiles, its layers of other
-/// sources and kinds (hillshade, heatmap…) left out
+/// The style at `input` loaded: fetched through `fetch` if it is a URL, its first vector source and its raster sources
+/// resolved (in an archive through `archives`, else their tiles, else their TileJSON), its layers of other sources and
+/// kinds (hillshade, heatmap…) left out. A raster source that cannot be read is left out too (`LoadedStyle::unread`)
 ///
 /// # Errors
 ///
-/// A document fetched failed or is not what it should be, the style has no vector source or that source no tiles, an
-/// archive could not be read (`LoadError`)
+/// The style could not be fetched or is not one, it has no vector source, or that source could not be read
+/// (`LoadError`)
 pub async fn load_style(
     fetch: &impl Fetch<Body: IntoBytes>,
     archives: &impl Archives,
@@ -186,31 +192,18 @@ pub async fn load_style(
         .iter()
         .find(|(_, s)| kind(s) == Some("vector"))
         .ok_or(LoadError::NoVectorSource)?;
-    let given = resolve(archives, vector).await?;
-    let tilejson = match (&given.tiles, url(vector)) {
-        (None, Some(url)) => Some(tilejson(fetch_json(fetch, url).await?.as_ref(), url)?),
-        _ => None,
-    };
-    let max_zoom = given.max_zoom.or(tilejson.as_ref().and_then(|t| t.max_zoom));
-    let tiles = given
-        .tiles
-        .or(tilejson.and_then(|t| t.tiles))
-        .ok_or_else(|| LoadError::NoTiles(source.clone()))?;
-    let mut rasters = Vec::new();
+    let vector = resolve(fetch, archives, source, vector).await?;
+    let (mut rasters, mut unread) = (Vec::new(), Vec::new());
 
     for (name, raster) in sources.iter().filter(|(_, s)| kind(s) == Some("raster")) {
-        let given = resolve(archives, raster).await?;
-
-        if let Some(tiles) = given.tiles {
-            rasters.push(RasterSource {
+        match resolve(fetch, archives, name, raster).await {
+            Ok(found) => rasters.push(RasterSource {
                 name: name.clone(),
-                tiles,
-                max_zoom: given.max_zoom.unwrap_or(DEFAULT_RASTER_MAX_ZOOM),
-                tile_size: raster
-                    .get("tileSize")
-                    .and_then(Json::as_f64)
-                    .map_or(DEFAULT_RASTER_TILE_SIZE, |size| size as u32),
-            });
+                tiles: found.tiles,
+                max_zoom: found.max_zoom.unwrap_or(DEFAULT_RASTER_MAX_ZOOM),
+                tile_size: found.tile_size.unwrap_or(DEFAULT_RASTER_TILE_SIZE),
+            }),
+            Err(error) => unread.push(error),
         }
     }
 
@@ -232,9 +225,10 @@ pub async fn load_style(
     Ok(LoadedStyle {
         style,
         source,
-        tiles,
-        max_zoom: max_zoom.unwrap_or(DEFAULT_MAX_ZOOM),
+        tiles: vector.tiles,
+        max_zoom: vector.max_zoom.unwrap_or(DEFAULT_MAX_ZOOM),
         rasters,
+        unread,
     })
 }
 
@@ -267,54 +261,77 @@ fn style(json: Option<&Json>, from: &str) -> Result<Json, LoadError> {
     }
 }
 
-/// A TileJSON's tiles (its first template, None if it lists none) and deepest level
-fn tilejson(json: Option<&Json>, url: &str) -> Result<Found, LoadError> {
-    let not_a_tilejson = || LoadError::NotATileJson(url.to_owned());
-    let json = json.ok_or_else(not_a_tilejson)?;
-    let tiles = json.get("tiles").and_then(Json::as_array).ok_or_else(not_a_tilejson)?;
-    let max_zoom = json.get("maxzoom");
-
-    if !tiles.iter().all(|t| t.as_str().is_some()) || max_zoom.is_some_and(|z| z.as_f64().is_none()) {
-        return Err(not_a_tilejson());
-    }
-
-    Ok(Found {
-        tiles: tiles.first().and_then(Json::as_str).map(str::to_owned),
-        max_zoom: max_zoom.and_then(level),
-    })
-}
-
-/// A source's tiles and deepest level as far as they are known
+/// A source's tiles, as its style and its TileJSON give them
 struct Found {
-    tiles: Option<String>,
+    /// Their URL template
+    tiles: String,
     max_zoom: Option<u8>,
+    tile_size: Option<u32>,
 }
 
-/// A source's tiles as the style gives them: read from its archive, or its first tile template (none for a source
-/// naming its TileJSON), its own deepest level first
-async fn resolve(archives: &impl Archives, source: &Json) -> Result<Found, LoadError> {
-    let first_tile = source
-        .get("tiles")
-        .and_then(Json::as_array)
-        .and_then(|tiles| tiles.first())
-        .and_then(Json::as_str);
-    let given = url(source).or(first_tile).unwrap_or_default();
-    let max_zoom = source.get("maxzoom").and_then(level);
+/// The tiles of `source`, called `name` in the style: read from its archive, else its first tile template, else that
+/// of its TileJSON; what the source says itself (its deepest level, its tiles' size, its rows' order) before what its
+/// archive or its TileJSON says, as MapLibre reads them
+async fn resolve(
+    fetch: &impl Fetch<Body: IntoBytes>,
+    archives: &impl Archives,
+    name: &str,
+    source: &Json,
+) -> Result<Found, LoadError> {
+    let given = url(source).or(first_tile(source)).unwrap_or_default();
     let archive = archives
         .tiles(given)
         .await
         .map_err(|error| LoadError::Archive(given.to_owned(), error))?;
 
-    Ok(match archive {
-        Some(archive) => Found {
-            tiles: Some(archive.tiles),
-            max_zoom: max_zoom.or(archive.max_zoom),
+    if let Some(archive) = archive {
+        return Ok(Found {
+            tiles: archive.tiles,
+            max_zoom: source.get("maxzoom").and_then(level).or(archive.max_zoom),
+            tile_size: tile_size(source),
+        });
+    }
+
+    let tilejson = match (first_tile(source), url(source)) {
+        (None, Some(url)) => tilejson(fetch_json(fetch, url).await?, url)?,
+        _ => Json::Null,
+    };
+    let field = |key: &str| source.get(key).or(tilejson.get(key));
+    let tiles = first_tile(source)
+        .or(first_tile(&tilejson))
+        .ok_or_else(|| LoadError::NoTiles(name.to_owned()))?;
+    let from_the_south = field("scheme").and_then(Json::as_str) == Some("tms");
+
+    Ok(Found {
+        tiles: if from_the_south {
+            tiles.replace("{y}", "{-y}")
+        } else {
+            tiles.to_owned()
         },
-        None => Found {
-            tiles: first_tile.map(str::to_owned),
-            max_zoom,
-        },
+        max_zoom: field("maxzoom").and_then(level),
+        tile_size: tile_size(source).or(tile_size(&tilejson)),
     })
+}
+
+/// A TileJSON checked: its tiles, a list of texts, and its deepest level, a number if it gives one
+fn tilejson(json: Option<Json>, url: &str) -> Result<Json, LoadError> {
+    json.filter(|json| {
+        let tiles = json.get("tiles").and_then(Json::as_array);
+
+        tiles.is_some_and(|tiles| tiles.iter().all(|t| t.as_str().is_some()))
+            && json.get("maxzoom").is_none_or(|z| z.as_f64().is_some())
+    })
+    .ok_or_else(|| LoadError::NotATileJson(url.to_owned()))
+}
+
+/// The first tile template of a source or a TileJSON
+fn first_tile(source: &Json) -> Option<&str> {
+    source.get("tiles")?.as_array()?.first()?.as_str()
+}
+
+/// The size of the tiles of a source or a TileJSON, in CSS pixels
+fn tile_size(source: &Json) -> Option<u32> {
+    source.get("tileSize").and_then(Json::as_f64).map(|size| size as u32)
 }
 
 /// A source's `url`
@@ -338,7 +355,7 @@ fn object(json: &Json) -> Option<Vec<(String, Json)>> {
 /// An object's value at `key`, to change
 fn field_mut<'a>(json: &'a mut Json, key: &str) -> Option<&'a mut Json> {
     match json {
-        Json::Object(entries) => entries.iter_mut().find(|(k, _)| k == key).map(|(_, v)| v),
+        Json::Object(entries) => entries.iter_mut().rev().find(|(k, _)| k == key).map(|(_, v)| v),
         _ => None,
     }
 }

@@ -146,8 +146,8 @@ describe('Shapefile', () => {
       },
     });
 
-    expect(garbage.whenLoaded()).rejects.toThrow('Shapefile');
-    expect(paris.whenLoaded()).rejects.toThrow('registerCrs');
+    await expect(garbage.whenLoaded()).rejects.toThrow('Shapefile');
+    await expect(paris.whenLoaded()).rejects.toThrow('registerCrs');
   });
 });
 
@@ -176,7 +176,7 @@ describe('the CRS of a .prj', () => {
 describe('CSV', () => {
   const bytes = (text: string) => new TextEncoder().encode(text);
 
-  test('points from lon and lat columns; numbers read, codes kept; quotes; a BOM', async () => {
+  test('points from lon and lat columns; a column of numbers or of texts; quotes; a BOM', async () => {
     const features = await read(
       {
         bytes: bytes(
@@ -189,8 +189,8 @@ describe('CSV', () => {
 
     expect(features).toHaveLength(2);
     expect(first(features[0]?.geometry)).toEqual([expect.closeTo(2.3417, 9), expect.closeTo(48.8626, 9)]);
-    expect(features[0]?.properties).toMatchObject({ nom: 'Paris, 1er', code: 75101, population: 15917 });
-    expect(features[1]?.properties).toMatchObject({ code: '01004', population: '' });
+    expect(features[0]?.properties).toMatchObject({ nom: 'Paris, 1er', code: '75101', population: 15917 });
+    expect(features[1]?.properties).toMatchObject({ code: '01004', population: null });
   });
 
   test('semicolons and decimal commas; columns named; Lambert-93 reprojected; no position, no geometry', async () => {
@@ -212,8 +212,52 @@ describe('CSV', () => {
 
     expect(features[0]?.geometry).toMatchObject({ type: 'Polygon' });
     expect(features[0]?.properties).toEqual({ name: 'A' });
-    expect(map.addCircles({ data: { bytes: bytes('a,b\n1,2\n'), format: 'csv' } }).whenLoaded()).rejects.toThrow(
+    await expect(map.addCircles({ data: { bytes: bytes('a,b\n1,2\n'), format: 'csv' } }).whenLoaded()).rejects.toThrow(
       'no coordinates',
     );
+  });
+});
+
+describe('a Shapefile by its URL, a part beside it that does not come', () => {
+  const url = 'https://data.test/roads.shp';
+  const square = [
+    [2, 48],
+    [2, 49],
+    [3, 49],
+    [2, 48],
+  ];
+  /** The Shapefile read, its `.prj` answered with `status`, no other part */
+  const answered = async (status: number) => {
+    const { map } = await create();
+    const own = globalThis.fetch;
+
+    globalThis.fetch = (async (asked: RequestInfo | URL) => {
+      const name = String(asked instanceof Request ? asked.url : asked);
+
+      if (name === url) return new Response(shp([square]) as Uint8Array<ArrayBuffer>);
+
+      return new Response('', { status: name.endsWith('.prj') ? status : 404 });
+    }) as typeof fetch;
+
+    const layer = map.addFills({ data: { url, format: 'shapefile' } });
+
+    return layer
+      .whenLoaded()
+      .then(
+        () => layer.features().length,
+        (error: unknown) => String(error),
+      )
+      .finally(() => {
+        globalThis.fetch = own;
+      });
+  };
+
+  test('missing (404, or the 403 of an object store): read without it', async () => {
+    expect(await answered(404)).toBe(1);
+    expect(await answered(403)).toBe(1);
+  });
+
+  test("the server's failure is the layer's: its features would stand elsewhere", async () => {
+    expect(await answered(503)).toContain('503');
   });
 });

@@ -50,7 +50,7 @@ A casing is a wider line under another.
 ```ts [TypeScript]
 map.addLines({
   data: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [[2.3219, 48.8421, 210], [2.3195, 48.8412, 0]] } },
-  altitudeReference: 'ground', // or 'sea': the third coordinates as altitudes
+  altitudeReference: 'ground', // or 'sea', 'ellipsoid': the third coordinates as altitudes
   color: '#ffcc33',
   width: 4,
 });
@@ -60,7 +60,7 @@ map.addLines({
 line = {"type": "LineString", "coordinates": [[2.3219, 48.8421, 210], [2.3195, 48.8412, 0]]}
 m.add_lines(
     {"type": "Feature", "properties": {}, "geometry": line},
-    altitude_reference="ground",  # or "sea": the third coordinates as altitudes
+    altitude_reference="ground",  # or "sea", "ellipsoid": the third coordinates as altitudes
     color="#ffcc33",
     width=4,
 )
@@ -68,8 +68,9 @@ m.add_lines(
 
 :::
 
-With `altitudeReference`, each point stands at its third coordinate: metres above the ground (`'ground'`), or above the
-sea (`'sea'`, scaled with the relief's exaggeration); a point without one at 0. The line goes straight from point to
+With `altitudeReference`, each point stands at its third coordinate: metres above the ground (`'ground'`), above the
+sea (`'sea'`: the geoid, where the relief is raised by it, as the IGN's), or above the ellipsoid (`'ellipsoid'`, a GNSS
+height), the last two scaled with the relief's exaggeration; a point without one at 0. The line goes straight from point to
 point in space, drawn in the scene's depth: the buildings, 3D Tiles and hills in front of it hide it, as they hide
 what stands on the ground (add it after them). A measure from a roof to the street, a flight path, a cable. Without
 `altitudeReference`, the lines lie on the ground and their third coordinates are left out. See
@@ -224,7 +225,7 @@ What each format gives:
 | `kml` | the placemarks (in folders or not): points, lines, polygons with holes, `MultiGeometry` (a Multi… of one type, else a GeometryCollection), `gx:Track`; `name`, `description`, `ExtendedData` (`Data`, `SimpleData`) as properties, the colors of their style (inline, `styleUrl`, `StyleMap`) as `stroke`, `stroke-opacity`, `stroke-width`, `fill`, `fill-opacity`, `marker-color` (KML's `aabbggrr` turned into CSS colors) |
 | `gpx` | waypoints as points (with `time`), routes and tracks as lines (a track of several segments as a multi-line), altitudes as the third coordinate, `name`, `desc`, `type`… as properties, the times of the points as `times` |
 | `topojson` | the features of an object (the first by default): arcs decoded (quantization, deltas) and stitched, ids and properties kept |
-| `shapefile` | points, lines, polygons (holes in their outer rings), altitudes of its Z (the BD TOPO's -1000 m of an object without Z left out); the `.dbf`'s attributes in the encoding its `.cpg` or `.cst` names (else UTF-8, else Windows-1252), numbers, logicals, dates as `YYYY-MM-DD`; reprojected from its `.prj` |
+| `shapefile` | points, lines, polygons (holes in their outer rings), altitudes of its Z, in the file's unit (left out: ESRI's no-data, under -10³⁸, the -1000 m of a BD TOPO object without Z, and -9999); the `.dbf`'s attributes in the encoding its `.cpg` or `.cst` names (else UTF-8, else Windows-1252), numbers, logicals, dates as `YYYY-MM-DD`; reprojected from its `.prj` |
 | `csv` | a feature a row: a point from its longitude and latitude columns (`lon`, `lng`, `longitude`, `x`… by default; decimal commas read), or the geometry of its WKT column (`wkt`, `geometry`, `geom`…); the other columns as properties, numbers where they read as one (a code with leading zeros kept as text); the separator found from the first line; reprojected from `crs` |
 
 `isard/formats` keeps `crsOfWkt(wkt, { axisOrder })`: the CRS of a `.prj`: its EPSG code, Lambert-93 by its ESRI name, a Lambert Conformal Conic or Transverse Mercator from its parameters on WGS 84's datum (in metres), longitudes and latitudes on it; latitude-first axes swapped only with `axisOrder` (a WFS's output, a shapefile whose `.prj` says so); undefined for another datum (ED50, OSGB36, the NTF), US feet or another method (`registerCrs` names it, then `{ crs }`).
@@ -272,11 +273,13 @@ fills.setData(next);   // another table (or GeoJSON)
 A feature layer's style takes, for each feature, a value, a function of its properties (`(p) => p.color`), or a
 MapLibre expression of them, as a JSON description holds it: `["get", "color"]`, `["match", ["get", "kind"], "river",
 "#36c", "#999"]`, `["*", ["get", "lanes"], 2]`. `filter` takes a predicate or a MapLibre filter expression
-(`["==", ["get", "kind"], "river"]`). The expressions are evaluated once per feature, on its properties, by the
-evaluator of the vector basemaps' styles: a size that follows the zoom is given as stops (`[[10, 1], [16, 6]]`), not
-with `["zoom"]`. As in MapLibre, a feature without a property the expression needs (`["get", "size"]`, `["*", ["get",
-"lanes"], 2]`, `["<", ["get", "lanes"], 2]`) takes the style's default value (a circle's radius of 5), and a filter
-leaves it out. `["*", ["coalesce", ["get", "lanes"], 1], 2]` gives it a value of its own.
+(`["==", ["get", "kind"], "river"]`). The expressions are evaluated once per feature, on its properties, its
+`["geometry-type"]` (`Point`, `LineString`, `Polygon`, a multi geometry's as its parts') and its `["id"]` (a whole
+number, or a text that writes one, as MapLibre keeps them; else none), by the evaluator of the vector basemaps'
+styles: a size that follows the zoom is given as stops (`[[10, 1], [16, 6]]`), not with `["zoom"]`. As in MapLibre, a
+feature without a property the expression needs (`["get", "size"]`, `["*", ["get", "lanes"], 2]`, `["<", ["get",
+"lanes"], 2]`) takes the style's default value (a circle's radius of 5), and a filter leaves it out. `["*",
+["coalesce", ["get", "lanes"], 1], 2]` gives it a value of its own.
 
 A function that gives `null` or `undefined` takes the default too. Two are left out instead of
 drawn with a made-up size: a building whose `height` has no value, a volume whose `floor` or `ceiling` expression has

@@ -353,11 +353,64 @@ struct Axes {
     bounds: [f64; 4],
 }
 
+/// Longitudes going on the same way: those of a grid across the antimeridian (179, -180) go on past 180°. A step the
+/// axis's way is kept, however long: half the world or more between two columns is a coarse grid's
+fn unwrapped(mut longitudes: Vec<f64>) -> Vec<f64> {
+    // The way most steps go, those over half a turn left out: they may be the way back across the antimeridian. Without
+    // any other, east
+    let ways: f64 = longitudes
+        .windows(2)
+        .map(|pair| pair[1] - pair[0])
+        .filter(|step| step.abs() <= 180.0)
+        .map(f64::signum)
+        .sum();
+    let way = if ways < 0.0 { -1.0 } else { 1.0 };
+
+    for i in 1..longitudes.len() {
+        let back = (longitudes[i - 1] - longitudes[i]) * way;
+
+        if back > 0.0 {
+            longitudes[i] += (back / 360.0).ceil() * 360.0 * way;
+        }
+    }
+
+    longitudes
+}
+
+/// Whether coordinates are evenly spaced, each within a tenth of a step of its place: coordinates rounded to a few
+/// decimals are, and a Gaussian grid's latitudes; a Mercator grid's are not
+fn is_even(coordinates: &[f64]) -> bool {
+    let (first, last) = (coordinates[0], coordinates[coordinates.len() - 1]);
+    let step = (last - first) / (coordinates.len() - 1) as f64;
+
+    step != 0.0
+        && coordinates
+            .iter()
+            .enumerate()
+            .all(|(i, x)| (x - (first + i as f64 * step)).abs() <= step.abs() / 10.0)
+}
+
+/// The value the library writes where none was given, for a type (`netcdf.h`, `NC_FILL_…`); none for bytes and text,
+/// all of whose values may be data
+fn default_fill(kind: u32) -> Option<f64> {
+    match kind {
+        3 => Some(-32_767.0),
+        4 => Some(-2_147_483_647.0),
+        5 | 6 => Some(f64::from(9.969_21e36_f32)),
+        8 => Some(65_535.0),
+        9 => Some(4_294_967_295.0),
+        10 => Some(-9_223_372_036_854_775_806_i64 as f64),
+        11 => Some(18_446_744_073_709_551_614_u64 as f64),
+        _ => None,
+    }
+}
+
 /// The grids of the variables over latitude and longitude of a classic `NetCDF` file
 ///
 /// # Errors
 ///
-/// When the file is malformed, of a version not read, or has no latitude and longitude
+/// When the file is malformed, of a version not read, has no latitude and longitude, or all its variables
+/// over them are laid out by longitude first
 pub fn read(bytes: &[u8]) -> Result<Vec<Grid>, String> {
     let h = header(bytes)?;
     let axis = |latitude: bool| (0..h.dims.len()).find(|&d| coordinate(&h, d).is_some_and(|v| is_axis(v, latitude)));
@@ -369,11 +422,19 @@ pub fn read(bytes: &[u8]) -> Result<Vec<Grid>, String> {
 
         values(bytes, &h, v, 0, 0, length(&h, d))
     };
-    let (lats, lons) = (read_axis(lat)?, read_axis(lon)?);
+    let (lats, lons) = (read_axis(lat)?, unwrapped(read_axis(lon)?));
     let (height, width) = (lats.len(), lons.len());
 
     if width < 2 || height < 2 {
         return Err("a grid of fewer than 2 × 2 points".into());
+    }
+    for (d, coordinates) in [(lat, &lats), (lon, &lons)] {
+        if !is_even(coordinates) {
+            return Err(format!(
+                "coordinates {} not evenly spaced (such a grid is not read)",
+                h.dims[d].0
+            ));
+        }
     }
 
     // Longitudes going west: the columns turned round, from the westmost
@@ -400,6 +461,14 @@ pub fn read(bytes: &[u8]) -> Result<Vec<Grid>, String> {
             grids.extend(variable_grids(bytes, &h, v, &grid)?);
         }
     }
+    if grids.is_empty()
+        && let Some(turned) = h.variables.iter().find(|v| v.dims.ends_with(&[lon, lat]))
+    {
+        return Err(format!(
+            "{}: laid out by longitude then latitude (only latitude then longitude is read)",
+            turned.name
+        ));
+    }
 
     Ok(grids)
 }
@@ -416,10 +485,14 @@ fn variable_grids(bytes: &[u8], h: &Header, v: &Variable, axes: &Axes) -> Result
     } = axes;
     let leading = &v.dims[..v.dims.len() - 2];
     let shape: Vec<usize> = leading.iter().map(|&d| length(h, d)).collect();
-    let fill = v
-        .attribute("_FillValue")
-        .or_else(|| v.attribute("missing_value"))
-        .and_then(Value::number);
+    let fill = v.attribute("_FillValue").and_then(Value::number);
+    let missing = v.attribute("missing_value").and_then(Value::number);
+    // The values that say there is none: both attributes', else the type's default for the first
+    let missing: Vec<f64> = fill
+        .or_else(|| default_fill(v.kind))
+        .into_iter()
+        .chain(missing)
+        .collect();
     let scale = v.attribute("scale_factor").and_then(Value::number).unwrap_or(1.0);
     let offset = v.attribute("add_offset").and_then(Value::number).unwrap_or(0.0);
     let is_record = leading.first().is_some_and(|&d| h.dims[d].1 == 0);
@@ -457,21 +530,22 @@ fn variable_grids(bytes: &[u8], h: &Header, v: &Variable, axes: &Axes) -> Result
                 let row = if ascending { height - 1 - row } else { row };
                 let column = if westward { width - 1 - column } else { column };
 
-                out[row * width + column] = if fill.is_some_and(|f| x.total_cmp(&f).is_eq()) || x.is_nan() {
+                out[row * width + column] = if missing.iter().any(|m| x.total_cmp(m).is_eq()) || x.is_nan() {
                     f32::NAN
                 } else {
                     (x * scale + offset) as f32
                 };
             }
 
-            let (time_ms, level) = when_and_where(bytes, h, leading, &index)?;
+            let leading = when_and_where(bytes, h, leading, &index)?;
 
             Ok(Grid {
                 name: v.name.clone(),
                 standard_name: v.text("standard_name").map(String::from),
                 units: v.text("units").map(String::from),
-                level,
-                time: time_ms,
+                level: leading.level,
+                member: leading.member,
+                time: leading.time,
                 width,
                 height,
                 bounds,
@@ -481,17 +555,20 @@ fn variable_grids(bytes: &[u8], h: &Header, v: &Variable, axes: &Axes) -> Result
         .collect()
 }
 
-/// A level: its dimension's name and its coordinate's value
-type Level = (String, f64);
+/// What a grid's leading dimensions say of it
+#[derive(Debug, Default, PartialEq)]
+struct Leading {
+    /// A coordinate in units "since" a date
+    time: Option<f64>,
+    /// An ensemble's member: a coordinate of standard name `realization`
+    member: Option<i32>,
+    /// Another coordinate: its dimension's name and its value
+    level: Option<(String, f64)>,
+}
 
-/// A grid's time (a coordinate in units "since" a date) and level (another coordinate) from its leading dimensions
-fn when_and_where(
-    bytes: &[u8],
-    h: &Header,
-    leading: &[usize],
-    index: &[usize],
-) -> Result<(Option<f64>, Option<Level>), String> {
-    let (mut time_ms, mut level) = (None, None);
+/// A grid's time, member and level from its leading dimensions
+fn when_and_where(bytes: &[u8], h: &Header, leading: &[usize], index: &[usize]) -> Result<Leading, String> {
+    let mut found = Leading::default();
 
     for (&d, &i) in leading.iter().zip(index) {
         let Some(c) = coordinate(h, d) else { continue };
@@ -502,12 +579,13 @@ fn when_and_where(
             .unwrap_or(f64::NAN);
 
         match c.text("units").and_then(dates::units) {
-            Some((unit, epoch)) => time_ms = Some(epoch + value * unit),
-            None => level = Some((h.dims[d].0.clone(), value)),
+            Some((unit, epoch)) => found.time = Some(epoch + value * unit),
+            None if c.text("standard_name") == Some("realization") => found.member = Some(value as i32),
+            None => found.level = Some((h.dims[d].0.clone(), value)),
         }
     }
 
-    Ok((time_ms, level))
+    Ok(found)
 }
 
 #[cfg(test)]
@@ -569,5 +647,152 @@ mod tests {
         // Streaming (all ones): the records that follow, the same two; a count past them, those two too
         assert_eq!(with([0xff; 4]), Ok(4));
         assert_eq!(with([0x7f, 0xff, 0xff, 0xff]), Ok(4));
+    }
+
+    /// A classic file (CDF-1) of a variable `u` of floats over `lat` and `lon`, with `attributes` (a name, a float)
+    fn file(lat: &[f32], lon: &[f32], attributes: &[(&str, f32)], values: &[f32]) -> Vec<u8> {
+        let word = |x: usize| (x as u32).to_be_bytes();
+        let name = |text: &str| {
+            [
+                &word(text.len())[..],
+                text.as_bytes(),
+                &vec![0; (4 - text.len() % 4) % 4],
+            ]
+            .concat()
+        };
+        let floats = |v: &[f32]| v.iter().flat_map(|x| x.to_be_bytes()).collect::<Vec<u8>>();
+        let header = |begin: usize| {
+            let (listed, count) = (if attributes.is_empty() { 0 } else { 0x0C }, attributes.len());
+            let attributes: Vec<u8> = attributes
+                .iter()
+                .flat_map(|&(text, value)| [&name(text)[..], &word(5), &word(1), &value.to_be_bytes()].concat())
+                .collect();
+
+            [
+                &b"CDF\x01"[..],
+                &word(0),
+                &word(0x0A),
+                &word(2),
+                &name("lat"),
+                &word(lat.len()),
+                &name("lon"),
+                &word(lon.len()),
+                &[0; 8],
+                &word(0x0B),
+                &word(3),
+                &[
+                    &name("lat")[..],
+                    &word(1),
+                    &word(0),
+                    &[0; 8],
+                    &word(5),
+                    &word(4 * lat.len()),
+                    &word(begin),
+                ]
+                .concat(),
+                &[
+                    &name("lon")[..],
+                    &word(1),
+                    &word(1),
+                    &[0; 8],
+                    &word(5),
+                    &word(4 * lon.len()),
+                ]
+                .concat(),
+                &word(begin + 4 * lat.len()),
+                &[
+                    &name("u")[..],
+                    &word(2),
+                    &word(0),
+                    &word(1),
+                    &word(listed),
+                    &word(count),
+                ]
+                .concat(),
+                &attributes,
+                &word(5),
+                &word(4 * values.len()),
+                &word(begin + 4 * (lat.len() + lon.len())),
+            ]
+            .concat()
+        };
+
+        [header(header(0).len()), floats(lat), floats(lon), floats(values)].concat()
+    }
+
+    #[test]
+    fn longitudes_across_the_antimeridian_go_on_east() {
+        let grids = read(&file(&[1.0, 0.0], &[178.0, 179.0, -180.0, -179.0], &[], &[1.0; 8])).unwrap();
+
+        assert_eq!(grids[0].bounds, [178.0, 0.0, 181.0, 1.0]);
+
+        let world: Vec<f32> = (0..=180).chain(-179..0).map(|x| x as f32).collect();
+        let columns: Vec<f32> = [&world[..], &world[..]].concat();
+        let grid = read(&file(&[1.0, 0.0], &world, &[], &columns)).unwrap().remove(0);
+
+        assert_eq!(grid.bounds, [0.0, 0.0, 359.0, 1.0]);
+        assert_eq!(grid.values[..3], [0.0, 1.0, 2.0]);
+    }
+
+    #[test]
+    fn a_step_of_half_the_world_or_more_goes_the_axis_s_way() {
+        assert_eq!(unwrapped(vec![-180.0, 180.0]), [-180.0, 180.0]);
+        assert_eq!(unwrapped(vec![0.0, 200.0]), [0.0, 200.0]);
+        assert_eq!(unwrapped(vec![-180.0, 0.0, 180.0]), [-180.0, 0.0, 180.0]);
+        assert_eq!(unwrapped(vec![0.0, 120.0, -120.0]), [0.0, 120.0, 240.0]);
+        // Two columns either side of the antimeridian; going west, across it and not
+        assert_eq!(unwrapped(vec![179.0, -180.0]), [179.0, 180.0]);
+        assert_eq!(unwrapped(vec![-179.0, -180.0, 179.0]), [-179.0, -180.0, -181.0]);
+        assert_eq!(unwrapped(vec![180.0, 0.0, -180.0]), [180.0, 0.0, -180.0]);
+    }
+
+    #[test]
+    fn an_uneven_axis_is_refused_by_name() {
+        // Rows of a Mercator grid: closer and closer towards the pole
+        let error = read(&file(&[60.0, 45.0, 25.0, 0.0], &[0.0, 1.0], &[], &[1.0; 8])).unwrap_err();
+
+        assert!(error.contains("lat"), "{error}");
+        // Coordinates rounded to two decimals are even
+        assert!(read(&file(&[1.0, 0.67, 0.33, 0.0], &[0.0, 1.0], &[], &[1.0; 8])).is_ok());
+    }
+
+    #[test]
+    fn a_value_missing_in_any_of_the_ways_of_the_format_is_none() {
+        let values = [-1.0, -2.0, 9.969_21e36, 4.0];
+        let missing = |attributes: &[(&str, f32)]| -> Vec<bool> {
+            let grids = read(&file(&[1.0, 0.0], &[0.0, 1.0], attributes, &values)).unwrap();
+
+            grids[0].values.iter().map(|x| x.is_nan()).collect()
+        };
+
+        // The default fill value of floats (netcdf.h, NC_FILL_FLOAT) where the file names none
+        assert_eq!(missing(&[]), [false, false, true, false]);
+        assert_eq!(missing(&[("missing_value", -2.0)]), [false, true, true, false]);
+        assert_eq!(
+            missing(&[("_FillValue", -1.0), ("missing_value", -2.0)]),
+            [true, true, false, false]
+        );
+    }
+
+    #[test]
+    fn a_realization_is_a_member_not_a_level() {
+        let coordinate = |standard_name: &str| Header {
+            records: 0,
+            record_size: 0,
+            dims: vec![("number".into(), 2)],
+            variables: vec![Variable {
+                name: "number".into(),
+                dims: vec![0],
+                attributes: vec![("standard_name".into(), Value::Text(standard_name.into()))],
+                kind: 4,
+                size: 8,
+                begin: 0,
+            }],
+        };
+        let bytes = [0, 0, 0, 1, 0, 0, 0, 5];
+        let second = |h: &Header| when_and_where(&bytes, h, &[0], &[1]).expect("its coordinate");
+
+        assert_eq!(second(&coordinate("realization")).member, Some(5));
+        assert_eq!(second(&coordinate("height")).level, Some(("number".into(), 5.0)));
     }
 }

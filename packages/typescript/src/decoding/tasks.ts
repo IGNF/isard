@@ -9,6 +9,7 @@
 import type { CogRead, CogTile } from '../cartography/archives.ts';
 import type { GeometryKind } from '../data/columns.ts';
 import type { FeatureFileRead, FeatureFileSource } from '../data/files.ts';
+import type { AskAgain } from '../util/fetch.ts';
 import type { RequestRules } from '../util/requests.ts';
 import type { CompressedTexture, TextureFormats } from '../wasm/isard_tiles3d.js';
 
@@ -196,7 +197,8 @@ export type TaskReply =
   /** `more`: the task goes on and answers again (an IFC file's storeys before its last). `kept`: the worker keeps
    * something for this task until `forget` (an IFC file open for its elements' properties) */
   | ({ type: 'result'; id: number; more?: true; kept?: true } & TaskResult)
-  | { type: 'error'; id: number; error: string; aborted: boolean };
+  /** `askAgain`: what the module that failed says of asking again (`askAgainOf`) */
+  | { type: 'error'; id: number; error: string; aborted: boolean; askAgain?: AskAgain };
 
 /** What a worker posts: `started` once its script has run (one that never does cannot be served from its URL), then
  * its tasks' replies */

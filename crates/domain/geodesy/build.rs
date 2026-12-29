@@ -54,11 +54,13 @@ fn generated(manifest: &manifest::Manifest, base: &[String], islands: &[String])
     for g in &manifest.grids {
         writeln!(
             out,
-            "    super::GeoidGrid {{ name: {:?}, territory: {:?}, proj: {:?}, datum: {:?}, island: {}, within: {:?} }},",
+            "    super::GeoidGrid {{ name: {:?}, territory: {:?}, proj: {:?}, datum: {:?}, vertical_code: {:?}, vertical_name: {:?}, island: {}, within: {:?} }},",
             g.name,
             g.territory,
             g.proj,
             g.datum,
+            g.vertical_code,
+            g.vertical_name,
             g.layer == Layer::Island,
             g.within
         )?;

@@ -31,6 +31,10 @@ use std::rc::Rc;
 pub const TABLE_WIDTH: u32 = 4096;
 const _: () = assert!(TABLE_WIDTH == 1 << 12, "TABLE_WGSL's mask and shift");
 
+/// Bytes of the largest buffer every WebGPU device holds (`maxBufferSize`, 256 MB), and the most the devices are asked
+/// for (`wgpu::Limits::downlevel_defaults`): what a file may expand into is bounded by it before it is made
+pub const MAX_BUFFER_BYTES: usize = 256 << 20;
+
 /// WGSL of the tables: `table_texel(i)`, the texel of entry `i` (`TABLE_WIDTH` entries a row)
 pub const TABLE_WGSL: &str =
     "fn table_texel(i: u32) -> vec2<i32> { return vec2<i32>(i32(i & 4095u), i32(i >> 12u)); }\n";
@@ -98,6 +102,29 @@ pub enum BlockFormat {
 }
 
 impl BlockFormat {
+    /// Every format, each at the place of its number
+    const ALL: [Self; 7] = [
+        Self::Rgba8,
+        Self::Bc1,
+        Self::Bc3,
+        Self::Bc7,
+        Self::Etc2Rgb,
+        Self::Etc2Rgba,
+        Self::Astc4x4,
+    ];
+
+    /// Its number, as it crosses from a decoding worker to the page's engine
+    #[must_use]
+    pub const fn number(self) -> u32 {
+        self as u32
+    }
+
+    /// The format of a `number`, None for one of none
+    #[must_use]
+    pub fn from_number(number: u32) -> Option<Self> {
+        Self::ALL.get(number as usize).copied()
+    }
+
     /// The side of its blocks (texels) and their bytes
     #[must_use]
     pub const fn block(self) -> (u32, usize) {
@@ -344,9 +371,8 @@ impl Drop for Buffer {
     }
 }
 
-/// A texture the backend made and fills itself, by its number; given back when dropped. The scene names it to bind it:
-/// a raster source's pool of tiles (its slots as layers of an array, filled by the backend until #529's step 4) under
-/// a layer, the icon atlas, the relief's ground depth, a vector layer's pixels' colors over the relief
+/// An image of the backend's (`Gpu::image`, `Gpu::array`, `Gpu::target`…), by its number; given back when dropped. A
+/// group binds it, a pass draws into it when it is a target
 #[derive(Debug)]
 pub struct Image {
     id: u32,
@@ -503,8 +529,8 @@ pub fn table_writes_from<'a>(table: &Table, row: u32, bytes: &'a [u8]) -> [Optio
         .map(|write| write.map(|w| TableWrite { row: w.row + row, ..w }))
 }
 
-/// The same for a table of `size` (width, rows) of entries of `texel` bytes: the one cut of a table's writes, the
-/// tables not yet on handles' too (`isard-bindings-engine`'s `isard_rhi::wgpu::table`)
+/// The same for a table of `size` (width, rows) of entries of `texel` bytes: the one cut of a table's writes, for a
+/// backend holding the texture alone too (`wgpu::table`)
 #[must_use]
 pub fn rows_of((width, height): (u32, u32), texel: usize, bytes: &[u8]) -> [Option<TableWrite<'_>>; 2] {
     let width = width as usize;
@@ -743,7 +769,7 @@ pub trait Gpu {
     fn read_buffer(&self, buffer: &Buffer) -> Read;
 
     /// The bytes `read` asked for, its rows packed (4 bytes a texel of a target in colors), once they arrived; None
-    /// while on their way, an error if they cannot be read
+    /// while on their way, an error if they cannot be read (what they were asked of is gone) or were taken already
     fn take(&self, read: &Read) -> Option<Result<Vec<u8>, String>>;
 
     /// Frees what was given back: called once per frame, at its start, by every way the frame is drawn (the page's, an
@@ -855,5 +881,13 @@ mod tests {
         drop(buffer);
         drop(table);
         assert_eq!(*released.borrow(), [Object::Buffer(3), Object::Table(4)]);
+    }
+
+    #[test]
+    fn a_block_format_comes_back_from_its_number() {
+        for format in BlockFormat::ALL {
+            assert_eq!(BlockFormat::from_number(format.number()), Some(format));
+        }
+        assert_eq!(BlockFormat::from_number(BlockFormat::ALL.len() as u32), None);
     }
 }

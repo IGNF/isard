@@ -42,7 +42,7 @@ pub struct VolumeStyle {
 
 /// Volumes between a floor and a ceiling (airspace and safety areas, corridors, range rings): polygons as they are,
 /// points as circles of a `radius`, lines as corridors of a `width`, each between its feature's floor and ceiling
-/// (metres above the ground or the sea; flight levels through `flightLevel`), drawn translucent, hidden by the relief
+/// (metres above the ground, the sea or the ellipsoid; flight levels through `flightLevel`), drawn translucent, hidden by the relief
 /// where it stands before them, picked; a point or a track tested against them (`at`, `along`)
 #[api(
     class,

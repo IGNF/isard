@@ -58,9 +58,19 @@ pub struct AnimationRequest {
 }
 
 impl AnimationRequest {
-    /// An ease (`easeTo`): over `EASE_MS` unless a duration, ease-out unless an easing
+    /// Whether the move is made at once, not from the next frame on (as `MapLibre`'s `_ease`): a call that follows, given
+    /// in part (a zoom alone), takes the rest from the camera where the move left it
+    fn is_a_jump(&self) -> bool {
+        self.duration == Some(0.0)
+    }
+
+    /// An ease (`easeTo`): over `EASE_MS` unless a duration (0 jumps), ease-out unless an easing
     #[must_use]
     pub fn ease(self) -> Movement {
+        if self.is_a_jump() {
+            return Movement::Jump;
+        }
+
         Movement::Ease {
             duration: self.duration.unwrap_or(EASE_MS),
             easing: self.easing.unwrap_or(Easing::EaseOut),
@@ -68,9 +78,13 @@ impl AnimationRequest {
     }
 
     /// A flight (`flyTo`) over a view whose larger side is `viewport` CSS pixels: `MapLibre`'s curve, speed and
-    /// easing unless given
+    /// easing unless given; a duration of 0 jumps
     #[must_use]
     pub fn fly(self, viewport: f64) -> Movement {
+        if self.is_a_jump() {
+            return Movement::Jump;
+        }
+
         let default = FlyOptions::default();
 
         Movement::Fly {
@@ -149,9 +163,7 @@ impl Navigation {
             request.bearing.unwrap_or(current.bearing),
         );
         let pose = self.framing(ground, fit, padding, angles, request.max_zoom.unwrap_or(f64::INFINITY))?;
-        let movement = if request.animation.duration == Some(0.0) {
-            Movement::Jump
-        } else if request.fly {
+        let movement = if request.fly {
             self.flight_movement(request.animation)
         } else {
             request.animation.ease()
@@ -249,6 +261,17 @@ mod tests {
                 }
             }
         );
+    }
+
+    #[test]
+    fn a_move_of_no_duration_jumps() {
+        let at_once = AnimationRequest {
+            duration: Some(0.0),
+            ..AnimationRequest::default()
+        };
+
+        assert_eq!(at_once.clone().ease(), Movement::Jump);
+        assert_eq!(at_once.fly(1000.0), Movement::Jump);
     }
 
     #[test]

@@ -8,6 +8,7 @@ import {
   setAllowedOrigins,
   setRequestHeaders,
 } from '../../src/util/requests.ts';
+import { setGlobals } from '../shared/fakes.ts';
 
 afterEach(() => {
   requestRules().headers.forEach(([prefix]) => {
@@ -17,6 +18,11 @@ afterEach(() => {
 });
 
 describe('setRequestHeaders', () => {
+  test('a value that is not a text is made one, as `fetch` does: the modules take texts alone', () => {
+    setRequestHeaders('https://data.geopf.fr/', { 'X-Version': 2 as never });
+    expect(requestRules().headers).toEqual([['https://data.geopf.fr/', { 'X-Version': '2' }]]);
+  });
+
   test('the rules of a URL merged, the longest prefix last; others untouched', () => {
     setRequestHeaders('https://data.geopf.fr/private/', { Authorization: 'Bearer b' });
     setRequestHeaders('https://data.geopf.fr/', { 'X-Client': 'junn', Authorization: 'Bearer a' });
@@ -49,6 +55,31 @@ describe('setRequestHeaders', () => {
     stop();
     setRequestHeaders('https://s3.example.org/', { Authorization: 'Bearer 3' });
     expect(seen).toEqual([1, 0]);
+  });
+});
+
+describe('the prefix of setRequestHeaders', () => {
+  const sent = (url: string) => new Headers(requestInit(url).headers).get('Authorization');
+
+  test('a host given without its slash is that host alone, not one whose name starts with it', () => {
+    setRequestHeaders('https://data.example.org', { Authorization: 'Bearer 1' });
+    expect(sent('https://data.example.org/a')).toBe('Bearer 1');
+    expect(sent('https://data.example.org.evil.test/a')).toBeNull();
+  });
+
+  test('a relative URL matches as its absolute one, a relative prefix too', () => {
+    const restore = setGlobals({ document: { baseURI: 'https://app.example.org/map/' } });
+
+    try {
+      setRequestHeaders('https://app.example.org/private/', { Authorization: 'Bearer 1' });
+      setRequestHeaders('/tiles/', { Authorization: 'Bearer 2' });
+      expect(sent('/private/a.json')).toBe('Bearer 1');
+      expect(sent('../tiles/0/0/0.png')).toBe('Bearer 2');
+      expect(sent('https://app.example.org/tiles/0/0/0.png')).toBe('Bearer 2');
+      expect(sent('a.json')).toBeNull();
+    } finally {
+      restore();
+    }
   });
 });
 

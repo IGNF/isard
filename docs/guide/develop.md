@@ -7,14 +7,14 @@ the demo, the benchmark, the examples, these docs), side by side at the root, wi
 Rust, `biome.json` (format and lint) and `tsconfig.base.json` for TypeScript.
 
 ```
-crates/domain/geodesy/                 the domain computations: the bodies' ellipsoids (WGS 84, Moon, Mars), ECEF and east-north-up, the
-                                French geoid, the built-in projections with their convergence and scale factor, attitudes to true
-                                north; run by the engine and by the command line
-crates/domain/layers/           the data the map displays, a folder per kind (raster and vector tiles, labels, relief, city, lidar,
-                                fields, imagery…), without a GPU
-bindings/                       the WebAssembly modules loaded apart from the engine, one crate each
-bindings/engine/   the engine exported to JavaScript, on wgpu: the ground, the layers' page API (render/), picking,
-                                the passes; built for the web through WebGPU, and natively
+crates/domain/                  what to show, without a GPU nor a browser: geodesy (ellipsoids, geoid, projections), map (camera,
+                                navigation, time, layers' order), layers (the data displayed, a module per kind), analysis,
+                                services, widgets
+crates/technique/               how to draw, without knowing what a map is: graphic-engine (formats, geometry, the renderer, the
+                                WGSL), data (the features in columns, their style)
+crates/systems/                 what touches the outside: rhi (the GPU, through wgpu or Metal), system (network, clock, tasks, images)
+bindings/engine/                the page's engine: the map and its layers exported to JavaScript, a module a trade
+bindings/                       the other WebAssembly modules, loaded apart from the engine, one crate each
 apps/tools/                     the native command line `isard`: data prepared before the map (GeoJSON and GeoTIFF reprojected,
                                 heights, panorama attitudes), the projections checked against PROJ; each crate played on its own
                                 (a file inspected, the tiles a camera chooses, a layer's draw list)
@@ -38,32 +38,29 @@ Cut by trade, with a base every trade uses ([the rules and the table of the trad
 
 ```
 packages/typescript/src/
-  index.ts, formats.ts, projections.ts, geoplateforme.ts, military.ts, element.ts, three.ts   the entry points
+  index.ts, formats.ts, projections.ts, geoplateforme.ts, military.ts, element.ts, three.ts   the entry points (the first
+                                                           five generated, over their *.hand-written.ts)
   map.ts, settings.ts, types.ts                            GeoMap, its options and public types
   engine-loader.ts                                         the engines and workers loaded (assetsUrl), at the root:
                                                            their URLs are next to it in dist and in bundles
   geodesy/      the CRSs, UTM and MGRS (geodesy.api.ts, generated from bindings/geodesy by `bun run api`: the class Crs,
                 getCrs, registerCrs, gridNorth over the geodesy module, module.ts), a WKT's CRS (wkt.ts, crsOfWkt)
   data/         the features and their layers (features.ts: fills, lines, circles, under features.api.ts generated from
-                isard_layers::feature_layers::api; files.api.ts, a file's options, read by the workers too), GeoJSON
-                in columns and GeoArrow, the formats: Shapefile, KML, GPX, CSV, TopoJSON, WKB, MVT, XML, zip, SQLite; a WFS followed
-  networks/     the network layers
-  relief/       the relief's tiles (terrain.ts), several reliefs composed, DTED, ground shaders
-  weather/      a model's GRIB2 and NetCDF files read into grids (the grid module, loaded by the workers),
-                the flow layers
-  lidar/        point clouds (COPC, EPT, Potree, VPC), splats
-  city/         extrusions and roofs, 3D Tiles, models (glTF, COLLADA, IFC), trees (where they grow: woods.ts; what
-                the workers place: placed.ts; their models are made in Rust, `builtIn`),
-                volumes, a tileset's coverage
-  cartography/  basemaps, raster layers and their sources (WMTS, TMS, COG and TIFF, NITF, PMTiles, MBTiles,
-                GeoPackage, OGC API), vector
-                tiles (vectortiles.ts and vectortiles/, companions.ts; the API of vectors.api.ts, from
-                `isard_layers::vector_tiles::api`, and the styles of vectortiles/styles.api.ts, from
-                `crates/domain/layers/data/vector-styles.json`), labels (symbols, glyphs, icons, their
-                atlases), the Géoplateforme, the CRS and MGRS grids drawn
+                isard_layers::feature_layers::api), their columns and GeoArrow, a file given by its URL (files.ts); the
+                formats themselves are read in Rust (bindings/features)
+  networks/     the network layer
+  relief/       the geoid's height, the ground shaders; the relief's tiles are the engine's
+  weather/      the wind read from images; the grid module's tasks (worker/)
+  lidar/        the point clouds' tasks (worker/); the layer itself is generated
+  city/         extrusions, 3D Tiles, the models' numbers, trees, volumes; the tasks of 3D Tiles, models, IFC and placed
+                things (worker/)
+  services/     the services module loaded; its functions are generated
+  cartography/  basemaps, raster layers and their sources (COG, NITF, PMTiles, MBTiles, GeoPackage, OGC API), vector tiles
+                (vectortiles.ts and vectortiles/, vectors.ts), labels (symbols, glyphs, icons), the Géoplateforme, the CRS
+                and MGRS grids drawn
   imagery/      panoramas, photos, Panoramax, videos and their KLV, images projected
-  defense/      military symbols, tactical graphics (isard/military)
-  analysis/     lines of sight, viewsheds, the clipping volume
+  defense/      military symbols (isard/military)
+  analysis/     lines of sight, the clipping volume's handles
   map/          GeoMap's parts: the layers' order, overlays and controls, frame loop, hover picking, engines,
                 the canvas, credits, the description of a map, effects, immersive sessions. The page's `MapModel`
                 (bindings/map) keeps the layers' order, the clock and the sun across its engines; `clock.ts` is only
@@ -74,23 +71,23 @@ packages/typescript/src/
   decoding/     the workers: the tasks' protocol (tasks.ts), the page's pool (task-pool.ts), what a worker does with a task
                 (task-runner.ts), the modules' loading (task-modules.ts)
   ui/           markers, popups, panels, controls, their CSS, the mouse, touch and keys
-  util/         geodesy on the page (geo.ts), colors, math, requests (the page's headers: requests.ts; those that
-                fail: fetch.ts), glTF binaries, GeoJSON's types, guards of outside data, byte reading, the sun,
-                animations, an LRU
+  util/         Web Mercator on the page (geo.ts), colors, requests (the page's headers: requests.ts; those that
+                fail: fetch.ts), GeoJSON's types, guards of outside data, an LRU
   bind/         what the framework bindings share, free of any framework: a layer's changes, their order
   react/        isard/react: the components and hooks
   workers/      the worker's entry point and the page's without workers (each bundled on its own); the tasks in each
                 trade's worker/ folder
   wasm/         the engines' bindings (generated by the build)
 packages/typescript/test/ the same folders, a test per module mostly; shared/: the fakes of the engine and the DOM,
-                the map's harness, the writers of test files (MVT, PMTiles) and the fixtures
+                the map's harness
 packages/typescript/vite.js the Vite plugin (isard/vite)
 ```
 
-`crates/domain/geodesy`, `crates/domain/layers` and `crates/domain/analysis` have no GPU and no I/O: tested natively (the raster cache,
-the 3D Tiles state, the styles, the labels' placement are there); `bindings/engine` is built for WebAssembly and natively; `isard-rhi`'s
-Metal backend natively on Apple's systems. The package's pure
-modules (MVT, style expressions, colors, glyphs) are tested by `bun test`.
+A file ending in `.api.ts` is made by `bun run api` from the Rust declarations at each build, and is not in git
+([the skill `generated-api`](https://github.com/IGNF/isard/blob/main/.agents/skills/generated-api/SKILL.md)).
+
+The crates of `crates/domain` and `crates/technique` have no GPU and no I/O of their own: they are tested natively. The
+package is tested by `bun test`.
 
 ## Commands
 
@@ -138,22 +135,24 @@ cargo run -q -p isard-tools -- draws                          # isard-layers: th
 
 A layer crosses four parts, the same way each time; `addCircles` as an example:
 
-1. **The API**: `GeoMap.addCircles` (`packages/typescript/src/map.ts`) makes a `CircleLayer`
-   (`packages/typescript/src/data/features.ts`), the handle the page keeps: it reads the GeoJSON, turns the options into
-   the engine's numbers (`circleStyle`), and calls the engine.
+1. **The API**: its method, its options and its style are declared in Rust
+   (`crates/domain/layers/src/feature_layers/api.rs`), from which `bun run api` generates `map.addCircles` and the class
+   `CircleLayer` (`data/features.api.ts`), the handle the page keeps. Its hand-written base,
+   `FeatureLayerBase` (`packages/typescript/src/data/features.ts`), makes the data's geometry into arrays and hands the engine
+   the style as it was written, in JSON.
 2. **The bindings**: the engine's methods are Rust functions exported by `#[wasm_bindgen]`, under their JavaScript name
-   (`#[wasm_bindgen(js_name = addCircles)]` in `bindings/engine/src/data/features/circles.rs`); the build makes
-   their TypeScript types (`packages/typescript/src/wasm/isard_webgpu.d.ts`).
-3. **The engine**: the layer itself, its state and draw list without a GPU (`CircleLayer` in
-   `crates/domain/layers/src/feature_layers/circles.rs`, re-exported by `data/features/circles.rs`), drawn each frame among the
-   others (`engine/frame.rs`) by wgpu or Metal, its WGSL in the graphic engine, one source for every renderer (`crates/technique/graphic-engine/src/shaders/layers/features/circles.wgsl`). What does not need the GPU (geometry,
-   tile selection, label placement) lives in `crates/domain/layers`, the domain computations (projections, the geoid, the
-   convergence) in `crates/domain/geodesy`, tested natively (`cargo test`).
+   (`addCircles` in `bindings/engine/src/data/features/circles.rs`; `styleFeatures`, which reads a style and works out each
+   feature's values, in `bindings/engine/src/data/features/bindings.rs`); the build makes their TypeScript types
+   (`packages/typescript/src/wasm/isard_webgpu.d.ts`).
+3. **The engine**: the layer itself, its state and its draw list, without a GPU (`CircleLayer` in
+   `crates/domain/layers/src/feature_layers/circles.rs`), drawn each frame among the others by the renderer, on wgpu or
+   Metal. Its WGSL is the graphic engine's, one source for every backend
+   (`crates/technique/graphic-engine/src/shaders/layers/features/circles.wgsl`).
 4. **The example and the docs**: the example in its four versions, its page in `docs/` and its entry in
    `docs/examples/catalog.ts` (below), the method in `docs/api.md`.
 
-The engine is built for the web through WebGPU, and natively through Vulkan, Metal or DirectX 12: the same Rust and
-the same WGSL. `bun run port <examples>` draws each example through WebGPU, a picture to compare
+In the page the map is drawn through WebGPU, in the native application through Vulkan, Metal or DirectX 12: the same
+Rust and the same WGSL. `bun run port <examples>` draws each example through WebGPU, a picture to compare
 with `main`'s (`--browser=firefox` in Firefox); the pitfalls met are in `bindings/engine/README.md`.
 
 ## Checking a change
@@ -192,8 +191,8 @@ loaded from jsDelivr at fixed versions; a Python script runs as in a notebook, t
 and its clicks going back to its Python (`anywidget` played by `docs/.vitepress/theme/sandbox/python.ts`).
 
 `bun run build` ends with the sizes of what the package ships, gzipped: the engine (`isard_webgpu_bg.wasm`), the
-modules the workers load (point clouds, Potree, 3D Tiles, SOG, Draco, KTX2, tessellation, grids), the geodesy module,
-the package's modules, the engines' bindings and the workers. Each has a
+modules loaded apart (point clouds, 3D Tiles, Draco, KTX2, vector tiles, archives, services…), those embedded in the package
+(geodesy, features, map…), the package's modules, the engines' bindings and the workers. Each has a
 budget about 5 % above its size when it was set, in `scripts/build/size.ts`: over one, the build fails, and so do the
 checks. A growth is then raised there deliberately, in the commit that makes the code bigger (`bun scripts/build/size.ts`
 checks the last build again).

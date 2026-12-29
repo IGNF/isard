@@ -63,6 +63,7 @@ export class MinimapControl implements Control {
       projection: 'mercator',
       interactive: false,
       attributionControl: false,
+      ...(map.assetsUrl && { assetsUrl: map.assetsUrl }),
     }).then(
       (mini) => {
         if (state.removed) {

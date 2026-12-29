@@ -21,17 +21,14 @@ const nitf = moduleBeside({
 /** The page's request rules given to the NITF module when they change, once it is loaded */
 export const sendRulesToNitf = nitf.sendRules;
 
-/** A call of the NITF module, loaded first */
-/** @internal */
+/** @internal A call of the NITF module, loaded first */
 export const withNitf = nitf.call;
 
 /** Whether a URL names a tile of a NITF file's image (`nitf://<file>/<image>/{z}/{x}/{y}`) */
 export const isNitfTile = (url: string): boolean => url.startsWith('nitf://');
 
 /** The picture of the tile at `url` (`nitf://<file>/<image>/{z}/{x}/{y}`), undefined past its image: made by the
- * NITF module where this is called, which reads the file whole the first time */
-export const nitfTilePicture = (
-  url: string,
-  priority: Priority,
-  signal: AbortSignal,
-): Promise<Uint8Array<ArrayBuffer> | undefined> => withNitf(url, () => readNitfTile(url, priority, signal));
+ * NITF module where this is called, which reads the file whole the first time (for all its tiles: not
+ * given up with the one that asked) */
+export const nitfTilePicture = (url: string, priority: Priority): Promise<Uint8Array<ArrayBuffer> | undefined> =>
+  withNitf(url, () => readNitfTile(url, priority));

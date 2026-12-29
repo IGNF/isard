@@ -1,5 +1,6 @@
 /**
- * A MapLibre style as the application gives it: its JSON's types, public. What it says is read and evaluated in Rust
+ * A MapLibre style as the application gives it: its JSON's types, public; and a raster source of it as the engine gives
+ * it back, resolved (`RasterSource`). What it says is read and evaluated in Rust
  * (`isard_layers::maplibre_style`).
  */
 

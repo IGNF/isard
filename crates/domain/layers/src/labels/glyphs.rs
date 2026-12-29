@@ -6,7 +6,8 @@
 use isard_graphic_engine::formats::protobuf::{Reader, Wire, zigzag};
 use isard_graphic_engine::scene::text::{BUFFER, Placed};
 
-/// The glyph files of a style without its own (`glyphs`): `OpenFreeMap`'s, as the SDK's `GLYPHS_URL`
+/// The glyph files of a style without its own (`glyphs`): `OpenFreeMap`'s (written in the page's
+/// `cartography/glyphs.ts` too)
 pub const GLYPHS_URL: &str = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf";
 
 /// A glyph: its metrics (pixels at `EM`) and signed distances
@@ -28,11 +29,11 @@ pub struct Glyph {
     pub bitmap: Vec<u8>,
 }
 
-/// The glyphs of a range file
+/// The glyphs of a range file; one that cannot be read, or whose bitmap is not its size, is left out alone
 ///
 /// # Errors
 ///
-/// The file is malformed, or a glyph's bitmap is not its size
+/// The file is malformed
 pub fn read(bytes: &[u8]) -> Result<Vec<Glyph>, String> {
     let mut glyphs = Vec::new();
     let mut root = Reader::new(bytes);
@@ -45,7 +46,7 @@ pub fn read(bytes: &[u8]) -> Result<Vec<Glyph>, String> {
 
         while let Some((number, value)) = stack.field().map_err(|e| e.to_string())? {
             if let (3, Wire::Bytes(glyph)) = (number, value) {
-                glyphs.push(read_glyph(glyph)?);
+                glyphs.extend(read_glyph(glyph));
             }
         }
     }
@@ -53,13 +54,16 @@ pub fn read(bytes: &[u8]) -> Result<Vec<Glyph>, String> {
     Ok(glyphs)
 }
 
-fn read_glyph(bytes: &[u8]) -> Result<Glyph, String> {
+/// A glyph, None if it is malformed: a bitmap shorter or longer than its size would shift the bitmaps of the glyphs after
+/// it. One without a bitmap (a space) has no ink, its advance alone moves the next ones, as in `MapLibre`
+/// (`parseGlyphPbf`)
+fn read_glyph(bytes: &[u8]) -> Option<Glyph> {
     let mut reader = Reader::new(bytes);
     let mut glyph = Glyph::default();
-    let small = |v: u64| u32::try_from(v).map_err(|_| "glyphs: a metric past u32".to_owned());
-    let signed = |v: u64| i32::try_from(zigzag(v)).map_err(|_| "glyphs: an offset past i32".to_owned());
+    let small = |v: u64| u32::try_from(v).ok();
+    let signed = |v: u64| i32::try_from(zigzag(v)).ok();
 
-    while let Some((number, value)) = reader.field().map_err(|e| e.to_string())? {
+    while let Some((number, value)) = reader.field().ok()? {
         match (number, value) {
             (1, Wire::Varint(v)) => glyph.id = small(v)?,
             (2, Wire::Bytes(b)) => glyph.bitmap = b.to_vec(),
@@ -72,18 +76,23 @@ fn read_glyph(bytes: &[u8]) -> Result<Glyph, String> {
         }
     }
 
+    if glyph.bitmap.is_empty() {
+        (glyph.width, glyph.height) = (0, 0);
+    }
+
     let side = |n: u32| u64::from(n) + 2 * u64::from(BUFFER);
     let expected = if glyph.width == 0 || glyph.height == 0 {
         0
     } else {
-        side(glyph.width) * side(glyph.height)
+        side(glyph.width).checked_mul(side(glyph.height))?
     };
 
-    if !glyph.bitmap.is_empty() && glyph.bitmap.len() as u64 != expected {
-        return Err(format!("glyphs: glyph {}'s bitmap is not its size", glyph.id));
+    // Without ink (a space), its advance alone counts
+    if expected == 0 {
+        glyph.bitmap.clear();
     }
 
-    Ok(glyph)
+    (glyph.bitmap.len() as u64 == expected).then_some(glyph)
 }
 
 impl Glyph {
@@ -177,7 +186,18 @@ mod tests {
     }
 
     #[test]
-    fn a_bitmap_not_its_size_is_an_error() {
-        assert!(read(&range(&[glyph(65, (10, 16), 100)])).is_err());
+    fn a_glyph_whose_bitmap_is_not_its_size_is_left_out_alone() {
+        let read = read(&range(&[
+            glyph(65, (10, 16), 100),
+            glyph(66, (10, 16), 0),
+            glyph(67, (u32::MAX, u32::MAX), 1),
+            glyph(68, (10, 16), 16 * 22),
+            glyph(32, (0, 16), 3),
+        ]))
+        .expect("a range");
+
+        assert_eq!(read.iter().map(|g| g.id).collect::<Vec<_>>(), [66, 68, 32]);
+        // Without a bitmap: no ink, its advance kept
+        assert_eq!((read[0].width, read[0].height, read[0].advance), (0, 0, 12));
     }
 }

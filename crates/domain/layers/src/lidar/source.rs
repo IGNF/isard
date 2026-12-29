@@ -23,11 +23,11 @@ use super::files::PointCloudFile;
 use super::files::lidar_hd::{INDEX_ZOOM, LIDAR_HD_FILE_SIDE};
 use super::frame::{self, Units};
 use glam::DVec3;
-use isard_geodesy::body as geodesy;
+use isard_geodesy::body::{self as geodesy, Body};
 use isard_geodesy::crs::lon_lat;
+use isard_geodesy::crs::mercator;
 use isard_graphic_engine::spatial::{CHILDREN_IN_CONTENT, HAS_CONTENT, Node, REFINE_ADD};
 use isard_graphic_engine::streaming::Source;
-use isard_map::camera::METRES_PER_DEGREE;
 use isard_map::camera::tiles::{self, TileId};
 use isard_map::camera::volumes::{OrientedBox, Volume};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -267,7 +267,8 @@ impl PointCloudSource {
             center: entry.center,
             radius: entry.radius,
             error: entry.error,
-            oriented: entry.ground.and_then(|bbox| ground_volume(bbox, 0.0).oriented),
+            oriented: entry.ground.and_then(ground_box),
+            on_ground: entry.ground.is_some(),
         }
     }
 
@@ -397,6 +398,7 @@ impl PointCloudSource {
             radius,
             error,
             oriented: None,
+            on_ground: false,
         };
         let page = self.push(
             What::Page {
@@ -430,8 +432,8 @@ impl PointCloudSource {
     ///
     /// # Errors
     ///
-    /// `inverse`'s, a node that is no page, or a page that would take the file's octree past `MAX_NODES`: nothing is
-    /// read, the page has no child
+    /// `inverse`'s, a node that is no page, a page naming a node out of its level (or past `copc::MAX_DEPTH`), or one
+    /// that would take the file's octree past `MAX_NODES`: nothing is read, the page has no child
     pub fn read_page(
         &mut self,
         key: u64,
@@ -452,7 +454,7 @@ impl PointCloudSource {
         let (Some(info), Some(units)) = (self.files[file].info, self.files[file].units) else {
             return Err("a page of a file whose head is not read".into());
         };
-        let listed = page_nodes(file, top, entries);
+        let listed = page_nodes(file, top, entries)?;
 
         if self.files[file].nodes.saturating_add(listed.len()) > self.max_nodes {
             return Err(format!("point cloud: more than {} nodes", self.max_nodes));
@@ -477,6 +479,7 @@ impl PointCloudSource {
                 radius,
                 error,
                 oriented: None,
+                on_ground: false,
             };
             let child = self.push(what, volume, None);
 
@@ -510,7 +513,8 @@ impl PointCloudSource {
         match self.files_from {
             Files::Asked { zoom } => {
                 let lat = f64::midpoint(bbox[1], bbox[3]);
-                let cell = 360.0 / f64::from(1u32 << zoom.min(31)) * METRES_PER_DEGREE * lat.to_radians().cos();
+                let cell =
+                    360.0 / f64::from(1u32 << zoom.min(31)) * Body::EARTH.metres_per_degree() * lat.to_radians().cos();
 
                 cell / ROOT_CELLS
             }
@@ -659,8 +663,13 @@ impl Source for PointCloudSource {
 /// The nodes a page of node `top` of file `file` lists, parents first (by depth), each made into what it is: its entry's
 /// points, a page of its own (but `top`'s), or nothing (a node missing between an entry and `top`, an entry of no
 /// points). Entries outside `top`'s subtree, and under a deeper page (in that page), are left out; of a node listed
-/// twice, the first entry holding something counts
-fn page_nodes(file: usize, top: Key, entries: &[PageEntry]) -> BTreeMap<Key, What> {
+/// twice, the first entry holding something counts. An error on a key out of the octree, whatever the format: the
+/// ancestors of each are walked, and its position shifted by its depth
+fn page_nodes(file: usize, top: Key, entries: &[PageEntry]) -> Result<BTreeMap<Key, What>, String> {
+    if let Some(entry) = entries.iter().find(|entry| !entry.key.in_octree()) {
+        return Err(format!("a node out of its level: {:?}", entry.key));
+    }
+
     let empty = |key: Key| What::Points {
         file,
         key,
@@ -718,7 +727,7 @@ fn page_nodes(file: usize, top: Key, entries: &[PageEntry]) -> BTreeMap<Key, Wha
         }
     }
 
-    nodes
+    Ok(nodes)
 }
 
 /// The radius of the sphere of node `key`'s cube in the octree of `info` and the spacing of its points (metres), with
@@ -731,31 +740,69 @@ fn sphere(info: &Info, units: &Units, key: Key) -> (f64, f64) {
     (radius, spacing)
 }
 
-/// The volume of a footprint on the ground (`bbox`: west, south, east, north, degrees) of geometric error `error`: its
-/// sphere at height 0, and its box where it is small enough to be one (the former files' test of their boxes against
-/// the view's, on the ground)
-fn ground_volume([west, south, east, north]: [f64; 4], error: f64) -> Volume {
-    let (lon, lat) = (f64::midpoint(west, east), f64::midpoint(south, north));
-    let half_east = (east - west) / 2.0 * METRES_PER_DEGREE * lat.to_radians().cos();
-    let half_north = (north - south) / 2.0 * METRES_PER_DEGREE;
-    let center = DVec3::new(lon, lat, 0.0);
+/// How much larger than its tile a sphere on the ground is made: the view's globe is a sphere where the distances are
+/// measured on the ellipsoid (0.3 % apart), and a projected plane has its own scale from place to place
+const SPHERE_MARGIN: f64 = 1.01;
 
+/// The volume of a footprint on the ground (`bbox`: west, south, east, north, degrees) of geometric error `error`: its
+/// sphere, and its box where it is small enough to be one; its height is the ground's, not known here
+/// (`Volume::on_ground`)
+fn ground_volume(bbox: [f64; 4], error: f64) -> Volume {
     Volume {
-        center,
-        radius: half_east.hypot(half_north),
+        center: ground_center(bbox),
+        radius: ground_radius(bbox),
         error,
-        oriented: (half_east.max(half_north) * 2.0 <= LARGEST_BOX).then_some(OrientedBox {
-            center,
-            axes: [DVec3::X * half_east, DVec3::Y * half_north, DVec3::ZERO],
-        }),
+        oriented: ground_box(bbox),
+        on_ground: true,
     }
+}
+
+/// The middle of a footprint (longitude, latitude), at height 0
+fn ground_center([west, south, east, north]: [f64; 4]) -> DVec3 {
+    DVec3::new(f64::midpoint(west, east), f64::midpoint(south, north), 0.0)
+}
+
+/// The radius (metres) of the sphere about `ground_center` holding a footprint both on the globe and on the Mercator
+/// plane, whose scale grows with the latitude: the distance to its farthest corner, or to the middle of its side when
+/// it goes round the Earth. Three positions for a tile of the quadtree, at each traversal; the footprints keep theirs
+fn ground_radius(bbox: [f64; 4]) -> f64 {
+    let [west, south, _, north] = bbox;
+    let center = ground_center(bbox);
+    let on_globe = geodesy::to_ecef(center.x, center.y, 0.0);
+    let on_plane = mercator(center.x, center.y);
+    // The world is 360° of its equator across, a metre of the plane longer by the cosine of its latitude
+    let plane_metres = Body::EARTH.circumference() * center.y.to_radians().cos();
+
+    [south, center.y, north]
+        .map(|lat| {
+            let globe = geodesy::to_ecef(west, lat, 0.0).distance(on_globe);
+            let plane = mercator(west, lat).distance(on_plane) * plane_metres;
+
+            globe.max(plane)
+        })
+        .into_iter()
+        .fold(0.0, f64::max)
+        * SPHERE_MARGIN
+}
+
+/// The box of a footprint on the ground, none when it is too large to be one (`LARGEST_BOX`)
+fn ground_box(bbox: [f64; 4]) -> Option<OrientedBox> {
+    let [west, south, east, north] = bbox;
+    let center = ground_center(bbox);
+    let half_east = (east - west) / 2.0 * Body::EARTH.metres_per_degree() * center.y.to_radians().cos();
+    let half_north = (north - south) / 2.0 * Body::EARTH.metres_per_degree();
+
+    (half_east.max(half_north) * 2.0 <= LARGEST_BOX).then_some(OrientedBox {
+        center,
+        axes: [DVec3::X * half_east, DVec3::Y * half_north, DVec3::ZERO],
+    })
 }
 
 /// The larger side of a footprint (metres)
 fn side_metres([west, south, east, north]: [f64; 4]) -> f64 {
     let lat = f64::midpoint(south, north);
 
-    ((east - west) * lat.to_radians().cos()).max(north - south) * METRES_PER_DEGREE
+    ((east - west) * lat.to_radians().cos()).max(north - south) * Body::EARTH.metres_per_degree()
 }
 
 /// The box holding two boxes (west, south, east, north)
@@ -985,6 +1032,56 @@ mod tests {
         assert_eq!(level_1[1].flags, REFINE_ADD | HAS_CONTENT | CHILDREN_IN_CONTENT);
         assert_eq!(source.weight(children(&source, level_1[0].key)[0].key), 20);
         assert_eq!(source.known(), 4);
+    }
+
+    #[test]
+    fn a_key_out_of_the_octree_is_an_error_whatever_the_format() {
+        let page_of = |entries: Result<Vec<PageEntry>, String>| {
+            let mut source = PointCloudSource::new(Files::One("cloud".into()));
+            let page = source.read_head(0, paris(), METRES, inverse).unwrap()[0].key;
+
+            entries.and_then(|entries| source.read_page(page, &entries, inverse))
+        };
+
+        // Four billion levels: each ancestor would be a node
+        assert!(page_of(crate::lidar::ept::parse_hierarchy(br#"{"4000000000-0-0-0": 1}"#)).is_err());
+        // The third node of a level of two
+        assert!(page_of(crate::lidar::ept::parse_hierarchy(br#"{"1-2-0-0": 1}"#)).is_err());
+
+        // A chain of 40 nodes, each the last child of the one before: past 32 bits of position
+        let potree: Vec<u8> = (0..40).flat_map(|_| [vec![0, 0x80, 1], vec![0; 19]].concat()).collect();
+        let potree1: Vec<u8> = (0..40).flat_map(|_| [0x80, 1, 0, 0, 0]).collect();
+
+        assert!(page_of(crate::lidar::potree::parse_hierarchy(&potree, Key::ROOT)).is_err());
+        // (all in one file: 40 levels under its step)
+        assert!(page_of(crate::lidar::potree1::parse_hierarchy(&potree1, Key::ROOT, 40)).is_err());
+    }
+
+    #[test]
+    fn a_tiles_sphere_holds_it_on_the_globe_and_on_the_plane() {
+        // Every tile over France and about (0, 0), with points all over each: in metres of the globe, and in metres of
+        // the Mercator plane at the latitude of the sphere's center (what the view scales the radius by)
+        let places = [(0.05, 48.88), (0.0, 42.5), (2.35, 48.85), (9.0, 42.0), (0.5, 0.5)];
+
+        for (z, (lon, lat)) in (0..=12).flat_map(|z| places.map(|place| (z, place))) {
+            let at = mercator(lon, lat) * f64::from(1u32 << z);
+            let tile = (z, at.x as u32, at.y as u32);
+            let [west, south, east, north] = tile_box(tile);
+            let volume = ground_volume([west, south, east, north], 1.0);
+            let center = volume.center;
+            let metres = Body::EARTH.circumference() * center.y.to_radians().cos();
+
+            for (i, j) in (0..=8).flat_map(|i| (0..=8).map(move |j| (f64::from(i) / 8.0, f64::from(j) / 8.0))) {
+                let (lon, lat) = (west + (east - west) * i, south + (north - south) * j);
+                let globe = geodesy::to_ecef(lon, lat, 0.0).distance(geodesy::to_ecef(center.x, center.y, 0.0));
+                let plane = mercator(lon, lat).distance(mercator(center.x, center.y)) * metres;
+
+                assert!(
+                    globe.max(plane) <= volume.radius,
+                    "{tile:?} at {lon}, {lat}: {globe}, {plane}"
+                );
+            }
+        }
     }
 
     #[test]

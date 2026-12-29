@@ -11,7 +11,7 @@ use super::backend::NativeBackend;
 use super::native_map::NativeMap;
 use isard_map::navigation::controls::Scroll;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta};
-use winit::keyboard::{KeyCode, ModifiersState};
+use winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey};
 
 /// What the pressed button does
 #[derive(Clone, Copy, PartialEq)]
@@ -26,7 +26,8 @@ pub struct Controls {
     /// The cursor (CSS pixels)
     cursor: Option<(f64, f64)>,
     modifiers: ModifiersState,
-    drag: Option<Drag>,
+    /// The button that drags the map, and what its drag does
+    drag: Option<(MouseButton, Drag)>,
 }
 
 impl Controls {
@@ -35,7 +36,8 @@ impl Controls {
         self.modifiers = modifiers;
     }
 
-    /// A button pressed or released at the cursor
+    /// A button pressed or released at the cursor. Any button drags, as on the page; another one pressed or released
+    /// meanwhile changes nothing
     pub fn button(&mut self, map: &mut NativeMap<impl NativeBackend>, button: MouseButton, state: ElementState) {
         let Some((x, y)) = self.cursor else {
             return;
@@ -43,25 +45,25 @@ impl Controls {
 
         match state {
             ElementState::Pressed => {
-                let rotate = button == MouseButton::Right
-                    || (button == MouseButton::Left && (self.modifiers.control_key() || self.modifiers.shift_key()));
-
-                if !rotate && button != MouseButton::Left {
+                if self.drag.is_some() {
                     return;
                 }
+
+                let rotate = button == MouseButton::Right || self.modifiers.control_key() || self.modifiers.shift_key();
+
                 // A turn goes around what the cursor grabbed (a roof, the relief)
                 if rotate {
                     map.set_pivot(x, y);
                 } else {
                     map.clear_pivot();
                 }
-                self.drag = Some(if rotate { Drag::Rotate } else { Drag::Pan });
+                self.drag = Some((button, if rotate { Drag::Rotate } else { Drag::Pan }));
                 // Grabbing the map stops what was moving it
                 map.grab();
             }
-            ElementState::Released => match self.drag.take() {
-                Some(Drag::Rotate) => map.clear_pivot(),
-                Some(Drag::Pan) => {
+            ElementState::Released => match self.drag.take_if(|(held, _)| *held == button) {
+                Some((_, Drag::Rotate)) => map.clear_pivot(),
+                Some((_, Drag::Pan)) => {
                     map.release(x, y);
                 }
                 None => {}
@@ -72,7 +74,7 @@ impl Controls {
     /// The cursor moved (CSS pixels); whether the camera moved
     pub fn cursor(&mut self, map: &mut NativeMap<impl NativeBackend>, (x, y): (f64, f64)) -> bool {
         let last = self.cursor.replace((x, y));
-        let (Some(drag), Some((x0, y0))) = (self.drag, last) else {
+        let (Some((_, drag)), Some((x0, y0))) = (self.drag, last) else {
             return false;
         };
         let (dx, dy) = (x - x0, y - y0);
@@ -117,16 +119,28 @@ impl Controls {
 
     /// A key pressed or released: at street level W A S D E Q fly the eye while held (every key tells the flight's
     /// speed, Shift's own included, as on the page); else, pressed, the arrows pan, with Shift they turn and tilt, +
-    /// and - zoom, 0 faces north, eased as on the page (`isard_map::navigation::controls`); whether the camera moves
-    pub fn key(&mut self, map: &mut NativeMap<impl NativeBackend>, key: KeyCode, state: ElementState) -> bool {
+    /// and - zoom, 0 faces north, eased as on the page (`isard_map::navigation::controls`); whether the camera moves.
+    /// The flight's keys are read by their place on the keyboard (`code`), the others by what they write (`key`), as on
+    /// the page: `-` is where the keyboard's layout has it. With Ctrl, Alt or Command, a key is a shortcut, not the map's
+    pub fn key(
+        &mut self,
+        map: &mut NativeMap<impl NativeBackend>,
+        (code, key): (KeyCode, &Key),
+        state: ElementState,
+    ) -> bool {
         let down = state == ElementState::Pressed;
         // Shift's own event comes before the modifiers' change
-        let shift = match key {
+        let shift = match code {
             KeyCode::ShiftLeft | KeyCode::ShiftRight => down,
             _ => self.modifiers.shift_key(),
         };
+
+        if down && (self.modifiers.control_key() || self.modifiers.alt_key() || self.modifiers.super_key()) {
+            return false;
+        }
+
         // As the DOM's `KeyboardEvent.code` names them
-        let code = match key {
+        let code = match code {
             KeyCode::KeyW => "KeyW",
             KeyCode::KeyA => "KeyA",
             KeyCode::KeyS => "KeyS",
@@ -146,13 +160,11 @@ impl Controls {
         }
         // As the DOM's `KeyboardEvent.key` names them
         let name = match key {
-            KeyCode::ArrowLeft => "ArrowLeft",
-            KeyCode::ArrowRight => "ArrowRight",
-            KeyCode::ArrowUp => "ArrowUp",
-            KeyCode::ArrowDown => "ArrowDown",
-            KeyCode::Equal | KeyCode::NumpadAdd => "+",
-            KeyCode::Minus | KeyCode::NumpadSubtract => "-",
-            KeyCode::Digit0 | KeyCode::Numpad0 => "0",
+            Key::Named(NamedKey::ArrowLeft) => "ArrowLeft",
+            Key::Named(NamedKey::ArrowRight) => "ArrowRight",
+            Key::Named(NamedKey::ArrowUp) => "ArrowUp",
+            Key::Named(NamedKey::ArrowDown) => "ArrowDown",
+            Key::Character(written) => written.as_str(),
             _ => return false,
         };
 
@@ -301,8 +313,10 @@ mod tests {
         controls.button(&mut map, MouseButton::Right, ElementState::Released);
         check(&mut map);
 
-        controls.key(&mut map, KeyCode::ArrowLeft, ElementState::Pressed);
-        controls.key(&mut map, KeyCode::ArrowLeft, ElementState::Released);
+        let left = (KeyCode::ArrowLeft, &Key::Named(NamedKey::ArrowLeft));
+
+        controls.key(&mut map, left, ElementState::Pressed);
+        controls.key(&mut map, left, ElementState::Released);
         check(&mut map);
 
         controls.wheel(&mut map, MouseScrollDelta::LineDelta(0.0, 1.0), 2.0);
@@ -333,6 +347,41 @@ mod tests {
             finger(500.0, 300.0, (0.0, -20.0)),
         );
         check(&mut map);
+    }
+
+    #[test]
+    fn a_drag_ends_with_its_own_button() {
+        let mut map = match NativeMap::<Wgpu>::headless((800, 600), 1.0) {
+            Ok(map) => map,
+            Err(error) => return eprintln!("skipped: nothing to draw natively with ({error})"),
+        };
+        let mut controls = Controls::default();
+
+        controls.cursor(&mut map, (400.0, 300.0));
+        controls.button(&mut map, MouseButton::Left, ElementState::Pressed);
+        // The right button pressed and released while the left one drags
+        controls.button(&mut map, MouseButton::Right, ElementState::Pressed);
+        controls.button(&mut map, MouseButton::Right, ElementState::Released);
+        assert!(controls.cursor(&mut map, (410.0, 300.0)), "still dragged");
+        controls.button(&mut map, MouseButton::Left, ElementState::Released);
+        assert!(!controls.cursor(&mut map, (420.0, 300.0)), "dropped");
+    }
+
+    #[test]
+    fn a_key_is_what_it_writes() {
+        let mut map = match NativeMap::<Wgpu>::headless((800, 600), 1.0) {
+            Ok(map) => map,
+            Err(error) => return eprintln!("skipped: nothing to draw natively with ({error})"),
+        };
+        let mut controls = Controls::default();
+        let written = |text: &str| Key::Character(text.into());
+
+        // A French keyboard: - is on the 6 of an American one, and its 0's place writes à
+        assert!(controls.key(&mut map, (KeyCode::Digit6, &written("-")), ElementState::Pressed));
+        assert!(!controls.key(&mut map, (KeyCode::Digit0, &written("à")), ElementState::Pressed));
+        // Command and 0: a shortcut
+        controls.modifiers(ModifiersState::SUPER);
+        assert!(!controls.key(&mut map, (KeyCode::Digit0, &written("0")), ElementState::Pressed));
     }
 
     #[test]

@@ -12,9 +12,8 @@ uses; **performance above everything**.
 
 ## 0. Rust or TypeScript?
 
-The code follows the target architecture (`docs/contribute/target.md`; its transition rule, decided 26 November 2026,
-finished on 26 December 2026): a new feature goes to its crate and module in `crates/`. The place of each data type is
-in `docs/contribute/target.md` (`isard-layers`, one module per type); the steps below are the way there.
+A new feature goes to its crate and module in `crates/`. The place of each data type is
+in `docs/contribute/domain.md` (`isard-layers`, one module per type); the steps below are the way there.
 
 ## 1. Which trade?
 

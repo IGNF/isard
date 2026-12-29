@@ -621,7 +621,11 @@ const sampled = (tile: VectorTile, name: string) => {
   if (!layer) return [];
 
   const n = layer.length;
-  const picks = [...new Set(Array.from({ length: FEATURES_PER_LAYER }, (_, k) => Math.floor((k * (n - 1)) / 3)))];
+  const picks = [
+    ...new Set(
+      Array.from({ length: FEATURES_PER_LAYER }, (_, k) => Math.floor((k * (n - 1)) / (FEATURES_PER_LAYER - 1))),
+    ),
+  ];
 
   return picks
     .filter((i) => i < n)

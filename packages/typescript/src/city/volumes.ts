@@ -18,7 +18,7 @@ import {
 } from '../data/features.ts';
 import { loadedEngine } from '../engine-loader.ts';
 import type { GeoMap } from '../map.ts';
-import { type StyleValues, styleValues } from '../style/values.ts';
+import { listOf, type StyleValues, styleValues } from '../style/values.ts';
 import type { LonLat } from '../types.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import type { VolumeStyle } from './volumes.api.ts';
@@ -43,8 +43,6 @@ const positions = (numbers: Float64Array): Position[] =>
 export const circleRing = ([lon, lat]: LonLat, radius: number, points?: number): Position[] =>
   positions(loadedEngine().circleRing(lon, lat, radius, points));
 
-const propertiesOf = <P>(features: readonly Feature<P>[]): P[] => features.map((f) => f.properties);
-
 /** Metres of feature `i`; not a number where an expression gives none (a property the feature does not have): the
  * engine makes no volume of it, where 0 would be one on the ground */
 const metres = <P>(values: StyleValues<P>, value: Styled<number, P>, i: number): number => {
@@ -59,7 +57,7 @@ const metres = <P>(values: StyleValues<P>, value: Styled<number, P>, i: number):
 /** The features' geometry as the engine takes it (`addVolumes`), in longitudes and latitudes: their polygons, their
  * points and lines (made circles and corridors there), and per feature its circles' radius and its corridors' width */
 const volumeArrays = <P>(features: readonly Feature<P>[], { radius, width }: VolumeStyle<P>) => {
-  const values = styleValues({ radius, width }, propertiesOf(features));
+  const values = styleValues({ radius, width }, listOf(features));
   const polygons: number[] = [];
   const ringStart = [0];
   const polygonStart = [0];
@@ -149,8 +147,11 @@ export const rangeRings = (
   },
 });
 
+/** What a height is above, as the engine's table of heights has it (`setVolumeHeights`) */
+const ABOVE = { ground: 0, sea: 1, ellipsoid: 2 } as const;
+
 /** What the volume layer keeps and sends to the engine: its features in longitudes and latitudes, their floors and
- * ceilings, a track's points with the relief under them; its public methods are the generated `VolumeLayer`'s
+ * ceilings, a track's points; its public methods are the generated `VolumeLayer`'s
  * (`volumes.api.ts`) */
 export abstract class VolumeLayerBase<P = Properties> extends FeatureLayer<
   P,
@@ -158,8 +159,6 @@ export abstract class VolumeLayerBase<P = Properties> extends FeatureLayer<
   FeatureData<P>,
   GeoJsonRows<P>
 > {
-  /** The relief's altitude at a point, which heights above the ground stand on */
-  readonly #ground: (lonLat: LonLat) => number | undefined;
   /** The circles' radius and the corridors' width the engine's shapes were made with */
   #shaped: Pick<VolumeStyle<P>, 'radius' | 'width'>;
 
@@ -169,7 +168,6 @@ export abstract class VolumeLayerBase<P = Properties> extends FeatureLayer<
   /** @internal */
   constructor(map: GeoMap, data: FeatureData<P>, style: VolumeStyle<P>) {
     super(map, data, style);
-    this.#ground = (lonLat) => map.elevationAt(lonLat);
     this.#shaped = { radius: style.radius, width: style.width };
   }
 
@@ -200,18 +198,18 @@ export abstract class VolumeLayerBase<P = Properties> extends FeatureLayer<
   /** @internal */
   protected readonly kind = 'volumes';
 
-  /** The floors and ceilings: per feature, its heights and whether each is above the sea */
+  /** The floors and ceilings: per feature, its heights and what each is above (`ABOVE`) */
   private heights(): Float32Array {
     const { floor, ceiling, floorReference, ceilingReference } = this.style;
     const { features } = this.rows;
-    const values = styleValues({ floor, ceiling, floorReference, ceilingReference }, propertiesOf(features));
+    const values = styleValues({ floor, ceiling, floorReference, ceilingReference }, listOf(features));
 
     return Float32Array.from(
       features.flatMap((_, i) => [
         metres(values, floor, i),
         metres(values, ceiling, i),
-        values.of(floorReference, i) === 'sea' ? 1 : 0,
-        (values.of(ceilingReference, i) ?? 'sea') === 'sea' ? 1 : 0,
+        ABOVE[values.of(floorReference, i) ?? 'ground'],
+        ABOVE[values.of(ceilingReference, i) ?? 'sea'],
       ]),
     );
   }
@@ -231,7 +229,7 @@ export abstract class VolumeLayerBase<P = Properties> extends FeatureLayer<
     if (typeof filter === 'function')
       return Uint8Array.from(rows.features, (feature, i) => (filter(feature.properties, i) ? 1 : 0));
     if (this.#kept?.style !== style || this.#kept.rows !== rows) {
-      const values = styleValues({}, propertiesOf(rows.features), filter);
+      const values = styleValues({}, listOf(rows.features), filter);
 
       this.#kept = { style, rows, mask: Uint8Array.from(rows.features, (_, i) => (values.keeps(i) ? 1 : 0)) };
     }
@@ -240,13 +238,9 @@ export abstract class VolumeLayerBase<P = Properties> extends FeatureLayer<
   }
 
   /** A track's points (`[lon, lat, altitude]`, metres above the sea) as the engine tests them: the points, the
-   * relief's altitude under each, the features the filter shows (one byte each; empty: all) */
-  private track(points: readonly Position[]): [Float64Array, Float64Array, Uint8Array] {
-    return [
-      Float64Array.from(points.flatMap(([lon = 0, lat = 0, altitude = 0]) => [lon, lat, altitude])),
-      Float64Array.from(points, ([lon = 0, lat = 0]) => this.#ground([lon, lat]) ?? 0),
-      this.kept(),
-    ];
+   * features the filter shows (one byte each; empty: all) */
+  private track(points: readonly Position[]): [Float64Array, Uint8Array] {
+    return [Float64Array.from(points.flatMap(([lon = 0, lat = 0, altitude = 0]) => [lon, lat, altitude])), this.kept()];
   }
 
   /** @internal `at`: the engine's answer, the number of features holding the point, then them */

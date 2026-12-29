@@ -144,6 +144,23 @@ impl Key {
         })
     }
 
+    /// Its child `child`, numbered as Potree does (x the bit 4, y 2, z 1); None past `MAX_DEPTH`
+    #[must_use]
+    pub fn child(&self, child: u32) -> Option<Self> {
+        (self.depth < MAX_DEPTH).then(|| Self {
+            depth: self.depth + 1,
+            x: 2 * self.x + ((child >> 2) & 1),
+            y: 2 * self.y + ((child >> 1) & 1),
+            z: 2 * self.z + (child & 1),
+        })
+    }
+
+    /// Whether it is a node an octree may have: at `MAX_DEPTH` at most, its position within its level
+    #[must_use]
+    pub fn in_octree(&self) -> bool {
+        self.depth <= MAX_DEPTH && [self.x, self.y, self.z].iter().all(|&v| v >> self.depth == 0)
+    }
+
     /// Whether `self` is `other` or below it
     #[must_use]
     pub fn within(&self, other: &Self) -> bool {
@@ -208,7 +225,9 @@ pub fn parse_page(bytes: &[u8]) -> Result<Vec<Entry>, String> {
                 return Err("negative key in a hierarchy page".to_owned());
             };
 
-            if depth > MAX_DEPTH || [x, y, z].iter().any(|&v| v >> depth != 0) {
+            let key = Key { depth, x, y, z };
+
+            if !key.in_octree() {
                 return Err("key out of its level in a hierarchy page".into());
             }
 
@@ -220,7 +239,7 @@ pub fn parse_page(bytes: &[u8]) -> Result<Vec<Entry>, String> {
             }
 
             Ok(Entry {
-                key: Key { depth, x, y, z },
+                key,
                 offset: u64_at(e, 16).unwrap_or(0),
                 size: u32_at(e, 24).unwrap_or(0),
                 count,

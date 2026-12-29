@@ -72,9 +72,6 @@ impl Field {
             return None;
         }
 
-        // A last column one step short of a whole turn: round the world
-        let step = (east - west) / (width - 1) as f64;
-
         u.truncate(n);
         v.truncate(n);
 
@@ -84,7 +81,7 @@ impl Field {
             bounds: [west, south, east, north],
             u,
             v,
-            wraps: (east - west + step - 360.0).abs() < step * 0.5,
+            wraps: goes_round(width, [west, south, east, north]),
             next: None,
             weights: [1.0, 0.0],
         })
@@ -99,47 +96,8 @@ impl Field {
 
     /// The velocity at a longitude and latitude (bilinear, m/s), None outside the field or where it has none
     fn at(&self, lon: f64, lat: f64) -> Option<(f64, f64)> {
-        let [west, south, east, north] = self.bounds;
-        let columns = (self.width - 1) as f64;
-        let mut x = (lon - west) / (east - west) * columns;
-
-        if self.wraps {
-            x = x.rem_euclid(self.width as f64);
-        }
-
-        let y = (north - lat) / (north - south) * (self.height - 1) as f64;
-
-        if !(0.0..=columns + f64::from(u8::from(self.wraps))).contains(&x)
-            || !(0.0..=(self.height - 1) as f64).contains(&y)
-        {
-            return None;
-        }
-
-        let (x0, y0) = (x.floor() as usize, y.floor() as usize);
-        let (fx, fy) = (x - x0 as f64, y - y0 as f64);
-        let column = |c: usize| {
-            if self.wraps {
-                c % self.width
-            } else {
-                c.min(self.width - 1)
-            }
-        };
-        let (c0, c1) = (column(x0), column(x0 + 1));
-        let (r0, r1) = (y0.min(self.height - 1), (y0 + 1).min(self.height - 1));
-        // The four points around, weighed; one of no weight is not read (none there does not matter)
-        let sample = |grid: &[f32]| {
-            [
-                (r0, c0, (1.0 - fx) * (1.0 - fy)),
-                (r0, c1, fx * (1.0 - fy)),
-                (r1, c0, (1.0 - fx) * fy),
-                (r1, c1, fx * fy),
-            ]
-            .iter()
-            .filter(|&&(.., w)| w > 0.0)
-            .map(|&(r, c, w)| f64::from(grid[r * self.width + c]) * w)
-            .sum::<f64>()
-        };
-        let (mut u, mut v) = (sample(&self.u), sample(&self.v));
+        let around = Around::of((self.width, self.height), self.bounds, self.wraps, (lon, lat))?;
+        let (mut u, mut v) = (around.mean(&self.u), around.mean(&self.v));
 
         // With the second field, as much of each as their weights say (the second not read at no weight)
         if let Some((u2, v2)) = self.next.as_ref() {
@@ -147,12 +105,79 @@ impl Field {
 
             (u, v) = (u * a, v * a);
             if b != 0.0 {
-                u += sample(u2) * b;
-                v += sample(v2) * b;
+                u += around.mean(u2) * b;
+                v += around.mean(v2) * b;
             }
         }
 
         (u.is_finite() && v.is_finite()).then_some((u, v))
+    }
+}
+
+/// Whether a grid of `width` columns goes round the world: its last column one step short of a whole turn
+#[must_use]
+pub fn goes_round(width: usize, [west, _, east, _]: [f64; 4]) -> bool {
+    let step = (east - west) / (width.max(2) - 1) as f64;
+
+    (east - west + step - 360.0).abs() < step * 0.5
+}
+
+/// The four points of a grid around a place, each with its weight (bilinear)
+pub struct Around([(usize, f64); 4]);
+
+impl Around {
+    /// Around a longitude and latitude, in a grid of `width` × `height` points (at least 2 × 2) from west to east and
+    /// from north to south, its corner points at `bounds` (west, south, east, north), going round the world if `wraps`
+    /// (`goes_round`); None outside it. A longitude is that of the copy of the world starting at its west: a grid may
+    /// go past 180°
+    #[must_use]
+    pub fn of(
+        (width, height): (usize, usize),
+        [west, south, east, north]: [f64; 4],
+        wraps: bool,
+        (lon, lat): (f64, f64),
+    ) -> Option<Self> {
+        if width < 2 || height < 2 {
+            return None;
+        }
+
+        let mut from_west = lon - west;
+
+        if !(0.0..360.0).contains(&from_west) {
+            from_west = from_west.rem_euclid(360.0);
+        }
+
+        let columns = (width - 1) as f64;
+        let x = from_west / (east - west) * columns;
+        let y = (north - lat) / (north - south) * (height - 1) as f64;
+
+        if !(0.0..=columns + f64::from(u8::from(wraps))).contains(&x) || !(0.0..=(height - 1) as f64).contains(&y) {
+            return None;
+        }
+
+        let (x0, y0) = (x.floor() as usize, y.floor() as usize);
+        let (fx, fy) = (x - x0 as f64, y - y0 as f64);
+        let column = |c: usize| if wraps { c % width } else { c.min(width - 1) };
+        let (c0, c1) = (column(x0), column(x0 + 1));
+        let (r0, r1) = (y0.min(height - 1) * width, (y0 + 1).min(height - 1) * width);
+
+        Some(Self([
+            (r0 + c0, (1.0 - fx) * (1.0 - fy)),
+            (r0 + c1, fx * (1.0 - fy)),
+            (r1 + c0, (1.0 - fx) * fy),
+            (r1 + c1, fx * fy),
+        ]))
+    }
+
+    /// The mean of a grid's `values` around the place; a point of no weight is not read (none there does not matter),
+    /// not a number where another has none
+    #[must_use]
+    pub fn mean(&self, values: &[f32]) -> f64 {
+        self.0
+            .iter()
+            .filter(|&&(_, weight)| weight > 0.0)
+            .map(|&(point, weight)| values.get(point).map_or(f64::NAN, |&value| f64::from(value)) * weight)
+            .sum()
     }
 }
 

@@ -182,15 +182,6 @@ pub struct LineStyle {
     pub dash: Option<(f64, f64)>,
 }
 
-/// Where the lines' points stand when they have a third coordinate
-#[api(rename_all = "lowercase")]
-pub enum AltitudeReference {
-    /// Metres above the ground
-    Ground,
-    /// Metres above the sea
-    Sea,
-}
-
 /// Lines from GeoJSON (line strings, and polygon outlines), styled per feature
 #[api(
     class,
@@ -211,9 +202,10 @@ pub struct LineOptions {
     /// GeoArrow table of them (`geoarrow.linestring`, `.multilinestring`, `.polygon`, `.multipolygon`, `.wkb`)
     #[api(ts = "FeatureLayerData<P>")]
     pub data: Page,
-    /// Lines in space: each point at its third coordinate, metres above the ground (`'ground'`) or above the sea
-    /// (`'sea'`; a point without one at 0), hidden by what stands in front of it (a measure from a roof to the street, a
-    /// flight path, a cable). Without it, the lines lie on the ground (their third coordinates left out)
+    /// Lines in space: each point at its third coordinate, metres above the ground (`'ground'`), the sea (`'sea'`) or
+    /// the ellipsoid (`'ellipsoid'`), 0 for a point without one; hidden by what stands in front of them (a measure from
+    /// a roof to the street, a flight path, a cable). Without it, the lines lie on the ground (their third coordinates
+    /// left out)
     #[api(option)]
     pub altitude_reference: Option<AltitudeReference>,
 }

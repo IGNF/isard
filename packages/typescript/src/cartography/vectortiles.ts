@@ -369,6 +369,16 @@ export class VectorTiles {
     layer.whenRemoved.push(stopOnce);
   }
 
+  /** @internal Whether it was removed (`remove`) */
+  get removed(): boolean {
+    return this.destroyed;
+  }
+
+  /** @internal Its vector layers on the map, but those that only bring labels: what a description puts in its order */
+  get vectorLayers(): Layer[] {
+    return this.layers.filter((l) => l instanceof VectorLayerBase && !l.worksFor && this.map.hasLayer(l));
+  }
+
   /** Removes its layers from the map (those still there) and stops its workers' work */
   remove(): void {
     if (this.destroyed) return;

@@ -145,6 +145,11 @@ impl Tiles3dLayer {
         draws.scene.list_splats(frame.gpu, (&draws.splatted, into), |k| {
             self.content(*tiles.get(k)?).map(|mesh| &mesh.tile)
         });
+        if let Some(error) = draws.scene.refusal() {
+            self.app.host.warn(&format!(
+                "isard: 3D Tiles' splats drawn in the frame's own pass: {error}"
+            ));
+        }
         self.draws = draws;
     }
 

@@ -35,7 +35,7 @@ pub const ADD: wgpu::BlendState = wgpu::BlendState {
     },
 };
 
-/// `Blend::Multiply`: multiplied into what is drawn, its alpha kept (the shadows and the night, a viewshed's tint)
+/// `Blend::Multiply`: multiplied into what is drawn, its alpha kept
 pub const MULTIPLY: wgpu::BlendState = wgpu::BlendState {
     color: wgpu::BlendComponent {
         src_factor: wgpu::BlendFactor::Dst,
@@ -162,7 +162,6 @@ const SUM: wgpu::BlendComponent = wgpu::BlendComponent {
 pub const fn compare(compare: Compare) -> wgpu::CompareFunction {
     match compare {
         Compare::Always => wgpu::CompareFunction::Always,
-        Compare::Less => wgpu::CompareFunction::Less,
         Compare::LessEqual => wgpu::CompareFunction::LessEqual,
         Compare::Equal => wgpu::CompareFunction::Equal,
         Compare::Greater => wgpu::CompareFunction::Greater,
@@ -189,21 +188,10 @@ pub fn stencil(stencil: Stencil) -> wgpu::StencilState {
 
     match stencil {
         Stencil::None => wgpu::StencilState::default(),
-        // z-fail: the front faces behind the ground take one away, the back ones add one
-        Stencil::Count => both(
-            face(
-                wgpu::CompareFunction::Always,
-                (keep, wgpu::StencilOperation::DecrementWrap, keep),
-            ),
-            face(
-                wgpu::CompareFunction::Always,
-                (keep, wgpu::StencilOperation::IncrementWrap, keep),
-            ),
-        ),
-        Stencil::Counted => {
-            let counted = face(wgpu::CompareFunction::NotEqual, (zero, zero, zero));
+        Stencil::Clear => {
+            let clear = face(wgpu::CompareFunction::Always, (zero, zero, zero));
 
-            both(counted, counted)
+            both(clear, clear)
         }
         Stencil::Once => {
             let once = face(

@@ -64,7 +64,8 @@ pub fn units(text: &str) -> Option<(f64, f64)> {
 /// A date in text, its year first, milliseconds since 1970: `2026-10-22`, `2026/10/22`, `2026-10`, `2026`, a time of
 /// day after it (`T12:00`, ` 12:00:00`) and its zone (`Z`, `UTC`, `GMT`, `+02:00`, `+0200`; UTC without one); None for
 /// any other text, never a date guessed. A year has four digits at most, or a sign and the six of ISO 8601
-/// (`+012026-10-22`, `-000044-03-15`)
+/// (`+012026-10-22`, `-000044-03-15`). A day up to 31 past its month's end runs on into the next month, as `Date.parse`
+/// has it in V8: 30 February is 1 or 2 March
 fn date(text: &str) -> Option<f64> {
     let text = without_utc(text.trim());
     let (day, time) = match text.split_once(|c: char| c.is_whitespace() || c == 'T' || c == 't') {

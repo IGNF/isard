@@ -11,8 +11,10 @@
 pub mod handles;
 
 use glam::{DVec2, DVec3};
+use isard_geodesy::crs::longitude_near;
 use isard_graphic_engine::renderer::view::{Clip, NO_CLIP};
 use isard_map::camera::View;
+use isard_map::ground::AltitudeReference;
 use serde::Deserialize;
 
 /// The vertices a polygon keeps at most (`view.wgsl`'s `clip`)
@@ -37,17 +39,6 @@ pub enum ClipVolume {
     Polygon(ClipPolygon),
 }
 
-/// What an altitude is above (the API's `AltitudeReference`, declared with the feature layers')
-#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum AltitudeReference {
-    /// The relief
-    #[default]
-    Ground,
-    /// The ellipsoid
-    Sea,
-}
-
 /// What a clipping volume cuts
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -65,9 +56,10 @@ pub enum Cut {
 #[serde(rename_all = "camelCase")]
 #[cfg_attr(isard_api, api(interface))]
 pub struct ClipVolumeBase {
-    /// Metres of its foot above the ground (or above the ellipsoid, `altitudeReference: 'sea'`); 0 by default
+    /// Metres of its foot above the ground (or above the sea, `altitudeReference: 'sea'`); 0 by default
     pub altitude: Option<f64>,
-    /// What the altitude is above: `'ground'` (the relief, the default) or `'sea'` (the ellipsoid), as the models'
+    /// What the altitude is above: `'ground'` (the relief, the default), `'sea'` (the geoid, as the relief's
+    /// altitudes) or `'ellipsoid'` (a GNSS height)
     pub altitude_reference: Option<AltitudeReference>,
     /// Metres up from its foot
     pub height: f64,
@@ -167,8 +159,8 @@ pub enum Shape {
 pub struct PlacedVolume {
     /// Longitude, latitude (degrees) of its foot's center, the foot's altitude (metres)
     pub foot: DVec3,
-    /// The altitude above the relief (else above the ellipsoid)
-    pub ground: bool,
+    /// What its altitude is above
+    pub reference: AltitudeReference,
     /// Metres up
     pub height: f64,
     /// Radians clockwise from north of a box's length
@@ -186,9 +178,36 @@ impl ClipVolume {
     ///
     /// # Errors
     ///
-    /// When `json` is not a clipping volume: no `shape` among `box`, `cylinder` and `polygon`, a size missing
+    /// When `json` is not a clipping volume: no `shape` among `box`, `cylinder` and `polygon`, a size missing, a
+    /// polygon of fewer than 3 vertices or more than `POLYGON`
     pub fn from_json(json: &str) -> Result<Self, String> {
-        serde_json::from_str(json).map_err(|e| format!("clip volume: {e}"))
+        let mut volume: Self = serde_json::from_str(json).map_err(|e| format!("clip volume: {e}"))?;
+
+        // A size given below 0 is a length all the same: read here once, for the cut and its handles alike
+        match &mut volume {
+            Self::Box(volume) => {
+                volume.base.height = volume.base.height.abs();
+                volume.width = volume.width.abs();
+                volume.length = volume.length.abs();
+            }
+            Self::Cylinder(volume) => {
+                volume.base.height = volume.base.height.abs();
+                volume.radius = volume.radius.abs();
+            }
+            Self::Polygon(volume) => {
+                volume.base.height = volume.base.height.abs();
+
+                let vertices = volume.polygon.len();
+
+                if !(3..=POLYGON).contains(&vertices) {
+                    return Err(format!(
+                        "clip volume: a polygon has 3 to {POLYGON} vertices, not {vertices}"
+                    ));
+                }
+            }
+        }
+
+        Ok(volume)
     }
 
     fn base(&self) -> &ClipVolumeBase {
@@ -207,7 +226,12 @@ impl ClipVolume {
                 DVec2::from_array(*position)
             }
             Self::Polygon(ClipPolygon { polygon, .. }) => {
-                let sum: DVec2 = polygon.iter().map(|vertex| DVec2::from_array(*vertex)).sum();
+                let first = polygon.first().map_or(0.0, |vertex| vertex[0]);
+                // Beside the antimeridian, on the first vertex's side
+                let sum: DVec2 = polygon
+                    .iter()
+                    .map(|&[lon, lat]| DVec2::new(longitude_near(lon, first), lat))
+                    .sum();
 
                 sum / polygon.len().max(1) as f64
             }
@@ -215,7 +239,7 @@ impl ClipVolume {
     }
 
     /// The volume placed on a body of `radius` metres (a polygon's vertices from degrees to metres east and north
-    /// of its center, `POLYGON` at most), its sizes taken as lengths; `rgb` reads a CSS color (RGB 0-1; None for a
+    /// of its center, `POLYGON` at most); `rgb` reads a CSS color (RGB 0-1; None for a
     /// text that is not one: the faces left open)
     #[must_use]
     pub fn placed(&self, radius: f64, rgb: impl Fn(&str) -> Option<[f32; 3]>) -> PlacedVolume {
@@ -226,15 +250,10 @@ impl ClipVolume {
         let along = radius.to_radians();
         let (shape, heading) = match self {
             Self::Box(volume) => (
-                Shape::Box(DVec2::new(volume.width, volume.length).abs() / 2.0),
+                Shape::Box(DVec2::new(volume.width, volume.length) / 2.0),
                 volume.heading.unwrap_or(0.0).to_radians(),
             ),
-            Self::Cylinder(volume) => (
-                Shape::Cylinder {
-                    radius: volume.radius.abs(),
-                },
-                0.0,
-            ),
+            Self::Cylinder(volume) => (Shape::Cylinder { radius: volume.radius }, 0.0),
             // A polygon's vertices are east and north: no heading
             Self::Polygon(volume) => (
                 Shape::Polygon(
@@ -242,7 +261,7 @@ impl ClipVolume {
                         .polygon
                         .iter()
                         .take(POLYGON)
-                        .map(|vertex| (DVec2::from_array(*vertex) - center) * DVec2::new(across, along))
+                        .map(|vertex| from_center(*vertex, center) * DVec2::new(across, along))
                         .collect(),
                 ),
                 0.0,
@@ -251,8 +270,8 @@ impl ClipVolume {
 
         PlacedVolume {
             foot: center.extend(base.altitude.unwrap_or(0.0)),
-            ground: base.altitude_reference.unwrap_or_default() == AltitudeReference::Ground,
-            height: base.height.abs(),
+            reference: base.altitude_reference.unwrap_or_default(),
+            height: base.height,
             heading,
             shape,
             inside: base.cut.unwrap_or_default() == Cut::Inside,
@@ -265,8 +284,14 @@ impl ClipVolume {
     }
 }
 
+/// A polygon's vertex from its center (degrees of longitude and latitude), the short way round
+fn from_center([lon, lat]: [f64; 2], center: DVec2) -> DVec2 {
+    DVec2::new(longitude_near(lon, center.x), lat) - center
+}
+
 impl PlacedVolume {
-    /// The volume in `view`'s local frame, `ground` the relief's altitude at its foot (metres, 0 without)
+    /// The volume in `view`'s local frame, `ground` the altitude its own is counted from at its foot: the relief's,
+    /// the sea level's as the relief draws it, or the ellipsoid's (metres)
     #[must_use]
     pub fn in_view(&self, view: &View, ground: f64) -> Clip {
         let center = DVec3::new(self.foot.x, self.foot.y, self.foot.z + self.height / 2.0 + ground);
@@ -341,13 +366,16 @@ mod tests {
         assert_eq!(placed.foot, DVec3::new(2.0, 48.0, 5.0));
         assert_eq!(placed.shape, Shape::Box(DVec2::new(15.0, 10.0)));
         // Above the relief, what is inside cut, the faces in the default color
-        assert_eq!((placed.height, placed.inside, placed.ground), (12.0, true, true));
+        assert_eq!(
+            (placed.height, placed.inside, placed.reference),
+            (12.0, true, AltitudeReference::Ground)
+        );
         assert!((placed.heading - std::f64::consts::FRAC_PI_2).abs() < 1e-12);
         assert_eq!(placed.section, Some([0.85, 0.81, 0.76]));
     }
 
     #[test]
-    fn a_cylinder_above_the_ellipsoid_cuts_outside_and_leaves_its_faces_open() {
+    fn a_cylinder_above_the_sea_cuts_outside_and_leaves_its_faces_open() {
         let volume = ClipVolume::from_json(
             r#"{"shape":"cylinder","position":[2,48],"radius":4,"height":3,"cut":"outside",
                 "altitudeReference":"sea","sectionColor":null}"#,
@@ -356,11 +384,14 @@ mod tests {
         let placed = volume.placed(6_378_137.0, rgb);
 
         assert_eq!(placed.shape, Shape::Cylinder { radius: 4.0 });
-        assert_eq!((placed.inside, placed.ground, placed.section), (false, false, None));
+        assert_eq!(
+            (placed.inside, placed.reference, placed.section),
+            (false, AltitudeReference::Sea, None)
+        );
     }
 
     #[test]
-    fn a_polygon_keeps_its_first_vertices_in_metres_round_their_mean() {
+    fn a_polygon_has_its_vertices_in_metres_round_their_mean() {
         // A square of two thousandths of a degree a side at the equator
         let volume = ClipVolume::from_json(
             r##"{"shape":"polygon","polygon":[[0,0],[0.002,0],[0.002,0.002],[0,0.002]],"height":3,
@@ -378,19 +409,48 @@ mod tests {
         assert!((vertices[0] - DVec2::new(-side, -side)).length() < 1e-3);
         assert!((vertices[2] - DVec2::new(side, side)).length() < 1e-3);
         assert_eq!((placed.heading, placed.section), (0.0, Some([0.5; 3])));
+    }
 
-        let many: Vec<[f64; 2]> = (0..40).map(|k| [f64::from(k) * 1e-4, 0.0]).collect();
-        let long = ClipVolume::Polygon(ClipPolygon {
-            base: volume.base().clone(),
-            polygon: many,
-        });
+    #[test]
+    fn a_polygon_of_fewer_than_3_or_more_than_16_vertices_is_refused() {
+        let polygon = |vertices: usize| {
+            let vertices: Vec<[f64; 2]> = (0..vertices).map(|k| [k as f64 * 1e-4, 0.0]).collect();
 
-        assert!(matches!(long.placed(6_378_137.0, rgb).shape, Shape::Polygon(kept) if kept.len() == POLYGON));
+            ClipVolume::from_json(&format!(r#"{{"shape":"polygon","polygon":{vertices:?},"height":3}}"#))
+        };
+
+        assert!(polygon(2).is_err() && polygon(17).is_err());
+        assert!(polygon(3).is_ok() && polygon(16).is_ok());
+    }
+
+    #[test]
+    fn a_polygon_across_the_antimeridian_stays_there() {
+        let volume = ClipVolume::from_json(
+            r#"{"shape":"polygon","polygon":[[179.999,0],[-179.999,0],[-179.999,0.002],[179.999,0.002]],"height":3}"#,
+        )
+        .expect("a prism");
+        let placed = volume.placed(6_378_137.0, rgb);
+        let side = 6_378_137.0_f64.to_radians() * 0.001;
+
+        assert!((placed.foot - DVec3::new(180.0, 0.001, 0.0)).length() < 1e-9);
+        assert!(matches!(&placed.shape, Shape::Polygon(v) if (v[1] - DVec2::new(side, -side)).length() < 1e-3));
     }
 
     #[test]
     fn an_object_without_a_known_shape_is_refused() {
         assert!(ClipVolume::from_json(r#"{"shape":"cone","height":3}"#).is_err());
         assert!(ClipVolume::from_json(r#"{"shape":"box","position":[2,48],"height":3}"#).is_err());
+    }
+
+    #[test]
+    fn sizes_below_0_are_lengths_for_the_cut_and_its_handles_alike() {
+        let volume = |width: f64, length: f64, height: f64| {
+            ClipVolume::from_json(&format!(
+                r#"{{"shape":"box","position":[2,48],"width":{width},"length":{length},"height":{height}}}"#
+            ))
+            .expect("a box")
+        };
+
+        assert_eq!(volume(-30.0, -20.0, -12.0), volume(30.0, 20.0, 12.0));
     }
 }

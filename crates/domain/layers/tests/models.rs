@@ -1,10 +1,10 @@
 //! A model layer's instances against `tests/fixtures/model-instances.json`: the numbers the page hands over (recorded by
-//! the TypeScript test) made the floats the vertex shader reads, the origin and footprint, the places along the paths
+//! the TypeScript test) made the floats the vertex shader reads, the origin and the places along the paths
 //! at the map's times and the instances a camera draws (those of the blocks it shows). `ISARD_RECORD_MODELS=1` writes what this code gives.
 
 use isard_layers::city::models::blocks::InstanceBlocks;
 use isard_layers::city::models::paths::Path;
-use isard_layers::city::models::{Instance, ModelLayer, footprint, instance_data, origin_of};
+use isard_layers::city::models::{Instance, ModelLayer, instance_data};
 use serde_json::{Value as Json, json};
 
 /// The Earth's circumference at the equator (metres, 2π × 6 378 137)
@@ -34,21 +34,21 @@ fn made(case: &Json) -> Json {
     let standing = Instance::parse(&numbers(&engine["instances"]));
     let lengths: Vec<u32> = numbers(&engine["lengths"]).iter().map(|&n| n as u32).collect();
     let indices: Vec<u32> = numbers(&engine["indices"]).iter().map(|&n| n as u32).collect();
-    let mut layer = ModelLayer::new(standing.clone(), true);
+    let mut layer = ModelLayer::new(standing.clone(), isard_map::ground::AltitudeReference::Ground);
 
     layer.set_paths(
         &indices,
         Path::parse(&numbers(&engine["times"]), &numbers(&engine["points"]), &lengths),
     );
 
-    let origin = origin_of(&standing);
+    let origin = InstanceBlocks::new(&standing, &|_| 0.0, 0.0, 1.0).origin();
     let order = InstanceBlocks::new(&standing, &|_| 0.0, 0.0, CIRCUMFERENCE)
         .order()
         .to_vec();
     let floats = instance_data(&standing, &order, glam::DVec3::new(1.0, -2.0, 3.0), origin, |_| {
         Some(GROUND)
     });
-    let (min, max) = footprint(&standing, 10.0, CIRCUMFERENCE);
+    let (min, max) = InstanceBlocks::new(&standing, &|_| 0.0, 10.0, CIRCUMFERENCE).footprint();
     let places: Vec<Json> = numbers(&case["times"])
         .iter()
         .map(|&time| {

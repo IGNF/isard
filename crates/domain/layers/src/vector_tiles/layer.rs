@@ -189,7 +189,7 @@ impl VectorTileLayer {
         let json = TaskStyle::to_json(&layers, &self.tiles, self.max_zoom, self.roofs);
 
         match &self.labels {
-            Some(labels) => format!(r#"{},"labels":{labels}}}"#, json.strip_suffix('}').unwrap_or(&json)),
+            Some(labels) => TaskStyle::with_labels(&json, labels),
             None => json,
         }
     }
@@ -207,6 +207,8 @@ impl VectorTileLayer {
             .find(|layer| layer.get("id").and_then(Json::as_str) == Some(id))
             .ok_or_else(|| format!("no style layer \"{id}\" drawn"))?;
         let properties = layer.get(group.key()).cloned().unwrap_or(Json::Object(Vec::new()));
+        // An outline of its own is lines cut from the fill: they appear or go, or only change color
+        let outlined = [properties.get(name).is_some(), value != Json::Null];
         let properties = if value == Json::Null {
             without(&properties, name)
         } else {
@@ -216,7 +218,9 @@ impl VectorTileLayer {
         *layer = with(layer, group.key(), properties);
 
         Ok(match (group, name) {
-            (Group::Layout, "visibility") | (Group::Paint, "line-dasharray") => Restyle::Rules,
+            (Group::Layout, "visibility" | "line-cap" | "line-join" | "line-miter-limit")
+            | (Group::Paint, "line-dasharray") => Restyle::Rules,
+            (Group::Paint, "fill-outline-color") if outlined == [true, true] => Restyle::Styles,
             (Group::Paint, "fill-outline-color" | "fill-antialias") => Restyle::Recut,
             _ => Restyle::Styles,
         })
@@ -439,8 +443,13 @@ impl VectorTileTasks {
                 load.urgent,
             );
         }
-        // A tile's restyle replaces a restyle of it still in flight (a task of the same id)
+        // A tile's restyle replaces a restyle of it still in flight (a task of the same id). It would replace a cut too:
+        // a tile awaited is restyled once its cut came, if it was asked under an older style (`arrived`)
         for node in std::mem::take(&mut self.restyle) {
+            if self.asked_under.contains_key(&node) {
+                continue;
+            }
+
             let task = VectorTileTask {
                 restyle: true,
                 labels_alone: false,
@@ -567,6 +576,14 @@ mod tests {
             layer.set_property(Group::Paint, "water", "fill-outline-color", red.clone()),
             Ok(Restyle::Recut)
         );
+        assert_eq!(
+            layer.set_property(Group::Paint, "water", "fill-outline-color", red.clone()),
+            Ok(Restyle::Styles)
+        );
+        assert_eq!(
+            layer.set_property(Group::Layout, "road", "line-cap", Json::String("round".to_owned())),
+            Ok(Restyle::Rules)
+        );
         assert!(layer.set_property(Group::Paint, "nowhere", "fill-color", red).is_err());
         assert!(!layer.rules().expect("rules")[1].visible);
         assert!(
@@ -610,11 +627,19 @@ mod tests {
             tiles: "t/{z}/{x}/{y}".to_owned(),
             max_zoom: 14,
             rasters: Vec::new(),
+            unread: Vec::new(),
         };
         let raised = |_: usize, layer: &Json| layer.get("type").and_then(Json::as_str) == Some("fill-extrusion");
         let buildings = VectorTileLayer::of_style(&loaded, raised, RoofMode::Data);
 
-        assert_eq!(buildings.layers.len(), 2);
+        let least: Vec<f64> = buildings
+            .rules()
+            .expect("rules")
+            .iter()
+            .map(|rule| rule.min_zoom)
+            .collect();
+
+        assert_eq!(least, [14.0, 13.5]);
     }
 
     /// The tasks a fake host was given: (node, its input read back)
@@ -675,6 +700,41 @@ mod tests {
 
         // Other labels: cut again
         assert!(tasks.set_labels(r#"{"layers":[],"roofs":true}"#.to_owned()));
+    }
+
+    #[test]
+    fn a_tile_being_cut_is_not_restyled_in_place_of_its_cut() {
+        let started = Started::default();
+        let mut tasks = VectorTileTasks::default();
+        let key = isard_map::camera::tiles::tile_key(3, 1, 1);
+        let mut load = Work::<()> {
+            load: vec![isard_graphic_engine::streaming::Load {
+                node: 7,
+                key,
+                urgent: false,
+            }],
+            ..Work::default()
+        };
+        let ids = || -> Vec<(u32, bool)> { started.0.borrow().iter().map(|(id, t)| (*id, t.restyle)).collect() };
+
+        tasks.set_host(Box::new(started.clone()));
+        tasks.set_layer(layer()).expect("a style");
+        // Tile 7, drawn, is cut again and recolored in the same frame, then recolored while its cut is in flight
+        tasks.restyle(vec![7]);
+        tasks.dispatch(&mut load, 18, |_| key, |_| true);
+        assert_eq!(ids(), [(7, false)]);
+
+        tasks
+            .set_property((Group::Paint, "water", "fill-color"), Json::String("red".to_owned()))
+            .expect("set");
+        tasks.restyle(vec![7]);
+        tasks.dispatch(&mut Work::<()>::default(), 18, |_| key, |_| true);
+        assert_eq!(ids(), [(7, false)]);
+
+        // Its cut there, under the former color: restyled
+        tasks.arrived(7);
+        tasks.dispatch(&mut Work::<()>::default(), 18, |_| key, |_| true);
+        assert_eq!(ids(), [(7, false), (7, true)]);
     }
 
     #[test]

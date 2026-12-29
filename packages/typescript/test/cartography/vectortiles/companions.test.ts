@@ -113,3 +113,29 @@ test("the labels' `layers` throws: said once, again no more when the camera stop
   expect(engine.args('setVectorTileLabelStyle')).toEqual([]);
   expect(engine.args('setVectorTileLayer')).toEqual([]);
 });
+
+test("a vector layer hidden hides its style's rasters and its 3D buildings, shown again with it", async () => {
+  const { map, engine } = await create();
+  const style = {
+    version: 8,
+    sources: {
+      planet: { type: 'vector', tiles: ['https://t/{z}/{x}/{y}.pbf'] },
+      shade: { type: 'raster', tiles: ['https://t/{z}/{x}/{y}.png'], maxzoom: 6, tileSize: 256 },
+    },
+    layers: [{ id: 'relief', type: 'raster', source: 'shade' }],
+  };
+  const layer = new VectorTiles(map, { style: style as never }).vectors({
+    buildings3d: { url: 'https://t/tileset.json' },
+  });
+
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  layer.setVisible(false);
+  expect(engine.last('setRasterStyle')?.[1]).toBe(0);
+  expect(engine.last('setTiles3dShown')?.[1]).toBe(false);
+  // The camera moved while hidden: still hidden
+  map.emit('move', map.getCamera());
+  expect(engine.last('setRasterStyle')?.[1]).toBe(0);
+  layer.setVisible(true);
+  expect(engine.last('setRasterStyle')?.[1]).toBe(1);
+  expect(engine.last('setTiles3dShown')?.[1]).toBe(true);
+});

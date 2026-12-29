@@ -20,6 +20,7 @@
 //! - `xml`: what the XML readers share (COLLADA's here, a WMTS's capabilities in `isard-services`): an event's text
 
 pub mod bmp;
+mod budget;
 pub mod bytes;
 pub mod collada;
 pub mod draco;

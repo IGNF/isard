@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { addCrsGrid, type CrsGridHost } from '../../src/cartography/coordinate-grids.ts';
+import { addCrsGrid, addMgrsGrid, type CrsGridHost } from '../../src/cartography/coordinate-grids.ts';
 import type { Feature } from '../../src/data/features.ts';
 import { getCrs } from '../../src/geodesy/geodesy.api.ts';
 import { typedCoordinates } from '../../src/ui/search.ts';
@@ -37,6 +37,20 @@ const host = (bounds: [number, number, number, number], perPixel: number) => {
 
   return { map, data, sets, moves };
 };
+
+describe('a grid removed before its module is ready', () => {
+  test('draws nothing', async () => {
+    const { map, sets } = host([2.3, 48.83, 2.4, 48.89], 10);
+    const grids = [addMgrsGrid(map), addCrsGrid(map)];
+
+    grids.forEach((grid) => {
+      grid.remove();
+    });
+    await Promise.all(grids.map((grid) => grid.ready));
+
+    expect(sets).toEqual({ lines: 0, labels: 0, fills: 0 });
+  });
+});
 
 describe('CRS grid', () => {
   test("Lambert-93's lines every round step over the view, each straight in Lambert-93, labelled in kilometres", async () => {

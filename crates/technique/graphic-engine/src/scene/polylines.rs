@@ -123,9 +123,9 @@ pub fn piece_heights(geometry: &Polylines, points: &[DVec2], built: &[Piece], he
 }
 
 /// A line layer's pieces (`pieces`), the table of their lines (feature and length of each), their origin, and the
-/// heights of the pieces' ends if the points have some (`heights`, one per point; empty: on the ground). Each line is an
-/// edge from its first point to its last, along its points; `start` and `feature` as they come from the page, whatever
-/// their lengths and values
+/// heights of the pieces' ends if the points have some (`heights`, one per point; empty: on the ground). Each line is
+/// an edge from its first point to its last, along its points; `start` and `feature` as they come from the page,
+/// whatever their lengths and values
 #[must_use]
 pub fn line_layer(geometry: &Polylines, heights: &[f64]) -> (pieces::Pieces, Vec<f32>, DVec2, Option<Vec<[f32; 2]>>) {
     let points = points(geometry.points);

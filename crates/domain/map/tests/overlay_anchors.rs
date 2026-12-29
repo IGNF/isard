@@ -1,8 +1,8 @@
-//! What a layer over the ground reads of the view against its characterization (`tests/fixtures/overlay-anchors.json`,
-//! recorded once on the old code before slice 14.4 moved it here): the uniforms of its anchor (`overlay.wgsl`'s
+//! What a layer over the ground reads of the view against a frozen reference (`tests/fixtures/overlay-anchors.json`):
+//! the uniforms of its anchor (`overlay.wgsl`'s
 //! `Anchor`, `isard_graphic_engine::renderer::overlay`, the camera given by `visible::layer_camera`), how it looks for
 //! its squares in view (`visible::look`) and the ranges of items those squares hold, in order and nearest first. Views
-//! flat, tilted, turned, on the globe, past the antimeridian and in relief. Read only: the fixture is the old code's.
+//! flat, tilted, turned, on the globe, past the antimeridian and in relief. Read only: the fixture is never written again.
 
 use glam::DVec2;
 use isard_geodesy::crs::mercator;
@@ -159,7 +159,7 @@ fn worked_out() -> Json {
         .collect();
 
     json!({
-        "about": "What a layer over the ground reads of the view, recorded on the old code (isard_core::draw::overlay::AnchorUniforms, isard_scene::overlay::look, isard_core::mesh::pieces::Visible) before slice 14.4 moved it. uniforms: AnchorUniforms as 32 floats (four vec2, six vec4); look: low, high, shift, margin, far; squares and ranges of a 24 x 18 grid around the center, start[s + 1] = start[s] + (7 s + 3) % 4.",
+        "about": "What a layer over the ground reads of the view, a frozen reference. uniforms: AnchorUniforms as 32 floats (four vec2, six vec4); look: low, high, shift, margin, far; squares and ranges of a 24 x 18 grid around the center, start[s + 1] = start[s] + (7 s + 3) % 4.",
         "tolerance": "1e-12 relative (JSON's last bit); the f32 uniforms written as f64",
         "cases": cases,
     })

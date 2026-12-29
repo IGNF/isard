@@ -9,7 +9,14 @@
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652000.25, 6862000, 35.5] },
-          "properties": { "fid": 1, "name": "Site « 0 »\n", "height": 0, "floors": -3 }
+          "properties": {
+            "fid": 1,
+            "name": "Site « 0 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 0",
+            "HAUTEUR": 0,
+            "floors": -3
+          }
         },
         {
           "type": "Feature",
@@ -17,7 +24,14 @@
             "type": "LineString",
             "coordinates": [[652000, 6862000], [652010, 6862000], [652010, 6862010], [652000, 6862000]]
           },
-          "properties": { "fid": 2, "name": "Site « 1 »\n", "height": 0.25, "floors": -2 }
+          "properties": {
+            "fid": 2,
+            "name": "Site « 1 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 1",
+            "HAUTEUR": 0.25,
+            "floors": -2
+          }
         },
         {
           "type": "Feature",
@@ -28,12 +42,26 @@
               [[652000, 6862000], [652010, 6862000], [652010, 6862010], [652000, 6862000]]
             ]
           },
-          "properties": { "fid": 3, "name": "Site « 2 »\n", "height": 0.5, "floors": -1 }
+          "properties": {
+            "fid": 3,
+            "name": "Site « 2 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 2",
+            "HAUTEUR": 0.5,
+            "floors": -1
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "MultiPoint", "coordinates": [[652000, 6862000], [652001, 6862000]] },
-          "properties": { "fid": 4, "name": "Site « 3 »\n", "height": 0.75, "floors": 0 }
+          "properties": {
+            "fid": 4,
+            "name": "Site « 3 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 3",
+            "HAUTEUR": 0.75,
+            "floors": 0
+          }
         },
         {
           "type": "Feature",
@@ -44,7 +72,14 @@
               [[652000, 6862000], [652006, 6862000], [652006, 6862006], [652000, 6862000]]
             ]
           },
-          "properties": { "fid": 5, "name": null, "height": 1, "floors": 1 }
+          "properties": {
+            "fid": 5,
+            "name": null,
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 4",
+            "HAUTEUR": 1,
+            "floors": 1
+          }
         },
         {
           "type": "Feature",
@@ -58,7 +93,14 @@
               [[[652000, 6862000], [652007, 6862000], [652007, 6862007], [652000, 6862000]]]
             ]
           },
-          "properties": { "fid": 6, "name": "Site « 5 »\n", "height": 1.25, "floors": 2 }
+          "properties": {
+            "fid": 6,
+            "name": "Site « 5 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 5",
+            "HAUTEUR": 1.25,
+            "floors": 2
+          }
         },
         {
           "type": "Feature",
@@ -72,12 +114,26 @@
               }
             ]
           },
-          "properties": { "fid": 7, "name": "Site « 6 »\n", "height": 1.5, "floors": 3 }
+          "properties": {
+            "fid": 7,
+            "name": "Site « 6 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 6",
+            "HAUTEUR": 1.5,
+            "floors": 3
+          }
         },
         {
           "type": "Feature",
           "geometry": null,
-          "properties": { "fid": 8, "name": "Site « 7 »\n", "height": 1.75, "floors": 4 }
+          "properties": {
+            "fid": 8,
+            "name": "Site « 7 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 7",
+            "HAUTEUR": 1.75,
+            "floors": 4
+          }
         },
         {
           "type": "Feature",
@@ -786,757 +842,1814 @@
               [652699, 6862087.375]
             ]
           },
-          "properties": { "fid": 9, "name": "Site « 8 »\n", "height": 2, "floors": 5 }
+          "properties": {
+            "fid": 9,
+            "name": "Site « 8 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 8",
+            "HAUTEUR": 2,
+            "floors": 5
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652000, 6862000] },
-          "properties": { "fid": 10, "name": null, "height": 2.25, "floors": 6 }
+          "properties": {
+            "fid": 10,
+            "name": null,
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 9",
+            "HAUTEUR": 2.25,
+            "floors": 6
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652001, 6861999] },
-          "properties": { "fid": 11, "name": "Site « 10 »\n", "height": 2.5, "floors": 7 }
+          "properties": {
+            "fid": 11,
+            "name": "Site « 10 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 10",
+            "HAUTEUR": 2.5,
+            "floors": 7
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652002, 6861998] },
-          "properties": { "fid": 12, "name": "Site « 11 »\n", "height": 2.75, "floors": 8 }
+          "properties": {
+            "fid": 12,
+            "name": "Site « 11 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 11",
+            "HAUTEUR": 2.75,
+            "floors": 8
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652003, 6861997] },
-          "properties": { "fid": 13, "name": "Site « 12 »\n", "height": 3, "floors": 9 }
+          "properties": {
+            "fid": 13,
+            "name": "Site « 12 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 12",
+            "HAUTEUR": 3,
+            "floors": 9
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652004, 6861996] },
-          "properties": { "fid": 14, "name": "Site « 13 »\n", "height": 3.25, "floors": 10 }
+          "properties": {
+            "fid": 14,
+            "name": "Site « 13 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 13",
+            "HAUTEUR": 3.25,
+            "floors": 10
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652005, 6861995] },
-          "properties": { "fid": 15, "name": null, "height": 3.5, "floors": 11 }
+          "properties": {
+            "fid": 15,
+            "name": null,
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 14",
+            "HAUTEUR": 3.5,
+            "floors": 11
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652006, 6861994] },
-          "properties": { "fid": 16, "name": "Site « 15 »\n", "height": 3.75, "floors": 12 }
+          "properties": {
+            "fid": 16,
+            "name": "Site « 15 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 15",
+            "HAUTEUR": 3.75,
+            "floors": 12
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652007, 6861993] },
-          "properties": { "fid": 17, "name": "Site « 16 »\n", "height": 4, "floors": 13 }
+          "properties": {
+            "fid": 17,
+            "name": "Site « 16 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 16",
+            "HAUTEUR": 4,
+            "floors": 13
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652008, 6861992] },
-          "properties": { "fid": 18, "name": "Site « 17 »\n", "height": 4.25, "floors": 14 }
+          "properties": {
+            "fid": 18,
+            "name": "Site « 17 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 17",
+            "HAUTEUR": 4.25,
+            "floors": 14
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652009, 6861991] },
-          "properties": { "fid": 19, "name": "Site « 18 »\n", "height": 4.5, "floors": 15 }
+          "properties": {
+            "fid": 19,
+            "name": "Site « 18 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 18",
+            "HAUTEUR": 4.5,
+            "floors": 15
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652010, 6861990] },
-          "properties": { "fid": 20, "name": null, "height": 4.75, "floors": 16 }
+          "properties": {
+            "fid": 20,
+            "name": null,
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 19",
+            "HAUTEUR": 4.75,
+            "floors": 16
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652011, 6861989] },
-          "properties": { "fid": 21, "name": "Site « 20 »\n", "height": 5, "floors": 17 }
+          "properties": {
+            "fid": 21,
+            "name": "Site « 20 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 20",
+            "HAUTEUR": 5,
+            "floors": 17
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652012, 6861988] },
-          "properties": { "fid": 22, "name": "Site « 21 »\n", "height": 5.25, "floors": 18 }
+          "properties": {
+            "fid": 22,
+            "name": "Site « 21 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 21",
+            "HAUTEUR": 5.25,
+            "floors": 18
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652013, 6861987] },
-          "properties": { "fid": 23, "name": "Site « 22 »\n", "height": 5.5, "floors": 19 }
+          "properties": {
+            "fid": 23,
+            "name": "Site « 22 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 22",
+            "HAUTEUR": 5.5,
+            "floors": 19
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652014, 6861986] },
-          "properties": { "fid": 24, "name": "Site « 23 »\n", "height": 5.75, "floors": 20 }
+          "properties": {
+            "fid": 24,
+            "name": "Site « 23 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 23",
+            "HAUTEUR": 5.75,
+            "floors": 20
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652015, 6861985] },
-          "properties": { "fid": 25, "name": null, "height": 6, "floors": 21 }
+          "properties": {
+            "fid": 25,
+            "name": null,
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 24",
+            "HAUTEUR": 6,
+            "floors": 21
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652016, 6861984] },
-          "properties": { "fid": 26, "name": "Site « 25 »\n", "height": 6.25, "floors": 22 }
+          "properties": {
+            "fid": 26,
+            "name": "Site « 25 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 25",
+            "HAUTEUR": 6.25,
+            "floors": 22
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652017, 6861983] },
-          "properties": { "fid": 27, "name": "Site « 26 »\n", "height": 6.5, "floors": 23 }
+          "properties": {
+            "fid": 27,
+            "name": "Site « 26 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 26",
+            "HAUTEUR": 6.5,
+            "floors": 23
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652018, 6861982] },
-          "properties": { "fid": 28, "name": "Site « 27 »\n", "height": 6.75, "floors": 24 }
+          "properties": {
+            "fid": 28,
+            "name": "Site « 27 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 27",
+            "HAUTEUR": 6.75,
+            "floors": 24
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652019, 6861981] },
-          "properties": { "fid": 29, "name": "Site « 28 »\n", "height": 7, "floors": 25 }
+          "properties": {
+            "fid": 29,
+            "name": "Site « 28 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 28",
+            "HAUTEUR": 7,
+            "floors": 25
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652020, 6861980] },
-          "properties": { "fid": 30, "name": null, "height": 7.25, "floors": 26 }
+          "properties": {
+            "fid": 30,
+            "name": null,
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 29",
+            "HAUTEUR": 7.25,
+            "floors": 26
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652021, 6861979] },
-          "properties": { "fid": 31, "name": "Site « 30 »\n", "height": 7.5, "floors": 27 }
+          "properties": {
+            "fid": 31,
+            "name": "Site « 30 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 30",
+            "HAUTEUR": 7.5,
+            "floors": 27
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652022, 6861978] },
-          "properties": { "fid": 32, "name": "Site « 31 »\n", "height": 7.75, "floors": 28 }
+          "properties": {
+            "fid": 32,
+            "name": "Site « 31 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 31",
+            "HAUTEUR": 7.75,
+            "floors": 28
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652023, 6861977] },
-          "properties": { "fid": 33, "name": "Site « 32 »\n", "height": 8, "floors": 29 }
+          "properties": {
+            "fid": 33,
+            "name": "Site « 32 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 32",
+            "HAUTEUR": 8,
+            "floors": 29
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652024, 6861976] },
-          "properties": { "fid": 34, "name": "Site « 33 »\n", "height": 8.25, "floors": 30 }
+          "properties": {
+            "fid": 34,
+            "name": "Site « 33 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 33",
+            "HAUTEUR": 8.25,
+            "floors": 30
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652025, 6861975] },
-          "properties": { "fid": 35, "name": null, "height": 8.5, "floors": 31 }
+          "properties": {
+            "fid": 35,
+            "name": null,
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 34",
+            "HAUTEUR": 8.5,
+            "floors": 31
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652026, 6861974] },
-          "properties": { "fid": 36, "name": "Site « 35 »\n", "height": 8.75, "floors": 32 }
+          "properties": {
+            "fid": 36,
+            "name": "Site « 35 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 35",
+            "HAUTEUR": 8.75,
+            "floors": 32
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652027, 6861973] },
-          "properties": { "fid": 37, "name": "Site « 36 »\n", "height": 9, "floors": 33 }
+          "properties": {
+            "fid": 37,
+            "name": "Site « 36 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 36",
+            "HAUTEUR": 9,
+            "floors": 33
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652028, 6861972] },
-          "properties": { "fid": 38, "name": "Site « 37 »\n", "height": 9.25, "floors": 34 }
+          "properties": {
+            "fid": 38,
+            "name": "Site « 37 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 37",
+            "HAUTEUR": 9.25,
+            "floors": 34
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652029, 6861971] },
-          "properties": { "fid": 39, "name": "Site « 38 »\n", "height": 9.5, "floors": 35 }
+          "properties": {
+            "fid": 39,
+            "name": "Site « 38 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 38",
+            "HAUTEUR": 9.5,
+            "floors": 35
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652030, 6861970] },
-          "properties": { "fid": 40, "name": null, "height": 9.75, "floors": 36 }
+          "properties": {
+            "fid": 40,
+            "name": null,
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 39",
+            "HAUTEUR": 9.75,
+            "floors": 36
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652031, 6861969] },
-          "properties": { "fid": 41, "name": "Site « 40 »\n", "height": 10, "floors": 37 }
+          "properties": {
+            "fid": 41,
+            "name": "Site « 40 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 40",
+            "HAUTEUR": 10,
+            "floors": 37
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652032, 6861968] },
-          "properties": { "fid": 42, "name": "Site « 41 »\n", "height": 10.25, "floors": 38 }
+          "properties": {
+            "fid": 42,
+            "name": "Site « 41 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 41",
+            "HAUTEUR": 10.25,
+            "floors": 38
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652033, 6861967] },
-          "properties": { "fid": 43, "name": "Site « 42 »\n", "height": 10.5, "floors": 39 }
+          "properties": {
+            "fid": 43,
+            "name": "Site « 42 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 42",
+            "HAUTEUR": 10.5,
+            "floors": 39
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652034, 6861966] },
-          "properties": { "fid": 44, "name": "Site « 43 »\n", "height": 10.75, "floors": 40 }
+          "properties": {
+            "fid": 44,
+            "name": "Site « 43 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 43",
+            "HAUTEUR": 10.75,
+            "floors": 40
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652035, 6861965] },
-          "properties": { "fid": 45, "name": null, "height": 11, "floors": 41 }
+          "properties": {
+            "fid": 45,
+            "name": null,
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 44",
+            "HAUTEUR": 11,
+            "floors": 41
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652036, 6861964] },
-          "properties": { "fid": 46, "name": "Site « 45 »\n", "height": 11.25, "floors": 42 }
+          "properties": {
+            "fid": 46,
+            "name": "Site « 45 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 45",
+            "HAUTEUR": 11.25,
+            "floors": 42
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652037, 6861963] },
-          "properties": { "fid": 47, "name": "Site « 46 »\n", "height": 11.5, "floors": 43 }
+          "properties": {
+            "fid": 47,
+            "name": "Site « 46 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 46",
+            "HAUTEUR": 11.5,
+            "floors": 43
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652038, 6861962] },
-          "properties": { "fid": 48, "name": "Site « 47 »\n", "height": 11.75, "floors": 44 }
+          "properties": {
+            "fid": 48,
+            "name": "Site « 47 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 47",
+            "HAUTEUR": 11.75,
+            "floors": 44
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652039, 6861961] },
-          "properties": { "fid": 49, "name": "Site « 48 »\n", "height": 12, "floors": 45 }
+          "properties": {
+            "fid": 49,
+            "name": "Site « 48 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 48",
+            "HAUTEUR": 12,
+            "floors": 45
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652040, 6861960] },
-          "properties": { "fid": 50, "name": null, "height": 12.25, "floors": 46 }
+          "properties": {
+            "fid": 50,
+            "name": null,
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 49",
+            "HAUTEUR": 12.25,
+            "floors": 46
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652041, 6861959] },
-          "properties": { "fid": 51, "name": "Site « 50 »\n", "height": 12.5, "floors": 47 }
+          "properties": {
+            "fid": 51,
+            "name": "Site « 50 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 50",
+            "HAUTEUR": 12.5,
+            "floors": 47
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652042, 6861958] },
-          "properties": { "fid": 52, "name": "Site « 51 »\n", "height": 12.75, "floors": 48 }
+          "properties": {
+            "fid": 52,
+            "name": "Site « 51 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 51",
+            "HAUTEUR": 12.75,
+            "floors": 48
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652043, 6861957] },
-          "properties": { "fid": 53, "name": "Site « 52 »\n", "height": 13, "floors": 49 }
+          "properties": {
+            "fid": 53,
+            "name": "Site « 52 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 52",
+            "HAUTEUR": 13,
+            "floors": 49
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652044, 6861956] },
-          "properties": { "fid": 54, "name": "Site « 53 »\n", "height": 13.25, "floors": 50 }
+          "properties": {
+            "fid": 54,
+            "name": "Site « 53 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 53",
+            "HAUTEUR": 13.25,
+            "floors": 50
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652045, 6861955] },
-          "properties": { "fid": 55, "name": null, "height": 13.5, "floors": 51 }
+          "properties": {
+            "fid": 55,
+            "name": null,
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 54",
+            "HAUTEUR": 13.5,
+            "floors": 51
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652046, 6861954] },
-          "properties": { "fid": 56, "name": "Site « 55 »\n", "height": 13.75, "floors": 52 }
+          "properties": {
+            "fid": 56,
+            "name": "Site « 55 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 55",
+            "HAUTEUR": 13.75,
+            "floors": 52
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652047, 6861953] },
-          "properties": { "fid": 57, "name": "Site « 56 »\n", "height": 14, "floors": 53 }
+          "properties": {
+            "fid": 57,
+            "name": "Site « 56 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 56",
+            "HAUTEUR": 14,
+            "floors": 53
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652048, 6861952] },
-          "properties": { "fid": 58, "name": "Site « 57 »\n", "height": 14.25, "floors": 54 }
+          "properties": {
+            "fid": 58,
+            "name": "Site « 57 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 57",
+            "HAUTEUR": 14.25,
+            "floors": 54
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652049, 6861951] },
-          "properties": { "fid": 59, "name": "Site « 58 »\n", "height": 14.5, "floors": 55 }
+          "properties": {
+            "fid": 59,
+            "name": "Site « 58 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 58",
+            "HAUTEUR": 14.5,
+            "floors": 55
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652050, 6861950] },
-          "properties": { "fid": 60, "name": null, "height": 14.75, "floors": 56 }
+          "properties": {
+            "fid": 60,
+            "name": null,
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 59",
+            "HAUTEUR": 14.75,
+            "floors": 56
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652051, 6861949] },
-          "properties": { "fid": 61, "name": "Site « 60 »\n", "height": 15, "floors": 57 }
+          "properties": {
+            "fid": 61,
+            "name": "Site « 60 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 60",
+            "HAUTEUR": 15,
+            "floors": 57
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652052, 6861948] },
-          "properties": { "fid": 62, "name": "Site « 61 »\n", "height": 15.25, "floors": 58 }
+          "properties": {
+            "fid": 62,
+            "name": "Site « 61 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 61",
+            "HAUTEUR": 15.25,
+            "floors": 58
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652053, 6861947] },
-          "properties": { "fid": 63, "name": "Site « 62 »\n", "height": 15.5, "floors": 59 }
+          "properties": {
+            "fid": 63,
+            "name": "Site « 62 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 62",
+            "HAUTEUR": 15.5,
+            "floors": 59
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652054, 6861946] },
-          "properties": { "fid": 64, "name": "Site « 63 »\n", "height": 15.75, "floors": 60 }
+          "properties": {
+            "fid": 64,
+            "name": "Site « 63 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 63",
+            "HAUTEUR": 15.75,
+            "floors": 60
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652055, 6861945] },
-          "properties": { "fid": 65, "name": null, "height": 16, "floors": 61 }
+          "properties": {
+            "fid": 65,
+            "name": null,
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 64",
+            "HAUTEUR": 16,
+            "floors": 61
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652056, 6861944] },
-          "properties": { "fid": 66, "name": "Site « 65 »\n", "height": 16.25, "floors": 62 }
+          "properties": {
+            "fid": 66,
+            "name": "Site « 65 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 65",
+            "HAUTEUR": 16.25,
+            "floors": 62
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652057, 6861943] },
-          "properties": { "fid": 67, "name": "Site « 66 »\n", "height": 16.5, "floors": 63 }
+          "properties": {
+            "fid": 67,
+            "name": "Site « 66 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 66",
+            "HAUTEUR": 16.5,
+            "floors": 63
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652058, 6861942] },
-          "properties": { "fid": 68, "name": "Site « 67 »\n", "height": 16.75, "floors": 64 }
+          "properties": {
+            "fid": 68,
+            "name": "Site « 67 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 67",
+            "HAUTEUR": 16.75,
+            "floors": 64
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652059, 6861941] },
-          "properties": { "fid": 69, "name": "Site « 68 »\n", "height": 17, "floors": 65 }
+          "properties": {
+            "fid": 69,
+            "name": "Site « 68 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 68",
+            "HAUTEUR": 17,
+            "floors": 65
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652060, 6861940] },
-          "properties": { "fid": 70, "name": null, "height": 17.25, "floors": 66 }
+          "properties": {
+            "fid": 70,
+            "name": null,
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 69",
+            "HAUTEUR": 17.25,
+            "floors": 66
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652061, 6861939] },
-          "properties": { "fid": 71, "name": "Site « 70 »\n", "height": 17.5, "floors": 67 }
+          "properties": {
+            "fid": 71,
+            "name": "Site « 70 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 70",
+            "HAUTEUR": 17.5,
+            "floors": 67
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652062, 6861938] },
-          "properties": { "fid": 72, "name": "Site « 71 »\n", "height": 17.75, "floors": 68 }
+          "properties": {
+            "fid": 72,
+            "name": "Site « 71 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 71",
+            "HAUTEUR": 17.75,
+            "floors": 68
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652063, 6861937] },
-          "properties": { "fid": 73, "name": "Site « 72 »\n", "height": 18, "floors": 69 }
+          "properties": {
+            "fid": 73,
+            "name": "Site « 72 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 72",
+            "HAUTEUR": 18,
+            "floors": 69
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652064, 6861936] },
-          "properties": { "fid": 74, "name": "Site « 73 »\n", "height": 18.25, "floors": 70 }
+          "properties": {
+            "fid": 74,
+            "name": "Site « 73 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 73",
+            "HAUTEUR": 18.25,
+            "floors": 70
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652065, 6861935] },
-          "properties": { "fid": 75, "name": null, "height": 18.5, "floors": 71 }
+          "properties": {
+            "fid": 75,
+            "name": null,
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 74",
+            "HAUTEUR": 18.5,
+            "floors": 71
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652066, 6861934] },
-          "properties": { "fid": 76, "name": "Site « 75 »\n", "height": 18.75, "floors": 72 }
+          "properties": {
+            "fid": 76,
+            "name": "Site « 75 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 75",
+            "HAUTEUR": 18.75,
+            "floors": 72
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652067, 6861933] },
-          "properties": { "fid": 77, "name": "Site « 76 »\n", "height": 19, "floors": 73 }
+          "properties": {
+            "fid": 77,
+            "name": "Site « 76 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 76",
+            "HAUTEUR": 19,
+            "floors": 73
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652068, 6861932] },
-          "properties": { "fid": 78, "name": "Site « 77 »\n", "height": 19.25, "floors": 74 }
+          "properties": {
+            "fid": 78,
+            "name": "Site « 77 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 77",
+            "HAUTEUR": 19.25,
+            "floors": 74
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652069, 6861931] },
-          "properties": { "fid": 79, "name": "Site « 78 »\n", "height": 19.5, "floors": 75 }
+          "properties": {
+            "fid": 79,
+            "name": "Site « 78 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 78",
+            "HAUTEUR": 19.5,
+            "floors": 75
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652070, 6861930] },
-          "properties": { "fid": 80, "name": null, "height": 19.75, "floors": 76 }
+          "properties": {
+            "fid": 80,
+            "name": null,
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 79",
+            "HAUTEUR": 19.75,
+            "floors": 76
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652071, 6861929] },
-          "properties": { "fid": 81, "name": "Site « 80 »\n", "height": 20, "floors": 77 }
+          "properties": {
+            "fid": 81,
+            "name": "Site « 80 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 80",
+            "HAUTEUR": 20,
+            "floors": 77
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652072, 6861928] },
-          "properties": { "fid": 82, "name": "Site « 81 »\n", "height": 20.25, "floors": 78 }
+          "properties": {
+            "fid": 82,
+            "name": "Site « 81 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 81",
+            "HAUTEUR": 20.25,
+            "floors": 78
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652073, 6861927] },
-          "properties": { "fid": 83, "name": "Site « 82 »\n", "height": 20.5, "floors": 79 }
+          "properties": {
+            "fid": 83,
+            "name": "Site « 82 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 82",
+            "HAUTEUR": 20.5,
+            "floors": 79
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652074, 6861926] },
-          "properties": { "fid": 84, "name": "Site « 83 »\n", "height": 20.75, "floors": 80 }
+          "properties": {
+            "fid": 84,
+            "name": "Site « 83 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 83",
+            "HAUTEUR": 20.75,
+            "floors": 80
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652075, 6861925] },
-          "properties": { "fid": 85, "name": null, "height": 21, "floors": 81 }
+          "properties": {
+            "fid": 85,
+            "name": null,
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 84",
+            "HAUTEUR": 21,
+            "floors": 81
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652076, 6861924] },
-          "properties": { "fid": 86, "name": "Site « 85 »\n", "height": 21.25, "floors": 82 }
+          "properties": {
+            "fid": 86,
+            "name": "Site « 85 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 85",
+            "HAUTEUR": 21.25,
+            "floors": 82
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652077, 6861923] },
-          "properties": { "fid": 87, "name": "Site « 86 »\n", "height": 21.5, "floors": 83 }
+          "properties": {
+            "fid": 87,
+            "name": "Site « 86 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 86",
+            "HAUTEUR": 21.5,
+            "floors": 83
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652078, 6861922] },
-          "properties": { "fid": 88, "name": "Site « 87 »\n", "height": 21.75, "floors": 84 }
+          "properties": {
+            "fid": 88,
+            "name": "Site « 87 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 87",
+            "HAUTEUR": 21.75,
+            "floors": 84
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652079, 6861921] },
-          "properties": { "fid": 89, "name": "Site « 88 »\n", "height": 22, "floors": 85 }
+          "properties": {
+            "fid": 89,
+            "name": "Site « 88 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 88",
+            "HAUTEUR": 22,
+            "floors": 85
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652080, 6861920] },
-          "properties": { "fid": 90, "name": null, "height": 22.25, "floors": 86 }
+          "properties": {
+            "fid": 90,
+            "name": null,
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 89",
+            "HAUTEUR": 22.25,
+            "floors": 86
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652081, 6861919] },
-          "properties": { "fid": 91, "name": "Site « 90 »\n", "height": 22.5, "floors": 87 }
+          "properties": {
+            "fid": 91,
+            "name": "Site « 90 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 90",
+            "HAUTEUR": 22.5,
+            "floors": 87
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652082, 6861918] },
-          "properties": { "fid": 92, "name": "Site « 91 »\n", "height": 22.75, "floors": 88 }
+          "properties": {
+            "fid": 92,
+            "name": "Site « 91 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 91",
+            "HAUTEUR": 22.75,
+            "floors": 88
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652083, 6861917] },
-          "properties": { "fid": 93, "name": "Site « 92 »\n", "height": 23, "floors": 89 }
+          "properties": {
+            "fid": 93,
+            "name": "Site « 92 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 92",
+            "HAUTEUR": 23,
+            "floors": 89
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652084, 6861916] },
-          "properties": { "fid": 94, "name": "Site « 93 »\n", "height": 23.25, "floors": 90 }
+          "properties": {
+            "fid": 94,
+            "name": "Site « 93 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 93",
+            "HAUTEUR": 23.25,
+            "floors": 90
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652085, 6861915] },
-          "properties": { "fid": 95, "name": null, "height": 23.5, "floors": 91 }
+          "properties": {
+            "fid": 95,
+            "name": null,
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 94",
+            "HAUTEUR": 23.5,
+            "floors": 91
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652086, 6861914] },
-          "properties": { "fid": 96, "name": "Site « 95 »\n", "height": 23.75, "floors": 92 }
+          "properties": {
+            "fid": 96,
+            "name": "Site « 95 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 95",
+            "HAUTEUR": 23.75,
+            "floors": 92
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652087, 6861913] },
-          "properties": { "fid": 97, "name": "Site « 96 »\n", "height": 24, "floors": 93 }
+          "properties": {
+            "fid": 97,
+            "name": "Site « 96 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 96",
+            "HAUTEUR": 24,
+            "floors": 93
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652088, 6861912] },
-          "properties": { "fid": 98, "name": "Site « 97 »\n", "height": 24.25, "floors": 94 }
+          "properties": {
+            "fid": 98,
+            "name": "Site « 97 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 97",
+            "HAUTEUR": 24.25,
+            "floors": 94
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652089, 6861911] },
-          "properties": { "fid": 99, "name": "Site « 98 »\n", "height": 24.5, "floors": 95 }
+          "properties": {
+            "fid": 99,
+            "name": "Site « 98 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 98",
+            "HAUTEUR": 24.5,
+            "floors": 95
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652090, 6861910] },
-          "properties": { "fid": 100, "name": null, "height": 24.75, "floors": 96 }
+          "properties": {
+            "fid": 100,
+            "name": null,
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 99",
+            "HAUTEUR": 24.75,
+            "floors": 96
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652091, 6861909] },
-          "properties": { "fid": 101, "name": "Site « 100 »\n", "height": 25, "floors": 97 }
+          "properties": {
+            "fid": 101,
+            "name": "Site « 100 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 100",
+            "HAUTEUR": 25,
+            "floors": 97
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652092, 6861908] },
-          "properties": { "fid": 102, "name": "Site « 101 »\n", "height": 25.25, "floors": 98 }
+          "properties": {
+            "fid": 102,
+            "name": "Site « 101 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 101",
+            "HAUTEUR": 25.25,
+            "floors": 98
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652093, 6861907] },
-          "properties": { "fid": 103, "name": "Site « 102 »\n", "height": 25.5, "floors": 99 }
+          "properties": {
+            "fid": 103,
+            "name": "Site « 102 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 102",
+            "HAUTEUR": 25.5,
+            "floors": 99
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652094, 6861906] },
-          "properties": { "fid": 104, "name": "Site « 103 »\n", "height": 25.75, "floors": 100 }
+          "properties": {
+            "fid": 104,
+            "name": "Site « 103 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 103",
+            "HAUTEUR": 25.75,
+            "floors": 100
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652095, 6861905] },
-          "properties": { "fid": 105, "name": null, "height": 26, "floors": 101 }
+          "properties": {
+            "fid": 105,
+            "name": null,
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 104",
+            "HAUTEUR": 26,
+            "floors": 101
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652096, 6861904] },
-          "properties": { "fid": 106, "name": "Site « 105 »\n", "height": 26.25, "floors": 102 }
+          "properties": {
+            "fid": 106,
+            "name": "Site « 105 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 105",
+            "HAUTEUR": 26.25,
+            "floors": 102
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652097, 6861903] },
-          "properties": { "fid": 107, "name": "Site « 106 »\n", "height": 26.5, "floors": 103 }
+          "properties": {
+            "fid": 107,
+            "name": "Site « 106 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 106",
+            "HAUTEUR": 26.5,
+            "floors": 103
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652098, 6861902] },
-          "properties": { "fid": 108, "name": "Site « 107 »\n", "height": 26.75, "floors": 104 }
+          "properties": {
+            "fid": 108,
+            "name": "Site « 107 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 107",
+            "HAUTEUR": 26.75,
+            "floors": 104
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652099, 6861901] },
-          "properties": { "fid": 109, "name": "Site « 108 »\n", "height": 27, "floors": 105 }
+          "properties": {
+            "fid": 109,
+            "name": "Site « 108 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 108",
+            "HAUTEUR": 27,
+            "floors": 105
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652100, 6861900] },
-          "properties": { "fid": 110, "name": null, "height": 27.25, "floors": 106 }
+          "properties": {
+            "fid": 110,
+            "name": null,
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 109",
+            "HAUTEUR": 27.25,
+            "floors": 106
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652101, 6861899] },
-          "properties": { "fid": 111, "name": "Site « 110 »\n", "height": 27.5, "floors": 107 }
+          "properties": {
+            "fid": 111,
+            "name": "Site « 110 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 110",
+            "HAUTEUR": 27.5,
+            "floors": 107
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652102, 6861898] },
-          "properties": { "fid": 112, "name": "Site « 111 »\n", "height": 27.75, "floors": 108 }
+          "properties": {
+            "fid": 112,
+            "name": "Site « 111 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 111",
+            "HAUTEUR": 27.75,
+            "floors": 108
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652103, 6861897] },
-          "properties": { "fid": 113, "name": "Site « 112 »\n", "height": 28, "floors": 109 }
+          "properties": {
+            "fid": 113,
+            "name": "Site « 112 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 112",
+            "HAUTEUR": 28,
+            "floors": 109
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652104, 6861896] },
-          "properties": { "fid": 114, "name": "Site « 113 »\n", "height": 28.25, "floors": 110 }
+          "properties": {
+            "fid": 114,
+            "name": "Site « 113 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 113",
+            "HAUTEUR": 28.25,
+            "floors": 110
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652105, 6861895] },
-          "properties": { "fid": 115, "name": null, "height": 28.5, "floors": 111 }
+          "properties": {
+            "fid": 115,
+            "name": null,
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 114",
+            "HAUTEUR": 28.5,
+            "floors": 111
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652106, 6861894] },
-          "properties": { "fid": 116, "name": "Site « 115 »\n", "height": 28.75, "floors": 112 }
+          "properties": {
+            "fid": 116,
+            "name": "Site « 115 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 115",
+            "HAUTEUR": 28.75,
+            "floors": 112
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652107, 6861893] },
-          "properties": { "fid": 117, "name": "Site « 116 »\n", "height": 29, "floors": 113 }
+          "properties": {
+            "fid": 117,
+            "name": "Site « 116 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 116",
+            "HAUTEUR": 29,
+            "floors": 113
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652108, 6861892] },
-          "properties": { "fid": 118, "name": "Site « 117 »\n", "height": 29.25, "floors": 114 }
+          "properties": {
+            "fid": 118,
+            "name": "Site « 117 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 117",
+            "HAUTEUR": 29.25,
+            "floors": 114
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652109, 6861891] },
-          "properties": { "fid": 119, "name": "Site « 118 »\n", "height": 29.5, "floors": 115 }
+          "properties": {
+            "fid": 119,
+            "name": "Site « 118 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 118",
+            "HAUTEUR": 29.5,
+            "floors": 115
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652110, 6861890] },
-          "properties": { "fid": 120, "name": null, "height": 29.75, "floors": 116 }
+          "properties": {
+            "fid": 120,
+            "name": null,
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 119",
+            "HAUTEUR": 29.75,
+            "floors": 116
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652111, 6861889] },
-          "properties": { "fid": 121, "name": "Site « 120 »\n", "height": 30, "floors": 117 }
+          "properties": {
+            "fid": 121,
+            "name": "Site « 120 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 120",
+            "HAUTEUR": 30,
+            "floors": 117
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652112, 6861888] },
-          "properties": { "fid": 122, "name": "Site « 121 »\n", "height": 30.25, "floors": 118 }
+          "properties": {
+            "fid": 122,
+            "name": "Site « 121 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 121",
+            "HAUTEUR": 30.25,
+            "floors": 118
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652113, 6861887] },
-          "properties": { "fid": 123, "name": "Site « 122 »\n", "height": 30.5, "floors": 119 }
+          "properties": {
+            "fid": 123,
+            "name": "Site « 122 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 122",
+            "HAUTEUR": 30.5,
+            "floors": 119
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652114, 6861886] },
-          "properties": { "fid": 124, "name": "Site « 123 »\n", "height": 30.75, "floors": 120 }
+          "properties": {
+            "fid": 124,
+            "name": "Site « 123 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 123",
+            "HAUTEUR": 30.75,
+            "floors": 120
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652115, 6861885] },
-          "properties": { "fid": 125, "name": null, "height": 31, "floors": 121 }
+          "properties": {
+            "fid": 125,
+            "name": null,
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 124",
+            "HAUTEUR": 31,
+            "floors": 121
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652116, 6861884] },
-          "properties": { "fid": 126, "name": "Site « 125 »\n", "height": 31.25, "floors": 122 }
+          "properties": {
+            "fid": 126,
+            "name": "Site « 125 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 125",
+            "HAUTEUR": 31.25,
+            "floors": 122
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652117, 6861883] },
-          "properties": { "fid": 127, "name": "Site « 126 »\n", "height": 31.5, "floors": 123 }
+          "properties": {
+            "fid": 127,
+            "name": "Site « 126 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 126",
+            "HAUTEUR": 31.5,
+            "floors": 123
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652118, 6861882] },
-          "properties": { "fid": 128, "name": "Site « 127 »\n", "height": 31.75, "floors": 124 }
+          "properties": {
+            "fid": 128,
+            "name": "Site « 127 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 127",
+            "HAUTEUR": 31.75,
+            "floors": 124
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652119, 6861881] },
-          "properties": { "fid": 129, "name": "Site « 128 »\n", "height": 32, "floors": 125 }
+          "properties": {
+            "fid": 129,
+            "name": "Site « 128 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 128",
+            "HAUTEUR": 32,
+            "floors": 125
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652120, 6861880] },
-          "properties": { "fid": 130, "name": null, "height": 32.25, "floors": 126 }
+          "properties": {
+            "fid": 130,
+            "name": null,
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 129",
+            "HAUTEUR": 32.25,
+            "floors": 126
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652121, 6861879] },
-          "properties": { "fid": 131, "name": "Site « 130 »\n", "height": 32.5, "floors": 127 }
+          "properties": {
+            "fid": 131,
+            "name": "Site « 130 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 130",
+            "HAUTEUR": 32.5,
+            "floors": 127
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652122, 6861878] },
-          "properties": { "fid": 132, "name": "Site « 131 »\n", "height": 32.75, "floors": 128 }
+          "properties": {
+            "fid": 132,
+            "name": "Site « 131 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 131",
+            "HAUTEUR": 32.75,
+            "floors": 128
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652123, 6861877] },
-          "properties": { "fid": 133, "name": "Site « 132 »\n", "height": 33, "floors": 129 }
+          "properties": {
+            "fid": 133,
+            "name": "Site « 132 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 132",
+            "HAUTEUR": 33,
+            "floors": 129
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652124, 6861876] },
-          "properties": { "fid": 134, "name": "Site « 133 »\n", "height": 33.25, "floors": 130 }
+          "properties": {
+            "fid": 134,
+            "name": "Site « 133 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 133",
+            "HAUTEUR": 33.25,
+            "floors": 130
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652125, 6861875] },
-          "properties": { "fid": 135, "name": null, "height": 33.5, "floors": 131 }
+          "properties": {
+            "fid": 135,
+            "name": null,
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 134",
+            "HAUTEUR": 33.5,
+            "floors": 131
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652126, 6861874] },
-          "properties": { "fid": 136, "name": "Site « 135 »\n", "height": 33.75, "floors": 132 }
+          "properties": {
+            "fid": 136,
+            "name": "Site « 135 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 135",
+            "HAUTEUR": 33.75,
+            "floors": 132
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652127, 6861873] },
-          "properties": { "fid": 137, "name": "Site « 136 »\n", "height": 34, "floors": 133 }
+          "properties": {
+            "fid": 137,
+            "name": "Site « 136 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 136",
+            "HAUTEUR": 34,
+            "floors": 133
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652128, 6861872] },
-          "properties": { "fid": 138, "name": "Site « 137 »\n", "height": 34.25, "floors": 134 }
+          "properties": {
+            "fid": 138,
+            "name": "Site « 137 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 137",
+            "HAUTEUR": 34.25,
+            "floors": 134
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652129, 6861871] },
-          "properties": { "fid": 139, "name": "Site « 138 »\n", "height": 34.5, "floors": 135 }
+          "properties": {
+            "fid": 139,
+            "name": "Site « 138 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 138",
+            "HAUTEUR": 34.5,
+            "floors": 135
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652130, 6861870] },
-          "properties": { "fid": 140, "name": null, "height": 34.75, "floors": 136 }
+          "properties": {
+            "fid": 140,
+            "name": null,
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 139",
+            "HAUTEUR": 34.75,
+            "floors": 136
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652131, 6861869] },
-          "properties": { "fid": 141, "name": "Site « 140 »\n", "height": 35, "floors": 137 }
+          "properties": {
+            "fid": 141,
+            "name": "Site « 140 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 140",
+            "HAUTEUR": 35,
+            "floors": 137
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652132, 6861868] },
-          "properties": { "fid": 142, "name": "Site « 141 »\n", "height": 35.25, "floors": 138 }
+          "properties": {
+            "fid": 142,
+            "name": "Site « 141 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 141",
+            "HAUTEUR": 35.25,
+            "floors": 138
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652133, 6861867] },
-          "properties": { "fid": 143, "name": "Site « 142 »\n", "height": 35.5, "floors": 139 }
+          "properties": {
+            "fid": 143,
+            "name": "Site « 142 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 142",
+            "HAUTEUR": 35.5,
+            "floors": 139
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652134, 6861866] },
-          "properties": { "fid": 144, "name": "Site « 143 »\n", "height": 35.75, "floors": 140 }
+          "properties": {
+            "fid": 144,
+            "name": "Site « 143 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 143",
+            "HAUTEUR": 35.75,
+            "floors": 140
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652135, 6861865] },
-          "properties": { "fid": 145, "name": null, "height": 36, "floors": 141 }
+          "properties": {
+            "fid": 145,
+            "name": null,
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 144",
+            "HAUTEUR": 36,
+            "floors": 141
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652136, 6861864] },
-          "properties": { "fid": 146, "name": "Site « 145 »\n", "height": 36.25, "floors": 142 }
+          "properties": {
+            "fid": 146,
+            "name": "Site « 145 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 145",
+            "HAUTEUR": 36.25,
+            "floors": 142
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652137, 6861863] },
-          "properties": { "fid": 147, "name": "Site « 146 »\n", "height": 36.5, "floors": 143 }
+          "properties": {
+            "fid": 147,
+            "name": "Site « 146 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 146",
+            "HAUTEUR": 36.5,
+            "floors": 143
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652138, 6861862] },
-          "properties": { "fid": 148, "name": "Site « 147 »\n", "height": 36.75, "floors": 144 }
+          "properties": {
+            "fid": 148,
+            "name": "Site « 147 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 147",
+            "HAUTEUR": 36.75,
+            "floors": 144
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652139, 6861861] },
-          "properties": { "fid": 149, "name": "Site « 148 »\n", "height": 37, "floors": 145 }
+          "properties": {
+            "fid": 149,
+            "name": "Site « 148 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 148",
+            "HAUTEUR": 37,
+            "floors": 145
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652140, 6861860] },
-          "properties": { "fid": 150, "name": null, "height": 37.25, "floors": 146 }
+          "properties": {
+            "fid": 150,
+            "name": null,
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 149",
+            "HAUTEUR": 37.25,
+            "floors": 146
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652141, 6861859] },
-          "properties": { "fid": 151, "name": "Site « 150 »\n", "height": 37.5, "floors": 147 }
+          "properties": {
+            "fid": 151,
+            "name": "Site « 150 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 150",
+            "HAUTEUR": 37.5,
+            "floors": 147
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652142, 6861858] },
-          "properties": { "fid": 152, "name": "Site « 151 »\n", "height": 37.75, "floors": 148 }
+          "properties": {
+            "fid": 152,
+            "name": "Site « 151 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 151",
+            "HAUTEUR": 37.75,
+            "floors": 148
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652143, 6861857] },
-          "properties": { "fid": 153, "name": "Site « 152 »\n", "height": 38, "floors": 149 }
+          "properties": {
+            "fid": 153,
+            "name": "Site « 152 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 152",
+            "HAUTEUR": 38,
+            "floors": 149
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652144, 6861856] },
-          "properties": { "fid": 154, "name": "Site « 153 »\n", "height": 38.25, "floors": 150 }
+          "properties": {
+            "fid": 154,
+            "name": "Site « 153 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 153",
+            "HAUTEUR": 38.25,
+            "floors": 150
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652145, 6861855] },
-          "properties": { "fid": 155, "name": null, "height": 38.5, "floors": 151 }
+          "properties": {
+            "fid": 155,
+            "name": null,
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 154",
+            "HAUTEUR": 38.5,
+            "floors": 151
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652146, 6861854] },
-          "properties": { "fid": 156, "name": "Site « 155 »\n", "height": 38.75, "floors": 152 }
+          "properties": {
+            "fid": 156,
+            "name": "Site « 155 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 155",
+            "HAUTEUR": 38.75,
+            "floors": 152
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652147, 6861853] },
-          "properties": { "fid": 157, "name": "Site « 156 »\n", "height": 39, "floors": 153 }
+          "properties": {
+            "fid": 157,
+            "name": "Site « 156 »\n",
+            "Nom commune": "commune 0",
+            "Nom voie": "voie 156",
+            "HAUTEUR": 39,
+            "floors": 153
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652148, 6861852] },
-          "properties": { "fid": 158, "name": "Site « 157 »\n", "height": 39.25, "floors": 154 }
+          "properties": {
+            "fid": 158,
+            "name": "Site « 157 »\n",
+            "Nom commune": "commune 1",
+            "Nom voie": "voie 157",
+            "HAUTEUR": 39.25,
+            "floors": 154
+          }
         },
         {
           "type": "Feature",
           "geometry": { "type": "Point", "coordinates": [652149, 6861851] },
-          "properties": { "fid": 159, "name": "Site « 158 »\n", "height": 39.5, "floors": 155 }
+          "properties": {
+            "fid": 159,
+            "name": "Site « 158 »\n",
+            "Nom commune": "commune 2",
+            "Nom voie": "voie 158",
+            "HAUTEUR": 39.5,
+            "floors": 155
+          }
         }
       ]
     },

@@ -2,11 +2,13 @@
 //! (`data/vector-style-sources.json`, recorded by a script removed with that loader): the styles the
 //! visual tests recorded, served from their recordings, and small styles for the edges
 
+mod common;
+
+use common::gunzipped;
 use isard_layers::maplibre_style::load::{LoadError, NoArchives, StyleInput, load_style};
 use isard_system::{Fetch, FetchError, Request};
 use serde_json::{Value, json};
 use std::collections::HashMap;
-use std::io::Read;
 use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
@@ -27,7 +29,12 @@ impl Recorded {
             .expect("an object")
             .iter()
             .filter(|(_, r)| r["status"] == 200)
-            .map(|(hash, r)| (r["url"].as_str().expect("a URL").to_owned(), format!("{dir}/{hash}.gz")))
+            .map(|(hash, r)| {
+                (
+                    r["url"].as_str().expect("a URL").to_owned(),
+                    format!("tests/visual/fixtures/{hash}.gz"),
+                )
+            })
             .collect();
 
         Self(bodies)
@@ -42,13 +49,7 @@ impl Fetch for Recorded {
         let Some(file) = self.0.get(&request.url) else {
             return Ok(None);
         };
-        let mut body = Vec::new();
-
-        flate2::read::GzDecoder::new(std::fs::File::open(file).expect("the body"))
-            .read_to_end(&mut body)
-            .expect("ungzipped");
-
-        Ok(Some(body))
+        Ok(Some(gunzipped(file)))
     }
 }
 
@@ -107,6 +108,76 @@ fn a_style_loads_as_the_typescript_loader_loaded_it() {
 
         assert_eq!(got, case["expected"], "{name}");
     }
+}
+
+/// The documents of a network, by URL (404 for the others)
+struct Documents(HashMap<&'static str, &'static str>);
+
+impl Fetch for Documents {
+    type Body = Vec<u8>;
+
+    #[expect(clippy::unused_async_trait_impl, reason = "answered at once")]
+    async fn fetch(&self, request: &Request) -> Result<Option<Vec<u8>>, FetchError> {
+        Ok(self.0.get(request.url.as_str()).map(|body| body.as_bytes().to_vec()))
+    }
+}
+
+#[test]
+fn a_raster_source_s_tilejson_is_read_and_one_that_fails_leaves_only_its_layers_out() {
+    let style = r#"{"version":8,"sources":{
+        "t":{"type":"vector","tiles":["t/{z}/{x}/{y}"]},
+        "hills":{"type":"raster","url":"https://a/hills.json","maxzoom":9},
+        "gone":{"type":"raster","url":"https://a/gone.json"}
+    },"layers":[
+        {"id":"hills","type":"raster","source":"hills"},
+        {"id":"gone","type":"raster","source":"gone"},
+        {"id":"water","type":"fill","source":"t"}
+    ]}"#;
+    let documents = Documents(HashMap::from([(
+        "https://a/hills.json",
+        r#"{"tilejson":"3.0.0","tiles":["https://a/{z}/{x}/{y}.png"],"maxzoom":12,"tileSize":256}"#,
+    )]));
+    let loaded = block_on(load_style(&documents, &NoArchives, StyleInput::Text(style))).expect("loaded");
+    let [hills] = loaded.rasters.as_slice() else {
+        panic!("one raster source, not {:?}", loaded.rasters);
+    };
+
+    // The source's own level before its TileJSON's
+    assert_eq!(
+        (hills.tiles.as_str(), hills.max_zoom, hills.tile_size),
+        ("https://a/{z}/{x}/{y}.png", 9, 256)
+    );
+    assert_eq!(loaded.unread, [LoadError::Missing("https://a/gone.json".to_owned())]);
+    assert_eq!(loaded.layers().len(), 2);
+}
+
+#[test]
+fn rows_counted_from_the_south_are_asked_for_so() {
+    // `"scheme": "tms"`, of the source or of its TileJSON, the source's first
+    let of = |source: &str| {
+        let style = format!(r#"{{"version":8,"sources":{{"t":{source}}},"layers":[]}}"#);
+        let documents = Documents(HashMap::from([(
+            "https://a/tms.json",
+            r#"{"tiles":["https://a/{z}/{x}/{y}.pbf"],"scheme":"tms"}"#,
+        )]));
+
+        block_on(load_style(&documents, &NoArchives, StyleInput::Text(&style)))
+            .expect("loaded")
+            .tiles
+    };
+
+    assert_eq!(
+        of(r#"{"type":"vector","tiles":["t/{z}/{x}/{y}"],"scheme":"tms"}"#),
+        "t/{z}/{x}/{-y}"
+    );
+    assert_eq!(
+        of(r#"{"type":"vector","url":"https://a/tms.json"}"#),
+        "https://a/{z}/{x}/{-y}.pbf"
+    );
+    assert_eq!(
+        of(r#"{"type":"vector","url":"https://a/tms.json","scheme":"xyz"}"#),
+        "https://a/{z}/{x}/{y}.pbf"
+    );
 }
 
 #[test]

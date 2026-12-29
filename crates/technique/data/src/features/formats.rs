@@ -19,3 +19,7 @@ pub mod topojson;
 pub mod wkb;
 pub mod wkt;
 mod xml;
+
+/// How deep a file may nest its elements (XML, a WKB or WKT collection): deeper would overflow the stack of what goes
+/// through them. `serde_json` holds JSON at the same
+const MAX_DEPTH: usize = 128;

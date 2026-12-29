@@ -74,11 +74,11 @@ impl Engine {
 #[wasm_bindgen]
 impl Engine {
     /// The body the map is drawn on (`CelestialBody`: a name, or its radius with the rest): its size, its halo and the
-    /// color of its globe; undefined or null for the Earth. A body whose sizes are not ones keeps the former body's
+    /// color of its globe; undefined or null for the Earth
     ///
     /// # Errors
     ///
-    /// Throws (to JavaScript) when `body` is not a body
+    /// Throws (to JavaScript) when `body` is not a body, the map left on its own
     #[wasm_bindgen(js_name = setBody)]
     pub fn set_body(
         &mut self,
@@ -87,9 +87,7 @@ impl Engine {
         let json = setting_json(body).unwrap_or_else(|| "\"earth\"".to_owned());
         let CelestialBody { body, halo, color } = CelestialBody::from_json(&json)?;
 
-        if body.radius.is_finite() && body.radius > 0.0 && (0.0..1.0).contains(&body.flattening) {
-            self.map_view.layered.map.nav.camera.body = body;
-        }
+        self.map_view.layered.map.nav.camera.body = body;
         self.map_view.backdrop.halo = halo;
         self.map_view.backdrop.color = color;
 

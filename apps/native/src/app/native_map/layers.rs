@@ -9,8 +9,7 @@ use isard_layers::feature_layers::fills::FillLayer;
 use isard_layers::feature_layers::lines::LineLayer;
 use isard_layers::feature_layers::style::{FeatureStyle, StyledFeatures};
 use isard_layers::feature_layers::tables::with_features;
-use isard_layers::labels::features::{FeatureLabels, Labelling, label_features};
-use isard_layers::labels::glyphs;
+use isard_layers::labels::features::{FeatureLabels, Labelling, Rings, label_features};
 use isard_layers::labels::layer::SymbolLayer;
 use isard_layers::labels::placement::SymbolStyle;
 use isard_layers::layered_map::Layers;
@@ -20,8 +19,11 @@ use isard_layers::vector_tiles::drawn::VectorLayer;
 use isard_layers::vector_tiles::loading::VectorTileLoading;
 use isard_layers::xyz::layer::{RasterLayer, RasterOptions};
 use isard_layers::xyz::native::Native;
+use isard_map::ground::AltitudeReference;
 use isard_map::map::layer::Layer;
 use isard_map::map::layers::Rank;
+use isard_system::platform;
+use std::collections::BTreeSet;
 
 /// Where the glyph ranges the labels' texts need are read: a font's name and a range's first code point, the bytes of
 /// its file (none for a range not found)
@@ -69,7 +71,13 @@ impl<B: NativeBackend> NativeMap<B> {
         for _ in 0..2 {
             let map = &mut self.map_view.layered;
 
-            match label_features(&features, &images, &map.fonts, &mut map.map.atlases.glyphs) {
+            match label_features(
+                (&features, &Rings::default()),
+                &images,
+                &map.fonts,
+                &mut map.map.atlases.glyphs,
+                0.0,
+            ) {
                 Labelling::Labelled(labels) => return Ok(labels),
                 Labelling::GlyphsMissing(ranges) => {
                     for (font, start) in ranges {
@@ -125,12 +133,12 @@ impl<B: NativeBackend> NativeMap<B> {
     }
 
     /// A glyph range of a font (its first code point `start`) for the symbol layers' texts, the bytes of its file
-    /// (`MapLibre`'s glyph protobuf), none for a range not found: its characters stay blank
+    /// (`MapLibre`'s glyph protobuf), none for a range not found: its characters stay blank, as a malformed file's,
+    /// which is reported
     pub fn add_glyph_range(&mut self, font: &str, start: u32, bytes: Option<&[u8]>) {
-        // A malformed file counts as an empty one: its characters stay blank, it is not asked for again
-        let read = bytes.map_or_else(Vec::new, |bytes| glyphs::read(bytes).unwrap_or_default());
-
-        self.map_view.layered.fonts.add((font.to_owned(), start), read);
+        if let Err(error) = self.map_view.layered.fonts.read((font.to_owned(), start), bytes) {
+            platform::warn(&format!("isard: glyphs {font} from {start}: {error}"));
+        }
     }
 
     /// A line layer of `feature_count` features: polylines in Mercator, on the ground; its id
@@ -139,7 +147,12 @@ impl<B: NativeBackend> NativeMap<B> {
     ///
     /// When the backend refuses its buffers
     pub fn add_lines(&mut self, lines: &Polylines, feature_count: usize) -> Result<u32, String> {
-        let layer = LineLayer::new(self.backend.memory(), lines, (&[], false), feature_count)?;
+        let layer = LineLayer::new(
+            self.backend.memory(),
+            lines,
+            (&[], AltitudeReference::Ground),
+            feature_count,
+        )?;
 
         Ok(self.add_layer(layer))
     }
@@ -184,6 +197,11 @@ impl<B: NativeBackend> NativeMap<B> {
     /// When the style is not read
     pub fn style_features(&mut self, id: u32, kind: &str, style: &str) -> Result<(), String> {
         let style = FeatureStyle::parse(kind, style)?;
+
+        for warning in style.unsupported_warnings(&mut BTreeSet::new()) {
+            isard_system::platform::warn(&warning);
+        }
+
         let (ramp, layer) = (style.ramp.clone(), style.layer);
         let gpu = self.backend.memory();
         let mut style = Some(style);

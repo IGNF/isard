@@ -70,12 +70,9 @@ gestures: Which gestures move the camera and how fast (`Gestures`; default all, 
 aria_label: Accessible name of the map, read by screen readers (default 'Map')
 preset: A preset of map options (`IGN_PRESETS`: `'ign'`, `'ign-3d'`, `'ign-ortho-3d'`), the other options over
     it
-assets_url: The folder isard's files are served from (its engine, `isard_webgpu_bg.wasm`, its modules,
-    `isard_points_bg.wasm`, `isard_potree_bg.wasm`, `isard_tiles3d_bg.wasm`, `isard_sog_bg.wasm`,
-    `isard_draco_bg.wasm`, `isard_ktx2_bg.wasm`, `isard_collada_bg.wasm`, `isard_ifc_bg.wasm`,
-    `isard_vector_tiles_bg.wasm`, `isard_archives_bg.wasm`, `isard_nitf_bg.wasm`, `isard_regrid_bg.wasm`,
-    `isard_grid_bg.wasm`, and its worker, `decoder.worker.js`): one option for a bundler that moves them, the
-    `…Url` options below for each one. `isard/vite` sets it for the whole page; default next to the module
+assets_url: The folder isard's files are served from: every `isard_*_bg.wasm` of the package's `dist/wasm`,
+    and its worker, `decoder.worker.js`. One option for a bundler that moves them, the `…Url` options below
+    for each one. `isard/vite` sets it for the whole page; default next to the module
 webgpu_wasm_url: Where to load the engine on WebGPU from (`isard_webgpu_bg.wasm`), when a bundler does not
     resolve the default URL
 points_wasm_url: Where the decoding workers load the point cloud module from (`isard_points_bg.wasm`, the LAZ
@@ -96,7 +93,8 @@ glyphs: Glyphs of the symbol layers: a URL with `{fontstack}` and `{range}` (Map
 workers: Workers decoding 3D Tiles and the model layers' files off the main thread: a count, or false to
     decode on the main thread (default: cores - 1, 1 to 4; without workers a model's file is decoded by the
     same jobs in the page, loaded with the first model). False (or 0) also decodes the PNG relief and
-    reprojects the equirectangular rasters on the main thread, else done by the vector tiles' workers
+    reprojects the equirectangular rasters on the main thread, else done by the vector tiles' workers. Vector
+    tiles are read by a worker whatever is given here: a page whose security policy forbids workers shows none
 worker_url: Where to load the decoding worker from, when a bundler does not resolve the default URL
 attribution_control: Credits at the bottom right: false for none, or its options (default true: the credits of
     the basemap, hillshade and relief in use, compact on maps narrower than 640 px)
@@ -229,10 +227,10 @@ time: The features shown at the map's time only, by the dates of their propertie
     time)
 ramp: Colors of the values given by `set_values`: a feature with a value takes its color here, the others keep
     theirs
-altitude_reference: Lines in space: each point at its third coordinate, metres above the ground (`'ground'`)
-    or above the sea (`'sea'`; a point without one at 0), hidden by what stands in front of it (a measure from
-    a roof to the street, a flight path, a cable). Without it, the lines lie on the ground (their third
-    coordinates left out)
+altitude_reference: Lines in space: each point at its third coordinate, metres above the ground (`'ground'`),
+    the sea (`'sea'`) or the ellipsoid (`'ellipsoid'`), 0 for a point without one; hidden by what stands in
+    front of them (a measure from a roof to the street, a flight path, a cable). Without it, the lines lie on
+    the ground (their third coordinates left out)
 
 ### `add_symbols(data, opacity=unset, min_zoom=unset, max_zoom=unset, visible=unset, filter=unset, height=unset, occluded=unset, text=unset, font=unset, size=unset, placement=unset, color=unset, halo_color=unset, halo_width=unset, anchor=unset, offset=unset, max_width=unset, line_height=unset, overlap=unset, text_optional=unset, icon=unset, icon_size=unset, icon_anchor=unset, icon_offset=unset, icon_rotate=unset, icon_rotation_alignment=unset, icon_overlap=unset, icon_optional=unset, icon_text_fit=unset, icon_text_fit_padding=unset, icon_color=unset, icon_opacity=unset, **more)`
 
@@ -265,7 +263,7 @@ Text labels and icons from GeoJSON: at points, at the middle of lines, at the ce
         overlap: Shown even where it overlaps other labels, and hiding none (MapLibre's allow-overlap and
             ignore-placement); `'allow'`: shown even where it overlaps, still hiding the labels after it; `'ignore'`:
             shown only where it fits, hiding none (default false)
-        text_optional: Shown without its icon where the icon does not fit (default false)
+        text_optional: Its icon shown without it where the text does not fit (default false)
         icon: An image of the map (`map.addImage`); empty: none (default)
         icon_size: Scale of the image, or zoom stops (default 1)
         icon_anchor: Side of the icon at the anchor (default `'center'`)
@@ -274,7 +272,7 @@ Text labels and icons from GeoJSON: at points, at the middle of lines, at the ce
         icon_rotation_alignment: `'viewport'`: facing the screen; `'map'`: turning with the map, along its line when
             placed on one; `'auto'` (default): `'map'` with the `'line'` placement
         icon_overlap: As `overlap`, for the icon (default false)
-        icon_optional: Shown without its text where the text does not fit (default false)
+        icon_optional: The text shown without it where the icon does not fit (default false)
         icon_text_fit: Stretched around its text: its width, its height, both (a road shield; `'none'` by default)
         icon_text_fit_padding: Room around the text of a fitted icon: top, right, bottom, left (CSS pixels, default 0)
         icon_color: Color of a signed distance field image (default black)
@@ -285,9 +283,9 @@ Text labels and icons from GeoJSON: at points, at the middle of lines, at the ce
 
 Volumes between a floor and a ceiling (airspace and safety areas, corridors, range rings): polygons as they
 are, points as circles of a `radius`, lines as corridors of a `width`, each between its feature's
-floor and ceiling (metres above the ground or the sea; flight levels through `flight_level`), drawn
-translucent, hidden by the relief where it stands before them, picked; a point or a track tested
-against them (`at`, `along`)
+floor and ceiling (metres above the ground, the sea or the ellipsoid; flight levels through
+`flight_level`), drawn translucent, hidden by the relief where it stands before them, picked; a point
+or a track tested against them (`at`, `along`)
 
 opacity: Layer opacity, 0 to 1, or zoom stops (a layer fading in past a zoom) (default 0.35: translucent)
 color: CSS color of its walls and caps (default `#1c7ed6`), translucent through `opacity`
@@ -371,8 +369,8 @@ format: The file's format: `'glb'` (the default), `'collada'` (SketchUp's, Blend
 web_ifc: With `format: 'ifc'`, the folder of web-ifc's `web-ifc-api.js` and `web-ifc.wasm` (ending with `/`;
     default jsDelivr's web-ifc 0.0.78): self-hosted for offline or locked-down networks (`set_allowed_origins`
     checks it)
-altitude_reference: What the altitudes are above: `'ground'` (the relief, the default) or `'sea'` (the
-    ellipsoid)
+altitude_reference: What the altitudes are above: `'ground'` (the relief, the default), `'sea'` (the geoid,
+    where the relief draws the sea level) or `'ellipsoid'`
 instances: Where and how each instance stands (`set_instances`): or their numbers packed, seven each
     (longitude, latitude, altitude, heading, pitch, roll, scale), as the layers placing thousands of trees
     send them. None: one where the file places it (an IFC file's place: its heading, its elevation above the
@@ -423,8 +421,8 @@ orientations_url: GeoJSON points: each panorama's position, and its `id`, `headi
 calibration_url: JSON array of the cameras: `id`, `rotation` (row-major), `position`, `projection`, `size`,
     `distortion`
 crs: CRS of the positions (default the GeoJSON's `crs` member, else `EPSG:2154`)
-geoid: Altitudes above the geoid (NGF-IGN69), raised by the RAF20 geoid onto the IGN relief (default true in
-    Lambert-93)
+geoid: Altitudes above the geoid (NGF-IGN69; IGN78 in Corsica), raised by the French geoid onto the IGN relief
+    (default true in Lambert-93)
 photos: 360° photos instead, in the order of their walk: one equirectangular image each, where it was taken
     and the way its middle faces
 background_distance: Radius of the sphere around the panorama its images are a backdrop on, metres (default
@@ -449,8 +447,8 @@ files: A COPC point cloud cut in tiles (the IGN's `LiDAR HD`: `lidarHd()`, a VPC
 min_zoom: With a `files` function: the zoom of the cells it is asked for (default 14)
 crs: The CRS of a COPC file without a WKT, or whose CRS is not built in (`proj4('EPSG:2992')`); else the one
     its WKT's EPSG code names, registered (`register_crs`) or built in
-geoid: Its altitudes are above the geoid (NGF-IGN69), raised by the RAF20 geoid height; default for Lambert-93
-    and the CC zones
+geoid: Its altitudes are above the geoid (NGF-IGN69; IGN78 in Corsica), raised by the French geoid's height;
+    default for Lambert-93 and the CC zones
 vertical_scale: Metres of a unit of z; default the vertical unit of the WKT (a US survey foot…), else that of
     x and y
 vertical_offset: Metres added to its altitudes where it stands (after `vertical_scale` and the geoid; default
@@ -610,9 +608,9 @@ color: A CSS color multiplying the textures of the meshes, the color of the unte
     textures are light grey without it); none by default
 feature_color: Each feature's color from its properties, in place of `color` (`Tiles3dStyle.featureColor`)
 time: Its features shown at the map's time only, by the dates of their properties (`Tiles3dStyle.time`)
-geoid: Its heights are altitudes above the geoid (NGF-IGN69), as the IGN's Bâtiments 3D, rather than above the
-    ellipsoid (3D Tiles as specified): each tile raised by the French geoid, onto the IGN relief (default
-    false)
+geoid: Its heights are altitudes above the geoid (NGF-IGN69; IGN78 in Corsica), as the IGN's Bâtiments 3D,
+    rather than above the ellipsoid (3D Tiles as specified): each tile raised by the French geoid, onto the
+    IGN relief (default false)
 facades: The walls of its untextured meshes show windows: glass by day, some lit at night (`set_facades`;
     default false)
 compress_textures: Its opaque JPEG and PNG textures (a photomesh's) compressed for the GPU in the decoding
@@ -760,8 +758,8 @@ the canvas less the padding, at the pitch and bearing given (default the current
 flight with `fly`, a jump with `duration: 0`. Throws for a box that is not one (west past east, south
 past north)
 
-padding: Room left around the box, CSS pixels: one for all sides, or each (`top`, `right`, `bottom`, `left`;
-    default 40)
+padding: Room left around the box, CSS pixels: one for all sides, or each (`top`, `right`, `bottom`, `left`,
+    none on a side left out); default 40
 pitch: The camera's pitch there, degrees (default the current one)
 bearing: The camera's bearing there, degrees (default the current one)
 max_zoom: The closest zoom, for a small box (default the map's)
@@ -772,7 +770,9 @@ duration: Milliseconds
 
 ### `get_bounds(then=None)`
 
-Longitudes and latitudes the view covers on the ground: `[west, south, east, north]`: as a handle (`then=`
+Longitudes and latitudes the view covers on the ground: `[west, south, east, north]`. Across the
+antimeridian they go past ±180° (`[170, -10, 190, 10]`), so that west stays less than east; every
+longitude (-180 to 180) for a view of more than the world or with a pole in it: as a handle (`then=`
 gives it as plain data)
 
 ### `get_first_person(then=None)`
@@ -821,17 +821,18 @@ without waiting for the GPU: as a handle (`then=` gives it as plain data)
 
 The grids of a GRIB2 or classic NetCDF file (its URL, or its bytes): a weather or ocean model's fields on
 grids of longitudes and latitudes, read on a decoding worker by the grid module (loaded with the first
-file). GRIB2 on a regular latitude/longitude grid, packed simply, in groups or in groups of spatial
-differences (NOAA's GFS); NetCDF-3 with the CF conventions. `wind_fields` pairs a wind's components
-into the fields of `add_flow`; `options.signal` aborts the reading: as a handle (`then=` gives it as
-plain data)
+file). GRIB2 on a regular latitude/longitude grid, packed simply, in groups, in groups of spatial
+differences (NOAA's GFS) or with CCSDS (Météo-France's AROME, ECMWF's open data); NetCDF-3 with the CF
+conventions. `wind_fields` pairs a wind's components into the fields of `add_flow`; `options.signal`
+aborts the reading: as a handle (`then=` gives it as plain data)
 
 ### `wind_fields(grids, which=None, then=None)`
 
 The fields of a flow layer from grids: their east and north components (by their standard names
-`eastward_wind`… or names `UGRD`, `u10`…; `which` names them) paired by time and level, at a level (by
-default the first found: a model's 10 m wind), sorted by time: as a handle (`then=` gives it as plain
-data)
+`eastward_wind`… or names `UGRD`, `u10`…; `which` names them) paired by time, level, ensemble member
+and place, sorted by time. One component at one level, of one member and over one region: those of the
+first found that `which` allows (a model's 10 m wind). Throws when an east component has several north
+ones, none with its name: as a handle (`then=` gives it as plain data)
 
 ### `wind_at(fields, time, lon_lat, then=None)`
 
@@ -882,7 +883,7 @@ Runs the map's clock: from its time, at `speed` over `range` (from its start whe
 looping unless `loop: false`; a `'time'` event a frame
 
 speed: The map's milliseconds a millisecond of the page: 3600 an hour a second (default 1, or the one set
-    before)
+    before); below 0 the time runs backwards
 range: The times it runs between, and the times `set_time` is held within (default none, or the one set
     before)
 loop: At the end of the range, it starts again from its start rather than stopping (default true)
@@ -910,7 +911,7 @@ through: as a handle (`then=` gives it as plain data)
 Sets how the map's clock runs without starting or stopping it
 
 speed: The map's milliseconds a millisecond of the page: 3600 an hour a second (default 1, or the one set
-    before)
+    before); below 0 the time runs backwards
 range: The times it runs between, and the times `set_time` is held within (default none, or the one set
     before)
 loop: At the end of the range, it starts again from its start rather than stopping (default true)

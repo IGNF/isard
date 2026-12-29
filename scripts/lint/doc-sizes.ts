@@ -9,6 +9,7 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { MODULES } from '../build/modules.ts';
 import { BUDGETS } from '../build/size.ts';
 
 const root = join(import.meta.dir, '../..');
@@ -30,7 +31,15 @@ const quoted: [string, string, number][] = [
   ...quotedSizes(architecture).map(([module, kb]): [string, string, number] => ['docs/architecture.md', module, kb]),
   ...(engine ? [['README.md', 'isard_webgpu_bg.wasm', Number(engine[1])] as [string, string, number]] : []),
 ];
-const found = quoted.flatMap(([file, module, kb]) => {
+
+// The sentence or the table reworded: a check of nothing would pass
+if (!engine || quoted.length < 2) throw new Error('doc sizes: no size found in README.md or docs/architecture.md');
+
+const rows = new Set(quoted.map(([, module]) => module.replace(/_bg\.wasm$/, '')));
+const absent = MODULES.filter(({ name }) => !rows.has(name)).map(
+  ({ name }) => `docs/architecture.md has no row for ${name}_bg.wasm`,
+);
+const wrong = quoted.flatMap(([file, module, kb]) => {
   const budget = budgetOf(module);
 
   if (budget === undefined) return [`${file} quotes ${module}, which has no budget`];
@@ -40,6 +49,8 @@ const found = quoted.flatMap(([file, module, kb]) => {
 
   return [];
 });
+
+const found = [...absent, ...wrong];
 
 if (found.length > 0) {
   console.error(`The sizes the docs quote\n  ${found.join('\n  ')}`);

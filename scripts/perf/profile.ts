@@ -41,6 +41,7 @@ import { join } from 'node:path';
 import puppeteer from 'puppeteer-core';
 import { readArgs, sizeOption } from '../shared/args.ts';
 import { gpuFlags, proxyFlags, systemChrome, uncappedFlags } from '../shared/chrome.ts';
+import { takeMeasureLock } from '../shared/measure-lock.ts';
 import { serveFiles } from '../shared/server.ts';
 import { mean, percentile, sum } from '../shared/stats.ts';
 
@@ -62,6 +63,8 @@ if (notBuilt.length) {
   console.error(`Not built: ${notBuilt.join(', ')} (bun run build)`);
   process.exit(1);
 }
+
+await takeMeasureLock();
 
 // The repository's files: the examples at /examples/
 const { origin, stop } = serveFiles(root);
@@ -119,7 +122,8 @@ const MOVES = `async () => {
     ['zoom out', { zoom: start.zoom - 3 }, 2000],
     ['zoom in', { zoom: start.zoom }, 2000],
     ['turn', { bearing: start.bearing + 60 }, 2000],
-    ['tilt', { pitch: Math.min(start.pitch + 15, 70) }, 1500],
+    // At the limit already, the camera would not move: tilted the other way
+    ['tilt', { pitch: start.pitch >= 70 ? start.pitch - 15 : Math.min(start.pitch + 15, 70) }, 1500],
     ['back', start, 2500],
   ];
   let cpu = [];

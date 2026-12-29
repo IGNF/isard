@@ -325,16 +325,11 @@ impl WgpuMap {
         feature: &[u32],
         feature_count: usize,
         heights: Option<Vec<f64>>,
-        sea: Option<bool>,
+        reference: isard_map::ground::AltitudeReference,
     ) -> Result<u32, String> {
         let geometry = Polylines { points, start, feature };
         let heights = heights.unwrap_or_default();
-        let scene = LineLayer::new(
-            self.backend.memory(),
-            &geometry,
-            (&heights, sea.unwrap_or(false)),
-            feature_count,
-        )?;
+        let scene = LineLayer::new(self.backend.memory(), &geometry, (&heights, reference), feature_count)?;
         Ok(self.add_layer(scene))
     }
 
@@ -361,19 +356,22 @@ impl WgpuMap {
     ) -> Result<u32, String> {
         let pairs =
             |numbers: &[f64]| -> Vec<DVec2> { numbers.as_chunks::<2>().0.iter().map(|&p| DVec2::from(p)).collect() };
-        let shapes = Shapes::of(&VolumeFeatures {
-            polygon_points: &pairs(polygon_points),
-            ring_start,
-            polygon_start,
-            polygon_feature,
-            points: &pairs(points),
-            point_feature,
-            line_points: &pairs(line_points),
-            line_start,
-            line_feature,
-            radius,
-            width,
-        });
+        let shapes = Shapes::of(
+            &isard_geodesy::body::Body::EARTH,
+            &VolumeFeatures {
+                polygon_points: &pairs(polygon_points),
+                ring_start,
+                polygon_start,
+                polygon_feature,
+                points: &pairs(points),
+                point_feature,
+                line_points: &pairs(line_points),
+                line_start,
+                line_feature,
+                radius,
+                width,
+            },
+        );
         let none = Polygons {
             points: &[],
             ring_start: &[0],
@@ -407,7 +405,7 @@ impl WgpuMap {
 
     pub fn set_network_values(&mut self, id: u32, values: Option<&[f32]>) {
         self.with_layer(id, |layer: &mut NetworkLayer, gpu| {
-            layer.set_values(gpu, values);
+            layer.set_values(gpu, values).expect("a value a node");
         });
     }
 
@@ -599,7 +597,7 @@ impl WgpuMap {
         splats: Option<String>,
     ) -> Result<u32, String> {
         let splats = splats
-            .map(|json| isard_layers::city::splats::Placement::from_json(&json).map_err(|e| e.to_string()))
+            .map(|json| isard_layers::city::splats::Placement::from_json(&json))
             .transpose()?;
         let options = Tiles3dOptions {
             url,

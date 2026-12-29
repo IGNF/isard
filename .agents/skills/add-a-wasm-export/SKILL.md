@@ -15,7 +15,7 @@ its engine (`isard-map`, `isard-layers::<module>`, `isard-graphic-engine::<modul
 feature of a crate of `crates/` (`bindings/README.md`). The page's engine is one of them: its exports are in `bindings/engine` (`isard-bindings-engine`), a module a trade. The rest of the steps does not
 change.
 
-1. **The logic first, outside the export**: in the target's crates (`crates/`: a method of the map, `crates/domain/map`, or of a layer,
+1. **The logic first, outside the export**: in the crates (`crates/`: a method of the map, `crates/domain/map`, or of a layer,
    `crates/domain/layers`). It is tested in Rust without a browser.
 2. **The export, thin**, in the trade's `bindings.rs` under `bindings/engine/src/` (for example
    `data/follow.rs`), in a `#[wasm_bindgen] impl Engine` block:

@@ -1063,6 +1063,12 @@ describe("the map's other layers", () => {
     expect(await ask({ task: 'nitfTile', url: 'nitf://https://f/none.ntf/0/0/0/0', priority: 'auto' })).toMatchObject({
       error: expect.stringContaining('none.ntf'),
     });
+
+    // Credentials refused: the word the module's Rust writes (`web::failures`) reaches the page
+    tiles.set('https://f/refused.ntf', 403);
+    expect(
+      await ask({ task: 'nitfTile', url: 'nitf://https://f/refused.ntf/0/0/0/0', priority: 'auto' }),
+    ).toMatchObject({ type: 'error', askAgain: 'refused' });
   });
 });
 

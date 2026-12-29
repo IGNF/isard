@@ -6,8 +6,18 @@
 
 import { type CrsLike, forwardMany, getCrs, inverseMany } from '../geodesy/geodesy.api.ts';
 import type { Ramp } from '../util/color.ts';
+import { errorAskingAgain } from '../util/fetch.ts';
 import { cogValueRange, describeCog } from '../wasm/isard_archives.js';
 import { withArchives } from './archives.ts';
+
+/** The CRS of a file; one that isard does not know fails for good */
+const knownCrs = (url: string, crs: CrsLike) => {
+  try {
+    return getCrs(crs);
+  } catch (error) {
+    throw errorAskingAgain(`isard: ${url}: ${error instanceof Error ? error.message : String(error)}`, 'never');
+  }
+};
 
 /** A ramp as the engine takes it, which makes its texels: its values and their CSS colors */
 const rampOf = (ramp: Ramp): { values: Float64Array; css: string[] } => ({
@@ -39,9 +49,9 @@ export const cogGrid = ({ crs, ramp }: { crs?: CrsLike | undefined; ramp?: Ramp 
     const cog = await withArchives(url, () => describeCog(url));
     const named = crs ?? (cog.epsg === undefined ? undefined : `EPSG:${cog.epsg}`);
 
-    if (named === undefined) throw new Error(`isard: the CRS of ${url} is one of its own: give it (crs)`);
+    if (named === undefined) throw errorAskingAgain(`isard: ${url}: its CRS is one of its own: give it (crs)`, 'never');
 
-    const resolved = getCrs(named);
+    const resolved = knownCrs(url, named);
     const grey = ramp === undefined && cog.takesColors ? await greyOverValues(url) : undefined;
     const colors = ramp ? rampOf(ramp) : grey;
 
