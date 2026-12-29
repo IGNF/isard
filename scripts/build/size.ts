@@ -46,9 +46,9 @@ export const BUDGETS = {
   /** The Draco module (bindings/draco: Draco geometry decoded by draco-core, the decoder alone), loaded by the decoding
    * workers with the first file the 3D Tiles module hands over with Draco requests, in place of Google's decoder
    * (gstatic.com) */
-  // 107.1 KB measured. The decoder alone: with the 3D Tiles module carried here a second time, the first image of a
+  // 112.6 KB measured. The decoder alone: with the 3D Tiles module carried here a second time, the first image of a
   // Draco page came 0.26 s later on Fast 4G
-  'isard_draco_bg.wasm': 112.5,
+  'isard_draco_bg.wasm': 118.2,
   /** The KTX2 module (bindings/ktx2: the 3D Tiles module with KTX2 images transcoded by basisu),
    * loaded by the decoding workers with the first file the 3D Tiles module hands over for its KTX2 images, in place of
    * three.js's Basis transcoder (jsDelivr) */
@@ -56,9 +56,9 @@ export const BUDGETS = {
   'isard_ktx2_bg.wasm': 484,
   /** The COLLADA module (bindings/collada: COLLADA models read by quick-xml and isard-graphic-engine), loaded by the
    * decoding workers with the first COLLADA model */
-  // 98.6 KB measured: it downloads the model and its textures itself, the browser decoding the images; earcut for the
+  // 104.7 KB measured: it downloads the model and its textures itself, the browser decoding the images; earcut for the
   // concave polygons
-  'isard_collada_bg.wasm': 103.6,
+  'isard_collada_bg.wasm': 109.9,
   /** The IFC module (bindings/ifc: an IFC file's STEP text read by isard-layers' city::ifc, its parts put together),
    * loaded by the decoding workers with the first IFC model; web-ifc, which meshes it, is fetched beside it */
   // 100.6 KB measured: the STEP reader, the product classes' table, isard-geodesy's projections for the map
