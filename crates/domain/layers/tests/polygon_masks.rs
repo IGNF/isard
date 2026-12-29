@@ -2,9 +2,9 @@
 //! draws in a frame, on a memory without a GPU. Here because the raster layer and the vector layer are this crate's.
 
 use isard_data::style::layer::{Kind, LayerRule};
-use isard_graphic_engine::renderer::draping::Cut;
 use isard_graphic_engine::renderer::frame::LayerFrame;
 use isard_graphic_engine::renderer::ground::Look;
+use isard_graphic_engine::renderer::ground_pages::Cut;
 use isard_graphic_engine::renderer::overlay::DrapeStyle;
 use isard_graphic_engine::renderer::pages::{SourcePages, Tile};
 use isard_graphic_engine::streaming::budgets::LoadingProfile;

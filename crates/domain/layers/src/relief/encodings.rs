@@ -15,7 +15,7 @@ pub enum Encoding {
 impl Encoding {
     /// What a pixel's red, green and blue bytes are multiplied by, and the constant added: its altitude (metres). The
     /// one statement of each encoding, read here and by what cuts a raster layer by another's altitudes on the GPU
-    /// (`isard_graphic_engine::renderer::draping::AltitudeRange`)
+    /// (`isard_graphic_engine::renderer::ground_pages::AltitudeRange`)
     #[must_use]
     pub const fn weights(self) -> [f64; 4] {
         match self {

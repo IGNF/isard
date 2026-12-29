@@ -209,6 +209,14 @@ triangulation: the same cost for every tile and one loop to read.
 
 ## Draping
 
+Four words, one meaning each, in the code as here:
+
+- a **page of the ground**: the texture composed for one tile of the ground, which the ground then shows
+  (`renderer::ground_pages`, `GroundPages`);
+- **page content**: what a layer of fills or lines draws into these pages, over the rasters (`PageContent`);
+- a **pool**: the texture array holding a source's tiles, a slot each (`renderer::pages`);
+- a **drape**: a raster laid on the faces of a 3D layer (`setDrape`).
+
 Raster layers shown together are composed into one page per tile of the ground, on the GPU, and composed again only when
 what is drawn into it changes (its fingerprint). The ground then reads one page a tile, whatever the number of layers, so
 that its time on the GPU does not grow with them. Vectors draped on the ground are one more layer of the page, drawn at
@@ -229,7 +237,7 @@ on the point tiles of a tileset too ([`Cesium3DTileset.imageryLayers`](https://g
 - **The detail follows the camera.** The tiles in view are loaded, finer ones as the camera comes near. Loads are not driven
   by the pages the screen really samples (virtual texturing, as games do it): that is issue #503.
 - **The cache.** A source keeps its tiles in a pool of 256 slots at most (`MAX_SLOTS`), the least recently drawn let go
-  first. At most 64 pages are composed again in a frame, 4 where vectors are drawn in them (`renderer::draping`).
+  first. At most 64 pages are composed again in a frame, 4 where vectors are drawn in them (`renderer::ground_pages`).
 - **Picking.** A draped fill is found on the CPU from the ground position clicked (`Layer::pick_ground`), not in its page.
 - **Other grids, masks.** A raster in Lambert-93 is reprojected as it arrives (above). A layer may be cut by another
   layer's polygons or by altitudes as it is drawn into its page (`PageMask`).

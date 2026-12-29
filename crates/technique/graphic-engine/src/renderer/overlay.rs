@@ -305,7 +305,7 @@ impl Overlay {
         );
     }
 
-    /// Writes the anchor of a layer drawn into a page of the ground (`draping::OverlaidPages`) in `gpu`'s memory: its
+    /// Writes the anchor of a layer drawn into a page of the ground (`draping::LayerPages`) in `gpu`'s memory: its
     /// `origin`, the page's `side` (texels) its viewport; flat, no relief under it and no raster on it, off the globe
     pub fn prepare_page(&mut self, gpu: &dyn Gpu, camera: &LayerCamera, origin: DVec2, side: u32) {
         let side = f64::from(side);

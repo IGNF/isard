@@ -8,8 +8,8 @@
 //! (`upload`) and draws them in the frame's order (`Material::Ground`, `Bindings` of `group`): a buffer written during
 //! a frame holds its last content for every draw of it.
 
-use crate::renderer::draping::{Colors, ComposedPages, Overlaid, PageLayer, PageMask};
 use crate::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Passes, Resources};
+use crate::renderer::ground_pages::{Colors, GroundPages, PageContent, PageLayer, PageMask};
 use crate::renderer::material::INSTANCE;
 use crate::renderer::pages::{Pool, Sample, Tile, bounds};
 use crate::scene::{tile_grid, world_shift};
@@ -22,14 +22,14 @@ use std::rc::Rc;
 
 /// The side of a page layers draw a vector style into (texels): twice a tile of 256 CSS pixels, the style as sharp as
 /// on a screen of two device pixels a CSS pixel (`docs/contribute/decisions.md`, Draping: vectors at twice the tile)
-pub const OVERLAID_SIDE: u32 = 512;
+pub const VECTOR_PAGE_SIDE: u32 = 512;
 
 /// The pages of a ground no raster layer draws, under a vector style alone, at least: the tiles of a tilted view of
 /// the tests' hill are 40 to 60
-const OVERLAID_SLOTS: usize = 64;
+const VECTOR_PAGE_SLOTS: usize = 64;
 
 /// The pages of a mask made of a layer's polygons (`Ground::draw_mask`), at least: a view of a flat map draws 12 to 30
-/// tiles, and 32 pages of `OVERLAID_SIDE` hold 43 MB
+/// tiles, and 32 pages of `VECTOR_PAGE_SIDE` hold 43 MB
 const MASK_SLOTS: usize = 32;
 
 /// The uniforms of each draw lie this far apart in their buffer (the offset alignment of uniform bindings)
@@ -189,7 +189,7 @@ pub struct Ground {
     drawn: HashSet<Tile>,
     /// The composed pages of the groups of several layers, in the frame's order (kept from frame to frame: a page is
     /// composed again only when its layers change), and how many this frame drew
-    composed: Vec<ComposedPages>,
+    composed: Vec<GroundPages>,
     groups: usize,
     /// Every page composed in the frame that asks for it (`in_one_frame`)
     one_frame: bool,
@@ -334,23 +334,23 @@ impl Ground {
 
     /// The pages draw `k` reads or fills, composed (none for a single layer's draw)
     #[must_use]
-    pub fn pages(&self, k: usize) -> Option<&ComposedPages> {
+    pub fn pages(&self, k: usize) -> Option<&GroundPages> {
         self.composed.get(self.draws.get(k)?.composed?)
     }
 
-    /// Whether a page of this frame's draws waits for a later frame (`ComposedPages::late`): another frame is due
+    /// Whether a page of this frame's draws waits for a later frame (`GroundPages::late`): another frame is due
     #[must_use]
     pub fn pages_late(&self) -> bool {
-        self.composed[..self.groups].iter().any(ComposedPages::late)
+        self.composed[..self.groups].iter().any(GroundPages::late)
     }
 
-    /// The pages of the frame's latest draw when the layers after it draw into them (`draw`'s `overlaid`): composed
+    /// The pages of the frame's latest draw when the layers after it draw into them (`draw`'s `page_content`): composed
     /// this frame, theirs to draw into before the frame reads them
     #[must_use]
-    pub fn overlaid_pages(&self) -> Option<&ComposedPages> {
+    pub fn vector_pages(&self) -> Option<&GroundPages> {
         let pages = self.composed.get(self.draws.last()?.composed?)?;
 
-        pages.overlaid().then_some(pages)
+        pages.has_vectors().then_some(pages)
     }
 
     /// The frame's draws, in the order recorded (their index the one `draw` and `draw_ground` give)
@@ -514,7 +514,7 @@ impl Ground {
     }
 
     /// Records the pages of a mask made of a layer's polygons over `tiles`, `side` texels a side, for the layer to draw
-    /// into (`pages`): `overlaid`, what it draws there. The frame shows none of them (a draw of no tile); a raster
+    /// into (`pages`): `page_content`, what it draws there. The frame shows none of them (a draw of no tile); a raster
     /// layer is cut by them (`draping::MaskPages`), its own draw recorded after. All composed at once, however many: a
     /// layer waits for its mask. The draw's index, None when the GPU makes no such pages
     pub fn draw_mask(
@@ -522,7 +522,7 @@ impl Ground {
         gpu: &dyn Gpu,
         side: u32,
         tiles: &[Tile],
-        overlaid: &Overlaid,
+        page_content: &PageContent,
         frame: u64,
     ) -> Option<usize> {
         let slots = tiles.len().next_power_of_two().max(MASK_SLOTS);
@@ -531,7 +531,7 @@ impl Ground {
 
         pages.unbounded = true;
         for &tile in tiles {
-            pages.page(tile, &[], Some(overlaid.over(tile)), frame);
+            pages.page(tile, &[], Some(page_content.over(tile)), frame);
         }
         Some(self.pages_only(group))
     }
@@ -611,7 +611,7 @@ impl Ground {
     /// the canvas), in relief over `terrain` (prepared too) when given: its vertical exaggeration. A single source is
     /// read from its own pool unless a mask of data cuts it; several are composed into a page a tile first (`draping`,
     /// made in `gpu`'s memory), only where what they show changed. `fog`: color and range of the atmosphere's fog.
-    /// `overlaid`: what the layers after the group draw into its pages (a vector style's fills and lines), and the
+    /// `page_content`: what the layers after the group draw into its pages (a vector style's fills and lines), and the
     /// ground's own tiles, drawn when no source has any: a page a tile then, even for one source or none. Returns the
     /// draw's index, None when there is no tile to draw, or nothing of the sources to show and no page (their tiles
     /// all missing)
@@ -627,22 +627,22 @@ impl Ground {
         mut terrain: Option<(&mut S, f32)>,
         clock: Clock,
         fog: Option<([f32; 3], [f32; 2])>,
-        overlaid: Option<(&Overlaid, &[Tile])>,
+        page_content: Option<(&PageContent, &[Tile])>,
     ) -> Option<usize> {
-        let own = overlaid.map_or(&[][..], |(_, own)| own);
+        let own = page_content.map_or(&[][..], |(_, own)| own);
         let levels: Vec<_> = sources.iter().map(|s| (s.max_z(), s.tiles())).collect();
         let (base, shown) = tiles_drawn(&levels, own)?;
         let mut tiles = shown.to_vec();
         let slots = base.map_or_else(
-            || tiles.len().next_power_of_two().max(OVERLAID_SLOTS),
+            || tiles.len().next_power_of_two().max(VECTOR_PAGE_SLOTS),
             |base| sources[base].pool().slots(),
         );
         // A source cut by a mask of data is cut in its page: composed even when alone
         let masked = sources.iter().any(|source| source.masked());
-        let composed = (sources.len() > 1 || overlaid.is_some() || masked)
-            .then(|| self.composed_pages(gpu, sources, (slots, base.is_none()), overlaid.is_some()))
+        let composed = (sources.len() > 1 || page_content.is_some() || masked)
+            .then(|| self.composed_pages(gpu, sources, (slots, base.is_none()), page_content.is_some()))
             .flatten();
-        let over = overlaid.map(|(overlaid, _)| overlaid);
+        let over = page_content.map(|(page_content, _)| page_content);
         let samples: Vec<Sample> = match (composed, sources.first_mut()) {
             (Some(group), _) => {
                 // On flat ground a tile may be drawn as its four children (their pages shown in its place)
@@ -677,9 +677,9 @@ impl Ground {
         // With no source, the pages hold what layers draw into them alone: shown as these layers are, as a whole
         let look = sources.first().map_or_else(
             || Look {
-                opacity: over.map_or(1.0, |overlaid| overlaid.opacity),
+                opacity: over.map_or(1.0, |page_content| page_content.opacity),
                 saturation: 1.0,
-                clip: over.map_or([0.0, f32::MAX], |overlaid| overlaid.clip),
+                clip: over.map_or([0.0, f32::MAX], |page_content| page_content.clip),
             },
             |source| source.look(),
         );
@@ -716,7 +716,7 @@ impl Ground {
     }
 
     /// The composed pages of the frame's next group of `sources`, made again at the side of the largest of theirs
-    /// (`OVERLAID_SIDE` at least when `overlaid`: layers draw into them) and `slots` slots when they do not fit (`own`:
+    /// (`VECTOR_PAGE_SIDE` at least when `with_vectors`: layers draw into them) and `slots` slots when they do not fit (`own`:
     /// over the ground's own tiles, the slots following their count: kept while they hold them); None when the GPU
     /// makes none
     fn composed_pages<S: GroundSource + ?Sized>(
@@ -724,10 +724,14 @@ impl Ground {
         gpu: &dyn Gpu,
         sources: &[&mut S],
         (slots, own): (usize, bool),
-        overlaid: bool,
+        with_vectors: bool,
     ) -> Option<usize> {
         let largest = sources.iter().map(|s| s.pool().side()).max().unwrap_or(1);
-        let side = if overlaid { largest.max(OVERLAID_SIDE) } else { largest };
+        let side = if with_vectors {
+            largest.max(VECTOR_PAGE_SIDE)
+        } else {
+            largest
+        };
 
         self.pages_of(gpu, side, slots, own)
     }
@@ -736,13 +740,13 @@ impl Ground {
     /// their slots following the count of tiles, kept while they hold `slots`); None when the GPU makes none
     fn pages_of(&mut self, gpu: &dyn Gpu, side: u32, slots: usize, own: bool) -> Option<usize> {
         let group = self.groups;
-        let fits = |pages: &ComposedPages| {
+        let fits = |pages: &GroundPages| {
             pages.pool().side() == side
                 && (pages.pool().slots() == slots.max(2) || (own && pages.pool().slots() >= slots))
         };
 
         if self.composed.get(group).is_none_or(|pages| !fits(pages)) {
-            let pages = ComposedPages::new(gpu, side, slots).ok()?;
+            let pages = GroundPages::new(gpu, side, slots).ok()?;
 
             if group < self.composed.len() {
                 self.composed[group] = pages;
@@ -807,15 +811,15 @@ impl Ground {
     }
 }
 
-/// The page of each of `tiles` in `pages`, each layer of `sources` drawn into it (`ComposedPages::page`: composed
+/// The page of each of `tiles` in `pages`, each layer of `sources` drawn into it (`GroundPages::page`: composed
 /// again where they changed). On `flat` ground, a tile whose page waits for a later frame is replaced in `tiles` by
-/// its four children when each has a page (`ComposedPages::children`): the relief's tiles are kept, its heights read a
+/// its four children when each has a page (`GroundPages::children`): the relief's tiles are kept, its heights read a
 /// tile
 fn compose<S: GroundSource + ?Sized>(
-    pages: &mut ComposedPages,
+    pages: &mut GroundPages,
     (tiles, flat): (&mut Vec<Tile>, bool),
     sources: &mut [&mut S],
-    overlaid: Option<&Overlaid>,
+    page_content: Option<&PageContent>,
     clock: Clock,
 ) -> Vec<Sample> {
     let asked = std::mem::take(tiles);
@@ -847,7 +851,7 @@ fn compose<S: GroundSource + ?Sized>(
 
     tiles.reserve(asked.len());
     for (k, &tile) in asked.iter().enumerate() {
-        let children = (flat && overlaid.is_some())
+        let children = (flat && page_content.is_some())
             .then(|| pages.children(tile, asked.len() - k - 1, clock.frame))
             .flatten();
 
@@ -881,7 +885,12 @@ fn compose<S: GroundSource + ?Sized>(
             .collect();
 
         tiles.push(tile);
-        pages_shown.push(pages.page(tile, &layers, overlaid.map(|overlaid| overlaid.over(tile)), clock.frame));
+        pages_shown.push(pages.page(
+            tile,
+            &layers,
+            page_content.map(|page_content| page_content.over(tile)),
+            clock.frame,
+        ));
     }
 
     pages_shown
@@ -1111,13 +1120,13 @@ mod tests {
 
     #[test]
     fn a_mask_s_pages_are_all_composed_at_once_and_show_nothing() {
-        use crate::renderer::draping::Overlaid;
+        use crate::renderer::ground_pages::PageContent;
 
         let (gpu, view) = (Numbers::default(), VIEW);
         let mut ground = Ground::default();
         let tiles: Vec<Tile> = (0..40).map(|x| (12, 2074 + x, 1408)).collect();
         let mask = ground
-            .draw_mask(&gpu, OVERLAID_SIDE, &tiles, &Overlaid::default(), CLOCK.frame)
+            .draw_mask(&gpu, VECTOR_PAGE_SIDE, &tiles, &PageContent::default(), CLOCK.frame)
             .expect("pages");
 
         // A page for each tile, past the budget of a frame's; no tile of the ground drawn, nor any ground yet
@@ -1148,18 +1157,18 @@ mod tests {
 
     #[test]
     fn pages_with_no_source_show_as_the_layers_drawn_into_them() {
-        use crate::renderer::draping::Overlaid;
+        use crate::renderer::ground_pages::PageContent;
 
         let (gpu, view) = (Numbers::default(), VIEW);
         let mut ground = Ground::default();
         // A vector layer at half opacity, on the left of a swipe at 300 pixels
-        let overlaid = Overlaid {
+        let page_content = PageContent {
             opacity: 0.5,
             clip: [0.0, 300.0],
-            ..Overlaid::default()
+            ..PageContent::default()
         };
         let tiles = [(12, 2074, 1408)];
-        let index = ground.draw::<Source>(&gpu, &view, &mut [], None, CLOCK, None, Some((&overlaid, &tiles)));
+        let index = ground.draw::<Source>(&gpu, &view, &mut [], None, CLOCK, None, Some((&page_content, &tiles)));
 
         assert_eq!(index, Some(0));
         // Its opacity and columns are the draw's: the page holds its fills and lines as they are
@@ -1168,10 +1177,10 @@ mod tests {
 
     #[test]
     fn layers_draw_into_pages_of_the_grounds_own_tiles_where_the_sources_stop_short() {
-        use crate::renderer::draping::Overlaid;
+        use crate::renderer::ground_pages::PageContent;
 
         let (gpu, view) = (Numbers::default(), VIEW);
-        let overlaid = Overlaid::default();
+        let page_content = PageContent::default();
         let own = [(12, 2074, 1408), (12, 2075, 1408)];
         // A shaded relief of six levels under a vector style seen at level 12: the pages are the ground's tiles'
         let mut shallow = Source::new(256, 6, vec![(6, 32, 22)], 1.0);
@@ -1184,7 +1193,7 @@ mod tests {
             None,
             CLOCK,
             None,
-            Some((&overlaid, &own)),
+            Some((&page_content, &own)),
         );
         assert_eq!(ground.draws()[0].ids, own);
 
@@ -1199,7 +1208,7 @@ mod tests {
             None,
             CLOCK,
             None,
-            Some((&overlaid, &own)),
+            Some((&page_content, &own)),
         );
         assert_eq!(ground.draws()[0].ids, [(12, 2074, 1408)]);
     }
@@ -1288,9 +1297,9 @@ mod tests {
         // The pages of a mask, a draw of no tile recorded before: not the ground
         ground.draw_mask(
             &gpu,
-            OVERLAID_SIDE,
+            VECTOR_PAGE_SIDE,
             &[(14, 8297, 5634)],
-            &Overlaid::default(),
+            &PageContent::default(),
             CLOCK.frame,
         );
         prepare(&mut layer, &ground, |_, _| true);

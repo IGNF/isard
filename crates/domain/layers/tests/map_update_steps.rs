@@ -2,10 +2,10 @@
 //! grouped by their columns of the canvas, the pages layers draw into, each layer over what is under it. The raster
 //! layers' tiles are drawn by the test itself, on a memory without a GPU.
 
-use isard_graphic_engine::renderer::draping::{ComposedPages, Overlaid};
 use isard_graphic_engine::renderer::frame::LayerFrame;
 use isard_graphic_engine::renderer::graph::Layering;
 use isard_graphic_engine::renderer::ground::{Look, UNIFORM_STRIDE};
+use isard_graphic_engine::renderer::ground_pages::{GroundPages, PageContent};
 use isard_graphic_engine::renderer::pages::SourcePages;
 use isard_layers::relief::layer::ReliefLayer;
 use isard_layers::xyz::host::FetchFailure;
@@ -44,11 +44,11 @@ impl Layer for TestLayer {
 
     fn lists<'a>(&'a self, _scene: &mut FrameScene<'a>, _layering: Layering) {}
 
-    fn overlaid(&self, _zoom: f64, _bearing: f64, _relief: bool) -> Option<Overlaid> {
-        self.into_pages.then(Overlaid::default)
+    fn page_content(&self, _zoom: f64, _bearing: f64, _relief: bool) -> Option<PageContent> {
+        self.into_pages.then(PageContent::default)
     }
 
-    fn take_pages(&mut self, pages: Option<&ComposedPages>) {
+    fn take_pages(&mut self, pages: Option<&GroundPages>) {
         self.given_pages = pages.is_some();
     }
 
