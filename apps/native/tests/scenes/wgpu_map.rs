@@ -9,8 +9,8 @@
 use glam::{DVec2, DVec3};
 use isard_analysis::visibility::clip::PlacedVolume;
 use isard_graphic_engine::renderer::custom::CustomMaterial;
-use isard_graphic_engine::renderer::draping::{AltitudeRange, Cut};
 use isard_graphic_engine::renderer::ground::Look;
+use isard_graphic_engine::renderer::ground_pages::{AltitudeRange, Cut};
 use isard_graphic_engine::renderer::overlay::DrapeStyle;
 use isard_graphic_engine::renderer::picking::Hit;
 use isard_graphic_engine::scene::polylines::Polylines;
@@ -142,8 +142,9 @@ impl WgpuMap {
 
         let relief = isard_map::ground::relief_ground(&map.map_view.layered.map.terrain);
         let probe = map.map_view.probe.get_or_insert_with(Default::default);
+        let ground = map.map_view.layered.probed_ground(&relief);
 
-        probe.surface_at((lon, lat), &relief, now).0
+        probe.surface_at((lon, lat), ground, now).0
     }
 
     /// An effect over the frame: its WGSL, its order, whether it reads the scene's depth and the features' ids

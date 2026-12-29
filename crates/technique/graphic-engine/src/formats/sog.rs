@@ -1,24 +1,85 @@
-//! Gaussian splats in a SOG file (`PlayCanvas`'s Spatially Ordered Gaussians, version 2): a zip, its entries stored,
-//! of a `meta.json` and lossless WebP images, a splat a pixel in rows: the means' low and high bytes, the rotations
-//! (smallest three), the scales and the colors as indices into codebooks, the opacity in the colors' alpha. The higher
-//! degrees of the spherical harmonics (`shN`) are left out, as for the other splats.
+//! Gaussian splats in a SOG file (`PlayCanvas`'s Spatially Ordered Gaussians, versions 2 and 3): a zip, its entries
+//! stored or deflated, of a `meta.json` and lossless WebP images. Each splat is one pixel of every image, in rows: the
+//! low and high bytes of its center, its rotation, its scales and its color as indices into codebooks, its opacity in
+//! the color's alpha. The two versions differ by how a rotation and an opacity are written (`Version`).
+//!
+//! The higher degrees of the spherical harmonics (`shN`) are left out, as for the other splats, and so are the data an
+//! application adds to version 3 (`blind`, `extras`). `tests/sog.rs` compares what is read with `PlayCanvas`'s reader.
 
 use crate::formats::gltf::splats::{SH_C0, Stored};
 use serde_json::Value;
+use std::borrow::Cow;
 
 /// More splats than this: not a file to draw in one piece
 const MAX_SPLATS: usize = 32 << 20;
 
-/// The entries of a zip stored without compression, as SOG stores them: their names and bytes (`isard_data::zip`)
-fn entries(bytes: &[u8]) -> Result<Vec<(String, &[u8])>, String> {
-    isard_data::zip::entries(bytes)
-        .map_err(|e| format!("SOG: {e}"))?
-        .into_iter()
-        .map(|entry| match entry.method {
-            0 => Ok((entry.name, entry.data)),
-            _ => Err("SOG: a compressed zip entry (SOG stores them)".to_owned()),
-        })
-        .collect()
+/// The number of entries of a codebook: an index is a byte
+const CODEBOOK_LENGTH: usize = 256;
+
+/// The version of a SOG file, which says how its rotations and opacities are written
+#[derive(Clone, Copy)]
+enum Version {
+    Two,
+    Three,
+}
+
+impl Version {
+    /// The version `meta.json` gives
+    fn of(meta: &Value) -> Result<Self, String> {
+        match meta["version"].as_u64() {
+            Some(2) => Ok(Self::Two),
+            Some(3) => Ok(Self::Three),
+            _ => Err("SOG: neither version 2 nor version 3".to_owned()),
+        }
+    }
+
+    /// The rotation (x, y, z, w) a pixel of `quats.webp` holds
+    fn rotation(self, pixel: [u8; 4]) -> [f32; 4] {
+        match self {
+            Self::Two => rotation_from_smallest_three(pixel),
+            Self::Three => rotation_from_exponential_map(pixel),
+        }
+    }
+
+    /// The opacity (0 to 1) the alpha of `sh0.webp` holds
+    fn opacity(self, alpha: u8) -> f32 {
+        match self {
+            Self::Two => f32::from(alpha) / 255.0,
+            // Version 3 writes the square root of the opacity, 204 for an opacity of 1. More than 204 is a splat merged
+            // from several, up to 1.5625: PlayCanvas draws it with a wider opaque middle, isard as an opacity of 1
+            Self::Three => (f32::from(alpha) / 204.0).powi(2).min(1.0),
+        }
+    }
+}
+
+/// A rotation of version 2: the three smallest components among w, x, y, z, in this order, each from -1/√2 to 1/√2. The
+/// alpha says which one is left out (252 for w to 255 for z; a smaller value is reserved, and read as 252)
+fn rotation_from_smallest_three([a, b, c, alpha]: [u8; 4]) -> [f32; 4] {
+    let [a, b, c] = [a, b, c].map(|byte| (f32::from(byte) / 255.0 - 0.5) * std::f32::consts::SQRT_2);
+    let largest = (1.0 - (a * a + b * b + c * c)).max(0.0).sqrt();
+
+    match alpha {
+        253 => [largest, b, c, a],
+        254 => [b, largest, c, a],
+        255 => [b, c, largest, a],
+        _ => [a, b, c, largest],
+    }
+}
+
+/// A rotation of version 3: its axis, as long as its angle over half a turn (the exponential map). A component is a
+/// byte from -1 to 1 whose zero is 128, so that no rotation is written exactly
+fn rotation_from_exponential_map([x, y, z, _]: [u8; 4]) -> [f32; 4] {
+    let [x, y, z] = [x, y, z].map(|byte| (f32::from(byte) - 128.0) / 127.0);
+    let length = (x * x + y * y + z * z).sqrt();
+
+    if length == 0.0 {
+        return [0.0, 0.0, 0.0, 1.0];
+    }
+
+    let half_angle = length * std::f32::consts::FRAC_PI_2;
+    let along = half_angle.sin() / length;
+
+    [x * along, y * along, z * along, half_angle.cos()]
 }
 
 /// A lossless WebP's RGBA pixels, at least `count` of them
@@ -53,20 +114,25 @@ fn pixels(webp: &[u8], count: usize) -> Result<Vec<u8>, String> {
     Ok(out)
 }
 
-/// A codebook of 256 floats from the metadata
+/// A codebook of the metadata: the 256 values the bytes of an image stand for.
+///
+/// Older converters wrote null for the first value; it is rebuilt one step before the second, a step being the mean one
+/// of the codebook, as `PlayCanvas` does (`_patchCodebooks`, `gsplat-sog-data.js`). Any other null is 0, there as here
 fn codebook(meta: &Value, property: &str) -> Result<Vec<f32>, String> {
-    let book: Vec<f32> = meta[property]["codebook"]
+    let values = meta[property]["codebook"]
         .as_array()
-        .ok_or_else(|| format!("SOG: no {property} codebook"))?
+        .filter(|values| values.len() == CODEBOOK_LENGTH)
+        .ok_or_else(|| format!("SOG: no {property} codebook of {CODEBOOK_LENGTH} values"))?;
+    let mut book: Vec<f32> = values
         .iter()
-        .map(|v| v.as_f64().unwrap_or(0.0) as f32)
+        .map(|value| value.as_f64().unwrap_or(0.0) as f32)
         .collect();
 
-    if book.len() == 256 {
-        Ok(book)
-    } else {
-        Err(format!("SOG: a {property} codebook not of 256"))
+    if values[0].is_null() {
+        book[0] = book[1] + (book[1] - book[CODEBOOK_LENGTH - 1]) / 255.0;
     }
+
+    Ok(book)
 }
 
 /// Three floats of the metadata (the means' `mins`, `maxs`)
@@ -85,22 +151,19 @@ fn triple(meta: &Value, key: &str) -> Result<[f32; 3], String> {
 ///
 /// # Errors
 ///
-/// Not a SOG of version 2, an entry missing or malformed, more splats than `MAX_SPLATS`
+/// Not a SOG of version 2 or 3, an entry missing or malformed, more splats than `MAX_SPLATS`
 pub fn decode(bytes: &[u8]) -> Result<Stored, String> {
-    let entries = entries(bytes)?;
-    let entry = |name: &str| {
+    let entries = isard_data::zip::entries(bytes).map_err(|e| format!("SOG: {e}"))?;
+    let entry = |name: &str| -> Result<Cow<'_, [u8]>, String> {
         entries
             .iter()
-            .find(|(n, _)| n == name)
-            .map(|(_, data)| *data)
-            .ok_or_else(|| format!("SOG: no {name}"))
+            .find(|entry| entry.name == name)
+            .ok_or_else(|| format!("SOG: no {name}"))?
+            .bytes()
+            .map_err(|e| format!("SOG: {e}"))
     };
-    let meta: Value = serde_json::from_slice(entry("meta.json")?).map_err(|e| format!("SOG: meta.json: {e}"))?;
-
-    if meta["version"].as_u64() != Some(2) {
-        return Err("SOG: not of version 2".to_owned());
-    }
-
+    let meta: Value = serde_json::from_slice(&entry("meta.json")?).map_err(|e| format!("SOG: meta.json: {e}"))?;
+    let version = Version::of(&meta)?;
     let count = meta["count"]
         .as_u64()
         .and_then(|c| usize::try_from(c).ok())
@@ -111,7 +174,7 @@ pub fn decode(bytes: &[u8]) -> Result<Stored, String> {
             .as_str()
             .ok_or_else(|| format!("SOG: no {property} image"))?;
 
-        pixels(entry(name)?, count)
+        pixels(&entry(name)?, count)
     };
     let (mins, maxs) = (triple(&meta, "mins")?, triple(&meta, "maxs")?);
     let (lower, upper) = (image("means", 0)?, image("means", 1)?);
@@ -131,31 +194,18 @@ pub fn decode(bytes: &[u8]) -> Result<Stored, String> {
 
             n.signum() * (n.abs().exp() - 1.0)
         });
-        // The smallest three (w, x, y, z), the largest left out (its index in the alpha, 252 to 255; less is reserved,
-        // taken as 252) and rebuilt
-        let kept = [0, 1, 2].map(|k| (f32::from(quats[p + k]) / 255.0 - 0.5) * std::f32::consts::SQRT_2);
-        let largest = usize::from(quats[p + 3].saturating_sub(252)).min(3);
-        let rebuilt = (1.0 - kept.iter().map(|c| c * c).sum::<f32>()).max(0.0).sqrt();
-        let mut wxyz = [0.0; 4];
-        let mut next = kept.iter();
-
-        for (k, slot) in wxyz.iter_mut().enumerate() {
-            *slot = if k == largest {
-                rebuilt
-            } else {
-                *next.next().unwrap_or(&0.0)
-            };
-        }
 
         stored.centers.push(center);
-        stored.rotations.push([wxyz[1], wxyz[2], wxyz[3], wxyz[0]]);
+        stored
+            .rotations
+            .push(version.rotation([quats[p], quats[p + 1], quats[p + 2], quats[p + 3]]));
         stored
             .scales
             .push([0, 1, 2].map(|k| scale_book[usize::from(scales[p + k])].exp()));
         stored
             .colors
             .push([0, 1, 2].map(|k| 0.5 + color_book[usize::from(sh0[p + k])] * SH_C0));
-        stored.opacities.push(f32::from(sh0[p + 3]) / 255.0);
+        stored.opacities.push(version.opacity(sh0[p + 3]));
     }
 
     Ok(stored)
@@ -235,16 +285,6 @@ mod tests {
     }
 
     #[test]
-    fn reads_a_stored_zip() {
-        let bytes = zip("meta.json", b"{\"version\":2}");
-        let entries = entries(&bytes).unwrap();
-
-        assert_eq!(entries.len(), 1);
-        assert_eq!(entries[0].0, "meta.json");
-        assert_eq!(entries[0].1, b"{\"version\":2}");
-    }
-
-    #[test]
     fn keeps_the_far_splats_apart() {
         let mut centers: Vec<[f32; 3]> = (0..1000)
             .map(|i| [(i % 10) as f32, (i / 10 % 10) as f32, (i / 100) as f32])
@@ -260,7 +300,16 @@ mod tests {
 
     #[test]
     fn refuses_what_is_not_a_sog() {
-        assert!(entries(b"PK\x03\x04 nothing else").is_err());
-        assert!(decode(&zip("meta.json", b"{\"version\":1}")).is_err());
+        let refusal = |bytes: &[u8]| decode(bytes).err().unwrap_or_default();
+
+        assert!(refusal(b"PK\x03\x04 nothing else").starts_with("SOG: "));
+        assert_eq!(
+            refusal(&zip("meta.json", b"{\"version\":1}")),
+            "SOG: neither version 2 nor version 3"
+        );
+        assert_eq!(
+            refusal(&zip("meta.json", b"{\"version\":4}")),
+            "SOG: neither version 2 nor version 3"
+        );
     }
 }

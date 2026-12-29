@@ -1,7 +1,7 @@
-//! The raster layers draped on the ground, composed into pages: for each tile the ground draws, a slot of a pool of its
-//! own (`ComposedPages`) into which every layer of a group is drawn in turn (its tile fading in over its stand-in, its
-//! saturation and opacity, laid "over" the layers before it), off the frame (`Material::ComposePage`). The ground then
-//! reads one page a tile, whatever the number of layers, instead of sampling each layer at each of its fragments.
+//! The pages of the ground (`GroundPages`): one texture for each tile the ground draws, holding every raster layer over
+//! that tile. The layers are drawn into it one after the other, off the frame (`Material::ComposePage`): each tile fades
+//! in over its stand-in, with its layer's saturation and opacity. The layers of fills and lines then draw their own
+//! content over them (`PageContent`). The ground reads one page a tile, whatever the number of layers.
 //!
 //! The mipmaps of the pages composed in a frame are made after the last of them, all at once (the ground reads a page
 //! seen from afar at its smaller levels, as a model's texture).
@@ -36,14 +36,14 @@ use std::rc::Rc;
 /// 3 ms of the frame, a page late by a frame or a few, as MapLibre and Cesium spread their tiles' work over frames
 const RECOMPOSED_PER_FRAME: usize = 64;
 
-/// The pages layers draw into (`Overlaid`) composed in a frame at most. Such a page costs a draw per sublayer of the
+/// The pages layers draw into (`PageContent`) composed in a frame at most. Such a page costs a draw per sublayer of the
 /// style with something in each vector tile over it (a plan's: 50 to 100 draws a page, against a draw a raster
 /// layer), and a change of the zoom's level, or a pan, asks for every page of the view at once: `flood` dragged drew
 /// up to 2896 draws in one frame, 498 with this budget. Past the count a page changed keeps what it shows, and a new
 /// one shows its nearest ancestor's page, on flat ground its four children's (`children`), else nothing yet, as a
 /// raster tile not loaded yet; the pages are `late` then, and the map draws another frame. The pages nearest to the
 /// eye are asked first
-const OVERLAID_PER_FRAME: usize = 4;
+const VECTOR_PAGES_PER_FRAME: usize = 4;
 
 /// A layer of a page: its pool, what it has on the page's tile, how it shows
 #[derive(Clone, Copy)]
@@ -164,7 +164,7 @@ struct LayerUniforms {
 /// Mercator, its version) and what they are all drawn with (the style, the zoom's level). The page of a tile is
 /// composed again when what lies over it changes. How the whole of it shows (`opacity`, `clip`) is the ground's draw's,
 /// not the pages': layers that show alike share pages, and a change of either composes none again
-pub struct Overlaid {
+pub struct PageContent {
     /// Each piece: its extent (min, max; Mercator) and its version
     pub pieces: Vec<((DVec2, DVec2), u64)>,
     /// What every piece is drawn with
@@ -179,7 +179,7 @@ pub struct Overlaid {
 /// The whole canvas, as the columns a ground's draw shows in
 pub const NO_COLUMNS: [f32; 2] = [-1e9, 1e9];
 
-impl Default for Overlaid {
+impl Default for PageContent {
     fn default() -> Self {
         Self {
             pieces: Vec::new(),
@@ -190,7 +190,7 @@ impl Default for Overlaid {
     }
 }
 
-impl Overlaid {
+impl PageContent {
     /// Whether it shows as the ground does, opaque and on the whole canvas: its pages can be the ground's own draw
     #[must_use]
     pub fn whole(&self) -> bool {
@@ -235,7 +235,7 @@ pub(crate) enum Colors {
 
 /// The pages of a group of layers: their pool, which tile is in which slot, the compositions of this frame (a list a
 /// page, a draw a layer) and their uniforms
-pub struct ComposedPages {
+pub struct GroundPages {
     pool: Pool,
     pages: HashMap<Tile, Page>,
     /// The frame's compositions: each list, and the slot it draws into; the lists past `composed` are kept for their
@@ -245,7 +245,7 @@ pub struct ComposedPages {
     tiles: Vec<Tile>,
     composed: usize,
     /// Layers draw into the frame's pages after their composition
-    overlaid: bool,
+    has_vectors: bool,
     /// A page waits for a later frame, past this frame's budget
     late: bool,
     /// No budget: every page composed in the frame that asks for it (`Ground::in_one_frame`, a mask's pages)
@@ -259,7 +259,7 @@ pub struct ComposedPages {
     buffer: Option<Buffer>,
 }
 
-impl ComposedPages {
+impl GroundPages {
     /// Pages of `side` texels, `slots` of them, made in `gpu`'s memory, none composed
     ///
     /// # Errors
@@ -273,7 +273,7 @@ impl ComposedPages {
             slots: Vec::new(),
             tiles: Vec::new(),
             composed: 0,
-            overlaid: false,
+            has_vectors: false,
             late: false,
             unbounded: false,
             colors: Colors::Premultiplied,
@@ -292,7 +292,7 @@ impl ComposedPages {
     /// A new frame: nothing composed yet
     pub fn begin_frame(&mut self) {
         self.composed = 0;
-        self.overlaid = false;
+        self.has_vectors = false;
         self.late = false;
         self.slots.clear();
         self.tiles.clear();
@@ -302,18 +302,18 @@ impl ComposedPages {
 
     /// The page of `tile` for the ground at `frame`: its slot, the whole of it, composed again first (a list of this
     /// frame) when its `layers` changed since, unless the frame composed `RECOMPOSED_PER_FRAME` already; nothing where
-    /// no layer has anything, or no slot is free of a page drawn this frame. `overlaid`: the fingerprint of what the
-    /// layers after the group draw into the page once composed (`Overlaid::over`), a page even with no layer under it
-    pub fn page(&mut self, tile: Tile, layers: &[PageLayer<'_>], overlaid: Option<u64>, frame: u64) -> Sample {
-        if overlaid.is_none() && layers.iter().all(|layer| layer.sample.front.is_none()) {
+    /// no layer has anything, or no slot is free of a page drawn this frame. `page_content`: the fingerprint of what the
+    /// layers after the group draw into the page once composed (`PageContent::over`), a page even with no layer under it
+    pub fn page(&mut self, tile: Tile, layers: &[PageLayer<'_>], page_content: Option<u64>, frame: u64) -> Sample {
+        if page_content.is_none() && layers.iter().all(|layer| layer.sample.front.is_none()) {
             return Sample::NONE;
         }
 
-        self.overlaid |= overlaid.is_some();
+        self.has_vectors |= page_content.is_some();
 
-        let fingerprint = fingerprint(layers, overlaid, self.colors);
-        let budget = if overlaid.is_some() {
-            OVERLAID_PER_FRAME
+        let fingerprint = fingerprint(layers, page_content, self.colors);
+        let budget = if page_content.is_some() {
+            VECTOR_PAGES_PER_FRAME
         } else {
             RECOMPOSED_PER_FRAME
         };
@@ -344,7 +344,7 @@ impl ComposedPages {
             None => {
                 // A page layers draw into, past the frame's budget: its nearest ancestor's shown until a later frame,
                 // nothing without one
-                if busy && overlaid.is_some() {
+                if busy && page_content.is_some() {
                     self.late = true;
 
                     return self.stand_in(tile, frame).unwrap_or(Sample::NONE);
@@ -397,7 +397,7 @@ impl ComposedPages {
     /// `after`: the tiles the frame asks a page for after this one, each left a slot (four pages held for a tile
     /// would else leave a later one none: a hole)
     pub fn children(&mut self, tile: Tile, after: usize, frame: u64) -> Option<[(Tile, Sample); 4]> {
-        if self.unbounded || self.composed < OVERLAID_PER_FRAME || self.pages.contains_key(&tile) {
+        if self.unbounded || self.composed < VECTOR_PAGES_PER_FRAME || self.pages.contains_key(&tile) {
             return None;
         }
 
@@ -417,7 +417,7 @@ impl ComposedPages {
             page.frame = frame;
             shown[k] = (child, whole(page.slot));
         }
-        self.overlaid = true;
+        self.has_vectors = true;
         self.late = true;
 
         Some(shown)
@@ -512,10 +512,10 @@ impl ComposedPages {
         self.late
     }
 
-    /// Whether layers draw into the frame's pages after their composition (`page`'s `overlaid`)
+    /// Whether layers draw into the frame's pages after their composition (`page`'s `page_content`)
     #[must_use]
-    pub fn overlaid(&self) -> bool {
-        self.overlaid
+    pub fn has_vectors(&self) -> bool {
+        self.has_vectors
     }
 
     /// The frame's compositions, each a list drawn off the frame into its slot (`Resources::offscreen`)
@@ -526,7 +526,7 @@ impl ComposedPages {
 
 /// A layer's draw into a page: no buffer (a triangle over the page from its vertices' numbers), its slot of the
 /// uniforms and its pool; into the slot of its list
-impl Resources for ComposedPages {
+impl Resources for GroundPages {
     fn mesh(&self, draw: &Draw) -> Option<Mesh<'_>> {
         ((draw.mesh.0 as usize) < self.draws.len()).then_some(Mesh {
             vertices: None,
@@ -548,7 +548,7 @@ impl Resources for ComposedPages {
     }
 
     /// The last composition of the frame makes the mipmaps of all its pages after its pass, at once (the layers
-    /// drawing into them after it make them again: `OverlaidPages::target`)
+    /// drawing into them after it make them again: `LayerPages::target`)
     fn offscreen(&self, list: &DrawList) -> Option<Target<'_>> {
         let k = self.lists[..self.composed]
             .iter()
@@ -567,7 +567,8 @@ impl Resources for ComposedPages {
 
 /// Steps a zoom level is cut into for what is drawn into a page with sizes in pixels (a line's width): a page is drawn
 /// at the middle of the camera's step (its widths within 9 % of the style's), and again when the camera changes step.
-/// MapLibre draws its terrain's tiles again as the zoom changes
+/// `MapLibre` has no such steps: it keeps its terrain's textures while the zoom changes, then draws them again a few a
+/// frame (`prepareForRender`, `render_to_texture.ts`)
 pub const PAGE_ZOOM_STEPS: f64 = 4.0;
 
 /// The middle of the step of `zoom` (`PAGE_ZOOM_STEPS`): the zoom a page is drawn at
@@ -595,18 +596,18 @@ pub struct PageScale {
     /// The camera's center (Mercator)
     pub center: DVec2,
     /// The zoom a size in CSS pixels is drawn at in every page: the camera's, held by steps (`page_zoom`,
-    /// `Overlaid::state`). None: in each page at its tile's own (`tile_zoom`)
+    /// `PageContent::state`). None: in each page at its tile's own (`tile_zoom`)
     pub zoom: Option<f64>,
     /// Device pixels per CSS pixel
     pub pixel_ratio: f64,
 }
 
-/// What a layer draws into the ground's pages composed this frame, over their raster layers (`ComposedPages::page`'s
-/// `overlaid`): a list a page, drawn off the frame into the page's slot from the page's own view (from above, its
+/// What a layer draws into the ground's pages composed this frame, over their raster layers (`GroundPages::page`'s
+/// `page_content`): a list a page, drawn off the frame into the page's slot from the page's own view (from above, its
 /// tile filling it), with the layer's own materials as on flat ground. The mipmaps of the frame's pages are made
 /// again after the last of its lists
 #[derive(Default)]
-pub struct OverlaidPages {
+pub struct LayerPages {
     /// The pages' pool's image, this frame; the stencil its passes share (a translucent line blended once)
     image: Option<Rc<Image>>,
     depth: Option<(u32, Image)>,
@@ -618,10 +619,10 @@ pub struct OverlaidPages {
     slots: Vec<u32>,
 }
 
-impl OverlaidPages {
+impl LayerPages {
     /// A new frame over `pages` (the ground's, composed this frame; none: nothing to draw into): their image, and
     /// which were composed
-    pub fn take(&mut self, pages: Option<&ComposedPages>) {
+    pub fn take(&mut self, pages: Option<&GroundPages>) {
         self.tiles.clear();
         self.slots.clear();
         self.image = None;
@@ -780,10 +781,10 @@ fn whole(slot: u16) -> Sample {
 /// What is drawn into a page: each layer's pool, slots and uv rects, its fade-in to the 8 bits of a page's texel, its
 /// opacity and saturation, its mask (the other pool, its tile there, its generation, how it cuts); what the layers
 /// after draw over them; how its colors are written
-fn fingerprint(layers: &[PageLayer<'_>], overlaid: Option<u64>, colors: Colors) -> u64 {
+fn fingerprint(layers: &[PageLayer<'_>], page_content: Option<u64>, colors: Colors) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
 
-    (overlaid, colors).hash(&mut hasher);
+    (page_content, colors).hash(&mut hasher);
     for layer in layers {
         let Sample { front, back, fade } = layer.sample;
 
@@ -901,8 +902,8 @@ mod tests {
         }
     }
 
-    fn pages(slots: usize) -> ComposedPages {
-        ComposedPages::new(&Numbers::default(), 4, slots).expect("pages")
+    fn pages(slots: usize) -> GroundPages {
+        GroundPages::new(&Numbers::default(), 4, slots).expect("pages")
     }
 
     #[test]
@@ -984,7 +985,7 @@ mod tests {
 
     #[test]
     fn past_the_frames_budget_a_new_page_layers_draw_into_waits_behind_its_ancestors_or_its_children() {
-        let mut pages = pages(4 * OVERLAID_PER_FRAME);
+        let mut pages = pages(4 * VECTOR_PAGES_PER_FRAME);
         let (parent, child) = ((11, 1, 704), (12, 3, 1409));
         let other = (11, 200, 0);
         let slot = pages.page(parent, &[], Some(7), 1).front.map(|(slot, _)| slot);
@@ -998,7 +999,7 @@ mod tests {
 
         pages.begin_frame();
         pages.page((12, 401, 1), &[], Some(7), 2);
-        for x in 0..OVERLAID_PER_FRAME as u32 - 1 {
+        for x in 0..VECTOR_PAGES_PER_FRAME as u32 - 1 {
             pages.page((12, 100 + x, 1408), &[], Some(7), 2);
         }
         // Past the budget: the south-east quarter of its parent's page, nothing composed
@@ -1008,10 +1009,10 @@ mod tests {
         );
         // No ancestor with a page: nothing yet
         assert_eq!(pages.page((12, 300, 0), &[], Some(7), 2), Sample::NONE);
-        assert_eq!(pages.lists().count(), OVERLAID_PER_FRAME);
+        assert_eq!(pages.lists().count(), VECTOR_PAGES_PER_FRAME);
         assert!(pages.late());
         // Its four children with a page each: theirs in its place, unless a tile after it would be left no slot
-        assert!(pages.children(other, 4 * OVERLAID_PER_FRAME, 2).is_none());
+        assert!(pages.children(other, 4 * VECTOR_PAGES_PER_FRAME, 2).is_none());
         assert_eq!(
             pages
                 .children(other, 0, 2)
@@ -1072,7 +1073,7 @@ mod tests {
             ..layer(&photos, 0, 1.0)
         };
         let mut pages = pages(2);
-        let composed = |pages: &mut ComposedPages, mask: &MaskPages, frame| {
+        let composed = |pages: &mut GroundPages, mask: &MaskPages, frame| {
             pages.begin_frame();
             pages.page(TILE, &[masked(mask)], None, frame);
 

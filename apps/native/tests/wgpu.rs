@@ -635,7 +635,7 @@ fn feature_fills() {
 }
 
 /// A fill layer over the hill's relief (`raster_over_relief`'s), of one color, drawn into the ground's pages composed
-/// under it (`renderer::draping`): the picture Metal draws the same layer to (its test `fills_over_relief`).
+/// under it (`renderer::ground_pages`): the picture Metal draws the same layer to (its test `fills_over_relief`).
 /// Recorded first as a shadow volume exact to the screen's pixel: against that picture 0.99 % of the pixels differ, all
 /// along its edges, now as sharp as a page's texel laid on the ground (512 a ground tile)
 #[test]
@@ -730,7 +730,7 @@ fn height_pixels() -> Vec<u8> {
 
 /// A raster layer cut by a mask of data (`setRasterDataMask`): shown where another raster layer's altitudes are at sea
 /// level or above, the eastern five eighths of each tile, cut as it is drawn into the ground's pages
-/// (`renderer::draping`'s `PageMask`), the other layer's own colors showing in the west. Then cut outside the other
+/// (`renderer::ground_pages`'s `PageMask`), the other layer's own colors showing in the west. Then cut outside the other
 /// layer's alpha, opaque everywhere: nothing of it left, the frame the other layer's alone
 #[test]
 fn raster_data_mask() {
@@ -995,7 +995,7 @@ fn network_over_relief() {
 
 /// A line layer (a GeoJSON's lines: `Material::Lines`) over the hill's relief and a raster: three opaque lines 4 pixels
 /// wide and a translucent one 10 pixels wide crossing them, over the hill, on the ground: drawn into the ground's pages
-/// composed under them (`renderer::draping`), the picture Metal draws the same layer to (its test
+/// composed under them (`renderer::ground_pages`), the picture Metal draws the same layer to (its test
 /// `feature_lines_over_relief`). Recorded first with the pieces bent along the relief in the frame: against that picture
 /// 1.76 % of the pixels differ, all along the lines, now as wide on the ground all along (narrower far from the eye, as
 /// a vector style's lines) where they were as wide on screen at any distance
@@ -3031,7 +3031,7 @@ fn vector_lines() {
 }
 
 /// `vector_lines`' style over the hill's relief and a raster (its view): the fill, the opaque road and the translucent
-/// line crossing itself, each pixel of it blended once, drawn into the ground's composed pages (`renderer::draping`)
+/// line crossing itself, each pixel of it blended once, drawn into the ground's composed pages (`renderer::ground_pages`)
 /// and following the ground with them: a line is as wide on the ground all along
 #[test]
 fn vector_lines_over_relief() {

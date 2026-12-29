@@ -11,7 +11,7 @@
 //! CRS is one built into `isard_geodesy`: the workers do not see those an application registers.
 
 use crate::mvt::writer::LayerWriter;
-use crate::mvt::{self, GeometryType};
+use crate::mvt::{self, GeometryType, RingKind, RingTurns};
 use crate::xyz::reprojection::{Bounds, Matrix, Reprojection};
 use crate::xyz::template::grid_tile_url;
 use crate::xyz::tile_matrix_set::TileMatrixSet;
@@ -38,6 +38,10 @@ const BEND: f64 = 0.5;
 /// A segment shorter than this bends by less than `BEND` where the curve's radius is over 64 units (its sagitta is
 /// STRAIGHT² / 8 radius), so everywhere but beside a pole (units of the tile made)
 const STRAIGHT: f64 = 16.0;
+/// A segment shorter than this that bends one way then the other (an S) parts from its straight line by less than `BEND`
+/// where the curve's radius at its ends is over 525 units (it parts by `S_SHAPED`² / 62 radius). A great circle's is 652
+/// units at least in the tile of the whole world (`EXTENT` / 2π), and doubles at each level
+const S_SHAPED: f64 = 128.0;
 /// Times a segment is halved at most to follow its bend (32 parts)
 const MAX_HALVINGS: u32 = 5;
 /// Points along each side of a tile projected into the source's CRS for the box it spans
@@ -77,20 +81,6 @@ pub struct SourceTile {
 }
 
 impl Regrid {
-    /// Whether longitude depends on x alone in `source`'s CRS (longitudes and latitudes, a Mercator): a tile there never
-    /// goes across ±180°, and an edge half the world long or more is one, not the shorter way round
-    fn meridians_are_vertical(&self, source: &SourceTile) -> bool {
-        let longitude = |across: f64, down: f64| {
-            let offset = DVec2::new(across, -down) * source.size;
-
-            self.crs.inverse(source.corner + offset).x
-        };
-
-        [0.0, 1.0]
-            .iter()
-            .all(|&side| (longitude(side, 0.0) - longitude(side, 1.0)).abs() < 1e-9)
-    }
-
     /// The source of tiles at `tiles` in the grid `set`
     ///
     /// # Errors
@@ -242,6 +232,20 @@ impl Regrid {
             })
     }
 
+    /// Whether longitude depends on x alone in `source`'s CRS (longitudes and latitudes, a Mercator): a tile there never
+    /// goes across ±180°, and an edge half the world long or more is one, not the shorter way round
+    fn meridians_are_vertical(&self, source: &SourceTile) -> bool {
+        let longitude = |across: f64, down: f64| {
+            let offset = DVec2::new(across, -down) * source.size;
+
+            self.crs.inverse(source.corner + offset).x
+        };
+
+        [0.0, 1.0]
+            .iter()
+            .all(|&side| (longitude(side, 0.0) - longitude(side, 1.0)).abs() < 1e-9)
+    }
+
     /// Mercator tile `z`/`x`/`y` made from its source tiles (`sources`) and their bytes (`bodies`, in the same order;
     /// empty for a tile the source does not have): the bytes of a vector tile, empty where nothing of them lies in it
     ///
@@ -322,11 +326,16 @@ impl Placing<'_> {
             .iter()
             .flat_map(|list| cut(kind, list.clone(), DVec2::ZERO, DVec2::splat(self.extent)))
             .collect();
-        let mut placed = self.place(&cut_to_source, kind);
+        let (mut placed, crosses_180) = self.place(&cut_to_source, kind);
         // Whether its rings have edges that are not its own: along the source tile's, or round a pole
         let edges_added = kind == GeometryType::Polygon
             && ((!self.straight && self.tile_made.close_round_the_pole(&mut placed))
                 || source_lists.iter().flatten().any(|&p| !within(p, self.extent)));
+
+        if crosses_180 && kind == GeometryType::Polygon {
+            placed = self.tile_made.holes_in_their_outline(placed);
+        }
+
         let lists = self.cut_to_tile_made(kind, &placed);
 
         if lists.is_empty() {
@@ -337,7 +346,8 @@ impl Placing<'_> {
                 .iter()
                 .flat_map(|ring| own_edges(ring, self.extent))
                 .collect();
-            let outline = self.cut_to_tile_made(GeometryType::Line, &self.place(&outline, GeometryType::Line));
+            let (outline, _) = self.place(&outline, GeometryType::Line);
+            let outline = self.cut_to_tile_made(GeometryType::Line, &outline);
 
             writer.polygon(feature.id(), feature.properties(), &lists, &outline);
         } else {
@@ -346,8 +356,8 @@ impl Placing<'_> {
     }
 
     /// Lists of points of the source tile (its units), cut to it, at their place in the tile made (its units); a list
-    /// with a point out of the CRS's reach left out
-    fn place(&self, lists: &[Vec<DVec2>], kind: GeometryType) -> Vec<Vec<DVec2>> {
+    /// with a point out of the CRS's reach left out. And whether they cross ±180°
+    fn place(&self, lists: &[Vec<DVec2>], kind: GeometryType) -> (Vec<Vec<DVec2>>, bool) {
         // Where meridians are vertical no ring goes round a pole, nor crosses ±180°
         let of_rings = kind == GeometryType::Polygon && !self.straight;
         let has_sides = kind != GeometryType::Point;
@@ -368,11 +378,10 @@ impl Placing<'_> {
                 self.tile_made.start_at_the_pole(ring);
             }
         }
-        if !self.straight && has_sides {
-            self.tile_made.follow_across_180(&mut lists);
-        }
 
-        lists
+        let crosses_180 = !self.straight && has_sides && self.tile_made.follow_across_180(&mut lists);
+
+        (lists, crosses_180)
     }
 
     /// A point of the source tile in the tile made; one of a ring round a pole (`of_ring`) at that pole
@@ -415,7 +424,8 @@ impl Placing<'_> {
     }
 
     /// Adds to `out` the points between `from` and `to` (of the source tile, at `start` and `end` in the tile made):
-    /// the middle where it lies more than `BEND` from the straight segment, then those of each half
+    /// the middle where it, or the first quarter, lies more than `BEND` from the straight segment, then those of each
+    /// half
     fn add_bend(
         &self,
         [from, to]: [DVec2; 2],
@@ -430,10 +440,12 @@ impl Placing<'_> {
 
         let middle = from.midpoint(to);
         let placed = self.place_point(middle, of_ring);
-        let along = end - start;
-        let share = ((placed - start).dot(along) / along.length_squared().max(f64::MIN_POSITIVE)).clamp(0.0, 1.0);
+        // A side that bends one way then the other can have its middle on the straight segment, but not its quarter too
+        let is_bent = distance_to_segment(placed, start, end) > BEND
+            || (start.distance_squared(end) >= S_SHAPED * S_SHAPED
+                && distance_to_segment(self.place_point(from.midpoint(middle), of_ring), start, end) > BEND);
 
-        if placed.distance(start + along * share) <= BEND {
+        if !is_bent {
             return;
         }
         self.add_bend([from, middle], [start, placed], of_ring, halvings - 1, out);
@@ -525,19 +537,26 @@ impl TileMade {
     }
 
     /// Brings each point of the lists within half a world of the one before it, a list's first point of the first
-    /// list's: a line or a ring across ±180° goes on past the world's edge instead of back across the whole world
-    fn follow_across_180(&self, lists: &mut [Vec<DVec2>]) {
+    /// list's: a line or a ring across ±180° goes on past the world's edge instead of back across the whole world.
+    /// Whether a point was moved
+    fn follow_across_180(&self, lists: &mut [Vec<DVec2>]) -> bool {
         let mut first = lists.first().and_then(|list| list.first()).map_or(0.0, |p| p.x);
+        let mut moved = false;
 
         for list in lists {
             let mut last = first;
 
             for p in list.iter_mut() {
-                p.x -= ((p.x - last) / self.world).round() * self.world;
+                let worlds = ((p.x - last) / self.world).round();
+
+                p.x -= worlds * self.world;
                 last = p.x;
+                moved |= worlds != 0.0;
             }
             first = list.first().map_or(first, |p| p.x);
         }
+
+        moved
     }
 
     /// Closes the rings that go round a pole, or have a corner there (`start_at_the_pole`), beyond the world's edge on
@@ -580,6 +599,70 @@ impl TileMade {
 
         closed
     }
+
+    /// The rings of a polygon feature across ±180°, its holes brought into their outline: `follow_across_180` begins a
+    /// hole within half a world of the outline's first point, on either side of it, when an outline most of the way
+    /// round a pole goes a whole world to one side. A hole past an end of its outline is cut there, its other part a
+    /// world away, at the other end
+    fn holes_in_their_outline(&self, rings: Vec<Vec<DVec2>>) -> Vec<Vec<DVec2>> {
+        let mut turns = RingTurns::default();
+        let (mut west, mut east) = (0.0, 0.0);
+        let mut placed = Vec::with_capacity(rings.len());
+
+        for ring in rings {
+            let (ring_west, ring_east) = west_and_east(&ring);
+            let kind = turns.kind(twice_area(&ring));
+
+            if kind == Some(RingKind::Outline) {
+                (west, east) = (ring_west, ring_east);
+            }
+            if kind != Some(RingKind::Hole) || (ring_west >= west && ring_east <= east) {
+                placed.push(ring);
+                continue;
+            }
+
+            // The moves by whole worlds that bring a part of it between the outline's ends
+            let first = ((west - ring_east) / self.world).ceil() as i32;
+            let last = ((east - ring_west) / self.world).floor() as i32;
+
+            for world in first..=last {
+                let moved = DVec2::new(f64::from(world) * self.world, 0.0);
+                let (min, max) = (DVec2::new(west, f64::NEG_INFINITY), DVec2::new(east, f64::INFINITY));
+
+                placed.extend(cut(
+                    GeometryType::Polygon,
+                    ring.iter().map(|&p| p + moved).collect(),
+                    min,
+                    max,
+                ));
+            }
+        }
+
+        placed
+    }
+}
+
+/// The least and the largest x of a list of points
+fn west_and_east(list: &[DVec2]) -> (f64, f64) {
+    list.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(west, east), p| {
+        (west.min(p.x), east.max(p.x))
+    })
+}
+
+/// Twice a ring's signed area: positive when it turns clockwise on screen (y down). From its first point: far from the
+/// tile made, the products of the coordinates themselves would lose a small ring's area in their rounding
+fn twice_area(ring: &[DVec2]) -> f64 {
+    ring.windows(2)
+        .map(|side| (side[0] - ring[0]).perp_dot(side[1] - ring[0]))
+        .sum()
+}
+
+/// How far a point is from the segment from `start` to `end`
+fn distance_to_segment(p: DVec2, start: DVec2, end: DVec2) -> f64 {
+    let along = end - start;
+    let share = ((p - start).dot(along) / along.length_squared().max(f64::MIN_POSITIVE)).clamp(0.0, 1.0);
+
+    p.distance(start + along * share)
 }
 
 /// What a URL of a source in another grid that `Regrid::template` did not write is refused with
@@ -647,11 +730,9 @@ fn own_edges(ring: &[DVec2], extent: f64) -> Vec<Vec<DVec2>> {
 fn cut_copy(kind: GeometryType, lists: &[Vec<DVec2>], east: f64) -> Vec<Vec<DVec2>> {
     let (min, max) = (DVec2::splat(-BUFFER), DVec2::splat(EXTENT + BUFFER));
     let reaches = |list: &&Vec<DVec2>| {
-        let (west, last) = list
-            .iter()
-            .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| (a.min(p.x), b.max(p.x)));
+        let (list_west, list_east) = west_and_east(list);
 
-        east == 0.0 || (west + east < EXTENT && last + east > 0.0)
+        east == 0.0 || (list_west + east < EXTENT && list_east + east > 0.0)
     };
 
     lists
@@ -813,17 +894,26 @@ mod tests {
 
     /// The rings of Mercator tile `tile` made from one ring in EPSG:3413 (metres)
     fn arctic_rings(ring: &[[f64; 2]], tile: MercatorTile) -> Vec<Vec<[i32; 2]>> {
+        arctic_polygon(&[ring.to_vec()], tile)
+    }
+
+    /// The rings of Mercator tile `tile` made from a polygon in EPSG:3413 (metres)
+    fn arctic_polygon(rings: &[Vec<[f64; 2]>], tile: MercatorTile) -> Vec<Vec<[i32; 2]>> {
         let half = ARCTIC / 2.0;
         let regrid = arctic(1.0);
-        let ring = ring
+        let rings: Vec<Vec<[i32; 2]>> = rings
             .iter()
-            .map(|&[x, y]| [(x + half).round() as i32, (half - y).round() as i32])
+            .map(|ring| {
+                ring.iter()
+                    .map(|&[x, y]| [(x + half).round() as i32, (half - y).round() as i32])
+                    .collect()
+            })
             .collect();
         let none = std::iter::empty::<(&str, Value)>();
         let mut layer = LayerWriter::default();
         let mut body = Vec::new();
 
-        layer.feature(None, GeometryType::Polygon, none, &[ring]);
+        layer.feature(None, GeometryType::Polygon, none, &rings);
         layer.finish("l", ARCTIC as u32, &mut body);
 
         let sources = regrid.sources(tile);
@@ -869,6 +959,42 @@ mod tests {
 
         // Half a unit of bend left, and the points rounded to whole units
         assert!(furthest < 1.25, "the ring goes {furthest} units from the side");
+    }
+
+    #[test]
+    fn a_side_that_bends_one_way_then_the_other_is_followed() {
+        // From 20° W, 20° S to 20° E, 20° N, straight in longitudes and latitudes: in Web Mercator an S about its
+        // middle, which lies on the straight segment
+        let grid = lon_lat_grid(None);
+        let regrid = Regrid::new(TILES, &grid).expect("a grid");
+        let source = SourceTile {
+            url: String::new(),
+            corner: DVec2::new(-90.0, 90.0),
+            size: DVec2::splat(180.0),
+        };
+        let mut layer = LayerWriter::default();
+        let mut body = Vec::new();
+        let none = std::iter::empty::<(&str, Value)>();
+        // 180 units a degree
+        let line = vec![[70 * 180, 110 * 180], [110 * 180, 70 * 180]];
+
+        layer.feature(None, GeometryType::Line, none, &[line]);
+        layer.finish("l", 180 * 180, &mut body);
+
+        let made = regrid.tile((0, 0, 0), &[source], &[body]).expect("a tile");
+        let points = rings_of(&made).concat();
+        // 10° N, a quarter from the end: EPSG:3857's northing 1 118 889.975 (cs2cs), over half a world of
+        // 20 037 508.343, 2048 units
+        let expected = 2048.0 - 1_118_889.975 / 20_037_508.343 * 2048.0;
+        let x = 2048.0 + 10.0 / 360.0 * 4096.0;
+        let y = points
+            .windows(2)
+            .map(|pair| [pair[0], pair[1]].map(|p| p.map(f64::from)))
+            .find(|[a, b]| (a[0]..=b[0]).contains(&x))
+            .map(|[a, b]| a[1] + (x - a[0]) / (b[0] - a[0]) * (b[1] - a[1]))
+            .expect("the line there");
+
+        assert!((y - expected).abs() < 1.0, "{y} for {expected}");
     }
 
     #[test]
@@ -1060,6 +1186,88 @@ mod tests {
         arctic_rings(ring, (0, 0, 0))
             .iter()
             .any(|ring| is_inside(ring, at.x, at.y))
+    }
+
+    /// Whether the polygons of the whole world's tile, their holes left out, cover the point at `lon` and `lat`
+    /// (degrees), made from rings in EPSG:3413 (metres): an outline then its holes
+    fn covers_but_holes(rings: &[Vec<[f64; 2]>], lon: f64, lat: f64) -> bool {
+        let at = mercator(lon, lat) * EXTENT;
+        let tile = arctic_polygon(rings, (0, 0, 0));
+
+        mvt::polygons(tile.iter().map(Vec::as_slice)).iter().any(|polygon| {
+            let (outline, holes) = polygon.split_first().expect("an outline");
+
+            is_inside(outline, at.x, at.y) && !holes.iter().any(|hole| is_inside(hole, at.x, at.y))
+        })
+    }
+
+    #[test]
+    fn a_sea_round_the_pole_keeps_the_ice_round_it_and_its_islands_out() {
+        // Squares round the pole, their corners at 70° N and at 80° N (cs2cs EPSG:4326 EPSG:3413): the sea's sides go up
+        // to 76° N, the ice's to 83° N
+        let square = |side: f64| vec![[side, -side], [side, side], [-side, side], [-side, -side]];
+        let sea = square(1_547_098.478);
+        // From 4° W to 4° E, 74° to 77° N, across the longitude the sea begins at; the same at 180°
+        let island = [
+            [1_144_254.742, -1_316_314.505],
+            [1_316_314.505, -1_144_254.742],
+            [1_067_222.480, -927_722.348],
+            [927_722.348, -1_067_222.480],
+        ];
+        let opposite: Vec<[f64; 2]> = island.iter().map(|[x, y]| [-x, -y]).collect();
+
+        for start in 0..4 {
+            let mut ice = square(767_861.606);
+
+            ice.rotate_left(start);
+            ice.reverse();
+
+            let rings = [
+                sea.clone(),
+                ice,
+                island.iter().rev().copied().collect(),
+                opposite.iter().rev().copied().collect(),
+            ];
+
+            for lon in (-170..=170).step_by(20).map(f64::from) {
+                assert!(
+                    covers_but_holes(&rings, lon, 78.5),
+                    "sea at {lon}, the ice from {start}"
+                );
+                assert!(!covers_but_holes(&rings, lon, 84.0), "ice at {lon}, from {start}");
+            }
+            for lon in [-179.0, -2.0, 2.0, 179.0] {
+                assert!(!covers_but_holes(&rings, lon, 75.5), "island at {lon}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_sea_most_of_the_way_round_the_pole_keeps_its_island_out() {
+        // The polar stereographic projection: the distance to the pole by the latitude (cs2cs EPSG:4326 EPSG:3413), the
+        // angle by the longitude
+        let at = |lon: f64, from_pole: f64| {
+            let angle = (lon + 45.0).to_radians();
+
+            [from_pole * angle.sin(), -from_pole * angle.cos()]
+        };
+        let (at_70, at_80) = (1_547_098.478 * 2_f64.sqrt(), 767_861.606 * 2_f64.sqrt());
+        let round = |k: i32| 100.0 + 20.0 * f64::from(k);
+        // From 100° E eastwards to 20° E, then back nearer to the pole
+        let sea: Vec<[f64; 2]> = (0..=14)
+            .map(|k| at(round(k), at_70))
+            .chain((0..=14).rev().map(|k| at(round(k), at_80)))
+            .collect();
+        // Round 0°, some 74° to 76° N, turning the other way: a hole
+        let island = vec![at(5.0, 1.5e6), at(5.0, 1.8e6), at(-5.0, 1.8e6), at(-5.0, 1.5e6)];
+        let rings = [sea, island];
+
+        assert!(
+            [-90.0, 150.0, -15.0, 15.0]
+                .iter()
+                .all(|&lon| covers_but_holes(&rings, lon, 75.0))
+        );
+        assert!(!covers_but_holes(&rings, 0.0, 75.0));
     }
 
     #[test]

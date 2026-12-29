@@ -328,8 +328,8 @@ const SPLAT_EXTENT: f32 = 2.828427;
 const SPLAT_LONGEST: f32 = 1024.0;
 // Added to a splat's variance on the screen (square pixels), against aliasing: diff-gaussian-rasterization's low-pass
 const PIXEL_VARIANCE: f32 = 0.3;
-// The least variance of a splat across (square pixels), as PlayCanvas's: against rounding alone, `PIXEL_VARIANCE`
-// already giving a width to one seen edge on
+// The least variance of a splat across (square pixels): isard's own guard against rounding alone, since
+// `PIXEL_VARIANCE` already keeps the variance above it
 const LEAST_VARIANCE: f32 = 0.1;
 
 struct SplatOut {

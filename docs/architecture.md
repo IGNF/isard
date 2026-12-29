@@ -460,7 +460,7 @@ What is still to come in the architecture, each in its issue; what was decided a
   SPIR-V and HLSL alike), so that a Vulkan or a DirectX 12 backend can follow if a measure asks for one.
 - **Virtual texturing** ([#503](https://github.com/IGNF/isard/issues/503)). Today, each raster source has a texture array,
   least recently used first, and consecutive raster layers are composed into one page a tile
-  (`crates/technique/graphic-engine/src/renderer/draping.rs`), so that the ground is one instanced call; the 3D Tiles are
+  (`crates/technique/graphic-engine/src/renderer/ground_pages.rs`), so that the ground is one instanced call; the 3D Tiles are
   drawn with their own textures, a draw per tile. The aim is one cache of pages shared by the rasters and the 3D Tiles'
   textures, its loads driven by a low-resolution feedback pass read back as picking is: fewer draws, and loads that follow
   what the screen samples, within WebGPU's limits (256 layers per texture array guaranteed).

@@ -2,7 +2,8 @@
 //! (`isard_graphic_engine::renderer::frame::FrameSource`) for a `MapView`, whichever host shows it (the page's engine
 //! on wgpu, the native application on wgpu or Metal).
 //!
-//! `ViewFrame` runs the steps in the renderer's order and draws a view of the frame (`ViewFrame::draw_view`); what a
+//! `ViewFrame` runs the steps in the renderer's order, each once a frame, and draws a view of the frame
+//! (`ViewFrame::draw_view`: the camera's, or each eye's of an immersive session, which runs the steps itself); what a
 //! host alone knows is asked through `ViewHost`: where the frame goes, its clock and its wake-ups, the layers and
 //! the effects it draws itself, the images it holds, the things it moves before a frame.
 
@@ -20,6 +21,7 @@ use isard_graphic_engine::renderer::frame::{FrameSource, SceneImages, walk};
 use isard_graphic_engine::renderer::graph::{Drawn, FRAME, Id, Listed};
 use isard_graphic_engine::renderer::view::Clip;
 use isard_map::camera::View;
+use isard_map::camera::tiles::TileId;
 use isard_map::map::layer::Layer;
 use isard_map::map::update::Step;
 use isard_rhi::encode::Backend;
@@ -132,14 +134,9 @@ pub trait ViewHost {
     /// Places the things the host chooses round the view (trees, lamps, furniture), before the tiles are selected
     fn place_things(&mut self) {}
 
-    /// Before the camera's view is drawn: what the host shows from this frame on (a video's next image, a panorama)
-    ///
-    /// # Errors
-    ///
-    /// What the backend refused
-    fn before_draw(&mut self) -> Result<(), String> {
-        Ok(())
-    }
+    /// What the host shows from this frame on (a video's next image, a panorama), once the camera moved and before the
+    /// tiles are selected: the relief is loaded round where the images are thrown from
+    fn show_next_images(&mut self) {}
 
     /// The frame's targets are prepared (`MapView::targets`): what the host keeps of them for its own layers
     fn targets_prepared(&mut self) {}
@@ -165,49 +162,77 @@ pub trait ViewHost {
 
 /// A frame of the map `host` shows: the renderer's frame function runs it
 /// (`isard_graphic_engine::renderer::frame::frame`)
-pub struct ViewFrame<'h, T: ViewHost>(pub &'h mut T);
+pub struct ViewFrame<'h, T: ViewHost> {
+    /// The host of the map's view
+    pub host: &'h mut T,
+    /// What the host loads by itself still loads (`ViewHost::receive`)
+    host_loading: bool,
+    /// The relief's tiles round the viewshed's observers and the projectors, drawn into their depths
+    /// (`MapView::observed_relief`)
+    relief_around: Vec<TileId>,
+    /// The labels are still being placed
+    labels_settling: bool,
+}
+
+impl<'h, T: ViewHost> ViewFrame<'h, T> {
+    /// The next frame of `host`, none of its steps run yet
+    pub const fn new(host: &'h mut T) -> Self {
+        Self {
+            host,
+            host_loading: false,
+            relief_around: Vec::new(),
+            labels_settling: false,
+        }
+    }
+}
 
 impl<T: ViewHost> FrameSource for ViewFrame<'_, T> {
     type Into<'a> = T::Into<'a>;
 
     fn take_results(&mut self) {
-        self.0.begin_frame();
+        self.host.begin_frame();
 
-        let (now, layers_host) = (self.0.now(), self.layers_host());
-        let (map_view, backend, _) = self.0.parts();
+        let (now, layers_host) = (self.host.now(), self.layers_host());
+        let (map_view, backend, _) = self.host.parts();
 
         if map_view.take_results(backend.memory(), now, &layers_host) {
-            (self.0.map_view().redraw)();
+            (self.host.map_view().redraw)();
         }
+        self.host_loading = self.host.receive();
     }
 
     fn apply_changes(&mut self) {
-        let now = self.0.now();
-        let (map_view, ..) = self.0.parts();
+        let now = self.host.now();
+        let (map_view, ..) = self.host.parts();
 
         map_view.layered.map.frame += 1;
 
         // The flight under way at the frame's time: a frame asked for while it goes on
         if map_view.layered.map.nav.advance_flight(now) {
-            (self.0.map_view().redraw)();
+            (self.host.map_view().redraw)();
         }
-        self.0.play(now);
+        self.host.play(now);
 
         // The controls that go on by themselves, then, after the probes' answers, the top round the eye as fresh as
         // it is
-        let (map_view, backend, _) = self.0.parts();
+        let (map_view, backend, _) = self.host.parts();
 
         map_view.step_camera(backend.memory(), now);
         map_view.layered.map.nav.update_views();
+        self.host.show_next_images();
     }
 
     fn stream(&mut self) -> Option<f64> {
-        let now = self.0.now();
-        let view = self.0.map_view().layered.map.nav.view.clone();
-        let moving = self.0.parts().0.layered.map.nav.moving(now);
+        let now = self.host.now();
+        let view = self.host.map_view().layered.map.nav.view.clone();
 
-        self.0.place_things();
-        self.stream_vector_tiles(&view, moving, now)
+        self.host.place_things();
+
+        let wake = self.stream_vector_tiles(&view, now);
+
+        self.stream_layers(&view, now);
+
+        wake
     }
 
     fn now(&self) -> f64 {
@@ -217,7 +242,7 @@ impl<T: ViewHost> FrameSource for ViewFrame<'_, T> {
     }
 
     fn start_uploads(&mut self) -> f64 {
-        let map = &mut self.0.parts().0.layered.map;
+        let map = &mut self.host.parts().0.layered.map;
 
         map.start_uploads(T::Raster::now());
         map.uploads_until
@@ -225,21 +250,30 @@ impl<T: ViewHost> FrameSource for ViewFrame<'_, T> {
 
     fn upload_next(&mut self) -> bool {
         let layers_host = self.layers_host();
-        let (map_view, backend, _) = self.0.parts();
+        let (map_view, backend, _) = self.host.parts();
 
         map_view.upload_next(backend.memory(), &layers_host)
     }
 
+    fn upload_layers(&mut self) {
+        let now = self.host.now();
+        let (map_view, backend, _) = self.host.parts();
+
+        map_view.layered.map.upload(backend.memory(), now);
+    }
+
+    fn place_labels(&mut self) -> Result<(), String> {
+        let view = self.host.map_view().layered.map.nav.view.clone();
+
+        self.place_labels_for(&view, Placing::Camera)
+    }
+
     fn draw(&mut self, into: T::Into<'_>) -> Result<bool, String> {
-        let now = self.0.now();
-        let (map_view, backend, _) = self.0.parts();
+        let (view, size) = (self.host.map_view().layered.map.nav.view.clone(), self.host.size());
+        let loading = self.draw_view(&view, size, into)?;
+        let map_view = self.host.parts().0;
 
-        map_view.show_labels(backend.memory(), now)?;
-        self.0.before_draw()?;
-
-        let (view, size) = (self.0.map_view().layered.map.nav.view.clone(), self.0.size());
-        let loading = self.draw_view(&view, size, into, Placing::Camera)?;
-        let map_view = self.0.parts().0;
+        map_view.frame_drawn();
 
         // What the probes read: a floor measured while tiles load is measured again once all are there
         map_view.layered.map.tiles_loading = loading;
@@ -247,14 +281,14 @@ impl<T: ViewHost> FrameSource for ViewFrame<'_, T> {
         let after = after_draw(loading, map_view.probe.as_ref().is_none_or(ProbeQueue::floor_settled));
 
         if after.asks {
-            (self.0.map_view().redraw)();
+            (self.host.map_view().redraw)();
         }
 
         Ok(after.loading)
     }
 
     fn purge(&mut self) {
-        self.0.backend().memory().release();
+        self.host.backend().memory().release();
     }
 }
 
@@ -281,13 +315,14 @@ const fn after_draw(loading: bool, floor_settled: bool) -> AfterDraw {
 impl<T: ViewHost> ViewFrame<'_, T> {
     /// The clock and the console a frame's step reports a failure with (`VectorTileLoading`)
     fn layers_host(&self) -> LayersHost<T::Raster> {
-        LayersHost::new(self.0.map_view().redraw.clone())
+        LayersHost::new(self.host.map_view().redraw.clone())
     }
 
-    /// Brings the vector tile layers' tiles to `view` at `now` (ms), the camera `moving` or not
-    /// (`VectorTileLoading::stream`); the time of the next frame needed though nothing changes
-    fn stream_vector_tiles(&mut self, view: &View, moving: bool, now: f64) -> Option<f64> {
-        let map = &mut self.0.parts().0.layered;
+    /// Brings the vector tile layers' tiles to `view` at `now` (ms) (`VectorTileLoading::stream`); the time of the next
+    /// frame needed though nothing changes
+    pub fn stream_vector_tiles(&mut self, view: &View, now: f64) -> Option<f64> {
+        let map = &mut self.host.parts().0.layered;
+        let moving = map.map.nav.moving(now);
 
         map.vector_tiles.stream(
             &mut map.map.layers,
@@ -300,44 +335,71 @@ impl<T: ViewHost> ViewFrame<'_, T> {
         )
     }
 
+    /// Brings the relief's tiles and the other layers' to `view` at `now` (ms), the relief's round the viewshed's
+    /// observers and the projectors too (`Map::stream`)
+    pub fn stream_layers(&mut self, view: &View, now: f64) {
+        let (around, heights) = self.host.map_view().observed_relief(view, self.host.projectors());
+
+        self.relief_around = around;
+        self.host.parts().0.layered.map.stream(view, now, heights);
+    }
+
+    /// Places the labels for `view` as `placing` says (`MapView::place_labels`)
+    ///
+    /// # Errors
+    ///
+    /// An atlas the GPU does not take
+    pub fn place_labels_for(&mut self, view: &View, placing: Placing) -> Result<(), String> {
+        let now = self.host.now();
+        let (map_view, backend, _) = self.host.parts();
+
+        self.labels_settling = map_view.place_labels(backend.memory(), (view, now), placing)?;
+
+        Ok(())
+    }
+
+    /// Takes in the tiles their tasks finished and what the host loads by itself: the part of the frame's first step an
+    /// immersive session runs (it neither moves the camera nor reads what is under the cursor)
+    pub fn receive_tiles(&mut self) {
+        let (now, layers_host) = (self.host.now(), self.layers_host());
+
+        self.host.parts().0.receive_tiles(now, &layers_host);
+        self.host_loading = self.host.receive();
+    }
+
     /// Draws `view` at `size` (device pixels) into `into`: the camera's view, or another's of the same frame (an eye of
-    /// an immersive session), its labels placed as `placing` says. The frame's targets, the copy of the camera's depth
-    /// and the backdrop are prepared, the map updated, what reads the scene's depth prepared (the shadows, the
-    /// analyses, the images in the scene), the scene drawn, then the next probe. Whether the map still loads
+    /// an immersive session), the frame's tiles selected and uploaded and its labels placed. In order: the
+    /// frame's targets, the copy of the camera's depth and the backdrop are prepared; the layers' draws are listed;
+    /// what reads the scene's depth is prepared (the shadows, the analyses, the images in the scene); the scene is
+    /// drawn, then the next probe. Whether the map still loads
     ///
     /// # Errors
     ///
     /// A target, a module or a pipeline the backend does not make, an output it cannot draw into
-    pub fn draw_view(
-        &mut self,
-        view: &View,
-        size: (u32, u32),
-        into: T::Into<'_>,
-        placing: Placing,
-    ) -> Result<bool, String> {
-        let canvas = self.0.begin_view(size, &into);
-        let (now, reads) = (self.0.now(), self.0.reads());
-        let moving = self.0.parts().0.layered.map.nav.moving(now);
+    pub fn draw_view(&mut self, view: &View, size: (u32, u32), into: T::Into<'_>) -> Result<bool, String> {
+        let canvas = self.host.begin_view(size, &into);
+        let (now, reads) = (self.host.now(), self.host.reads());
+        let moving = self.host.parts().0.layered.map.nav.moving(now);
 
         // The vector tiles left past the frame's upload step (`FrameSource::upload_next`), or left to ask after it: a
         // frame asked for them, as a host draws a frame only when asked
-        let layered = &self.0.map_view().layered;
+        let layered = &self.host.map_view().layered;
         let tiles_waiting = layered.vector_tiles.waiting() || layered.vector_tiles.needs_update(&layered.map.layers);
 
         if tiles_waiting {
-            (self.0.map_view().redraw)();
+            (self.host.map_view().redraw)();
         }
 
-        let (map_view, backend, _) = self.0.parts();
+        let (map_view, backend, _) = self.host.parts();
         let gpu = backend.memory();
 
         map_view.set_sun_view(view);
         map_view.prepare_targets(gpu, size, (reads.depth, reads.ids))?;
-        self.0.targets_prepared();
+        self.host.targets_prepared();
 
         // The camera's depth copied when due; the camera may stop before the next copy: a frame asked for then, by
         // every frame of a move, as a host may keep only the earliest wake
-        let (map_view, backend, _) = self.0.parts();
+        let (map_view, backend, _) = self.host.parts();
         let gpu = backend.memory();
         let copy_wake = map_view.prepare_depth_copy(gpu, canvas, view, (now, moving));
         // The sky and the globe base, under everything; both lie as deep as the lowest ground under relief (a canyon
@@ -346,21 +408,9 @@ impl<T: ViewHost> ViewFrame<'_, T> {
 
         map_view.backdrop.prepare(gpu, view, depth);
         if let Some(at) = copy_wake {
-            self.0.wake_at(at);
+            self.host.wake_at(at);
         }
 
-        // An immersive session's first eye selects the vector tiles its view wants (its second draws what the first
-        // chose); the camera's view selected them in the frame's own step (`FrameSource::stream`)
-        if placing == Placing::Eye {
-            let wake = self.stream_vector_tiles(view, moving, now);
-
-            if let Some(at) = wake {
-                self.0.wake_at(at);
-            }
-        }
-
-        let host_loading = self.0.receive();
-        let observed = self.0.map_view().observed_relief(view, self.0.projectors());
         let frame = HostFrame {
             view,
             now,
@@ -368,10 +418,9 @@ impl<T: ViewHost> ViewFrame<'_, T> {
             canvas,
             effect_ids: reads.ids,
             float_targets: reads.float_targets,
-            placing,
         };
-        let (map_view, backend, mut own) = self.0.parts();
-        let updated = map_view.update(backend.memory(), &frame, observed, &mut own);
+        let (map_view, backend, mut own) = self.host.parts();
+        let updated = map_view.update(backend.memory(), &frame, &self.relief_around, &mut own);
 
         drop(own);
         map_view.upload_ground(backend.memory());
@@ -381,10 +430,10 @@ impl<T: ViewHost> ViewFrame<'_, T> {
         let rests = map_view.layered.map.nav.moving_until();
 
         if moving && updated.loading {
-            self.0.wake_at(rests);
+            self.host.wake_at(rests);
         }
 
-        let (map_view, backend, _) = self.0.parts();
+        let (map_view, backend, _) = self.host.parts();
         let gpu = backend.memory();
 
         if map_view.relief_arrived() {
@@ -393,21 +442,24 @@ impl<T: ViewHost> ViewFrame<'_, T> {
         map_view.prepare_shadows(gpu, view, size);
         // What reads the camera's depth of the solid scene
         map_view.prepare_viewshed(gpu, (view, size), now);
-        self.0.prepare_images(view, size)?;
+        self.host.prepare_images(view, size)?;
 
-        let (map_view, backend, _) = self.0.parts();
+        let (map_view, backend, _) = self.host.parts();
 
         map_view.prepare_sights(backend.memory(), (view, size), now);
         self.draw_scene(view, &updated.steps, now, into)?;
 
         // The next probe the camera or the host asked for, drawn after the frame
-        let (map_view, backend, _) = self.0.parts();
+        let loading = updated.loading || tiles_waiting || self.host_loading;
+        let (map_view, backend, _) = self.host.parts();
 
-        map_view.run_probe(backend, now)?;
-        self.0.view_drawn(view);
-        self.0.parts().0.frame_drawn();
+        map_view.run_probe(backend, (now, loading))?;
+        self.host.view_drawn(view);
 
-        Ok(updated.loading || tiles_waiting || host_loading || (updated.labels_settling && self.0.waits_for_labels()))
+        // A host waiting for a still picture (a screenshot) waits for its labels too
+        let labels_settling = self.labels_settling || updated.labels_fading;
+
+        Ok(loading || (labels_settling && self.host.waits_for_labels()))
     }
 
     /// Draws the scene of the frame seen from `view` into `into`, from the update's `steps` at `now` (ms): the
@@ -417,7 +469,7 @@ impl<T: ViewHost> ViewFrame<'_, T> {
     /// reads (the scene's depth) is sent first: the nodes before the copy of the camera's depth; the host then
     /// draws those layers, and the rest of the frame follows
     fn draw_scene(&self, view: &View, steps: &[Step], now: f64, into: T::Into<'_>) -> Result<(), String> {
-        let host = &*self.0;
+        let host = &*self.host;
         let map_view = host.map_view();
         let projecting = host.projectors().next().is_some();
         let parts = map_view.frame_parts(steps, view, projecting, |layer| host.own_passes(layer));
@@ -446,7 +498,7 @@ impl<T: ViewHost> ViewFrame<'_, T> {
     /// layer drawing into a texture of its own, the `nodes` before the copy of the camera's depth and those layers.
     /// How many of `nodes` are drawn
     fn draw_before_frame(&self, view: &View, clip: &Clip, nodes: &[Drawn<'_, View>]) -> Result<usize, String> {
-        let (host, backend) = (&*self.0, self.0.backend());
+        let (host, backend) = (&*self.host, self.host.backend());
         let map_view = host.map_view();
         let mut renderer = map_view.renderer.borrow_mut();
 

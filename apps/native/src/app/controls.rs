@@ -302,7 +302,7 @@ mod tests {
     /// The frames' steps on `map` (the flight, the controls' motions), without drawing it, until it moves no more
     fn settle(map: &mut NativeMap<impl NativeBackend>) {
         for _ in 0..200 {
-            let mut frame = ViewFrame(&mut *map);
+            let mut frame = ViewFrame::new(&mut *map);
 
             frame.take_results();
             frame.apply_changes();

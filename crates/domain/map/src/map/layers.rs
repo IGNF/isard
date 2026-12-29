@@ -226,6 +226,12 @@ impl<T: Layer> Layers<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::camera::View;
+    use crate::ground::kept::KeptAltitudes;
+    use crate::map::layer::FrameScene;
+    use crate::map::update::FrameLoading;
+    use isard_graphic_engine::renderer::frame::LayerFrame;
+    use isard_graphic_engine::renderer::graph::Layering;
 
     /// A layer recording the ids it was asked to forget
     #[derive(Default)]
@@ -234,6 +240,12 @@ mod tests {
     }
 
     impl Layer for Linked {
+        fn update(&mut self, _frame: &LayerFrame<'_, View, KeptAltitudes>, _loading: &FrameLoading<'_>) -> bool {
+            false
+        }
+
+        fn lists<'a>(&'a self, _scene: &mut FrameScene<'a>, _layering: Layering) {}
+
         fn forget(&mut self, id: u32) {
             self.forgotten.push(id);
         }

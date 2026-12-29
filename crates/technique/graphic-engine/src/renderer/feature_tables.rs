@@ -352,7 +352,7 @@ impl FeatureTables {
     }
 
     /// How many times its tables were written (styles, values, visibility, ramp): what is drawn from them into a page
-    /// of the ground is drawn again when it changes (`draping::Overlaid`)
+    /// of the ground is drawn again when it changes (`ground_pages::PageContent`)
     #[must_use]
     pub fn version(&self) -> u64 {
         self.version.get()

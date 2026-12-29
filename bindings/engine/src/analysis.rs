@@ -147,7 +147,11 @@ impl Engine {
         let Some(measure) = self.measure_sight(ends) else {
             return Ok(JsValue::UNDEFINED);
         };
-        let result = sight::result(ends, &measure, |lon, lat| {
+        // The view it was measured in: the last frame's
+        let Some(view) = &self.map_view.layered.map.nav.drawn else {
+            return Ok(JsValue::UNDEFINED);
+        };
+        let result = sight::result(&measure, view, |lon, lat| {
             self.map_view.layered.map.elevation_at(lon, lat)
         });
         let json = serde_json::to_string(&result).map_err(|e| format!("line of sight: {e}"))?;

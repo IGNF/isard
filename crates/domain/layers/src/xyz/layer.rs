@@ -1,5 +1,5 @@
 //! Raster tiles (WMTS / XYZ in Web Mercator, 256 px tiles): `RasterLayer` loads the tiles of one layer, the ground
-//! draws the layers shown together from one composed page a tile (`isard_graphic_engine::renderer::draping`).
+//! draws the layers shown together from one composed page a tile (`isard_graphic_engine::renderer::ground_pages`).
 //!
 //! Its tiles are a quadtree streamed by the view (`super::tiles::RasterTiles`, on
 //! `isard_graphic_engine::streaming`): the tiles wanted, those drawn while others load, the requests to make, cancel
@@ -29,16 +29,17 @@ use super::host::{Aborts, DecodedImage, FetchFailure, RasterHost, timed_out};
 use super::mask::{Cover, DataMask, Mask};
 use super::tiles::{Kind, RasterTiles};
 use super::{download, template};
-use isard_graphic_engine::renderer::draping::{MaskPages, PageMask};
 use isard_graphic_engine::renderer::frame::LayerFrame;
+use isard_graphic_engine::renderer::graph::Layering;
 use isard_graphic_engine::renderer::ground::{Clock, GroundSource, Look};
+use isard_graphic_engine::renderer::ground_pages::{MaskPages, PageMask};
 use isard_graphic_engine::renderer::pages::slots::Job;
 use isard_graphic_engine::renderer::pages::{Pool, Sample};
 use isard_map::camera::View;
 use isard_map::camera::tiles::TileId;
 use isard_map::ground::kept::KeptAltitudes;
 use isard_map::ground::pyramid::TILE;
-use isard_map::map::layer::Layer;
+use isard_map::map::layer::{FrameScene, Layer};
 use isard_map::map::update::FrameLoading;
 use isard_rhi::memory::Gpu;
 use std::cell::{Cell, RefCell};
@@ -127,7 +128,7 @@ pub struct RasterStats {
 }
 
 /// Columns of the canvas a raster layer shows in when it is not cut by a swipe (device pixels)
-pub const UNCLIPPED: [f32; 2] = isard_graphic_engine::renderer::draping::NO_COLUMNS;
+pub const UNCLIPPED: [f32; 2] = isard_graphic_engine::renderer::ground_pages::NO_COLUMNS;
 
 /// A raster source: its tiles streamed into a texture-array pool (`RasterTiles`), their requests and uploads; drawn
 /// by the ground, or read as the relief (`crate::relief::layer::ReliefLayer`, its `A` the relief's source)
@@ -554,7 +555,7 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
     }
 
     /// Shows the layer where another layer's tiles keep it (`DataMask`; None: everywhere): cut as it is drawn
-    /// into the ground's pages (`isard_graphic_engine::renderer::draping`), its own tiles left as they are
+    /// into the ground's pages (`isard_graphic_engine::renderer::ground_pages`), its own tiles left as they are
     pub fn set_data_mask(&mut self, mask: Option<DataMask>) {
         self.data_mask = mask;
         self.mask_pages = None;
@@ -621,6 +622,15 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
         }
     }
 
+    /// The frame is submitted: the images copied into its pool and its caps' this frame are let go (kept outside the wasm
+    /// heap until then)
+    pub fn frame_drawn(&mut self) {
+        self.release();
+        if let Some(caps) = &mut self.caps {
+            caps.release();
+        }
+    }
+
     /// Frees the images copied into the pool this frame, once the frame is submitted (the copies read them then)
     fn release(&mut self) {
         for pixels in self.uploaded.drain(..) {
@@ -668,11 +678,13 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
 /// layers, the map draws the others one by one). Its tiles count for nothing in the map's budget of tiles (`gpu_bytes`): its pool is
 /// made whole once, and taken off that budget apart (`pool_bytes`)
 impl<H: RasterHost, A: AltitudeSource<H>> Layer for RasterLayer<H, A> {
-    /// Loads what the view needs and chooses the tiles the ground draws: the tree brought to the view, its requests
-    /// made and cancelled, the tiles arrived copied into the pool within the frame's upload time. True while tiles are
-    /// loading or waiting for their upload
-    fn update(&mut self, frame: &LayerFrame<'_, View, KeptAltitudes>, loading: &FrameLoading<'_>) -> bool {
-        let now = frame.now;
+    fn take_results(&mut self, now: f64) {
+        self.take_arrivals(now);
+    }
+
+    /// Chooses the tiles the ground draws: the tree brought to the view, its requests made and cancelled
+    fn stream(&mut self, view: &View, loading: &FrameLoading<'_>) {
+        let now = loading.now;
         let profile = loading.loading;
 
         self.tiles.set_max_requests(profile.raster_requests);
@@ -683,16 +695,21 @@ impl<H: RasterHost, A: AltitudeSource<H>> Layer for RasterLayer<H, A> {
 
         // While the camera moves, a tile is asked once wanted a while (foveated loading) in the smooth profile
         let moving = loading.moving && profile.defer_off_center;
-        let wake = self.tiles.update(frame.view, loading.relief_tops, (moving, now));
+        let wake = self.tiles.update(view, loading.relief_tops, (moving, now));
 
-        self.take_arrivals(now);
         self.ask(now);
-        self.upload_queued(frame.gpu, now, loading.uploads_until);
         if let Some(at) = wake {
             self.wake_at(at, now);
         }
+    }
 
-        // Tiles left to ask, the answers taken in after the tree's update
+    fn upload(&mut self, gpu: &dyn Gpu, loading: &FrameLoading<'_>) {
+        self.upload_queued(gpu, loading.now, loading.uploads_until);
+    }
+
+    /// Nothing to list; true while tiles are loading or waiting for their upload
+    fn update(&mut self, _frame: &LayerFrame<'_, View, KeptAltitudes>, _loading: &FrameLoading<'_>) -> bool {
+        // Tiles left to ask, others uploaded after the tree's update
         let left = self.tiles.needs_update();
 
         if left {
@@ -702,9 +719,8 @@ impl<H: RasterHost, A: AltitudeSource<H>> Layer for RasterLayer<H, A> {
         left || !self.requests.is_empty() || !self.queue.is_empty()
     }
 
-    fn set_columns(&mut self, columns: [f32; 2]) {
-        self.tiles.look.clip = columns;
-    }
+    /// None: the map's ground draws its tiles
+    fn lists<'a>(&'a self, _scene: &mut FrameScene<'a>, _layering: Layering) {}
 
     fn ground_source(&self) -> Option<&dyn isard_map::ground::Raster> {
         Some(self)
@@ -720,13 +736,6 @@ impl<H: RasterHost, A: AltitudeSource<H>> Layer for RasterLayer<H, A> {
 
     fn as_any(&self) -> Option<&dyn std::any::Any> {
         Some(self)
-    }
-
-    fn frame_drawn(&mut self) {
-        self.release();
-        if let Some(caps) = &mut self.caps {
-            caps.release();
-        }
     }
 }
 
@@ -790,7 +799,11 @@ impl<H: RasterHost, A: AltitudeSource<H>> isard_map::ground::Raster for RasterLa
         Self::set_around(self, tiles);
     }
 
-    fn data_mask(&self) -> Option<(u32, isard_graphic_engine::renderer::draping::Cut)> {
+    fn set_columns(&mut self, columns: [f32; 2]) {
+        self.tiles.look.clip = columns;
+    }
+
+    fn data_mask(&self) -> Option<(u32, isard_graphic_engine::renderer::ground_pages::Cut)> {
         self.data_mask.map(|mask| (mask.by, mask.cut))
     }
 

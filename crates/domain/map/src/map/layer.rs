@@ -1,10 +1,12 @@
 //! What the map asks of a layer it holds, whatever shows it: the one contract of a layer. The modules of
 //! `isard-layers` implement it; a host (the page's engine, the native application) holds its layers through it and
-//! draws the lists they give. Every method has a default, so that a layer says only what it does.
+//! draws the lists they give. Two methods are every layer's (`update`, `lists`), the others those of the layers they
+//! concern.
 //!
-//! A frame asks a layer three things, in this order: its update (`update`: what the view needs loaded, its buffers
-//! written, its draws listed), its lists (`dispatches`, `lists`), and after the frame what it may let go
-//! (`gpu_bytes`, `unloadable`, `unload`: the map's memory budget, `update::keep_to_budget`).
+//! A frame asks a layer, in this order: once, what its tasks gave (`take_results`), its tiles' selection (`stream`),
+//! their upload (`upload`); for each view drawn (an immersive session draws two), its draws (`update`), then its lists
+//! (`dispatches`, `lists`); after the frame, what it may let go (`gpu_bytes`, `unloadable`, `unload`: the map's memory
+//! budget, `update::keep_to_budget`).
 
 use super::update::FrameLoading;
 use crate::camera::View;
@@ -12,12 +14,13 @@ use crate::ground::Raster;
 use crate::ground::kept::KeptAltitudes;
 use glam::DVec2;
 use isard_graphic_engine::renderer::compute::{DispatchList, Dispatched};
-use isard_graphic_engine::renderer::draping::{ComposedPages, Overlaid};
 use isard_graphic_engine::renderer::frame::{LayerFrame, Scene};
 use isard_graphic_engine::renderer::graph::Layering;
+use isard_graphic_engine::renderer::ground_pages::{GroundPages, PageContent};
 use isard_graphic_engine::renderer::overlay::DrapeStyle;
 use isard_graphic_engine::renderer::picking::Nodes;
 use isard_graphic_engine::streaming::budgets::Unloadable;
+use isard_rhi::memory::Gpu;
 use std::any::Any;
 
 /// The scene of a frame seen from the map's camera, which the layers write their lists into (`Layer::lists`)
@@ -41,84 +44,49 @@ pub fn write_frame_list<'a, L: Layer + ?Sized>(layer: &'a L, scene: &mut FrameSc
     true
 }
 
-/// A layer of the map
+/// A layer of the map. The least a new layer provides is `update`, which prepares its draws, and `lists`, which gives
+/// them to the frame; `as_any` and `as_any_mut` with them as soon as the application changes it once added (its
+/// setters find it by its type). Everything else is what a layer may add, by role, each method with a default saying
+/// "not concerned". `custom::CustomLayer` of `isard-layers` is about the least a layer can be, the 3D Tiles layer
+/// (`city::tiles3d`) one that loads its own tiles.
 pub trait Layer {
-    /// Before a frame: loads what the view needs, writes its buffers through the GPU's memory (`frame.gpu`) and lists
-    /// its draws, within the map's budgets (`loading`). Whether it asks for another frame (still loading, still
-    /// fading, a clip playing)
-    fn update(&mut self, _frame: &LayerFrame<'_, View, KeptAltitudes>, _loading: &FrameLoading<'_>) -> bool {
-        false
-    }
+    // What a layer must provide
 
-    /// Its computations of the frame, before its draws (a 3D Tiles layer's splats sorted and projected), and what
-    /// their groups bind
-    fn dispatches(&self) -> Option<(&DispatchList, &dyn Dispatched)> {
-        None
-    }
+    /// Before a view is drawn: writes its buffers through the GPU's memory (`frame.gpu`) and lists its draws, with the
+    /// tiles the steps before gave it. Whether it asks for another frame (still loading, still fading, a clip playing)
+    fn update(&mut self, frame: &LayerFrame<'_, View, KeptAltitudes>, loading: &FrameLoading<'_>) -> bool;
 
     /// Writes its lists into the frame's `scene`, each laid as `layering` says: into `scene.layers` its lists drawn
-    /// off the frame (a network's heat map), then, last, its list of the frame (`update`'s). Nothing for a layer its
-    /// host draws itself
-    fn lists<'a>(&'a self, _scene: &mut FrameScene<'a>, _layering: Layering) {}
+    /// off the frame (a network's heat map), then, last, its list of the frame (`update`'s). Nothing for a layer
+    /// drawn otherwise: by the map's ground (a raster layer), or by its host itself
+    fn lists<'a>(&'a self, scene: &mut FrameScene<'a>, layering: Layering);
 
-    /// The layer `id` was removed: what this one held of it let go (a link to it: buildings colored by a network)
-    fn forget(&mut self, _id: u32) {}
+    // What the application changes of it, and what it is: for a layer with setters
 
-    /// The raster layer draped on its faces (its id), if any
-    fn drape(&self) -> Option<u32> {
+    /// The layer of `isard-layers` it is or wraps, to read
+    fn as_any(&self) -> Option<&dyn Any> {
         None
     }
 
-    /// Drapes a raster layer on its faces (`setDrape`), or none; a layer nothing is draped on keeps none
-    fn set_drape(&mut self, _drape: Option<DrapeStyle>) {}
-
-    /// Whether its features can be picked (under the pointer, in a click)
-    fn pickable(&self) -> bool {
-        false
-    }
-
-    /// Shows the placement of its labels worked out over several frames, once every layer's is whole
-    fn commit_placement(&mut self) {}
-
-    /// Forgets a placement of its labels left under way (another one starts)
-    fn forget_placement(&mut self) {}
-
-    /// Whether it is drawn over the sun's shadows and the night, untouched by them (the labels): with a sun, such
-    /// layers are drawn last, in their order, over everything else darkened and lit
-    fn above_shadows(&self) -> bool {
-        false
-    }
-
-    /// Whether it draws a solid surface into the scene's depth: what is under a screen point is read from that depth
-    fn solid(&self) -> bool {
-        false
-    }
-
-    /// Whether its application draws it itself, before the frame's pass (a page's raw WebGPU layer)
-    fn drawn_by_application(&self) -> bool {
-        false
-    }
-
-    /// Whether it carries its own ground (a textured mesh of a city: its streets as its roofs), which a camera
-    /// without relief settles on; the layers standing on the map's ground (blocks, models) do not
-    fn carries_ground(&self) -> bool {
-        false
-    }
-
-    /// What it draws into the ground's pages at `zoom`, the camera's `bearing` in degrees, in place of the frame (a
-    /// vector style's fills and lines, a fill or line layer's over the `relief`: `renderer::draping`); none for most
-    /// layers, and for a layer that draws into the frame this time (no page is composed for it then)
-    fn overlaid(&self, _zoom: f64, _bearing: f64, _relief: bool) -> Option<Overlaid> {
+    /// The layer of `isard-layers` it is or wraps, for the map's methods reaching it whatever holds it (a renderer's
+    /// wrapper, a native host); none for a layer of its host's alone
+    fn as_any_mut(&mut self) -> Option<&mut dyn Any> {
         None
     }
 
-    /// The ground's pages composed this frame under it, when it draws into them (`overlaid`), before its update
-    fn take_pages(&mut self, _pages: Option<&ComposedPages>) {}
+    // For a layer loading its own tiles: the frame's steps before `update`, then the map's memory budget
 
-    /// Whether it needs the solid scene's depth (`FrameImages::scene_depth`): the labels hidden behind the buildings
-    fn wants_scene_depth(&self) -> bool {
-        false
-    }
+    /// The frame's first step, at `now` (ms, the host's clock): takes in what its tasks gave, its tiles queued for
+    /// their upload
+    fn take_results(&mut self, _now: f64) {}
+
+    /// The frame's selection step: chooses the tiles `view` wants, makes their requests and cancels those no longer
+    /// wanted. A layer whose choice depends on what was just uploaded selects at the start of `update` instead (the 3D
+    /// Tiles, the point clouds: `docs/contribute/decisions.md`, "The frame")
+    fn stream(&mut self, _view: &View, _loading: &FrameLoading<'_>) {}
+
+    /// The frame's upload step: copies its queued tiles to the GPU until `loading.uploads_until`, one at least
+    fn upload(&mut self, _gpu: &dyn Gpu, _loading: &FrameLoading<'_>) {}
 
     /// GPU memory of its tiles (bytes): what the map's budget counts (`update::keep_to_budget`)
     fn gpu_bytes(&self) -> usize {
@@ -132,13 +100,54 @@ pub trait Layer {
     /// Unloads one of its tiles (`unloadable`'s)
     fn unload(&mut self, _tile: usize) {}
 
-    /// Shows it in these columns of the canvas only (device pixels: its side of a swipe); a layer the swipe does not
-    /// cut by itself keeps none
-    fn set_columns(&mut self, _columns: [f32; 2]) {}
+    // How it stands in the scene
 
-    /// The frame is submitted: what it copied into the GPU's memory this frame is let go (a raster's decoded images,
-    /// kept outside the wasm heap until then)
-    fn frame_drawn(&mut self) {}
+    /// Whether it draws a solid surface into the scene's depth: what is under a screen point is read from that depth
+    fn solid(&self) -> bool {
+        false
+    }
+
+    /// Whether it is drawn over the sun's shadows and the night, untouched by them (the labels): with a sun, such
+    /// layers are drawn last, in their order, over everything else darkened and lit
+    fn above_shadows(&self) -> bool {
+        false
+    }
+
+    /// Whether it is drawn again on the copies of the world the view reaches (`View::copies`): not a layer laying over
+    /// the frame what it drew off it (a point cloud's lit points, splats, a heat map, the page's own drawing), which
+    /// would cover the frame twice
+    fn repeats_on_world_copies(&self) -> bool {
+        true
+    }
+
+    /// Whether it needs the solid scene's depth (`FrameImages::scene_depth`): the labels hidden behind the buildings
+    fn wants_scene_depth(&self) -> bool {
+        false
+    }
+
+    /// Whether it carries its own ground (a textured mesh of a city: its streets as its roofs), which a camera
+    /// without relief settles on; the layers standing on the map's ground (blocks, models) do not
+    fn carries_ground(&self) -> bool {
+        false
+    }
+
+    /// Its computations of the frame, before its draws (a 3D Tiles layer's splats sorted and projected), and what
+    /// their groups bind
+    fn dispatches(&self) -> Option<(&DispatchList, &dyn Dispatched)> {
+        None
+    }
+
+    /// Whether its application draws it itself, before the frame's pass (a page's raw WebGPU layer)
+    fn drawn_by_application(&self) -> bool {
+        false
+    }
+
+    // For a layer whose features are picked
+
+    /// Whether its features can be picked (under the pointer, in a click)
+    fn pickable(&self) -> bool {
+        false
+    }
 
     /// Whether it draws into the features' ids the effects read
     fn has_ids(&self) -> bool {
@@ -157,18 +166,36 @@ pub trait Layer {
         None
     }
 
-    /// Whether it is drawn again on the copies of the world the view reaches (`View::copies`): not a layer laying over
-    /// the frame what it drew off it (a point cloud's lit points, splats, a heat map, the page's own drawing), which
-    /// would cover the frame twice
-    fn repeats_on_world_copies(&self) -> bool {
-        true
+    // For a layer linked to others: a raster draped on its faces, another layer's values
+
+    /// The raster layer draped on its faces (its id), if any
+    fn drape(&self) -> Option<u32> {
+        None
     }
+
+    /// Drapes a raster layer on its faces (`setDrape`), or none; a layer nothing is draped on keeps none
+    fn set_drape(&mut self, _drape: Option<DrapeStyle>) {}
+
+    /// The layer `id` was removed: what this one held of it let go (a link to it: buildings colored by a network)
+    fn forget(&mut self, _id: u32) {}
+
+    // For a layer on the ground's tiles, or drawing into the ground's pages
 
     /// Whether it draws on the ground's tiles of the frame, which are then drawn even with no raster layer nor relief
     /// under it
     fn draws_on_ground(&self) -> bool {
         false
     }
+
+    /// What it draws into the ground's pages at `zoom`, the camera's `bearing` in degrees, in place of the frame (a
+    /// vector style's fills and lines, a fill or line layer's over the `relief`: `renderer::ground_pages`); none for most
+    /// layers, and for a layer that draws into the frame this time (no page is composed for it then)
+    fn page_content(&self, _zoom: f64, _bearing: f64, _relief: bool) -> Option<PageContent> {
+        None
+    }
+
+    /// The ground's pages composed this frame under it, when it draws into them (`page_content`), before its update
+    fn take_pages(&mut self, _pages: Option<&GroundPages>) {}
 
     /// Whether, named as a raster layer's mask of data, it cuts with its polygons (a vector tile layer): the map draws
     /// them into pages of the ground (`masks::draw_polygon_masks`), a raster layer cutting with its own tiles
@@ -183,6 +210,8 @@ pub trait Layer {
         None
     }
 
+    // For a raster layer, which the map's ground draws
+
     /// The raster layer it is: the map's ground composes the raster layers, and draws the other layers one by one
     fn ground_source(&self) -> Option<&dyn Raster> {
         None
@@ -190,17 +219,6 @@ pub trait Layer {
 
     /// The raster layer it is, to change
     fn ground_source_mut(&mut self) -> Option<&mut dyn Raster> {
-        None
-    }
-
-    /// The layer of `isard-layers` it is or wraps, for the map's methods reaching it whatever holds it (a renderer's
-    /// wrapper, a native host); none for a layer of its host's alone
-    fn as_any_mut(&mut self) -> Option<&mut dyn Any> {
-        None
-    }
-
-    /// The layer of `isard-layers` it is or wraps, to read
-    fn as_any(&self) -> Option<&dyn Any> {
         None
     }
 }
@@ -214,64 +232,28 @@ impl<T: Layer + ?Sized> Layer for Box<T> {
         (**self).update(frame, loading)
     }
 
-    fn dispatches(&self) -> Option<(&DispatchList, &dyn Dispatched)> {
-        (**self).dispatches()
-    }
-
     fn lists<'a>(&'a self, scene: &mut FrameScene<'a>, layering: Layering) {
         (**self).lists(scene, layering);
     }
 
-    fn forget(&mut self, id: u32) {
-        (**self).forget(id);
+    fn as_any(&self) -> Option<&dyn Any> {
+        (**self).as_any()
     }
 
-    fn drape(&self) -> Option<u32> {
-        (**self).drape()
+    fn as_any_mut(&mut self) -> Option<&mut dyn Any> {
+        (**self).as_any_mut()
     }
 
-    fn set_drape(&mut self, drape: Option<DrapeStyle>) {
-        (**self).set_drape(drape);
+    fn take_results(&mut self, now: f64) {
+        (**self).take_results(now);
     }
 
-    fn pickable(&self) -> bool {
-        (**self).pickable()
+    fn stream(&mut self, view: &View, loading: &FrameLoading<'_>) {
+        (**self).stream(view, loading);
     }
 
-    fn commit_placement(&mut self) {
-        (**self).commit_placement();
-    }
-
-    fn forget_placement(&mut self) {
-        (**self).forget_placement();
-    }
-
-    fn above_shadows(&self) -> bool {
-        (**self).above_shadows()
-    }
-
-    fn solid(&self) -> bool {
-        (**self).solid()
-    }
-
-    fn drawn_by_application(&self) -> bool {
-        (**self).drawn_by_application()
-    }
-
-    fn carries_ground(&self) -> bool {
-        (**self).carries_ground()
-    }
-
-    fn overlaid(&self, zoom: f64, bearing: f64, relief: bool) -> Option<Overlaid> {
-        (**self).overlaid(zoom, bearing, relief)
-    }
-
-    fn take_pages(&mut self, pages: Option<&ComposedPages>) {
-        (**self).take_pages(pages);
-    }
-
-    fn wants_scene_depth(&self) -> bool {
-        (**self).wants_scene_depth()
+    fn upload(&mut self, gpu: &dyn Gpu, loading: &FrameLoading<'_>) {
+        (**self).upload(gpu, loading);
     }
 
     fn gpu_bytes(&self) -> usize {
@@ -286,12 +268,36 @@ impl<T: Layer + ?Sized> Layer for Box<T> {
         (**self).unload(tile);
     }
 
-    fn set_columns(&mut self, columns: [f32; 2]) {
-        (**self).set_columns(columns);
+    fn solid(&self) -> bool {
+        (**self).solid()
     }
 
-    fn frame_drawn(&mut self) {
-        (**self).frame_drawn();
+    fn above_shadows(&self) -> bool {
+        (**self).above_shadows()
+    }
+
+    fn repeats_on_world_copies(&self) -> bool {
+        (**self).repeats_on_world_copies()
+    }
+
+    fn wants_scene_depth(&self) -> bool {
+        (**self).wants_scene_depth()
+    }
+
+    fn carries_ground(&self) -> bool {
+        (**self).carries_ground()
+    }
+
+    fn dispatches(&self) -> Option<(&DispatchList, &dyn Dispatched)> {
+        (**self).dispatches()
+    }
+
+    fn drawn_by_application(&self) -> bool {
+        (**self).drawn_by_application()
+    }
+
+    fn pickable(&self) -> bool {
+        (**self).pickable()
     }
 
     fn has_ids(&self) -> bool {
@@ -306,12 +312,28 @@ impl<T: Layer + ?Sized> Layer for Box<T> {
         (**self).pick_nodes()
     }
 
-    fn repeats_on_world_copies(&self) -> bool {
-        (**self).repeats_on_world_copies()
+    fn drape(&self) -> Option<u32> {
+        (**self).drape()
+    }
+
+    fn set_drape(&mut self, drape: Option<DrapeStyle>) {
+        (**self).set_drape(drape);
+    }
+
+    fn forget(&mut self, id: u32) {
+        (**self).forget(id);
     }
 
     fn draws_on_ground(&self) -> bool {
         (**self).draws_on_ground()
+    }
+
+    fn page_content(&self, zoom: f64, bearing: f64, relief: bool) -> Option<PageContent> {
+        (**self).page_content(zoom, bearing, relief)
+    }
+
+    fn take_pages(&mut self, pages: Option<&GroundPages>) {
+        (**self).take_pages(pages);
     }
 
     fn cuts_with_polygons(&self) -> bool {
@@ -328,13 +350,5 @@ impl<T: Layer + ?Sized> Layer for Box<T> {
 
     fn ground_source_mut(&mut self) -> Option<&mut dyn Raster> {
         (**self).ground_source_mut()
-    }
-
-    fn as_any_mut(&mut self) -> Option<&mut dyn Any> {
-        (**self).as_any_mut()
-    }
-
-    fn as_any(&self) -> Option<&dyn Any> {
-        (**self).as_any()
     }
 }

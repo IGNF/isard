@@ -8,18 +8,18 @@
 //! round join. A translucent layer draws through the stencil, so that the overlaps of its joins are not blended twice.
 //!
 //! Over the relief its lines on the ground are drawn into the ground's pages composed under them
-//! (`isard_graphic_engine::renderer::draping`), each from the page's own view, flat, over the raster layers there: the
-//! ground then shows them as it shows those (`overlaid`, `take_pages`, `stages`). Only the picking still draws them
+//! (`isard_graphic_engine::renderer::ground_pages`), each from the page's own view, flat, over the raster layers there: the
+//! ground then shows them as it shows those (`page_content`, `take_pages`, `stages`). Only the picking still draws them
 //! into the frame there, bent along the ground. The lines in space are drawn into the frame, the hills hiding them.
 
 use crate::Frame;
 use glam::DVec2;
 use isard_geodesy::crs::lon_lat;
-use isard_graphic_engine::renderer::draping::{ComposedPages, Overlaid, OverlaidPages, PageScale, page_zoom};
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span};
 use isard_graphic_engine::renderer::feature_tables::{FeatureTables, Layout};
 use isard_graphic_engine::renderer::graph::Layering;
 use isard_graphic_engine::renderer::graph::Listed;
+use isard_graphic_engine::renderer::ground_pages::{GroundPages, LayerPages, PageContent, PageScale, page_zoom};
 use isard_graphic_engine::renderer::overlay::Overlay;
 use isard_graphic_engine::scene::pieces::{Grid, Piece, RELIEF_SEGMENTS, ranges_into};
 use isard_graphic_engine::scene::polylines::{Polylines, line_layer};
@@ -81,7 +81,7 @@ pub struct LineLayer {
     list: DrawList,
     /// Over the relief, the ground's pages composed this frame and its list into each, the anchor and the uniforms its
     /// draws there read
-    pages: OverlaidPages,
+    pages: LayerPages,
     page_overlay: Overlay,
     page_uniforms: Buffer,
 }
@@ -171,7 +171,7 @@ impl LineLayer {
             start: built.start,
             visible: Visible::default(),
             list: DrawList::default(),
-            pages: OverlaidPages::default(),
+            pages: LayerPages::default(),
             page_overlay: Overlay::new(gpu),
             page_uniforms: gpu.uniforms(size_of::<LineUniforms>() as u64),
         })
@@ -211,7 +211,7 @@ impl LineLayer {
     }
 
     /// Whether its lines over the relief are drawn into the ground's pages: those on the ground
-    fn paged(&self, relief: bool) -> bool {
+    fn draws_into_pages(&self, relief: bool) -> bool {
         relief && self.heights.is_none()
     }
 
@@ -219,8 +219,8 @@ impl LineLayer {
     /// geometry's serial and its style as written and at the zoom's step (a new geometry or style, another step of
     /// the zoom draw again the pages it reaches into alone). None while it draws nothing there (in space, hidden)
     #[must_use]
-    pub fn overlaid(&self, zoom: f64) -> Option<Overlaid> {
-        if self.count == 0 || !self.paged(true) || !self.features.layer.shows(zoom) {
+    pub fn page_content(&self, zoom: f64) -> Option<PageContent> {
+        if self.count == 0 || !self.draws_into_pages(true) || !self.features.layer.shows(zoom) {
             return None;
         }
 
@@ -235,15 +235,15 @@ impl LineLayer {
             &mut state,
         );
 
-        Some(Overlaid {
+        Some(PageContent {
             pieces: vec![(self.extent(), std::hash::Hasher::finish(&state))],
             state: 0,
-            ..Overlaid::default()
+            ..PageContent::default()
         })
     }
 
-    /// The ground's pages composed this frame under it (`overlaid`), for its lists to draw into; none on flat ground
-    pub fn take_pages(&mut self, pages: Option<&ComposedPages>) {
+    /// The ground's pages composed this frame under it (`page_content`), for its lists to draw into; none on flat ground
+    pub fn take_pages(&mut self, pages: Option<&GroundPages>) {
         self.pages.take(pages);
     }
 
@@ -253,7 +253,7 @@ impl LineLayer {
     pub fn prepare(&mut self, frame: &Frame) -> bool {
         let shows = self.count > 0 && self.features.layer.shows(frame.camera.zoom);
         let relief = frame.relief.is_some();
-        let paged = self.paged(relief);
+        let into_pages = self.draws_into_pages(relief);
         // A translucent color too (a feature's, or the ramp's): the joins would show as darker dots
         let material = Material::Lines {
             translucent: self.features.translucent(),
@@ -261,14 +261,14 @@ impl LineLayer {
         };
 
         self.list.clear(Passes::NONE);
-        if !shows || !paged {
+        if !shows || !into_pages {
             self.pages.take(None);
         }
         if !shows {
             return false;
         }
 
-        let zoom = if paged {
+        let zoom = if into_pages {
             page_zoom(frame.camera.zoom)
         } else {
             frame.camera.zoom
@@ -302,7 +302,7 @@ impl LineLayer {
         frame
             .gpu
             .write(&self.uniforms, 0, bytemuck::bytes_of(&uniforms(segments, false)));
-        if paged {
+        if into_pages {
             frame
                 .gpu
                 .write(&self.page_uniforms, 0, bytemuck::bytes_of(&uniforms(1, true)));
@@ -318,10 +318,10 @@ impl LineLayer {
         let ranges = self.visible.update(&self.grid, &self.start, frame.view, look);
 
         if ranges.is_empty() {
-            return paged && self.pages.any();
+            return into_pages && self.pages.any();
         }
         // In the pages, the frame only picks them: bent along the ground, each piece with the relief's most parts
-        self.list.clear(if paged {
+        self.list.clear(if into_pages {
             Passes::NONE.with(Pass::Pick)
         } else {
             Passes::NONE.with(Pass::Color).with(Pass::Pick)
@@ -338,7 +338,7 @@ impl LineLayer {
         true
     }
 
-    /// Its lists into the frame's pages (`OverlaidPages`): into each the pieces of the squares reaching into it and
+    /// Its lists into the frame's pages (`LayerPages`): into each the pieces of the squares reaching into it and
     /// round it (`PAGE_MARGIN`), in one part each, flat, from the page's view
     fn list_pages(&mut self, frame: &Frame, material: Material) {
         // Out of the layer while its lists are made: its grid read meanwhile
@@ -404,16 +404,16 @@ impl isard_map::map::layer::Layer for LineLayer {
     }
 
     // On flat ground it draws into the frame (`prepare`): no page composed for it
-    fn overlaid(
+    fn page_content(
         &self,
         zoom: f64,
         _bearing: f64,
         relief: bool,
-    ) -> Option<isard_graphic_engine::renderer::draping::Overlaid> {
-        relief.then(|| Self::overlaid(self, zoom)).flatten()
+    ) -> Option<isard_graphic_engine::renderer::ground_pages::PageContent> {
+        relief.then(|| Self::page_content(self, zoom)).flatten()
     }
 
-    fn take_pages(&mut self, pages: Option<&isard_graphic_engine::renderer::draping::ComposedPages>) {
+    fn take_pages(&mut self, pages: Option<&isard_graphic_engine::renderer::ground_pages::GroundPages>) {
         Self::take_pages(self, pages);
     }
 

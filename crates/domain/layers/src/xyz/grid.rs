@@ -38,8 +38,13 @@ impl<H: RasterHost> Grid<H> {
     /// The grid of `matrices` over `bounds` (longitudes and latitudes) in `crs`
     #[must_use]
     pub fn new(matrices: Vec<Matrix>, bounds: Option<[f64; 4]>, mut crs: Box<dyn SourceCrs>) -> Self {
+        Self::planned_by(Reprojection::new(matrices, bounds, crs.as_mut()), crs)
+    }
+
+    /// The grid whose tiles `reprojection` plans, in `crs`
+    fn planned_by(reprojection: Reprojection, crs: Box<dyn SourceCrs>) -> Self {
         Self {
-            reprojection: Reprojection::new(matrices, bounds, crs.as_mut()),
+            reprojection,
             crs: RefCell::new(crs),
             sources: SourceImages::default(),
             values: Kept::new(SOURCE_IMAGES),
@@ -56,7 +61,8 @@ impl<H: RasterHost> Grid<H> {
         colors: Option<super::cog::Colors>,
     ) -> Self {
         let bounds = super::cog::lon_lat_bounds(extent, crs.as_mut());
-        let mut grid = Self::new(matrices, bounds, crs);
+        let reprojection = Reprojection::of_image(matrices, bounds, crs.as_mut());
+        let mut grid = Self::planned_by(reprojection, crs);
 
         grid.sources.colors = colors.map(Rc::new);
         grid

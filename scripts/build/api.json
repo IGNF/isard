@@ -10956,7 +10956,7 @@
           "api": {
             "required": true
           },
-          "doc": "URL of the file: SOG (`.sog`, version 2)",
+          "doc": "URL of the file: SOG (`.sog`, versions 2 and 3)",
           "name": "url",
           "type": "String"
         },
@@ -14282,7 +14282,7 @@
             "returns": "Promise<LineOfSightResult>"
           },
           "async": false,
-          "doc": "Whether a point sees another: the solid scene's depth drawn from the one looking at the other (the relief, the 3D\nTiles, the extrusions, the models; what the map has loaded for its view only: `addLineOfSight` loads the relief\nalong its line), the first surface in the way placed along the line, the relief's profile under it. As for\n`setViewshed`, neither the Earth's curvature nor the air's refraction is counted off the globe. Resolves once\nthe map has loaded what it was loading, and a frame or two later; nothing drawn (`addLineOfSight` draws one).\nRejected after `timeout` milliseconds (default 5000)",
+          "doc": "Whether a point sees another: the solid scene's depth drawn from the one looking at the other (the relief, the 3D\nTiles, the extrusions, the models; what the map has loaded for its view only: `addLineOfSight` loads the relief\nalong its line), the first surface in the way placed along the line, the relief's profile under it. As for\n`setViewshed`, neither the Earth's curvature nor the air's refraction is counted off the globe. Resolves once\nthe map has loaded what it was loading, and a frame or two later; nothing drawn (`addLineOfSight` draws one). An\nend where no relief is loaded then stands at its height over the altitude 0, or over what a layer draws there,\nand the profile has no `ground` there. Rejected after `timeout` milliseconds (default 5000)",
           "export": "line_of_sight",
           "flags": [],
           "name": "line_of_sight",

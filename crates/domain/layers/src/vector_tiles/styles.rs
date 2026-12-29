@@ -124,7 +124,7 @@ pub fn reads_geometry(style: &Style, at: &TileAt) -> bool {
 /// | of the deepest level, its style still changing      | z - 1, z, z + 2, z + 4     |
 ///
 /// The map draws a tile from half a level under its own to half a level past it, and the ground's pages draw it at
-/// their own tiles' zooms (`isard_graphic_engine::renderer::draping::tile_zoom`), up to a level off its own: hence one
+/// their own tiles' zooms (`isard_graphic_engine::renderer::ground_pages::tile_zoom`), up to a level off its own: hence one
 /// level on each side. Past its last zoom a value is held, a color past the third (`Paint::feature_style` takes two
 /// colors, at the second and the third).
 ///
