@@ -391,11 +391,8 @@ export class GeoMap extends GeoMapApi {
     else this.sendOrder();
   }
 
-  /**
-   * @internal Moves the layers as `move` does (`moveBefore` on each), the engine given the order once at the end
-   * instead of once a layer: `setSpec` puts every layer of a description in its place
-   */
-  reorderLayers(move: () => void): void {
+  /** Moves the layers as `move` does, the engine given the order once at the end instead of once a layer */
+  private reorderLayers(move: () => void): void {
     // Within another reordering: the order sent at the end of that one
     if (this.#reordering) {
       move();

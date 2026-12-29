@@ -43,7 +43,7 @@ const HAND_WRITTEN: Record<string, readonly string[]> = {
   ],
   // The layers' order and the page's objects the map holds (images, glyphs, icons, vector tiles' workers)
   layers: [
-    'reorderLayers',
+    'arrangeLayers',
     'rebuildLayer',
     'detach',
     'hasLayer',
