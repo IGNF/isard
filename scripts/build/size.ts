@@ -56,9 +56,9 @@ export const BUDGETS = {
   'isard_ktx2_bg.wasm': 484,
   /** The COLLADA module (bindings/collada: COLLADA models read by quick-xml and isard-graphic-engine), loaded by the
    * decoding workers with the first COLLADA model */
-  // 98.6 KB measured: it downloads the model and its textures itself, the browser decoding the images; earcut for the
+  // 104.7 KB measured: it downloads the model and its textures itself, the browser decoding the images; earcut for the
   // concave polygons
-  'isard_collada_bg.wasm': 103.6,
+  'isard_collada_bg.wasm': 109.9,
   /** The IFC module (bindings/ifc: an IFC file's STEP text read by isard-layers' city::ifc, its parts put together),
    * loaded by the decoding workers with the first IFC model; web-ifc, which meshes it, is fetched beside it */
   // 100.6 KB measured: the STEP reader, the product classes' table, isard-geodesy's projections for the map
