@@ -46,9 +46,9 @@ export const BUDGETS = {
   /** The Draco module (bindings/draco: Draco geometry decoded by draco-core, the decoder alone), loaded by the decoding
    * workers with the first file the 3D Tiles module hands over with Draco requests, in place of Google's decoder
    * (gstatic.com) */
-  // 112.6 KB measured. The decoder alone: with the 3D Tiles module carried here a second time, the first image of a
+  // 107.1 KB measured. The decoder alone: with the 3D Tiles module carried here a second time, the first image of a
   // Draco page came 0.26 s later on Fast 4G
-  'isard_draco_bg.wasm': 118.2,
+  'isard_draco_bg.wasm': 112.5,
   /** The KTX2 module (bindings/ktx2: the 3D Tiles module with KTX2 images transcoded by basisu),
    * loaded by the decoding workers with the first file the 3D Tiles module hands over for its KTX2 images, in place of
    * three.js's Basis transcoder (jsDelivr) */
