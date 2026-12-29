@@ -234,7 +234,9 @@ impl VectorTileLayer {
         let layer = self.style_layer_mut(id)?;
 
         if Filter::compile(Some(&filter), &mut Compiler::default()).is_unreadable() {
-            return Err(format!("the filter given to \"{id}\" has an operator isard does not know, or a part that is no condition"));
+            return Err(format!(
+                "the filter given to \"{id}\" has an operator isard does not know, or a part that is no condition"
+            ));
         }
 
         if *layer.get("filter").unwrap_or(&Json::Null) == filter {

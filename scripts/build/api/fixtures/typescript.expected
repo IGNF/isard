@@ -768,9 +768,9 @@ export class VectorLayer extends VectorLayerBase {
   /** A style layer's filter */
   setFilter(layer: string, filter: Json): void {
     this.checkStyleLayer(layer);
-    this.filter.set(layer, filter);
+    if (this.styleSent()) this.map.engine.setVectorFilter(this.id, layer, JSON.stringify(filter ?? null));
+    this.filter.set(layer, filter ?? null);
     this.propertiesChanged();
-    if (this.styleSent()) this.map.engine.setVectorFilter(this.id, layer, JSON.stringify(filter));
     this.map.requestRender();
   }
 
