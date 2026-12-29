@@ -33,7 +33,7 @@ use isard_graphic_engine::renderer::feature_tables::FeatureTables;
 use isard_graphic_engine::renderer::tiles::UploadedTile;
 use isard_graphic_engine::renderer::{FEATURE_TEXELS, feature_texels_of_floats};
 use isard_graphic_engine::scene::shapes::Polygons;
-use isard_graphic_engine::streaming::{Motion, RETRY_FIRST_MS, Work};
+use isard_graphic_engine::streaming::{Motion, Work};
 use isard_map::camera::View;
 use isard_map::camera::tiles::key_tile;
 use isard_map::camera::tiles::{ReliefTops, StreamedTiles, TileMeasure};
@@ -385,8 +385,9 @@ impl VectorTileLoading {
         }
     }
 
-    /// Brings every vector tile layer's tiles to `view` (the frame's) under the relief's `tops`; the time of the next frame needed though nothing changes (a request
-    /// waiting for its turn, a retry), None if none
+    /// Brings every vector tile layer's tiles to `view` (the frame's) under the relief's `tops`; the time of the next
+    /// frame needed though nothing changes (a request waiting for its turn, a tile or its labels alone to ask for
+    /// again), None if none
     pub fn stream<T: Layer>(
         &mut self,
         layers: &mut Layers<T>,
@@ -401,7 +402,9 @@ impl VectorTileLoading {
                 return false;
             };
 
-            if let Some(due) = stream.update(layer, (view, tops), at) {
+            let labels = self.labels.get(&id).and_then(|labels| labels.retry_at(at.now));
+
+            for due in [stream.update(layer, (view, tops), at), labels].into_iter().flatten() {
                 wake = Some(wake.map_or(due, |w| w.min(due)));
             }
 
@@ -416,7 +419,7 @@ impl VectorTileLoading {
     pub fn failed<T: Layer>(&mut self, layers: &mut Layers<T>, id: u32, node: u32, now: f64) {
         if node >= LABELS_TASKS {
             if let Some(labels) = self.labels.get_mut(&id) {
-                labels.task_failed(node, now + RETRY_FIRST_MS);
+                labels.task_failed(node, now);
             }
 
             return;

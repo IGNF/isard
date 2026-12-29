@@ -372,6 +372,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- An XML file (KML, GPX, COLLADA, a WMTS's capabilities) not in UTF-8 is refused wherever its other bytes are, a comment
+  or an attribute's name too, with the error `cannot decode input using UTF-8`: only those in what is read counted.
 - `isard reproject` averages the source's pixels when the target's are coarser, instead of reading the four around each
   center, and weighs the other neighbours beside a pixel without data, as `gdalwarp` does; colors weigh by their alpha,
   and a mean that falls on the no-data value moves to the value beside it. Four bands are RGBA only where the file
@@ -472,6 +474,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- `GeoMap.metersPerPixel` gives the map's scale over a relief too: measured between two points of a slope, it could be
+  several times too large, which gave the scale bar and the steps of the CRS and MGRS grids now one value, now another.
+- A CRS's or an MGRS grid is fitted again when the map is resized and once it has loaded, not only when it moves.
+- The labels of a vector tile whose task failed are asked for again though the map stays still; natively, a panorama
+  waiting for the relief under it is placed again at the end of its wait at the latest.
 - The native application's map no longer says that it still loads once its last vector tile is drawn: the frame that
   uploaded it answered from before the upload, and nothing asked for another until the map moved.
 
