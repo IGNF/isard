@@ -272,7 +272,9 @@ fn visit(grid: &Grid, view: &View, bounds: Bounds, block: (u32, u32, u32, u32), 
         let height = if k < 9 { heights.0 } else { heights.1 };
         let m = lo + (hi - lo) * DVec2::new(i as f64, j as f64) / 2.0;
 
-        *corner = view.position(m, shift) + DVec3::Z * height;
+        let (ground, up) = view.ground_and_up(m, shift);
+
+        *corner = ground + up * height;
     }
     let (seen, whole) = Frustum::cover(&view.view_proj, &corners, planes);
 

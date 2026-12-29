@@ -101,6 +101,20 @@ impl View {
         plane.lerp(self.sphere(m), self.globe.factor)
     }
 
+    /// A Mercator point's position on the ground (`position`), and the way up there: the plane's vertical and the
+    /// sphere's normal, blended as the layers draw them (`PROJECT`)
+    pub(super) fn ground_and_up(&self, m: DVec2, shift: f64) -> (DVec3, DVec3) {
+        let ground = self.position(m, shift);
+
+        if self.plane.is_some() || self.globe.factor <= 0.0 {
+            return (ground, DVec3::Z);
+        }
+
+        let normal = self.sphere(m) / self.globe.radius + DVec3::Z;
+
+        (ground, DVec3::Z.lerp(normal, self.globe.factor))
+    }
+
     /// The Mercator point of a place on the local frame's plane (pixels): `position`'s inverse off the globe
     #[must_use]
     pub fn plane_mercator(&self, p: DVec2) -> DVec2 {
@@ -369,13 +383,13 @@ impl View {
         shift: f64,
         (width, height): (f64, f64),
     ) -> Option<(DVec2, f64)> {
-        let ground = self.position(m, shift);
+        let (ground, up) = self.ground_and_up(m, shift);
 
         if self.globe.factor > 0.0 && !self.faces_camera(ground) {
             return None;
         }
 
-        let p = ground + DVec3::Z * altitude * self.vertical;
+        let p = ground + up * altitude * self.vertical;
         let clip = self.view_proj * p.extend(1.0);
         let at = || {
             DVec2::new(

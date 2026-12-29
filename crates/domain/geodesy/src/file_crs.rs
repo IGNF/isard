@@ -439,8 +439,11 @@ fn projection_of(root: &Node) -> Option<WktCrs> {
         y0,
     };
 
-    if method.starts_with("lambertconformalconic")
-        && (parameter(&["scalefactor"]).unwrap_or(1.0) - 1.0).abs() < f64::EPSILON
+    // By their whole names: "2SP Belgium" and "2SP Michigan" are other formulas (EPSG methods 9803 and 1051)
+    if matches!(
+        method.as_str(),
+        "lambertconformalconic" | "lambertconformalconic1sp" | "lambertconformalconic2sp"
+    ) && (parameter(&["scalefactor"]).unwrap_or(1.0) - 1.0).abs() < f64::EPSILON
     {
         let lat1 = parameter(&["standardparallel1"]).unwrap_or(lat0);
         let lat2 = parameter(&["standardparallel2"]).unwrap_or(lat1);
@@ -451,7 +454,11 @@ fn projection_of(root: &Node) -> Option<WktCrs> {
         let k0 = parameter(&["scalefactor"]).unwrap_or(1.0);
         return Some(WktCrs::Projection(parameters(Method::Transverse, 0.0, 0.0, k0)));
     }
-    if method.starts_with("mercatorauxiliarysphere") || method.starts_with("popularvisualisation") {
+    // Web Mercator from the origin alone, as `proj4` reads it: around another meridian, its coordinates are others
+    let from_the_origin = [lon0, lat0, x0, y0, parameter(&["standardparallel1"]).unwrap_or(0.0)] == [0.0; 5];
+
+    if from_the_origin && (method.starts_with("mercatorauxiliarysphere") || method.starts_with("popularvisualisation"))
+    {
         return Some(WktCrs::Epsg(3857));
     }
 
@@ -461,6 +468,33 @@ fn projection_of(root: &Node) -> Option<WktCrs> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// ESRI's WKT of a projected CRS on WGS 84
+    fn esri(method: &str, parameters: &str) -> String {
+        format!(
+            r#"PROJCS["x",GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]],PROJECTION["{method}"],{parameters}UNIT["Meter",1.0]]"#
+        )
+    }
+
+    #[test]
+    fn web_mercator_around_another_meridian_is_not_read_as_web_mercator() {
+        let crs = |meridian: &str| {
+            let meridian = format!(r#"PARAMETER["Central_Meridian",{meridian}],"#);
+
+            read_prj(&esri("Mercator_Auxiliary_Sphere", &meridian)).crs
+        };
+
+        assert_eq!((crs("0.0"), crs("150.0")), (Some(WktCrs::Epsg(3857)), None));
+    }
+
+    #[test]
+    fn a_conic_of_another_formula_is_not_read_as_lambert_s() {
+        let parallels = r#"PARAMETER["Standard_Parallel_1",49.8],PARAMETER["Standard_Parallel_2",51.2],"#;
+        let is_read = |method: &str| read_prj(&esri(method, parallels)).crs.is_some();
+
+        assert!(is_read("Lambert_Conformal_Conic_2SP"));
+        assert!(!is_read("Lambert_Conformal_Conic_2SP_Belgium"));
+    }
 
     #[test]
     fn proj4_definitions_and_names() {

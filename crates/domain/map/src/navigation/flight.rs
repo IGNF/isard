@@ -2,6 +2,7 @@
 //! in (`flyTo`, van Wijk and Nuij's optimal path, as `MapLibre`'s), each a function of the time. The navigation holds
 //! the running one and places the camera where it is at each frame's time (`Navigation::advance_flight`).
 
+use super::requests::EASE_MS;
 use crate::camera::{Pose, TILE_SIZE};
 use glam::DVec2;
 use isard_geodesy::crs::{lon_lat, longitude_near, mercator};
@@ -215,11 +216,15 @@ impl Flight {
             still,
         };
 
+        // Nothing to fly over: the turn alone, as long as an ease (`MapLibre`'s `flyTo` calls its `easeTo` then)
+        let turns_alone = still && (to.zoom - from.zoom).abs() < 1e-6;
+        let natural = if turns_alone { EASE_MS } else { 1000.0 * length / speed };
+
         Self {
             from,
             to,
             start,
-            duration: duration.unwrap_or(1000.0 * length / speed),
+            duration: duration.unwrap_or(natural),
             turn: shortest_turn(from.bearing, to.bearing),
             easing,
             way: Way::Fly { curve, length },

@@ -7,7 +7,8 @@ use glam::DVec2;
 use isard_map::camera::FitBox;
 use isard_map::camera::Pose;
 use isard_map::ground::Ground;
-use isard_map::navigation::flight::{Easing, FlyOptions};
+use isard_map::navigation::flight::{Easing, Flight, FlyOptions};
+use isard_map::navigation::requests::EASE_MS;
 use isard_map::navigation::{Movement, Navigation};
 use serde_json::Value as Json;
 
@@ -192,4 +193,28 @@ fn a_framing_is_at_most_at_its_highest_zoom_and_a_gesture_stops_the_flight() {
     assert!(nav.preloading());
     nav.rotate(10.0, 0.0);
     assert!(!nav.flying() && !nav.preloading());
+}
+
+#[test]
+fn a_flight_that_only_turns_the_camera_takes_an_ease_s_time() {
+    let from = Pose {
+        lon: 2.35,
+        lat: 48.85,
+        zoom: 13.0,
+        pitch: 0.0,
+        bearing: 0.0,
+    };
+    let to = Pose {
+        pitch: 60.0,
+        bearing: 90.0,
+        ..from
+    };
+    let flight = Flight::fly(from, to, 800.0, 0.0, FlyOptions::default());
+    let (first, goes_on) = flight.at(0.0);
+
+    assert_eq!((first.pitch, first.bearing, goes_on), (0.0, 0.0, true));
+
+    let (last, goes_on) = flight.at(EASE_MS);
+
+    assert_eq!((last.pitch, last.bearing, goes_on), (60.0, 90.0, false));
 }

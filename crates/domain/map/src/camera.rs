@@ -1491,4 +1491,21 @@ mod tests {
 
         assert!(!c.keep_eye_above(2.0, |_| Some(1000.0)));
     }
+
+    #[test]
+    fn a_height_on_the_globe_is_shown_above_its_own_ground_not_along_the_view_s_vertical() {
+        let mut camera = Camera::new(0.0, 0.0, 2.0);
+
+        (camera.width, camera.height) = (800.0, 800.0);
+
+        let view = camera.view();
+        // A satellite 420 km up, 40° to the east
+        let (at, _) = view
+            .screen_point(mercator(40.0, 0.0), 420_000.0, 0.0, (800.0, 800.0))
+            .expect("in front of the horizon");
+        let clip = view.view_proj * view.geodetic(DVec3::new(40.0, 0.0, 420_000.0)).extend(1.0);
+        let expected = f64::midpoint(clip.x / clip.w, 1.0) * 800.0;
+
+        assert!((at.x - expected).abs() < 0.1, "{} {expected}", at.x);
+    }
 }

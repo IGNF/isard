@@ -340,6 +340,8 @@ fn is_polar(text: &str) -> bool {
         if POLAR_BANDS.contains(band)
             && column.is_ascii_uppercase()
             && row.is_ascii_uppercase()
+            // Without them, any word of three letters would do ("Bar")
+            && !digits.is_empty()
             && digits.iter().all(u8::is_ascii_digit))
 }
 
@@ -450,6 +452,7 @@ mod tests {
         }
         assert_eq!(to_utm(0.0, 85.0, None), Err(MgrsError::OutOfRange));
         assert!(matches!(from_mgrs("ZAH 12345 12345"), Err(MgrsError::Polar(_))));
+        assert!(matches!(from_mgrs("Bar"), Err(MgrsError::NotMgrs(_))));
         for name in ["Berlin", "Bordeaux", "Annecy"] {
             assert!(matches!(from_mgrs(name), Err(MgrsError::NotMgrs(_))), "{name}");
         }

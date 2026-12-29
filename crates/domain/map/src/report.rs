@@ -263,17 +263,17 @@ impl MapReportSpread {
 
         sorted.sort_by(f64::total_cmp);
 
-        let last = sorted.len().saturating_sub(1);
-        let at = |share: f64| {
-            let index = ((share * sorted.len() as f64) as usize).min(last);
-
-            hundredths(sorted.get(index).copied().unwrap_or(0.0))
-        };
+        let count = sorted.len();
+        let at = |index: usize| sorted.get(index).copied().unwrap_or(0.0);
+        // The nearest-rank percentile: the least value that 95 % of them do not pass
+        let p95 = at((count * 95).div_ceil(100).saturating_sub(1));
+        // The two middle values' mean, the same one twice for an odd count
+        let median = f64::midpoint(at(count.saturating_sub(1) / 2), at(count / 2));
 
         Self {
             mean: hundredths(sorted.iter().fold(0.0, |sum, v| sum + v) / sorted.len().max(1) as f64),
-            median: at(0.5),
-            p95: at(0.95),
+            median: hundredths(median),
+            p95: hundredths(p95),
             worst: hundredths(sorted.last().copied().unwrap_or(0.0)),
         }
     }
@@ -787,5 +787,14 @@ mod tests {
         assert_eq!(Ms(12.25).to_string(), "12.3 ms");
         assert_eq!(Ms(12.75).to_string(), "12.8 ms");
         assert_eq!(Ms(8.35).to_string(), "8.3 ms");
+    }
+
+    #[test]
+    fn the_median_and_the_95th_percentile_are_those_of_statistics() {
+        let two = MapReportSpread::of([1000.0, 10.0].into_iter());
+        let twenty = MapReportSpread::of((1..=20).map(f64::from));
+
+        assert_eq!(two.median, 505.0);
+        assert_eq!((twenty.median, twenty.p95, twenty.worst), (10.5, 19.0, 20.0));
     }
 }
