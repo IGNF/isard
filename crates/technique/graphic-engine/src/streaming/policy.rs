@@ -23,7 +23,7 @@ pub const COVER_LEVELS: u32 = 2;
 ///
 /// The other engines have no such count, and load all the siblings or none. 3DTilesRendererJS (`loadSiblings`,
 /// `TilesRendererBase.js`, 0.5.5) and cesium-native (`TilesetOptions::preloadSiblings`, 0.68.0) load them all by
-/// default. CesiumJS (`Cesium3DTileset.loadSiblings`, 1.148.1) loads none by default. The value remains a choice
+/// default. Cesium (`Cesium3DTileset.loadSiblings`, 1.148.1) loads none by default. The value remains a choice
 /// between the two
 pub const SIBLINGS: usize = 4;
 
