@@ -118,3 +118,41 @@ fn inside(camera: &Camera, view: &View, m: DVec2, altitude: f64, [top, right, bo
 
     x >= left && x <= camera.width - right && y >= top && y <= camera.height - bottom
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_box_past_180_degrees_is_framed_as_the_same_one_away_from_the_antimeridian() {
+        let mut camera = Camera::new(2.35, 48.85, 5.0);
+
+        (camera.width, camera.height) = (1200.0, 800.0);
+
+        let framed = |west: f64, east: f64| {
+            let fit = FitBox {
+                west,
+                south: -19.0,
+                east,
+                north: -16.0,
+                bottom: 0.0,
+                top: 0.0,
+            };
+
+            camera.fitted(fit, [20.0; 4], 0.0, 0.0, 0.0).expect("a box")
+        };
+        let ordinary = framed(8.15, 11.85);
+
+        // Across the antimeridian, then in longitudes from 0° to 360°
+        for (west, east) in [(178.15, 181.85), (268.15, 271.85)] {
+            let camera = framed(west, east);
+            let from_middle = lon_lat(camera.center).x - f64::midpoint(west, east);
+
+            assert!((camera.zoom - ordinary.zoom).abs() < 1e-6, "{west}: {}", camera.zoom);
+            assert!(
+                (from_middle - 360.0 * (from_middle / 360.0).round()).abs() < 1e-9,
+                "{west}"
+            );
+        }
+    }
+}
