@@ -449,15 +449,16 @@ impl<T: ViewHost> ViewFrame<'_, T> {
         self.draw_scene(view, &updated.steps, now, into)?;
 
         // The next probe the camera or the host asked for, drawn after the frame
+        let loading = updated.loading || tiles_waiting || self.host_loading;
         let (map_view, backend, _) = self.host.parts();
 
-        map_view.run_probe(backend, now)?;
+        map_view.run_probe(backend, (now, loading))?;
         self.host.view_drawn(view);
 
         // A host waiting for a still picture (a screenshot) waits for its labels too
         let labels_settling = self.labels_settling || updated.labels_fading;
 
-        Ok(updated.loading || tiles_waiting || self.host_loading || (labels_settling && self.host.waits_for_labels()))
+        Ok(loading || (labels_settling && self.host.waits_for_labels()))
     }
 
     /// Draws the scene of the frame seen from `view` into `into`, from the update's `steps` at `now` (ms): the

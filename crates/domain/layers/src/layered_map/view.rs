@@ -622,12 +622,12 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
     /// first frame. The solid scene's depth as the probe sees it goes into the probes' target, a block round its
     /// middle read back through the GPU's memory. What of the scene it measures (`Look::solid`): the relief (round
     /// the probe alone for a ground asked for), the layers' solid surfaces, or for a floor only the layers carrying
-    /// their own ground
+    /// their own ground. `tiles_loading`: the frame's tiles still load
     ///
     /// # Errors
     ///
     /// The probes' target, a module or a pipeline the backend does not make
-    pub fn run_probe(&mut self, backend: &B, now: f64) -> Result<(), String> {
+    pub fn run_probe(&mut self, backend: &B, (now, tiles_loading): (f64, bool)) -> Result<(), String> {
         let Some(view) = self.layered.map.nav.drawn.clone() else {
             return Ok(());
         };
@@ -682,7 +682,7 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
 
         self.renderer.get_mut().draw_off_frame(backend, &[node])?;
         if let Some(probe) = &mut self.probe {
-            probe.sent(look, view, read);
+            probe.sent(look, view, read, tiles_loading);
         }
 
         Ok(())
