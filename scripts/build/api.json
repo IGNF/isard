@@ -11653,7 +11653,7 @@
           "api": {
             "default": "'point'"
           },
-          "doc": "`'point'` (default): horizontal text; `'line'`: along the line at its middle, kept upright",
+          "doc": "`'point'` (default): horizontal text; `'line'`: along the line at its middle, read left to right, lying on the\nground in a tilted view (a text without an icon)",
           "name": "placement",
           "type": "Styled<SymbolPlacement>"
         },
