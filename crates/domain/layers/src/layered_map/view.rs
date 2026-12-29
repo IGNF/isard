@@ -18,7 +18,7 @@ use crate::relief::layer::ReliefLayer;
 use crate::vector_tiles::loading::labels::{LabelImages, LabelsAt};
 use crate::xyz::host::RasterHost;
 use crate::xyz::layer::{UNCLIPPED, as_raster, as_raster_mut};
-use isard_analysis::visibility::probe::{CameraProbes, Look, ProbeQueue, SIDE, Solid};
+use isard_analysis::visibility::probe::{CameraProbes, Look, ProbeQueue, ProbedGround, SIDE, Solid};
 use isard_analysis::visibility::viewshed::{Reach, relief_tiles};
 use isard_graphic_engine::renderer::depth_copy::{DepthCopy, Due};
 use isard_graphic_engine::renderer::draw::{DrawList, Pass, Passes, Placeholder, Resources};
@@ -528,13 +528,14 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
         let map = &mut self.layered;
         let relief = isard_map::ground::relief_ground(&map.map.terrain);
         let probe = self.probe.get_or_insert_with(Default::default);
+        let ground = ProbedGround {
+            relief: &relief,
+            terrain: map.map.terrain.is_some(),
+            tiles_loading: map.map.tiles_loading,
+        };
 
-        map.sights.prepare(
-            gpu,
-            (view, size, self.pixel_ratio as f32),
-            probe,
-            (&relief, map.map.terrain.is_some(), now),
-        );
+        map.sights
+            .prepare(gpu, (view, size, self.pixel_ratio as f32), probe, (ground, now));
     }
 
     /// What the scene of the frame drawn from `view` borrows, from the update's `steps`: what each step lists

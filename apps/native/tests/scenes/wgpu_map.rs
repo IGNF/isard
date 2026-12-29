@@ -142,8 +142,13 @@ impl WgpuMap {
 
         let relief = isard_map::ground::relief_ground(&map.map_view.layered.map.terrain);
         let probe = map.map_view.probe.get_or_insert_with(Default::default);
+        let ground = isard_analysis::visibility::probe::ProbedGround {
+            relief: &relief,
+            terrain: map.map_view.layered.map.terrain.is_some(),
+            tiles_loading: map.map_view.layered.map.tiles_loading,
+        };
 
-        probe.surface_at((lon, lat), &relief, now).0
+        probe.surface_at((lon, lat), ground, now).0
     }
 
     /// An effect over the frame: its WGSL, its order, whether it reads the scene's depth and the features' ids

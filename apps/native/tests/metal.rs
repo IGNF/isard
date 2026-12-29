@@ -3735,13 +3735,18 @@ fn probe_top() {
             .expect("the probe's depth"),
     );
     let mut probe = ProbeQueue::default();
+    let ground = isard_analysis::visibility::probe::ProbedGround {
+        relief: &Flat,
+        terrain: false,
+        tiles_loading: false,
+    };
 
     layer.draws.set_attributes(gpu, &[&CUSTOM_TRIANGLE]);
     gpu.release();
     layer.update(&frame(gpu, (&camera, &view)), &FrameLoading::alone(0.0));
 
     // Asked: nothing known yet, a frame wanted
-    assert_eq!(probe.surface_at(CENTER, &Flat, 0.0), (None, true));
+    assert_eq!(probe.surface_at(CENTER, ground, 0.0), (None, true));
 
     let look = probe
         .next((&view, camera.center), &Flat, 0.0)
@@ -3769,7 +3774,7 @@ fn probe_top() {
 
     assert!(answered, "an answer, changed");
 
-    let (top, _) = probe.surface_at(CENTER, &Flat, 20.0);
+    let (top, _) = probe.surface_at(CENTER, ground, 20.0);
 
     assert!(
         top.is_some_and(|t| (t - 10.0).abs() < 0.5),

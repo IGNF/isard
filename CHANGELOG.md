@@ -939,6 +939,20 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - `isard splat-tiles`: the model's frame is on the ellipsoid, splats are no longer mirrored at the largest offset,
   bounding boxes hold the whole splats, and each run writes the same bytes. `isard proj-check` counts a CRS that is not
   projected as a failure.
+- `isard reproject`: a GeoTIFF in longitudes from 0° to 360° keeps its data west of Greenwich, one across 180° no longer
+  comes out as a strip round the world (its longitudes go on past ±180°), and a `--resolution` larger than the image
+  gives its mean, no longer an empty pixel. Beside a pole, each coarse pixel averages the source's under it, no longer
+  those of a pixel up to 8 columns away. `isard heights`: a height that converts to the no-data value is moved to the
+  value beside, no longer a hole.
+- Vector tiles in another grid: a polygon most of the way round a pole keeps its holes (the ice in a polar sea, its
+  islands), which were filled; a long side that bends one way then the other is followed too.
+- `lineOfSight`, `addLineOfSight`: on the globe, the line's altitude in the profile and over an obstacle is that of the
+  straight line in space (49 m lower at the middle of 50 km). Its length is measured by the scale at its middle latitude:
+  a degree northwards from 45° N was 1 km too long. It no longer waits forever, a frame drawn at each call, where a
+  coarse relief stays drawn near the sea's level, far under the relief's altitude.
+- `surfaceAt`, `lineOfSight`, viewsheds: on the globe, what stands at a point far from the view's center is measured
+  straight down its own vertical: 1000 km away, it was read 300 m aside. Until the relief is drawn, `surfaceAt` gives
+  nothing rather than a height far under it; below the sea's level (the Dead Sea) too.
 
 ## [2.38.1] - 2026-11-23
 
