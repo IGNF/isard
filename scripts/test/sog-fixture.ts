@@ -169,3 +169,4 @@ const fixture = {
 };
 
 writeFileSync(join(fixtures, 'sog.json'), `${JSON.stringify(fixture)}\n`);
+await $`bunx biome format --write ${join(fixtures, 'sog.json')}`.quiet();
