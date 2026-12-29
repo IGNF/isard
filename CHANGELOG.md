@@ -974,6 +974,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - A GeoTIFF whose longitudes go on past ±180° (across the antimeridian, or from 0° to 360°), or a Web Mercator one past
   the world's edge, shows on both sides of the antimeridian: its part past 180° was missing. A tile that crosses the
   image's own edge still shows one side of it (the world's single tile at zoom 0).
+- `elevationAt`, the labels and the models on the ground: on a slope, the altitude no longer jumps from an elevation tile
+  to the next (some ten metres on a steep one): the neighbouring tile is read too, as MapLibre
+  does.
 - `GeoMap.metersPerPixel` gives the map's scale over a relief too: measured between two points of a slope, it could be
   several times too large, which gave the scale bar and the steps of the CRS and MGRS grids now one value, now another.
 - A CRS's or an MGRS grid is fitted again when the map is resized and once it has loaded, not only when it moves.
