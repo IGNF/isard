@@ -116,6 +116,27 @@ const loadGrids = loadedOnce('the coordinate grids module', (module) => initSync
 const viewOf = (map: Pick<GeoMap, 'getBounds' | 'metersPerPixel'>) =>
   [...map.getBounds(), map.metersPerPixel() ?? Number.NaN] as const;
 
+/** Calls `redraw`, for a grid just drawn, when the view is no longer the one drawn: at the end of a move, at another
+ * size, and once the map has loaded (the relief come under a still camera may move the ground its center shows, so the
+ * grid's step). What it returns stops it */
+const followView = (map: Pick<MgrsGridHost, 'getBounds' | 'metersPerPixel' | 'on'>, redraw: () => void) => {
+  const drawn = { view: viewOf(map) };
+  const look = () => {
+    const view = viewOf(map);
+
+    if (view.every((value, i) => Object.is(value, drawn.view[i]))) return;
+    drawn.view = view;
+    redraw();
+  };
+  const offs = [map.on('moveend', look), map.on('resize', look), map.on('idle', look)];
+
+  return () => {
+    offs.forEach((off) => {
+      off();
+    });
+  };
+};
+
 /** @internal Adds the MGRS grid to the map (see `GeoMap.addMgrsGrid`) */
 export const addMgrsGrid = (map: MgrsGridHost, options: MgrsGridOptions = {}): MgrsGrid => {
   const { color = '#7a2f2f', width = 1, opacity = 0.8, labels = true } = options;
@@ -136,6 +157,7 @@ export const addMgrsGrid = (map: MgrsGridHost, options: MgrsGridOptions = {}): M
     spacing: number;
     drawn: boolean;
     zones?: ReturnType<typeof featuresOf<MgrsGridLabel>>;
+    unfollow?: () => void;
     removed: boolean;
   } = { spacing: 0, drawn: false, removed: false };
   /** The view's lines; far out the zones of the whole Earth, the same for every view: made once, and not set again
@@ -155,10 +177,10 @@ export const addMgrsGrid = (map: MgrsGridHost, options: MgrsGridOptions = {}): M
     labelLayer?.setData(next.points);
   };
   const ready = loadGrids(map.coordinateGridsUrl).then(() => {
-    if (!state.removed) draw();
-  });
-  const off = map.on('moveend', () => {
-    if (state.drawn) draw();
+    if (state.removed) return;
+
+    draw();
+    state.unfollow = followView(map, draw);
   });
 
   return {
@@ -169,7 +191,7 @@ export const addMgrsGrid = (map: MgrsGridHost, options: MgrsGridOptions = {}): M
     },
     ready,
     remove() {
-      off();
+      state.unfollow?.();
       state.removed = true;
       lines.remove();
       labelLayer?.remove();
@@ -209,6 +231,7 @@ export const addCrsGrid = (map: CrsGridHost, options: CrsGridOptions = {}): CrsG
   const state: {
     spacing: number;
     grid?: ProjectedGrid;
+    unfollow?: () => void;
     area?: readonly [xmin: number, ymin: number, xmax: number, ymax: number];
     removed: boolean;
   } = { spacing: 0, removed: false };
@@ -252,9 +275,9 @@ export const addCrsGrid = (map: CrsGridHost, options: CrsGridOptions = {}): CrsG
       footprint.edge.setData([{ type: 'Feature', geometry: { type: 'LineString', coordinates }, properties: {} }]);
     }
     draw(grid);
-  });
-  const off = map.on('moveend', () => {
-    if (state.grid) draw(state.grid);
+    state.unfollow = followView(map, () => {
+      draw(grid);
+    });
   });
 
   return {
@@ -269,7 +292,7 @@ export const addCrsGrid = (map: CrsGridHost, options: CrsGridOptions = {}): CrsG
     footprint,
     ready,
     remove() {
-      off();
+      state.unfollow?.();
       state.removed = true;
       lines.remove();
       labelLayer?.remove();

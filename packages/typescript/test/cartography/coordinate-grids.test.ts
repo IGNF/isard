@@ -9,7 +9,8 @@ import { typedCoordinates } from '../../src/ui/search.ts';
 const host = (bounds: [number, number, number, number], perPixel: number) => {
   const data: { lines: Feature[][]; labels: Feature[][]; fills: Feature[][] } = { lines: [], labels: [], fills: [] };
   const sets = { lines: 0, labels: 0, fills: 0 };
-  const moves: (() => void)[] = [];
+  const listeners = new Map<string, () => void>();
+  const view = { bounds, perPixel };
   const layer = (kind: 'lines' | 'labels' | 'fills', first: Feature[]) => {
     const index = data[kind].push(first) - 1;
 
@@ -23,19 +24,19 @@ const host = (bounds: [number, number, number, number], perPixel: number) => {
   };
   const map = {
     coordinateGridsUrl: new URL('../../src/wasm/isard_coordinate_grids_bg.wasm', import.meta.url),
-    getBounds: () => bounds,
-    metersPerPixel: () => perPixel,
+    getBounds: () => view.bounds,
+    metersPerPixel: () => view.perPixel,
     addLines: (o: { data: Feature[] }) => layer('lines', o.data),
     addSymbols: (o: { data: Feature[] }) => layer('labels', o.data),
     addFills: (o: { data: Feature[] }) => layer('fills', o.data),
-    on: (_type: string, listener: () => void) => {
-      moves.push(listener);
+    on: (type: string, listener: () => void) => {
+      listeners.set(type, listener);
 
       return () => undefined;
     },
   } as unknown as CrsGridHost;
 
-  return { map, data, sets, moves };
+  return { map, data, sets, listeners, view };
 };
 
 describe('a grid removed before its module is ready', () => {
@@ -90,10 +91,24 @@ describe('CRS grid', () => {
     expect(wide.data.lines[0]?.length).toBeGreaterThanOrEqual(16);
     expect(wide.data.lines[0]?.length).toBeLessThanOrEqual(30);
     expect(wide.data.labels).toEqual([]);
-    wide.moves.forEach((move) => {
-      move();
+    // The same view: nothing drawn again
+    wide.listeners.forEach((listener) => {
+      listener();
     });
-    expect(wide.sets.lines).toBe(2);
+    expect(wide.sets.lines).toBe(1);
+  });
+
+  test('fitted again once the relief come under a still camera changes the scale', async () => {
+    const paris = host([2.3, 48.83, 2.4, 48.89], 12);
+    const grid = addCrsGrid(paris.map, { labels: false });
+
+    await grid.ready;
+    const before = grid.spacing;
+
+    paris.view.perPixel = 5;
+    paris.listeners.get('idle')?.();
+    expect(grid.spacing).toBeLessThan(before);
+    expect(paris.sets.lines).toBe(2);
   });
 
   test("kept to Lambert-93's area on a view of the world", async () => {
