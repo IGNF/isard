@@ -6,8 +6,8 @@
  *   bun scripts/test/ktx2-fixture.ts
  *
  * Three images: the Lille tile's (`lille_ktx2.glb`), opaque, compressed as ETC1S; `alpha_etc1s.ktx2`, ETC1S with alpha
- * (KTX-Software's `tests/resources/ktx2/alpha_simple_blze.ktx2`, The Khronos Group, Apache-2.0); `uastc.ktx2`, UASTC
- * (three.js's `examples/textures/ktx2/2d_uastc.ktx2`, MIT). For each format isard transcodes them to, each mip level's
+ * (KTX-Software's test image `alpha_simple_blze.ktx2`, The Khronos Group, Apache-2.0); `uastc.ktx2`, UASTC
+ * (three.js's example texture `2d_uastc.ktx2`, MIT). For each format isard transcodes them to, each mip level's
  * size and the fingerprint (FNV-1a, 32 bits) of the bytes the reference gives, uncompressed pixels included. Read by the
  * Rust test `crates/technique/graphic-engine/tests/ktx2.rs`.
  */
