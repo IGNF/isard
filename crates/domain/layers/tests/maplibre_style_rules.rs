@@ -1,13 +1,15 @@
 //! The rules of a vector layer's style layers, against what the SDK's TypeScript gave for them
-//! (`data/vector-layer-rules.json`, recorded by a script removed with it): Positron, Liberty, PLAN IGN grey
-//! and the closed network's style, served from the visual tests' recordings, at six zooms. The TypeScript evaluated a
-//! value of the zoom at the camera's zoom; a rule follows it as a curve through its stops and whole zooms
-//! (`Expression::zoom_stops`), equal at those zooms and linear between them.
+//! (`data/vector-layer-rules.json`, recorded by a script removed with it; the dashes of an odd count since put as
+//! MapLibre's): Positron, Liberty, PLAN IGN grey and the closed network's style, served from the visual tests'
+//! recordings, at six zooms. The TypeScript evaluated a value of the zoom at the camera's zoom; a rule follows it as a
+//! curve through its stops and whole zooms (`Expression::zoom_stops`), equal at those zooms and linear between them.
 
+mod common;
+
+use common::gunzipped;
 use isard_data::style::layer::{Cap, Join, Kind};
 use isard_layers::maplibre_style::{json::Json, rule::rule};
 use serde_json::Value;
-use std::io::Read;
 
 /// The repository's root
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../..");
@@ -27,13 +29,8 @@ fn recorded(url: &str) -> String {
         .iter()
         .find(|(_, r)| r["url"] == url && r["status"] == 200)
         .expect("recorded");
-    let mut body = String::new();
 
-    flate2::read::GzDecoder::new(std::fs::File::open(format!("{dir}/{hash}.gz")).expect("the body"))
-        .read_to_string(&mut body)
-        .expect("ungzipped");
-
-    body
+    String::from_utf8(gunzipped(&format!("tests/visual/fixtures/{hash}.gz"))).expect("UTF-8")
 }
 
 /// An opacity as the fixture writes it at `zoom`: a number, or zoom stops linear between them

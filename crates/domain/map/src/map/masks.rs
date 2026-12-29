@@ -3,7 +3,7 @@
 //!
 //! A mask of polygons is drawn into pages of its own, one for each page of the ground a raster layer it cuts is drawn
 //! into, and the raster layer is cut by these pages' alpha as by another raster layer's tiles
-//! (`isard_graphic_engine::renderer::draping::MaskPages`). Such a vector layer shows nothing itself: it is at the
+//! (`isard_graphic_engine::renderer::ground_pages::MaskPages`). Such a vector layer shows nothing itself: it is at the
 //! bottom of the stack, its pages drawn before everything else in the frame. The pages wanted are those of the tiles
 //! the raster layer is drawn over in this frame, on the ground (`Map::tiles_under`) and on the 3D layers it is draped
 //! on.
@@ -15,8 +15,8 @@ use super::update::{FrameHooks, FrameInputs, PagesAt, Step};
 use crate::camera::tiles::TileId;
 use crate::ground::{Raster, Relief};
 use glam::DVec2;
-use isard_graphic_engine::renderer::draping::MaskPages;
-use isard_graphic_engine::renderer::ground::OVERLAID_SIDE;
+use isard_graphic_engine::renderer::ground::VECTOR_PAGE_SIDE;
+use isard_graphic_engine::renderer::ground_pages::MaskPages;
 use isard_graphic_engine::renderer::pages::{Tile, bounds};
 use std::collections::HashMap;
 
@@ -165,10 +165,12 @@ pub(super) fn draw_polygon_masks<L: Layer + ?Sized, R: Relief + 'static>(
                     .is_some_and(|to_come| !to_come.iter().any(|&area| meet(area, bounds(tile))))
             })
             .collect();
-        let overlaid = vector.overlaid(at.zoom, at.bearing, at.over_relief).unwrap_or_default();
+        let page_content = vector
+            .page_content(at.zoom, at.bearing, at.over_relief)
+            .unwrap_or_default();
         let draw = map
             .ground
-            .draw_mask(inputs.frame.gpu, OVERLAID_SIDE, &tiles, &overlaid, map.frame);
+            .draw_mask(inputs.frame.gpu, VECTOR_PAGE_SIDE, &tiles, &page_content, map.frame);
         let pages = draw.and_then(|draw| map.ground.pages(draw));
 
         if let Some(layer) = layers.get_mut(i) {

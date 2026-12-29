@@ -40,7 +40,18 @@
 
 import { basename } from 'node:path';
 import type { Output, Param, Signature, Target } from 'wasm-facade';
-import { type Api, camel, type Declared, HEADER, joined, lowerFirst, text, tsDoc, variantsOf } from '../model.ts';
+import {
+  type Api,
+  camel,
+  type Declared,
+  HEADER,
+  joined,
+  lowerFirst,
+  text,
+  tsDoc,
+  tsPrimitive,
+  variantsOf,
+} from '../model.ts';
 
 /** The embedded modules whose functions are declared (`module = "…"`): the glue wasm-bindgen writes, what makes the
  * module ready (`module.ts` next to the file written) and the file its functions are written in */
@@ -125,14 +136,15 @@ const tsOf = (rust: string, classes: ReadonlyMap<string, Declared> = new Map()):
   if (classes.has(rust)) return rust;
   if (rust === '()') return 'void';
   if (rust === 'JsValue' || rust === '&JsValue') return 'unknown';
-  if (rust === 'String' || rust === '&str') return 'string';
+
+  const primitive = tsPrimitive(rust);
+
+  if (primitive) return primitive;
   if (rust === 'Vec<String>') return 'string[]';
-  if (['f64', 'f32', 'u32', 'u8', 'i32', 'usize'].includes(rust)) return 'number';
   if (rust === '&[f64]' || rust === '&mut [f64]' || rust === 'Vec<f64>') return 'Float64Array';
   if (rust === 'Vec<i32>') return 'Int32Array';
   if (rust === '&[u8]') return 'Uint8Array';
   if (rust === 'Vec<u8>') return 'Uint8Array<ArrayBuffer>';
-  if (rust === 'bool') return 'boolean';
   const array = /^\[(.+);\s*(\d+)\]$/.exec(rust);
 
   if (array?.[1]) return `[${Array(Number(array[2])).fill(tsOf(array[1], classes)).join(', ')}]`;
@@ -171,6 +183,9 @@ const signatureOf = (api: Api, fn: Declared): { params: string[]; args: string[]
   const declared: Param[] = fn.params ?? [];
   const takes = text(fn.api.takes);
   const record = takes ? api.items.find((item) => item.kind === 'struct' && item.name === takes) : undefined;
+
+  if (takes && !record) throw new Error(`api: ${fn.name} takes ${takes}, a struct not declared`);
+
   const fields = new Set((record?.fields ?? []).map((field) => field.name));
   const defaults = new Map(
     (text(fn.api.default) ?? '')
@@ -375,6 +390,8 @@ const methodOf = (cls: Declared, method: Signature): string[] => {
   const many = text(method.api.many);
   const unless = text(method.api.unless);
   const skip = cls.methods?.find((m) => m.name === unless)?.export;
+
+  if (unless && !skip) throw new Error(`api: ${cls.name}.${method.name}: no method ${unless} (\`unless\`)`);
 
   if (method.api.out === 2) {
     const pair = pairOf(params);

@@ -16,20 +16,11 @@ import { prepareGeodesy } from '../geodesy/module.ts';
 import { crsOfWkt } from '../geodesy/wkt.ts';
 import type { GeoMap } from '../map.ts';
 import type { TileMatrix } from '../services/services.api.ts';
-import type { GeoPackageOptions } from '../types.api.ts';
+import type { GeoPackageContent, GeoPackageOptions } from '../types.api.ts';
+import { absoluteUrl } from '../util/absolute-url.ts';
 import { geoPackageContents, geoPackageFeatures, geoPackageSrs, geoPackageTiles } from '../wasm/isard_archives.js';
-import { absoluteUrl, withArchives } from './archives.ts';
+import { withArchives } from './archives.ts';
 import type { RasterLayer } from './raster.api.ts';
-
-/** A table of the file, as `gpkg_contents` lists it */
-export interface GeoPackageContent {
-  table: string;
-  /** `'tiles'`, `'features'`, `'2d-gridded-coverage'` (elevations) or another extension's */
-  dataType: string;
-  identifier: string;
-  description: string;
-  srsId: number;
-}
 
 /** A GeoPackage read in place */
 export interface GeoPackage {
@@ -37,7 +28,8 @@ export interface GeoPackage {
   contents(): Promise<GeoPackageContent[]>;
   /** The CRS of an SRS id of the file */
   crs(srsId: number): Promise<CrsLike>;
-  /** A feature table's rows as GeoJSON features in longitudes and latitudes, their other columns their properties */
+  /** A feature table's rows as GeoJSON features in longitudes and latitudes, their other columns their properties,
+   * named exactly as the file writes them (`NOM` is not `nom`) */
   features(table: string): Promise<FeatureCollection<Properties>>;
 }
 

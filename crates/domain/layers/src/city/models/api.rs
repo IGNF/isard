@@ -26,7 +26,7 @@ impl ModelLayer {
 
     /// An IFC model's storeys shown, from the lowest up to this one (an index of `getIfc().storeys`), those above not
     /// drawn nor picked; undefined: all
-    #[api(setting = "storeys", convert = "sendStoreys")]
+    #[api(setting = "storeys", engine = "setModelStoreys")]
     fn set_storeys(#[api(ts = "number | undefined")] storeys: Option<u32>) {}
 
     /// Its glow at night: the part of the model from `from` metres above its foot (a street lamp's head) lit in a CSS
@@ -88,7 +88,7 @@ pub struct ModelOptions {
         option
     )]
     pub built_in: Option<String>,
-    /// A built-in tree's colors in place of its own (linear RGBA): its trunk's, its crown's
+    /// A built-in tree's colors in place of its own (sRGB, RGBA from 0 to 1): its trunk's, its crown's
     #[api(ts = "BuiltInColors | undefined", option)]
     pub colors: Option<BuiltInColors>,
     /// The bytes of the file, in place of a URL (a COLLADA document's textures then given by `images`)
@@ -109,13 +109,14 @@ pub struct ModelOptions {
     /// jsDelivr's web-ifc 0.0.78): self-hosted for offline or locked-down networks (`setAllowedOrigins` checks it)
     #[api(option)]
     pub web_ifc: Option<String>,
-    /// What the altitudes are above: `'ground'` (the relief, the default) or `'sea'` (the ellipsoid)
-    #[api(ts = "'ground' | 'sea'", option)]
-    pub altitude_reference: Option<String>,
+    /// What the altitudes are above: `'ground'` (the relief, the default), `'sea'` (the geoid, where the relief draws the
+    /// sea level) or `'ellipsoid'`
+    #[api(option)]
+    pub altitude_reference: Option<AltitudeReference>,
     /// Where and how each instance stands (`setInstances`): or their numbers packed, seven each (longitude, latitude,
     /// altitude, heading, pitch, roll, scale), as the layers placing thousands of trees send them. None: one where the
-    /// file places it (an IFC file's place: its heading, its elevation above the sea with `altitudeReference: 'sea'`,
-    /// else on the ground)
+    /// file places it (an IFC file's place: its heading, its elevation above the sea, or on the ground with
+    /// `altitudeReference: 'ground'`)
     #[api(ts = "readonly ModelInstance[] | Float64Array | undefined")]
     pub instances: Option<Page>,
     /// An IFC model's storeys shown from the lowest up to this one (`setStoreys`); none: all
@@ -143,7 +144,7 @@ pub struct ModelInstance {
     /// Moves along it at the map's time, its heading the path's bearing (plus its own `heading`: a model whose front is
     /// not glTF's +Z), turning smoothly at its points
     pub path: Option<ModelPath>,
-    /// Metres above the ground (or above the ellipsoid, `altitudeReference: 'sea'`); 0 by default
+    /// Metres above the ground (or the sea, or the ellipsoid: the layer's `altitudeReference`); 0 by default
     pub altitude: Option<f64>,
     /// Degrees clockwise from the north of the model's front (glTF +Z); 0 by default
     pub heading: Option<f64>,
@@ -181,7 +182,7 @@ pub struct ModelAnimation {
     pub clock: Option<bool>,
 }
 
-/// A built-in tree's colors in place of its own: linear RGBA, as glTF's `baseColorFactor`
+/// A built-in tree's colors in place of its own: RGBA from 0 to 1 as the screen shows them (sRGB)
 #[api(interface)]
 pub struct BuiltInColors {
     /// Its trunk's
@@ -216,7 +217,7 @@ pub struct ModelPosition {
     /// Longitude and latitude
     #[api(ts = "LonLat")]
     pub lon_lat: [f64; 2],
-    /// Metres above the ellipsoid, or above the relief (the layer's `altitudeReference`)
+    /// Metres above the relief, the sea or the ellipsoid (the layer's `altitudeReference`)
     pub altitude: f64,
     /// Degrees clockwise from north
     pub heading: f64,
@@ -270,4 +271,63 @@ pub struct IfcElement {
     pub name: String,
     /// Its storey's index
     pub storey: u32,
+}
+
+/// Trees at the points of the application's data
+#[api(class, map_methods)]
+impl TreeMethods {
+    /// Trees at the points of a source that has them (a city's street trees), broadleaved or conifers by their data,
+    /// scaled to their height (see `TreeOptions`); the conifers on a layer that goes with the one returned
+    #[api(
+        function = "addTrees",
+        from = "city/trees.ts",
+        generics = "P = Record<string, unknown>",
+        returns = "ModelLayer",
+        python = false
+    )]
+    fn add_trees(#[api(ts = "TreeOptions<P>")] options: TreeOptions) {}
+}
+
+/// Colors of the trees' trunk, of the broadleaved crown and of the conifers' (RGBA from 0 to 1 as the screen shows
+/// them, sRGB); each one not given the model's own
+#[api(interface)]
+pub struct TreeColors {
+    /// The trunk's
+    #[api(ts = "[number, number, number, number]")]
+    pub trunk: [f64; 4],
+    /// The broadleaved crown's
+    #[api(ts = "[number, number, number, number]")]
+    pub crown: [f64; 4],
+    /// The conifers' crown's
+    #[api(ts = "[number, number, number, number]")]
+    pub conifer: [f64; 4],
+}
+
+/// The kind of a tree
+#[api(union, rename_all = "lowercase")]
+pub enum TreeKind {
+    /// With leaves
+    Broadleaved,
+    /// With needles
+    Conifer,
+}
+
+/// The options of `GeoMap.addTrees`
+#[api(interface, generics = "P = Properties")]
+pub struct TreeOptions {
+    #[api(flatten)]
+    pub placement: Placement,
+    /// Points (and multipoints): a tree at each
+    #[api(ts = "FeatureData<P>")]
+    pub data: Page,
+    /// A tree's kind (default: its `leaf_type`, else a conifer if its genus is one: `genre`, `genus` or `species`
+    /// starting with Pinus, Abies, Picea, Cedrus…)
+    #[api(ts = "(properties: P) => TreeKind")]
+    pub kind: Option<Page>,
+    /// A tree's height, metres (default: its `height`, `hauteur` or `hauteurenm`, else 10)
+    #[api(ts = "(properties: P) => number")]
+    pub height: Option<Page>,
+    /// The models' colors
+    #[api(ts = "Partial<TreeColors>")]
+    pub colors: Option<TreeColors>,
 }

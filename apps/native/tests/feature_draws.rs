@@ -23,8 +23,9 @@ use isard_layers::feature_layers::lines::LineLayer;
 use isard_map::camera::tiles::TileId;
 use isard_map::camera::visible::layer_camera;
 use isard_map::camera::{Camera, View};
+use isard_map::ground::AltitudeReference;
 use isard_map::ground::kept::{KEPT_SIDE, KeptAltitudes, KeptTile, RANGE_CELLS};
-use isard_rhi::memory::{ArrayFormat, Gpu, Numbers, Object};
+use isard_rhi::memory::{ArrayFormat, Gpu, Numbers};
 use scenes::comparison::{CENTER, HEIGHT, WIDTH};
 use scenes::{
     FILL_COLORS, FILL_POLYGONS, LINES, RELIEF_POLYGON, SPACE_LINE, WORLD_METRES, circle_points, circle_style,
@@ -71,14 +72,8 @@ fn camera(zoom: f64) -> Camera {
     camera
 }
 
-/// A frame of `camera`, over `relief` when given, by day; `ground_depth`: the backend made the relief's ground from
-/// the camera
-fn frame<'a>(
-    gpu: &'a dyn Gpu,
-    (camera, view): (&'a Camera, &'a View),
-    relief: Option<&'a Relief>,
-    ground_depth: bool,
-) -> Frame<'a> {
+/// A frame of `camera`, over `relief` when given, by day
+fn frame<'a>(gpu: &'a dyn Gpu, (camera, view): (&'a Camera, &'a View), relief: Option<&'a Relief>) -> Frame<'a> {
     Frame {
         gpu,
         camera: layer_camera(camera, view),
@@ -93,6 +88,7 @@ fn frame<'a>(
             },
             exaggeration: 1.5,
             altitudes: &r.altitudes,
+            raised_by_geoid: false,
         }),
         drape: None,
         night: 0.0,
@@ -100,10 +96,7 @@ fn frame<'a>(
         effect_ids: false,
         now: 0.0,
         float_targets: true,
-        images: FrameImages {
-            ground_depth: ground_depth.then_some(Object::Image(77)),
-            ..FrameImages::default()
-        },
+        images: FrameImages::default(),
     }
 }
 
@@ -166,7 +159,8 @@ fn lines(gpu: &dyn Gpu, spread: f64, opaque: bool) -> LineLayer {
         start: &start,
         feature: &feature,
     };
-    let mut layer = LineLayer::new(gpu, &geometry, (&[], false), LINES.len()).expect("a line layer");
+    let mut layer =
+        LineLayer::new(gpu, &geometry, (&[], AltitudeReference::Ground), LINES.len()).expect("a line layer");
     let style: Vec<f32> = LINES
         .iter()
         .flat_map(|&(_, _, width, [r, g, b, a])| line_style([r, g, b, if opaque { 1.0 } else { a }], width))
@@ -188,7 +182,7 @@ fn space_line(gpu: &dyn Gpu) -> LineLayer {
         start: &start,
         feature: &feature,
     };
-    let mut layer = LineLayer::new(gpu, &geometry, (&heights, true), 1).expect("a line layer");
+    let mut layer = LineLayer::new(gpu, &geometry, (&heights, AltitudeReference::Ellipsoid), 1).expect("a line layer");
 
     layer.features.set_style(gpu, &line_style([0.2, 0.4, 0.9, 1.0], 6.0));
 
@@ -228,8 +222,8 @@ fn cases() -> Json {
     let close_view = close.view();
     let far = camera(11.0);
     let far_view = far.view();
-    let flat = frame(&gpu, (&close, &close_view), None, false);
-    let raised = frame(&gpu, (&close, &close_view), Some(&relief), false);
+    let flat = frame(&gpu, (&close, &close_view), None);
+    let raised = frame(&gpu, (&close, &close_view), Some(&relief));
     let mut out = serde_json::Map::new();
     let mut add = |name: &str, value: Json| {
         out.insert(name.to_owned(), value);
@@ -305,7 +299,7 @@ fn cases() -> Json {
     add("lines spread over the relief", case(prepared, layer.list(), false));
     add(
         "lines spread over the relief into the pages",
-        json!(layer.overlaid(close.zoom).is_some()),
+        json!(layer.page_content(close.zoom).is_some()),
     );
 
     let prepared = layer.prepare(&flat);
@@ -315,7 +309,7 @@ fn cases() -> Json {
         case(prepared, layer.list(), false),
     );
 
-    let far_frame = frame(&gpu, (&far, &far_view), None, false);
+    let far_frame = frame(&gpu, (&far, &far_view), None);
     let prepared = layer.prepare(&far_frame);
 
     add("lines spread from far", case(prepared, layer.list(), false));
@@ -329,7 +323,7 @@ fn cases() -> Json {
     );
     add(
         "line in space into the pages",
-        json!(layer.overlaid(close.zoom).is_some()),
+        json!(layer.page_content(close.zoom).is_some()),
     );
 
     let prepared = layer.prepare(&raised);
@@ -355,7 +349,7 @@ fn cases() -> Json {
     add("fills over the relief", case(prepared, layer.list(), false));
     add(
         "fills over the relief into the pages",
-        json!(layer.overlaid(close.zoom).is_some()),
+        json!(layer.page_content(close.zoom).is_some()),
     );
 
     let prepared = layer.prepare(&flat);

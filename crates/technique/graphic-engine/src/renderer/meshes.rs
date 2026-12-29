@@ -11,6 +11,7 @@
 
 pub mod vertices;
 
+use super::draw::PICK_ID_MAX;
 use crate::formats::gltf::Primitive;
 use glam::DVec3;
 use isard_rhi::memory::{Buffer, BufferUse, Gpu, Image};
@@ -30,7 +31,7 @@ pub struct ReadyPrimitive<'a> {
     pub skin: Option<&'a [u8]>,
     /// The mesh's texture it reads (`UploadedMesh::add_texture`)
     pub texture: Option<usize>,
-    /// Its material's base color factor
+    /// Its material's base color, sRGB-encoded (`gltf::Primitive::color`)
     pub color: [f32; 4],
     /// Its morph targets, in a model whose clips move their weights
     pub morph: Option<Morph>,
@@ -81,7 +82,7 @@ pub struct UploadedPrimitive {
     pub skin: Option<Buffer>,
     /// One of the mesh's `textures`
     pub texture: Option<usize>,
-    /// Base color factor of its material
+    /// Base color of its material, sRGB-encoded (`gltf::Primitive::color`)
     pub color: [f32; 4],
     /// Its morph targets
     pub morph: Option<Morph>,
@@ -186,8 +187,8 @@ impl UploadedMesh {
     }
 
     /// A mesh decoded on this thread written into `gpu`'s memory, its vertices in f32, with its skins and morph
-    /// targets (what a model needs): its `primitives` about `anchor`, its `textures` (one per image of the decoded mesh, none where
-    /// it could not be made, and their bytes in the GPU's memory), the features its properties list
+    /// targets (what a model needs): its `primitives` about `anchor`, its `textures` (one per image of the decoded
+    /// mesh, none where it could not be made, and their bytes in the GPU's memory), the features its properties list
     #[must_use]
     pub fn of_primitives(
         gpu: &dyn Gpu,
@@ -229,8 +230,8 @@ impl UploadedMesh {
 
     /// A mesh decoded on this thread written into `gpu`'s memory, drawn at rest (what a 3D tile needs): its
     /// `primitives` about `anchor`, their vertices quantized in 12 bytes each in their box (`Quantization`), its
-    /// `textures` (one per image of the decoded mesh, none where it could not be made, and their bytes in the GPU's memory), the features its
-    /// properties list. Its points are added after (`add_points`)
+    /// `textures` (one per image of the decoded mesh, none where it could not be made, and their bytes in the GPU's
+    /// memory), the features its properties list. Its points are added after (`add_points`)
     #[must_use]
     pub fn of_quantized(
         gpu: &dyn Gpu,
@@ -283,13 +284,13 @@ fn indices_bytes<'a>(primitive: &'a Primitive, short: Option<&'a [u16]>) -> &'a 
     }
 }
 
-/// One past the highest feature of a primitive's vertices
+/// One past the highest feature of a primitive's vertices, within what the picking pass can number
 fn feature_bound(features: impl IntoIterator<Item = f32>) -> u32 {
     features
         .into_iter()
         .filter(|f| f.is_finite() && *f >= 0.0)
         .fold(0.0f32, f32::max)
-        .min(16_000_000.0) as u32
+        .min((PICK_ID_MAX - 1) as f32) as u32
         + 1
 }
 

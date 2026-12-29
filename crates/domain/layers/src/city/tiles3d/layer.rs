@@ -12,12 +12,14 @@
 //!
 //! - `load`: the tiles' and tilesets' tasks, their arrivals received and uploaded
 //! - `tile`: a tile's content in the GPU's memory
+//! - `dated`: its features standing at the map's time only
 //! - `draws`: the frame's draws: each tile's place and drape, its splats sorted
 //!
 //! The root tileset is the content of the streaming's first node: one that cannot be loaded is asked again after a
 //! growing pause, with an error in the console each time; meanwhile the layer does not count as loading (the map can
 //! go idle).
 
+mod dated;
 mod draws;
 mod load;
 mod tile;
@@ -35,17 +37,19 @@ use super::source::{COVERAGE_LEVELS, Tiles3dSource};
 use crate::city::splats::{self, Placement};
 use draws::Draws;
 use glam::{DMat4, DVec2};
+use isard_geodesy::body::Body;
 use isard_graphic_engine::renderer::compute::{DispatchList, Dispatched};
 use isard_graphic_engine::renderer::fades::Fades;
 use isard_graphic_engine::renderer::images::{DecodeImages, MeshImages};
 use isard_graphic_engine::renderer::overlay::{Drape, DrapeStyle};
 use isard_graphic_engine::spatial::HAS_CONTENT;
 use isard_graphic_engine::streaming::budgets::{Resident as _, Unloadable};
-use isard_graphic_engine::streaming::{NextUpdate, Policy, SIBLINGS, Streaming};
+use isard_graphic_engine::streaming::{Motion, NextUpdate, Policy, SIBLINGS, Streaming};
 use isard_map::camera::volumes::{Focus, StreamedVolumes, Volume};
 use isard_map::map::host::LayerHost;
 use isard_map::map::layer::Layer;
 use isard_map::map::update::FrameLoading;
+use isard_map::time::feature_time::{FeatureTime, stands_at};
 use isard_rhi::memory::Gpu;
 use isard_system::HostedTasks;
 use std::cell::RefCell;
@@ -152,6 +156,9 @@ pub struct Tiles3dLayer {
     prepared: HashMap<u32, MeshImages>,
     /// The frame's draws: the scene's list, the tiles with splats
     draws: Draws,
+    /// Drawn or not (`setTiles3dShown`); hidden, its tiles are kept and loaded all the same: the vector basemap over it
+    /// asks which buildings it covers
+    pub shown: bool,
     /// The walls of its untextured meshes show their windows: glass by day, some lit at night (`setTiles3dFacades`)
     pub facades: bool,
     /// Its tiles' opaque images compressed for the GPU in the workers, BC1 or ETC1 (`addTiles3d`'s
@@ -178,8 +185,14 @@ pub struct Tiles3dLayer {
     color: Option<[f32; 3]>,
     /// The application's colors of its tiles' features (`setTiles3dFeatureColors`); none: the layer's color for all
     feature_colors: Option<FeatureColors>,
-    /// Raised with each new `feature_colors`: the tiles holding an older version ask for theirs again
+    /// The properties of the dates its features stand between, those not standing at `now` hidden; none: all shown
+    feature_time: Option<FeatureTime>,
+    /// The map's time (ms since 1970)
+    now: f64,
+    /// Raised with each new `feature_colors` or `feature_time`: the tiles holding an older version ask for theirs again
     colors_version: u32,
+    /// The last tile colored again, after which the next frame goes on (`color_features`)
+    last_recolored: Option<usize>,
     /// Its heights are altitudes (NGF-IGN69): each tile raised by the French geoid onto the relief
     geoid: bool,
     /// Size of the points (CSS pixels)
@@ -216,7 +229,8 @@ impl Tiles3dLayer {
         let source = match &splats {
             Some(placement) => Tiles3dSource::in_memory(&url, splats::tileset(&url, placement).into_bytes()),
             None => Tiles3dSource::new(&url),
-        };
+        }
+        .raised_by_geoid(geoid);
         let mut streaming = Streaming::new(glam::DVec3::ZERO, max_error, usize::MAX);
 
         // No hysteresis, as Cesium and 3DTilesRendererJS: the error doubles while splats move
@@ -252,9 +266,13 @@ impl Tiles3dLayer {
             focus_selected: false,
             coverage_asked: Vec::new(),
             opacity: 1.0,
+            shown: true,
             color: None,
             feature_colors: None,
+            feature_time: None,
+            now: 0.0,
             colors_version: 0,
+            last_recolored: None,
             geoid,
             point_size: 2.0,
             stats: Tiles3dStats::default(),
@@ -316,7 +334,7 @@ impl Tiles3dLayer {
             .filter(|&&node| tree.has(node, HAS_CONTENT) && !self.streaming.holds(node))
             .filter(|&&node| {
                 self.focus
-                    .is_some_and(|focus| focus.meets(self.source.volume(tree.key(node))))
+                    .is_some_and(|focus| focus.meets(self.source.volume(tree.key(node)), &Body::EARTH))
             })
             .count();
 
@@ -343,14 +361,10 @@ impl Tiles3dLayer {
     }
 
     /// The box of its root tile, about its bounding sphere: west, south, east, north (degrees), bottom and top (metres
-    /// above the ellipsoid, the geoid's height added for a layer of altitudes); None before its root tileset
+    /// above the ellipsoid); None before its root tileset
     #[must_use]
     pub fn bounds(&self) -> Option<[f64; 6]> {
-        let root = self.root_volume()?;
-        let [west, south, east, north, bottom, top] = root.degrees_box();
-        let geoid = self.geoid_height(root.center.x, root.center.y);
-
-        Some([west, south, east, north, bottom + geoid, top + geoid])
+        self.root_volume().map(|root| root.degrees_box(&Body::EARTH))
     }
 
     /// How its tiles are refined and drawn: the screen-space error (CSS pixels) above which a tile is refined, its
@@ -369,69 +383,114 @@ impl Tiles3dLayer {
     /// Each feature's color from now on (none: the layer's): every tile asks for its colors again
     pub fn set_feature_colors(&mut self, colors: Option<FeatureColors>) {
         self.feature_colors = colors;
+        self.renew_colors();
+    }
+
+    /// Its features shown at the map's time only from now on, by the dates of their properties (none: all shown)
+    pub fn set_feature_time(&mut self, time: Option<FeatureTime>) {
+        if self.feature_time != time {
+            self.feature_time = time;
+            for (_, content) in self.streaming.contents_mut() {
+                content.feature_spans = None;
+            }
+            self.renew_colors();
+        }
+    }
+
+    /// The map's time changed (ms since 1970). Whether a tile drawn has other features standing then: the next frame
+    /// colors it again
+    pub fn set_time(&mut self, now: f64) -> bool {
+        self.now = now;
+
+        self.feature_time.is_some()
+            && self
+                .draw
+                .iter()
+                .chain(&self.backfill)
+                .filter_map(|&tile| self.content(tile))
+                .any(|mesh| !stands_at(mesh.colored_for, now))
+    }
+
+    /// Every tile asks for its features' colors again
+    fn renew_colors(&mut self) {
         self.colors_version = self.colors_version.wrapping_add(1).max(1);
     }
 
     /// A box loaded to its finest tiles, first, in view or not: west, south, east, north (degrees), bottom and top
-    /// (metres above the ellipsoid); None for none. A layer of altitudes has its tiles stand at them: the box lowered
-    /// by the geoid
+    /// (metres above the ellipsoid); None for none
     pub fn set_focus(&mut self, focus: Option<[f64; 6]>) {
-        self.focus = focus.map(|[west, south, east, north, bottom, top]| {
-            let geoid = self.geoid_height(f64::midpoint(west, east), f64::midpoint(south, north));
-
-            Focus {
-                west,
-                south,
-                east,
-                north,
-                bottom: bottom - geoid,
-                top: top - geoid,
-            }
+        self.focus = focus.map(|[west, south, east, north, bottom, top]| Focus {
+            west,
+            south,
+            east,
+            north,
+            bottom,
+            top,
         });
         self.focus_selected = false;
     }
 
-    /// The geoid's height at a longitude and latitude for a layer of altitudes (metres), 0 for the others
-    fn geoid_height(&self, lon: f64, lat: f64) -> f64 {
-        if self.geoid {
-            isard_geodesy::geoid::height(lon, lat)
-        } else {
-            0.0
-        }
-    }
-
-    /// The colors of the features of `tiles` that hold none of the current version (`feature_colors`): asked of the
-    /// application's function with the tile's properties (one call a tile), uploaded as the tile's table. The tiles never
-    /// colored all; the others at most `recolored` (`COLORS_PER_FRAME` a frame, counted down: a city's colors changed
-    /// at once, the old ones kept meanwhile): whether some are left for the next frames
-    fn color_features(&mut self, gpu: &dyn Gpu, tiles: &[usize], recolored: &mut usize) -> bool {
-        let Some(colors) = &self.feature_colors else {
+    /// The colors of the features of the tiles drawn that hold none of the current version, or whose features standing
+    /// have changed with the map's time: asked of the application's function with the tile's properties
+    /// (`feature_colors`, one call a tile), the features not standing hidden (`feature_time`), uploaded as the tile's
+    /// table. The tiles never colored all; the others at most `COLORS_PER_FRAME` a frame, each frame going on after the
+    /// last one's (a city's colors changed at once, the old ones kept meanwhile): whether some are left for the next
+    /// frames
+    fn color_features(&mut self, gpu: &dyn Gpu) -> bool {
+        if self.feature_colors.is_none() && self.feature_time.is_none() {
             return false;
-        };
-        let mut left = false;
+        }
 
-        for &tile in tiles {
+        let tiles = self.draw.iter().chain(&self.backfill);
+        let first = tiles
+            .clone()
+            .position(|&tile| self.last_recolored == Some(tile))
+            .map_or(0, |last| last + 1);
+        let count = self.draw.len() + self.backfill.len();
+        let (mut recolored, mut left) = (0, false);
+
+        for &tile in tiles.cycle().skip(first).take(count) {
             let Some(mesh) = self.streaming.content_mut(tile as u32) else {
                 continue;
             };
 
-            if mesh.colors_asked == self.colors_version {
+            if mesh.colors_asked == self.colors_version && stands_at(mesh.colored_for, self.now) {
                 continue;
             }
             if mesh.colors_asked > 0 {
-                if *recolored == 0 {
+                if recolored == COLORS_PER_FRAME {
                     left = true;
                     continue;
                 }
-                *recolored -= 1;
+                recolored += 1;
+                self.last_recolored = Some(tile);
             }
             mesh.colors_asked = self.colors_version;
+            mesh.colored_for = [f64::NEG_INFINITY, f64::INFINITY];
 
+            let (properties, count) = (mesh.properties.as_deref(), mesh.tile.mesh.feature_count);
+            let bytes = count as usize * 4;
             // A function that fails or answers something else leaves the tile in the layer's color
-            let Some(rgba) = colors(mesh.properties.as_deref(), mesh.tile.mesh.feature_count) else {
-                continue;
-            };
+            let answer = self
+                .feature_colors
+                .as_ref()
+                .and_then(|colors| colors(properties, count))
+                .filter(|rgba| rgba.len() >= bytes);
 
+            if answer.is_none() && self.feature_time.is_none() {
+                mesh.tile.clear_feature_colors();
+                continue;
+            }
+
+            let mut rgba = answer.unwrap_or_else(|| vec![0; bytes]);
+
+            if let (Some(time), Some(properties)) = (&self.feature_time, properties) {
+                let spans = mesh
+                    .feature_spans
+                    .get_or_insert_with(|| dated::feature_spans(properties, time));
+
+                mesh.colored_for = dated::hide_absent(&mut rgba, spans, self.now);
+            }
             mesh.tile.color_features(gpu, &rgba, self.colors_version);
         }
 
@@ -447,7 +506,6 @@ impl Tiles3dLayer {
         let memory = loading.memory;
         let max_error = self.max_error * if coarse { MOVING_SPLATS_ERROR } else { 1.0 };
         let (source, streaming, focus) = (&self.source, &mut self.streaming, self.focus);
-        let volume = |key| source.volume(key);
 
         streaming.max_error = max_error;
         // Nothing asked past the budget: the tiles of the view are kept (`touch`), so a view wanting more than the
@@ -467,7 +525,7 @@ impl Tiles3dLayer {
             .map(|(_, destination)| destination);
 
         match flight {
-            Some(flight) => streaming.keep(source, Some(&StreamedVolumes::new(flight, focus, volume)), usize::MAX),
+            Some(flight) => streaming.keep(source, Some(&source.seen_from(flight, focus)), usize::MAX),
             None if self.flying => streaming.keep(source, None::<&StreamedVolumes<'_, fn(u64) -> &'static Volume>>, 0),
             None => {}
         }
@@ -477,7 +535,6 @@ impl Tiles3dLayer {
         let view = frame.view;
         let seen = (view.view_proj, view.center, view.world_size, max_error, focus);
         let changed = self.seen != Some(seen);
-        let view = StreamedVolumes::new(view, focus, volume);
 
         self.seen = Some(seen);
 
@@ -486,7 +543,11 @@ impl Tiles3dLayer {
 
         streaming.explore(source, |key| source.meets_any(key, asked), COVERAGE_LEVELS);
 
-        let due = streaming.update(source, &view, (changed, loading.moving), now);
+        let motion = Motion {
+            changed,
+            moving: loading.moving,
+        };
+        let due = streaming.update(source, &source.seen_from(view, focus), motion, now);
 
         // A frame when the streaming needs one though nothing moves (a request waiting for its turn, a retry after a
         // failure)
@@ -511,13 +572,16 @@ impl Tiles3dLayer {
     }
 
     /// The tiles the frame draws: the wanted ones loaded, then those standing in for tiles still loading, the deepest
-    /// first (each drawn only where the finer ones before it are not)
+    /// first (each drawn only where the finer ones before it are not); none while the layer is hidden
     fn choose_draws(&mut self) {
         let streaming = &self.streaming;
         let tree = streaming.tree();
 
         self.draw.clear();
         self.backfill.clear();
+        if !self.shown {
+            return;
+        }
         for &node in streaming.drawn().iter().filter(|&&node| streaming.holds(node)) {
             if streaming.is_wanted(node) {
                 self.draw.push(node as usize);
@@ -573,12 +637,11 @@ impl Tiles3dLayer {
         (in_flight, prefetching)
     }
 
-    /// Receives and uploads, streams, loads, prepares the draws; true while tiles are loading
+    /// Streams, prepares the draws; true while tiles are loading. The tiles are selected here, those of the frame's
+    /// upload step on the GPU: a request takes the place of a tile just uploaded in the same frame, and the last tile
+    /// uploaded asks for no other frame to be selected in (Cesium's order: `Cesium3DTileset.prePassesUpdate` processes
+    /// the tiles come, its `update` then selects)
     fn prepare(&mut self, frame: &crate::Frame<'_>, loading: &FrameLoading<'_>) -> bool {
-        // The last frame's draws are done with them
-        self.released.clear();
-        self.receive(frame.gpu, loading);
-
         // Splats drawn in the last frame: a layer of them
         let coarse = loading.moving && self.stats.splats > 0;
 
@@ -603,13 +666,7 @@ impl Tiles3dLayer {
         self.touch(loading.number);
 
         // The tiles drawn and those drawn under them while their children load, each colored before it is drawn
-        let (draw, backfill) = (std::mem::take(&mut self.draw), std::mem::take(&mut self.backfill));
-        let mut recolored = COLORS_PER_FRAME;
-        let drawn_left = self.color_features(frame.gpu, &draw, &mut recolored);
-        let colors_left = self.color_features(frame.gpu, &backfill, &mut recolored) || drawn_left;
-
-        (self.draw, self.backfill) = (draw, backfill);
-
+        let colors_left = self.color_features(frame.gpu);
         let drape = frame.drape.zip(self.drape);
 
         self.update_drapes(frame.gpu, drape.map(|(source, _)| source));
@@ -671,6 +728,16 @@ impl Layer for Tiles3dLayer {
         Some(self)
     }
 
+    fn take_results(&mut self, _now: f64) {
+        // The last frame's draws are done with them
+        self.released.clear();
+        self.receive();
+    }
+
+    fn upload(&mut self, gpu: &dyn Gpu, loading: &FrameLoading<'_>) {
+        self.upload_queued(gpu, loading);
+    }
+
     fn update(&mut self, frame: &crate::Frame<'_>, loading: &FrameLoading<'_>) -> bool {
         self.prepare(frame, loading)
     }
@@ -701,11 +768,11 @@ impl Layer for Tiles3dLayer {
         !self.draws.scene.picked.is_empty()
     }
 
-    fn repeats(&self) -> bool {
+    fn repeats_on_world_copies(&self) -> bool {
         false
     }
 
-    fn held(&self) -> usize {
+    fn gpu_bytes(&self) -> usize {
         self.streaming.held_bytes()
     }
 
@@ -742,5 +809,313 @@ impl Drop for Tiles3dLayer {
         for id in self.requests.values().copied().collect::<Vec<_>>() {
             self.abort(id);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::load::tests::Console;
+    use super::*;
+    use crate::city::tiles3d::task::Loaded;
+    use isard_data::features::PropertyValue;
+    use isard_map::camera::{Camera, View};
+    use isard_map::map::update::update_alone;
+    use isard_map::time::dates::millis;
+    use isard_rhi::memory::Numbers;
+    use isard_system::{Output, Task, Tasks};
+    use std::cell::Cell;
+
+    const LAYER_COLOR: [u8; 4] = [0; 4];
+    const HIDDEN: [u8; 4] = [0, 0, 0, 1];
+    const RED: [u8; 4] = [255, 0, 0, 255];
+
+    /// The start of a year (ms since 1970)
+    fn year(year: i64) -> f64 {
+        millis(year, 1, 1, 0.0)
+    }
+
+    /// Tiles of two buildings, built in 1900 and in 1950: the first task asked for the tileset, of `count` of them side
+    /// by side over Paris, the others for a tile each
+    struct Buildings {
+        count: usize,
+        asked: usize,
+        finished: Vec<(u32, Output)>,
+    }
+
+    impl Buildings {
+        fn tileset(&self) -> Vec<u8> {
+            let region = |west: f64, east: f64| {
+                let [west, south, east, north] = [west, 48.85, east, 48.86].map(f64::to_radians);
+
+                format!(r#"{{"region":[{west},{south},{east},{north},0,100]}}"#)
+            };
+            let tiles: Vec<String> = (0..self.count)
+                .map(|i| {
+                    let west = 2.35 + 0.0001 * i as f64;
+
+                    format!(
+                        r#"{{"boundingVolume":{},"geometricError":0,"content":{{"uri":"{i}.b3dm"}}}}"#,
+                        region(west, west + 0.0001)
+                    )
+                })
+                .collect();
+
+            format!(
+                r#"{{"asset":{{"version":"1.0"}},"geometricError":1e6,"root":{{"boundingVolume":{},"geometricError":1e6,"refine":"ADD","children":[{}]}}}}"#,
+                region(2.35, 2.36),
+                tiles.join(",")
+            )
+            .into_bytes()
+        }
+
+        fn tile() -> Mesh {
+            let built = |year: f64| vec![PropertyValue::Number(year)];
+
+            Mesh {
+                anchor: isard_geodesy::body::to_ecef(2.35, 48.85, 0.0),
+                primitives: Vec::new(),
+                images: Vec::new(),
+                points: Vec::new(),
+                splats: Vec::new(),
+                properties: Some(Properties {
+                    names: vec!["built".to_owned()],
+                    features: vec![built(1900.0), built(1950.0)],
+                }),
+                rig: None,
+            }
+        }
+    }
+
+    impl Tasks for Buildings {
+        fn broadcast(&mut self, _: u32, _: &[u8]) {}
+        fn start(&mut self, task: Task) {
+            let loaded = if self.asked == 0 {
+                Loaded::Children(self.tileset())
+            } else {
+                Loaded::Tile(Box::new(Self::tile()))
+            };
+
+            self.asked += 1;
+            self.finished.push((task.id, Ok(loaded.to_words())));
+        }
+        fn cancel(&mut self, _: u32) {}
+        fn forget(&mut self, _: u32) {}
+        fn finished(&mut self) -> Vec<(u32, Output)> {
+            std::mem::take(&mut self.finished)
+        }
+    }
+
+    /// The view of a page over `lon`, `lat`
+    fn view_over(lon: f64, lat: f64) -> View {
+        let mut camera = Camera::new(lon, lat, 14.0);
+
+        (camera.width, camera.height) = (1200.0, 800.0);
+
+        camera.view()
+    }
+
+    /// A layer of `Buildings` drawn frame after frame in a memory without a GPU
+    struct City {
+        layer: Tiles3dLayer,
+        console: Rc<Console>,
+        gpu: Numbers,
+        view: View,
+    }
+
+    impl City {
+        /// `count` tiles loaded and drawn, shown by the date in `built` at the start of year `at`
+        fn dated(count: usize, at: i64) -> Self {
+            let mut tasks = HostedTasks::default();
+            let console = Rc::new(Console::default());
+
+            tasks.set_host(Box::new(Buildings {
+                count,
+                asked: 0,
+                finished: Vec::new(),
+            }));
+
+            let mut city = Self {
+                layer: Tiles3dLayer::new(
+                    Tiles3dOptions {
+                        url: "https://t/tileset.json".into(),
+                        max_error: 16.0,
+                        geoid: false,
+                        compress_textures: false,
+                        splats: None,
+                    },
+                    Tiles3dHost {
+                        tasks: Rc::new(RefCell::new(tasks)),
+                        decode_images: None,
+                        host: console.clone(),
+                    },
+                ),
+                console,
+                gpu: Numbers::default(),
+                view: view_over(2.355, 48.855),
+            };
+
+            city.layer.set_time(year(at));
+            city.layer.set_feature_time(Some(FeatureTime {
+                start: Some("built".to_owned()),
+                end: None,
+            }));
+            for _ in 0..1_000 {
+                if city.layer.draw.len() == count {
+                    break;
+                }
+                city.frame();
+            }
+            assert_eq!(city.layer.draw.len(), count, "the tiles drawn");
+
+            city
+        }
+
+        fn frame(&mut self) {
+            let now = self.console.now.get() + 1_000.0;
+
+            self.console.now.set(now);
+            update_alone(&mut self.layer, &crate::Frame::of_view(&self.gpu, &self.view, now));
+        }
+
+        /// The map's time at the start of year `at`, then a frame; whether the layer asked for one
+        fn go_to(&mut self, at: i64) -> bool {
+            let changed = self.layer.set_time(year(at));
+
+            self.frame();
+
+            changed
+        }
+
+        /// The colors of the two buildings of each tile drawn
+        fn colors(&self) -> Vec<[[u8; 4]; 2]> {
+            self.layer
+                .draw
+                .iter()
+                .map(|&tile| {
+                    let content = self.layer.content(tile).expect("a tile drawn is loaded");
+                    let written = content
+                        .tile
+                        .colors
+                        .as_ref()
+                        .and_then(|(table, _)| self.gpu.table_bytes(table));
+
+                    written.map_or([LAYER_COLOR; 2], |rgba| {
+                        [0, 4].map(|at| [0, 1, 2, 3].map(|byte| rgba[at + byte]))
+                    })
+                })
+                .collect()
+        }
+    }
+
+    #[test]
+    fn buildings_come_as_the_time_goes_on_and_go_as_it_goes_back() {
+        let mut city = City::dated(1, 1920);
+
+        assert_eq!(city.colors(), [[LAYER_COLOR, HIDDEN]]);
+        assert!(!city.go_to(1930), "the same buildings stand");
+        assert!(city.go_to(1960));
+        assert_eq!(city.colors(), [[LAYER_COLOR; 2]]);
+        assert!(city.go_to(1890));
+        assert_eq!(city.colors(), [[HIDDEN; 2]]);
+        assert!(city.go_to(1920));
+        assert_eq!(city.colors(), [[LAYER_COLOR, HIDDEN]]);
+    }
+
+    #[test]
+    fn a_layer_hidden_draws_no_tile_and_all_of_them_once_shown_again() {
+        let mut city = City::dated(2, 1960);
+
+        city.layer.shown = false;
+        city.frame();
+        assert_eq!(city.layer.stats.drawn, 0);
+        city.layer.shown = true;
+        city.frame();
+        assert_eq!(city.layer.stats.drawn, 2);
+    }
+
+    #[test]
+    fn a_tile_back_in_the_view_stands_at_the_time_changed_meanwhile() {
+        let mut city = City::dated(1, 1920);
+        let paris = std::mem::replace(&mut city.view, view_over(-70.0, -30.0));
+
+        city.frame();
+        assert!(city.colors().is_empty(), "out of the view");
+        assert!(!city.go_to(1960), "no tile drawn to color again");
+        city.view = paris;
+        city.frame();
+        assert_eq!(city.colors(), [[LAYER_COLOR; 2]]);
+    }
+
+    #[test]
+    fn buildings_standing_keep_the_color_of_the_application() {
+        let mut city = City::dated(1, 1920);
+        let asked = Rc::new(Cell::new(0));
+        let calls = asked.clone();
+
+        city.layer.set_feature_colors(Some(Rc::new(move |_, count| {
+            calls.set(calls.get() + 1);
+
+            Some(RED.repeat(count as usize))
+        })));
+        city.frame();
+        assert_eq!(city.colors(), [[RED, HIDDEN]]);
+        city.go_to(1930);
+        assert_eq!(asked.get(), 1, "asked again only where other buildings stand");
+        city.go_to(1960);
+        assert_eq!(city.colors(), [[RED; 2]]);
+        city.layer.set_feature_time(None);
+        city.go_to(1890);
+        assert_eq!(city.colors(), [[RED; 2]], "shown whatever the time");
+    }
+
+    #[test]
+    fn without_dates_any_more_the_buildings_hidden_are_shown_though_the_application_gives_no_color() {
+        let mut city = City::dated(1, 1890);
+
+        // A `featureColor` that throws
+        city.layer.set_feature_colors(Some(Rc::new(|_, _| None)));
+        city.frame();
+        assert_eq!(city.colors(), [[HIDDEN; 2]]);
+        city.layer.set_feature_time(None);
+        city.frame();
+        assert_eq!(city.colors(), [[LAYER_COLOR; 2]]);
+    }
+
+    #[test]
+    fn colors_of_too_few_features_leave_the_buildings_in_the_layer_s_color_those_not_standing_hidden() {
+        let mut city = City::dated(1, 1960);
+
+        city.layer.set_feature_colors(Some(Rc::new(|_, _| Some(RED.to_vec()))));
+        city.go_to(1920);
+        assert_eq!(city.colors(), [[LAYER_COLOR, HIDDEN]]);
+    }
+
+    #[test]
+    fn another_property_of_the_dates_reads_them_again() {
+        let mut city = City::dated(1, 1920);
+
+        city.layer.set_feature_time(Some(FeatureTime {
+            start: None,
+            end: Some("built".to_owned()),
+        }));
+        city.frame();
+        assert_eq!(city.colors(), [[HIDDEN, LAYER_COLOR]]);
+    }
+
+    #[test]
+    fn every_tile_is_colored_again_though_each_frame_crosses_a_date() {
+        let tiles = 2 * COLORS_PER_FRAME + 10;
+        let mut city = City::dated(tiles, 1920);
+        let mut waiting: Vec<bool> = vec![true; tiles];
+
+        // Each frame at a time where other buildings stand than at the last one
+        for at in [1890, 1960, 1890] {
+            city.go_to(at);
+            for (waits, &tile) in waiting.iter_mut().zip(&city.layer.draw) {
+                // Its colors still those of 1920
+                *waits &= stands_at(city.layer.content(tile).unwrap().colored_for, year(1920));
+            }
+        }
+        assert!(!waiting.contains(&true), "some tiles never colored again");
     }
 }

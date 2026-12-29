@@ -1,7 +1,7 @@
-// A raster layer drawn into a page of the ground composed off the frame (`renderer::draping`): its tile fading in
+// A raster layer drawn into a page of the ground composed off the frame (`renderer::ground_pages`): its tile fading in
 // over its stand-in, its saturation and opacity, premultiplied; the blending lays it over the layers drawn before it.
 // Cut by its mask when it has one: kept where another pool's tile is opaque, or where the altitudes its colors encode
-// lie in a range; or the reverse
+// lie in a range; or the reverse. After `shown.wgsl`
 
 struct Layer {
   // The uv rect of the tile in its slot, of its stand-in in its own
@@ -9,7 +9,7 @@ struct Layer {
   back: vec4<f32>,
   // The slot of the tile, of its stand-in (< 0: none), the fade-in (0 to 1)
   slots: vec4<f32>,
-  // Opacity, saturation
+  // Opacity, saturation, 1 for colors not multiplied by their alpha
   look: vec4<f32>,
   // The uv rect of the page in its mask's tile
   mask_uv: vec4<f32>,
@@ -66,16 +66,9 @@ fn kept(page: vec2<f32>) -> f32 {
 fn fragment(in: Out) -> @location(0) vec4<f32> {
   let front = textureSampleLevel(tiles, tiles_sampler, mix(layer.front.xy, layer.front.zw, in.page), i32(max(layer.slots.x, 0.0)), 0.0);
   let back = textureSampleLevel(tiles, tiles_sampler, mix(layer.back.xy, layer.back.zw, in.page), i32(max(layer.slots.y, 0.0)), 0.0);
-  let fade = layer.slots.z;
-  var c = front;
-
-  if (fade < 1.0) {
-    c = select(vec4<f32>(c.rgb, c.a * fade), mix(back, c, fade), layer.slots.y >= 0.0);
-  }
-
-  let grey = dot(c.rgb, vec3<f32>(0.299, 0.587, 0.114));
+  let c = fading_in(front, back, layer.slots.z, layer.slots.y);
   let a = c.a * layer.look.x * kept(in.page);
 
   // Straight for a page a 3D layer reads as it reads a tile (alone in its page: the blending adds nothing to it)
-  return vec4<f32>(mix(vec3<f32>(grey), c.rgb, layer.look.y) * mix(a, 1.0, layer.look.z), a);
+  return vec4<f32>(saturated(c.rgb, layer.look.y) * mix(a, 1.0, layer.look.z), a);
 }

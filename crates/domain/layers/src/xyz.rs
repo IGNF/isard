@@ -20,6 +20,7 @@
 //! - `grid`: a raster's source in another grid, its tiles planned as they are asked; `file_grid`: a grid read from
 //!   its file with its first tile (a COG); `source_images`: the source images of another grid's tiles, kept for
 //!   the neighbouring tiles
+//! - `kept`: the values several tiles share (a file's head, a source image), made once and waited for
 //! - `layer`: a raster layer (`RasterLayer`): its tiles asked of its host, taken as they arrive and copied into its
 //!   pool within the frame's upload time; drawn by the ground, read as the relief (`crate::relief::layer`)
 //! - `mask`: what a raster's mask (polygons) leaves of each tile: kept, left out or cut, with the cut's triangles
@@ -42,12 +43,15 @@ pub mod file_grid;
 pub mod geoplateforme;
 pub mod grid;
 pub mod host;
+pub mod kept;
 pub mod layer;
 pub mod mask;
 #[cfg(feature = "native")]
 pub mod native;
 pub mod nitf;
 pub mod reprojection;
+#[cfg(all(test, feature = "native"))]
+pub(crate) mod scripted;
 pub mod source_images;
 pub mod template;
 pub mod tile_matrix_set;

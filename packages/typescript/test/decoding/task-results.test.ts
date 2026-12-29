@@ -1,8 +1,5 @@
 /**
- * What each kind of task gives back, recorded on the decoding workers' former protocol (before slice 27.2a made the
- * workers' protocols one; the Draco, KTX2 and compression cases before slice 27.2c moved them into the 3D Tiles module;
- * a COLLADA model's textures before slice 27.2d moved them into the COLLADA module)
- * and compared since: a task's words, what comes with them (images prepared for the GPU, an image's edges, pixels), how
+ * What each kind of task gives back, recorded and compared since: a task's words, what comes with them (images prepared for the GPU, an image's edges, pixels), how
  * many buffers are transferred, a failure and whether it is an abort. The wasm modules are the shared fakes: what is
  * compared is everything around them (the order of the calls, what is transferred, what an abort answers).
  *
@@ -119,6 +116,7 @@ const init = (): void =>
       },
       formats: { astc: false, bptc: false, etc: false, s3tc: false },
       keptBytes: 16 << 20,
+      requestChannel: 'requests',
     },
     () => undefined,
   );
@@ -174,7 +172,7 @@ const untilAborted = (_input: Uint8Array, signal: AbortSignal) =>
     signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
   });
 
-test('each kind of task gives what it gave before the two protocols became one', async () => {
+test('each kind of task gives back what is recorded: its words, what comes with them, what is transferred, its failure', async () => {
   const results: Record<string, unknown> = {};
   const record = async (name: string, task: Promise<Given>) => {
     results[name] = plain(await task);
@@ -208,7 +206,7 @@ test('each kind of task gives what it gave before the two protocols became one',
   });
   await record('a 3D Tiles content whose download fails', run({ kind: 'tiles3d', input: Uint8Array.of(3) }));
 
-  // Draco geometry, a KTX2 image, an opaque image to compress: in the 3D Tiles module since slice 27.2c, a content
+  // Draco geometry, a KTX2 image, an opaque image to compress: read in the 3D Tiles module, a content
   // with Draco or KTX2 handed to the module built with them
   tiles3dWasm.runTiles3dTask.mockImplementationOnce(async () => ({
     module: 'ktx2',
@@ -243,9 +241,9 @@ test('each kind of task gives what it gave before the two protocols became one',
 
   await record('a COLLADA model', run({ kind: 'model', format: 'collada', url: 'https://example.org/a.dae' }));
 
-  // A COLLADA document's textures: one the page gave, one next to the document, one not there (left empty). Since
-  // slice 27.2d downloaded and read by the COLLADA module (`city::models::file::textures`, its Rust test holds the
-  // URLs and bytes this case recorded before, "fetched" and "its textures"); here what the module is given
+  // A COLLADA document's textures: one the page gave, one next to the document, one not there (left empty). The COLLADA
+  // module downloads and reads them (`city::models::file::textures`, whose Rust test holds their URLs and bytes); here what
+  // the module is given
   const fetched: string[] = [];
   const fetchBefore = globalThis.fetch;
 

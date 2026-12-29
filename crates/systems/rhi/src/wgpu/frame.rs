@@ -120,8 +120,7 @@ fn stencil_clear(pipelines: &WgpuPipelines, samples: u32) -> Result<super::encod
             fragment: "fragment",
             depth_write: false,
             compare: Compare::Always,
-            // Leaves 0 behind it, drawn or not
-            stencil: Stencil::Counted,
+            stencil: Stencil::Clear,
             colors: false,
             blend: Blend::Replace,
         },

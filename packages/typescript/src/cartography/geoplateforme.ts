@@ -1,8 +1,9 @@
 /**
  * The Géoplateforme's data (IGN, France; open, no key): its WMTS and WMS rasters as raster layers; its WFS features as
- * GeoJSON are the services module's (`geoplateformeWfs`). Its basemaps, hillshade, terrain model and vector styles are named options of the map (`'ign-plan'`,
- * `hillshade`, `terrain: 'ign'`, `PLAN_STYLES`); the rasters credit the IGN by themselves. Its services (geocoding,
- * routes, altitudes) are those of the services module, declared in `bindings/services`.
+ * GeoJSON are the services module's (`geoplateformeWfs`). Its basemaps, hillshade, terrain model and vector styles are
+ * named options of the map (`'ign-plan'`, `hillshade`, `terrain: 'ign'`, `PLAN_STYLES`); the rasters credit the IGN by
+ * themselves. Its services (geocoding, routes, altitudes) are those of the services module, declared in
+ * `bindings/services`.
  */
 
 import type { ExtrusionOptions } from '../city/extrusions.api.ts';
@@ -15,6 +16,7 @@ import {
 import { geoplateformeWfs } from '../services/services.api.ts';
 import type { Style } from '../style/style.ts';
 import type { GeoMapOptions } from '../types.ts';
+import { defined } from '../util/defined.ts';
 import type { RasterOptions } from './raster.api.ts';
 import { IGN_ATTRIBUTION } from './vectortiles/styles.api.ts';
 
@@ -146,6 +148,10 @@ export const IGN_PRESETS = {
 
 /** A preset of `IGN_PRESETS` by name */
 export type IgnPreset = keyof typeof IGN_PRESETS;
+
+/** Options with their preset's under them: those left out, or undefined */
+export const withPreset = <T extends Pick<GeoMapOptions, 'preset'>>(options: T): T =>
+  options.preset ? { ...options, ...IGN_PRESETS[options.preset], ...defined(options) } : options;
 
 /** What a building of the BD TOPO gives its extrusion: its height to the eaves (`hauteur`), the altitudes of its foot,
  * its eaves and its ridge (metres; the ridge's known in some places only) */

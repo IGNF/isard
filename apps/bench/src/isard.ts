@@ -1,7 +1,8 @@
 /** isard running the benchmark scenarios */
 import { batiments3d, GeoMap, type GeoMapOptions, type Tiles3dLayer } from 'isard';
+import { countGpuCalls } from './gpu-calls.ts';
 import { countGpuMemory } from './gpu-memory.ts';
-import { benchmark, countWebGl, FOV, LILLE_MESH, MOVES_START, type Pose, SSE, START, scenario } from './scenario.ts';
+import { benchmark, FOV, LILLE_MESH, MOVES_START, type Pose, SSE, START, scenario } from './scenario.ts';
 import { BUILDINGS, buildingColor, LIDAR, POINTS } from './scenes.ts';
 
 const found = document.getElementById('view');
@@ -24,7 +25,7 @@ const name = scenario();
 const shown = (map: GeoMap) => (): boolean => map.stats().some((l) => l.loaded > 0 && l.drawn > l.standIns);
 
 if (name === 'moves') {
-  countWebGl();
+  countGpuCalls();
 
   // geo-reach's basemap (issue #138): PLAN IGN grey drawn from its vector tiles, flat, no hillshade nor sky
   const map = await GeoMap.create(container, {
@@ -106,7 +107,7 @@ if (name === 'moves') {
       };
     },
     shown: shown(map),
-    meshTiles: () => mesh?.stats()?.drawn ?? cloud()?.nodes ?? 0,
+    meshTiles: () => mesh?.stats()?.drawn ?? cloud()?.points ?? 0,
     info(): string {
       const s = mesh?.stats();
       const p = cloud();

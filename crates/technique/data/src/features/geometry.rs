@@ -34,7 +34,8 @@ pub struct Geometry {
     pub kind: Kind,
     /// x, y of each position, interleaved
     pub positions: Vec<f64>,
-    /// Metres, one per position (0 for one without); None when no position has a third coordinate
+    /// In the source's unit, metres where its format says so, one per position (0 for one without); None when no
+    /// position has a third coordinate
     pub heights: Option<Vec<f64>>,
     /// The offsets from the outermost: points [feature → position]; lines [feature → line, line → position];
     /// polygons [feature → polygon, polygon → ring, ring → position]. Each one entry longer than what it splits, from 0
@@ -124,6 +125,10 @@ impl GeometryWriter {
 
     /// A position, with its third coordinate if it has one (a height; those before the first one at 0)
     pub fn position(&mut self, x: f64, y: f64, z: Option<f64>) {
+        // An empty point (WKB writes it NaN, NaN; GeoJSON `[]`) or a position cut short is none
+        if !x.is_finite() || !y.is_finite() {
+            return;
+        }
         if z.is_some() && self.heights.is_none() {
             self.heights = Some(vec![0.0; self.positions.len() / 2]);
         }

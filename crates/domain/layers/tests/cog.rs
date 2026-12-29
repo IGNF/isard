@@ -1,8 +1,9 @@
 //! `xyz::cog` on files made by GDAL (`tests/fixtures/cog`): the head read into levels, a CRS and a place, the tiles
 //! decoded to the pixels GDAL wrote. Their samples against the `tiff` crate: `isard-graphic-engine`'s
-//! `tests/tiff_reference.rs`; read by range requests: `tests/archives.rs`.
+//! `crates/technique/graphic-engine/tests/tiff_reference.rs`; read by range requests: `tests/archives.rs`.
 
 use isard_graphic_engine::formats::bytes::ReadBytes;
+use isard_graphic_engine::formats::tiff::Samples;
 use isard_layers::xyz::cog::{Cog, Colors};
 use std::task::{Context, Poll, Waker};
 
@@ -10,7 +11,8 @@ use std::task::{Context, Poll, Waker};
 /// `int16-big`. `rgb-*`: red the column, green the row, blue their sum (bytes, Lambert-93, 10 m); `dem-*`: the
 /// column plus 500 times the row plus 0.25 (floats, no data -9999 in the first 10 × 10, longitudes and latitudes
 /// from 6° E, 46° N, 0.001° by 0.0005°); `int16-big`: the column less 3 times the row (big-endian `BigTIFF`, UTM
-/// 31N, 20 m)
+/// 31N, 20 m). `palette`, written by hand from TIFF 6.0: 32 × 32 pixels in tiles of 16, the column as the index of a color (red 200 less the index, green
+/// three times it, blue 7)
 struct File(Vec<u8>);
 
 impl File {
@@ -110,6 +112,16 @@ fn the_tiles_decode_to_the_pixels_gdal_wrote() {
     assert_eq!(file.pixel(&dem, 290, 190, 0), 290.0 + 500.0 * 190.0 + 0.25);
     assert_eq!(file.pixel(&dem, 3, 3, 0), -9999.0);
 
+    // The floating point predictor of two bands: the second the first's opposite over 8
+    let file = File::named("two-floats");
+    let two = cog(&file);
+    let first = 290.0 + 500.0 * 190.0 + 0.25;
+
+    assert_eq!(
+        [0, 1].map(|sample| file.pixel(&two, 290, 190, sample)),
+        [first, -first / 8.0]
+    );
+
     let file = File::named("int16-big");
     let int16 = cog(&file);
 
@@ -151,4 +163,49 @@ fn a_tile_at_the_edge_keeps_its_pixels_within_the_image() {
 
     assert!(dem.values(&samples, level.tile, within)[0].is_nan());
     assert_eq!(dem.rgba(&samples, level.tile, within, Some(&grey))[..4], [0, 0, 0, 0]);
+}
+
+#[test]
+fn a_no_data_of_floats_is_the_float_nearest_its_text() {
+    // GDAL writes the value in decimal: -0.1 is no float, the pixels hold the nearest one
+    let mut file = File::named("dem-deflate");
+    let at = file.0.windows(6).position(|w| w == b"-9999\0").expect("the no data");
+
+    file.0[at..at + 6].copy_from_slice(b"-0.1\0\0");
+
+    let dem = cog(&file);
+    let values = dem.values(&Samples::F32(vec![-0.1, 0.1]), (2, 1), (2, 1));
+
+    assert!(values[0].is_nan());
+    assert_eq!(values[1], 0.1);
+}
+
+#[test]
+fn a_fourth_band_is_the_alpha_only_when_the_file_says_so() {
+    let mut image = cog(&File::named("rgb-lzw"));
+    let samples = Samples::U8(vec![10, 20, 30, 40]);
+
+    image.decoding.samples = 4;
+    image.decoding.alpha = None;
+    assert_eq!(image.rgba(&samples, (1, 1), (1, 1), None), [10, 20, 30, 255]);
+    image.decoding.alpha = Some(3);
+    assert_eq!(image.rgba(&samples, (1, 1), (1, 1), None), [10, 20, 30, 40]);
+}
+
+#[test]
+fn the_indices_of_a_palette_are_drawn_in_its_colors() {
+    let file = File::named("palette");
+    let image = cog(&file);
+    let level = &image.levels[0];
+    let ((offset, length), within) = level.tile(1, 0).expect("the second tile");
+    let samples = image
+        .decoding
+        .samples(&file.0[offset as usize..(offset + length) as usize], 16, 16)
+        .expect("decoded");
+    let rgba = image.rgba(&samples, level.tile, within, None);
+
+    // Column 21: 200 - 21, 3 × 21, 7
+    assert_eq!(rgba[5 * 4..6 * 4], [179, 63, 7, 255]);
+    // No ramp is asked for: its colors are its own
+    assert!(!image.takes_colors());
 }

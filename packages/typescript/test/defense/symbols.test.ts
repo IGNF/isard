@@ -108,6 +108,31 @@ describe('military symbols', () => {
     symbols.remove();
   });
 
+  test('a feature whose code has no value has no symbol, the others are drawn', () => {
+    const unnamed = { ...UNITS[0], properties: { name: '?' } } as unknown as (typeof UNITS)[number];
+    const numbered = { ...UNITS[0], properties: { sidc: 12, name: '12' } } as unknown as (typeof UNITS)[number];
+    const data = [unnamed, ...UNITS.slice(0, 1), numbered];
+    const codes: Parameters<typeof addMilitarySymbols<Record<string, unknown>>>[1]['sidc'][] = [
+      ['get', 'sidc'],
+      ['concat', ['number-format', ['length', ['to-string', ['get', 'sidc']]], {}], ['upcase', ['get', 'sidc']]],
+      (p) => p.sidc as string,
+    ];
+
+    codes.forEach((sidc, k) => {
+      const { provider, asked } = fakeProvider();
+      const { map, layers } = fakeMap();
+      const symbols = addMilitarySymbols<Record<string, unknown>>(map, { provider, data, sidc });
+      const icon = layers[0]?.icon;
+      const names = data.map((u, i) => (typeof icon === 'function' ? icon(u.properties, i) : icon));
+
+      // `upcase` takes a text only, as MapLibre's: the code given as a number has no value there
+      expect(names.map(Boolean)).toEqual([false, true, k !== 1]);
+      expect(asked.map(([code]) => code)).toEqual(k === 1 ? ['15SFGPUCI----D---'] : ['SFGPUCI----D---', '12']);
+      symbols.setData(data);
+      symbols.remove();
+    });
+  });
+
   test('milsymbol as the provider: the symbol at the size asked, its canvas and anchor as they are', () => {
     const drawn: [string, Record<string, unknown>][] = [];
     const pixels = new Uint8ClampedArray(60 * 40 * 4);

@@ -2,6 +2,7 @@
  * isard's part of the API's model: its types (`Styled`, `Size`, `Color`) in TypeScript and Python, its documentation
  * in Python, the header of its generated files; the rest is wasm-facade's (names, declarations, documentation)
  */
+import { dirname, relative } from 'node:path';
 import { type Api, type Declared, enumOf, type Field, kebab, lowerFirst, snake, text, variantNames } from 'wasm-facade';
 
 export {
@@ -57,7 +58,36 @@ const TYPED_ARRAYS: Record<string, string> = {
   i32: 'Int32Array',
 };
 
-const INTEGERS = new Set(['u8', 'u16', 'u32', 'i32']);
+/** The numbers of Rust that cross as a JavaScript number, and those of them that are integers */
+const INTEGERS = new Set(['u8', 'u16', 'u32', 'i32', 'usize']);
+const FLOATS = new Set(['f64', 'f32']);
+
+/** Whether a Rust type is a number for the page */
+export const isNumber = (rust: string): boolean => INTEGERS.has(rust) || FLOATS.has(rust);
+
+/** A Rust type that is a value by itself, as TypeScript says it; undefined for the others */
+export const tsPrimitive = (rust: string): string | undefined => {
+  if (isNumber(rust)) return 'number';
+  if (rust === 'String' || rust === '&str') return 'string';
+
+  return rust === 'bool' ? 'boolean' : undefined;
+};
+
+/** The sources of the SDK, where the generated TypeScript is */
+export const SOURCES = 'packages/typescript/src';
+
+/** How the file at `from` names the one at `to` in an import (`../types.ts`), both paths from the repository's root */
+export const relativeImport = (from: string, to: string): string => {
+  const found = relative(dirname(from), to);
+
+  return found.startsWith('.') ? found : `./${found}`;
+};
+
+/** How the generated file at `path` names another module of the SDK's sources (`../types.ts`) */
+export const importsFrom =
+  (path: string) =>
+  (module: string): string =>
+    relativeImport(path, `${SOURCES}/${module}`);
 
 /** A dictionary's key and value types (`BTreeMap<u8, ClassStyle>`), if the type is one */
 const dictionaryOf = (rust: string): { key: string; value: string } | undefined => {
@@ -104,10 +134,12 @@ export const tsType = (api: Api, rust: string): string => {
   const styled = /^Styled<(.*)>$/.exec(rust);
 
   if (styled?.[1]) return `Styled<${tsType(api, styled[1])}, P>`;
-  if (rust === 'Color' || rust === 'String') return 'string';
+
+  const primitive = tsPrimitive(rust);
+
+  if (primitive) return primitive;
+  if (rust === 'Color') return 'string';
   if (rust === 'Size') return 'Size';
-  if (rust === 'f64' || rust === 'f32' || rust === 'u32' || rust === 'u8') return 'number';
-  if (rust === 'bool') return 'boolean';
   // What the page gives a function to stop its work (`fetch`'s): its own type
   if (rust === 'AbortSignal') return 'AbortSignal';
   if (callbacks(api).some((c) => c.api.callback === rust)) return rust;
@@ -129,28 +161,29 @@ export const tsType = (api: Api, rust: string): string => {
 /** A field's TypeScript type: its `ts` when it says one */
 export const fieldType = (api: Api, field: Field): string => text(field.api.ts) ?? tsType(api, field.type);
 
-/** A Rust type as a Python hint: what a notebook gives (`prop(…)`'s dict or an expression where a value is styled) */
-export const pyType = (api: Api, rust: string): string => {
+/** A Rust type as a Python hint: what a notebook gives (`prop(…)`'s dict or an expression where a value is styled); `ts` what the
+ * declaration says of it in TypeScript, a type Python has no name for then being any */
+export const pyType = (api: Api, rust: string, ts?: string): string => {
   const option = /^Option<(.*)>$/.exec(rust);
 
-  if (option?.[1]) return pyType(api, option[1]);
+  if (option?.[1]) return pyType(api, option[1], ts);
 
   const styled = /^Styled<(.*)>$/.exec(rust);
 
-  if (styled?.[1]) return `${pyType(api, styled[1])} | dict[str, Any] | list[Any]`;
+  if (styled?.[1]) return `${pyType(api, styled[1], ts)} | dict[str, Any] | list[Any]`;
 
   const list = /^(?:&\[(.*)\]|Vec<(.*)>)$/.exec(rust);
   const item = list?.[1] ?? list?.[2];
 
-  if (item) return `list[${pyType(api, item)}]`;
+  if (item) return `list[${pyType(api, item, ts)}]`;
 
   // A dictionary's integer keys are given as Python's ints (JSON makes them texts, the page reads them back as numbers)
   const dictionary = dictionaryOf(rust);
 
-  if (dictionary) return `dict[${INTEGERS.has(dictionary.key) ? 'int' : 'str'}, ${pyType(api, dictionary.value)}]`;
+  if (dictionary) return `dict[${INTEGERS.has(dictionary.key) ? 'int' : 'str'}, ${pyType(api, dictionary.value, ts)}]`;
   if (rust === 'Color' || rust === 'String') return 'str';
   if (rust === 'Size') return 'float | list[tuple[float, float]]';
-  if (rust === 'f64' || rust === 'f32' || rust === 'u32') return 'float';
+  if (isNumber(rust)) return 'float';
   if (rust === 'bool') return 'bool';
 
   const declared = enumOf(api, rust);
@@ -158,7 +191,7 @@ export const pyType = (api: Api, rust: string): string => {
   // A union of values (`bool | dict[str, Any]`): each variant's value as Python gives it, any where one is the page's
   if (declared && isTypedUnion(declared)) {
     const types = [
-      ...new Set((declared.variants ?? []).map((v) => (v.fields?.[0] ? pyType(api, v.fields[0].type) : 'Any'))),
+      ...new Set((declared.variants ?? []).map((v) => (v.fields?.[0] ? pyType(api, v.fields[0].type, ts) : 'Any'))),
     ];
 
     return types.includes('Any') ? 'Any' : types.join(' | ');
@@ -169,8 +202,10 @@ export const pyType = (api: Api, rust: string): string => {
       .join(', ')}]`;
   // An object the API declares: Python gives it as a dict
   if (isObject(api, rust)) return 'dict[str, Any]';
-
-  return 'Any';
+  // A type its declaration writes in TypeScript, what the page alone gives (`Page`), a function, a signal
+  if (ts || rust === 'Page' || rust === 'AbortSignal' || callbacks(api).some((c) => c.api.callback === rust))
+    return 'Any';
+  throw new Error(`api: no Python hint for the Rust type ${rust}`);
 };
 
 /** The documentation as Python reads it: the API's names in code (`minZoom`, `setValues`) in snake_case */

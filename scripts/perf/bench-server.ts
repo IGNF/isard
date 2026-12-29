@@ -1,5 +1,5 @@
 /**
- * What the servers of the benchmark add to their files (`serve.ts`, `perf.ts`): the IGN's Bâtiments 3D through them,
+ * What the servers of the benchmark add to their files (`scripts/dev/serve.ts`, `bench.ts`): the IGN's Bâtiments 3D through them,
  * its own server answering the pages of a few origins only, and the headers that isolate the pages, so that they can
  * measure the memory of their workers too (`performance.measureUserAgentSpecificMemory`)
  */

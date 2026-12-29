@@ -1,7 +1,8 @@
 /**
- * The 3D scenes of the benchmark (issue #178), each played the same way by isard and iTowns: the view of France, a
- * flight to the scene, an orbit, back to France, then a jump to a spot of it never seen. The Lille photomesh (`tiles3d`)
- * is the first; these three are the IGN's own data: its buildings in 3D, its LiDAR HD, its relief under its orthophotos.
+ * The 3D scenes of the benchmark (issue #178), each played the same way by its engines (`runner.ts`): the view of
+ * France, a flight to the scene, an orbit, back to France, then a jump to a spot of it never seen. The Lille photomesh
+ * (`tiles3d`) is the first; the three others are the IGN's own data: its buildings in 3D, its LiDAR HD, its relief under
+ * its orthophotos.
  */
 import type { Pose } from './scenario.ts';
 

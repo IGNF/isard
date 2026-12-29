@@ -1,5 +1,5 @@
 {
-  "generator": "scripts/test/time-fixture.ts: GRIB2 validity times from ecCodes 2.50.0 (validityDate, validityTime), the NetCDF times and the CF units from cftime 1.6.6.1 (num2date, calendar proleptic_gregorian), the civil dates from Python's datetime",
+  "generator": "scripts/test/time-fixture.ts: GRIB2 validity times from ecCodes 2.50.2 (validityDate, validityTime), the NetCDF times and the CF units from cftime 1.6.6.1 (num2date, calendar proleptic_gregorian), those with a date of digits or an hour alone from UDUNITS (cf-units 3.3.1), the civil dates from Python's datetime",
   "tolerances": {
     "milliseconds": 0.001
   },
@@ -85,9 +85,48 @@
       "units": "hours since 1970-1-1 0:0:0",
       "values": [0, 1.5, -2, 100],
       "times": [0, 5400000, -7200000, 360000000]
+    },
+    {
+      "units": "days since 1-1-1",
+      "values": [0, 1.5, 100],
+      "times": [-62135596800000, -62135467200000, -62126956800000]
+    },
+    {
+      "units": "hours since 1970-01-01T06:00z",
+      "values": [0, 1.5, -2, 100],
+      "times": [21600000, 27000000, 14400000, 381600000]
+    },
+    {
+      "units": "hours since 1970-01-01 06:00:00 GMT",
+      "values": [0, 1.5, -2, 100],
+      "times": [21600000, 27000000, 14400000, 381600000]
+    },
+    {
+      "units": "days since 19700101",
+      "values": [0, 1.5, -2, 100],
+      "times": [0, 129600000, -172800000, 8640000000]
+    },
+    {
+      "units": "hours since 20261022 06:00:00",
+      "values": [0, 1.5, -2, 100],
+      "times": [1792648800000, 1792654200000, 1792641600000, 1793008800000]
+    },
+    {
+      "units": "hours since 1970-01-01 06",
+      "values": [0, 1.5, -2, 100],
+      "times": [21600000, 27000000, 14400000, 381600000]
     }
   ],
-  "notUnits": ["m s-1", "fortnights since 1970-01-01", "hours since 2026-13-01", "hours since 2026-01-32", "K"],
+  "notUnits": [
+    "m s-1",
+    "fortnights since 1970-01-01",
+    "hours since 2026-13-01",
+    "hours since 2026-01-32",
+    "hours since 1970-01-01 25:00",
+    "days since 1970-01-01/1980-01-01",
+    "days since 19701301",
+    "K"
+  ],
   "civil": [
     {
       "date": [1970, 1, 1, 0],

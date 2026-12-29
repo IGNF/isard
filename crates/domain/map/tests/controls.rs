@@ -3,16 +3,46 @@
 //! eased zoom and the street-level flight, frame by frame at 60 Hz.
 
 use glam::{DVec2, DVec3};
+use isard_geodesy::body::Body;
 use isard_map::camera::FirstPerson;
 use isard_map::camera::Pose;
+use isard_map::camera::View;
+use isard_map::ground::ReliefAltitude;
 use isard_map::navigation::controls::{
-    Controls, EYE_ZOOM_RATE, Finger, Key, Scroll, TOUCH_PITCH_RATE, TwoFingers, eye_dragged, flown, pinched,
-    two_fingers, wheel_zoom,
+    Controls, Finger, Key, Scroll, TwoFingers, eye_dragged, flown, pinched, recognize_two_finger_gesture, wheel_zoom,
 };
+use isard_map::navigation::{Arm, ArmEnds, EyeTop, Navigation, Probes};
 use serde_json::Value;
 
 const FRAME: f64 = 1000.0 / 60.0;
 const TOLERANCE: f64 = 1e-9;
+
+/// Flat ground at 0, nothing drawn on it
+struct Bare;
+
+impl ReliefAltitude for Bare {
+    fn relief_at(&self, _: DVec2) -> Option<f64> {
+        Some(0.0)
+    }
+}
+
+impl Probes for Bare {
+    fn depth_at(&self, _: f64, _: f64) -> Option<(f64, View)> {
+        None
+    }
+
+    fn under_center(&mut self, _: DVec2) -> Option<f64> {
+        None
+    }
+
+    fn arm(&mut self, _: ArmEnds) -> Option<Arm> {
+        None
+    }
+
+    fn top_round_eye(&mut self, _: DVec2, _: f64) -> Option<EyeTop> {
+        None
+    }
+}
 
 fn recorded() -> Value {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/data/camera-trajectories.json");
@@ -156,10 +186,18 @@ fn the_street_level_eye_flies_as_on_the_page() {
         let (direction, seconds) = controls.step(1000.0 + i as f64 * FRAME).fly.expect("a step");
 
         assert_eq!(direction, DVec3::new(1.0, 0.0, 1.0));
-        at = flown(at, direction, seconds);
+        at = flown(at, direction, seconds, &recorded_body());
         for (ours, theirs) in [at.0.lon, at.0.lat, at.1.height].into_iter().zip(numbers(recorded)) {
             close(ours, theirs, &format!("eye {i}"));
         }
+    }
+}
+
+/// The body the flight was recorded over: a degree of 111 320 m, where the Earth's is 111 319.49
+fn recorded_body() -> Body {
+    Body {
+        radius: 111_320.0 * 360.0 / std::f64::consts::TAU,
+        ..Body::EARTH
     }
 }
 
@@ -199,7 +237,7 @@ fn shift_pressed_mid_flight_speeds_it_up_at_once_as_on_the_page() {
 
         let (direction, seconds) = controls.step(1000.0 + i as f64 * FRAME).fly.expect("a step");
 
-        at = flown(at, direction, seconds);
+        at = flown(at, direction, seconds, &recorded_body());
         for (ours, theirs) in [at.0.lon, at.0.lat, at.1.height].into_iter().zip(numbers(recorded)) {
             close(ours, theirs, &format!("eye {i}"));
         }
@@ -213,21 +251,21 @@ fn point(value: &Value) -> DVec2 {
 }
 
 #[test]
-fn two_fingers_are_told_as_on_the_page() {
+fn two_finger_gestures_are_recognised_as_on_the_page() {
     let finger = |f: &Value| Finger {
         at: point(&f["point"]),
         moved: point(&f["moved"]),
     };
 
     for case in recorded()["touch"]["told"].as_array().unwrap() {
-        let told = two_fingers(finger(&case["a"]), finger(&case["b"]));
+        let recognised = recognize_two_finger_gesture(finger(&case["a"]), finger(&case["b"]));
         let expected = match case["told"].as_str() {
             Some("tilt") => Some(TwoFingers::Tilt),
             Some("pinch") => Some(TwoFingers::Pinch),
             _ => None,
         };
 
-        assert_eq!(told, expected, "{case}");
+        assert_eq!(recognised, expected, "{case}");
     }
 }
 
@@ -244,14 +282,33 @@ fn a_pinch_pans_zooms_and_turns_as_on_the_page() {
         close(spread.log2(), case["zoom"].as_f64().unwrap(), "the pinch's zoom");
         close(-turned, case["bearing"].as_f64().unwrap(), "the pinch's turn");
     }
-    for case in recorded()["touch"]["tilt"].as_array().unwrap() {
-        let (dy, speed) = (case["dy"].as_f64().unwrap(), case["speed"].as_f64().unwrap());
+}
 
-        close(
-            -dy / 2.0 * TOUCH_PITCH_RATE * speed,
-            case["pitch"].as_f64().unwrap(),
-            "the tilt",
+#[test]
+fn two_fingers_moving_together_tilt_the_camera_as_on_the_page() {
+    // Both fingers moved by as much since the gesture began: a tilt
+    let finger = |x: f64| Finger {
+        at: DVec2::new(x, 300.0),
+        moved: DVec2::new(0.0, 9.0),
+    };
+
+    for case in recorded()["touch"]["tilt"].as_array().unwrap() {
+        let mut nav = Navigation::default();
+
+        nav.camera.pitch = 30.0;
+
+        let to = DVec2::new(300.0, 300.0 + case["dy"].as_f64().unwrap());
+
+        nav.two_fingers(
+            (&Bare, &Bare),
+            finger(300.0),
+            to,
+            finger(500.0),
+            case["speed"].as_f64().unwrap(),
         );
+
+        close(nav.camera.pitch, 30.0 + case["pitch"].as_f64().unwrap(), "the tilt");
+        close(nav.camera.bearing, 0.0, "no turn");
     }
 }
 
@@ -283,8 +340,25 @@ fn the_street_level_eye_turns_and_narrows_as_on_the_page() {
             case["deltaY"].as_f64().unwrap(),
             case["deltaMode"].as_u64().unwrap() as u32,
         );
-        let fov = case["fov"].as_f64().unwrap() * (scroll.pixels() * EYE_ZOOM_RATE).exp();
+        let mut nav = Navigation::default();
+        let at = Pose {
+            lon: 2.35,
+            lat: 48.85,
+            zoom: 20.0,
+            pitch: 90.0,
+            bearing: 0.0,
+        };
+        let eye = FirstPerson {
+            height: 1.7,
+            fov: case["fov"].as_f64().unwrap(),
+        };
 
-        close(fov, case["after"].as_f64().unwrap(), "the eye's field of view");
+        nav.set_first_person(at, eye, 0.0);
+        nav.wheel((&Bare, &Bare), scroll, DVec2::new(400.0, 300.0), 1.0);
+
+        let (_, narrowed) = nav.first_person().expect("still at street level");
+
+        close(narrowed.fov, case["after"].as_f64().unwrap(), "the eye's field of view");
+        assert!(!nav.controls_going(), "no zoom of the map eased meanwhile");
     }
 }

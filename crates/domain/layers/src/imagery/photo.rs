@@ -6,14 +6,14 @@ use isard_graphic_engine::formats::gltf::write_glb;
 use serde::{Deserialize, Serialize};
 
 /// Degrees between the rows and the columns of a 360° photo's band
-const STEP: f64 = 5.0;
+const BAND_STEP_DEGREES: f64 = 5.0;
 /// Degrees of a 360° photo shown above and below the horizon
-const TILT: f64 = 40.0;
+const BAND_HALF_HEIGHT_DEGREES: f64 = 40.0;
 /// Width over height of an image whose size its header does not give
 const UNKNOWN_ASPECT: f64 = 4.0 / 3.0;
 
 /// How a photo was taken: a flat photo or a 360° one (equirectangular), its middle at its heading
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Projection {
     /// A flat photo
@@ -122,12 +122,15 @@ pub fn mesh(shape: &PhotoShape, aspect: f64) -> PhotoMesh {
         });
     }
     let range = |from: f64, to: f64| -> Vec<f64> {
-        let count = ((to - from) / STEP).round() as usize + 1;
+        // Steps of about `BAND_STEP_DEGREES`, a whole number of them from one end to the other
+        let count = ((to - from) / BAND_STEP_DEGREES).round().max(1.0) as usize;
 
-        (0..count).map(|i| from + i as f64 * STEP).collect()
+        (0..=count)
+            .map(|i| from + (to - from) * i as f64 / count as f64)
+            .collect()
     };
     let half = span.min(360.0) / 2.0;
-    let mut rows = range(-TILT, TILT);
+    let mut rows = range(-BAND_HALF_HEIGHT_DEGREES, BAND_HALF_HEIGHT_DEGREES);
 
     rows.reverse();
 
@@ -145,42 +148,120 @@ pub fn mesh(shape: &PhotoShape, aspect: f64) -> PhotoMesh {
     })
 }
 
-/// The width and height of a JPEG or a PNG from its header, none for another image
+/// How a picture is shown from its pixels as stored, a JPEG's EXIF orientation (1 to 8: TIFF 6.0, tag 274): where in
+/// the stored picture the point `u`, `v` of the picture shown is
+fn stored_at(orientation: u8, [u, v]: [f32; 2]) -> [f32; 2] {
+    match orientation {
+        2 => [1.0 - u, v],
+        3 => [1.0 - u, 1.0 - v],
+        4 => [u, 1.0 - v],
+        5 => [v, u],
+        6 => [v, 1.0 - u],
+        7 => [1.0 - v, 1.0 - u],
+        8 => [1.0 - v, u],
+        _ => [u, v],
+    }
+}
+
+/// Where a JPEG's EXIF orientation is written, the low byte of its number; none without one (another image, a photo
+/// taken upright by a camera that does not say)
+fn orientation_at(bytes: &[u8]) -> Option<usize> {
+    const ORIENTATION: u16 = 0x0112;
+
+    let (_, exif) =
+        segments(bytes).find(|(marker, data)| *marker == 0xffe1 && bytes[data.clone()].starts_with(b"Exif\0\0"))?;
+    // A TIFF header, then a directory: the count of its fields, twelve bytes each
+    let tiff = exif.start + 6;
+    let data = bytes.get(tiff..exif.end)?;
+    let little = data.starts_with(b"II");
+    let u16_at = |at: usize| {
+        let pair = data.get(at..at.checked_add(2)?)?.try_into().ok()?;
+
+        Some(if little {
+            u16::from_le_bytes(pair)
+        } else {
+            u16::from_be_bytes(pair)
+        })
+    };
+    let half = |at: usize| u16_at(at).map(usize::from);
+    let directory = if little {
+        half(4)? | half(6)? << 16
+    } else {
+        half(4)? << 16 | half(6)?
+    };
+    let field = (0..half(directory)?)
+        .map(|i| directory + 2 + 12 * i)
+        .find(|&at| u16_at(at) == Some(ORIENTATION))?;
+    let low = tiff + field + if little { 8 } else { 9 };
+
+    bytes
+        .get(low)
+        .is_some_and(|orientation| (1..=8).contains(orientation))
+        .then_some(low)
+}
+
+/// The segments of a JPEG before its picture's data: the marker of each and where its data is in `bytes`; none for
+/// another image
+fn segments(bytes: &[u8]) -> impl Iterator<Item = (u16, std::ops::Range<usize>)> {
+    let u16_at = |at: usize| Some(u16::from_be_bytes(bytes.get(at..at + 2)?.try_into().ok()?));
+    let mut at = if u16_at(0) == Some(0xffd8) { 2 } else { bytes.len() };
+
+    std::iter::from_fn(move || {
+        // Any number of `FF` may fill the room before a marker (ITU-T T.81, B.1.1.2)
+        while u16_at(at)? == 0xffff {
+            at += 1;
+        }
+
+        let (marker, length) = (u16_at(at)?, usize::from(u16_at(at + 2)?));
+        let end = at + 2 + length;
+        // The last may be cut short: a header alone
+        let data = at + 4..end.min(bytes.len());
+
+        // A segment's length counts its own two bytes
+        if marker & 0xff00 != 0xff00 || length < 2 || data.is_empty() && length > 2 {
+            return None;
+        }
+        at = end;
+
+        Some((marker, data))
+    })
+}
+
+/// The width and height of a JPEG or a PNG as stored, from its header, none for another image
 #[must_use]
 pub fn image_size(bytes: &[u8]) -> Option<[u32; 2]> {
-    let u16_at = |at: usize| Some(u16::from_be_bytes(bytes.get(at..at + 2)?.try_into().ok()?));
     let u32_at = |at: usize| Some(u32::from_be_bytes(bytes.get(at..at + 4)?.try_into().ok()?));
 
     // PNG: its IHDR chunk first
     if bytes.len() >= 24 && u32_at(0)? == 0x8950_4e47 {
         return Some([u32_at(16)?, u32_at(20)?]);
     }
-    if u16_at(0)? != 0xffd8 {
+
+    // JPEG: its start of frame (C0 to CF, but C4, C8 and CC): a byte, its height, its width
+    let (_, frame) = segments(bytes)
+        .find(|(marker, _)| (0xffc0..=0xffcf).contains(marker) && ![0xffc4, 0xffc8, 0xffcc].contains(marker))?;
+    let &[_, h1, h0, w1, w0, ..] = &bytes[frame] else {
         return None;
-    }
-    // JPEG: the segments up to a start of frame (C0 to CF, but C4, C8 and CC)
-    let mut at = 2;
+    };
 
-    while at + 9 < bytes.len() {
-        let marker = u16_at(at)?;
-
-        if marker & 0xff00 != 0xff00 {
-            return None;
-        }
-        if (0xffc0..=0xffcf).contains(&marker) && ![0xffc4, 0xffc8, 0xffcc].contains(&marker) {
-            return Some([u32::from(u16_at(at + 7)?), u32::from(u16_at(at + 5)?)]);
-        }
-        at += 2 + usize::from(u16_at(at + 2)?);
-    }
-
-    None
+    Some([[w1, w0], [h1, h0]].map(|side| u32::from(u16::from_be_bytes(side))))
 }
 
-/// A photo as a glTF binary: its surface (`mesh`) textured by its image (JPEG or PNG), unlit, both sides drawn
+/// A photo as a glTF binary: its surface (`mesh`) textured by its image (JPEG or PNG), unlit, both sides drawn. A
+/// phone's photo stored on its side is turned upright by its texture coordinates, and its copy in the model marked
+/// upright: a browser turns a picture as its EXIF says, a native decoder does not
 #[must_use]
 pub fn model(image: &[u8], shape: &PhotoShape) -> Vec<u8> {
+    let orientation_at = orientation_at(image);
+    let orientation = orientation_at.map_or(1, |at| image[at]);
     let aspect = image_size(image).map_or(UNKNOWN_ASPECT, |[width, height]| f64::from(width) / f64::from(height));
-    let mesh = mesh(shape, aspect);
+    // 5 to 8: stored on its side
+    let mut mesh = mesh(shape, if orientation >= 5 { aspect.recip() } else { aspect });
+
+    for uv in mesh.uvs.as_chunks_mut::<2>().0 {
+        *uv = stored_at(orientation, *uv);
+    }
+
     let count = mesh.positions.len() / 3;
     let (min, max) = bounds(&mesh.positions);
     let mut bin: Vec<u8> = mesh
@@ -195,6 +276,9 @@ pub fn model(image: &[u8], shape: &PhotoShape) -> Vec<u8> {
     let image_at = bin.len();
 
     bin.extend_from_slice(image);
+    if let Some(at) = orientation_at {
+        bin[image_at + at] = 1;
+    }
     let mime = if image.first() == Some(&0x89) {
         "image/png"
     } else {
@@ -362,6 +446,11 @@ mod tests {
 
         assert_eq!(image_size(&png), Some([640, 480]));
         assert_eq!(image_size(&jpeg), Some([400, 300]));
+        // Fill bytes before a marker
+        assert_eq!(
+            image_size(&[&jpeg[..8], &[0xff, 0xff], &jpeg[8..]].concat()),
+            Some([400, 300])
+        );
         assert_eq!(image_size(b"GIF89a"), None);
     }
 
@@ -410,5 +499,171 @@ mod tests {
         assert_eq!(json["images"][0]["mimeType"], "image/jpeg");
         assert_eq!(json["accessors"][0]["count"], 4);
         assert_eq!(bin[at..at + image.len()], image);
+    }
+
+    #[test]
+    fn a_360_photo_is_as_wide_as_asked_round_its_heading() {
+        for span in [12.0, 72.0, 120.0] {
+            let shape = PhotoShape {
+                projection: Projection::Equirectangular,
+                span,
+                ..PhotoShape::default()
+            };
+            let mesh = mesh(&shape, 2.0);
+            let across = mesh.uvs.iter().step_by(2).map(|&u| (f64::from(u) - 0.5) * 360.0);
+            let (left, right) = (
+                across.clone().fold(f64::INFINITY, f64::min),
+                across.fold(f64::NEG_INFINITY, f64::max),
+            );
+
+            assert!(
+                (left + span / 2.0).abs() < 1e-3 && (right - span / 2.0).abs() < 1e-3,
+                "{left} {right}"
+            );
+        }
+    }
+
+    /// The head of a JPEG of 400 × 300 pixels as stored, its EXIF giving `orientation`, in either byte order
+    fn turned(orientation: u8, little: bool) -> Vec<u8> {
+        let tiff: &[u8] = if little {
+            &[
+                b'I',
+                b'I',
+                42,
+                0,
+                8,
+                0,
+                0,
+                0,
+                1,
+                0,
+                0x12,
+                0x01,
+                3,
+                0,
+                1,
+                0,
+                0,
+                0,
+                orientation,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+            ]
+        } else {
+            &[
+                b'M',
+                b'M',
+                0,
+                42,
+                0,
+                0,
+                0,
+                8,
+                0,
+                1,
+                0x01,
+                0x12,
+                0,
+                3,
+                0,
+                0,
+                0,
+                1,
+                0,
+                orientation,
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+            ]
+        };
+        let frame = [0xff, 0xc0, 0, 11, 8, 1, 0x2c, 1, 0x90, 1, 1, 0x11, 0];
+
+        [
+            &[0xff, 0xd8, 0xff, 0xe1, 0, 34],
+            &b"Exif\0\0"[..],
+            tiff,
+            &frame,
+            &[0xff, 0xd9],
+        ]
+        .concat()
+    }
+
+    #[test]
+    fn a_photo_stored_in_any_of_the_eight_orientations_stands_upright() {
+        let shape = PhotoShape::default();
+        let half = 15.0 * 35f64.to_radians().tan();
+        // The positions, then the texture coordinates, of the frame's corners: top left, top right, bottom left…
+        let floats = |glb: &[u8]| -> Vec<f32> {
+            let json = u32::from_le_bytes(glb[12..16].try_into().expect("a length")) as usize;
+
+            glb[20 + json + 8..][..80]
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|b| f32::from_le_bytes(*b))
+                .collect()
+        };
+
+        // The sides of the photo shown that the first row and the first column stored are (EXIF 2.3, 4.6.4, tag 274)
+        let sides = [
+            (1, "top", "left"),
+            (2, "top", "right"),
+            (3, "bottom", "right"),
+            (4, "bottom", "left"),
+            (5, "left", "top"),
+            (6, "right", "top"),
+            (7, "right", "bottom"),
+            (8, "left", "bottom"),
+        ];
+
+        for (orientation, first_row, first_column) in sides {
+            // The corners in the mesh's order, each by the two sides it is on
+            let corners = [
+                ["top", "left"],
+                ["top", "right"],
+                ["bottom", "left"],
+                ["bottom", "right"],
+            ];
+            // Texture coordinates from the first column and the first row stored: 0 on them, 1 on the opposite sides
+            let expected: Vec<f32> = corners
+                .iter()
+                .flat_map(|corner| [first_column, first_row].map(|side| if corner.contains(&side) { 0.0 } else { 1.0 }))
+                .collect();
+            // Stored on its side, 300 across and 400 down; else 400 across and 300 down
+            let is_on_its_side = ["left", "right"].contains(&first_row);
+            let height_over_width = if is_on_its_side { 4.0 / 3.0 } else { 3.0 / 4.0 };
+
+            for little in [true, false] {
+                let image = turned(orientation, little);
+                let glb = model(&image, &shape);
+                let numbers = floats(&glb);
+                let top = f64::from(numbers[1]) - shape.height;
+
+                assert!((top - half * height_over_width).abs() < 1e-4, "{orientation}: {top}");
+                assert_eq!(numbers[12..], expected, "{orientation}");
+                // Its copy says upright, for a decoder that turns it
+                assert!(
+                    glb.windows(image.len()).any(|copy| *copy == *turned(1, little)),
+                    "{orientation}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_photo_cut_short_is_read_without_a_panic() {
+        let image = turned(6, true);
+
+        for cut in 0..image.len() {
+            let _ = model(&image[..cut], &PhotoShape::default());
+        }
     }
 }

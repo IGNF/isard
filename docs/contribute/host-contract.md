@@ -68,13 +68,14 @@ for each pass it takes part in its **steps** (`Step`: vertex and fragment entry 
 colors written, `Blend`), and its targets off the frame (`Offscreen`). A backend makes its pipelines from that
 description; nothing about a material is backend code.
 
-Some 35 materials today: the ground (`Ground`) and the backdrop (`Space`, `Atmosphere`, `Globe`), the vector tiles'
-(`Blocks`, `TileFills`, `TileLines`, `TileGlow`, `TileCircles`), the data layers'
-(`Circles`, `Lines`, `Fills`, `Volumes`), the city's (`Tiles3d`, `TilePoints`, `Models`, `Splats`,
-`SplatsAlone`, `SplatsCompose`), the point clouds' (`Points`, `Edl`), the network's (`Network`, `NetworkHeat`,
-`HeatBlur`, `HeatLay`), the flows' (`Flow`), the labels' (`Symbols`), the frame's (`Shade`, `DepthCopy`,
-`RasterMask`), and an application's own (`Custom`: its WGSL, uniforms by name, textures, attributes; interned at run
-time).
+Some 40 materials today: the ground (`Ground`, `Caps`, its pages' `ComposePage`, `RasterReprojection`) and the backdrop
+(`Space`, `Atmosphere`, `Globe`), the vector tiles' (`Blocks`, `TileFills`, `TileLines`, `TilePickedLines`, `TileGlow`,
+`TileCircles`), the data layers' (`Circles`, `Lines`, `Fills`, `Volumes`), the city's (`Tiles3d`, `TilePoints`,
+`Models`, `Splats`, `SplatsAlone`, `SplatsCompose`), the point clouds' (`Points`, `Edl`), the network's (`Network`,
+`NetworkHeat`, `HeatBlur`, `HeatLay`), the flows' (`Flow`), the labels' (`Symbols`), the images' in the scene
+(`Panorama`, `Projector`, `Quad`), the analyses' (`ViewshedCompare`, `ViewshedTint`, `ViewshedVolume`, `Outline`), the
+immersive sessions' (`Eye`, `EyeRays`), the frame's (`Shade`, `DepthCopy`, `RasterMask`), and an application's own
+(`Custom`: its WGSL, uniforms by name, textures, attributes; interned at run time).
 
 A draw binds **groups** (`Bindings`, per material): group 0 the view (`isard_graphic_engine::renderer::view::ViewUniforms`, the same for every
 material that reads it), groups 1 to 3 the material's, each a slot of uniforms and up to nine objects of the memory
@@ -101,17 +102,17 @@ does not describe yet stays the backend's at its place (`Resources::backend`).
 ### A frame, from the host's side
 
 1. The host's ports answer (`isard_system::platform`: the clock, the tasks; `isard_layers::xyz::host`: the network, the decoded images).
-2. The map prepares (`isard_map::map::Map::update`): the camera, the rasters' tiles, each layer's lists,
-   within the GPU's and the CPU cache's budgets (`keep_to_budgets`).
+2. The map takes its results in, selects its tiles and uploads them (`isard_map::map::Map::take_results`, `stream`,
+   `upload`), the labels are placed, then each layer's draws are listed (`Map::update`).
 3. The backend runs the dispatches, walks the graph (`isard_graphic_engine::renderer::frame::walk`) and encodes each node.
-4. After the frame: the probes and the depth copy read back (`Gpu::read`), the handles released.
+4. After the frame: the tiles past the memory budget unloaded (`keep_to_budgets`), the probes and the depth copy read back (`Gpu::read`), the handles released.
 
 `apps/native` is this loop end to end, on wgpu and on Metal alike: the reference for a new host. Read it from
 `apps/native/src/app/event_loop.rs` (the window and its loop), then `apps/native/src/app/native_map.rs`,
-`NativeMap::render_into` and its `impl ViewHost`: what the application alone knows of a frame (its clock and wake-ups, what it feeds the
+`NativeMap::draw_frame` and its `impl ViewHost`: what the application alone knows of a frame (its clock and wake-ups, what it feeds the
 map with, its images in the scene, the window it draws into, its picking passes). The frame itself is written once
 for every host, in `isard_layers::layered_map::frame`: `ViewFrame` is the one implementation of the renderer's
-`FrameSource` (the steps in the renderer's order, then `draw_view`: the targets, the map's update, the shadows and
+`FrameSource` (the steps in the renderer's order, the last of them `draw_view`: the targets, the layers' draws listed, the shadows and
 the analyses, the scene assembled, walked and handed to the host's `draw`), asking the host through the port
 `ViewHost`. What a host holds of a map it shows, and each of those steps, is
 `isard_layers::layered_map::view::MapView` (the results taken, the uploads, the labels, the targets, the map's

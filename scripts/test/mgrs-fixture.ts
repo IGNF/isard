@@ -11,10 +11,15 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { forward } from 'mgrs';
+import { projRelease } from './proj.ts';
 
+/** The version of the `mgrs` package the texts are written with */
+const { version: mgrsVersion }: { version: string } = JSON.parse(
+  readFileSync(Bun.resolveSync('mgrs/package.json', import.meta.dir), 'utf8'),
+);
 const root = join(import.meta.dir, '../..');
 
 /** The places, Norway's and Svalbard's exceptions, the bands' ends, the equator, a zone's edge, the antimeridian */
@@ -29,7 +34,7 @@ const PLACES: [place: string, lon: number, lat: number][] = [
   ['Svalbard, 33 X', 15.0, 78.0],
   ['Svalbard, 35 X', 25.0, 78.0],
   ['Svalbard, 37 X', 38.0, 78.0],
-  ['band C (80° S)', 10.0, -79.5],
+  ['band C (79.5° S)', 10.0, -79.5],
   ['band X near 84° N', -30.0, 83.9],
   ['just north of the equator', 0.5, 0.0001],
   ['just south of the equator', 0.5, -0.0001],
@@ -117,8 +122,7 @@ writeFileSync(
   join(root, 'tests/fixtures/mgrs.json'),
   `${JSON.stringify(
     {
-      generator:
-        "scripts/test/mgrs-fixture.ts: UTM from PROJ 9.8 (`proj +proj=utm`), the MGRS texts from proj4js's `mgrs` package 2.1.0, each text's square middle back to longitude and latitude by PROJ (`proj -I`)",
+      generator: `scripts/test/mgrs-fixture.ts: UTM from ${projRelease()} (\`proj +proj=utm\`), the MGRS texts from proj4js's \`mgrs\` package ${mgrsVersion}, each text's square middle back to longitude and latitude by PROJ (\`proj -I\`)`,
       tolerances: { metres: 1e-3, degrees: 1e-8 },
       positions,
       texts: [...texts, ...compact],

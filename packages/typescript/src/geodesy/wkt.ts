@@ -7,6 +7,7 @@
 import {
   type ApplicationCrs,
   type CrsLike,
+  isKnownCrs,
   lambertConformalConic,
   readWkt,
   transverseMercator,
@@ -27,8 +28,12 @@ const LAT_LON: ApplicationCrs = { forward: ([lon, lat]) => [lat, lon], inverse: 
 export const crsOfWkt = (wkt: string, options: { axisOrder?: boolean } = {}): CrsLike | undefined => {
   const read = readWkt(wkt);
 
-  if (options.axisOrder && read.latitudeFirst) return LAT_LON;
-  if (read.code !== undefined) return `EPSG:${read.code}`;
+  if (read.code !== undefined) {
+    const name = `EPSG:${read.code}`;
+
+    // The axes of longitudes and latitudes isard places: a datum it does not know stays refused, whatever its axes
+    return options.axisOrder && read.latitudeFirst && isKnownCrs(name) ? LAT_LON : name;
+  }
   if (read.method === 'conic') return lambertConformalConic(read);
 
   return read.method === 'transverse' ? transverseMercator(read) : undefined;

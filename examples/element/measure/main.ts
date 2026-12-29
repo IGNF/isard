@@ -1,8 +1,8 @@
 /**
  * Measure: lengths, areas and heights in space on what is drawn, the roofs of Bâtiments 3D (3D Tiles) as the IGN
  * relief, around the Tour Montparnasse. A click picks the point the scene shows there (`map.pickSurface`: its
- * position and its height above the relief, whatever the layer); its altitude is the relief's (`map.elevationAt`) and
- * that height. By mode, the points make a line (each segment's length in space and rise), a polygon (its area on the
+ * position and its height above the relief, whatever the layer); its altitude is the relief's (`map.altitudeAboveSea`)
+ * and that height. By mode, the points make a line (each segment's length in space and rise), a polygon (its area on the
  * ground and in space: a sloping roof's own surface, its perimeter) or each one a height (its line down to the
  * ground). What is measured is drawn in space (`addLines` with `altitudeReference: 'ground'`), hidden by the buildings
  * in front of it, and labelled over the map in SVG, placed again at each frame (`map.project` at their height). Built
@@ -63,7 +63,7 @@ map.on('click', ({ point }) => {
   const hit = map.pickSurface(point);
 
   if (!hit) return;
-  points.push({ ...hit, altitude: (map.elevationAt(hit.lonLat) ?? 0) + hit.height });
+  points.push({ ...hit, altitude: (map.altitudeAboveSea(hit.lonLat) ?? 0) + hit.height });
   update();
 });
 // The labels follow the camera

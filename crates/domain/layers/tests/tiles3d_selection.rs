@@ -1,6 +1,6 @@
 //! What the streaming of a tileset selects (`graphic-engine::streaming` over `city::tiles3d::source`, measured by
-//! `map::camera::volumes`), against what the former traversal selected (`tests/fixtures/tiles3d-selection.json`,
-//! recorded on `isard_tiles3d::tileset::select_into` before slice 20.3 replaced it): for real tilesets
+//! `map::camera::volumes`), against what a plain traversal of the tree selects, without
+//! hysteresis nor holding (`tests/fixtures/tiles3d-selection.json`): for real tilesets
 //! (`data/tiles3d/tilesets`), seen from recorded cameras with the tiles' contents all ready, none ready, or the coarse
 //! ones only, a focus box and a flight: the tiles drawn, those standing in, the tiles asked, the siblings out of view
 //! asked ahead, compared as sets. Where the streaming chooses otherwise on purpose, the fixture says so: the scenario's
@@ -13,10 +13,10 @@
 //! capped here (the layer asks a few at a time, in the same order).
 
 use isard_graphic_engine::spatial::{HAS_CONTENT, NO_NODE};
-use isard_graphic_engine::streaming::{Policy, SIBLINGS, Streaming};
+use isard_graphic_engine::streaming::{Motion, Policy, SIBLINGS, Streaming};
 use isard_layers::city::tiles3d::source::{COVERAGE_LEVELS, ROOT, Tiles3dSource};
 use isard_layers::city::tiles3d::tileset::Content;
-use isard_map::camera::volumes::{Focus, StreamedVolumes};
+use isard_map::camera::volumes::Focus;
 use isard_map::camera::{Camera, View};
 use isard_system::url::resolve_signed;
 use serde_json::{Value as Json, json};
@@ -129,12 +129,7 @@ fn settle(
     for _ in 0..200 {
         let read: &Tiles3dSource = source;
 
-        streaming.update(
-            read,
-            &StreamedVolumes::new(view, focus, move |key| read.volume(key)),
-            (false, false),
-            0.0,
-        );
+        streaming.update(read, &read.seen_from(view, focus), Motion::STILL, 0.0);
 
         let mut answered = false;
 
@@ -223,11 +218,7 @@ fn streamed(files: &HashMap<String, Vec<u8>>, url: &str, scenario: &Json, (max_e
 
             let read = &source;
 
-            streaming.keep(
-                read,
-                Some(&StreamedVolumes::new(&destination, focus, |key| read.volume(key))),
-                usize::MAX,
-            );
+            streaming.keep(read, Some(&read.seen_from(&destination, focus)), usize::MAX);
         }
         settle(&mut streaming, &mut source, files, (&view, focus), (ready, coarse));
     }
@@ -240,7 +231,7 @@ fn streamed(files: &HashMap<String, Vec<u8>>, url: &str, scenario: &Json, (max_e
         .filter(|&node| streaming.holds(node))
         .collect();
     let siblings: BTreeSet<u32> = streaming.siblings().iter().copied().collect();
-    // The siblings the former traversal prefetched: those whose content the scenario does not have ready (it never
+    // The siblings the plain traversal prefetches: those whose content the scenario does not have ready (it never
     // asked for the others, held as they are)
     let prefetch = siblings
         .iter()
@@ -251,7 +242,9 @@ fn streamed(files: &HashMap<String, Vec<u8>>, url: &str, scenario: &Json, (max_e
         .wanted()
         .iter()
         .filter(|&&node| tree.has(node, HAS_CONTENT) && !streaming.holds(node))
-        .filter(|&&node| focus.is_some_and(|focus| focus.meets(source.volume(tree.key(node)))))
+        .filter(|&&node| {
+            focus.is_some_and(|focus| focus.meets(source.volume(tree.key(node)), &isard_geodesy::body::Body::EARTH))
+        })
         .count();
 
     json!({
@@ -263,7 +256,7 @@ fn streamed(files: &HashMap<String, Vec<u8>>, url: &str, scenario: &Json, (max_e
     })
 }
 
-/// What the streaming selects, as sets, from a scenario's former selection or its `streamed` one
+/// What the streaming selects, as sets, from a scenario's plain selection or its `streamed` one
 fn expected(scenario: &Json) -> Json {
     let kept = if scenario["streamed"].is_null() {
         scenario
@@ -281,7 +274,7 @@ fn expected(scenario: &Json) -> Json {
 }
 
 #[test]
-fn the_streaming_selects_what_the_former_traversal_did_or_what_the_fixture_states() {
+fn the_streaming_selects_what_the_plain_traversal_does_or_what_the_fixture_states() {
     let mut fixture: Json = serde_json::from_slice(&std::fs::read(fixture_path()).expect("the fixture")).expect("JSON");
     let max_error = fixture["maxError"].as_f64().expect("maxError");
     let coarse = fixture["coarseDepth"].as_u64().expect("coarseDepth") as u32;
@@ -343,7 +336,7 @@ fn the_streaming_selects_what_the_former_traversal_did_or_what_the_fixture_state
 
 /// The tiles a layer draws once its error grows (a layer of splats coarser while the camera moves,
 /// `MOVING_SPLATS_ERROR`): the same as at that error from the start, none held split by the finer one before (no
-/// hysteresis, as the former traversal had none). The fixture's scenarios each start from nothing: they do not see it
+/// hysteresis, the plain traversal has none). The fixture's scenarios each start from nothing: they do not see it
 #[test]
 fn a_coarser_error_draws_what_it_draws_from_the_start() {
     let url = "https://webimaging.lillemetropole.fr/externe/maillage/2020_mel_5cm/tileset.json";
@@ -365,12 +358,7 @@ fn a_coarser_error_draws_what_it_draws_from_the_start() {
         refined.max_error = 32.0;
         let read = &source;
 
-        refined.update(
-            read,
-            &StreamedVolumes::new(&view, None, |key| read.volume(key)),
-            (true, false),
-            0.0,
-        );
+        refined.update(read, &read.seen_from(&view, None), Motion::ARRIVED, 0.0);
         settle(&mut refined, &mut source, &files_of, (&view, None), ("all", 0));
 
         let mut source = Tiles3dSource::new(url);
@@ -378,6 +366,81 @@ fn a_coarser_error_draws_what_it_draws_from_the_start() {
 
         settle(&mut coarse, &mut source, &files_of, (&view, None), ("all", 0));
         assert_eq!(drawn(&refined), drawn(&coarse), "camera {c}");
+    }
+}
+
+/// Where the rooms of a building are in its tileset
+#[derive(Clone, Copy, Debug)]
+enum Rooms {
+    /// A child of the walls
+    Child,
+    /// Under a child of the walls without content
+    Grouped,
+    /// The root of a tileset the walls' child names
+    External,
+}
+
+/// The files drawn at each of `zooms` of a building refined by `refine` into its `rooms`, a tile with a
+/// `viewerRequestVolume` of 500 m
+fn drawn_of_a_building_and_its_rooms(refine: &str, rooms: Rooms, zooms: [f64; 2]) -> [Vec<String>; 2] {
+    let url = "https://s/tileset.json";
+    let at = isard_geodesy::body::to_ecef(3.06, 50.63, 30.0);
+    let sphere = |radius: f64| json!({ "sphere": [at.x, at.y, at.z, radius] });
+    let tileset = |root: serde_json::Value| {
+        json!({ "asset": { "version": "1.0" }, "geometricError": 500, "root": root })
+            .to_string()
+            .into_bytes()
+    };
+    let inside = json!({ "boundingVolume": sphere(20.0), "geometricError": 0, "viewerRequestVolume": sphere(500.0),
+        "refine": "REPLACE", "content": { "uri": "rooms.b3dm" } });
+    let child = match rooms {
+        Rooms::Child => inside.clone(),
+        Rooms::Grouped => json!({ "boundingVolume": sphere(20.0), "geometricError": 90, "children": [inside] }),
+        Rooms::External => json!({ "boundingVolume": sphere(20.0), "geometricError": 90,
+            "content": { "uri": "rooms.json" } }),
+    };
+    let walls = json!({ "boundingVolume": sphere(300.0), "geometricError": 100, "refine": refine,
+        "content": { "uri": "walls.b3dm" }, "children": [child] });
+    let files = HashMap::from([
+        (url.to_owned(), tileset(walls)),
+        ("https://s/rooms.json".to_owned(), tileset(inside)),
+    ]);
+
+    zooms.map(|zoom| {
+        let view = camera(&json!([3.06, 50.63, zoom, 0.0, 0.0, 1200.0, 800.0]));
+        let mut source = Tiles3dSource::new(url);
+        let mut streaming = streaming(1.0);
+
+        settle(&mut streaming, &mut source, &files, (&view, None), ("all", 0));
+        streaming
+            .drawn()
+            .iter()
+            .filter_map(|&node| match source.content(streaming.tree().key(node)) {
+                Some(Content::Mesh(url)) => Some(url.rsplit('/').next().unwrap_or_default().to_owned()),
+                _ => None,
+            })
+            .collect()
+    })
+}
+
+/// A tile with a `viewerRequestVolume` (the rooms of a building): neither asked nor drawn while the viewer is out of
+/// it, though in view and coarse for it; the walls it would replace stay until then
+#[test]
+fn a_tile_is_asked_once_the_viewer_stands_in_its_request_volume() {
+    // From some 4 km up, then from some 150 m
+    let zooms = [14.0, 19.0];
+
+    for rooms in [Rooms::Child, Rooms::Grouped, Rooms::External] {
+        assert_eq!(
+            drawn_of_a_building_and_its_rooms("ADD", rooms, zooms),
+            [vec!["walls.b3dm"], vec!["walls.b3dm", "rooms.b3dm"]],
+            "{rooms:?}"
+        );
+        assert_eq!(
+            drawn_of_a_building_and_its_rooms("REPLACE", rooms, zooms),
+            [vec!["walls.b3dm"], vec!["rooms.b3dm"]],
+            "{rooms:?}"
+        );
     }
 }
 
@@ -404,8 +467,11 @@ fn a_box_far_from_the_camera_gets_its_coverage() {
             }
             streaming.update(
                 &*source,
-                &StreamedVolumes::new(&view, None, |key| source.volume(key)),
-                (now == 0, false),
+                &source.seen_from(&view, None),
+                Motion {
+                    changed: now == 0,
+                    moving: false,
+                },
                 f64::from(now),
             );
             for load in streaming.take_work().load {

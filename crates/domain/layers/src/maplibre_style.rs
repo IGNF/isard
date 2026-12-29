@@ -1,7 +1,7 @@
 //! A MapLibre style, as isard reads it: its layers, their filters and their paint and layout values, expressions and
 //! legacy functions compiled once and evaluated as MapLibre evaluates them (`tests/fixtures/maplibre-style.json`, from
 //! `@maplibre/maplibre-gl-style-spec`), translated into the style of each feature the engine draws
-//! (`isard-data::style`). `vector_tiles` reads it; `labels` will.
+//! (`isard-data::style`). `vector_tiles` and `labels` read it.
 //!
 //! - `expression`: the expressions and legacy functions, compiled, evaluated for a feature at a zoom
 //! - `filter`: a layer's filter, legacy parts and expressions
@@ -13,10 +13,11 @@
 //! - `paint`: a layer's paint values for a feature, as the engine's style of its primitive
 //! - `rule`: a layer read as the rule a vector layer draws it by, its values of the zoom as curves
 //! - `rasters`: a style's raster layers, shown under its vectors by raster layers of the map
+//! - `tile_properties`: a vector tile's feature's properties, as the expressions read them
 //! - `sprites`: a style's sprites, their index read and their images cut into the icon atlas
 //!
-//! Its glyphs and archived sources (`PMTiles`, `MBTiles`) stay in the SDK until their slices
-//! (`docs/contribute/target.md`).
+//! Its glyphs are read by `crate::labels::glyphs`, its archived sources (`PMTiles`, `MBTiles`) by the host
+//! (`load::Archives`).
 
 pub mod color;
 pub mod expression;
@@ -28,6 +29,7 @@ pub mod paint;
 pub mod rasters;
 pub mod rule;
 pub mod sprites;
+pub(crate) mod tile_properties;
 pub mod value;
 
 use expression::{Compiler, Expression};
@@ -89,6 +91,9 @@ pub struct Style {
     pub layers: Vec<StyleLayer>,
     /// The names of the properties its expressions read, by number (`expression::Name::id`)
     pub names: Vec<String>,
+    /// The last zoom at which a color of its drawn layers changes, then the last at which another of their paint values
+    /// does (`f64::INFINITY`: one follows the zoom without end)
+    pub last_stops: [f64; 2],
     /// The operators of its expressions isard does not know (they give no value)
     pub unsupported: Vec<String>,
 }
@@ -135,9 +140,14 @@ impl Style {
             _ => return Err(Error::NoLayers),
         };
         let mut compiler = Compiler::default();
-        let layers = layers.iter().map(|l| StyleLayer::compile(l, &mut compiler)).collect();
+        let layers: Vec<StyleLayer> = layers.iter().map(|l| StyleLayer::compile(l, &mut compiler)).collect();
 
         Ok(Self {
+            last_stops: layers
+                .iter()
+                .filter(|layer| layer.drawn.is_some())
+                .map(|layer| layer.paint.last_stops())
+                .fold([0.0; 2], |[color, other], [c, o]| [color.max(c), other.max(o)]),
             layers,
             names: compiler.names().to_vec(),
             unsupported: compiler.unsupported.into_iter().collect(),

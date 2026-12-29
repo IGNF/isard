@@ -5,6 +5,13 @@
 use super::View;
 use glam::{DVec2, DVec3};
 
+/// How near an eye sees (metres): what it is held on or behind does not hide the rest
+const NEAR: f64 = 0.2;
+/// The largest ratio of the far plane to the near one: more would leave the depth buffer too coarse at the range, less
+/// would hide what stands near a far-seeing eye (at 4 km of range, 20 cm)
+const FAR_OVER_NEAR: f64 = 20_000.0;
+/// The far plane past the range, as a part of it: what stands at the range itself is still drawn
+const FAR_MARGIN: f64 = 1.05;
 /// Steps of a cone's outline's arc at the range
 const STEPS: usize = 24;
 
@@ -48,8 +55,8 @@ impl Observer {
             eye: view.geodetic(DVec3::new(self.position.x, self.position.y, ground + self.height)),
             per_metre,
             range,
-            near: (0.2 * per_metre).max(range / 20_000.0),
-            far: range * 1.05,
+            near: (NEAR * per_metre).max(range / FAR_OVER_NEAR),
+            far: range * FAR_MARGIN,
         }
     }
 }
@@ -123,10 +130,10 @@ mod tests {
         };
         let [right, up, forward] = cone.axes();
 
-        // East, then the right is south (y), up is up
+        // East, then the right is south (y), up is up (z)
         assert!((forward - DVec3::X).length() < 1e-9);
         assert!((right - DVec3::Y).length() < 1e-9);
-        assert!((up - DVec3::Z).length() < 1e-9 || (up + DVec3::Z).length() < 1e-9);
+        assert!((up - DVec3::Z).length() < 1e-9);
         assert!((cone.tangents().0 - 1.0).abs() < 1e-9);
 
         let mut segments = Vec::new();

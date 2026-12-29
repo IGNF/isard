@@ -1,7 +1,7 @@
 /**
  * Elevation profile in React: the relief along a line, from Chamonix up to the Aiguille du Midi. The line's ends are
  * a state the two draggable `<Marker>`s set; the line (`<Layer type="lines">`) and the dot under the chart's cursor
- * (`<Layer type="circles">`) follow it; the profile is sampled again (`map.elevationAt`) when an end is dropped and
+ * (`<Layer type="circles">`) follow it; the profile is sampled again (`map.altitudeAboveSea`) when an end is dropped and
  * when finer relief has loaded (`useMapEvent('idle')`), and drawn as an SVG chart (`shared/profile.ts`).
  */
 import type { FeatureCollection, LonLat } from 'isard';
@@ -49,7 +49,7 @@ const Line = ({
 }) => {
   const map = useMap();
   const resample = useCallback(() => {
-    if (map) onProfile(sample(ends[0], ends[1], (p) => map.elevationAt(p)));
+    if (map) onProfile(sample(ends[0], ends[1], (p) => map.altitudeAboveSea(p)));
   }, [map, ends, onProfile]);
   const line = useMemo(() => lineOf(dragging), [dragging]);
   const dot = useMemo(() => pointOf(at), [at]);

@@ -12,6 +12,7 @@ import type {
   ModelInstance,
   ModelPosition,
 } from '../types.api.ts';
+import { absoluteUrl } from '../util/absolute-url.ts';
 import { parseColor } from '../util/color.ts';
 import type { Feature } from '../util/geojson.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
@@ -32,15 +33,20 @@ const instanceNumbers = (instances: readonly ModelInstance[]): Float64Array => {
 
 /** The paths of instances for the engine: the instance of each, the times and points of all, the points of each */
 const pathNumbers = (instances: readonly ModelInstance[]) => {
-  const moving = instances.flatMap(({ path }, i) => (path ? [{ i, path }] : []));
+  // A path as long as the shorter of its lists: the engine reads the times and points of all, one after the other
+  const moving = instances.flatMap(({ path }, i) => {
+    const length = path ? Math.min(path.points.length, path.times.length) : 0;
+
+    return path ? [{ i, length, times: path.times.slice(0, length), points: path.points.slice(0, length) }] : [];
+  });
 
   return {
     indices: Uint32Array.from(moving.map(({ i }) => i)),
-    times: Float64Array.from(moving.flatMap(({ path }) => path.times.map(Number))),
+    times: Float64Array.from(moving.flatMap(({ times }) => times.map(Number))),
     points: Float64Array.from(
-      moving.flatMap(({ path }) => path.points.flatMap(([lon = 0, lat = 0, altitude = 0]) => [lon, lat, altitude])),
+      moving.flatMap(({ points }) => points.flatMap(([lon = 0, lat = 0, altitude = 0]) => [lon, lat, altitude])),
     ),
-    lengths: Uint32Array.from(moving.map(({ path }) => Math.min(path.points.length, path.times.length))),
+    lengths: Uint32Array.from(moving.map(({ length }) => length)),
   };
 };
 
@@ -52,17 +58,30 @@ export const modelNumbers = (instances: readonly ModelInstance[]) => ({
 
 /** What the page gave with a model's file, by its URL (the `blob:` one of its bytes), until the layer is removed: a
  * COLLADA document's textures (`ModelOptions.images`, the `blob:` URL of each by its path), web-ifc's folder
- * (`ModelOptions.webIfc`) */
-const given = new Map<string, ModelGiven>();
+ * (`ModelOptions.webIfc`); `layers` of the same file have it */
+const given = new Map<string, { with: ModelGiven; layers: number }>();
+
+/** Keeps what a layer gave with the file at `url`; what forgets it, once the last layer of the file is removed */
+const keepGiven = (url: string, model: ModelGiven): (() => void) => {
+  given.set(url, { with: model, layers: (given.get(url)?.layers ?? 0) + 1 });
+
+  return () => {
+    const kept = given.get(url);
+
+    if (kept && kept.layers > 1) given.set(url, { ...kept, layers: kept.layers - 1 });
+    else given.delete(url);
+  };
+};
 
 /** @internal What the page gave with the model file at `url`: a COLLADA document's textures, the URL of each by its
  * path in the document, web-ifc's folder; none for a file given nothing */
-export const givenWith = (url: string): ModelGiven | undefined => given.get(url);
+export const givenWith = (url: string): ModelGiven | undefined => given.get(url)?.with;
 
 /** @internal A model layer's file as the engine takes it, made once when the layer is made: its URL against the page
  * (the decoding workers fetch it, and a relative URL would be theirs), or a `blob:` URL of the page's bytes, with
- * one for each texture given with them (`givenImages`), let go by `release` once the layer is removed; its altitudes'
- * reference, its format; or the name of a model isard makes (`builtIn`, its URL then naming it in errors) and a tree's colors */
+ * one for each texture given with them (`givenWith`), let go by `release` once the layer is removed; its altitudes'
+ * reference, its format; or the name of a model isard makes (`builtIn`, its URL then naming it in errors) and a tree's
+ * colors */
 export const modelFile = ({ url, data, images, altitudeReference, format, webIfc, builtIn, colors }: ModelOptions) => {
   if (builtIn) {
     // A color not given: NaN, the model's own
@@ -77,10 +96,9 @@ export const modelFile = ({ url, data, images, altitudeReference, format, webIfc
       Object.entries(images ?? {}).map(([path, bytes]) => [path, URL.createObjectURL(new Blob([bytes]))]),
     );
 
-    given.set(blob, { images: textures, ...(webIfc ? { webIfc } : {}) });
-
+    const forget = keepGiven(blob, { images: textures, ...(webIfc ? { webIfc } : {}) });
     const release = () => {
-      given.delete(blob);
+      forget();
       [blob, ...Object.values(textures)].forEach((made) => {
         URL.revokeObjectURL(made);
       });
@@ -90,10 +108,8 @@ export const modelFile = ({ url, data, images, altitudeReference, format, webIfc
   }
   if (!url) throw new Error('isard: a model needs a url or data');
 
-  const base = typeof document === 'undefined' ? undefined : document.baseURI;
-  const href = base ? new URL(url, base).href : url;
-
-  if (webIfc) given.set(href, { webIfc });
+  const href = absoluteUrl(url);
+  const release = webIfc ? keepGiven(href, { webIfc }) : () => undefined;
 
   return {
     url: href,
@@ -101,9 +117,7 @@ export const modelFile = ({ url, data, images, altitudeReference, format, webIfc
     format,
     builtIn,
     colors: undefined,
-    release: () => {
-      if (webIfc) given.delete(href);
-    },
+    release,
   };
 };
 
@@ -167,11 +181,6 @@ export const positionOf = (numbers: Float64Array | undefined): ModelPosition | u
   if (lon === undefined || lat === undefined || altitude === undefined || heading === undefined) return undefined;
 
   return { lonLat: [lon, lat], altitude, heading };
-};
-
-/** @internal An IFC model's storeys shown to engine `engine`'s layer `id`: up to that one from the lowest, all when undefined */
-export const sendStoreys = (engine: Engine, id: number, storeys: number | undefined): void => {
-  engine.setModelStoreys(id, storeys);
 };
 
 /** @internal An IFC model's summary as the engine keeps it, its place left out when the file has none */

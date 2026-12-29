@@ -67,8 +67,8 @@ impl AnchorUniforms {
         let offset = camera_offset(camera.center, anchor.origin);
         let ((xh, xl), (yh, yl)) = (split(offset.x), split(offset.y));
         let ((x, y), level) = anchor.page;
-        // A shader's bias is its `DEPTH_BIAS` times this: WebGL's 2 × near × fraction, in a 0 to 1 clip depth (half
-        // as deep)
+        // A shader's bias is its `DEPTH_BIAS` times this: a fraction of the distance along the view moves a clip depth
+        // from 0 to 1 by near × the fraction
         let bias = camera.near;
         let [raster, raster_first, raster_style] = anchor.raster;
 
@@ -179,11 +179,13 @@ impl Drape {
         let generation = source.pool.generation();
         let pool = Some(source.pool.image().object());
 
-        if generation == self.generation {
+        let unmoved = self.pool == pool && self.extent == (min, max);
+
+        if generation == self.generation && unmoved {
             return;
         }
 
-        let same = self.texture.is_some() && self.generation != 0 && self.pool == pool && self.extent == (min, max);
+        let same = self.texture.is_some() && self.generation != 0 && unmoved;
         let elsewhere = same && source.pool.changed_outside(self.generation, (min, max)) == Some(true);
 
         self.generation = generation;
@@ -196,7 +198,8 @@ impl Drape {
         let table = pages::table(min, max, source.max_z, source.pool.loaded());
         self.first = table.first;
         self.level = table.level;
-        // Of the same size (its extent's): written over, not made again
+        // Of the same size (its extent's): written over, not made again. A device refuses none: a table is at most
+        // `pages::MAX_SIDE` a side
         if self.texture.as_ref().is_none_or(|texture| texture.size() != table.size) {
             self.texture = gpu.grid(TableFormat::Rgba8Uint, table.size).ok();
         }
@@ -302,7 +305,7 @@ impl Overlay {
         );
     }
 
-    /// Writes the anchor of a layer drawn into a page of the ground (`draping::OverlaidPages`) in `gpu`'s memory: its
+    /// Writes the anchor of a layer drawn into a page of the ground (`draping::LayerPages`) in `gpu`'s memory: its
     /// `origin`, the page's `side` (texels) its viewport; flat, no relief under it and no raster on it, off the globe
     pub fn prepare_page(&mut self, gpu: &dyn Gpu, camera: &LayerCamera, origin: DVec2, side: u32) {
         let side = f64::from(side);

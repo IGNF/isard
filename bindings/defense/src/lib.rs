@@ -53,14 +53,10 @@ pub fn tactical_graphic(
     // A position's longitude and latitude, its altitude left out
     let points: Vec<[f64; 2]> = serde_json::from_str::<Vec<Vec<f64>>>(points)?
         .iter()
-        .map(|point| {
-            [
-                point.first().copied().unwrap_or(f64::NAN),
-                point.get(1).copied().unwrap_or(f64::NAN),
-            ]
-        })
-        .collect();
-    let options: TacticalOptions = serde_json::from_str(options)?;
+        .map(|point| point.first_chunk::<2>().copied())
+        .collect::<Option<_>>()
+        .ok_or_else(|| JsError::new("isard: a control point is [longitude, latitude]"))?;
+    let options: TacticalOptions = serde_json::from_str(options).map_err(|e| JsError::new(&format!("isard: {e}")))?;
 
     Ok(json(&tactical::graphic(sidc, &points, &options)))
 }
@@ -75,7 +71,8 @@ pub fn tactical_graphic(
 pub fn merge_tactical(
     #[cfg_attr(isard_api, api(ts = "readonly (TacticalGraphic | undefined)[]", json))] graphics: &str,
 ) -> Result<String, JsError> {
-    let graphics: Vec<Option<TacticalGraphic>> = serde_json::from_str(graphics)?;
+    let graphics: Vec<Option<TacticalGraphic>> =
+        serde_json::from_str(graphics).map_err(|e| JsError::new(&format!("isard: {e}")))?;
 
     Ok(json(&tactical::merge(graphics.into_iter().flatten())))
 }
@@ -105,7 +102,7 @@ impl MilitarySymbolImages {
     ///
     /// Throws when `symbols` are not symbols
     pub fn missing(&self, symbols: &str, size: Option<f64>) -> Result<String, JsError> {
-        let symbols: Vec<Symbol> = serde_json::from_str(symbols)?;
+        let symbols: Vec<Symbol> = serde_json::from_str(symbols).map_err(|e| JsError::new(&format!("isard: {e}")))?;
 
         Ok(json(&self.images.missing(&symbols, size)))
     }
@@ -126,7 +123,7 @@ impl MilitarySymbolImages {
     ///
     /// Throws when `symbols` are not symbols
     pub fn icons(&self, symbols: &str, size: Option<f64>) -> Result<String, JsError> {
-        let symbols: Vec<Symbol> = serde_json::from_str(symbols)?;
+        let symbols: Vec<Symbol> = serde_json::from_str(symbols).map_err(|e| JsError::new(&format!("isard: {e}")))?;
 
         Ok(json(&self.images.icons(&symbols, size)))
     }

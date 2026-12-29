@@ -16,7 +16,8 @@ use isard_system::native::images::Image;
 use isard_system::native::video::Video;
 use isard_system::{VideoDecode, VideoFrame};
 use serde::Deserialize;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 
 /// The panorama's frame turned to east, north, up: a 360° photo's camera turned to its heading instead
 pub const IDENTITY: [f64; 9] = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
@@ -72,6 +73,8 @@ pub struct PlayedVideo {
     pub options: VideoOptions,
     pub klv: Vec<u8>,
     frames: Video,
+    /// The copy its decoder reads, for a video given by its URL; after `frames`, to be deleted once they are let go
+    _downloaded: Option<TemporaryFile>,
     /// Stays on its first frame: a screenshot, the same whenever it is taken
     still: bool,
     /// The time of the frame shown, seconds of the video
@@ -138,6 +141,9 @@ pub struct ShownPanorama {
     pub radius: f64,
     pub opacity: f32,
     pub image: Image,
+    /// Once shown: its set in the map's `panoramas`, the height it stands at (metres above the ellipsoid), when it was
+    /// first shown (ms)
+    pub placed: Option<(usize, f64, f64)>,
 }
 
 impl ShownPanorama {
@@ -177,6 +183,7 @@ pub fn panorama(json: &str, network: &Network) -> Result<ShownPanorama, String> 
         radius: options.background_distance.unwrap_or(BACKGROUND_DISTANCE),
         opacity: options.opacity.unwrap_or(1.0),
         image: read_image(&photo.url, network)?,
+        placed: None,
     })
 }
 
@@ -188,8 +195,16 @@ pub fn panorama(json: &str, network: &Network) -> Result<ShownPanorama, String> 
 /// When the JSON is not the options, the video or its metadata cannot be read, or this OS decodes no video yet
 pub fn video(json: &str, network: &Network, still: bool) -> Result<PlayedVideo, String> {
     let options: VideoOptions = serde_json::from_str(json).map_err(|e| format!("--video: {e}"))?;
-    let frames = isard_system::native::video::open(&video_file(&options.video, network)?)
-        .map_err(|e| format!("--video {}: {e}", options.video))?;
+    // The operating system's decoder reads a file, not a URL
+    let downloaded = if options.video.contains("://") {
+        let bytes = read(&options.video, network)?;
+
+        Some(TemporaryFile::write(&bytes, video_extension(&options.video))?)
+    } else {
+        None
+    };
+    let path = downloaded.as_ref().map_or(Path::new(&options.video), |file| &file.0);
+    let frames = isard_system::native::video::open(path).map_err(|e| format!("--video {}: {e}", options.video))?;
     let klv = match &options.klv {
         Some(at) => read(at, network)?,
         None => Vec::new(),
@@ -199,29 +214,46 @@ pub fn video(json: &str, network: &Network, still: bool) -> Result<PlayedVideo, 
         options,
         klv,
         frames,
+        _downloaded: downloaded,
         still,
         time: 0.0,
         failed: false,
     })
 }
 
-/// The file of the video at `at`: its path, or for a URL its download kept in the temporary folder under the URL's
-/// hash (the operating system's decoder reads a file, and tells its format by its extension)
-fn video_file(at: &str, network: &Network) -> Result<PathBuf, String> {
-    if !at.contains("://") {
-        return Ok(PathBuf::from(at));
+/// A file of the system's temporary folder, of this process alone, deleted once it is let go
+struct TemporaryFile(PathBuf);
+
+impl TemporaryFile {
+    /// A new one holding `bytes`; its extension tells the decoder the format
+    fn write(bytes: &[u8], extension: &str) -> Result<Self, String> {
+        static WRITTEN: AtomicU32 = AtomicU32::new(0);
+
+        let number = WRITTEN.fetch_add(1, Ordering::Relaxed);
+        let name = format!("isard-video-{}-{number}.{extension}", std::process::id());
+        // Made before the file is written: one written in part is deleted too
+        let file = Self(std::env::temp_dir().join(name));
+
+        std::fs::write(&file.0, bytes).map_err(|e| format!("{}: {e}", file.0.display()))?;
+
+        Ok(file)
     }
+}
 
-    let name = at.rsplit('/').next().unwrap_or(at);
-    let extension = name.rsplit_once('.').map_or("mp4", |(_, extension)| extension);
-    let hash = isard_system::fnv1a(at.as_bytes());
-    let file = std::env::temp_dir().join(format!("isard-video-{hash:016x}.{extension}"));
-
-    if !file.exists() {
-        std::fs::write(&file, read(at, network)?).map_err(|e| format!("{}: {e}", file.display()))?;
+impl Drop for TemporaryFile {
+    fn drop(&mut self) {
+        if let Err(error) = std::fs::remove_file(&self.0) {
+            eprintln!("isard-native: {} not deleted: {error}", self.0.display());
+        }
     }
+}
 
-    Ok(file)
+/// The extension of the file at a URL, its query and fragment left out; `mp4` when it has none
+fn video_extension(url: &str) -> &str {
+    let path = url.split(['?', '#']).next().unwrap_or(url);
+    let name = path.rsplit('/').next().unwrap_or(path);
+
+    name.rsplit_once('.').map_or("mp4", |(_, extension)| extension)
 }
 
 /// The bytes at a URL or in a file
@@ -229,7 +261,7 @@ fn read(at: &str, network: &Network) -> Result<Vec<u8>, String> {
     if at.contains("://") {
         network
             .get_blocking(&isard_system::Request::new(at))
-            .map_err(|e| format!("{at}: {e:?}"))?
+            .map_err(|e| format!("{at}: {e}"))?
             .ok_or_else(|| format!("{at}: not found"))
     } else {
         std::fs::read(at).map_err(|e| format!("{at}: {e}"))
@@ -245,4 +277,30 @@ fn read_image(at: &str, network: &Network) -> Result<Image, String> {
     let (width, height) = rgba.dimensions();
 
     Image::new(width, height, rgba.into_raw()).ok_or_else(|| format!("{at}: an empty image"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_temporary_file_lasts_as_long_as_it_is_held() {
+        let [first, second] = [b"one", b"two"].map(|bytes| TemporaryFile::write(bytes, "mp4").unwrap());
+        let path = first.0.clone();
+
+        assert_ne!(path, second.0);
+        assert_eq!(std::fs::read(&path).unwrap(), b"one");
+        assert_eq!(path.extension().unwrap(), "mp4");
+
+        drop(first);
+        assert!(!path.exists());
+        assert_eq!(std::fs::read(&second.0).unwrap(), b"two");
+    }
+
+    #[test]
+    fn a_video_s_extension_is_its_path_s() {
+        assert_eq!(video_extension("https://a.fr/drone/truck.ts?token=a/b.c"), "ts");
+        assert_eq!(video_extension("https://a.fr/truck.mp4#t=10.5"), "mp4");
+        assert_eq!(video_extension("https://a.fr/v1.2/stream"), "mp4");
+    }
 }

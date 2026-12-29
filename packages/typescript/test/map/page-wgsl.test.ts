@@ -1,8 +1,7 @@
 /**
  * What the map draws of the page's own WGSL (the effects, the ground layers, the shader layers) and the swipe between
  * layers, characterized: the engine's calls at creation, by each setter, on the engine made after a device loss, and at
- * removal. Recorded from the hand-written classes before they were declared in Rust; an intended difference is written
- * in the fixture's `stated`.
+ * removal. Recorded: a change of these calls shows here, and one meant is written in the fixture's `stated`.
  *
  *   ISARD_RECORD_PAGE_WGSL=1 bun test test/map/page-wgsl.test.ts    records the fixture again
  */

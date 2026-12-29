@@ -25,8 +25,7 @@ declare global {
 
 export class Bridge {
   private readonly listeners = new Map<string, Set<Listener>>();
-  /** Viewer messages sent before the page's own listeners or the host are there are not kept: hosts ask for the
-   * state on `ready` */
+  /** Whether the messages go through the local server too (`?bridge=1`): its events in, a POST out */
   private readonly http: boolean;
   private events: EventSource | undefined;
 
@@ -83,7 +82,8 @@ export class Bridge {
     if (isHostMessage(message)) this.apply(message);
   }
 
-  /** A message to the host, by every transport there is */
+  /** A message to the host, by every transport there is. Not kept for a listener that comes later: hosts ask for the
+   * state on `ready` */
   send(message: ViewerMessage): void {
     if (this.http) {
       fetch('bridge/message', {

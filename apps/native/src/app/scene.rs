@@ -1,4 +1,6 @@
-//! iOS's scene lifecycle (`UIScene`), which iOS 27 requires: an app that does not adopt it is stopped at launch. winit
+//! iOS's scene lifecycle (`UIScene`). An app built with the SDK of iOS 27 that does not adopt it is stopped at launch
+//! (Apple's technical note TN3187: "In the next major release following iOS 26, UIScene lifecycle will be required when
+//! building with the latest SDK; otherwise, your app won't launch"). winit
 //! 0.30 opens its window without a scene (`initWithFrame:`), so the app declares one scene in its `Info.plist`
 //! (`UIApplicationSceneManifest`, `scripts/build/ios-app.ts`) whose delegate is the class registered here: when the
 //! scene connects, the window winit made is given to it and shown. Either may come first (the window opens at
@@ -13,7 +15,7 @@ use std::cell::RefCell;
 pub const DELEGATE: &std::ffi::CStr = c"IsardSceneDelegate";
 
 thread_local! {
-    /// The scene connected, and winit's window, until both are there
+    /// The scene connected, and winit's window, kept for the app's life
     static SCENE: RefCell<Option<Retained<AnyObject>>> = const { RefCell::new(None) };
     static WINDOW: RefCell<Option<Retained<AnyObject>>> = const { RefCell::new(None) };
 }

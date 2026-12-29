@@ -96,7 +96,7 @@ map.addImage('pin', pin, { pixelRatio: 2 });  // an image, a canvas, ImageData, 
 map.addSymbols({
   data,
   text: (p) => p.name,
-  icon: (p) => (p.open ? 'pin' : 'pin-grey'),  // an image of the map; empty: none
+  icon: (p) => (p.open ? 'pin' : 'pin-grey'),  // an image of the map, now or added later; empty: none
   iconSize: 0.8,                          // or zoom stops
   iconAnchor: 'bottom',
   anchor: 'top',                          // the text under the anchor

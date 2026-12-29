@@ -61,9 +61,15 @@ impl Placement {
     ///
     /// # Errors
     ///
-    /// The text is not such a JSON object
-    pub fn from_json(json: &str) -> Result<Self, serde_json::Error> {
-        serde_json::from_str(json)
+    /// The text is not such a JSON object, or its position is not a longitude and a latitude, and a height or none
+    pub fn from_json(json: &str) -> Result<Self, String> {
+        let placement: Self = serde_json::from_str(json).map_err(|e| format!("the splats' placement: {e}"))?;
+
+        if !matches!(placement.position.len(), 2 | 3) {
+            return Err("the splats' position is not [longitude, latitude, height]".to_owned());
+        }
+
+        Ok(placement)
     }
 
     /// The matrix from the scene's axes (z up, x turned by `heading` from the east, `scale` metres a unit) to ECEF at
@@ -122,6 +128,13 @@ mod tests {
         assert_eq!(placement.scale, 1.0);
         assert_eq!(placement.up, Up::Y);
         assert_eq!(placement.radius, 100.0);
+    }
+
+    #[test]
+    fn splats_without_a_whole_position_are_refused_not_put_at_0_0() {
+        for json in ["{}", r#"{ "position": [2.35] }"#] {
+            assert!(Placement::from_json(json).is_err(), "{json}");
+        }
     }
 
     #[test]

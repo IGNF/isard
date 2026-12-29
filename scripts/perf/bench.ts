@@ -5,24 +5,26 @@
  * page measures (`apps/bench/src/scenario.ts`), the bytes downloaded in each phase, the workers' included, as Chrome
  * counts them on the wire.
  *
- *   bun run bench buildings             Bâtiments 3D: isard, iTowns, CesiumJS, Horizon (also lidar, relief, tiles3d)
+ *   bun run bench buildings             Bâtiments 3D: isard, iTowns, CesiumJS (also lidar, relief, tiles3d)
  *   bun run bench relief --headed       in a window (the machine's GPU as a page has it)
  *   bun run bench lidar --angle=vulkan  headless on the GPU through ANGLE's Vulkan (Linux)
- *   bun run bench tiles3d --engines=cesium,horizon   some of the scene's engines only
+ *   bun run bench relief --engines=cesium,horizon   some of the scene's engines only
  *
  * Chrome: CHROME_PATH, else the installed one (`chrome.ts`). Behind a proxy, `https_proxy`.
  */
 import { existsSync } from 'node:fs';
-import { join, normalize } from 'node:path';
+import { join } from 'node:path';
 import puppeteer, { type CDPSession, type Target } from 'puppeteer-core';
+import { readArgs } from '../shared/args.ts';
 import { gpuFlags, proxyFlags, systemChrome } from '../shared/chrome.ts';
+import { takeMeasureLock } from '../shared/measure-lock.ts';
+import { serveFiles } from '../shared/server.ts';
 import { ISOLATED, proxy as viaProxy } from './bench-server.ts';
 
 const root = join(import.meta.dir, '../..');
-const args = process.argv.slice(2);
-const option = (name: string) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
-const scene = args.find((a) => !a.startsWith('--')) ?? 'buildings';
-const headed = args.includes('--headed');
+const { named, has, option } = readArgs();
+const scene = named[0] ?? 'buildings';
+const headed = has('headed');
 const angle = option('angle');
 const ENGINES: Record<string, string[]> = {
   // CesiumJS and Horizon read no COPC; Horizon 26.1.1 refuses Bâtiments 3D (3D Tiles 1.1) and requests no tile of
@@ -34,42 +36,39 @@ const ENGINES: Record<string, string[]> = {
 };
 /** `--engines=cesium,horizon`: some of the scene's engines only */
 const chosen = option('engines')?.split(',');
-const engines = ENGINES[scene]?.filter((engine) => !chosen || chosen.includes(engine));
+const available = ENGINES[scene];
 
-if (!engines) {
+if (!available) {
   console.error(`No scene ${scene}: ${Object.keys(ENGINES).join(', ')}`);
   process.exit(1);
 }
+
+const unknown = chosen?.filter((engine) => !available.includes(engine)) ?? [];
+
+if (unknown.length) {
+  console.error(`The scene ${scene} has no engine ${unknown.join(', ')}: ${available.join(', ')}`);
+  process.exit(1);
+}
+
+const engines = available.filter((engine) => !chosen || chosen.includes(engine));
+
 if (!existsSync(join(root, 'apps/bench/dist/itowns.js'))) {
   console.error('The benchmark is not built (bun run build:bench)');
   process.exit(1);
 }
 
-const server = Bun.serve({
-  hostname: '127.0.0.1',
-  port: 0,
-  idleTimeout: 60,
-  async fetch(request) {
-    const path = normalize(new URL(request.url).pathname).replace(/^(\.\.[/\\])+/, '');
-    const proxied = await viaProxy(path);
+await takeMeasureLock();
 
-    if (proxied) return proxied;
-    if (!path.startsWith('/bench/')) return new Response('Not found', { status: 404 });
-
-    const local = `apps/bench/${path.slice('/bench/'.length)}`;
-    const file = Bun.file(join(root, local.endsWith('/') ? `${local}index.html` : local));
-
-    return (await file.exists())
-      ? new Response(file, { headers: ISOLATED })
-      : new Response('Not found', { status: 404 });
-  },
+const { origin, stop } = serveFiles(root, {
+  mounts: [['/bench/', 'apps/bench/']],
+  route: viaProxy,
+  headers: () => ISOLATED,
 });
 const browser = await puppeteer.launch({
   executablePath: systemChrome(),
   headless: !headed,
   args: [
     '--ignore-gpu-blocklist',
-    '--enable-unsafe-webgpu',
     '--no-sandbox',
     '--window-size=1280,890',
     // A window behind another or in the background keeps its frames (Chrome slows them otherwise, and the fps with)
@@ -139,7 +138,7 @@ const play = async (engine: string): Promise<{ result: Result; mb: Map<string, n
   browser.on('targetcreated', attach);
   count(main);
   await main.send('Network.enable');
-  await page.goto(`http://127.0.0.1:${server.port}/bench/${engine}.html?scenario=${scene}`, {
+  await page.goto(`${origin}/bench/${engine}.html?scenario=${scene}`, {
     waitUntil: 'load',
   });
 
@@ -205,7 +204,7 @@ console.log(`|---|${reference.map(() => '---').join('|')}|`);
   row('Downloaded (MB, whole run)', ({ mb }) => total(mb)),
   row('JavaScript heap (MB, page)', ({ result }) => result.heapMb ?? 'n/a'),
   row('JavaScript + WebAssembly (MB, workers included)', ({ result }) => result.jsMb ?? 'n/a'),
-  row('GPU memory allocated (MB)', ({ result }) => result.gpuMb ?? 'n/a'),
+  row('GPU memory allocated (MB)', ({ result }) => result.gpuMb ?? 'not measured'),
 ].forEach((line) => {
   console.log(line);
 });
@@ -220,4 +219,4 @@ reference.forEach(({ result, mb }) => {
 });
 
 await browser.close();
-server.stop(true);
+stop();

@@ -1,7 +1,17 @@
 # cargo-deny (the checks): the crates' dependencies vetted on every push. Known vulnerabilities and unmaintained crates
 # (the RustSec advisory database), licences compatible with the MIT licence, crates from crates.io only
 [graph]
-targets = ["wasm32-unknown-unknown", "x86_64-unknown-linux-gnu"]
+# What is shipped or built from here: the modules, the command line (release.yml), the native application, the iOS one
+targets = [
+  "wasm32-unknown-unknown",
+  "x86_64-unknown-linux-gnu",
+  "aarch64-unknown-linux-gnu",
+  "aarch64-apple-darwin",
+  "x86_64-apple-darwin",
+  "x86_64-pc-windows-msvc",
+  "aarch64-apple-ios",
+  "aarch64-apple-ios-sim",
+]
 all-features = true
 
 [advisories]
@@ -14,6 +24,8 @@ version = 2
 # CDLA-Permissive-2.0: webpki-roots, Mozilla's root certificates the native application's HTTPS client trusts
 allow = ["MIT", "Apache-2.0", "Zlib", "Unicode-3.0", "ISC", "BSD-2-Clause", "BSD-3-Clause", "CDLA-Permissive-2.0"]
 confidence-threshold = 0.9
+# The fuzz targets' alone (fuzz/, vetted by fuzz.yml), never shipped: libFuzzer itself, permissive as MIT
+exceptions = [{ allow = ["NCSA"], crate = "libfuzzer-sys" }]
 
 [bans]
 # Two versions of a crate: worth knowing (size of the module), not an error

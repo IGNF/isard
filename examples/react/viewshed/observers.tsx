@@ -215,7 +215,15 @@ export const ObserverPins = ({ observers, standOn, surfaces }: PinsProps) => {
 };
 
 /** The panel of a viewshed example */
-export const ObserversPanel = ({ title, observers }: { title: string; observers: Observers }) => {
+export const ObserversPanel = ({
+  title,
+  observers,
+  credit,
+}: {
+  title: string;
+  observers: Observers;
+  credit?: string;
+}) => {
   const { list, clear, opacity, setOpacity } = observers;
 
   return (
@@ -243,6 +251,7 @@ export const ObserversPanel = ({ title, observers }: { title: string; observers:
           />
         </label>
       </p>
+      {credit && <p className="credit">{credit}</p>}
     </div>
   );
 };

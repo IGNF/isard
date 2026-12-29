@@ -4,7 +4,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { type Api, type Config, checkedApi, region, type Target } from 'wasm-facade';
+import { type Api, type Config, checkedApi, type Target } from 'wasm-facade';
 import { camel, kebab, pyDoc, pyType, snake, tsType } from './model.ts';
 import { modelOf } from './patterns.ts';
 import { element } from './targets/element.ts';
@@ -134,6 +134,8 @@ describe('patterns', () => {
     if (pins) pins.methods = (pins.methods ?? []).filter((m) => m.api.adds);
     options?.fields?.forEach((f) => {
       delete f.api.convert;
+      // Read by its settings, taken out above: an option of its creation then
+      f.api.option = true;
     });
     bare.items = bare.items.filter((item) => !item.api.preset);
 
@@ -285,11 +287,39 @@ test("a map method's component sets an object, its props the object's fields", (
   expect(() => modelOf(timed)).toThrow('set_time: a component sets one value, an object its props are the fields of');
 });
 
-test('a region replaced between its markers, the rest kept', () => {
-  const file = 'a\n  // <api:x> made\n  old\n  // </api:x>\nb\n';
+describe('a declaration nothing would read is refused', () => {
+  test('a key misspelled', () => {
+    const broken = structuredClone(api);
+    const item = broken.items.find((i) => i.api.map_layer);
 
-  expect(region(file, 'x', '  new', '//')).toBe('a\n  // <api:x> made\n  new\n  // </api:x>\nb\n');
-  expect(() => region(file, 'y', '', '//')).toThrow('no region');
+    if (item) item.api.creatoin = 'made';
+    expect(() => modelOf(broken)).toThrow('no key `creatoin`');
+  });
+
+  test('a default that is not a text', () => {
+    const broken = structuredClone(api);
+    const setting = broken.items.flatMap((item) => item.methods ?? []).find((m) => m.api.setting);
+
+    if (setting) setting.api.default = 2;
+    expect(() => modelOf(broken)).toThrow('`default` takes a text, not 2');
+  });
+
+  test('a method of a map layer without a pattern', () => {
+    const broken = structuredClone(api);
+    const layer = broken.items.find((i) => i.api.map_layer);
+
+    layer?.methods?.push({
+      name: 'stats',
+      export: 'stats',
+      doc: '',
+      params: [],
+      returns: null,
+      async: false,
+      flags: [],
+      api: {},
+    });
+    expect(() => modelOf(broken)).toThrow('.stats matches no pattern');
+  });
 });
 
 /** The configuration the targets get: isard's targets read only its `[imports]` */

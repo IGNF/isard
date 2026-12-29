@@ -27,7 +27,7 @@ const PURE = [
 ];
 /** What they never depend on */
 const FORBIDDEN =
-  /^(wgpu(-.*)?|naga|web-sys|js-sys|wasm-bindgen(-.*)?|isard-bindings-engine|isard-tools|isard-native)$/;
+  /^(wgpu(-.*)?|naga|web-sys|js-sys|wasm-bindgen(-.*)?|objc2-(metal.*|quartz-core)|isard-bindings-engine|isard-tools|isard-native)$/;
 /** The GPU interface: without a feature, no GPU API in its tree; with `metal` alone, no wgpu (`OTHER_BACKENDS`) */
 const RHI = 'isard-rhi';
 const GPU_API = /^(wgpu(-.*)?|naga|objc2(-.*)?|web-sys|js-sys|wasm-bindgen(-.*)?)$/;
@@ -88,7 +88,7 @@ const rhiProblems = async (): Promise<string[]> => {
   return [...bare, ...metal];
 };
 
-/** The native application: the target's crates alone, its picture tests too, none of the page's crates (`bindings/`) */
+/** The native application: the crates of `crates/` alone, its picture tests too, none of the page's crates (`bindings/`) */
 const NATIVE_APPLICATION = 'isard-native';
 const nativeApplicationProblems = async (): Promise<string[]> => {
   const bindings = new Set(
@@ -108,7 +108,7 @@ const nativeApplicationProblems = async (): Promise<string[]> => {
 const fromRoot = (path: string) => relative(root, path).split('\\').join('/');
 
 /**
- * The target's three levels, one folder each in `crates/` (docs/contribute/target.md): the domain says what to show,
+ * The three levels, one folder each in `crates/` (docs/contribute/decisions.md): the domain says what to show,
  * the technique how to draw or compute without knowing what a map is, the systems touch the outside. A level depends
  * only on the levels below it, and on its own: the domain on everything, the technique on the systems, the systems on
  * nothing of `crates/`
@@ -122,7 +122,7 @@ const levelOf = (path: string): string | undefined => {
   return top === 'crates' ? level : undefined;
 };
 
-/** The target's crates outside a level's folder, or depending on a level above their own */
+/** The crates of `crates/` outside a level's folder, or depending on a level above their own */
 const levelProblems = metadata.packages
   .filter((pkg) => levelOf(pkg.manifest_path) !== undefined)
   .flatMap((pkg) => {
@@ -169,9 +169,9 @@ const builtOnProblems = metadata.packages.flatMap((pkg) => {
 });
 
 /**
- * The browser in the target's crates: the crates of `crates/` are pure libraries, but `isard-system`, whose `web`
+ * The browser in the crates: those of `crates/` are pure libraries, but `isard-system`, whose `web`
  * feature is the browser's side of the ports, and `isard-rhi`, whose `wgpu` feature is WebGPU in the browser
- * (docs/contribute/target.md: `js_sys` and `web_sys` only in `isard-system::web` and the RHI's backends). Checked by
+ * (docs/contribute/domain.md, rule 7: `js_sys` and `web_sys` only in `isard-system::web` and the RHI's backends). Checked by
  * folder, every crate of `crates/` with every feature, those two without that feature: wasm-bindgen, web-sys and js-sys
  * nowhere in their trees, and declared by those two only optional, behind that feature
  */

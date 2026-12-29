@@ -1,13 +1,15 @@
 /** A map's description given back (`toSpec`) and the map brought to another one (`setSpec`), only what changed applied */
 import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import type { FeatureCollection } from '../../src/util/geojson.ts';
+import type { FakeEngine } from '../shared/fakes.ts';
 import { mapHarness } from '../shared/map-harness.ts';
+import { callsOf } from './engine-calls.ts';
 
 const { GeoMap, create, fetchMock } = await mapHarness();
 const { LineLayer } = await import('../../src/data/features.api.ts');
 
 const passthrough = fetchMock.getMockImplementation();
-const routes = new Map<string, () => Response>();
+const routes = new Map<string, () => Response | Promise<Response>>();
 
 fetchMock.mockImplementation(async (url: unknown) => {
   const answer = routes.get(String(url));
@@ -179,19 +181,101 @@ describe('setSpec', () => {
     expect(map.toSpec().controls).toEqual([{ type: 'scale', maxWidth: 200 }]);
   });
 
+  test("a background no longer described goes back to the body's: black off the Earth", async () => {
+    for (const [body, color] of [
+      ['moon', '#000000'],
+      ['earth', '#f2f2f0'],
+    ] as const) {
+      const { map } = await create({ body, background: '#ff0000' });
+      const setBackground = spyOn(GeoMap.prototype, 'setBackground');
+
+      await map.setSpec({ body });
+      expect(setBackground.mock.calls).toEqual([[color]]);
+      setBackground.mockRestore();
+    }
+  });
+
   test('another body throws: a map keeps its body', async () => {
     const { map } = await create();
 
-    expect(map.setSpec({ body: 'moon' })).rejects.toThrow('keeps its body');
+    await expect(map.setSpec({ body: 'moon' })).rejects.toThrow('keeps its body');
   });
 
   test("toSpec's description makes the same map again", async () => {
-    const { map } = await create({
+    const { map, engine } = await create({
       sky: false,
+      center: [2.35, 48.85],
+      time: Date.UTC(2024, 5, 21),
+      zoom: 12,
       layers: [raster, { type: 'lines', id: 'rivers', data: line(2), color: ['get', 'color'] }],
     });
-    const { map: again } = await create(map.toSpec());
+    const { map: again, engine: engineAgain } = await create(map.toSpec());
 
     expect(again.toSpec()).toEqual(map.toSpec());
+    // What the description would leave out is missing on both sides above: the engines asked for the same too.
+    // `setCamera` is handed the options whole, the camera is compared as the engine keeps it
+    const asked = (of: FakeEngine) => callsOf(of).filter((call) => !call.startsWith('setCamera'));
+
+    expect(asked(engine)).toContain('setSky(false)');
+    expect(asked(engineAgain)).toEqual(asked(engine));
+    expect(again.getCamera()).toEqual(map.getCamera());
+    expect(map.getCamera()).toMatchObject({ center: [2.35, 48.85], zoom: 12 });
+  });
+});
+
+describe('setSpec, files read and descriptions following each other', () => {
+  const url = 'https://data.test/rivers.geojson';
+  const lines = (n: number) => ({ type: 'lines' as const, id: `rivers-${n}`, data: line(n) });
+  const ids = (map: Awaited<ReturnType<typeof create>>['map']) =>
+    map.toSpec().layers?.map((l) => ('id' in l ? l.id : undefined));
+  /** The line layers on the map */
+  const drawn = (map: object) => (Reflect.get(map, 'layers') as object[]).filter((l) => l instanceof LineLayer);
+
+  test('two given without waiting: the map ends as the last says, nothing left of the first', async () => {
+    const { map } = await create();
+    let answer: (response: Response) => void = () => undefined;
+
+    routes.set(url, () => new Promise<Response>((resolve) => (answer = resolve)));
+
+    const first = map.setSpec({ layers: [{ type: 'lines', id: 'slow', data: url }] });
+    const second = map.setSpec({ layers: [lines(1)] });
+
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    answer(Response.json(line(1)));
+    await Promise.all([first, second]);
+    expect(ids(map)).toEqual(['rivers-1']);
+    expect(drawn(map)).toHaveLength(1);
+  });
+
+  test('a file that cannot be read rejects and leaves the layers as they were; the next description is applied', async () => {
+    const { map } = await create({ layers: [lines(1)] });
+
+    routes.set(url, () => new Response('', { status: 404 }));
+    await expect(map.setSpec({ layers: [lines(2), { type: 'lines', id: 'gone', data: url }] })).rejects.toThrow('404');
+    expect(ids(map)).toEqual(['rivers-1']);
+    expect(drawn(map)).toHaveLength(1);
+    await map.setSpec({ layers: [lines(3)] });
+    expect(ids(map)).toEqual(['rivers-3']);
+  });
+
+  test('a layer added while a description is brought stays', async () => {
+    const { map } = await create();
+
+    routes.set(url, () => Response.json(line(1)));
+
+    const brought = map.setSpec({ layers: [{ type: 'lines', id: 'file', data: url }] });
+
+    map.add({ type: 'lines', id: 'mine', data: line(1) } as Parameters<typeof map.add>[0]);
+    await brought;
+    expect(ids(map)).toEqual(['file', 'mine']);
+  });
+
+  test('a quality the description no longer gives is the default again', async () => {
+    const { map } = await create();
+
+    await map.setSpec({ quality: 'low' });
+    expect(map.toSpec().quality).toBe('low');
+    await map.setSpec({});
+    expect(map.toSpec().quality ?? 'high').toBe('high');
   });
 });

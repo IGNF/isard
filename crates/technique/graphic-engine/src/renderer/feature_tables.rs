@@ -96,6 +96,18 @@ pub fn style_translucent(style: &[f32], alpha: usize) -> bool {
     style.as_chunks::<FLOATS>().0.iter().any(|s| s[alpha] < 1.0)
 }
 
+/// The most the two sizes of a feature of a style (`FLOATS` per feature) add up to, whatever the zoom
+fn largest_sizes(style: &[f32]) -> f32 {
+    let largest = |values: &[f32]| values.iter().copied().fold(0.0, f32::max);
+
+    style
+        .as_chunks::<FLOATS>()
+        .0
+        .iter()
+        .map(|s| largest(&s[SIZE + 4..SIZE + 8]) + largest(&s[SIZE2 + 4..SIZE2 + 8]))
+        .fold(0.0, f32::max)
+}
+
 /// Whether a ramp (RGBA bytes) has a color with an alpha under 1
 #[must_use]
 pub fn ramp_translucent(rgba: &[u8]) -> bool {
@@ -167,6 +179,8 @@ pub struct FeatureTables {
     /// A feature's color or the ramp has an alpha under 1 (`colors_translucent`)
     translucent_style: bool,
     translucent_ramp: bool,
+    /// The most a feature's two sizes add up to, at any zoom (`largest_sizes`)
+    largest_sizes: f32,
     /// Per feature: its color or its second color (the one it moves to with the zoom, a vector tile's: opaque at a
     /// tile's first zoom, maybe translucent at its last) has an alpha under 1 (`zoom_colors_translucent_in`)
     translucent: Vec<bool>,
@@ -204,6 +218,7 @@ impl FeatureTables {
             ramp_range: None,
             translucent_style: false,
             translucent_ramp: false,
+            largest_sizes: 0.0,
             translucent: vec![false; count],
             color_keys: vec![0; count],
             varied_colors: false,
@@ -239,6 +254,10 @@ impl FeatureTables {
         self.varied_colors = (kept && !given.is_empty()) || colors.iter().any(|c| Some(&c[..4]) != first);
 
         self.translucent_style = translucent || (kept && self.translucent_style);
+
+        let largest = largest_sizes(given);
+
+        self.largest_sizes = if kept { largest.max(self.largest_sizes) } else { largest };
         // The alphas of its color and of its second color
         for (feature_translucent, feature_style) in self.translucent.iter_mut().zip(given.as_chunks::<FLOATS>().0) {
             *feature_translucent = feature_style[3] < 1.0 || feature_style[7] < 1.0;
@@ -250,6 +269,13 @@ impl FeatureTables {
         }
 
         gpu.write_table(&self.styles, bytemuck::cast_slice(&self.layout.pack(given)));
+    }
+
+    /// The most the two sizes of a feature add up to, at any zoom (a circle's radius and its stroke's width), of the
+    /// styles given by `set_style`
+    #[must_use]
+    pub fn largest_sizes(&self) -> f32 {
+        self.largest_sizes
     }
 
     /// The texels of every feature (a vector tile's, packed by `renderer::feature_texels` in its
@@ -326,7 +352,7 @@ impl FeatureTables {
     }
 
     /// How many times its tables were written (styles, values, visibility, ramp): what is drawn from them into a page
-    /// of the ground is drawn again when it changes (`draping::Overlaid`)
+    /// of the ground is drawn again when it changes (`ground_pages::PageContent`)
     #[must_use]
     pub fn version(&self) -> u64 {
         self.version.get()

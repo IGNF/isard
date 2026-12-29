@@ -2,17 +2,15 @@
 //! `scripts/test/maplibre-style-fixture.ts` from `@maplibre/maplibre-gl-style-spec`): the fixture's expressions and
 //! filters, then the values and filters of recorded styles on features of recorded tiles.
 
+mod common;
+
+use common::{gunzipped, root};
 use isard_layers::maplibre_style::expression::{Compiler, Context, Name, Properties};
 use isard_layers::maplibre_style::filter::Filter;
 use isard_layers::maplibre_style::json::Json as StyleJson;
 use isard_layers::maplibre_style::value::Value;
 use isard_layers::mvt::{self, GeometryType};
 use serde_json::{Map, Value as Json};
-use std::io::Read as _;
-
-fn root() -> String {
-    format!("{}/../../..", env!("CARGO_MANIFEST_DIR"))
-}
 
 fn fixture() -> Json {
     let text = std::fs::read_to_string(format!("{}/tests/fixtures/maplibre-style.json", root())).expect("the fixture");
@@ -23,17 +21,6 @@ fn fixture() -> Json {
 /// A value of the fixture as the style's reader holds it
 fn ours(v: &Json) -> StyleJson {
     StyleJson::parse(&v.to_string()).expect("JSON")
-}
-
-fn gunzipped(file: &str) -> Vec<u8> {
-    let raw = std::fs::read(format!("{}/{file}", root())).expect("a recording");
-    let mut out = Vec::new();
-
-    flate2::read::GzDecoder::new(raw.as_slice())
-        .read_to_end(&mut out)
-        .expect("gzipped");
-
-    out
 }
 
 /// A feature's properties from the fixture's JSON
@@ -115,7 +102,26 @@ fn matches(actual: &Value, expected: &Json, tolerance: f64) -> bool {
 }
 
 /// Where isard's evaluation differs from MapLibre's, known, with why
-const KNOWN: &[(&str, &str)] = &[];
+const KNOWN: &[(&str, &str)] = &[
+    ("* of a text", "isard reads a text as its number, MapLibre refuses it"),
+    (
+        "min of what is not a number",
+        "isard leaves NaN out, MapLibre gives it (the default, then)",
+    ),
+    ("interpolate of what is not a number", "isard takes the last stop"),
+    (
+        "step of what is not a number",
+        "isard takes the first output, MapLibre raises an error (the default, then)",
+    ),
+    (
+        "to-color of a list with an alpha",
+        "MapLibre takes its channels as already multiplied by the alpha, and divides them by it (red 2 here)",
+    ),
+    ("step to a missing property, coalesced", UNTYPED),
+    ("case to a missing property, coalesced", UNTYPED),
+    ("image of a missing property, coalesced", UNTYPED),
+];
+const UNTYPED: &str = "MapLibre checks the output against the type the property expects, isard's compiler has no types";
 
 #[test]
 fn the_expressions_and_filters_evaluate_as_maplibre_s() {
@@ -160,7 +166,8 @@ fn the_expressions_and_filters_evaluate_as_maplibre_s() {
         let ctx = Context {
             zoom: 12.0,
             geometry_type: geometry_type(case.get("geometryType").and_then(Json::as_u64).unwrap_or(2)),
-            id: None,
+            // The fixture's `ID`
+            id: Some(7.0),
             properties: &props,
         };
 
@@ -213,7 +220,7 @@ fn the_values_and_filters_of_recorded_styles_evaluate_as_maplibre_s() {
             let ctx = Context {
                 zoom,
                 geometry_type: f.map_or(GeometryType::Line, mvt::TileFeature::geometry_type),
-                id: f.and_then(mvt::TileFeature::id),
+                id: f.and_then(mvt::TileFeature::id).map(|id| id as f64),
                 properties: p.as_ref().map_or(&none as &dyn Properties, |p| p as &dyn Properties),
             };
             let mut compiler = Compiler::default();
@@ -249,7 +256,7 @@ fn the_values_and_filters_of_recorded_styles_evaluate_as_maplibre_s() {
             let ctx = Context {
                 zoom,
                 geometry_type: f.geometry_type(),
-                id: f.id(),
+                id: f.id().map(|id| id as f64),
                 properties: &p,
             };
 

@@ -1,8 +1,9 @@
 //! The task of a vector tile, as the engine hands it to its `Tasks` (`isard_system::ports::tasks`): the shared state
 //! (`TaskStyle`, the layer's style broadcast once to every worker), the input naming the tile and the style's version
 //! (`VectorTileTask`), and the one function both the workers and the native threads run (`run`: the tile
-//! prepared and packed, or its styles alone when the task restyles it, the style's paint changed). Each host downloads the source tile its own way (the workers through their cache of decoded
-//! tiles, the native threads through `download_or_read`).
+//! prepared and packed, or its styles alone when the task restyles it, the style's paint changed). Each host downloads
+//! the source tile its own way (the workers through their cache of decoded tiles, the native threads through
+//! `download_or_read`).
 
 use super::packed::{self, pack, pack_styles};
 use super::prepare::{PreparedTile, prepare_decoded};
@@ -16,8 +17,10 @@ use crate::maplibre_style::json::Json;
 use crate::maplibre_style::{self, Style};
 use crate::mvt;
 use crate::xyz::download::download_or_read;
+use crate::xyz::template::tile_url;
 use futures_util::future::try_join_all;
 use glam::DVec2;
+use isard_geodesy::body::Body;
 use isard_map::camera::tiles::key_tile;
 use isard_system::{Clock, Fetch, IntoBytes, Priority};
 use std::sync::OnceLock;
@@ -72,14 +75,14 @@ impl TaskStyle {
         format!(r#"{{"tiles":{tiles},"maxzoom":{max_zoom},"roofs":"{roofs}","layers":{layers}}}"#)
     }
 
-    /// The JSON `to_json` made, with labels: the style's `symbol` and `fill-extrusion` layers (`labels`, a JSON list,
-    /// numbered as in the style), its `glyphs` URL, whether a label in a building stands on its roof
+    /// The JSON `to_json` made, with `labels`: a JSON object of the style's `symbol` and `fill-extrusion` layers
+    /// (`layers`, numbered as in the style), its `glyphs` URL, whether a label in a building stands on its roof
+    /// (`roofs`) and its `sprites` (`VectorTileLayer::labels_of_style` writes it)
     #[must_use]
-    pub fn with_labels(json: &str, labels: &str, glyphs: &str, roofs: bool) -> String {
-        let glyphs = Json::String(glyphs.to_owned());
+    pub fn with_labels(json: &str, labels: &str) -> String {
         let style = json.strip_suffix('}').unwrap_or(json);
 
-        format!(r#"{style},"labels":{{"glyphs":{glyphs},"roofs":{roofs},"layers":{labels}}}}}"#)
+        format!(r#"{style},"labels":{labels}}}"#)
     }
 
     /// Read from the bytes broadcast (`to_json`)
@@ -94,16 +97,18 @@ impl TaskStyle {
             json.get(key)
                 .ok_or_else(|| format!("a vector tile style without \"{key}\""))
         };
+        let wrong = |key: &str| format!("a vector tile style whose \"{key}\" is not one");
         let roofs = match field("roofs")?.as_str() {
+            Some("data") => RoofMode::Data,
             Some("generated") => RoofMode::Generated,
             Some("flat") => RoofMode::Flat,
-            _ => RoofMode::Data,
+            _ => return Err(wrong("roofs")),
         };
 
         Ok(Self {
             style: Style::from_json(&json).map_err(|e: maplibre_style::Error| e.to_string())?,
-            tiles: field("tiles")?.as_str().unwrap_or_default().to_owned(),
-            max_zoom: field("maxzoom")?.as_f64().unwrap_or(0.0) as u8,
+            tiles: field("tiles")?.as_str().ok_or_else(|| wrong("tiles"))?.to_owned(),
+            max_zoom: field("maxzoom")?.as_f64().ok_or_else(|| wrong("maxzoom"))? as u8,
             roofs,
             labels: json.get("labels").map(|labels| TaskLabels {
                 style: LabelStyle::from_json(labels).with_sprites(labels.get("sprites").unwrap_or(&Json::Null)),
@@ -120,10 +125,8 @@ impl TaskStyle {
     pub fn source_url(&self, task: &VectorTileTask) -> String {
         let [z, x, y] = task.source_tile(self.max_zoom);
 
-        self.tiles
-            .replace("{z}", &z.to_string())
-            .replace("{x}", &x.to_string())
-            .replace("{y}", &y.to_string())
+        // A level is under 256 (`tile_key`)
+        tile_url(&self.tiles, (z as u8, x, y), &Body::EARTH)
     }
 }
 
@@ -225,13 +228,19 @@ pub async fn download_and_run<F: Fetch<Body: AsRef<[u8]> + IntoBytes + for<'a> F
     let url = style.source_url(&task);
     let body = source_bytes(fetch, clock, style, &url).await?;
     let source = body.as_ref().map_or(&[][..], AsRef::as_ref);
-    let (packed, _, _, missing) = run_labelled((style, task.version), &task, source, &[])?;
+    let (packed, _, _, missing) = run_labelled((style, task.version), &task, source, &[], clock.now())?;
 
     // Glyph ranges its labels lacked: read, then the tile labelled again (a thread's first tiles of a font)
     if let Some(labels) = &style.labels
         && !missing.is_empty()
     {
-        labels.glyphs.load(fetch, clock, &missing).await;
+        for warning in labels.glyphs.load(fetch, clock, &missing).await {
+            // Run by the native threads; the page's workers say it themselves
+            #[cfg(all(feature = "native", not(target_arch = "wasm32")))]
+            isard_system::platform::warn(&warning);
+            #[cfg(not(all(feature = "native", not(target_arch = "wasm32"))))]
+            drop(warning);
+        }
 
         return Ok(run((style, task.version), &task, source, &[])?.0);
     }
@@ -288,16 +297,18 @@ pub fn run(
     source: &[u8],
     covered: &[[f64; 4]],
 ) -> Result<(Vec<u64>, Vec<String>), String> {
-    run_labelled((style, version), task, source, covered).map(|(packed, patterns, _, _)| (packed, patterns))
+    // The glyph ranges that failed stay blank: nothing here asks for them
+    run_labelled((style, version), task, source, covered, f64::NEG_INFINITY)
+        .map(|(packed, patterns, _, _)| (packed, patterns))
 }
 
 /// A tile packed, its patterns' names, its labels and the glyph ranges they lacked (`run_labelled`)
 pub type Labelled = (Vec<u64>, Vec<String>, TileLabels, Vec<GlyphRange>);
 
-/// `run`, with the tile's labels (also in the buffer, for the native engine) and the glyph ranges they lacked, not
-/// read yet by this worker (`GlyphRanges::load`; then run again): the tile decoded once for its drawing and its labels,
-/// as `MapLibre` builds all the style layers of a source's tile in one pass. A style without drawn layers (`layers:
-/// []`, labels over a ground the source does not draw) gives its labels alone
+/// `run`, with the tile's labels (also in the buffer, for the native engine) and the glyph ranges they lacked at
+/// `now` (ms), to be read by this worker (`GlyphRanges::load`; then run again): the tile decoded once for its drawing
+/// and its labels, as `MapLibre` builds all the style layers of a source's tile in one pass. A style without drawn
+/// layers (`layers: []`, labels over a ground the source does not draw) gives its labels alone
 ///
 /// # Errors
 ///
@@ -307,6 +318,7 @@ pub fn run_labelled(
     task: &VectorTileTask,
     source: &[u8],
     covered: &[[f64; 4]],
+    now: f64,
 ) -> Result<Labelled, String> {
     if task.restyle {
         let styled = restyle((style, version), task, source, covered)?;
@@ -332,7 +344,7 @@ pub fn run_labelled(
     let (tile_labels, missing) = labels.map_or_else(Default::default, |l| {
         let (tile, within) = label_tile(task, style.max_zoom, l.roofs);
 
-        l.glyphs.label(&l.style, &layers, &tile, within)
+        l.glyphs.label(&l.style, &layers, &tile, within, now)
     });
     let tile = if task.labels_alone {
         PreparedTile::default()
@@ -358,19 +370,19 @@ pub fn run_labelled(
 /// deepest level the task's own tile (its Mercator box), which keeps the labels placed in it
 fn label_tile(task: &VectorTileTask, max_zoom: u8, roofs: bool) -> (LabelTile, Option<[DVec2; 2]>) {
     let (z, x, y) = task.tile();
-    let [sz, sx, sy] = task.source_tile(max_zoom);
+    let [source_z, source_x, source_y] = task.source_tile(max_zoom);
     let tile = LabelTile {
-        z: sz,
-        x: sx,
-        y: sy,
+        z: source_z,
+        x: source_x,
+        y: source_y,
         zoom: f64::from(z),
         roofs,
     };
-    let n = f64::from(1_u32 << z);
-    let within = (u32::from(z) > sz).then(|| {
+    let tiles_across = f64::from(1_u32 << z);
+    let within = (u32::from(z) > source_z).then(|| {
         [
-            DVec2::new(f64::from(x), f64::from(y)) / n,
-            DVec2::new(f64::from(x + 1), f64::from(y + 1)) / n,
+            DVec2::new(f64::from(x), f64::from(y)) / tiles_across,
+            DVec2::new(f64::from(x + 1), f64::from(y + 1)) / tiles_across,
         ]
     });
 
@@ -502,7 +514,7 @@ mod tests {
         // Cut under a style without labels: marked so, for a layer given labels before it is there
         assert_eq!(Packed::read(&words).map(|p| p.labels_later), Ok(true));
 
-        let labelled = TaskStyle::with_labels(&json, "[]", "", false);
+        let labelled = TaskStyle::with_labels(&json, r#"{"glyphs":"","roofs":false,"layers":[]}"#);
         let labelled = TaskStyle::read(labelled.as_bytes()).expect("a style with labels");
         let later = |task: &VectorTileTask| {
             let (words, _) = run((&labelled, 2), task, &[], &[]).expect("packed");

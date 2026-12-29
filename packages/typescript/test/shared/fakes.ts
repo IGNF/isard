@@ -8,11 +8,13 @@ import { readFileSync } from 'node:fs';
 import type { LineOfSightResult } from '../../src/types.api.ts';
 import {
   type Camera,
+  checkNetwork,
+  Engine,
   FeatureExpressions,
   type FirstPersonView,
   initSync,
+  loadVectorStyle,
   type PickResult,
-  rampColors,
 } from '../../src/wasm/isard_webgpu.js';
 import { fakeAtlases } from '../cartography/fake-atlases.ts';
 
@@ -29,6 +31,8 @@ export class FakeEngine {
   static customMatrix(_lon: number, _lat: number, _altitude: number): Float32Array | undefined {
     return FakeEngine.matrix;
   }
+  /** The geoid's height, the real one: computed without a GPU */
+  static readonly geoidHeight = Engine.geoidHeight;
   /** Methods that throw in the next engine created */
   static failNext = new Set<string>();
   calls: Call[] = [];
@@ -98,6 +102,15 @@ export class FakeEngine {
 
     const own: Record<string, (...args: never[]) => unknown> = {
       gpuDevice: () => this.device,
+      // The engine reads it and refuses a color that is not a text (`Atmosphere::from_json`)
+      setAtmosphere: (atmosphere?: { skyColor?: unknown }) => {
+        if (atmosphere?.skyColor !== undefined && typeof atmosphere.skyColor !== 'string')
+          throw new Error('isard: atmosphere: invalid type');
+      },
+      // The engine refuses a line without both its ends
+      setSightLines: (lines: { from?: unknown; to?: unknown }[]) => {
+        if (lines.some((line) => !line.from || !line.to)) throw new Error('isard: line of sight: from and to');
+      },
       // The credits of the relief the engine read (`TERRAIN_CREDITS`), none without one
       setTerrain: (options?: string) => (options === undefined ? [] : [TERRAIN_CREDITS]),
       camera: () => ({ ...this.cam, center: [...this.cam.center] }),
@@ -313,8 +326,9 @@ export class FakeStyleRasters {
   free(): void {}
 }
 
-/** What the engine's module computes without a GPU, the real one: the expressions of a style, the colors of a ramp */
-const computed = { FeatureExpressions, rampColors };
+/** What the engine's module computes without a GPU, the real one: a style loaded, its expressions, the colors of a
+ * ramp */
+const computed = { checkNetwork, FeatureExpressions, loadVectorStyle };
 
 initSync({ module: readFileSync(new URL('../../src/wasm/isard_webgpu_bg.wasm', import.meta.url)) });
 
@@ -526,6 +540,13 @@ export class FakeElement {
     });
   }
 
+  replaceChildren(...children: FakeElement[]): void {
+    [...this.children].forEach((child) => {
+      child.remove();
+    });
+    this.append(...children);
+  }
+
   remove(): void {
     if (!this.parent) return;
     this.parent.children = this.parent.children.filter((c) => c !== this);
@@ -538,6 +559,10 @@ export class FakeElement {
 
   getAttribute(name: string): string | null {
     return this.attributes.get(name) ?? null;
+  }
+
+  hasAttribute(name: string): boolean {
+    return this.attributes.has(name);
   }
 
   addEventListener(type: string, handler: Handler): void {
@@ -600,6 +625,15 @@ class FakeDocument {
   head = new FakeElement('head');
   createElement(tag: string): FakeElement {
     return new FakeElement(tag);
+  }
+
+  /** A text as an element of its own, its content the text */
+  createTextNode(text: string): FakeElement {
+    const node = new FakeElement('#text');
+
+    node.textContent = text;
+
+    return node;
   }
 
   createElementNS(_namespace: string, tag: string): FakeElement {

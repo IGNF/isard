@@ -39,9 +39,9 @@ export const Panel = (props: PanelProps): ReactNode => {
   useLayoutEffect(() => {
     panel.setLonLat(lonLat);
   }, [panel, lonLat[0], lonLat[1]]);
-  // Its size and orientation: width, heading, pitch, height
+  // Its size and orientation. `setPlacement` keeps what it is not given: a prop taken away is given its default
   useLayoutEffect(() => {
-    panel.setPlacement(defined({ width, heading, pitch, height }));
+    panel.setPlacement({ width, heading: heading ?? 0, pitch: pitch ?? 0, height: height ?? 0 });
   }, [panel, width, heading, pitch, height]);
   // Its content may change its CSS size
   useLayoutEffect(() => {

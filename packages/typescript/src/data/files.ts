@@ -7,7 +7,7 @@
  */
 
 import { bytesOfBase64 } from '../util/base64.ts';
-import { fetchOk, request } from '../util/fetch.ts';
+import { fetchOk, httpError, request } from '../util/fetch.ts';
 import {
   type FileFeatures,
   initSync,
@@ -96,13 +96,25 @@ const utf8 = new TextDecoder();
 const bytesAt = async (url: string, signal: AbortSignal | undefined): Promise<Uint8Array> =>
   new Uint8Array(await (await fetchOk(url, signal ? { signal } : {})).arrayBuffer());
 
-/** A part beside a `.shp` (its `.dbf`, `.prj`, `.cpg`): undefined when missing */
-const besideShp = async (url: string, extension: string, signal: AbortSignal | undefined) => {
-  const response = await request(url.replace(/\.shp(?=[?#]|$)/i, `.${extension}`), signal ? { signal } : {}).catch(
-    () => undefined,
-  );
+/** The statuses of a part that is not there: 403 too, an object store's answer for a missing file */
+const MISSING = [403, 404, 410];
 
-  return response?.ok ? new Uint8Array(await response.arrayBuffer()) : undefined;
+/** A part beside a `.shp` (its `.dbf`, `.prj`, `.cpg`): undefined when missing. A server's failure is an error (without
+ * its `.prj`, the file would be placed elsewhere); a request the browser refuses is said and taken as missing: a 404
+ * without CORS headers looks the same */
+const besideShp = async (url: string, extension: string, signal: AbortSignal | undefined) => {
+  const part = url.replace(/\.shp(?=[?#]|$)/i, `.${extension}`);
+  const response = await request(part, signal ? { signal } : {}).catch((error: unknown) => {
+    if (signal?.aborted) throw error;
+    console.warn(`isard: ${part} could not be read: the Shapefile read without it`, error);
+
+    return undefined;
+  });
+
+  if (!response || MISSING.includes(response.status)) return undefined;
+  if (!response.ok) throw httpError(part, response.status);
+
+  return new Uint8Array(await response.arrayBuffer());
 };
 
 /** Deflated bytes inflated by the browser */
@@ -172,6 +184,10 @@ const decoderOf = (label: string): TextDecoder | undefined => {
   }
 };
 
+/** A text the module read as Latin-1 (each byte a character), decoded again */
+const textAgain = (latin1: string, decoder: TextDecoder): string =>
+  decoder.decode(Uint8Array.from(latin1, (c) => c.charCodeAt(0)));
+
 /** A column of texts the module read as Latin-1 (each byte a character), decoded again in the `.cpg`'s encoding */
 const decodedAgain = (column: AttributeColumn, decoder: TextDecoder): AttributeColumn => {
   if (column.type !== 'strings') return column;
@@ -180,9 +196,7 @@ const decodedAgain = (column: AttributeColumn, decoder: TextDecoder): AttributeC
   const values = Array.from({ length }, (_, i) => {
     if (column.valid && column.valid[i] === 0) return null;
 
-    const latin1 = utf8.decode(column.bytes.subarray(column.offsets[i], column.offsets[i + 1]));
-
-    return decoder.decode(Uint8Array.from(latin1, (c) => c.charCodeAt(0)));
+    return textAgain(utf8.decode(column.bytes.subarray(column.offsets[i], column.offsets[i + 1])), decoder);
   });
 
   return { type: 'values', values };
@@ -235,7 +249,10 @@ const readShapefileParts = (parts: ShapefileParts, kind: GeometryKind): FeatureF
 
   if (!decoder) return read;
 
-  return { ...read, attributes: read.attributes.map(([name, column]) => [name, decodedAgain(column, decoder)]) };
+  return {
+    ...read,
+    attributes: read.attributes.map(([name, column]) => [textAgain(name, decoder), decodedAgain(column, decoder)]),
+  };
 };
 
 /** A file's features in one kind, read by the features module (instantiated here from `module`, the page's) */

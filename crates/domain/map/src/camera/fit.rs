@@ -4,10 +4,10 @@
 //! (the relief's under it: the box framed as the camera will see it once set).
 
 use super::{Camera, View};
-use glam::{DVec2, DVec4};
+use glam::DVec2;
 use isard_geodesy::crs::{lon_lat, mercator};
 
-/// Halvings of the zoom's range searched: a hundredth of a level and finer
+/// Halvings of the zoom's range searched: far finer than a pixel, at no visible cost
 const STEPS: u32 = 40;
 
 /// A box to frame: longitudes and latitudes (degrees), and its altitudes (metres; both the same for a ground box)
@@ -101,13 +101,13 @@ impl Camera {
 /// camera, on the side of the globe facing it
 fn inside(camera: &Camera, view: &View, m: DVec2, altitude: f64, [top, right, bottom, left]: Padding) -> bool {
     // On the copy of the world nearest to the center
-    let p = view.position(m, -(m.x - camera.center.x).round());
+    let (ground, up) = view.ground_and_up(m, -(m.x - camera.center.x).round());
 
-    if view.globe.factor > 0.0 && !view.faces_camera(p) {
+    if view.globe.factor > 0.0 && !view.faces_camera(ground) {
         return false;
     }
 
-    let clip = view.view_proj * DVec4::new(p.x, p.y, p.z + altitude * view.vertical, 1.0);
+    let clip = view.view_proj * (ground + up * altitude * view.vertical).extend(1.0);
 
     if clip.w <= 0.0 {
         return false;
@@ -117,4 +117,42 @@ fn inside(camera: &Camera, view: &View, m: DVec2, altitude: f64, [top, right, bo
     let y = f64::midpoint(-clip.y / clip.w, 1.0) * camera.height;
 
     x >= left && x <= camera.width - right && y >= top && y <= camera.height - bottom
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_box_past_180_degrees_is_framed_as_the_same_one_away_from_the_antimeridian() {
+        let mut camera = Camera::new(2.35, 48.85, 5.0);
+
+        (camera.width, camera.height) = (1200.0, 800.0);
+
+        let framed = |west: f64, east: f64| {
+            let fit = FitBox {
+                west,
+                south: -19.0,
+                east,
+                north: -16.0,
+                bottom: 0.0,
+                top: 0.0,
+            };
+
+            camera.fitted(fit, [20.0; 4], 0.0, 0.0, 0.0).expect("a box")
+        };
+        let ordinary = framed(8.15, 11.85);
+
+        // Across the antimeridian, then in longitudes from 0° to 360°
+        for (west, east) in [(178.15, 181.85), (268.15, 271.85)] {
+            let camera = framed(west, east);
+            let from_middle = lon_lat(camera.center).x - f64::midpoint(west, east);
+
+            assert!((camera.zoom - ordinary.zoom).abs() < 1e-6, "{west}: {}", camera.zoom);
+            assert!(
+                (from_middle - 360.0 * (from_middle / 360.0).round()).abs() < 1e-9,
+                "{west}"
+            );
+        }
+    }
 }

@@ -7,7 +7,7 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-description = "How isard draws and computes, without knowing what a map is: today the generic formats (glTF, meshopt, Draco, KTX2, protobuf), the geometry made ready for the GPU (fills, lines, clipping, simplification) and the packing of the features' styles into texels, the rest of the engine as it is ported"
+description = "How isard draws and computes, without knowing what a map is: the generic formats (glTF, meshopt, Draco, KTX2, protobuf), the geometry made ready for the GPU (fills, lines, clipping, simplification), the renderer's draw lists and the WGSL"
 
 [dependencies]
 # KTX2 images transcoded (`formats::ktx2`, feature `ktx2`): Basis Universal's reference transcoder, ported
@@ -19,7 +19,7 @@ draco-core = { version = "=2.5.1", default-features = false, features = ["decode
 # The lossless WebP images of SOG splats (`formats::sog`, feature `sog`)
 image-webp = { version = "0.2", optional = true }
 # COLLADA documents read (`formats::collada`)
-quick-xml = { version = "0.41", default-features = false }
+quick-xml = { version = "0.42", default-features = false }
 # The polygons triangulated (`scene::shapes`)
 earcut = "0.4"
 # A TIFF tile's Deflate undone (`formats::tiff`)
@@ -55,9 +55,11 @@ tiff_reference = { package = "tiff", version = "0.11", default-features = false,
 # Benchmarks (benches/, criterion): `cargo bench -p isard-graphic-engine`; `cargo bench --no-run` only builds them
 criterion.workspace = true
 # Every WGSL module translated to Metal's language (`tests/shaders.rs`), as the Metal backend takes it
-isard-rhi = { path = "../../systems/rhi", features = ["metal", "reflect", "testing"] }
+isard-rhi = { path = "../../systems/rhi", features = ["metal", "reflect", "testing", "wgpu"] }
 # Every WGSL module validated as WebGPU takes it: the version wgpu uses, and wgpu's capabilities of a WebGPU device
 naga = { version = "=30.0.2", features = ["wgsl-in"] }
+# The shaders' functions run on a GPU (`tests/shader_values.rs`)
+wgpu = { version = "=30.0.2", default-features = false, features = ["dx12", "metal", "std", "vulkan", "wgsl"] }
 wgpu-naga-bridge = "=30.0.2"
 wgpu-types = "=30.0.1"
 

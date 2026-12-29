@@ -11,7 +11,7 @@ the repository. A change that moves pixels shows here, before it is merged.
   the CPU: the same picture on every machine with the same Chrome ([Setup](./setup#chrome-for-the-visual-tests)).
 - Every request, the page's and its workers', is answered from `tests/visual/fixtures` (recorded once from the real
   URLs): no network, the same tiles each time. A request without a recording is answered 404 and reported, without
-  failing.
+  failing: how many tiles past the screen's edge a map asks for depends on timing, only the pixels decide.
 - The test waits until the map is done (no request, no worker job and no frame for a while), then compares the map's
   canvas with `tests/visual/baseline/<example>.png` (pixelmatch): more than 0.5 % of pixels differing fails. An
   example on a closed network also fails if it reaches another origin than it allows.
@@ -54,8 +54,8 @@ Visual tests: 7 alike, 1 failed, 0 skipped, in 12 s
   the report: bunx playwright show-report tests/visual/report
 ```
 
-The warnings (`!`) do not fail: requests without fixture, page errors, a page not done in time. They may explain a
-difference. The exit code is 1 when a case failed.
+The warnings (`!`) do not fail: requests without fixture, which may explain a difference. An error of the page and a
+page not done in time fail the case, whatever its picture. The exit code is 1 when a case failed.
 
 ## The report
 

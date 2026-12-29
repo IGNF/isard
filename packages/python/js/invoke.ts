@@ -35,13 +35,17 @@ const MODULES: Record<string, () => Promise<object>> = {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+/** Levels of arrays and objects an answer may have: a FeatureCollection's MultiPolygon in a GeometryCollection has
+ * eleven. More are taken for an object that contains itself */
+const MAX_DEPTH = 32;
+
 /** A value as plain data, to answer the app: numbers, strings, arrays and plain objects; an instance of a class (a
- * layer, a map) and a function leave null */
+ * layer, a map) and a function leave null. Past `MAX_DEPTH` levels, an error */
 export const plain = (value: unknown, depth = 0): unknown => {
   if (value === null || ['string', 'number', 'boolean'].includes(typeof value)) return value;
-  if (depth > 8) return null;
   if (ArrayBuffer.isView(value) && !(value instanceof DataView))
     return Array.from(value as unknown as ArrayLike<number>);
+  if (depth > MAX_DEPTH) throw new Error(`isard: an answer nested more than ${MAX_DEPTH} levels deep`);
   if (Array.isArray(value)) return value.map((v) => plain(v, depth + 1));
   if (!isRecord(value)) return null;
 
@@ -52,25 +56,32 @@ export const plain = (value: unknown, depth = 0): unknown => {
   return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, plain(v, depth + 1)]));
 };
 
-/** An export of an entry point by its path: `'isStreet'`, `'OPENFREEMAP_STYLES.liberty'`, `'isard/formats:parseKlv'` */
+/** An export of an entry point by its path: `'isStreet'`, `'OPENFREEMAP_STYLES.liberty'`, `'isard/formats:parseKlv'`; an
+ * error when there is none */
 const exported = async (path: string): Promise<unknown> => {
   const [module, name] = path.includes(':') ? path.split(':', 2) : ['isard', path];
   const load = MODULES[module ?? 'isard'];
 
   if (!load) throw new Error(`isard: no entry point ${module}`);
 
-  return (name ?? '')
+  const found = (name ?? '')
     .split('.')
     .reduce<unknown>(
       (at, key) => (isRecord(at) || typeof at === 'object' ? Reflect.get(Object(at), key) : undefined),
       await load(),
     );
+
+  if (found === undefined) throw new Error(`isard: no export ${path}`);
+
+  return found;
 };
 
 /** The calls of the app, run one after the other (a call reads what an earlier one kept) */
 export class Invoker {
   private readonly handles = new Map<string, unknown>();
   private queue: Promise<unknown> = Promise.resolve();
+  /** What `whenIdle` gave, by handle: over once the map is idle */
+  private readonly idle = new Map<string, Promise<unknown>>();
 
   /** `event`: a `{ $callback }` function called, its arguments as plain data */
   constructor(
@@ -124,7 +135,10 @@ export class Invoker {
     return Object.fromEntries(entries);
   }
 
-  /** Runs a call after those before it: what it gives back kept under `handle`, answered as plain data */
+  /** Runs a call after those before it: what it gives back kept under `handle`, answered as plain data. A promise is
+   * waited for before the next call, which may need what it loads (a projection's grids), but for `whenIdle`'s: it loads
+   * nothing, and a map that plays a video is never idle. Only the calls on what it gives wait for it. With `answer`
+   * false, what the call gives is kept but not made plain data: undefined is answered */
   run(call: {
     target: string;
     method: string;
@@ -132,14 +146,17 @@ export class Invoker {
     handle?: string;
     construct?: boolean;
     access?: 'get' | 'set' | 'value';
+    answer?: boolean;
   }): Promise<unknown> {
-    const done = this.queue.then(async () => {
+    const answered = (value: unknown) => (call.answer === false ? undefined : plain(value));
+    const idle = this.idle.get(call.target);
+    const done = Promise.all([this.queue, idle]).then(async () => {
       const target = call.target.startsWith('module:')
         ? await MODULES[call.target.slice('module:'.length)]?.()
         : this.handles.get(call.target);
 
       // What a call gave, undefined included (an elevation out of the relief)
-      if (call.access === 'value' && this.handles.has(call.target)) return plain(target);
+      if (call.access === 'value' && this.handles.has(call.target)) return answered(target);
       if (target === undefined) throw new Error(`isard: nothing kept as ${call.target}`);
       // A property read (kept as the handle), or set to the first argument
       if (call.access) {
@@ -150,7 +167,7 @@ export class Invoker {
 
         if (call.handle) this.handles.set(call.handle, value);
 
-        return plain(value);
+        return answered(value);
       }
 
       const member: unknown = Reflect.get(Object(target), call.method);
@@ -164,11 +181,14 @@ export class Invoker {
 
       if (call.handle) this.handles.set(call.handle, result);
 
-      return plain(result);
+      return answered(result);
     });
 
     // A failed call does not stop the next ones
-    this.queue = done.catch(() => undefined);
+    const settled = done.catch(() => undefined);
+
+    if (call.method !== 'whenIdle' && !idle) this.queue = settled;
+    else if (call.handle) this.idle.set(call.handle, settled);
 
     return done;
   }

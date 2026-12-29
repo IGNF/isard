@@ -1,5 +1,5 @@
-//! An image compressed for the GPU (in the decoding workers on the page): a JPEG or PNG decoded to RGBA8 takes 4 bytes a
-//! pixel and a third more for its mipmaps; in BC1 (desktops) or ETC1 (phones, read as ETC2 RGB) half a byte. Its mip
+//! An image compressed for the GPU (in the decoding workers on the page): a JPEG or PNG decoded to RGBA8 takes 4 bytes
+//! a pixel and a third more for its mipmaps; in BC1 (desktops) or ETC1 (phones, read as ETC2 RGB) half a byte. Its mip
 //! levels made here, by halving (the mean of each 2 × 2 pixels), then each compressed: the GPU cannot make the
 //! mipmaps of a compressed texture.
 //!
@@ -127,7 +127,16 @@ fn bc1(pixels: &[[i32; 3]; 16]) -> u64 {
         }
     }
 
-    let mut axis = [1.0f32, 1.0, 1.0];
+    // From grey, unless the colors vary across it (red to green): then from the channel that varies most
+    let across = covariance.iter().all(|row| row.iter().sum::<f32>().abs() < 1.0);
+    let most = (0..3).fold(0, |most, c| {
+        if covariance[c][c] > covariance[most][most] {
+            c
+        } else {
+            most
+        }
+    });
+    let mut axis = if across { covariance[most] } else { [1.0; 3] };
 
     for _ in 0..4 {
         let next = covariance.map(|row| row[0] * axis[0] + row[1] * axis[1] + row[2] * axis[2]);
@@ -316,6 +325,10 @@ mod tests {
             .collect()
     }
 
+    /// A loss hard to see (dB): what is asked of the compressed images, which stand at 38 in one format and 35 in the
+    /// other. A block read with another table or turned falls well under it
+    const CLOSE: f64 = 30.0;
+
     /// Peak signal-to-noise ratio of `b` against `a` over RGB (dB)
     fn psnr(a: &[u8], b: &[u8]) -> f64 {
         let (sum, n) = a
@@ -354,7 +367,7 @@ mod tests {
         let level = &compress(&rgba, 64, 64, Block::Etc1).unwrap()[0];
         let back = decoded(&level.data, 64, decode_etc1);
 
-        assert!(psnr(&rgba, &back) > 30.0, "{}", psnr(&rgba, &back));
+        assert!(psnr(&rgba, &back) > CLOSE, "{}", psnr(&rgba, &back));
     }
 
     #[test]
@@ -363,8 +376,10 @@ mod tests {
         let rgba = image(32, 32);
         let level = &compress(&rgba, 32, 32, Block::Etc1).unwrap()[0];
         let blocks = level.data.as_chunks::<8>().0.iter().map(|b| u64::from_be_bytes(*b));
+        let differential: Vec<u64> = blocks.filter(|b| b >> 33 & 1 == 1).collect();
 
-        for block in blocks.filter(|b| b >> 33 & 1 == 1) {
+        assert_ne!(differential.len(), 0, "no differential block to check");
+        for block in differential {
             for c in 0..3 {
                 let first = (block >> (59 - c * 8) & 31) as i32;
                 let delta = ((block >> (56 - c * 8) & 7) as i32 ^ 4) - 4;
@@ -380,7 +395,7 @@ mod tests {
         let level = &compress(&rgba, 64, 64, Block::Bc1).unwrap()[0];
         let back = decoded(&level.data, 64, decode_bc1);
 
-        assert!(psnr(&rgba, &back) > 30.0, "{}", psnr(&rgba, &back));
+        assert!(psnr(&rgba, &back) > CLOSE, "{}", psnr(&rgba, &back));
     }
 
     #[test]
@@ -441,6 +456,27 @@ mod tests {
         std::array::from_fn(|p| palette[(block >> (32 + 2 * p) & 3) as usize])
     }
 
+    /// ETC1's intensity modifiers by table and by pixel index (its high bit, then its low bit), from the Khronos Data
+    /// Format Specification ("ETC1 compressed texture image formats": the tables `cw` and the mapping from pixel index
+    /// values to modifiers)
+    const SPECIFIED_MODIFIERS: [[i32; 4]; 8] = [
+        [2, 8, -2, -8],
+        [5, 17, -5, -17],
+        [9, 29, -9, -29],
+        [13, 42, -13, -42],
+        [18, 60, -18, -60],
+        [24, 80, -24, -80],
+        [33, 106, -33, -106],
+        [47, 183, -47, -183],
+    ];
+
+    #[test]
+    fn etc1_tables_are_the_specification_s() {
+        let written = ETC_TABLES.map(|[small, large]| [small, large, -small, -large]);
+
+        assert_eq!(written, SPECIFIED_MODIFIERS);
+    }
+
     /// An ETC1 block (the Khronos specification)
     fn decode_etc1(bytes: [u8; 8]) -> [[i32; 3]; 16] {
         let block = u64::from_be_bytes(bytes);
@@ -460,10 +496,22 @@ mod tests {
             let half = usize::from(if flip { y >= 2 } else { x >= 2 });
             let i = x * 4 + y;
             let index = (block >> (16 + i) & 1) << 1 | (block >> i & 1);
-            let [small, large] = ETC_TABLES[tables[half]];
-            let offset = [small, large, -small, -large][index as usize];
+            let offset = SPECIFIED_MODIFIERS[tables[half]][index as usize];
 
             bases[half].map(|v| (v + offset).clamp(0, 255))
         })
+    }
+
+    #[test]
+    fn a_bc1_block_from_red_to_green_keeps_both() {
+        // Half its columns of one, half of the other: their sum is the same, so that they vary across grey
+        let pixels = std::array::from_fn(|i| if i < 8 { [255, 0, 0] } else { [0, 255, 0] });
+        let block = super::bc1(&pixels);
+        let mut ends = [block as u16, (block >> 16) as u16];
+
+        ends.sort_unstable();
+
+        // RGB 565: green is 63 << 5, red 31 << 11
+        assert_eq!(ends, [63 << 5, 31 << 11]);
     }
 }

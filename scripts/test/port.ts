@@ -1,7 +1,8 @@
 /**
  * The examples drawn by the engine through WebGPU: per example, the page's errors and a screenshot
- * (`port-<example>.png` in the working directory, a version's `/` as `-`). `bun run build` first. Not a test: it always
- * exits 0, the pictures are to be looked at.
+ * (`port-<example>.png` in the working directory, a version's `/` as `-`). `bun run build` first. Not a test: the
+ * pictures are to be looked at, and a page's errors do not fail it. It exits 1 when no example is named or one is not
+ * built.
  *
  *   bun run port basic relief flood              each example in turn
  *   bun run port basic --camera='{"zoom":1.5}'   the camera set once loaded (map.setCamera)
@@ -21,6 +22,7 @@
  * Chrome: CHROME_PATH, else the installed one (`chrome.ts`); Firefox: FIREFOX_PATH, else the macOS default. Behind a
  * proxy, `https_proxy`.
  */
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import puppeteer, { type Browser } from 'puppeteer-core';
 import { readArgs, sizeOption } from '../shared/args.ts';
@@ -40,6 +42,17 @@ const LOAD_MS = Number(args.option('wait') ?? 8000);
 /** Left after `--camera` for what it opens to load: `--wait` again when given (data found as the camera stops) */
 const CAMERA_MS = args.option('wait') ? LOAD_MS : 1500;
 const examples = args.named;
+/** Said before the browser starts: its page would be the server's 404, pictured as an example */
+const notBuilt = examples.filter((example) => !existsSync(join(root, 'examples/dist', example, 'main.js')));
+
+if (examples.length === 0) {
+  console.error('The examples to draw: bun run port basic relief');
+  process.exit(1);
+}
+if (notBuilt.length) {
+  console.error(`Not built: ${notBuilt.join(', ')} (bun run build)`);
+  process.exit(1);
+}
 
 /** What a page gave */
 interface Taken {
@@ -50,6 +63,24 @@ interface Taken {
   errors: string[];
 }
 
+/** `https_proxy` as Firefox's preferences: a manual proxy (type 1), its host and port for either scheme */
+const firefoxProxy = () => {
+  if (!proxyServer) return {};
+
+  const { protocol, hostname, port } = new URL(proxyServer);
+  // A URL leaves its scheme's own port out
+  const number = Number(port) || (protocol === 'https:' ? 443 : 80);
+
+  return {
+    'network.proxy.type': 1,
+    'network.proxy.http': hostname,
+    'network.proxy.http_port': number,
+    'network.proxy.ssl': hostname,
+    'network.proxy.ssl_port': number,
+    'network.proxy.no_proxies_on': '127.0.0.1',
+  };
+};
+
 /** Firefox with WebGPU turned on (its preference) */
 const launchFirefox = () =>
   puppeteer.launch({
@@ -57,7 +88,7 @@ const launchFirefox = () =>
     executablePath: process.env.FIREFOX_PATH ?? '/Applications/Firefox.app/Contents/MacOS/firefox',
     extraPrefsFirefox: {
       'dom.webgpu.enabled': true,
-      ...(proxyServer ? { 'network.proxy.type': 1, 'network.proxy.no_proxies_on': '127.0.0.1' } : {}),
+      ...firefoxProxy(),
     },
     defaultViewport: viewport,
   });
@@ -66,13 +97,7 @@ const launchFirefox = () =>
 const launchChrome = () =>
   puppeteer.launch({
     executablePath: systemChrome(),
-    args: [
-      '--no-sandbox',
-      '--enable-unsafe-webgpu',
-      '--ignore-gpu-blocklist',
-      ...gpuFlags(args.option('angle')),
-      ...proxyFlags(),
-    ],
+    args: ['--no-sandbox', '--ignore-gpu-blocklist', ...gpuFlags(args.option('angle')), ...proxyFlags()],
     defaultViewport: viewport,
   });
 
@@ -150,6 +175,6 @@ for (const example of examples) {
   print(result);
 }
 
-if (taken.length) console.log(summary(taken));
+console.log(summary(taken));
 await browser.close();
 stop();

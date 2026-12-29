@@ -29,8 +29,10 @@ fn numbers(value: &Value) -> Vec<f64> {
 fn a_calibrated_panorama_is_turned_to_true_north_by_the_geodesy() {
     let calibrated = &fixture()["calibrated"];
     let features = calibrated["orientations"]["features"].as_array().unwrap();
+    let panoramas = calibrated["panoramas"].as_array().unwrap();
 
-    for (feature, panorama) in features.iter().zip(calibrated["panoramas"].as_array().unwrap()) {
+    assert_eq!(features.len(), panoramas.len());
+    for (feature, panorama) in features.iter().zip(panoramas) {
         let properties = &feature["properties"];
         let attitude = Attitude {
             heading: properties["heading"].as_f64().unwrap(),
@@ -43,6 +45,7 @@ fn a_calibrated_panorama_is_turned_to_true_north_by_the_geodesy() {
         let rows = rotation.transpose().to_cols_array();
         let recorded = numbers(&panorama["shown"]["rotation"]);
 
+        assert_eq!(recorded.len(), rows.len());
         for (k, (read, expected)) in rows.iter().zip(&recorded).enumerate() {
             assert!(
                 (read - expected).abs() < 1e-9,
@@ -83,9 +86,12 @@ fn a_calibrated_set_is_read_as_the_sdk_placed_it() {
     let crs = Crs::from_name(&read.crs).unwrap();
     let cameras = read::calibrations(&calibrated["calibrations"].to_string()).unwrap();
     let geoid = calibrated["geoidHeight"].as_f64().unwrap();
+    let panoramas = calibrated["panoramas"].as_array().unwrap();
 
     assert_eq!(read.crs, "EPSG:2154");
-    for (place, panorama) in read.panoramas.iter().zip(calibrated["panoramas"].as_array().unwrap()) {
+    // The 3 panoramas of the file, each seen by its 2 cameras
+    assert_eq!((read.panoramas.len(), panoramas.len(), cameras.len()), (3, 3, 2));
+    for (place, panorama) in read.panoramas.iter().zip(panoramas) {
         let shown = &panorama["shown"];
         let [x, y, altitude] = place.position;
         let lon_lat = crs.inverse(DVec2::new(x, y)).to_array();
@@ -100,7 +106,11 @@ fn a_calibrated_set_is_read_as_the_sdk_placed_it() {
         let apart = (heading - expected).rem_euclid(360.0);
 
         assert!(apart.min(360.0 - apart) < 0.1, "{heading} {expected}");
-        for (read, expected) in rotation.iter().zip(numbers(&shown["rotation"])) {
+
+        let expected = numbers(&shown["rotation"]);
+
+        assert_eq!(rotation.len(), expected.len());
+        for (read, expected) in rotation.iter().zip(expected) {
             assert!((read - expected).abs() < 1e-9);
         }
 
@@ -171,9 +181,10 @@ fn a_projector_takes_the_camera_of_the_page_with_its_defaults() {
             p.roll,
             p.cone.across,
             p.cone.up,
-            f64::from(u8::from(p.above_sea)),
+            f64::from(u8::from(p.reference == isard_map::ground::AltitudeReference::Sea)),
         ];
 
+        assert_eq!(read.len(), sent.len());
         for (i, (read, sent)) in read.iter().zip(&sent).enumerate() {
             assert!((read - sent).abs() < 1e-9, "number {i}: {read}, the SDK sent {sent}");
         }

@@ -7,9 +7,9 @@ use super::flight::{Easing, FlyOptions};
 use super::{Movement, Navigation};
 use crate::camera::Pose;
 use crate::camera::{FitBox, Padding};
-use crate::ground::Ground;
+use crate::ground::ReliefAltitude;
 
-/// An ease's duration when the application gives none (ms, `easeTo`, `fitBounds`)
+/// An ease's duration when the application gives none (ms, `easeTo`, `fitBounds`): isard's own (`MapLibre`'s: 500)
 pub const EASE_MS: f64 = 600.0;
 
 /// Room left around a framed box when the application gives none (CSS pixels, `fitBounds`)
@@ -53,14 +53,24 @@ pub struct AnimationRequest {
     pub easing: Option<Easing>,
     /// How far a flight zooms out on its way (`MapLibre`'s `curve`)
     pub curve: Option<f64>,
-    /// A flight's average speed, screens per second, when no duration is given
+    /// A flight's average speed (`MapLibre`'s `speed`: `speed` × `curve` screens per second) when no duration is given
     pub speed: Option<f64>,
 }
 
 impl AnimationRequest {
-    /// An ease (`easeTo`): over `EASE_MS` unless a duration, ease-out unless an easing
+    /// Whether the move is made at once, not from the next frame on (as `MapLibre`'s `_ease`): a call that follows,
+    /// given in part (a zoom alone), takes the rest from the camera where the move left it
+    fn is_a_jump(&self) -> bool {
+        self.duration == Some(0.0)
+    }
+
+    /// An ease (`easeTo`): over `EASE_MS` unless a duration (0 jumps), ease-out unless an easing
     #[must_use]
     pub fn ease(self) -> Movement {
+        if self.is_a_jump() {
+            return Movement::Jump;
+        }
+
         Movement::Ease {
             duration: self.duration.unwrap_or(EASE_MS),
             easing: self.easing.unwrap_or(Easing::EaseOut),
@@ -68,9 +78,13 @@ impl AnimationRequest {
     }
 
     /// A flight (`flyTo`) over a view whose larger side is `viewport` CSS pixels: `MapLibre`'s curve, speed and
-    /// easing unless given
+    /// easing unless given; a duration of 0 jumps
     #[must_use]
     pub fn fly(self, viewport: f64) -> Movement {
+        if self.is_a_jump() {
+            return Movement::Jump;
+        }
+
         let default = FlyOptions::default();
 
         Movement::Fly {
@@ -127,7 +141,7 @@ impl Navigation {
     /// The pose framing the box asked for and how the camera goes there: a jump for a duration of 0, a flight with
     /// `fly`, else an ease. None for a box that is not one (missing, west past east, south past north)
     #[must_use]
-    pub fn fit(&self, ground: &dyn Ground, request: FitRequest) -> Option<(Pose, Movement)> {
+    pub fn fit(&self, ground: &dyn ReliefAltitude, request: FitRequest) -> Option<(Pose, Movement)> {
         let [west, south, east, north] = request.bounds?;
         let bottom = request.bottom.unwrap_or(0.0);
         let padding: Padding = match request.padding {
@@ -149,9 +163,7 @@ impl Navigation {
             request.bearing.unwrap_or(current.bearing),
         );
         let pose = self.framing(ground, fit, padding, angles, request.max_zoom.unwrap_or(f64::INFINITY))?;
-        let movement = if request.animation.duration == Some(0.0) {
-            Movement::Jump
-        } else if request.fly {
+        let movement = if request.fly {
             self.flight_movement(request.animation)
         } else {
             request.animation.ease()
@@ -169,7 +181,7 @@ mod tests {
     /// Relief at sea level everywhere
     struct Sea;
 
-    impl Ground for Sea {
+    impl ReliefAltitude for Sea {
         fn relief_at(&self, _: DVec2) -> Option<f64> {
             Some(0.0)
         }
@@ -249,6 +261,17 @@ mod tests {
                 }
             }
         );
+    }
+
+    #[test]
+    fn a_move_of_no_duration_jumps() {
+        let at_once = AnimationRequest {
+            duration: Some(0.0),
+            ..AnimationRequest::default()
+        };
+
+        assert_eq!(at_once.clone().ease(), Movement::Jump);
+        assert_eq!(at_once.fly(1000.0), Movement::Jump);
     }
 
     #[test]

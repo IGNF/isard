@@ -39,6 +39,16 @@ describe('events', () => {
     expect(reported).toEqual([error]);
   });
 
+  test('a map destroyed by a listener tells the event to none of the next ones', async () => {
+    const { map } = await create();
+    const after = mock(() => {});
+
+    map.on('idle', () => map.destroy());
+    map.on('idle', after);
+    map.emit('idle', {});
+    expect(after).not.toHaveBeenCalled();
+  });
+
   test('movestart, move and moveend around a camera change; idle once settled', async () => {
     const { map } = await create();
     const seen: string[] = [];
@@ -129,18 +139,23 @@ describe('events', () => {
 
   test('a frame that throws does not stop the next ones', async () => {
     const { map, engine } = await create();
-    const render = mock(() => {});
+    const drawn = mock(() => {});
 
-    map.on('render', render);
-    map.on('move', () => {
-      throw new Error('in a frame');
-    });
-    map.setCamera({ zoom: 3 });
-    frames.run();
-    expect(reported.length).toBe(1);
-    map.requestRender();
     frames.flush();
-    expect(engine.args('render').length).toBeGreaterThan(0);
-    expect(render).toHaveBeenCalled();
+    map.on('render', drawn);
+
+    const before = engine.args('render').length;
+
+    engine.failing.add('render');
+    map.requestRender();
+    expect(() => frames.run()).toThrow('engine: render failed');
+    expect(drawn).not.toHaveBeenCalled();
+    engine.failing.delete('render');
+    // The frame that threw left nothing behind that keeps the next one from being asked for
+    map.requestRender();
+    expect(frames.pending).toBe(1);
+    frames.flush();
+    expect(engine.args('render').length).toBe(before + 2);
+    expect(drawn).toHaveBeenCalledTimes(1);
   });
 });

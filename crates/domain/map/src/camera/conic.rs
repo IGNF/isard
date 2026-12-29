@@ -18,13 +18,14 @@ pub struct ConicFrame {
     pub conic: Conic,
     /// The view's center (easting, northing, metres)
     pub center: DVec2,
-    /// Pixels per metre of the projection: Web Mercator's at the latitude of origin at this zoom, the same wherever
-    /// the view goes
+    /// Pixels per metre of the projection: Web Mercator's at the projection's reference latitude
+    /// (`Conic::reference_latitude`) at this zoom, the same wherever the view goes
     pub pixels_per_metre: f64,
-    /// ρ and θ at the center, the eccentricity's term of its latitude
+    /// ρ and θ at the center
     rho: f64,
     theta: f64,
-    eccentric: f64,
+    /// What the ellipsoid takes off the sphere's isometric latitude at the center: e·atanh(e·sin φ)
+    isometric_correction: f64,
 }
 
 impl ConicFrame {
@@ -37,10 +38,10 @@ impl ConicFrame {
         Self {
             conic,
             center: conic.forward(g.x, g.y),
-            pixels_per_metre: world_size / (2.0 * PI * conic.ellipsoid().a * conic.latitude_of_origin().cos()),
+            pixels_per_metre: world_size / (2.0 * PI * conic.ellipsoid().a * conic.reference_latitude().cos()),
             rho: conic.rho(lat),
             theta: conic.theta(g.x),
-            eccentric: conic.ellipsoid().eccentric(lat),
+            isometric_correction: conic.ellipsoid().isometric_correction(lat),
         }
     }
 
@@ -63,7 +64,7 @@ impl ConicFrame {
     }
 
     /// Its uniforms in `view.wgsl` (`conic`): the cone's constant, ρ at the center in pixels, θ at the center, the
-    /// eccentricity; the eccentricity's term at the center, pixels per metre, 1 (a conic view)
+    /// eccentricity; the isometric latitude's correction at the center, pixels per metre, 1 (a conic view)
     #[must_use]
     pub fn uniforms(&self) -> [[f32; 4]; 2] {
         [
@@ -73,7 +74,7 @@ impl ConicFrame {
                 self.theta as f32,
                 self.conic.ellipsoid().e as f32,
             ],
-            [self.eccentric as f32, self.pixels_per_metre as f32, 1.0, 0.0],
+            [self.isometric_correction as f32, self.pixels_per_metre as f32, 1.0, 0.0],
         ]
     }
 }

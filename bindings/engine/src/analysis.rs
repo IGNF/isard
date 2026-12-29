@@ -5,8 +5,12 @@
 
 use crate::engine::Engine;
 #[cfg(target_arch = "wasm32")]
+use crate::js::json_of;
+#[cfg(target_arch = "wasm32")]
 use isard_analysis::visibility::clip::ClipVolume;
 use isard_analysis::visibility::clip::PlacedVolume;
+#[cfg(target_arch = "wasm32")]
+use isard_analysis::visibility::clip::handles::{Drag, Ground};
 #[cfg(target_arch = "wasm32")]
 use isard_analysis::visibility::sight::{self, LineOfSightEnds};
 #[cfg(target_arch = "wasm32")]
@@ -33,12 +37,6 @@ impl Engine {
     }
 }
 
-/// The page's object as JSON, read by serde; what JSON cannot hold (a function, a cycle) reads as an empty object
-#[cfg(target_arch = "wasm32")]
-fn json_of(value: &JsValue) -> String {
-    js_sys::JSON::stringify(value).map_or_else(|_| "{}".to_owned(), String::from)
-}
-
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]
 impl Engine {
@@ -60,6 +58,62 @@ impl Engine {
         (self.map_view.redraw)();
 
         Ok(())
+    }
+
+    /// The edges and the handles of the page's `volume` (`ClipVolume`) on the screen: how many edges, four numbers each
+    /// (its ends), then three a handle (its place, 1 for the one that moves the volume, else 0); NaN out of sight
+    ///
+    /// # Errors
+    ///
+    /// Throws (to JavaScript) when the object is not a clipping volume
+    #[wasm_bindgen(js_name = clipVolumeHandles)]
+    pub fn clip_volume_handles(
+        &self,
+        #[wasm_bindgen(unchecked_param_type = "ClipVolume")] volume: &JsValue,
+    ) -> Result<Vec<f64>, crate::host::Error> {
+        let volume = ClipVolume::from_json(&json_of(volume))?;
+
+        Ok(
+            volume.handles_on_screen(self.ground_under(&volume), |lon, lat, height| {
+                self.screen_point(lon, lat, Some(height))
+            }),
+        )
+    }
+
+    /// What dragging a handle of `volume` (its `index` among `clipVolumeHandles`') changes of it: the fields to put in
+    /// place of its own; undefined for a drag that says nothing. `drag`: where the handle was pressed, where the pointer
+    /// is (CSS pixels, x and y each), and the longitude and latitude of the ground pressed (NaN off the ground)
+    ///
+    /// # Errors
+    ///
+    /// Throws (to JavaScript) when the object is not a clipping volume
+    #[wasm_bindgen(js_name = dragClipVolume, unchecked_return_type = "Partial<ClipVolume> | undefined")]
+    pub fn drag_clip_volume(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "ClipVolume")] volume: &JsValue,
+        index: usize,
+        drag: &[f64],
+    ) -> Result<JsValue, crate::host::Error> {
+        let volume = ClipVolume::from_json(&json_of(volume))?;
+        let &[start_x, start_y, x, y, lon, lat] = drag else {
+            return Ok(JsValue::UNDEFINED);
+        };
+        let under_pointer = self.ground_mercator(x, y).map(isard_geodesy::crs::lon_lat);
+        let grabbed = glam::DVec2::new(lon, lat);
+        let drag = Drag {
+            start: glam::DVec2::new(start_x, start_y),
+            now: glam::DVec2::new(x, y),
+            ground: under_pointer.filter(|_| grabbed.is_finite()).map(|now| (grabbed, now)),
+        };
+        let changed = volume.dragged(index, drag, self.ground_under(&volume), |lon, lat, height| {
+            self.screen_point(lon, lat, Some(height))
+        });
+        let Some(changed) = changed else {
+            return Ok(JsValue::UNDEFINED);
+        };
+        let json = serde_json::to_string(&changed).map_err(|e| format!("clip volume: {e}"))?;
+
+        Ok(js_sys::JSON::parse(&json)?)
     }
 
     /// Shows what can be seen from points: one observer (`ViewshedOptions`) or a list of them; undefined or an empty
@@ -93,12 +147,16 @@ impl Engine {
         let Some(measure) = self.measure_sight(ends) else {
             return Ok(JsValue::UNDEFINED);
         };
-        let result = sight::result(ends, &measure, |lon, lat| {
+        // The view it was measured in: the last frame's
+        let Some(view) = &self.map_view.layered.map.nav.drawn else {
+            return Ok(JsValue::UNDEFINED);
+        };
+        let result = sight::result(&measure, view, |lon, lat| {
             self.map_view.layered.map.elevation_at(lon, lat)
         });
         let json = serde_json::to_string(&result).map_err(|e| format!("line of sight: {e}"))?;
 
-        js_sys::JSON::parse(&json)
+        Ok(js_sys::JSON::parse(&json)?)
     }
 
     /// Draws the page's lines of sight (a list of `LineOfSightOptions`), an empty list taking the drawn lines off
@@ -112,5 +170,20 @@ impl Engine {
         (self.map_view.redraw)();
 
         Ok(())
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+impl Engine {
+    /// The body and the relief under a clipping volume
+    fn ground_under(&self, volume: &ClipVolume) -> Ground {
+        let center = volume.center();
+        let map = &self.map_view.layered.map;
+
+        Ground {
+            radius: map.nav.camera.body.radius,
+            relief: map.elevation_at(center.x, center.y).unwrap_or(0.0),
+            sea: map.sea_level(center.x, center.y),
+        }
     }
 }

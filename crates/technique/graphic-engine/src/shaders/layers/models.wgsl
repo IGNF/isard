@@ -22,7 +22,7 @@ override TEXTURED: bool = true;
 
 @group(2) @binding(0) var<uniform> primitive: Primitive;
 @group(2) @binding(1) var linear: sampler;
-// A model with animations: the matrices its vertices follow, three rows each (`tiles3d::decode::Rig::pose`)
+// A model with animations: the matrices its vertices follow, three rows each (`Rig::pose`)
 @group(2) @binding(2) var<uniform> palette: array<vec4<f32>, 768>;
 @group(3) @binding(1) var image: texture_2d<f32>;
 
@@ -31,9 +31,9 @@ struct Vertex {
   @location(1) uv: vec2<f32>,
 }
 
-// An instance (`crate::renderer::models::INSTANCE_FLOATS`): its Mercator offset from the origin and altitude (metres), its model
-// matrix, what `at.xy` (f32) leaves of the offset, the cosine and sine of its latitude and longitude, its index among
-// the layer's instances (the buffer holds them in another order, by blocks of neighbours)
+// An instance (`crate::renderer::models::INSTANCE_FLOATS`): its Mercator offset from the origin and altitude (metres),
+// its model matrix, what `at.xy` (f32) leaves of the offset, the cosine and sine of its latitude and longitude, its
+// index among the layer's instances (the buffer holds them in another order, by blocks of neighbours)
 struct Instance {
   @location(3) at: vec3<f32>,
   @location(4) model_x: vec3<f32>,
@@ -64,9 +64,15 @@ fn local_of(v: vec3<f32>) -> vec3<f32> {
   return vec3<f32>(dot(v, view.east.xyz), -dot(v, view.north.xyz), dot(v, view.up.xyz));
 }
 
+// The radius of the parallel at a latitude (its cosine and sine) of the body's ellipsoid of eccentricity `e`, metres
+fn parallel_radius(cos_lat: f32, sin_lat: f32, e: f32) -> f32 {
+  return view.body.y * cos_lat / sqrt(1.0 - e * e * sin_lat * sin_lat);
+}
+
 // The east, north and up axes at the instance (its latitude's and longitude's cosine and sine; `d` its Mercator offset
-// to the view's center), local units per metre, as View::enu_matrix: on a projected plane, turned by the meridians'
-// convergence there
+// to the view's center), local units per metre, as `isard_map::camera::View::enu_matrix`: a change goes to both. On a
+// projected plane, the east and the north are turned by the meridians' convergence there and stretched by the
+// projection's scale; the up is the plane's
 fn enu_at(trig: vec4<f32>, d: vec2<f32>) -> mat3x3<f32> {
   let cos_lat = trig.x;
   let sin_lat = trig.y;
@@ -77,32 +83,34 @@ fn enu_at(trig: vec4<f32>, d: vec2<f32>) -> mat3x3<f32> {
   var n = vec3<f32>(0.0, -1.0, 0.0);
   var u = vec3<f32>(0.0, 0.0, 1.0);
 
-  // A transverse plane: the east and the north from the series' slope there (`isard_series_slope`, northing + i easting a
-  // unit of the isometric offset), its length over the parallel's radius the pixels a metre of the ground spans
+  // A transverse plane: the east and the north from the series' slope there (`isard_series_slope`, northing + i easting
+  // a unit of the isometric offset), its length over the parallel's radius the pixels a metre of the ground spans
   if (view.plane[1].z > 1.5) {
     let a = isard_series_slope(d, atan2(sin_lat, cos_lat));
-    let ecc = view.plane[1].w;
-    let parallel = view.body.y * cos_lat / sqrt(1.0 - ecc * ecc * sin_lat * sin_lat);
-    let k = length(a) / parallel;
+    let parallel = parallel_radius(cos_lat, sin_lat, view.plane[1].w);
 
     e = vec3<f32>(a.x, a.y, 0.0) / parallel;
     n = vec3<f32>(a.y, -a.x, 0.0) / parallel;
 
-    return mat3x3<f32>(e, n, u * k);
+    return mat3x3<f32>(e, n, u * view.plane[1].y);
   }
 
-  // A conic plane: turned by the meridians' convergence there
+  // A conic plane: a radian of longitude spans n ρ pixels there, and the parallel's radius on the ground
   if (view.plane[1].z > 0.5) {
     let theta = view.plane[0].z + view.plane[0].x * 6.2831853 * d.x;
-    let k = view.plane[1].y;
+    let rho = view.plane[0].y * (1.0 + isard_conic_growth(d, sin_lat));
+    let parallel = parallel_radius(cos_lat, sin_lat, view.plane[0].w);
+    // Within some 600 m of a pole both are nothing in 32 bits: the plane's own scale, 3 % off at most
+    let k = select(abs(view.plane[0].x * rho) / parallel, view.plane[1].y, cos_lat < 1e-4);
 
     e = vec3<f32>(cos(theta), -sin(theta), 0.0);
     n = vec3<f32>(-sin(theta), -cos(theta), 0.0);
 
-    return mat3x3<f32>(e * k, n * k, u * k);
+    return mat3x3<f32>(e * k, n * k, u * view.plane[1].y);
   }
 
-  let k = view.up.w / (view.body.x * cos_lat);
+  // Web Mercator's scale at this latitude on the plane, the globe's over the whole sphere (`View::pixels_per_metre`)
+  let k = mix(view.up.w / (view.body.x * max(cos_lat, 1e-6)), view.north.w / view.body.y, globe);
 
   if (globe > 0.0) {
     e = mix(e, local_of(vec3<f32>(-sin_lon, cos_lon, 0.0)), globe);
@@ -188,6 +196,7 @@ fn fragment(in: ModelOut, @builtin(front_facing) front: bool) -> @location(0) ve
   // Before any branch: the derivatives and the texture's sampling need every pixel of the quad
   let sampled = textureSample(image, linear, in.uv);
   // The face's normal from the screen derivatives, turned towards the eye; light from above, the south-east
+  // (the direction and the share of ambient light are chosen by eye)
   var n = normalize(cross(dpdx(in.local), dpdy(in.local)));
 
   n = select(n, -n, dot(n, view.eye.xyz - in.local) < 0.0);

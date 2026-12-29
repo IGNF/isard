@@ -17,14 +17,15 @@ what allows changing implementation (TS to Rust, one algorithm for another) with
 
 A second one, for a format: MVT decoding against `@mapbox/vector-tile`. `tests/fixtures/mvt.json` is made by
 `scripts/test/mvt-fixture.ts` and read by `crates/domain/layers/tests/mvt.rs`; when the cases are too big to write
-out (a city's tile), it holds summaries and fingerprints (`scripts/test/mvt-fingerprint.ts`). It was run on the former TypeScript
+out (a city's tile), it holds summaries and fingerprints (`scripts/test/mvt-fingerprint.ts`). It was run on the TypeScript of the time
 reader before the Rust one replaced it.
 
 ## The steps
 
 1. **Choose the reference** and note its version: PROJ, MapLibre GL JS (evaluation of style expressions), the MVT
    specification.
-2. **A script generates the fixture** from the reference. It writes the reference's version and the tolerance in the
+2. **A script generates the fixture** from the reference. When the reference is code since replaced, the script names a commit of `main` that holds it: a
+   branch's commit is gone once the branch is squashed. It writes the reference's version and the tolerance in the
    fixture. Run it again to update the fixture; never edit it by hand.
 3. **One fixture for all languages**, in `tests/fixtures/`. Each implementation (Rust, TS, wasm) reads it.
 4. **The cases cover the edges**: poles, antimeridian, extreme zooms, missing values, malformed data.

@@ -1,8 +1,7 @@
 /**
  * The services' contract (`tests/fixtures/services.json`): each request the SDK makes to the Géoplateforme and to an
  * OGC API service, answered from the servers' recorded answers, and what it reads of them, through the services
- * module. The Rust test (`crates/domain/services/tests/answers.rs`) reads the same cases; `geocode` was written by
- * main's TypeScript before the port, and passed on it.
+ * module. The Rust test (`crates/domain/services/tests/answers.rs`) reads the same cases.
  */
 import { afterAll, describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';

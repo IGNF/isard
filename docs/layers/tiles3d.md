@@ -21,24 +21,27 @@ mesh.stats(then=print)  # { drawn, loaded, inFlight, prefetching, gpuMb, tiles, 
 3D Tiles 1.0 (b3dm; i3dm, a model repeated at its instances, east-north-up or by their normals, scaled, each picked
 as its feature; cmpt, its tiles drawn together; and pnts point clouds: positions plain or quantized, RGB, RGBA, RGB565
 or one color, normals plain or oct-encoded, Draco-compressed with `3DTILES_draco_point_compression`, drawn in their
-colors, lit by their normals, `pointSize` wide) and 1.1 (glb, triangles, points and [Gaussian splats](#gaussian-splats)), external tilesets, implicit tiling (quadtree and octree, binary or JSON subtrees,
-box or region volumes), several contents per tile, compressed or not: meshopt and mesh quantization decoded in Rust,
-Draco geometry and KTX2 (Basis Universal) textures decoded in workers by isard's own modules (the same Rust decoders
-natively: `draco-core`, `basisu`), loaded on first use;
-KTX2 textures stay compressed on the GPU (ASTC, BC7, ETC2 or S3TC). An opaque JPEG or PNG texture (a photomesh's)
-whose sides are multiples of 4 is compressed in the workers too, with its mipmaps, in BC1 or else ETC1 (as ETC2 RGB),
-where the GPU has one of them: an eighth of its memory in RGBA8 (Strasbourg's photomesh in 151 MB of GPU memory in
-place of 713), a slight loss (some 40 dB); `compressTextures: false` keeps them as decoded. Traversal by screen-space error, children
-replacing their parent only once all are ready (with `loading: 'smooth'`, the two levels cross-faded over 200 ms,
-dithered: no pop as the camera moves in or out), downloads aborted when they leave the view, the meshes kept within the
-map's GPU memory budget ([`memory`](../guide/devices#gpu-memory)), shared with the other layers' tiles.
+colors, lit by their normals, `pointSize` wide) and 1.1 (glb, triangles, points and [Gaussian
+splats](#gaussian-splats)), external tilesets, tiles drawn only from inside their `viewerRequestVolume`, implicit tiling
+(quadtree and octree, box or region volumes, binary subtrees, and JSON ones whose availability is constant), of several contents in a tile the first one isard
+reads, compressed or not: meshopt and mesh quantization decoded in Rust, Draco geometry and KTX2 (Basis Universal)
+textures decoded in workers by isard's own modules (the same Rust decoders natively: `draco-core`, `basisu`), loaded on
+first use; KTX2 textures stay compressed on the GPU (ASTC, BC7, ETC2 or S3TC). An opaque JPEG or PNG texture (a
+photomesh's) whose sides are multiples of 4 is compressed in the workers too, with its mipmaps, in BC1 or else ETC1 (as
+ETC2 RGB), where the GPU has one of them: an eighth of its memory in RGBA8 (Strasbourg's photomesh in 151 MB of GPU
+memory in place of 713), a slight loss (some 40 dB); `compressTextures: false` keeps them as decoded. Traversal by
+screen-space error, children replacing their parent only once all are ready (with `loading: 'smooth'`, the two levels
+cross-faded over 200 ms, dithered: no pop as the camera moves in or out), downloads aborted when they leave the view,
+the meshes kept within the map's GPU memory budget ([`memory`](../guide/devices#gpu-memory)), shared with the other
+layers' tiles.
 
 ## Picking and properties
 
 A 3D Tiles layer is picked like the others: `pickFeature` (or the `hoverfeature` event) gives the feature under the
 point and its properties, from its tile's `EXT_mesh_features` feature IDs and `EXT_structural_metadata` property
 table (3D Tiles 1.1: scalars, booleans, strings, enums), or a b3dm's `_BATCHID` or an i3dm's `BATCH_ID` and batch table (3D Tiles 1.0, its
-JSON arrays). The IGN's Bâtiments 3D answer with their BD TOPO attributes:
+JSON arrays). An integer is a number, in every tile: past 2^53 (`INT64`, `UINT64`), JavaScript's nearest, so that two
+identifiers that long may read the same. Write such identifiers as `STRING` properties. The IGN's Bâtiments 3D answer with their BD TOPO attributes:
 
 ::: code-group
 
@@ -47,8 +50,8 @@ const buildings = map.addTiles3d({
   url: "https://…/tileset.json",
   geoid: true,
 });
-map.on("click", ({ point }) => {
-  const hit = map.pickFeature(point, { layers: [buildings] });
+map.on("click", async ({ point }) => {
+  const hit = await map.pickFeature(point, { layers: [buildings] });
   console.log(hit?.feature?.properties); // { cleabs, hauteur, nature, usage_1, nombre_d_etages, … }
 });
 ```
@@ -73,7 +76,8 @@ properties. See [3D Tiles features](../examples/tiles3d-features).
 
 `color` (in `addTiles3d` and `setStyle`) tints the textures of the meshes and colors the untextured ones (light grey
 without it); untextured meshes are lit as the vector tiles' buildings are (their walls by the side they face, from
-the north-west, their roofs by their slope), textured ones keep the light of their photos.
+the north-west, their roofs by their slope), textured ones keep the light of their photos. The base color of a glTF material without a texture is not read: such a
+mesh takes `color`.
 
 `facades: true` (in `addTiles3d`, or `setFacades`) gives the walls of the untextured meshes windows, as the vector
 tiles' buildings have: glass by day, about one in three lit at night (`setSun`). A mesh tells no building's foot nor
@@ -131,12 +135,12 @@ buildings.set_style(feature_color=None)  # the layer's color again
 
 Each tile asks for its features' colors once, in the frame it is first drawn in, never shown a frame in the layer's
 color (one call of the function per feature, the colors kept in a small table on the GPU), and every tile asks again
-when `featureColor` changes, over a few frames, its old colors kept meanwhile: in React, keep the same
-function from one render to the next (`<Layer type="tiles3d" featureColor={byHeight}>`). The shader reads a feature's
-color by its integer number, exactly, whatever the GPU: no feature takes its neighbour's color. The properties are
-those picking gives (a b3dm's batch table, `EXT_structural_metadata`'s property table). See
-[3D Tiles features](../examples/tiles3d-features), its buildings by height, and
-[Bâtiments 3D by an attribute](../examples/batiments-3d-theme), the IGN's buildings by use, height or age
+when `featureColor` changes, over a few frames, its old colors kept meanwhile: in React, keep the same function from
+one render to the next (`<Layer type="tiles3d" featureColor={byHeight}>`). With `time`, a tile asks again too when the
+map's time crosses a date of its features. The shader reads a feature's color by its integer number, exactly, whatever
+the GPU: no feature takes its neighbour's color. The properties are those picking gives (a b3dm's batch table,
+`EXT_structural_metadata`'s property table). See [3D Tiles features](../examples/tiles3d-features), its buildings by
+height, and [Bâtiments 3D by an attribute](../examples/batiments-3d-theme), the IGN's buildings by use, height or age
 (`bun run feature-colors` checks it steady, frame by frame).
 
 `time` (in `addTiles3d` and `setStyle`, `{ start, end }`: the properties holding the dates a feature stands from and
@@ -259,10 +263,11 @@ sort across tiles (each tile's splats are sorted, not two tiles' splats among ea
 ### A file of splats
 
 A scene captured in a file of its own, outside any tileset, its splats in its own axes: `addSplats` places it on the
-globe by hand, at a position, turned and scaled, and draws it as the splats of 3D Tiles are. It reads SOG (version
-2, PlayCanvas's compressed splats, as `splat-transform` writes them: a zip of lossless WebP images), in the decoding
-workers by a module of its own (`isard_sog_bg.wasm`, some 155 KB gzipped, loaded with the first SOG file only); the higher degrees
-of its spherical harmonics are left out.
+globe by hand, at a position, turned and scaled, and draws it as the splats of 3D Tiles are. It reads SOG
+(versions 2 and 3, PlayCanvas's compressed splats, as `splat-transform` writes them: a zip of lossless WebP images), in
+the decoding workers by a module of its own (`isard_sog_bg.wasm`, some 155 KB gzipped, loaded with the first SOG file
+only). The higher degrees of its spherical harmonics are left out, and an opacity above 1 (version 3's, for splats merged
+from several) is drawn as 1.
 
 ```ts
 const scene = map.addSplats({

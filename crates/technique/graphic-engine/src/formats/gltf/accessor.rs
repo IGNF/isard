@@ -89,14 +89,18 @@ pub(super) fn index_reader(component_type: u64) -> Result<Read<u32>, String> {
     })
 }
 
-/// Whether `count` elements of `element` bytes, `stride` apart from `offset`, fit in `length` bytes
+/// Whether `count` elements of `element` bytes, `stride` apart from `offset`, fit in `length` bytes (none: the offset
+/// alone)
 fn fits(length: usize, offset: usize, stride: usize, count: usize, element: usize) -> bool {
-    count == 0
-        || (count - 1)
-            .checked_mul(stride)
-            .and_then(|n| n.checked_add(offset))
-            .and_then(|n| n.checked_add(element))
-            .is_some_and(|end| end <= length)
+    let Some(before_last) = count.checked_sub(1) else {
+        return offset <= length;
+    };
+
+    before_last
+        .checked_mul(stride)
+        .and_then(|n| n.checked_add(offset))
+        .and_then(|n| n.checked_add(element))
+        .is_some_and(|end| end <= length)
 }
 
 impl Gltf<'_> {
@@ -118,6 +122,21 @@ impl Gltf<'_> {
         self.floats.borrow_mut().insert(index, values.clone());
 
         Ok(values)
+    }
+
+    /// Accessor values as colors from 0 to 1: integers are divided by their type's largest, whether the file says them
+    /// normalized (as glTF asks of colors) or not
+    pub(super) fn colors(&self, index: usize) -> Result<Rc<[f32]>, String> {
+        let values = self.floats(index)?;
+        let accessor = &self.json["accessors"][index];
+        let largest = match accessor["componentType"].as_u64() {
+            _ if accessor["normalized"].as_bool() == Some(true) => return Ok(values),
+            Some(5121) => f32::from(u8::MAX),
+            Some(5123) => f32::from(u16::MAX),
+            _ => return Ok(values),
+        };
+
+        Ok(values.iter().map(|value| value / largest).collect())
     }
 
     /// Accessor values as triangle indices, read once per file as `floats`
@@ -147,7 +166,7 @@ impl Gltf<'_> {
         let total = count.checked_mul(components).ok_or("accessor too large")?;
 
         // Spent by the primitives that use them (`Gltf::spend`); not more than the budget left, before the allocation
-        self.within(total)?;
+        self.values.after(total)?;
 
         let mut out = if let Some(view_index) = self::index(&accessor["bufferView"]) {
             let bytes = self.view(view_index)?;

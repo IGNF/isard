@@ -1,7 +1,7 @@
 //! isard's command line: data prepared before the map by the computations the map runs (`isard-geodesy`), so that a
-//! file prepared once and the same file reprojected on the fly give the same numbers; and each crate played on its
-//! own, without the map nor a GPU: a file read by the crate that owns its format, the tiles a camera chooses, a
-//! layer's draw list.
+//! file prepared once and the same file reprojected on the fly give the same numbers; and parts of isard played on
+//! their own, without the map nor a GPU: a file read by the module that owns its format, the tiles a camera chooses,
+//! a layer's draw list.
 //!
 //! ```sh
 //! cargo run --release -p isard-tools -- reproject parcels.geojson parcels-wgs84.geojson
@@ -14,10 +14,12 @@
 //!   latitudes and attitudes against the true north
 //! - `proj-check`: the reference points of the projections (`tests/fixtures/crs.json`) and of the geoid
 //!   (`tests/fixtures/geoid.json`) made again with PROJ and compared
-//! - `splat-tiles`: a file of Gaussian splats cut into 3D Tiles with levels of detail (`isard-layers`'s decoders)
-//! - `inspect`: a file read by the crate that owns its format, found by its first bytes (`isard-layers`' LAS, LAZ and
-//!   COPC, `isard-layers`' GRIB2 and NetCDF, `isard-layers`'s tiles), and what it understands of it
-//! - `tiles`: the tiles a camera chooses (`isard-map`'s camera, the tiles `isard-layers`' ground streams), on the plane or the globe
+//! - `splat-tiles`: a file of Gaussian splats cut into 3D Tiles with levels of detail, which `isard-layers`'
+//!   `city::tiles3d` reads
+//! - `inspect`: a file read by the module of `isard-layers` that owns its format, found by its first bytes (`lidar` for
+//!   LAS, LAZ and COPC, `fields` for GRIB2 and NetCDF, `city::tiles3d` for tiles), and what it understands of it
+//! - `tiles`: the tiles a camera chooses (`isard-map`'s camera, the tiles
+//!   `isard_map::ground::tiles::GroundTiles` streams), on the plane or the globe
 //! - `assets`: the files isard loads from third-party hosts by default (web-ifc, fonts, styles and sprites) gathered
 //!   into a folder for a closed network
 //! - `draws`: a scene's layers prepared without a GPU (`isard-layers`), their draw lists and the frame's passes as a
@@ -47,8 +49,9 @@ const USAGE: &str = "isard: data prepared before the map, by the computations th
 usage:
   isard reproject <in> <out> [--from <crs>] [--to <crs>] [--resolution <units>] [--nearest]
       GeoJSON (.geojson, .json) or a GeoTIFF (.tif, .tiff) from its CRS (its `crs` member, its GeoKeys; else --from)
-      to --to (default EPSG:4326). A GeoTIFF is resampled bilinearly (--nearest: the nearest pixel, for classes),
-      its pixels --resolution of the target's units across (default: as many pixels as the source)
+      to --to (default EPSG:4326). A GeoTIFF is resampled bilinearly, coarser pixels averaging the source's
+      under them (--nearest: the nearest pixel, for classes), its pixels --resolution of the target's units across
+      (default: as many pixels along its diagonal as the source)
   isard heights <in> <out> --to ellipsoidal|altitude [--crs <crs>]
       Altitudes (NGF-IGN69 and the overseas networks) to heights above the ellipsoid, or back, by the IGN's geoid
       grids: a GeoJSON's third coordinates, or a GeoTIFF's heights; unchanged out of the grids
@@ -69,16 +72,17 @@ usage:
       The files isard loads from third-party hosts by default gathered into <folder>, for a closed network where it
       is served at --base: web-ifc, the labels' fonts, the known vector styles with their sprites and fonts, the
       styles rewritten to take them from the folder (their sources left as they are); --only a part of them,
-      --last-code the fonts' last character (0x24f: Latin only; default all of Unicode). Prints what to give the map
+      --last-code the fonts' last character (0x24f: Latin only; default the first 65,536 characters). Prints what to
+      give the map
 
-Each crate on its own, without the map nor a GPU:
+Parts of isard on their own, without the map nor a GPU:
   isard inspect <file> [--page <file>] [--chunk <file>]
-      A file read by the crate that owns its format, found by its first bytes: LAS, LAZ and COPC (isard-layers' lidar: the
-      header, the CRS, the octree, points decoded), GRIB2 and classic NetCDF (isard-layers' fields: each grid), a 3D tile's
-      glb, b3dm, i3dm, pnts or cmpt (isard-layers: meshes, points, images, features). A COPC file's head alone takes
-      its hierarchy page (--page) and a chunk of it (--chunk) apart
+      A file read by the module of isard-layers that owns its format, found by its first bytes: LAS, LAZ and COPC
+      (lidar: the header, the CRS, the octree, points decoded), GRIB2 and classic NetCDF (fields: each grid), a 3D
+      tile's glb, b3dm, i3dm, pnts or cmpt (city::tiles3d: meshes, points, images, features). A COPC file's head alone
+      takes its hierarchy page (--page) and a chunk of it (--chunk) apart
   isard tiles [--center <lon,lat>] [--zoom <z>] [--pitch <deg>] [--bearing <deg>] [--size <w>x<h>] [--globe]
-      The tiles the camera chooses (isard-layers' ground, streamed): how many at each level, the most wanted first,
+      The tiles the camera chooses (isard-map's ground, streamed): how many at each level, the most wanted first,
       on the globe its blend with the plane (defaults: Paris, zoom 15, straight down, 1920x1080)
   isard draws [--center <lon,lat>] [--zoom <z>] [--pitch <deg>] [--bearing <deg>] [--size <w>x<h>] [--blocks <n>]
       A grid of --blocks × --blocks buildings (default 3) and circles prepared by isard-layers for the
@@ -87,6 +91,22 @@ Each crate on its own, without the map nor a GPU:
 
 CRSs: EPSG:4326, EPSG:3857, Lambert-93 (EPSG:2154), CC42 to CC50 (3942 to 3950), the UTM zones (326xx, 327xx,
 258xx), the overseas grids (5490, 2972, 2975, 4471, 4467), the polar grids (3413, 3995, 3031, 32661, 32761)";
+
+/// A text written line by line: what a command prints, or the input of a program it runs
+#[derive(Default)]
+pub(crate) struct Lines(String);
+
+impl Lines {
+    pub fn line(&mut self, line: &str) {
+        self.0.push_str(line);
+        self.0.push('\n');
+    }
+
+    /// Its text, without the last line's end
+    pub fn finish(self) -> String {
+        self.0.trim_end().to_owned()
+    }
+}
 
 /// A command's words: its positional arguments and its options (`--name value` or `--name=value`, `--flag`)
 pub(crate) struct Args {
@@ -109,6 +129,9 @@ impl Args {
             if word.starts_with("--")
                 && let Some((name, value)) = word.split_once('=')
             {
+                if FLAGS.contains(&name) {
+                    return Err(format!("{name} takes no value"));
+                }
                 args.options.push((name.to_owned(), Some(value.to_owned())));
             } else if !word.starts_with("--") {
                 args.positional.push(word);
@@ -141,7 +164,7 @@ impl Args {
     fn paths(&self) -> Result<(&Path, &Path), String> {
         match self.positional.as_slice() {
             [input, output] => Ok((Path::new(input), Path::new(output))),
-            _ => Err("an input file and an output file".into()),
+            _ => Err("expected an input file and an output file".into()),
         }
     }
 
@@ -150,7 +173,7 @@ impl Args {
         self.option(name).map(Named::parse).transpose()
     }
 
-    /// The options none of `known` names
+    /// The first option given that is not in `known`
     fn unknown(&self, known: &[&str]) -> Option<&str> {
         self.options
             .iter()
@@ -222,19 +245,18 @@ fn reproject(args: &Args) -> Result<String, String> {
     let to = args.crs("--to")?.unwrap_or(Named::WGS84);
 
     if is_tiff(input) {
-        let raster = raster::Raster::read(input)?;
+        let raster = raster::Raster::read(input, "--from", from)?;
         let resolution = args
             .option("--resolution")
             .map(|r| r.parse::<f64>().map_err(|_| format!("--resolution {r}: not a number")))
             .transpose()?;
-        let from = from.map_or(Ok(raster.georef.crs), Ok::<_, String>)?;
-        let warped = warp::reproject(&raster, from, to, resolution, args.flag("--nearest"))?;
+        let warped = warp::reproject(&raster, to, resolution, args.flag("--nearest"))?;
 
         warped.write(output)?;
 
         return Ok(format!(
             "{} × {} pixels in EPSG:{} to {} × {} in EPSG:{}",
-            raster.width, raster.height, from.code, warped.width, warped.height, to.code
+            raster.width, raster.height, raster.georef.crs.code, warped.width, warped.height, to.code
         ));
     }
 
@@ -243,7 +265,7 @@ fn reproject(args: &Args) -> Result<String, String> {
         Some(from) => from,
         None => geojson::crs_of(&data)?.ok_or("no `crs` member: --from names the CRS of the coordinates")?,
     };
-    let count = geojson::reproject(&mut data, from, to);
+    let count = geojson::reproject(&mut data, from, to)?;
 
     geojson::write(output, &data)?;
 
@@ -259,10 +281,9 @@ fn heights(args: &Args) -> Result<String, String> {
     };
 
     if is_tiff(input) {
-        let mut raster = raster::Raster::read(input)?;
-        let crs = args.crs("--crs")?.unwrap_or(raster.georef.crs);
+        let mut raster = raster::Raster::read(input, "--crs", args.crs("--crs")?)?;
 
-        warp::heights(&mut raster, crs, heights)?;
+        warp::heights(&mut raster, heights)?;
         raster.write(output)?;
 
         return Ok(format!("{} × {} heights", raster.width, raster.height));
@@ -304,7 +325,25 @@ fn attitudes(args: &Args) -> Result<String, String> {
     ))
 }
 
+/// The reference points made again with PROJ: the projections' and the geoid's reports, an error if one of them fails
+fn proj_check(args: &Args) -> Result<String, String> {
+    let projections = proj::check(
+        Path::new(args.option("--fixture").unwrap_or("tests/fixtures/crs.json")),
+        args.flag("--write"),
+    );
+    let geoid = geoid_check::check(
+        Path::new(args.option("--geoid-fixture").unwrap_or("tests/fixtures/geoid.json")),
+        args.flag("--write"),
+    );
+
+    match (projections, geoid) {
+        (Ok(a), Ok(b)) => Ok(format!("{a}\n{b}")),
+        (Err(a), Ok(b) | Err(b)) | (Ok(a), Err(b)) => Err(format!("{a}\n{b}")),
+    }
+}
+
 fn run(command: &str, args: &Args) -> Result<String, String> {
+    let unknown = || format!("{command}: no such command\n\n{USAGE}");
     let known: &[&str] = match command {
         "reproject" => &["--from", "--to", "--resolution", "--nearest"],
         "heights" => &["--to", "--crs"],
@@ -315,7 +354,7 @@ fn run(command: &str, args: &Args) -> Result<String, String> {
         "inspect" => &["--page", "--chunk"],
         "draws" => &["--center", "--zoom", "--pitch", "--bearing", "--size", "--blocks"],
         "tiles" => &["--center", "--zoom", "--pitch", "--bearing", "--size", "--globe"],
-        _ => return Err(format!("{command}: no such command\n\n{USAGE}")),
+        _ => return Err(unknown()),
     };
 
     if let Some(option) = args.unknown(known) {
@@ -332,23 +371,9 @@ fn run(command: &str, args: &Args) -> Result<String, String> {
         "inspect" => inspect::run(args),
         "draws" => draws::run(args),
         "tiles" => tiles::run(args),
-        _ => {
-            let projections = proj::check(
-                Path::new(args.option("--fixture").unwrap_or("tests/fixtures/crs.json")),
-                args.flag("--write"),
-            );
-            let geoid = geoid_check::check(
-                Path::new(args.option("--geoid-fixture").unwrap_or("tests/fixtures/geoid.json")),
-                args.flag("--write"),
-            );
-
-            match (projections, geoid) {
-                (Ok(a), Ok(b)) => Ok(format!("{a}\n{b}")),
-                (Err(e), Ok(b)) => Err(format!("{e}\n{b}")),
-                (Ok(a), Err(e)) => Err(format!("{a}\n{e}")),
-                (Err(e), Err(f)) => Err(format!("{e}\n{f}")),
-            }
-        }
+        "proj-check" => proj_check(args),
+        // `assets` in a wasm32 build, which has no network
+        _ => Err(unknown()),
     }
 }
 
@@ -401,6 +426,8 @@ mod tests {
         assert_eq!(a.unknown(&["--to", "--nearest"]), None);
         assert_eq!(a.unknown(&["--to"]), Some("--nearest"));
         assert!(Args::parse(["--to".to_owned()].into_iter()).is_err());
+        // `--write=false` would write
+        assert!(Args::parse(["--write=false".to_owned()].into_iter()).is_err());
         assert!(a.crs("--from").unwrap().is_none());
         assert!(args(&["--to", "EPSG:27572"]).crs("--to").is_err());
     }

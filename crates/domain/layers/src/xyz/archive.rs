@@ -15,19 +15,24 @@ pub mod layer;
 mod mbtiles;
 mod pmtiles;
 
+use super::download::{ANSWER_TIMEOUT, BODY_TIMEOUT};
+use super::kept::Once;
 use geopackage::{Content, FeatureTable, Geopackage, Srs, TileTable};
+use isard_data::bounds;
 use isard_graphic_engine::formats::bytes::ReadBytes;
-use isard_system::{Fetch, IntoBytes, Priority, Request};
+use isard_system::{Fetch, FetchError, IntoBytes, Priority, Request, Timeout};
 use mbtiles::Mbtiles;
 use pmtiles::Pmtiles;
 use std::cell::RefCell;
-use std::io::Read;
-use std::pin::Pin;
 use std::rc::Rc;
-use std::task::{Context, Poll, Waker};
 
 /// Files kept open per thread, the least recently used let go first
 const OPENED: usize = 16;
+/// How long a range of a file, or a file read whole, may take: a tile's times
+pub(super) const TIMEOUT: Timeout = Timeout {
+    answer: ANSWER_TIMEOUT,
+    body: BODY_TIMEOUT,
+};
 /// Past this, a whole file a server sent for a range request (it ignores ranges) is an error rather than kept (bytes);
 /// a file dropped on the page (`blob:`) is kept whatever its size, the page holding it already
 const WHOLE_FILE_MAX: usize = 64 << 20;
@@ -105,6 +110,8 @@ pub struct Description {
     pub tile_type: String,
     /// Its shallowest and deepest levels
     pub zooms: (u8, u8),
+    /// `[west, south, east, north]`, degrees: a `PMTiles` archive's header's, an `MBTiles` file's `bounds` when it has them
+    pub bounds: Option<[f64; 4]>,
     /// Its JSON metadata as text: a `PMTiles` archive's own, an `MBTiles` file's `metadata` table as an object of strings
     pub metadata: String,
 }
@@ -112,12 +119,12 @@ pub struct Description {
 /// An open file: what was read of it, and the whole file when its server sent it whole
 pub(super) struct Opened {
     archive: Archive,
-    pub(super) whole: RefCell<Option<Rc<[u8]>>>,
+    whole: RefCell<Option<Rc<[u8]>>>,
 }
 
 impl Opened {
     /// The head of a file opened as a COG, read once
-    pub(super) fn cog(&self) -> Option<&Once<Rc<super::cog::Cog>>> {
+    pub(super) fn cog(&self) -> Option<&Once<Rc<super::cog::Cog>, FetchError>> {
         match &self.archive {
             Archive::Cog(cog) => Some(cog),
             _ => None,
@@ -130,7 +137,7 @@ enum Archive {
     Mbtiles(Mbtiles),
     Geopackage(Geopackage),
     /// A COG's head, read once
-    Cog(Once<Rc<super::cog::Cog>>),
+    Cog(Once<Rc<super::cog::Cog>, FetchError>),
 }
 
 thread_local! {
@@ -172,22 +179,46 @@ pub(super) fn opened(kind: Kind, url: &str) -> Rc<Opened> {
 
 /// The bytes of a file at a URL by range requests through `fetch`
 pub(super) struct Ranges<'a, F> {
-    pub(super) fetch: &'a F,
-    pub(super) url: &'a str,
-    pub(super) priority: Priority,
-    pub(super) whole: &'a RefCell<Option<Rc<[u8]>>>,
+    fetch: &'a F,
+    url: &'a str,
+    priority: Priority,
+    whole: &'a RefCell<Option<Rc<[u8]>>>,
+    /// The request that failed last: the readers of the formats only carry a sentence (`ReadBytes`)
+    failed: RefCell<Option<FetchError>>,
 }
 
-/// `length` bytes of `whole` from `offset`, fewer past its end
-fn slice(whole: &[u8], offset: u64, length: u64) -> Vec<u8> {
-    let start = (offset as usize).min(whole.len());
-    let end = (start + length as usize).min(whole.len());
+impl<'a, F> Ranges<'a, F> {
+    /// The bytes of `file`, at `url`, through `fetch`
+    pub(super) fn new(fetch: &'a F, url: &'a str, priority: Priority, file: &'a Opened) -> Self {
+        Self {
+            fetch,
+            url,
+            priority,
+            whole: &file.whole,
+            failed: RefCell::default(),
+        }
+    }
 
-    whole[start..end].to_vec()
+    /// Why reading the file failed, `why` what its reader says: the request that failed, else what came is unreadable
+    pub(super) fn failure(&self, why: String) -> FetchError {
+        self.failed.take().unwrap_or(FetchError::Unreadable(why))
+    }
+}
+
+/// `length` bytes of `whole` from `offset`, fewer past its end; both come from the file
+fn slice(whole: &[u8], offset: u64, length: u64) -> Vec<u8> {
+    let within = |at: u64| usize::try_from(at).map_or(whole.len(), |at| at.min(whole.len()));
+
+    whole[within(offset)..within(offset.saturating_add(length))].to_vec()
 }
 
 impl<F: Fetch<Body: IntoBytes>> ReadBytes for Ranges<'_, F> {
     async fn read_bytes(&self, offset: u64, length: u64) -> Result<Vec<u8>, String> {
+        // A damaged file's: a request cannot ask for no byte
+        if length == 0 {
+            return Ok(Vec::new());
+        }
+
         let kept = self.whole.borrow().clone();
 
         if let Some(whole) = kept {
@@ -196,13 +227,21 @@ impl<F: Fetch<Body: IntoBytes>> ReadBytes for Ranges<'_, F> {
 
         let request = Request {
             priority: self.priority,
-            range: Some(offset..offset + length.max(1)),
+            range: Some(offset..offset.saturating_add(length)),
+            // The file's own: a tile read from it gives its request the time its body takes
+            timeout: Some(TIMEOUT),
             ..Request::new(self.url)
         };
         let body = match self.fetch.fetch(&request).await {
             Ok(Some(body)) => body.into_bytes(),
             Ok(None) => return Err("no file there".to_owned()),
-            Err(error) => return Err(error.to_string()),
+            Err(error) => {
+                let why = error.to_string();
+
+                *self.failed.borrow_mut() = Some(error);
+
+                return Err(why);
+            }
         };
 
         // A range answered; from the start and shorter than asked, it is the whole file too
@@ -229,27 +268,23 @@ impl<F: Fetch<Body: IntoBytes>> ReadBytes for Ranges<'_, F> {
 ///
 /// # Errors
 ///
-/// The file could not be read, or is not of its kind, as a sentence
+/// The file could not be read, or is not of its kind (`FetchError::Unreadable`)
 pub async fn tile<F: Fetch<Body: IntoBytes>>(
     fetch: &F,
     tile: &ArchivedTile<'_>,
     priority: Priority,
-) -> Result<Option<Vec<u8>>, String> {
+) -> Result<Option<Vec<u8>>, FetchError> {
     let file = opened(tile.kind, tile.file);
-    let bytes = Ranges {
-        fetch,
-        url: tile.file,
-        priority,
-        whole: &file.whole,
-    };
+    let bytes = Ranges::new(fetch, tile.file, priority, &file);
     let (z, x, y) = tile.zxy;
-
-    match &file.archive {
+    let read = match &file.archive {
         Archive::Pmtiles(archive) => archive.tile(&bytes, z, x, y).await,
         Archive::Mbtiles(archive) => archive.tile(&bytes, z, x, y).await,
         Archive::Geopackage(file) => file.tile(&bytes, &geopackage::table_name(tile.table), tile.zxy).await,
         Archive::Cog(_) => Err("a COG's tiles are images or values (`xyz::cog`)".to_owned()),
-    }
+    };
+
+    read.map_err(|why| bytes.failure(why))
 }
 
 /// What `read` reads of the `GeoPackage` at `url` (`gpkg://<file>`), opened the first time
@@ -263,12 +298,7 @@ async fn of_geopackage<F: Fetch<Body: IntoBytes>, T>(
     let Archive::Geopackage(geopackage) = &file.archive else {
         return Err("not opened as a GeoPackage".to_owned());
     };
-    let bytes = Ranges {
-        fetch,
-        url: file_url,
-        priority: Priority::High,
-        whole: &file.whole,
-    };
+    let bytes = Ranges::new(fetch, file_url, Priority::High, &file);
 
     read(geopackage, &bytes).await
 }
@@ -322,12 +352,7 @@ pub async fn geopackage_features<F: Fetch<Body: IntoBytes>>(
 pub async fn describe<F: Fetch<Body: IntoBytes>>(fetch: &F, url: &str) -> Result<Description, String> {
     let (kind, file_url) = Kind::of_url(url).ok_or("not a pmtiles:// or mbtiles:// URL")?;
     let file = opened(kind, file_url);
-    let bytes = Ranges {
-        fetch,
-        url: file_url,
-        priority: Priority::High,
-        whole: &file.whole,
-    };
+    let bytes = Ranges::new(fetch, file_url, Priority::High, &file);
 
     match &file.archive {
         Archive::Pmtiles(archive) => {
@@ -340,6 +365,7 @@ pub async fn describe<F: Fetch<Body: IntoBytes>>(fetch: &F, url: &str) -> Result
                     .unwrap_or(&"unknown")
                     .to_string(),
                 zooms: (header.min_zoom, header.max_zoom),
+                bounds: Some(header.bounds),
                 metadata: archive.metadata(&bytes).await?,
             })
         }
@@ -351,151 +377,57 @@ pub async fn describe<F: Fetch<Body: IntoBytes>>(fetch: &F, url: &str) -> Result
                     .find(|(key, _)| key == name)
                     .map(|(_, value)| value.as_str())
             };
-            let zoom = |name: &str, default: u8| value(name).and_then(|z| z.trim().parse().ok()).unwrap_or(default);
+            let zoom = |name: &str| value(name).and_then(|z| z.trim().parse().ok());
+            let deepest = match zoom("maxzoom") {
+                Some(level) => level,
+                None => archive.deepest_level(&bytes).await?.unwrap_or(0),
+            };
             let tile_type = match value("format") {
                 Some("pbf") => "mvt",
                 Some("jpg") => "jpeg",
                 Some(format) => format,
                 None => "unknown",
             };
-            let fields: Vec<String> = metadata
+            let json = metadata
                 .iter()
-                .map(|(key, value)| format!("{}:{}", json_string(key), json_string(value)))
-                .collect();
+                .map(|(key, value)| (key.clone(), value.as_str().into()))
+                .collect::<serde_json::Map<_, _>>();
 
             Ok(Description {
                 tile_type: tile_type.to_owned(),
-                zooms: (zoom("minzoom", 0), zoom("maxzoom", 19)),
-                metadata: format!("{{{}}}", fields.join(",")),
+                zooms: (zoom("minzoom").unwrap_or(0), deepest),
+                bounds: value("bounds").and_then(bounds_of),
+                metadata: serde_json::Value::Object(json).to_string(),
             })
         }
         Archive::Geopackage(_) | Archive::Cog(_) => Err("not a file of tiles in one grid".to_owned()),
     }
 }
 
-/// Text as a JSON string, quoted and escaped
-fn json_string(text: &str) -> String {
-    let mut out = String::with_capacity(text.len() + 2);
+/// An `MBTiles` file's `bounds` row, `west,south,east,north`; none when it is not four numbers
+fn bounds_of(text: &str) -> Option<[f64; 4]> {
+    let values: Vec<f64> = text.split(',').filter_map(|value| value.trim().parse().ok()).collect();
 
-    out.push('"');
-    for c in text.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            // A control character as \u00XX
-            c if u32::from(c) < 0x20 => {
-                let hex = |digit: u32| char::from_digit(digit, 16).unwrap_or('0');
-
-                out.push_str("\\u00");
-                out.push(hex(u32::from(c) >> 4));
-                out.push(hex(u32::from(c) & 15));
-            }
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-
-    out
+    <[f64; 4]>::try_from(values)
+        .ok()
+        .filter(|bounds| bounds.iter().all(|value| value.is_finite()))
 }
 
-/// Gzipped bytes inflated
+/// Gzipped bytes inflated, within `bounds::MAX_DECODED_BYTES` or its ratio
 fn gunzip(bytes: &[u8]) -> Result<Vec<u8>, String> {
-    let mut out = Vec::with_capacity(bytes.len() * 4);
-
-    flate2::read::GzDecoder::new(bytes)
-        .read_to_end(&mut out)
-        .map_err(|e| format!("gzip: {e}"))?;
-
-    Ok(out)
-}
-
-/// A value loaded once by the first caller, the callers meanwhile waiting on it rather than loading it again (a
-/// file's header, asked by every tile of a first view at once); a load that fails is not kept: the next caller loads
-/// it again
-pub(crate) struct Once<T> {
-    state: RefCell<State<T>>,
-}
-
-enum State<T> {
-    Empty,
-    Loading(Vec<Waker>),
-    Loaded(T),
-}
-
-impl<T> Default for Once<T> {
-    fn default() -> Self {
-        Self {
-            state: RefCell::new(State::Empty),
-        }
-    }
-}
-
-impl<T: Clone> Once<T> {
-    /// The value, `load`ed if no caller has it or is loading it
-    ///
-    /// # Errors
-    ///
-    /// `load`'s
-    pub async fn get_or_load(&self, load: impl Future<Output = Result<T, String>>) -> Result<T, String> {
-        loop {
-            match &mut *self.state.borrow_mut() {
-                State::Loaded(value) => return Ok(value.clone()),
-                state @ State::Empty => {
-                    *state = State::Loading(Vec::new());
-                    break;
-                }
-                State::Loading(_) => {}
-            }
-            Settled(self).await;
-        }
-
-        // Dropped before the load ends (its caller aborted): the next caller loads it
-        let mut loading = Loading(self, None);
-        let loaded = load.await;
-
-        loading.1 = Some(match &loaded {
-            Ok(value) => State::Loaded(value.clone()),
-            Err(_) => State::Empty,
-        });
-
-        loaded
-    }
-}
-
-/// The load in progress of a `Once`: its waiting callers woken when it ends with what it gave (`Empty` when it failed
-/// or was dropped)
-struct Loading<'a, T>(&'a Once<T>, Option<State<T>>);
-
-impl<T> Drop for Loading<'_, T> {
-    fn drop(&mut self) {
-        let next = self.1.take().unwrap_or(State::Empty);
-
-        if let State::Loading(waiting) = std::mem::replace(&mut *self.0.state.borrow_mut(), next) {
-            waiting.into_iter().for_each(Waker::wake);
-        }
-    }
-}
-
-/// Waits until a `Once` is no longer loading
-struct Settled<'a, T>(&'a Once<T>);
-
-impl<T> Future for Settled<'_, T> {
-    type Output = ();
-
-    fn poll(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<()> {
-        match &mut *self.0.state.borrow_mut() {
-            State::Loading(waiting) => {
-                waiting.push(context.waker().clone());
-                Poll::Pending
-            }
-            _ => Poll::Ready(()),
-        }
-    }
+    bounds::read_to_end(flate2::read::GzDecoder::new(bytes), bytes.len()).map_err(|e| format!("gzip: {e}"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_range_past_the_end_of_the_file_is_what_there_is_of_it() {
+        assert_eq!(slice(&[1, 2, 3], 1, 1), [2]);
+        assert_eq!(slice(&[1, 2, 3], 1, u64::MAX), [2, 3]);
+        assert_eq!(slice(&[1, 2, 3], u64::MAX, u64::MAX), [0u8; 0]);
+    }
 
     #[test]
     fn a_tile_url_names_its_file_and_its_tile() {

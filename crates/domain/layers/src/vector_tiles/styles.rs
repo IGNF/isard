@@ -6,19 +6,19 @@
 
 use super::source::Deeper;
 use crate::city::landmark_buildings;
-use crate::maplibre_style::expression::{Context, Name, NoProperties, Properties};
+use crate::maplibre_style::expression::{Context, NoProperties};
 use crate::maplibre_style::paint::Part;
-use crate::maplibre_style::value::Value;
+use crate::maplibre_style::tile_properties::{TileProperties, key_indices};
 use crate::maplibre_style::{Drawn, Style, StyleLayer};
 use crate::mvt::{self, GeometryType, TileLayer};
 use glam::DVec2;
 use isard_data::style::{FeatureStyle, Primitive, TileStyles};
-use isard_geodesy::crs::{Crs, WEB_MERCATOR_RADIUS};
+use isard_geodesy::crs::{Crs, WEB_MERCATOR_RADIUS, longitude_near};
 use std::f64::consts::PI;
 
 /// The last zoom a tile of the deepest level is drawn at (stretched past it)
 const LAST_ZOOM: f64 = 24.0;
-/// OpenMapTiles' classes of points of interest whose building is a landmark
+/// OpenMapTiles' classes (its layer `poi`) of points of interest whose building is a landmark
 const LANDMARKS: [&str; 7] = [
     "theatre",
     "museum",
@@ -115,51 +115,36 @@ pub fn reads_geometry(style: &Style, at: &TileAt) -> bool {
     at.z > at.source_max_zoom || style.layers.iter().any(|l| l.drawn == Some(Drawn::Extrusion))
 }
 
-/// The zooms a tile of level `z` is styled at, whole levels: from the level before its own to two past it, and six
-/// past it for the deepest level, which the map stretches. The map draws the tile from half a level under its own to
-/// half a level past it, and the ground's pages draw its fills and lines at their own tiles' zooms, whole levels
-/// (`isard_graphic_engine::renderer::draping::tile_zoom`), a level off the tile's while either changes level before
-/// the other (each held by its own hysteresis; finer near the eye in a tilted view): a feature's size is constant past
-/// its stops (a road 8 to 9 pixels wide for 5 to 6.5 while zooming out past a level), and a style's own stops are
-/// whole levels, a size read between two of them off by up to 10 % (a road 8.8 pixels wide for 8.3 at zoom 16)
-fn style_zooms(z: f64, deepest: f64) -> [f64; 4] {
-    if z >= deepest {
-        [z - 1.0, z, z + 1.0, z + 6.0]
+/// The zooms a tile of level `z` is styled at, whole levels as a style's own stops are:
+///
+/// | tile                                                | zooms                      |
+/// |-----------------------------------------------------|----------------------------|
+/// | above the deepest level                             | z - 1, z, z + 1, z + 2     |
+/// | of the deepest level, its style changing no further | z - 1, z, z + 1, z + 2     |
+/// | of the deepest level, its style still changing      | z - 1, z, z + 2, z + 4     |
+///
+/// The map draws a tile from half a level under its own to half a level past it, and the ground's pages draw it at
+/// their own tiles' zooms (`isard_graphic_engine::renderer::ground_pages::tile_zoom`), up to a level off its own: hence one
+/// level on each side. Past its last zoom a value is held, a color past the third (`Paint::feature_style` takes two
+/// colors, at the second and the third).
+///
+/// The deepest level's tiles are the ones stretched, as far as the camera goes: when a color changes past the next
+/// level (`last_color`) or another value past two (`last_other`; `Style::last_stops` gives both), they are styled up to
+/// four levels past theirs (zoom 22 for level 18, where the camera stops by default). A size read between two of these
+/// zooms, where the style has a stop, is then off by up to 10 % (a road 8.8 pixels wide for 8.3 at zoom 16)
+fn style_zooms(z: f64, deepest: f64, [last_color, last_other]: [f64; 2]) -> [f64; 4] {
+    if z >= deepest && (last_color > z + 1.0 || last_other > z + 2.0) {
+        [z - 1.0, z, z + 2.0, z + 4.0]
     } else {
         [z - 1.0, z, z + 1.0, z + 2.0]
     }
 }
 
-/// A feature's properties as its layer holds them, found by the numbers of the style's names
-struct FeatureProperties<'a> {
-    layer: &'a TileLayer,
-    tags: &'a [[u32; 2]],
-    /// Per name of the style, its key's index in the layer
-    keys: &'a [Option<u32>],
-}
-
-impl Properties for FeatureProperties<'_> {
-    fn get(&self, name: &Name) -> Option<Value<'_>> {
-        let key = (*self.keys.get(name.id as usize)?)?;
-        let &[_, value] = self.tags.iter().find(|[k, _]| *k == key)?;
-
-        self.layer.value(value as usize).map(Value::from)
-    }
-
-    fn get_text(&self, name: &str) -> Option<Value<'_>> {
-        let &[_, value] = self
-            .tags
-            .iter()
-            .find(|&&[k, _]| self.layer.key(k as usize) == Some(name))?;
-
-        self.layer.value(value as usize).map(Value::from)
-    }
-}
-
 /// The zooms a feature shows over by its layer's filter, as MapLibre evaluates a filter (at the whole zoom under the
 /// camera's): its filter at each whole zoom of the range a tile of level `z` is drawn over (`z - 1` to `last`), from the
-/// first where it holds to past the last (open at the ends of the range, 0 to 0 for a filter that does not read the
-/// zoom); None if it holds at none
+/// first where it holds to the first whole zoom after it where it no longer does: a feature has one range, so that one
+/// a filter shows again further is not drawn there (open at the ends of the range, 0 to 0 for a filter that does not
+/// read the zoom); None if it holds at none
 fn filter_zooms<'a>(layer: &'a StyleLayer, feature: &Context<'a>, z: f64, last: f64) -> Option<[f32; 2]> {
     if !layer.filter.reads_zoom() {
         return layer.filter.holds(feature).then_some([0.0, 0.0]);
@@ -215,7 +200,12 @@ fn landmarks_in(layer: &TileLayer, points: &[[f64; 2]]) -> Vec<bool> {
 }
 
 /// Whether a raised building stands where 3D buildings take its place: its first point in a box of `covered`
-fn replaced(feature: mvt::TileFeature, extent: f64, (vz, vx, vy): (u8, u32, u32), covered: &[[f64; 4]]) -> bool {
+fn replaced(
+    feature: mvt::TileFeature,
+    extent: f64,
+    (source_z, source_x, source_y): (u8, u32, u32),
+    covered: &[[f64; 4]],
+) -> bool {
     if covered.is_empty() {
         return false;
     }
@@ -226,22 +216,25 @@ fn replaced(feature: mvt::TileFeature, extent: f64, (vz, vx, vy): (u8, u32, u32)
         .and_then(|p| p.first())
         .copied()
         .unwrap_or_default();
-    let n = f64::from(1u32 << vz);
+    let n = f64::from(1u32 << source_z);
     // The point in Web Mercator metres, from its place in the world's square [0, 1]
     let world = 2.0 * PI * WEB_MERCATOR_RADIUS;
     let (u, v) = (
-        (f64::from(vx) + f64::from(px) / extent) / n,
-        (f64::from(vy) + f64::from(py) / extent) / n,
+        (f64::from(source_x) + f64::from(px) / extent) / n,
+        (f64::from(source_y) + f64::from(py) / extent) / n,
     );
     let lon_lat = Crs::WebMercator.inverse(DVec2::new((u - 0.5) * world, (0.5 - v) * world));
 
-    covered
-        .iter()
-        .any(|&[w, s, e, north]| lon_lat.x >= w && lon_lat.y >= s && lon_lat.x <= e && lon_lat.y <= north)
+    covered.iter().any(|&[w, s, e, north]| {
+        // A box across the antimeridian goes on past ±180°
+        let lon = longitude_near(lon_lat.x, f64::midpoint(w, e));
+
+        lon >= w && lon_lat.y >= s && lon <= e && lon_lat.y <= north
+    })
 }
 
 /// Whether a feature of this type is drawn by a layer drawing `drawn`: lines from lines and polygons' rings, circles
-/// from points, fills and buildings from polygons
+/// from points (`MapLibre` also draws one at each vertex of a line or a polygon), fills and buildings from polygons
 fn draws(drawn: Drawn, t: GeometryType) -> bool {
     match drawn {
         Drawn::Line => t != GeometryType::Point,
@@ -319,7 +312,7 @@ impl Walk<'_> {
                 continue;
             }
 
-            let properties = FeatureProperties {
+            let properties = TileProperties {
                 layer: data,
                 tags: feature.tags(),
                 keys: &self.keys[l],
@@ -327,7 +320,7 @@ impl Walk<'_> {
             let ctx = Context {
                 zoom: self.zoom,
                 geometry_type,
-                id: feature.id(),
+                id: feature.id().map(|id| id as f64),
                 properties: &properties,
             };
             let Some(zoom_range) = filter_zooms(layer, &ctx, self.zoom, self.last) else {
@@ -377,28 +370,12 @@ impl Walk<'_> {
     }
 }
 
-/// Per layer of a tile, the index of each of the style's names among its keys
-fn keys_of(layers: &[TileLayer], names: &[String]) -> Vec<Vec<Option<u32>>> {
-    layers
-        .iter()
-        .map(|l| {
-            let mut index: Vec<(&str, u32)> = l.keys().enumerate().map(|(i, k)| (k, i as u32)).collect();
-
-            index.sort_unstable();
-            names
-                .iter()
-                .map(|n| index.binary_search_by(|(k, _)| (*k).cmp(n)).ok().map(|at| index[at].1))
-                .collect()
-        })
-        .collect()
-}
-
 /// The styles of a tile's features in `style`'s drawn layers (read from its tile of the source's deepest level past
 /// it: `layers`, as `source_layers` reads them), in the order they are drawn
 #[must_use]
 pub fn style_tile(style: &Style, layers: &[TileLayer], at: TileAt) -> StyledTile {
-    let d = u32::from(at.z.saturating_sub(at.source_max_zoom));
-    let source = (at.z - d as u8, at.x >> d, at.y >> d);
+    let levels_past = u32::from(at.z.saturating_sub(at.source_max_zoom));
+    let source = (at.z - levels_past as u8, at.x >> levels_past, at.y >> levels_past);
     let deepest = at.deepest.max(at.source_max_zoom);
     let zoom = f64::from(at.z);
     let walk = Walk {
@@ -406,14 +383,14 @@ pub fn style_tile(style: &Style, layers: &[TileLayer], at: TileAt) -> StyledTile
         at,
         source,
         deeper: Deeper {
-            levels: d,
-            offset: (at.x - (source.1 << d), at.y - (source.2 << d)),
+            levels: levels_past,
+            offset: (at.x - (source.1 << levels_past), at.y - (source.2 << levels_past)),
             extent: 0.0,
         },
         zoom,
-        zooms: style_zooms(zoom, f64::from(deepest)),
+        zooms: style_zooms(zoom, f64::from(deepest), style.last_stops),
         last: if at.z >= deepest { LAST_ZOOM } else { zoom },
-        keys: keys_of(layers, &style.names),
+        keys: layers.iter().map(|layer| key_indices(layer, &style.names)).collect(),
         points: landmark_points(layers),
     };
     // Per layer of the tile, its landmarks once a building layer needs them
@@ -649,6 +626,33 @@ mod tests {
     }
 
     #[test]
+    fn arithmetic_on_a_property_a_feature_does_not_have_paints_it_with_the_default() {
+        let bytes = layer("bati_surf", &[polygon(vec![], square(0, 0, 2048, 2048))]);
+        let styled = styled(
+            r##"[
+                { "id": "bati", "type": "fill", "source-layer": "bati_surf",
+                  "paint": { "fill-color": "#00ff00", "fill-opacity": ["/", ["get", "hauteur"], 24] } },
+                { "id": "outline", "type": "line", "source-layer": "bati_surf",
+                  "paint": { "line-width": ["+", ["get", "hauteur"], 7] } },
+                { "id": "low", "type": "fill", "source-layer": "bati_surf",
+                  "filter": ["any", ["<", ["*", ["get", "hauteur"], 2], 24], ["==", ["geometry-type"], "Polygon"]] }
+            ]"##,
+            &bytes,
+            (1, 1, 0),
+            14,
+            &[],
+        );
+
+        // The third layer's filter is in error: it draws nothing
+        let [Primitive::Fill(bati), Primitive::Line(outline)] = primitives(&styled)[..] else {
+            panic!("a fill and a line");
+        };
+
+        assert_eq!(bati.color, [0.0, 1.0, 0.0, 1.0]);
+        assert_eq!(outline.width, [1.0; 4]);
+    }
+
+    #[test]
     fn past_the_source_s_deepest_level_the_tiles_are_styled_at_their_own_zooms() {
         let bytes = layer("landuse", &[polygon(Vec::new(), square(0, 0, 2048, 2048))]);
         let near_layers =
@@ -666,9 +670,34 @@ mod tests {
         assert_eq!(range(&child), [[15.0, 99.0]]);
         // The child it does not reach: none
         assert_eq!(away.features, []);
-        // Styled over the zooms of level 15 (not stretched: 18 the deepest), then over six levels past 18
+        // Styled over the zooms of its level, of the deepest one (18, stretched) too: nothing in the style changes past
+        // 20
         assert_eq!(child.styles.zooms, [14.0, 15.0, 16.0, 17.0]);
-        assert_eq!(tile((18, 132_800, 80_160), 18).styles.zooms, [17.0, 18.0, 19.0, 24.0]);
+        assert_eq!(tile((18, 132_800, 80_160), 18).styles.zooms, [17.0, 18.0, 19.0, 20.0]);
+
+        // A style still changing at zoom 22: up to there on the deepest level, and only there
+        let growing = r#"[{ "id": "near", "type": "line", "source-layer": "landuse",
+            "paint": { "line-width": ["interpolate", ["linear"], ["zoom"], 15, 1, 22, 8] } }]"#;
+        let zooms = |at| styled(growing, &bytes, at, 18, &[]).styles.zooms;
+
+        assert_eq!(zooms((18, 132_800, 80_160)), [17.0, 18.0, 20.0, 22.0]);
+        assert_eq!(zooms((17, 66_400, 40_080)), [16.0, 17.0, 18.0, 19.0]);
+
+        // A color changing up to zoom 20, its second one then at 20; a width that far is at the last of four zooms
+        let until_20 = |property: &str, from: &str, to: &str| {
+            let layers = format!(
+                r#"[{{ "id": "near", "type": "line", "source-layer": "landuse",
+                "paint": {{ "{property}": ["interpolate", ["linear"], ["zoom"], 18, {from}, 20, {to}] }} }}]"#
+            );
+
+            styled(&layers, &bytes, (18, 132_800, 80_160), 18, &[]).styles.zooms
+        };
+
+        assert_eq!(
+            until_20("line-color", r#""red""#, r#""blue""#),
+            [17.0, 18.0, 20.0, 22.0]
+        );
+        assert_eq!(until_20("line-width", "1", "8"), [17.0, 18.0, 19.0, 20.0]);
     }
 
     #[test]
@@ -730,12 +759,39 @@ mod tests {
                 stroke_color: [0.0, 0.0, 1.0, 1.0],
                 radius: [4.0, 4.0, 8.0, 8.0],
                 stroke_width: [2.0; 4],
-                // In the middle of the zooms its colors are taken over (13 to 14)
+                // At the tile's own level, 14
                 blur: 0.0,
             })]
         );
-        // The source's deepest level: stretched past it
-        assert_eq!(styled.styles.zooms, [13.0, 14.0, 15.0, 20.0]);
+        // The source's deepest level, stretched past it: nothing in the style changes past zoom 16
+        assert_eq!(styled.styles.zooms, [13.0, 14.0, 15.0, 16.0]);
+    }
+
+    #[test]
+    fn a_road_of_the_deepest_level_is_as_wide_as_its_style_says_at_zoom_20() {
+        // The minor roads of OpenFreeMap's Positron: 20 px from zoom 20 on
+        let style = r#"[{ "id": "minor", "type": "line", "source-layer": "roads", "paint": {
+            "line-width": ["interpolate", ["exponential", 1.55], ["zoom"], 13, 1.8, 20, 20] } }]"#;
+        let road = Feature {
+            kind: 2,
+            properties: Vec::new(),
+            lists: vec![vec![[0, 0], [4096, 4096]]],
+        };
+        let styled = styled(style, &layer("roads", &[road]), (18, 132_800, 80_160), 18, &[]);
+        let [Primitive::Line(line)] = primitives(&styled)[..] else {
+            panic!("a line");
+        };
+        let at = |zoom: f32| {
+            let (zooms, widths) = (styled.styles.zooms, line.width);
+            let i = (0..2).find(|&i| zoom <= zooms[i + 1]).unwrap_or(2);
+            let along = (zoom - zooms[i]) / (zooms[i + 1] - zooms[i]);
+
+            widths[i] + (widths[i + 1] - widths[i]) * along.clamp(0.0, 1.0)
+        };
+
+        assert_eq!([at(20.0), at(21.0), at(22.0)], [20.0; 3]);
+        // The style's own width at zoom 19 too: nothing in it changes past zoom 20
+        assert!((at(19.0) - 13.2).abs() < 0.1, "{}", at(19.0));
     }
 
     #[test]
@@ -824,9 +880,9 @@ mod tests {
             panic!("a building");
         };
 
-        // Its color at its level, then at the next (14 and 15 of a ramp from 13.5 to 16.5)
+        // Its color at its level, then two past it, the deepest's (14 and 16 of a ramp from 13.5 to 16.5)
         assert!((building.color[0] - 0.5 / 3.0).abs() < 1e-5);
-        assert!((building.end_color[0] - 0.5).abs() < 1e-5);
+        assert!((building.end_color[0] - 2.5 / 3.0).abs() < 1e-5);
         assert_eq!(building.height, [0.0, 0.0, 12.0, 12.0]);
         assert_eq!(building.base, [2.0; 4]);
         // A museum in it: a landmark
@@ -834,6 +890,14 @@ mod tests {
         // A box of 3D buildings over it: left out; one beside it: kept
         assert_eq!(styled_at(&[[0.0, -85.0, 0.02, 85.0]]).features, []);
         assert_eq!(styled_at(&[[1.0, -85.0, 2.0, 85.0]]).features.len(), 1);
+
+        // Just east of the antimeridian, at 179.99° west: in the boxes across it, written past 180° or before -180°
+        let beside = |covered: &[[f64; 4]]| styled(layers, &bytes, (14, 0, 5001), 14, covered).features.len();
+
+        assert_eq!(beside(&[[179.0, -85.0, 181.0, 85.0]]), 0);
+        assert_eq!(beside(&[[-181.0, -85.0, -179.0, 85.0]]), 0);
+        assert_eq!(beside(&[[-180.0, -85.0, 180.0, 85.0]]), 0);
+        assert_eq!(beside(&[[178.0, -85.0, 179.0, 85.0]]), 1);
     }
 
     #[test]

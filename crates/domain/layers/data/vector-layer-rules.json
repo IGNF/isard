@@ -12319,12 +12319,12 @@
           "patterned": false,
           "lit": false,
           "atZooms": [
-            ["butt", "round", 2, 0, 0, 2, 4, 2, 2],
-            ["butt", "round", 2, 0, 0, 2, 4, 2, 2],
-            ["butt", "round", 2, 0, 0, 2, 4, 2, 2],
-            ["butt", "round", 2, 0, 0, 2, 4, 2, 2],
-            ["butt", "round", 2, 0, 0, 2, 4, 2, 2],
-            ["butt", "round", 2, 0, 0, 2, 4, 2, 2]
+            ["butt", "round", 2, 0, 0, 4, 4, 0, 0],
+            ["butt", "round", 2, 0, 0, 4, 4, 0, 0],
+            ["butt", "round", 2, 0, 0, 4, 4, 0, 0],
+            ["butt", "round", 2, 0, 0, 4, 4, 0, 0],
+            ["butt", "round", 2, 0, 0, 4, 4, 0, 0],
+            ["butt", "round", 2, 0, 0, 4, 4, 0, 0]
           ]
         },
         {

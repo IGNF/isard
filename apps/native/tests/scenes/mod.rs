@@ -2,6 +2,7 @@
 //! layers, and `tests/feature_draws.rs` without a GPU. Their data alone (a scene's layers' points, polygons, styles,
 //! fields, labels, the points picked): each test makes its layers from them its own way, the same scene drawn twice.
 
+pub mod adapter;
 pub mod comparison;
 
 use comparison::*;
@@ -186,10 +187,10 @@ pub const SPACE_LINE: [(f64, f64, f64); 4] = [
     (200.0, 120.0, 300.0),
 ];
 
-/// Floats of a feature's style (`setFeatureStyle`): its color, its second color, its two sizes as zoom stops
+/// Floats of a feature's style (`styleFeatures`): its color, its second color, its two sizes as zoom stops
 pub const STYLE_FLOATS: usize = 32;
 
-/// A vector tile's features of these styles, each the same at every zoom (`setVectorTileStyles`)
+/// A vector tile's features of these styles, each the same at every zoom (`TileStyles`)
 #[must_use]
 pub fn vector_tile_styles(primitives: impl IntoIterator<Item = Primitive>) -> TileStyles {
     TileStyles {
@@ -499,23 +500,72 @@ pub fn pick_points() -> Vec<(u32, u32)> {
         .collect()
 }
 
+/// The pictures that differ from another one by less than `MAX_DIFF`, with that other one, which is drawn by the same
+/// scene without what the picture is about (the cut, the fifth layer). A test of the first also wants its frame nearer to
+/// it than to the second: within the tolerance alone, it would pass with nothing cut and no fifth layer
+pub const NEAR_PICTURES: [(&str, &str); 3] = [
+    ("tiles3d_clipped", "tiles3d"),
+    ("tiles3d_splats_clipped", "tiles3d_splats"),
+    ("five-raster-layers-over-relief", "raster-layers-over-relief"),
+];
+
+/// The other picture `name` must be told from, if it has one (`NEAR_PICTURES`)
+#[must_use]
+pub fn near_picture(name: &str) -> Option<&'static str> {
+    NEAR_PICTURES
+        .iter()
+        .find(|(picture, _)| *picture == name)
+        .map(|&(_, other)| other)
+}
+
+/// The colors of `symbols`' four words, in the order of `symbol_labels`
+pub const SYMBOL_FILLS: [[f32; 4]; 4] = [
+    [0.1, 0.1, 0.15, 1.0],
+    [0.6, 0.1, 0.1, 1.0],
+    [0.1, 0.3, 0.6, 1.0],
+    [0.1, 0.45, 0.2, 1.0],
+];
+
+/// Checks that each of `symbols`' words is in the frame `drawn` as in `picture`: at least half as many pixels of its
+/// color. The words cover about 1 % of the picture, one of them less than `MAX_DIFF`
+///
+/// # Panics
+///
+/// A word missing from the frame or from the picture
+pub fn assert_words_drawn(drawn: &[u8], picture: &[u8]) {
+    let max = 35_215.0 * THRESHOLD * THRESHOLD;
+
+    for fill in SYMBOL_FILLS {
+        let color = fill.map(|channel| (channel * 255.0).round() as u8);
+        let count = |pixels: &[u8]| {
+            pixels
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .filter(|&&pixel| color_delta(pixel, color) <= max)
+                .count()
+        };
+        let (shown, expected) = (count(drawn), count(picture));
+
+        assert!(expected > 0, "no word of color {color:?} in the picture");
+        assert!(
+            shown * 2 >= expected,
+            "the word of color {color:?}: {shown} pixels, {expected} in the picture"
+        );
+    }
+}
+
 /// `symbols`' labels (metres east and north round the center): four words of four glyphs, the glyph atlas's in turn;
 /// their anchors (Mercator, interleaved), boxes, styles and quads as `setSymbols` takes them
 #[must_use]
 pub fn symbol_labels(center: DVec2, unit: f64) -> (Vec<f64>, Vec<f32>, Vec<f32>, Vec<f32>) {
     const PLACES: [(f64, f64); 4] = [(-150.0, 100.0), (120.0, 80.0), (-60.0, -90.0), (160.0, -120.0)];
-    const FILLS: [[f32; 4]; 4] = [
-        [0.1, 0.1, 0.15, 1.0],
-        [0.6, 0.1, 0.1, 1.0],
-        [0.1, 0.3, 0.6, 1.0],
-        [0.1, 0.45, 0.2, 1.0],
-    ];
     let anchors = PLACES
         .iter()
         .flat_map(|&(east, north)| [center.x + east * unit, center.y - north * unit])
         .collect();
     let boxes = PLACES.iter().flat_map(|_| [-24.0, -8.0, 24.0, 8.0]).collect();
-    let styles = FILLS
+    let styles = SYMBOL_FILLS
         .iter()
         .flat_map(|&fill| isard_layers::labels::placement::text_style(fill, [1.0; 4], 2.0))
         .collect();
@@ -581,7 +631,7 @@ pub fn clip_box(numbers: [f64; 7], section: Option<[f32; 3]>) -> isard_analysis:
 
     isard_analysis::visibility::clip::PlacedVolume {
         foot: glam::DVec3::new(lon, lat, altitude),
-        ground: false,
+        reference: isard_map::ground::AltitudeReference::Ellipsoid,
         height,
         heading: heading.to_radians(),
         shape: isard_analysis::visibility::clip::Shape::Box(glam::DVec2::new(width, length) / 2.0),

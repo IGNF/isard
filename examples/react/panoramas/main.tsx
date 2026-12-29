@@ -38,11 +38,14 @@ const App = () => {
 
   const toggle = async () => {
     if (!panoramas) return;
+    // Read before `exit`, which shows none
+    const index = panoramas.current?.index ?? 0;
+
     setWalking(!walking);
     if (walking) {
       panoramas.exit();
-      await panoramas.show(0);
-    } else await panoramas.enter({ index: panoramas.current?.index ?? 0 });
+      await panoramas.show(index);
+    } else await panoramas.enter({ index });
     refresh();
   };
 

@@ -1,7 +1,7 @@
 //! What an application gives its own WGSL (the ground layers, the shader layers, a custom material's): its uniforms,
 //! declared with their types when the layer is made and read as `u.<name>`, laid out as WGSL lays a uniform struct
-//! out (std140's rules: a vec3 aligned as a vec4, a matrix's columns so), written by name. One layout for every
-//! backend, so that the page's numbers land where the WGSL reads them whatever draws it.
+//! out (WGSL's rules for a uniform buffer: a vec3 aligned as a vec4, a matrix's columns so), written by name. One
+//! layout for every backend, so that the page's numbers land where the WGSL reads them whatever draws it.
 //!
 //! They are declared in the layer's group by its material (`crate::renderer::custom`), the same for both kinds of
 //! layers: the uniforms at binding 1, the textures from 2, the samplers past them. A group's objects are then the
@@ -49,8 +49,8 @@ impl UniformType {
             });
         }
         if let Some(rest) = name.strip_prefix("vec") {
-            let rows = dims(&rest[..1])?;
-            let scalar = scalar_of(rest[1..].trim_start_matches('<').trim_end_matches('>'))?;
+            let rows = dims(rest.get(..1)?)?;
+            let scalar = scalar_of(rest.get(1..)?.trim_start_matches('<').trim_end_matches('>'))?;
 
             return Some(Self {
                 scalar,
@@ -63,7 +63,7 @@ impl UniformType {
         let (columns, rows) = (dims(rest.get(..1)?)?, dims(rest.get(2..3)?)?);
 
         (rest.get(1..2)? == "x"
-            && scalar_of(rest[3..].trim_start_matches('<').trim_end_matches('>')) == Some(Scalar::F32))
+            && scalar_of(rest.get(3..)?.trim_start_matches('<').trim_end_matches('>')) == Some(Scalar::F32))
         .then_some(Self {
             scalar: Scalar::F32,
             columns,
@@ -110,7 +110,7 @@ pub struct UniformLayout {
     fields: BTreeMap<String, (UniformType, usize)>,
     /// In declaration order
     order: Vec<String>,
-    /// Its buffer's size (bytes): a multiple of 16, as WebGL2 binds it
+    /// Its buffer's size (bytes): a multiple of 16
     pub size: usize,
 }
 
@@ -147,7 +147,7 @@ impl UniformLayout {
     }
 
     /// The WGSL of the struct (`u` in the shader, binding 1 of `group`), padded to its buffer's size (a multiple of
-    /// 16 bytes, as WebGL2 binds it); a placeholder member when there is none
+    /// 16 bytes); a placeholder member when there is none
     #[must_use]
     pub fn wgsl(&self, group: u32) -> String {
         let end = self
@@ -207,12 +207,165 @@ impl UniformLayout {
 /// Whether the application's name of a uniform or a texture can be a WGSL identifier
 #[must_use]
 pub fn is_wgsl_name(name: &str) -> bool {
-    !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+    /// WGSL's keywords (its specification, § Keyword Summary)
+    const KEYWORDS: [&str; 27] = [
+        "alias",
+        "break",
+        "case",
+        "const",
+        "const_assert",
+        "continue",
+        "continuing",
+        "default",
+        "diagnostic",
+        "discard",
+        "else",
+        "enable",
+        "false",
+        "fn",
+        "for",
+        "if",
+        "let",
+        "loop",
+        "override",
+        "requires",
+        "return",
+        "struct",
+        "switch",
+        "true",
+        "var",
+        "while",
+        "_",
+    ];
+    /// The names WGSL keeps for later (its specification, § Reserved Words)
+    const RESERVED: &str = "NULL Self abstract active alignas alignof as asm asm_fragment async attribute auto await become cast \
+         catch class co_await co_return co_yield coherent column_major common compile compile_fragment \
+         concept const_cast consteval constexpr constinit crate debugger decltype delete demote \
+         demote_to_helper do dynamic_cast enum explicit export extends extern external fallthrough filter \
+         final finally friend from fxgroup get goto groupshared highp impl implements import inline \
+         instanceof interface layout lowp macro macro_rules match mediump meta mod module move mut mutable \
+         namespace new nil noexcept noinline nointerpolation non_coherent noncoherent noperspective null \
+         nullptr of operator package packoffset partition pass patch pixelfragment precise precision premerge \
+         priv protected pub public readonly ref regardless register reinterpret_cast require resource \
+         restrict self set shared sizeof smooth snorm static static_assert static_cast std subroutine super \
+         target template this thread_local throw trait try type typedef typeid typename typeof union unless \
+         unorm unsafe unsized use using varying virtual volatile wgsl where with writeonly yield";
+
+    name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+        && !name.starts_with("__")
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        && !KEYWORDS.contains(&name)
+        && RESERVED.split(' ').all(|word| word != name)
+}
+
+/// The names `wgsl` declares outside its functions (functions, structs, constants, variables, aliases), in its order.
+/// Read word by word: the engine on the web carries no WGSL parser
+pub fn declared_names(wgsl: &str) -> impl Iterator<Item = &str> {
+    let mut words = words(wgsl);
+    let mut depth = 0usize;
+
+    std::iter::from_fn(move || {
+        while let Some(word) = words.next() {
+            match word {
+                "{" => depth += 1,
+                "}" => depth = depth.saturating_sub(1),
+                "fn" | "struct" | "alias" | "const" | "override" if depth == 0 => return words.next(),
+                "var" if depth == 0 => {
+                    let name = words.next()?;
+
+                    if name != "<" {
+                        return Some(name);
+                    }
+
+                    // Its address space and access first
+                    words.find(|word| *word == ">")?;
+
+                    return words.next();
+                }
+                _ => {}
+            }
+        }
+
+        None
+    })
+}
+
+/// The words of `wgsl` in turn, its names whole and its signs one by one, its spaces and comments left out
+fn words(wgsl: &str) -> impl Iterator<Item = &str> {
+    let mut rest = wgsl;
+
+    std::iter::from_fn(move || {
+        loop {
+            rest = rest.trim_start();
+            if rest.starts_with("//") {
+                rest = rest.split_once('\n').map_or("", |(_, after)| after);
+            } else if rest.starts_with("/*") {
+                rest = after_comment(rest);
+            } else {
+                break;
+            }
+        }
+
+        let first = rest.chars().next()?;
+        let part = |c: char| c.is_alphanumeric() || c == '_';
+        let end = if part(first) {
+            rest.find(|c| !part(c)).unwrap_or(rest.len())
+        } else {
+            first.len_utf8()
+        };
+        let (word, after) = rest.split_at(end);
+
+        rest = after;
+
+        Some(word)
+    })
+}
+
+/// What follows the block comment `wgsl` starts with, those nested in it left out too; nothing when it does not end
+fn after_comment(wgsl: &str) -> &str {
+    let mut depth = 0usize;
+    let mut rest = wgsl;
+
+    while let Some(at) = rest.find("/*").into_iter().chain(rest.find("*/")).min() {
+        depth = if rest[at..].starts_with("/*") {
+            depth + 1
+        } else {
+            depth - 1
+        };
+        rest = &rest[at + 2..];
+        if depth == 0 {
+            return rest;
+        }
+    }
+
+    ""
 }
 
 #[cfg(test)]
 mod tests {
     use super::UniformLayout;
+
+    #[test]
+    fn the_names_a_module_declares_are_found_without_its_locals_nor_its_comments() {
+        let wgsl = "// fn commented() {}\n/* struct Out {} /* nested */ const NO: f32 = 1.0; */
+            struct Own { @location(0) at: vec2f, }
+            alias Pair = vec2<f32>;
+            const HALF: f32 = 0.5; override CUT: bool = false;
+            @group(0) @binding(0) var<uniform> u: Own;
+            @group(0) @binding(1) var<storage, read_write> written: array<f32>;
+            @group(0) @binding(2) var image: texture_2d<f32>;
+            var<private> seed: u32;
+            @fragment fn shade(in: Own) -> @location(0) vec4f { const inner = 1; var local = 2.0; { let fn_like = 3; } return vec4f(local); }";
+
+        assert_eq!(
+            super::declared_names(wgsl).collect::<Vec<_>>(),
+            ["Own", "Pair", "HALF", "CUT", "u", "written", "image", "seed", "shade"]
+        );
+        // Cut short: no name, no end without end
+        assert_eq!(super::declared_names("fn").count(), 0);
+        assert_eq!(super::declared_names("var<").count(), 0);
+        assert_eq!(super::declared_names("/* /* */ fn a() {}").count(), 0);
+    }
 
     fn layout(declared: &[(&str, &str)]) -> UniformLayout {
         let declared: Vec<(String, String)> = declared
@@ -257,6 +410,29 @@ mod tests {
         assert_eq!(uniforms.size, 48);
         assert_eq!(word(&bytes, 16), 4.0f32.to_le_bytes());
         assert_eq!(word(&bytes, 40), 9.0f32.to_le_bytes());
+    }
+
+    #[test]
+    fn a_name_wgsl_does_not_take_is_refused() {
+        for name in [
+            "", "_", "__own", "2d", "é", "a-b", "fn", "let", "true", "from", "target",
+        ] {
+            assert!(!super::is_wgsl_name(name), "{name:?}");
+        }
+        for name in ["_a", "tint", "level2", "Fn"] {
+            assert!(super::is_wgsl_name(name), "{name:?}");
+        }
+    }
+
+    #[test]
+    fn a_type_cut_short_or_not_wgsl_is_refused() {
+        for kind in [
+            "vec", "vecé", "vec3", "mat", "mat4", "mat4x", "mat4x4", "mat2é2f", "", "é",
+        ] {
+            let fields = [("tint".to_owned(), kind.to_owned())];
+
+            assert!(super::UniformLayout::new(&fields).is_err(), "{kind:?}");
+        }
     }
 
     #[test]

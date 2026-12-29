@@ -5,7 +5,7 @@
 //! that a panorama set, a drone video or a photo compiles neither the web fetch, its promises nor these readers
 
 use isard_layers::imagery::panoramax::{self, Picture, SequenceOptions};
-use isard_system::web::{Browser, rules};
+use isard_system::web::Browser;
 use wasm_bindgen::prelude::*;
 
 /// A Panoramax photo by its id (a picture's `id` in its tiles), from the instance's STAC API (`api`, default the
@@ -79,15 +79,4 @@ pub fn panoramax_panoramas(
     Ok(serde_json::to_string(&panoramax::panoramas(&pictures))?)
 }
 
-/// The headers the page adds to its requests by URL prefix (`setRequestHeaders`): `prefixes[i]` with `counts[i]` name
-/// and value pairs, in order, flattened into `pairs`
-#[wasm_bindgen(js_name = setRequestHeaders)]
-pub fn set_request_headers(prefixes: Vec<String>, counts: Vec<u32>, pairs: Vec<String>) {
-    rules::set_request_headers(prefixes, counts, pairs);
-}
-
-/// `check(url)`: false where a request may not go (`setAllowedOrigins`, reported by it); none for any
-#[wasm_bindgen(js_name = setUrlCheck)]
-pub fn set_url_check(check: Option<js_sys::Function>) {
-    rules::set_url_check(check);
-}
+isard_system::export_request_rules!();

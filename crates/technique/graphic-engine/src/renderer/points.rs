@@ -13,7 +13,7 @@
 //! (`PointNode`), the frame as numbers (`PointsFrame`), the palette and the ramp as texels.
 
 use super::draw::{Bindings, Draw, DrawList, Material, Mesh, PICK_ID_MAX, Pass, Passes, Span};
-use super::edl::{self, EyeDomeLighting, Shading};
+use super::edl::{self, DepthRange, EyeDomeLighting, Shading};
 use super::feature_tables::RAMP_TEXELS;
 use super::graph::Target;
 use super::picking::Nodes;
@@ -89,8 +89,8 @@ pub struct PointsFrame {
     pub pixel_ratio: f64,
     /// The canvas (device pixels): the size of the EDL's targets
     pub canvas: (u32, u32),
-    /// The view's near and far planes (metres)
-    pub near_far: (f64, f64),
+    /// How the view's depth spreads over the distances it shows
+    pub depth: DepthRange,
 }
 
 /// A node's uniforms (`points.wgsl`'s `Node`)
@@ -109,7 +109,7 @@ struct NodeUniforms {
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct LookUniforms {
-    /// Size and largest size (device pixels), the color's number, 1
+    /// Size and largest size (device pixels), the color's number, 0
     size: [f32; 4],
     /// The ramp's range, round (1) or square (0), half the viewport's width
     range: [f32; 4],
@@ -186,7 +186,7 @@ impl PointDraws {
 
         let lit = self
             .edl
-            .prepare(gpu, frame.canvas, frame.near_far, shading.filter(|_| !nodes.is_empty()));
+            .prepare(gpu, frame.canvas, frame.depth, shading.filter(|_| !nodes.is_empty()));
         let material = Material::Points { lit };
 
         self.list.clear(if nodes.is_empty() {
@@ -220,7 +220,7 @@ impl PointDraws {
                     (look.size * ratio) as f32,
                     (look.max_size.max(look.size) * ratio) as f32,
                     look.color as u32 as f32,
-                    1.0,
+                    0.0,
                 ],
                 range: [
                     low as f32,
@@ -341,6 +341,11 @@ impl PointDraws {
         })
     }
 
+    /// Why its lit points' targets could not be made, given once: they are then drawn unlit
+    pub fn refusal(&mut self) -> Option<String> {
+        self.edl.refusal()
+    }
+
     /// The targets its lit points are drawn into (`Pass::Offscreen`), while the layer asks for EDL
     #[must_use]
     pub fn target(&self) -> Option<Target<'_>> {
@@ -356,8 +361,9 @@ impl PointDraws {
 
 /// How many levels below `node` its points are sized at: the deepest level drawn below it that covers its whole cube
 /// (0: its own, when a child holding points is not drawn, or its children are not known). Points refine additively
-/// (`REFINE_ADD`): where finer nodes are drawn all over a node, its points are drawn as small as theirs, as Potree's
-/// adaptive size does. A node whose children came with its content (a hierarchy page, read) stands for them and is
+/// (`REFINE_ADD`): where finer nodes are drawn all over a node, its points are drawn as small as theirs.
+/// `Potree`'s adaptive size does it point by point (`getLOD`, `pointcloud.vs`); isard finds one level a node. A node
+/// whose children came with its content (a hierarchy page, read) stands for them and is
 /// not a level. `drawn` tells the nodes drawn this frame.
 #[must_use]
 pub fn size_level<C>(tree: &SpatialTree<C>, node: u32, drawn: &impl Fn(u32) -> bool) -> u32 {
@@ -418,7 +424,11 @@ mod tests {
         size: (64.0, 32.0),
         pixel_ratio: 1.0,
         canvas: (64, 32),
-        near_far: (1.0, 100.0),
+        depth: DepthRange {
+            near: 1.0,
+            far: 100.0,
+            orthographic: false,
+        },
     };
 
     const LOOK: PointLook = PointLook {

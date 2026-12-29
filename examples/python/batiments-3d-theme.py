@@ -15,7 +15,7 @@ BY_HEIGHT = js(
     """(p) => typeof p.hauteur !== 'number' ? '#bdbdbd' : p.hauteur < 6 ? '#fde725' : p.hauteur < 12 ? '#7ad151'
       : p.hauteur < 20 ? '#22a884' : p.hauteur < 35 ? '#2a788e' : '#414487'"""
 )
-# Bâtiments 3D's URL, its heights altitudes (`geoid`)
-buildings = m.js.add_tiles3d(url=js("isard.BATIMENTS_3D_URL"), geoid=True, feature_color=BY_USE)
+# Bâtiments 3D ready-made: its URL, its heights as altitudes, its credit
+buildings = m.js.add_tiles3d(m.module("isard").batiments3d(feature_color=BY_USE))
 # By height: buildings.set_style(feature_color=BY_HEIGHT)
 m

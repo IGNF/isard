@@ -3,9 +3,9 @@
 //! and against isard's grids (`isard_geodesy::geoid::height`: within the error the manifest gives the kept nodes, and
 //! a centimetre). Every grid of the manifest has a point: a grid added is tested once its point is.
 
+use crate::Lines;
 use isard_geodesy::geoid::{self, GeoidGrid};
 use serde_json::{Map, Value, json};
-use std::fmt::Write as _;
 use std::path::Path;
 
 /// A reference point of the geoid
@@ -57,11 +57,13 @@ fn grid_of(point: &Point) -> Result<&'static GeoidGrid, String> {
 
 /// PROJ's heights of points on one PROJ grid
 fn with_proj(proj: &str, points: &[&Point]) -> Result<Vec<f64>, String> {
-    let input = points.iter().fold(String::new(), |mut input, p| {
-        let _ = writeln!(input, "{} {} 0", p.lon, p.lat);
+    let mut input = Lines::default();
 
-        input
-    });
+    for p in points {
+        input.line(&format!("{} {} 0", p.lon, p.lat));
+    }
+
+    let input = input.finish() + "\n";
     let out = crate::proj::run(
         "cct",
         &[
@@ -129,10 +131,10 @@ pub(crate) fn check(path: &Path, write: bool) -> Result<String, String> {
         let off = (geoid::height(p.lon, p.lat) - p.height).abs();
 
         worst = worst.max(off);
-        if off >= grid.within + 0.01 {
+        if off >= grid.max_error_metres + 0.01 {
             failures.push(format!(
                 "{} ({}): isard {:.4} m from PROJ, the grid within {} m",
-                p.place, grid.name, off, grid.within
+                p.place, grid.name, off, grid.max_error_metres
             ));
         }
     }
@@ -142,11 +144,13 @@ pub(crate) fn check(path: &Path, write: bool) -> Result<String, String> {
         .zip(&fresh)
         .filter(|(a, b)| (a.height - b.height).abs() > 1e-4)
         .count();
-    let mut report = format!(
-        "{} geoid points of {} grids: isard within {worst:.3} m of PROJ\n",
+    let mut report = Lines::default();
+
+    report.line(&format!(
+        "{} geoid points of {} grids: isard within {worst:.3} m of PROJ",
         fresh.len(),
         geoid::grids().len()
-    );
+    ));
 
     if write {
         let file = json!({
@@ -166,30 +170,31 @@ pub(crate) fn check(path: &Path, write: bool) -> Result<String, String> {
         let text = serde_json::to_string_pretty(&file).map_err(|e| e.to_string())?;
 
         std::fs::write(path, text + "\n").map_err(|e| format!("{}: {e}", path.display()))?;
-        let _ = writeln!(report, "{} written", path.display());
+        report.line(&format!("{} written", path.display()));
     } else if changed > 0 {
-        let _ = writeln!(
-            report,
+        report.line(&format!(
             "{changed} geoid points differ from the file: --write writes it again"
-        );
+        ));
     }
 
     if !failures.is_empty() {
-        return Err(format!("{report}isard differs from PROJ:\n  {}", failures.join("\n  ")));
+        report.line(&format!("isard differs from PROJ:\n  {}", failures.join("\n  ")));
+
+        return Err(report.finish());
     }
     if !write && changed > 0 {
-        return Err(report);
+        return Err(report.finish());
     }
 
-    Ok(report.trim_end().to_owned())
+    Ok(report.finish())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// Points of the fixture (`tests/fixtures/geoid.json`, which the geodesy crate's tests read whole, every grid's): the
-    /// mainland's grid and an overseas one
+    /// Points of the fixture (`tests/fixtures/geoid.json`, which the geodesy crate's tests read whole, every grid's):
+    /// the mainland's grid and an overseas one
     const POINTS: &str = r#"{"points": [
     {"grid": "raf20", "height": 43.7955, "lat": 48.85, "lon": 2.35, "place": "Paris"},
     {"grid": "martinique", "height": -38.249766, "lat": 14.61, "lon": -61.07, "place": "Fort-de-France"}
@@ -206,7 +211,7 @@ mod tests {
             let grid = grid_of(p).unwrap();
 
             assert!(
-                (geoid::height(p.lon, p.lat) - p.height).abs() < grid.within + 0.01,
+                (geoid::height(p.lon, p.lat) - p.height).abs() < grid.max_error_metres + 0.01,
                 "{}",
                 p.place
             );

@@ -8,7 +8,6 @@ use isard_graphic_engine::renderer::collisions;
 use isard_graphic_engine::renderer::frame::Relief as ReliefPages;
 use isard_map::camera::{Camera, View};
 use isard_map::ground::kept::KeptAltitudes;
-use isard_map::map::layer::Layer as _;
 
 /// Runs `place` on the placement's scene of `camera` and `view` over `relief` (its tiles and exaggeration, if any)
 fn with_scene<T>(
@@ -38,11 +37,9 @@ pub enum Placing {
     /// a frame), the labels shown following the camera meanwhile
     Camera,
     /// An immersive session's first eye: in full every `FADE_MS` at most, the head never quite still (its frames drawn
-    /// whether it moves or not), the labels shown following it in between
+    /// whether it moves or not), the labels shown following it in between. The second eye shows them as placed for the
+    /// first: two placements would fade them back and forth
     Eye,
-    /// An immersive session's second eye: as placed for the first, both eyes showing the same labels (two placements
-    /// would fade them back and forth)
-    Kept,
 }
 
 /// The labels' placement of a map, the same on every host: from the top layer down, a label shows only where none
@@ -59,13 +56,13 @@ pub struct Placement {
 }
 
 /// A placement of the labels worked out over several frames: for the camera and view of the frame it started in, its
-/// grid, the symbol layers it places (by id, from the top), how many of them are whole
+/// grid, the symbol layers it places (by id, from the top), how many of them are placed
 struct Stepping {
     camera: Camera,
     view: View,
     grid: collisions::BoxGrid,
     layers: Vec<u32>,
-    whole: usize,
+    layers_placed: usize,
 }
 
 impl Default for Placement {
@@ -79,9 +76,10 @@ impl Default for Placement {
 }
 
 impl Placement {
-    /// Places the labels of `layers` (a map's symbol layers with their ids, from the top down) for `camera` and its `view`, over `relief`, at `now` (ms) the
-    /// camera `moving` or not, as `placing` says; `clock` (ms) bounds the part of a frame it takes. Whether a frame is wanted (a layer waits for what it places, a
-    /// placement goes on over the next frames)
+    /// Places the labels of `layers` (a map's symbol layers with their ids, from the top down) for `camera` and its
+    /// `view`, over `relief`, at `now` (ms) the camera `moving` or not, as `placing` says; `clock` (ms) bounds the part
+    /// of a frame it takes. Returns whether another frame is wanted: a layer waits for what it places, or a placement
+    /// goes on over the next frames
     pub fn place(
         &mut self,
         layers: &mut [(u32, &mut SymbolLayer)],
@@ -95,7 +93,6 @@ impl Placement {
         let full = match placing {
             Placing::Camera => !moving || due,
             Placing::Eye => due,
-            Placing::Kept => return false,
         };
         let stepped = moving && placing == Placing::Camera;
         let mut wanted = false;
@@ -143,7 +140,7 @@ impl Placement {
             Some(stepping) if stepping.layers == ids => stepping,
             _ => {
                 for (_, symbols) in &mut *layers {
-                    symbols.forget_placement();
+                    symbols.labels.forget_placement();
                 }
                 self.placed_at = now;
 
@@ -152,33 +149,33 @@ impl Placement {
                     view: view.clone(),
                     grid: collisions::BoxGrid::new(camera.width, camera.height),
                     layers: ids,
-                    whole: 0,
+                    layers_placed: 0,
                 }
             }
         };
         let deadline = clock() + isard_graphic_engine::renderer::frame::PLACE_STEP_MS;
         let mut stop = || clock() > deadline;
-        let mut whole = true;
+        let mut finished = true;
         let Stepping {
             camera: at,
             view: at_view,
             grid,
-            whole: done,
+            layers_placed,
             ..
         } = &mut stepping;
 
         with_scene((at, at_view), relief, |scene| {
-            for (_, symbols) in layers.iter_mut().skip(*done) {
+            for (_, symbols) in layers.iter_mut().skip(*layers_placed) {
                 if !symbols.labels.place_step(scene, grid, &mut stop) {
-                    whole = false;
+                    finished = false;
                     break;
                 }
-                *done += 1;
+                *layers_placed += 1;
             }
         });
-        if whole {
+        if finished {
             for (_, symbols) in &mut *layers {
-                symbols.commit_placement();
+                symbols.labels.commit();
             }
         } else {
             self.stepping = Some(stepping);

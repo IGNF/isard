@@ -1,6 +1,6 @@
 // A volume layer (after `view.wgsl`, `overlay.wgsl`, the feature styles and the declaration of `volume_heights`, per
-// feature its floor and ceiling and whether each is above the sea): the prisms' vertices stood at their floor's or
-// ceiling's height over the ground or the sea, translucent, shaded by how they face up, the floor's and ceiling's edges
+// feature its floor and ceiling and what each is above): the prisms' vertices stood at their floor's or ceiling's
+// height over the ground, the sea or the ellipsoid, translucent, shaded by how they face up, the floor's and ceiling's edges
 // drawn along the walls
 
 // A floor on the ground is pulled towards the camera by this fraction of its distance (`depth_bias`): the relief under
@@ -14,6 +14,8 @@ struct VolumeIn {
   @location(2) feature: u32,
   // 0 on the floor, 1 on the ceiling
   @location(3) level: f32,
+  // Metres of the sea level above the ellipsoid there (0 where the relief is not raised by the geoid)
+  @location(4) sea: f32,
 }
 
 struct VolumeOut {
@@ -40,18 +42,20 @@ fn vertex(v: VolumeIn) -> VolumeOut {
     return out;
   }
 
-  // Floor, ceiling (metres), each above the sea (1) or the ground
+  // Floor, ceiling (metres), what each is above: the ground (0), the sea (1) or the ellipsoid (2)
   let heights = textureLoad(volume_heights, table_texel(f), 0);
   let ceiling = v.level > 0.5;
   let height = select(heights.x, heights.y, ceiling);
-  let sea = select(heights.z, heights.w, ceiling) > 0.5;
+  let reference = select(heights.z, heights.w, ceiling);
+  let ground = reference < 0.5;
   let merc = anchor.origin + v.hi + v.lo;
   let relief = anchor.page.w;
-  let h = select(altitude(merc) + height, height * select(1.0, relief, relief > 0.0), sea);
+  let above_ellipsoid = height + select(0.0, v.sea, reference < 1.5);
+  let h = select(above_ellipsoid * select(1.0, relief, relief > 0.0), altitude(merc) + height, ground);
   let p = project_up(plane_of_parts(v.hi, v.lo), merc, h);
 
   out.position = view.matrix * vec4<f32>(p, 1.0);
-  if (!sea && height <= 0.0) {
+  if (ground && height <= 0.0) {
     out.position.z -= depth_bias();
   }
   out.color = color;
@@ -77,7 +81,9 @@ fn fragment(in: VolumeOut) -> @location(0) vec4<f32> {
     let pixels = min(in.level, 1.0 - in.level) / across;
     let line = clamp(in.outline.w * 0.5 - pixels + 0.5, 0.0, 1.0);
 
-    color = mix(color, vec4<f32>(in.outline.rgb, 1.0), line);
+    // Mixed premultiplied: a transparent volume gives its outline none of its color
+    color = mix(vec4<f32>(color.rgb * color.a, color.a), vec4<f32>(in.outline.rgb, 1.0), line);
+    color = vec4<f32>(color.rgb / max(color.a, 1e-4), color.a);
   }
 
   return color;

@@ -24,7 +24,8 @@ use isard_map::map::layer::FrameScene;
 use isard_rhi::memory::{Buffer, BufferUse, Gpu};
 use isard_rhi::memory::{Group, Handle};
 
-/// Margin around the points when culling the layer, CSS pixels: the circles reach that far out of their centers
+/// The least margin around the points when culling the layer, CSS pixels; its largest circle's radius and stroke past
+/// it
 const CULL_MARGIN: f64 = 128.0;
 
 const _: () = assert!(size_of::<Point>() == 20);
@@ -118,12 +119,13 @@ impl CircleLayer {
             return false;
         }
 
-        // The circles reach `CULL_MARGIN` out of their points
+        // How far the circles reach out of their points, CSS pixels
+        let reach = CULL_MARGIN.max(f64::from(self.features.largest_sizes()));
         let look = visible::look(
             self.origin,
             frame.view,
             frame.relief.map(|relief| relief.exaggeration),
-            CULL_MARGIN / frame.view.world_size,
+            reach / frame.view.world_size,
         );
         let ranges = self.visible.update(&self.grid, &self.start, frame.view, look);
 

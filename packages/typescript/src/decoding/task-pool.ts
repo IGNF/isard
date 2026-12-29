@@ -16,6 +16,8 @@ import type { CogRead, CogTile } from '../cartography/archives.ts';
 import type { GeometryKind } from '../data/columns.ts';
 import type { FeatureFileRead, FeatureFileSource } from '../data/files.ts';
 import { compileModule } from '../util/compile.ts';
+import { errorAskingAgain } from '../util/fetch.ts';
+import { REQUEST_CHANNEL } from '../util/request-timing.ts';
 import { hasRules, onRequestRules, requestRules } from '../util/requests.ts';
 import type { TextureFormats } from '../wasm/isard_tiles3d.js';
 import type { TileLoaderLike } from '../wasm/isard_webgpu.js';
@@ -82,6 +84,8 @@ export const newLayerKey = (): number => nextLayerKey++;
 const hashOf = (text: string): bigint =>
   BigInt([...text].reduce((sum, character) => (sum * 31 + character.charCodeAt(0)) >>> 0, 0));
 
+const destroyedError = (): DOMException => new DOMException('isard: the task workers are destroyed', 'AbortError');
+
 const aborted = (request: number): DOMException => new DOMException(`task ${request} aborted`, 'AbortError');
 
 /** Affinity keys whose worker is remembered: past what the workers keep of their tiles, so a tile seen again after that
@@ -93,7 +97,7 @@ export class TaskPool implements TileLoaderLike {
   private readonly pending = new Map<number, Pending>();
   /** The worker that keeps something for a task that ended (an IFC model's file, for its elements' properties) */
   private readonly kept = new Map<number, Channel>();
-  /** The worker given to each affinity key, the last keys seen */
+  /** The worker given to each affinity key, the first ones forgotten past `KEYS_REMEMBERED` */
   private readonly workerOfKey = new Map<bigint, number>();
   /** The number of the worker the next new key goes to (a remainder of it: the count grows) */
   private nextWorker = 0;
@@ -104,6 +108,8 @@ export class TaskPool implements TileLoaderLike {
   >();
   /** The vector tiles module the page compiles for its workers, once asked for: given to each worker as it starts */
   private vectorTiles: SharedModule | undefined;
+  /** Stopped (`destroy`): no worker is started any more */
+  private destroyed = false;
   /** Every worker failed: why */
   private failed: Error | undefined;
   /** The failure was said for the raster tiles, decoded in the page since */
@@ -157,7 +163,7 @@ export class TaskPool implements TileLoaderLike {
    * tasks run in the page (`workers: false`): it loads the module with the first task
    */
   loadVectorTilesAhead(): void {
-    if (this.failed || this.inPage || this.vectorTiles) return;
+    if (this.destroyed || this.failed || this.inPage || this.vectorTiles) return;
     this.shareVectorTiles('coming');
     this.startChannels();
     compileModule(this.modules.vectorTiles, 'the vector tiles module').then(
@@ -176,10 +182,12 @@ export class TaskPool implements TileLoaderLike {
   /** Starts a task: its number, which `cancel` and `forget` name. Its input's buffer is transferred to the worker */
   start(asked: TaskAsked, taker: TaskTaker, place: TaskPlace = {}): number {
     const request = nextRequest++;
-    const channel = this.failed ? undefined : this.channelFor(place);
+    const channel = this.failed || this.destroyed ? undefined : this.channelFor(place);
 
     if (!channel) {
-      const error = this.failed ?? new Error('isard: no worker to run the task on');
+      const error = this.destroyed
+        ? destroyedError()
+        : (this.failed ?? new Error('isard: no worker to run the task on'));
 
       // Later, as a reply comes: who starts a task (the engine, inside its own call) is not called back within it
       queueMicrotask(() => taker.failed(error));
@@ -279,11 +287,11 @@ export class TaskPool implements TileLoaderLike {
   }
 
   /** The tile of a COG at `url` (`cog://<file>/<level>/<column>/<row>`) read and decoded by a worker: an image, or
-   * its values; undefined where the file has none. Blocks of 4 × 4 tiles of a level go to the same worker, which
-   * keeps the file open */
+   * its values; undefined where the file has none. Blocks of 4 × 4 tiles of a file's level go to the same worker,
+   * which keeps the file open */
   async cogTile(url: string, read: CogRead, signal: AbortSignal): Promise<CogTile | undefined> {
-    const [, level = 0, column = 0, row = 0] = /\/(\d+)\/(\d+)\/(\d+)$/.exec(url)?.map(Number) ?? [];
-    const affinity = hashOf(`${level}/${column >> 2}/${row >> 2}`);
+    const [, file = url, level = 0, column = 0, row = 0] = /^(.*)\/(\d+)\/(\d+)\/(\d+)$/.exec(url) ?? [];
+    const affinity = hashOf(`${file}/${level}/${Number(column) >> 2}/${Number(row) >> 2}`);
     const result = await this.run({ task: 'cog', url, read }, signal, { affinity });
 
     return result.task === 'cog' ? result.attached : undefined;
@@ -326,7 +334,17 @@ export class TaskPool implements TileLoaderLike {
   /** Stops the workers; the tasks in flight end as cancelled (`AbortError`): a map destroyed while it loads has
    * no failure to report */
   destroy(): void {
+    this.destroyed = true;
     this.unfollow();
+    // The page running the tasks itself is not stopped as a worker is: told to give up its tasks and what it kept
+    if (this.inPage) {
+      this.pending.forEach((_, request) => {
+        this.cancel(request);
+      });
+      this.kept.forEach((channel, id) => {
+        channel.post({ type: 'forget', id });
+      });
+    }
     this.channels.forEach((channel) => {
       channel.stop();
     });
@@ -337,7 +355,7 @@ export class TaskPool implements TileLoaderLike {
 
     this.pending.clear();
     pending.forEach(({ taker }) => {
-      taker.failed(new DOMException('isard: the task workers are destroyed', 'AbortError'));
+      taker.failed(destroyedError());
     });
   }
 
@@ -395,7 +413,13 @@ export class TaskPool implements TileLoaderLike {
     const rules = requestRules();
     const keptBytes = keptShare(Math.max(1, this.size), this.keptMegabytes);
 
-    channel.post({ type: 'modules', modules: this.modules, formats: this.formats, keptBytes });
+    channel.post({
+      type: 'modules',
+      modules: this.modules,
+      formats: this.formats,
+      keptBytes,
+      requestChannel: REQUEST_CHANNEL,
+    });
     if (hasRules(rules)) channel.post({ type: 'requests', rules });
     if (this.vectorTiles) channel.post({ type: 'vectorTilesModule', module: this.vectorTiles });
     this.states.forEach(({ task, key, version, state }) => {
@@ -458,11 +482,17 @@ export class TaskPool implements TileLoaderLike {
 
       return;
     }
-    if (!pending) return;
+    if (!pending) {
+      // Its pool destroyed meanwhile: the result let go
+      if (reply.type === 'result') closeBitmaps(reply);
+      if (reply.type === 'result' && reply.kept) channel.post({ type: 'forget', id: reply.id });
+
+      return;
+    }
     channel.busy -= 1;
     this.pending.delete(reply.id);
     if (reply.type === 'error') {
-      pending.taker.failed(reply.aborted ? aborted(reply.id) : new Error(reply.error));
+      pending.taker.failed(reply.aborted ? aborted(reply.id) : errorAskingAgain(reply.error, reply.askAgain));
     } else if (pending.cancelled) {
       closeBitmaps(reply);
       if (reply.kept) channel.post({ type: 'forget', id: reply.id });

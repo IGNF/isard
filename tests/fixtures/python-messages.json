@@ -160,8 +160,12 @@
           "id": "lines-1",
           "type": "lines",
           "data": {
-            "type": "Point",
-            "coordinates": [2, 48]
+            "type": "Feature",
+            "properties": {},
+            "geometry": {
+              "type": "Point",
+              "coordinates": [2, 48]
+            }
           }
         }
       ],

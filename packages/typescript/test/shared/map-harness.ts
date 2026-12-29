@@ -19,7 +19,9 @@ export const mapHarness = async () => {
   const reported: unknown[] = [];
   /** The status the engine's downloads are answered with */
   const downloads = { status: 200 };
-  const fetchMock = mock(async (_url: unknown) => new Response(EMPTY_WASM, { status: downloads.status }));
+  const fetchMock = mock(
+    async (_url: unknown, _init?: RequestInit) => new Response(EMPTY_WASM, { status: downloads.status }),
+  );
   /** The browser's WebGPU: the adapter it gives (none: a browser without WebGPU) */
   const gpu = { adapter: {} as object | null, requestAdapter: async () => gpu.adapter };
   let ownGpu: PropertyDescriptor | undefined;

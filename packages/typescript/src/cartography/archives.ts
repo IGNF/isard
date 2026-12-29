@@ -10,6 +10,7 @@
  */
 
 import type { Priority } from '../decoding/tasks.ts';
+import { absoluteUrl } from '../util/absolute-url.ts';
 import { isRecord } from '../util/guards.ts';
 import initArchives, {
   __wbg_reset_state,
@@ -34,8 +35,7 @@ const archives = moduleBeside({
 /** The page's request rules given to the archives module when they change, once it is loaded */
 export const sendRulesToArchives = archives.sendRules;
 
-/** A call of the archives module, loaded first */
-/** @internal */
+/** @internal A call of the archives module, loaded first */
 export const withArchives = archives.call;
 
 /** What a file of tiles holds, as its header or metadata says */
@@ -44,28 +44,12 @@ export interface ArchiveDescription {
   tileType: string;
   minZoom: number;
   maxZoom: number;
+  /** Degrees; undefined when the file does not say them */
+  bounds: [west: number, south: number, east: number, north: number] | undefined;
   /** Its JSON metadata (`vector_layers`, `attribution`, `name`…): a PMTiles archive's own, an MBTiles file's
    * `metadata` table as strings */
   metadata: Record<string, unknown>;
 }
-
-/** The URL of the page (or of the worker); undefined out of a browser */
-const pageUrl = (): string | undefined => {
-  const location: unknown = Reflect.get(globalThis, 'location');
-
-  return isRecord(location) && typeof location.href === 'string' ? location.href : undefined;
-};
-
-/** A file's URL made absolute (relative to `base`, the page by default), as the workers need it */
-export const absoluteUrl = (url: string, base?: string): string => {
-  const from = base ?? pageUrl();
-
-  try {
-    return from ? new URL(url, from).href : url;
-  } catch {
-    return url;
-  }
-};
 
 /** A `pmtiles://` or `mbtiles://` URL with its file's URL made absolute (relative to `base`, the page by default), as
  * the workers need it; undefined for another URL */
@@ -79,12 +63,6 @@ export const archiveUrl = (url: string, base?: string): string | undefined => {
 
 /** Whether a URL names a tile of a PMTiles archive or an MBTiles file */
 export const isArchiveUrl = (url: string): boolean => url.startsWith('pmtiles://') || url.startsWith('mbtiles://');
-
-/** Whether a URL names a tile of a GeoPackage's tile table (in the table's own grid) */
-export const isGeoPackageUrl = (url: string): boolean => url.startsWith('gpkg://');
-
-/** A URL of a GeoTIFF (`.tif`, `.tiff`): read as a COG */
-export const isCog = (url: string): boolean => /\.tiff?(?:[?#]|$)/i.test(url);
 
 /** How a COG's tile is read: its values (a relief's altitudes), or an image, its one sample colored by 256 colors
  * from `min` to `max` (none: grey) */
@@ -136,10 +114,11 @@ export const tileBytes = (
 ): Promise<Uint8Array<ArrayBuffer> | undefined> =>
   withArchives(url, () => readArchiveTile(url, priority, signal ?? new AbortController().signal));
 
-/** What the file at `url` (`pmtiles://…` or `mbtiles://…`, absolute) holds */
+/** What the file of tiles at `url` (`pmtiles://…` or `mbtiles://…`) holds: its levels, its bounds, its metadata */
 export const archiveDescription = async (url: string): Promise<ArchiveDescription> => {
-  const { tileType, minZoom, maxZoom, metadata } = await withArchives(url, () => describeArchive(url));
+  const file = archiveUrl(url) ?? url;
+  const { tileType, minZoom, maxZoom, bounds, metadata } = await withArchives(file, () => describeArchive(file));
   const parsed: unknown = JSON.parse(metadata);
 
-  return { tileType, minZoom, maxZoom, metadata: isRecord(parsed) ? parsed : {} };
+  return { tileType, minZoom, maxZoom, bounds, metadata: isRecord(parsed) ? parsed : {} };
 };

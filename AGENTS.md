@@ -1,7 +1,7 @@
 # Code assistants working on isard
 
 The rules of the repository are the same for people and for code assistants: read `CONTRIBUTING.md` and
-`docs/contribute/domain.md` first, then `docs/contribute/target.md` (the architecture the code is moving to).
+`docs/contribute/domain.md` first, then `docs/contribute/decisions.md` (why the architecture is what it is).
 
 ## Skills and agents
 
@@ -10,7 +10,7 @@ The procedures of the repository are in `.agents/`, in plain Markdown that any t
 - `.agents/skills/<name>/SKILL.md`: one procedure each (the Agent Skills format: a front matter with `name` and
   `description`, the description saying when to use it). Before a task, read the skills whose description matches it:
   where code goes (`place-the-code`), how a class is shaped (`class-review`), each code gesture (`add-a-setter`,
-  `add-a-wasm-export`, `report-an-error`…), porting to the target architecture (`port-to-the-target`),
+  `add-a-wasm-export`, `report-an-error`…), an existing implementation replaced or moved (`replace-an-implementation`),
   checks before a merge (`before-merge`).
 - `.agents/agents/<name>.md`: reviewers with a narrow task (structure, geodesy, performance, an independent review of
   generated code). A tool without sub-agents can follow one as a checklist.

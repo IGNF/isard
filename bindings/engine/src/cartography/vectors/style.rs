@@ -1,21 +1,26 @@
 //! A vector basemap's style loaded for the page (`isard_layers::maplibre_style::load`, as the native application loads
-//! it): fetched through the browser's `Fetch`, its archived sources read by the page's archive readers; and its raster
+//! it): fetched through the browser's `Fetch`, its archived sources read by the page's archive readers; what its layers
+//! draw of it (`isard_layers::vector_tiles::layer`), its sprites, their sheets decoded by the page; its raster
 //! layers (`isard_layers::maplibre_style::rasters`), which the page shows as raster layers of the map, and the colors of
 //! a raster of values
 
-use isard_layers::feature_layers::style::ramp_of;
+use crate::engine::Engine;
 use isard_layers::maplibre_style::json::Json;
 use isard_layers::maplibre_style::load::{Archives, LoadedStyle, SourceTiles, StyleInput, load_style};
 use isard_layers::maplibre_style::rasters;
+use isard_layers::maplibre_style::sprites::{Sheet, Sprite, load_sprites, missing_sprites, update_sprites};
+use isard_layers::vector_tiles::layer::{VectorTileLayer, drawn_layers, has_pattern, shows_icons};
 use isard_system::web::Browser;
-use js_sys::{Array, Function, Promise, Reflect};
+use js_sys::{Array, Function, Promise, Reflect, Uint32Array};
+use std::cell::RefCell;
+use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{JsFuture, future_to_promise};
 
 #[wasm_bindgen(typescript_custom_section)]
 const TYPES: &str = r"
-/** A vector basemap's style loaded (`loadVectorStyle`) */
-export interface LoadedVectorStyle {
+/** What a vector basemap's style says once loaded (`LoadedVectorStyle.read`) */
+export interface VectorStyleContent {
   /** The style's JSON, only the layers of its vector source, of its raster sources and its background kept */
   style: string;
   /** Its vector source's tiles (a URL template) and deepest level */
@@ -27,16 +32,31 @@ export interface LoadedVectorStyle {
 
 /** An archived source's tiles (`pmtiles://`, `mbtiles://`), read by the page; undefined for a source not archived */
 export type ArchiveTiles = (url: string) => Promise<{ tiles: string; maxzoom?: number } | undefined>;
+
+/** The style layers a vector layer draws (`LoadedVectorStyle.drawnLayers`) */
+export interface DrawnStyleLayers {
+  /** The place of each among the style's layers followed by the application's own */
+  places: Uint32Array;
+  /** Whether one is drawn with a pattern, an image of the style's sprites */
+  patterns: boolean;
+}
+
+/** A sprite's sheet (its PNG file) decoded by the page to RGBA pixels, straight alpha; undefined without pixels */
+export type DecodeSheet = (
+  png: Uint8Array<ArrayBuffer>,
+) => Promise<{ width: number; height: number; data: Uint8Array } | undefined>;
 ";
 
 /// The vector basemap style at `url`, or given as its JSON `text` (one of the two), loaded: its first vector
 /// source resolved (an archive through `archives`, else its tiles, else its TileJSON fetched), its raster sources
-/// of tiles, its layers of other sources and kinds left out. Rejected with the reason when it cannot be
+/// of tiles, its layers of other sources and kinds left out; its buildings as flat fills when `flat_buildings`
+/// (`LoadedStyle::with_flat_buildings`). Rejected with the reason when it cannot be
 #[wasm_bindgen(js_name = loadVectorStyle, unchecked_return_type = "Promise<LoadedVectorStyle>")]
 pub fn load_vector_style(
     url: Option<String>,
     text: Option<String>,
     #[wasm_bindgen(unchecked_param_type = "ArchiveTiles")] archives: Function,
+    flat_buildings: bool,
 ) -> Promise {
     future_to_promise(async move {
         let input = match (&url, &text) {
@@ -48,7 +68,143 @@ pub fn load_vector_style(
             .await
             .map_err(|e| error(&e.to_string()))?;
 
-        Ok(object(&loaded))
+        for error in &loaded.unread {
+            isard_system::platform::warn(&format!("isard: a raster source of the style left out: {error}"));
+        }
+
+        let loaded = if flat_buildings {
+            loaded.with_flat_buildings()
+        } else {
+            loaded
+        };
+
+        Ok(LoadedVectorStyle {
+            loaded,
+            sprites: Rc::default(),
+        }
+        .into())
+    })
+}
+
+/// A vector basemap's style loaded, and its sprites once asked for: what its layers and its labels draw of it. The page
+/// frees it with its `VectorTiles`
+#[wasm_bindgen]
+pub struct LoadedVectorStyle {
+    loaded: LoadedStyle,
+    /// Empty until `loadSprites`, whose future outlives a style the page frees meanwhile
+    sprites: Rc<RefCell<Vec<Sprite>>>,
+}
+
+#[wasm_bindgen]
+impl LoadedVectorStyle {
+    /// What the style says, for the page
+    #[wasm_bindgen(unchecked_return_type = "VectorStyleContent")]
+    #[must_use]
+    pub fn read(&self) -> JsValue {
+        object(&self.loaded)
+    }
+
+    /// The style layers a vector layer draws (`isard_layers::vector_tiles::layer::drawn_layers`): those the
+    /// application keeps (`kept`, a number per layer of the style, 0 for one left out), then its own (`extra`, a JSON
+    /// list)
+    ///
+    /// # Errors
+    ///
+    /// `extra` is not a JSON list
+    #[wasm_bindgen(js_name = drawnLayers, unchecked_return_type = "DrawnStyleLayers")]
+    pub fn drawn_layers(&self, kept: &[u8], extra: &str) -> Result<JsValue, JsError> {
+        let extra = json_list(extra, "the extra layers")?;
+        let drawn = drawn_layers(&self.loaded, |place, _| is_kept(kept, place), &extra);
+        let places: Vec<u32> = drawn.iter().map(|&(place, _)| place as u32).collect();
+        let patterns = drawn.iter().any(|(_, layer)| has_pattern(layer));
+
+        Ok(crate::js::object(&[
+            ("places", Uint32Array::from(places.as_slice()).into()),
+            ("patterns", patterns.into()),
+        ]))
+    }
+
+    /// Whether its labels show icons, whose images are in its sprites (`loadSprites`)
+    #[wasm_bindgen(js_name = showsIcons)]
+    #[must_use]
+    pub fn shows_icons(&self) -> bool {
+        shows_icons(&self.loaded)
+    }
+
+    /// The labels of its symbol layers that the application keeps (`kept`, a number per layer of the style, 0 for one
+    /// left out), with the sprites loaded so far, as `setVectorTileLayer` takes them; a label in a building stands on
+    /// its roof when `roofs`
+    #[must_use]
+    pub fn labels(&self, kept: &[u8], roofs: bool) -> String {
+        VectorTileLayer::labels_of_style(
+            &self.loaded,
+            |place, _| is_kept(kept, place),
+            &self.sprites.borrow(),
+            roofs,
+        )
+    }
+
+    /// Loads its sprites (`isard_layers::maplibre_style::sprites::load_sprites`), the `@2x` ones on a `high_density`
+    /// screen, their sheets decoded by the page (`decode`), in place of those loaded before; one that fails now but was
+    /// loaded before stays. Resolves with how many are missing
+    #[wasm_bindgen(js_name = loadSprites, unchecked_return_type = "Promise<number>")]
+    pub fn load_sprites(
+        &self,
+        high_density: bool,
+        #[wasm_bindgen(unchecked_param_type = "DecodeSheet")] decode: Function,
+    ) -> Promise {
+        let sprite = self.loaded.style.get("sprite").cloned().unwrap_or(Json::Null);
+        let sprites = self.sprites.clone();
+
+        future_to_promise(async move {
+            let decode = async |png: js_sys::Uint8Array| decoded_sheet(&decode, &png).await;
+            let found = load_sprites(&Browser::new(None), &sprite, high_density, decode).await;
+            let mut sprites = sprites.borrow_mut();
+
+            update_sprites(&mut sprites, found);
+
+            Ok((missing_sprites(&sprite, &sprites) as u32).into())
+        })
+    }
+}
+
+#[wasm_bindgen]
+impl Engine {
+    /// The sprites of a vector basemap's `style`, once loaded (`LoadedVectorStyle.loadSprites`): their images join the
+    /// map's under `prefix` then their names in the style, each cut into the icon atlas the first time a label or a
+    /// pattern shows it (`Sprites::add`). Their pixels are shared with `style`, not copied
+    #[wasm_bindgen(js_name = addSprites)]
+    pub fn add_sprites(&mut self, prefix: &str, style: &LoadedVectorStyle) {
+        for sprite in style.sprites.borrow().iter() {
+            self.map_view.layered.sprites.add(prefix, sprite);
+        }
+    }
+}
+
+/// Whether the application keeps the style layer at `place` (`kept`: a number per layer, 0 for one left out)
+fn is_kept(kept: &[u8], place: usize) -> bool {
+    kept.get(place).is_some_and(|&kept| kept != 0)
+}
+
+/// A JSON list read; `what` names it in the error
+fn json_list(text: &str, what: &str) -> Result<Vec<Json>, JsError> {
+    match Json::parse(text) {
+        Ok(Json::Array(list)) => Ok(list),
+        Ok(_) => Err(JsError::new(&format!("isard: {what} are not a list"))),
+        Err(e) => Err(JsError::new(&format!("isard: {what} are not JSON (at byte {})", e.at))),
+    }
+}
+
+/// A sprite's sheet decoded by the page (`DecodeSheet`); None if the page could not
+async fn decoded_sheet(decode: &Function, png: &js_sys::Uint8Array) -> Option<Sheet> {
+    let decoding = decode.call1(&JsValue::NULL, png).ok()?;
+    let pixels = JsFuture::from(Promise::resolve(&decoding)).await.ok()?;
+    let rgba: js_sys::Uint8Array = crate::js::get(&pixels, "data").dyn_into().ok()?;
+
+    Some(Sheet {
+        width: crate::js::number(&pixels, "width")? as u32,
+        height: crate::js::number(&pixels, "height")? as u32,
+        rgba: rgba.to_vec(),
     })
 }
 
@@ -80,7 +236,7 @@ impl Archives for PageArchives {
     }
 }
 
-/// The style loaded, as `LoadedVectorStyle`
+/// What the style says, as `VectorStyleContent`
 fn object(loaded: &LoadedStyle) -> JsValue {
     let rasters: Array = loaded
         .rasters
@@ -134,13 +290,9 @@ impl StyleRasters {
         reason = "wasm-bindgen takes a list of texts by value"
     )]
     pub fn new(layers: &str, sources: Vec<String>) -> Result<StyleRasters, JsError> {
-        let layers = Json::parse(layers)
-            .map_err(|e| JsError::new(&format!("isard: a style's layers are not JSON (at byte {})", e.at)))?;
-        let layers = layers
-            .as_array()
-            .ok_or_else(|| JsError::new("isard: a style's layers are not a list"))?;
+        let layers = json_list(layers, "a style's layers")?;
 
-        Ok(Self(rasters::StyleRasters::of(layers, &sources)))
+        Ok(Self(rasters::StyleRasters::of(&layers, &sources)))
     }
 
     /// The source of each
@@ -166,16 +318,4 @@ impl StyleRasters {
     pub fn opacities(&self, zoom: f64) -> Vec<f64> {
         self.0.opacities(zoom)
     }
-}
-
-/// The 256 RGBA texels of a ramp: its `values`, in any order, and the CSS color at each (black for what is not one).
-/// Asked by the SDK's `cartography/cog-grid.ts` for a COG's grid, which the engine opens
-#[wasm_bindgen(js_name = rampColors)]
-#[must_use]
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "wasm-bindgen takes a list of texts by value"
-)]
-pub fn ramp_colors(values: &[f64], colors: Vec<String>) -> Vec<u8> {
-    ramp_of(values.iter().copied().zip(colors.iter().map(String::as_str)))
 }

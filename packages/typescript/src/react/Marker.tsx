@@ -75,7 +75,7 @@ export const Marker = (props: MarkerProps): ReactNode => {
   }, [marker, draggable]);
   // Its shift from the anchor
   useLayoutEffect(() => {
-    if (offset) marker.setOffset(offset);
+    marker.setOffset(offset ?? [0, 0]);
   }, [marker, offset?.[0], offset?.[1]]);
 
   return (

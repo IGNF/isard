@@ -1,5 +1,5 @@
 /**
- * `map.ts` a thin hand-written shell (`docs/contribute/target.md`): what is a
+ * `map.ts` a thin hand-written shell (`docs/contribute/decisions.md`): what is a
  * declaration (a setting, a camera call, a reading, an event) is declared in Rust and generated into `GeoMapApi`
  * (`map.api.ts`); `GeoMap` keeps only what has no Rust equivalent. A public method of `GeoMap` (neither `private` nor
  * `protected`) outside the list below fails, and so does a name of the list `map.ts` no longer has: the list only
@@ -37,14 +37,20 @@ const HAND_WRITTEN: Record<string, readonly string[]> = {
     'emit',
     'track',
     'whenIdle',
+    'attributions',
+    'onAttributionChange',
+    'hover',
   ],
   // The layers' order and the page's objects the map holds (images, glyphs, icons, vector tiles' workers)
   layers: [
-    'reorderLayers',
+    'arrangeLayers',
+    'arrangeLayer',
+    'rebuildLayer',
     'detach',
     'hasLayer',
     'keepOnTop',
     'moveLayer',
+    'moveLayers',
     'moveLayerToBottom',
     'replaceLayer',
     'placeLayer',
@@ -62,14 +68,8 @@ const HAND_WRITTEN: Record<string, readonly string[]> = {
   // Still to declare in Rust (27.7c's leftovers): each one leaves this list once generated
   undeclared: [
     'follow',
-    'geoidHeight',
-    'lineOfSight',
-    'addLineOfSight',
-    'attributions',
-    'onAttributionChange',
     'memory',
     'report',
-    'stats',
     'setGpuTiming',
     'gpuTimings',
     'pick',
@@ -77,22 +77,17 @@ const HAND_WRITTEN: Record<string, readonly string[]> = {
     'projected',
     'metersPerPixel',
     'setBasemap',
+    'add',
     'load',
     'toSpec',
     'setSpec',
-    'flowFieldsFromImage',
-    'addPhoto',
-    'addCrsGrid',
-    'addMgrsGrid',
-    'gridNorth',
     'addCustomLayer',
-    'hover',
   ],
 };
 
 /** A member of the class at its indentation: its modifiers and its name, a method or an accessor */
 const MEMBER =
-  /^ {2}((?:(?:static|async|get|set|private|protected|public|override)\s+)*)(#?[A-Za-z_]\w*)\s*(?:<[^>]*>)?\(/;
+  /^ {2}((?:(?:static|async|get|set|private|protected|public|override)\s+)*)(#?[A-Za-z_]\w*)\s*(?:<.*?>)?\(/;
 
 const publicMethods = (source: string): string[] => {
   const start = source.indexOf('export class GeoMap ');

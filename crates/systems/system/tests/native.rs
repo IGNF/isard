@@ -9,8 +9,11 @@ use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 use std::time::Duration;
 
-/// A server on a free local port answering `requests` connections, each by its path: `/tile` a body, `/missing` a
-/// 404, `/broken` a 500, `/hung` never; its address
+/// A body over 32 MB: a city model's or a video's size, not a tile's
+static LARGE: [u8; (32 << 20) + 1] = [0; (32 << 20) + 1];
+
+/// A server on a free local port answering `requests` connections, each by its path: `/tile` a body, `/large`
+/// `LARGE`, `/missing` a 404, `/broken` a 500, `/hung` never; its address
 fn serve(requests: usize) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").expect("a local port");
     let address = format!("http://{}", listener.local_addr().expect("its address"));
@@ -25,6 +28,7 @@ fn serve(requests: usize) -> String {
             let path = line.split(' ').nth(1).unwrap_or_default().to_owned();
             let (status, body): (&str, &[u8]) = match path.as_str() {
                 "/tile" => ("200 OK", b"\x1a\x02tile"),
+                "/large" => ("200 OK", &LARGE),
                 "/missing" => ("404 Not Found", b""),
                 "/broken" => ("500 Internal Server Error", b""),
                 _ => {
@@ -115,4 +119,12 @@ fn the_cache_answers_once_the_server_is_gone() {
     );
 
     let _ = std::fs::remove_dir_all(folder);
+}
+
+#[test]
+fn a_large_body_is_read_whole() {
+    let network = Network::new("isard-test", None);
+    let body = fetched(&network, &format!("{}/large", serve(1)), None).expect("an answer");
+
+    assert_eq!(body.map(|body| body.len()), Some(LARGE.len()));
 }

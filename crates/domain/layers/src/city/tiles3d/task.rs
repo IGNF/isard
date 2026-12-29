@@ -1,8 +1,8 @@
 //! A 3D tile's content loaded away from the frame's thread, through the `Tasks` port. A task's input is the content's
 //! URL and how to place it (`Tiles3dTask`); its function downloads the content through the `Fetch` port, tells what it
-//! is by its bytes, and gives either the tile's children to read (a tileset or an implicit subtree: the D1 decision of
-//! slice 20, the loading of a node gives a content or its children) or the tile decoded (`content::decode`: its SPZ
-//! streams inflated here by `flate2`, its Draco geometry given by the host), in one buffer of words (`Loaded`).
+//! is by its bytes, and gives either the tile's children to read (a tileset or an implicit subtree: the loading of a
+//! node gives a content or its children) or the tile decoded (`content::decode`: its SPZ streams inflated here by
+//! `flate2`, its Draco geometry given by the host), in one buffer of words (`Loaded`).
 //!
 //! Natively, threads run `download_and_decode` (its Draco geometry decoded by `graphic-engine::formats::draco`). On the
 //! web the page's decoding workers run the same steps through the 3D Tiles module (`bindings/tiles3d`): the download
@@ -12,10 +12,12 @@ use super::content::{self, Mesh};
 use super::metadata::Properties;
 use glam::DMat4;
 use isard_graphic_engine::formats::draco;
+use isard_graphic_engine::formats::gltf::splats::MAX_SPZ_BYTES;
 use isard_graphic_engine::formats::gltf::{self, Inflated};
 #[cfg(feature = "draco")]
 use isard_system::IntoBytes;
 use isard_system::{Fetch, FetchError, Output, Priority, Request, Task};
+use std::io::Read as _;
 
 /// A 3D tile's content to load: where it is, how it is placed, and whether the view waits for it
 #[derive(Clone, Debug, PartialEq)]
@@ -231,11 +233,11 @@ fn bytes_of(words: &[u64], length: usize) -> Option<&[u8]> {
     bytemuck::cast_slice::<u64, u8>(words).get(..length)
 }
 
-/// Whether a content is a JSON document (a tileset, or an implicit subtree's JSON, behind a URI that does not say so):
-/// its first byte past the white space opens an object
+/// Whether a content is a tile's children, whatever its URI says: a JSON document (a tileset, an implicit subtree in
+/// JSON), its first byte past the white space opening an object, or a binary subtree (`.subtree`), by its magic
 #[must_use]
-pub fn is_json(bytes: &[u8]) -> bool {
-    bytes.trim_ascii_start().starts_with(b"{")
+pub fn is_children(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"subt") || bytes.trim_ascii_start().starts_with(b"{")
 }
 
 /// Whether a content is a zip: a SOG file of Gaussian splats (`addSplats`)
@@ -244,20 +246,20 @@ pub fn is_zip(bytes: &[u8]) -> bool {
     bytes.starts_with(b"PK\x03\x04")
 }
 
-/// The Draco primitives of a content to decode before `run` (none in a JSON document or a SOG file)
+/// The Draco primitives of a content to decode before `run` (none in a tile's children or a SOG file)
 ///
 /// # Errors
 ///
 /// A malformed container (`content::draco_requests`)
 pub fn draco_requests(bytes: &[u8]) -> Result<Vec<draco::Request>, String> {
-    if is_json(bytes) || is_zip(bytes) {
+    if is_children(bytes) || is_zip(bytes) {
         return Ok(Vec::new());
     }
 
     content::draco_requests(bytes)
 }
 
-/// The task's work once its content downloaded: the children of a JSON document, or the tile decoded (its SPZ streams
+/// The task's work once its content downloaded: the tile's children to read, or the tile decoded (its SPZ streams
 /// inflated here, its Draco geometry given in `draco`, decoded from `draco_requests`), to hand over in words
 /// (`Loaded::to_words`)
 ///
@@ -265,7 +267,7 @@ pub fn draco_requests(bytes: &[u8]) -> Result<Vec<draco::Request>, String> {
 ///
 /// The content is malformed (`content::decode`), or a SPZ stream does not inflate
 pub fn run(task: &Tiles3dTask, bytes: &[u8], draco: &[draco::Geometry]) -> Result<Loaded, String> {
-    if is_json(bytes) {
+    if is_children(bytes) {
         return Ok(Loaded::Children(bytes.to_vec()));
     }
 
@@ -284,11 +286,11 @@ fn decode_with(bytes: &[u8], transform: &DMat4, y_up: bool, draco: &[draco::Geom
             .map(|stream| {
                 let mut inflated = Vec::new();
 
-                std::io::Read::read_to_end(
-                    &mut flate2::read::GzDecoder::new(stream.bytes.as_slice()),
-                    &mut inflated,
-                )
-                .map_err(|e| format!("SPZ: {e}"))?;
+                // No further than what a glTF may use of it: the harmonics after it are not read
+                flate2::read::GzDecoder::new(stream.bytes.as_slice())
+                    .take(MAX_SPZ_BYTES as u64)
+                    .read_to_end(&mut inflated)
+                    .map_err(|e| format!("SPZ: {e}"))?;
 
                 Ok(Inflated {
                     view: stream.view,
@@ -309,19 +311,16 @@ fn decode_with(bytes: &[u8], transform: &DMat4, y_up: bool, draco: &[draco::Geom
 /// The content is malformed, or its Draco geometry does not decode
 #[cfg(feature = "draco")]
 pub fn decode(bytes: &[u8], transform: &DMat4, y_up: bool) -> Result<Mesh, String> {
-    let geometry = draco_requests(bytes)?
-        .iter()
-        .map(draco::decode)
-        .collect::<Result<Vec<_>, _>>()?;
+    let geometry = draco::decode_all(&draco_requests(bytes)?)?;
 
     decode_with(bytes, transform, y_up, &geometry)
 }
 
-/// The content of task `input` (`Tiles3dTask::to_bytes`) downloaded through `fetch`, at a high priority when urgent
+/// The content of `task` downloaded through `fetch`, at a high priority when urgent; None when nothing is at its URL
 ///
 /// # Errors
 ///
-/// `input` is not a task's, or the download failed (refused: `FetchError::Refused`)
+/// The download failed, or the page's rules refuse its URL (`FetchError::Refused`)
 pub async fn download<F: Fetch>(fetch: &F, task: &Tiles3dTask) -> Result<Option<F::Body>, FetchError> {
     let request = Request {
         priority: if task.urgent { Priority::High } else { Priority::Low },
@@ -347,11 +346,7 @@ pub async fn download_and_decode<F: Fetch<Body: IntoBytes>>(fetch: &F, input: &[
         Err(FetchError::Refused) => return Ok(Loaded::Refused.to_words()),
         Err(e) => return Err(format!("{}: {e}", task.url)),
     };
-    let geometry = draco_requests(&bytes)?
-        .iter()
-        .map(draco::decode)
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|e| format!("{}: {e}", task.url))?;
+    let geometry = draco::decode_all(&draco_requests(&bytes)?).map_err(|e| format!("{}: {e}", task.url))?;
 
     Ok(run(&task, &bytes, &geometry)?.to_words())
 }
@@ -391,6 +386,24 @@ mod tests {
         assert!(matches!(Loaded::from_words(&words), Ok(Loaded::Children(bytes)) if bytes == b"  {\"root\": {}}"));
         assert!(draco_requests(b"PK\x03\x04rest").unwrap().is_empty());
         assert!(run(&task, b"not a tile", &[]).is_err());
+    }
+
+    /// The standard form of a subtree (`.subtree`, binary), its URI without `.json`: read as the tile's children, not
+    /// decoded as a tile
+    #[test]
+    fn a_binary_subtree_is_given_as_children() {
+        let subtree = include_bytes!("../../../data/tiles3d/tilesets/sparse-implicit-quadtree/subtrees/0.0.0.subtree");
+        let task = Tiles3dTask {
+            url: "subtrees/0.0.0.subtree".to_owned(),
+            transform: DMat4::IDENTITY,
+            y_up: true,
+            urgent: true,
+            reload: false,
+            compress: false,
+        };
+
+        assert!(draco_requests(subtree).unwrap().is_empty());
+        assert!(matches!(run(&task, subtree, &[]), Ok(Loaded::Children(bytes)) if bytes == subtree));
     }
 
     #[test]

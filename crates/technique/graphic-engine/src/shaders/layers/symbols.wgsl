@@ -1,6 +1,7 @@
 // A symbol layer (after `view.wgsl`, `overlay.wgsl` and `table.rs`'s WGSL): a glyph or an icon per instanced quad
-// facing the screen, around its label's anchor, scaled and turned as its placement says (`isard_layers::labels::placement`); the glyph's
-// signed distance turned into its fill and halo, an icon premultiplied or a distance field taking the icon color
+// facing the screen, around its label's anchor, scaled and turned as its placement says
+// (`isard_layers::labels::placement`); the glyph's signed distance turned into its fill and halo, an icon premultiplied
+// or a distance field taking the icon color
 
 // Labels are pulled towards the camera by this fraction of their distance (on the relief, on a roof)
 const DEPTH_BIAS: f32 = 0.01;
@@ -41,6 +42,14 @@ struct Quad {
   @location(4) angle: f32,
 }
 
+// The outline of a glyph or of a distance field icon in its texels (192 of 255, as MapLibre's glyphs), and the pixels
+// of distance the texels hold
+const SDF_EDGE: f32 = 0.75;
+const SDF_RADIUS: f32 = 8.0;
+// How far an edge fades on each side of the outline, a share of the distance from one pixel to the next: isard's own,
+// about a pixel and a half in all
+const EDGE_WIDTH: f32 = 0.7;
+
 struct SymbolOut {
   @builtin(position) position: vec4<f32>,
   @location(0) uv: vec2<f32>,
@@ -55,24 +64,23 @@ struct SymbolOut {
   @location(5) @interpolate(flat) kind: f32,
 }
 
-// The distance along the view of a depth of the scene (0 to 1; WebGL's projection, its depth from -1 to 1):
-// perspective, or through parallel rays (`misc.w`), linear
+// The distance along the view of a depth of the scene (0 at the near plane, 1 at the far one): perspective, or
+// through parallel rays (`misc.w`), linear
 fn distance_of(depth: f32) -> f32 {
-  let z = depth * 2.0 - 1.0;
   let near = symbols.depths.x;
   let far = symbols.depths.y;
 
   if (symbols.misc.w > 0.5) {
-    return (z * (far - near) + far + near) / 2.0;
+    return near + depth * (far - near);
   }
 
-  return 2.0 * near * far / (far + near - z * (far - near));
+  return near * far / (far - depth * (far - near));
 }
 
 // The distance along the view of a clip position: its w in the perspective, its depth through parallel rays
 fn distance_along(c: vec4<f32>) -> f32 {
   if (symbols.misc.w > 0.5) {
-    return distance_of(c.z / c.w * 0.5 + 0.5);
+    return distance_of(c.z / c.w);
   }
 
   return c.w;
@@ -82,9 +90,8 @@ fn distance_along(c: vec4<f32>) -> f32 {
 fn scene_depth_at(p: vec2<i32>) -> f32 {
   let size = vec2<i32>(textureDimensions(scene_depth)) - 1;
   let packed = textureLoad(scene_depth, clamp(p, vec2<i32>(0), size), 0);
-  let bytes = vec3<u32>(round(packed.rgb * 255.0));
 
-  return select(1.0, f32(bytes.x | (bytes.y << 8u) | (bytes.z << 16u)) / 16777215.0, packed.a > 0.5);
+  return unpack_depth(packed);
 }
 
 // Whether something solid stands before a label's anchor (its clip position): the scene's depth read at five pixels
@@ -196,7 +203,7 @@ fn vertex(q: Quad) -> SymbolOut {
   out.uv = (mix(q.uv.xy, q.uv.zw, corner) - vec2<f32>(0.0, page * atlas.y)) / atlas;
   let font = q.scale * scale;
 
-  out.edges = vec2<f32>(0.75 - halo_width / (font * 8.0), font);
+  out.edges = vec2<f32>(SDF_EDGE - halo_width / (font * SDF_RADIUS), font);
 
   return out;
 }
@@ -206,13 +213,13 @@ fn fragment(in: SymbolOut) -> @location(0) vec4<f32> {
   // Both atlases read before any branch: the derivatives need every pixel of the quad
   let t = textureSample(icon_atlas, atlas_sampler, in.uv);
   let d = textureSample(glyph_atlas, atlas_sampler, in.uv, in.page).r;
-  let icon_edge = max(fwidth(t.a) * 0.7, 1e-3);
-  let g = max(fwidth(d) * 0.7, 1e-3);
+  let icon_edge = max(fwidth(t.a) * EDGE_WIDTH, 1e-3);
+  let g = max(fwidth(d) * EDGE_WIDTH, 1e-3);
   let opacity = symbols.misc.y;
 
   if (in.kind > 0.5) {
     // Premultiplied: its color back; a distance field icon (distance in alpha) takes the icon color
-    let a = select(t.a, smoothstep(0.75 - icon_edge, 0.75 + icon_edge, t.a), in.kind > 1.5) * in.fill.a;
+    let a = select(t.a, smoothstep(SDF_EDGE - icon_edge, SDF_EDGE + icon_edge, t.a), in.kind > 1.5) * in.fill.a;
 
     if (a <= 0.0) {
       discard;
@@ -221,8 +228,8 @@ fn fragment(in: SymbolOut) -> @location(0) vec4<f32> {
     return vec4<f32>(select(t.rgb / max(t.a, 1e-3), in.fill.rgb, in.kind > 1.5), a * opacity);
   }
 
-  let fill = smoothstep(0.75 - g, 0.75 + g, d);
-  let halo = select(0.0, smoothstep(in.edges.x - g, in.edges.x + g, d), in.edges.x < 0.75);
+  let fill = smoothstep(SDF_EDGE - g, SDF_EDGE + g, d);
+  let halo = select(0.0, smoothstep(in.edges.x - g, in.edges.x + g, d), in.edges.x < SDF_EDGE);
   let a_fill = in.fill.a * fill;
   let a_halo = in.halo.a * halo * (1.0 - a_fill);
   let a = a_fill + a_halo;

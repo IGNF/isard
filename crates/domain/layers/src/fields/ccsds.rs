@@ -383,6 +383,121 @@ mod tests {
     }
 
     #[test]
+    fn the_restricted_set_shortens_the_identifiers_of_samples_of_4_bits_or_fewer() {
+        // CCSDS 121.0-B, table 3-1 (restricted set): samples of 1 or 2 bits, identifiers of 1 bit
+        let mut w = Writer::default();
+        let restricted = |bits: u8| Options {
+            bits,
+            restricted: true,
+            ..OPTIONS
+        };
+
+        // Uncompressed: 1
+        w.put(1, 1);
+        for v in [1, 2, 3, 0] {
+            w.put(v, 2);
+        }
+        // Second extension: 0, then 1; the pairs (1, 1) = 2·3/2 + 1 = 4 and (0, 1) = 1·2/2 + 1 = 2
+        w.put(0, 1);
+        w.put(1, 1);
+        for m in [4, 2] {
+            w.unary(m);
+        }
+
+        assert_eq!(decode(&w.out, restricted(2), 8).unwrap(), [1, 2, 3, 0, 1, 1, 0, 1]);
+
+        // Samples of 3 or 4 bits, identifiers of 2: 3 uncompressed, 2 split with k = 1
+        let mut w = Writer::default();
+
+        w.put(3, 2);
+        for v in [9, 15, 0, 4] {
+            w.put(v, 4);
+        }
+        w.put(2, 2);
+        for h in [1, 0, 2, 0] {
+            w.unary(h);
+        }
+        for l in [1, 1, 0, 0] {
+            w.put(l, 1);
+        }
+
+        assert_eq!(decode(&w.out, restricted(4), 8).unwrap(), [9, 15, 0, 4, 3, 1, 4, 0]);
+
+        // Samples of 5 bits: 3 bits as in the basic set, 7 uncompressed
+        let mut w = Writer::default();
+
+        w.put(7, 3);
+        for v in [17, 1, 2, 31] {
+            w.put(v, 5);
+        }
+
+        assert_eq!(decode(&w.out, restricted(5), 4).unwrap(), [17, 1, 2, 31]);
+    }
+
+    #[test]
+    fn a_padded_reference_interval_ends_on_a_whole_octet() {
+        // An interval of one block: 3 + 4 × 8 bits, then 5 of padding
+        let mut w = Writer::default();
+        let options = Options { interval: 1, ..OPTIONS };
+
+        for block in [[10, 20, 30, 40], [50, 60, 70, 80]] {
+            w.put(7, 3);
+            for v in block {
+                w.put(v, 8);
+            }
+            w.put(0, 5);
+        }
+
+        assert_eq!(w.out.len(), 2 * 5);
+        assert_eq!(
+            decode(&w.out, Options { pad: true, ..options }, 8).unwrap(),
+            [10, 20, 30, 40, 50, 60, 70, 80]
+        );
+    }
+
+    /// An uncompressed block, a run of zero blocks of fundamental sequence `run`, an uncompressed block again: how many
+    /// zeros lie between them
+    fn zeros_of_a_run(run: u32, interval: usize) -> usize {
+        let mut w = Writer::default();
+        let block = |w: &mut Writer| {
+            w.put(7, 3);
+            for v in [1, 2, 3, 4] {
+                w.put(v, 8);
+            }
+        };
+
+        block(&mut w);
+        w.put(0, 3);
+        w.put(0, 1);
+        w.unary(run);
+        block(&mut w);
+
+        // Samples asked for one more at a time until the last block's first, 1, comes: a count is not known beforehand
+        let options = Options { interval, ..OPTIONS };
+        let samples = (5..4 * 130)
+            .map(|count| decode(&w.out, options, count).expect("samples"))
+            .find(|samples| samples[4..].contains(&1))
+            .expect("the last block");
+
+        assert_eq!(samples[..4], [1, 2, 3, 4]);
+
+        samples.len() - 5
+    }
+
+    #[test]
+    fn a_run_of_zero_blocks_is_counted_or_goes_to_the_end_of_its_segment() {
+        // CCSDS 121.0-B, table 3-2: the sequences 1, 01, 001, 0001 are 1 to 4 blocks, 00001 the remainder of the
+        // segment of 64 blocks, 000001 five blocks and so on. Blocks of 4 samples, one read before the run
+        assert_eq!(zeros_of_a_run(0, 128), 4);
+        assert_eq!(zeros_of_a_run(3, 128), 4 * 4);
+        assert_eq!(zeros_of_a_run(4, 128), 63 * 4);
+        assert_eq!(zeros_of_a_run(5, 128), 5 * 4);
+        assert_eq!(zeros_of_a_run(6, 128), 6 * 4);
+        // A reference interval that ends before its segment ends the run
+        assert_eq!(zeros_of_a_run(4, 10), 9 * 4);
+    }
+
+    #[test]
     fn past_the_end_is_an_error() {
         assert!(decode(&[0xff], OPTIONS, 8).is_err());
         assert!(decode(&[], Options { bits: 0, ..OPTIONS }, 1).is_err());

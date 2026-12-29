@@ -1,13 +1,12 @@
-//! The shaping against the page's it replaced (`data/text-shaping.json`, recorded from the page's `glyphs.ts` `shape`
-//! before it was deleted): every case's quads, ink box and layout box, with the same glyph metrics
-//! (`tests/fixtures/glyphs.json`) at the same places in the atlas.
+//! The shaping against `data/text-shaping.json`, recorded once from the previous implementation: every case's quads, ink
+//! box and layout box, with the same glyph metrics (`tests/fixtures/glyphs.json`) at the same places in the atlas.
 
 use isard_graphic_engine::scene::text::{Anchor, Placed, TextLayout, TextPart, shape};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::path::Path;
 
-/// Pixels the Rust shaping may differ by (f32 against the page's f64)
+/// Pixels the Rust shaping may differ by (f32 against the recorded f64)
 const TOLERANCE: f64 = 1e-3;
 
 fn read(path: &str) -> Value {
@@ -96,6 +95,7 @@ fn texts_are_shaped_as_the_page_shaped_them() {
             size: number(&case["size"]),
             max_width: number(&case["maxWidth"]),
             line_height: number(&case["lineHeight"]),
+            letter_spacing: 0.0,
             anchor: Anchor::from_name(case["anchor"].as_str().expect("anchor")),
             offset: [number(&offset[0]), number(&offset[1])],
         };

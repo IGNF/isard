@@ -4,7 +4,7 @@
  * has: each frame the browser draws is captured (`Page.startScreencast`) while the camera moves, while the theme
  * changes (the page's `<select>`, each of its options) and still, and its magenta pixels counted. A tile drawn in the
  * layer's color (its features not colored yet, as the tiles refine) shows magenta; the check fails on any frame with
- * more than `--tolerance` of them (default 30, the antialiased edges of a JPEG frame).
+ * more than `--tolerance` of them (default 30).
  *
  *   bun run build && bun run feature-colors                  headless
  *   bun run feature-colors --headed                         in a window (the real GPU)
@@ -19,15 +19,16 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import puppeteer, { type CDPSession, type Page, type Protocol } from 'puppeteer-core';
+import { readArgs } from '../shared/args.ts';
 import { gpuFlags, proxyFlags, systemChrome } from '../shared/chrome.ts';
+import { takeMeasureLock } from '../shared/measure-lock.ts';
 import { serveFiles } from '../shared/server.ts';
 
 const root = join(import.meta.dir, '../..');
-const args = process.argv.slice(2);
-const option = (name: string) => args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
-const example = args.find((a) => !a.startsWith('--')) ?? 'batiments-3d-theme';
+const { named, has, option } = readArgs();
+const example = named[0] ?? 'batiments-3d-theme';
 const tolerance = Number(option('tolerance') ?? 30);
-const headed = args.includes('--headed');
+const headed = has('headed');
 const saved = option('frames');
 const angle = option('angle');
 /** Left to load before the moves */
@@ -38,12 +39,14 @@ const MAGENTA = '#ff00ff';
 /** The last step, the features' colors taken off: magenta expected */
 const CONTROL = 'control';
 
+await takeMeasureLock();
+
 // The repository's files: the examples at /examples/
 const { origin, stop } = serveFiles(root);
 const browser = await puppeteer.launch({
   headless: !headed,
   executablePath: systemChrome(),
-  args: ['--no-sandbox', '--enable-unsafe-webgpu', '--ignore-gpu-blocklist', ...gpuFlags(angle), ...proxyFlags()],
+  args: ['--no-sandbox', '--ignore-gpu-blocklist', ...gpuFlags(angle), ...proxyFlags()],
   defaultViewport: { width: 1024, height: 640, deviceScaleFactor: 1 },
 });
 

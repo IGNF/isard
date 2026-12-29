@@ -18,9 +18,9 @@ map.setBasemap('ign-ortho');                          // the IGN's orthophotos (
 | `'ign-ortho'` | the IGN's orthophotos |
 | `'none'` | the background color only |
 
-The vector basemaps (OpenFreeMap's and PLAN.IGN's) have their areas and roads drawn in workers and their labels above
-your layers, from the glyphs of their style. OpenFreeMap is free and needs no key; Positron is the default because it
-recedes: light greys, few colours and labels, so what you draw over it reads first (the role `'plan-grey'` had before).
+The vector basemaps (OpenFreeMap's and PLAN.IGN's) have their tiles cut in workers and drawn by the engine, their labels
+above your layers, from the glyphs of their style. OpenFreeMap is free and needs no key; Positron is the default because it
+recedes: light greys, few colours and labels, so what you draw over it reads first.
 
 The Géoplateforme's basemaps had shorter names before 0.2 (`'plan'`, `'plan-grey'`, `'ortho'`, `'plan-vector'`,
 `'plan-grey-vector'`): they now throw an error naming the new one, the same with the `ign-` prefix.
@@ -43,8 +43,9 @@ functions and the common expressions are evaluated, a TileJSON `url` source is r
 come from the style's `sprite` (one sprite or several with their ids, `@2x` on high-density screens): points of
 interest, road shields with their numbers, one-way arrows along the roads, an icon stretched around its text
 (`icon-text-fit`); their size, anchor, offset, rotation, overlaps and optional parts follow the style. Symbols along
-lines are placed at the middle of the line for a text (kept straight), every `symbol-spacing` for an icon alone; and
-past the source's deepest level, a style's layers of the deeper zooms show (points of interest at 17). Once the same
+lines are placed every `symbol-spacing`, a text following the line's bends (`line-center`: once, at its middle);
+`symbol-sort-key` says which are placed first, in each tile. Not read: `text-max-angle`, `text-padding`, `icon-padding`,
+and the sort keys of fills, lines and circles. Past the source's deepest level, a style's layers of the deeper zooms show (points of interest at 17). Once the same
 `vectorTiles()` raises its buildings (`vectors()` with a `fill-extrusion` layer), the labels hide
 behind them, and a label in a building (a shop, a museum) stands on its roof (the style's `fill-extrusion-height`);
 `labels({ occluded: true })` for buildings raised by another `vectorTiles()` of the same style. A layer of the tiles
@@ -88,11 +89,10 @@ plan.vectors({
 
 See [Globe IGN](../examples/globe-ign).
 
-The fills, lines and buildings of the style can also be drawn as geometry rather than images: `vectors()` has the
-workers cut the tiles in view into polygons and lines (as MapLibre does), which the engine draws on the globe and the
-relief, in the style's order, each style layer over its zoom range. Their lines lie on the ground as MapLibre draws them:
-as wide as the style says at the view's center, wider nearer the eye and narrower farther in a tilted view, as the
-image basemap's. The style's `fill-extrusion` layers rise into
+`vectors()` has the workers cut the tiles in view into polygons and lines (as MapLibre does), which the engine draws on
+the globe and the relief, in the style's order, each style layer over its zoom range. The fills and lines are drawn into
+the ground's pages, one page a tile of the ground, at that tile's zoom: a line is about as wide as the style says there,
+and narrower far away in a tilted view. The style's `fill-extrusion` layers rise into
 buildings, their color, height and base height per feature, lit by the side they face, picked as the rest. Their roofs
 (`roofs`) are flat by default, or as their data says (`roof:shape`: hipped, gabled, pyramidal, mansard; `roof:height`)
 when the tiles have it; with `roofs: 'generated'`, a building with no roof data takes one from its outline (hipped, or
@@ -125,7 +125,7 @@ const city = tiles.vectors({ layers: (l) => l.type === 'fill-extrusion' || isStr
 They stay sharp at any zoom and pitch, are restyled without
 cutting the tiles again (`setPaintProperty`, `setLayoutProperty`; the visibility and the dashes at once, the other
 properties evaluated again in the workers), and a feature picked gives its properties and its style layer. Its tiles
-follow the view, while it moves too (every quarter of a second, as the labels), coarser far away in a tilted view,
+follow the view, chosen again in each frame where it moved, coarser far away in a tilted view,
 those leaving it kept until their replacements are there.
 
 ```ts
@@ -147,7 +147,7 @@ says, their joins as their `line-join` says (`miter` by default, bevelled past `
 and offset by `line-offset` (to the right of the line, each feature's own, following the zoom), and the colors and
 opacities follow the camera's zoom across the tiles of every level. The patterns come from the style's sprite, as
 MapLibre's: the fills' (`fill-pattern`, `background-pattern`) anchored to the world, over the relief too (the ground
-under each pixel, on the globe as on the plane), and fading from one zoom's to the next's; the lines' (`line-pattern`) as tall as the line,
+under each pixel, on the globe as on the plane), and fading into the next zoom's over the last fifth of each zoom; the lines' (`line-pattern`) as tall as the line,
 repeated along it; the buildings' (`fill-extrusion-pattern`) on their roofs as the fills' and along their walls. The
 circle layers' points are drawn as circles facing the screen (`circle-color`, `circle-radius`, `circle-stroke-width`
 and `circle-stroke-color`, their opacities, their edges fading over their `circle-blur`, each feature's own). The lines'
@@ -244,11 +244,11 @@ map.setTerrain({ sources: [{ model: 'terrain-tiles' }, { model: 'ign' }] }); // 
 ```
 
 The relief lifts the ground, three levels coarser than the imagery. Networks, lines, circles, labels and buildings
-stand on the ground and the hills hide what lies behind them; fills and ground shaders are draped exactly.
+stand on the ground and the hills hide what lies behind them; fills and ground shaders are drawn on the ground itself.
 
 | Model | What it is |
 |---|---|
-| `true`, `'terrain-tiles'` | the [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) of AWS's open data registry: worldwide, SRTM, EU-DEM, GMTED… merged by Mapzen (30 m in most places), Terrarium PNGs decoded in the map's workers; the sea floor flattened at sea level |
+| `true`, `'terrain-tiles'` | the [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) of AWS's open data registry: worldwide, SRTM, EU-DEM, GMTED… merged by Mapzen (30 m in most places), Terrarium PNGs decoded in the map's workers; everything below sea level raised to 0, so that the oceans stay flat: the sea floor, but also the land there (the Dead Sea's shore, polders) |
 | `'ign'` | the IGN's RGE ALTI and its fill-ins (France, 1 to 5 m), raw float altitudes from the Géoplateforme's WMS |
 
 The IGN's model gives altitudes, raised by the height of the [French geoid](#the-french-geoid) (some 45 to 50 m in
@@ -274,13 +274,14 @@ relief given by its `url` (HTML, in the credits while it is on). On the Moon and
 The geoid's height above the ellipsoid (`map.geoidHeight([lon, lat])`, and what raises the IGN's relief, the 3D Tiles,
 point clouds and panoramas in altitudes) is read from the IGN's grids, in the PROJ data (Licence Ouverte), one for
 each territory and the datum of its altitudes, those of the RGE ALTI. They are embedded in the engine, a few nodes of
-each kept, each node as its difference from its neighbours (20 KB in all, 11 KB gzipped):
+each kept, each node as its difference from its neighbours (24 KB in all):
 
 | Territory | Grid (PROJ) | Altitudes | Kept nodes | Within, of the full grid |
 |---|---|---|---|---|
 | Mainland France | `fr_ign_RAF20` | NGF-IGN69 | every 4th (8′ × 6′) | 0.33 m |
+| Corsica | `fr_ign_RAC23` | NGF-IGN78 | all (2′ × 1.5′) | 0.01 m |
 | Guadeloupe | `fr_ign_RAGTBT2016` | IGN 1988 | every 6th (0.036°) | 0.06 m |
-| La Désirade, Les Saintes, Marie-Galante | `fr_ign_RALD2016`, `fr_ign_RALS2016`, `fr_ign_RAMG2016` | their own (IGN 1992 LD, IGN 1988 LS, IGN 1988 MG) | every 5th to 7th | 0.05 m |
+| La Désirade, Les Saintes, Marie-Galante | `fr_ign_RALD2016`, `fr_ign_RALS2016`, `fr_ign_RAMG2016` | their own (IGN 2008 LD, IGN 1988 LS, IGN 1988 MG) | every 5th to 7th | 0.05 m |
 | Saint-Martin, Saint-Barthélemy | `fr_ign_gg10_smv2`, `fr_ign_gg10_sbv2` | IGN 1988 SM, IGN 1988 SB | every 4th, every 3rd | 0.03 m, 0.07 m |
 | Martinique | `fr_ign_RAMART2016` | IGN 1987 | every 6th (0.036°) | 0.08 m |
 | French Guiana | `fr_ign_ggguy15` | NGG 1977 | every 6th (0.1°) | 0.1 m |
@@ -289,9 +290,9 @@ each kept, each node as its difference from its neighbours (20 KB in all, 11 KB 
 | Saint Pierre and Miquelon | `fr_ign_RASPM2018` | Danger 1950 | every 8th (0.027°) | 0.08 m |
 
 The geoid is bilinear between the kept nodes; the full grids are themselves given by the IGN to a few centimetres.
-Past the edge of a grid, its edge holds over 1° (Corsica, the coasts), then fades to 0 over 3°; between grids in reach
+Past the edge of a grid, its edge holds over 1° (the coasts), then fades to 0 over 3°; between grids in reach
 of each other (the Antilles), those in reach are blended by their distance, and the islands' own grids are laid over
-Guadeloupe's and Saint-Martin's, faded in at their edge (at sea): the surface has no step anywhere. Away from France
+the mainland's, Guadeloupe's and Saint-Martin's, faded in at their edge (at sea): the surface has no step anywhere. Away from France
 (and in French Polynesia, New Caledonia, the TAAF, which have no grid here) the height is 0: altitudes there are taken
 as heights above the ellipsoid. The grids are made again from PROJ's data by `bun scripts/dev/geoid.ts`. The same grids
 raise a file's altitudes before the map, or lower its heights, with the command line (`isard heights`, GeoJSON or a
@@ -326,13 +327,17 @@ those of every model.
 
 ## Sky and fog
 
-A tilted camera sees the horizon: `atmosphere` draws a sky over the plane and fades the ground into fog, with the
-settings of MapLibre's `setSky`.
+A tilted camera sees the horizon: `atmosphere` draws a sky over the plane and fades the ground into fog, after
+MapLibre's `setSky`.
 
 ```ts
-map.setAtmosphere({ skyColor: '#9cc7ec', horizonColor: '#e8f1f8', fogColor: '#f2f5f8', fogGroundBlend: 0.4 });
+map.setAtmosphere({ skyColor: '#9cc7ec', horizonColor: '#e8f1f8', fogColor: '#f2f5f8', fogGroundBlend: 0.6 });
 map.setMaxPitch(78);
 ```
+
+What is left out takes isard's own defaults, those written above with `skyHorizonBlend: 0.6` and `horizonFogBlend: 0.7`.
+MapLibre's are `#88C6FC`, `#ffffff`, `#ffffff`, a `skyHorizonBlend` of 0.8 and a `fogGroundBlend` of 0.5: write them
+out to keep a sky made for MapLibre. `horizonFogBlend` is isard's own: how slowly the horizon turns into the fog below it.
 
 On the globe, stars and an atmosphere halo surround the Earth (`sky: false` to turn them off).
 
@@ -391,8 +396,9 @@ map.addRaster({
 `{ radius, flattening, atmosphere, color }` (equatorial radius in metres, flattening 0 for a sphere, its atmosphere,
 the color of the globe past the tiles). Zoom levels keep their meaning on screen, the Web Mercator tile pyramid, and
 longitudes and latitudes are the body's own (on the Moon, the mean Earth frame: longitude 0 faces the Earth; on Mars,
-planetocentric latitudes and longitudes east from -180° to 180°, those of NASA's and the USGS's mosaics). What is measured in metres follows the body: the scale between zoom levels and
-the ground, the relief, buildings, 3D Tiles.
+planetocentric latitudes and longitudes east from -180° to 180°, those of NASA's and the USGS's mosaics). What is measured in
+metres follows the body: the scale between zoom levels and the ground, the relief, the buildings, the volumes' circles
+and corridors. 3D Tiles are placed on the Earth's ellipsoid (WGS 84), whatever the body.
 
 Off the Earth, the map has none of the Earth's defaults: no basemap, no credits (add the imagery's with
 `attributionControl: { customAttribution }`), a black background, and no halo around a body without an

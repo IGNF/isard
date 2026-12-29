@@ -1,8 +1,9 @@
 //! The entries of a zip archive, read from its central directory: each one's name and bytes, stored or deflated
-//! (`flate2`). What a zipped Shapefile and a SOG file are read from.
+//! (`flate2`), as PKWARE's APPNOTE describes them (4.3.7, 4.3.12, 4.3.16); zip64 is not read. What a zipped Shapefile
+//! and a SOG file are read from.
 
+use crate::bounds;
 use std::borrow::Cow;
-use std::io::Read;
 
 /// The signature of a zip's local file header
 const LOCAL: u32 = 0x0403_4b50;
@@ -30,18 +31,15 @@ impl Entry<'_> {
     /// Its bytes, inflated when deflated
     ///
     /// # Errors
-    /// A compression other than deflate, or deflated bytes that do not inflate
+    /// A compression other than deflate, or deflated bytes that do not inflate, or do out of proportion (`bounds`)
     pub fn bytes(&self) -> Result<Cow<'_, [u8]>, String> {
         match self.method {
             STORED => Ok(Cow::Borrowed(self.data)),
             DEFLATED => {
-                let mut out = Vec::new();
-
-                flate2::read::DeflateDecoder::new(self.data)
-                    .read_to_end(&mut out)
+                let inflated = bounds::read_to_end(flate2::read::DeflateDecoder::new(self.data), self.data.len())
                     .map_err(|e| format!("{}: {e}", self.name))?;
 
-                Ok(Cow::Owned(out))
+                Ok(Cow::Owned(inflated))
             }
             other => Err(format!("{}: a zip compression other than deflate ({other})", self.name)),
         }
@@ -124,5 +122,28 @@ mod tests {
     #[test]
     fn what_is_not_a_zip_is_refused() {
         assert!(entries(b"PK\x03\x04 nothing else").is_err());
+    }
+
+    #[test]
+    fn entries_deflated_and_stored_are_read_back() {
+        // Written by Python's zipfile: forty `a` deflated, then `WGS 84` stored
+        let archive =
+            b"PK\x03\x04\x14\x00\x00\x00\x08\x00\x00\x00!\x00%\x8a[\xc9\x06\x00\x00\x00(\x00\x00\x00\x0a\x00\x00\
+            \x00data/a.shpKL$\x0e\x00\x00PK\x03\x04\x14\x00\x00\x00\x00\x00\x00\x00!\x00W\xb3D\x9d\x06\x00\x00\
+            \x00\x06\x00\x00\x00\x0a\x00\x00\x00data/a.prjWGS 84PK\x01\x02\x14\x03\x14\x00\x00\x00\x08\x00\x00\
+            \x00!\x00%\x8a[\xc9\x06\x00\x00\x00(\x00\x00\x00\x0a\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x80\
+            \x01\x00\x00\x00\x00data/a.shpPK\x01\x02\x14\x03\x14\x00\x00\x00\x00\x00\x00\x00!\x00W\xb3D\x9d\x06\
+            \x00\x00\x00\x06\x00\x00\x00\x0a\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x80\x01.\x00\x00\x00dat\
+            a/a.prjPK\x05\x06\x00\x00\x00\x00\x02\x00\x02\x00p\x00\x00\x00\x5c\x00\x00\x00\x00\x00";
+        let entries = entries(archive).unwrap();
+        let read: Vec<_> = entries
+            .iter()
+            .map(|e| (&*e.name, e.bytes().unwrap().into_owned()))
+            .collect();
+
+        assert_eq!(
+            read,
+            [("data/a.shp", vec![b'a'; 40]), ("data/a.prj", b"WGS 84".to_vec())]
+        );
     }
 }

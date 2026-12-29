@@ -1,3 +1,4 @@
+// An eye's picture of an immersive session, drawn off the headset's texture, copied into it over the whole target
 @group(0) @binding(1) var eye: texture_2d<f32>;
 @group(0) @binding(2) var eye_sampler: sampler;
 

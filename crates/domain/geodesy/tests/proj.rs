@@ -1,7 +1,7 @@
 //! The crate against PROJ, through its public API: the projections on the reference points of
 //! `tests/fixtures/crs.json`, the geoid on those of `tests/fixtures/geoid.json` (both made by `cargo run -p isard-tools
-//! -- proj-check --write`). The SDK's CRSs (`test/geodesy/crs.test.ts`) and the flat views' frames are tested on the same points, so
-//! that the view, the data it draws and the data prepared before the map are placed alike.
+//! -- proj-check --write`). The SDK's CRSs (`test/geodesy/crs.test.ts`) and the flat views' frames are tested on the
+//! same points, so that the view, the data it draws and the data prepared before the map are placed alike.
 
 use glam::DVec2;
 use isard_geodesy::geoid;
@@ -35,7 +35,10 @@ fn the_projections_place_points_as_proj_does() {
             // Within 1e-7 of PROJ's scale factor (printed to 1e-8)
             let scale = (k - number("scale")).abs();
 
-            (forward >= 1e-3 || ground >= 1e-3 || turn.abs() >= 1e-6 || scale >= 1e-7).then(|| {
+            // Asked as "is close", so that a result that is not a number fails
+            let close = forward < 1e-3 && ground < 1e-3 && turn.abs() < 1e-6 && scale < 1e-7;
+
+            (!close).then(|| {
                 format!(
                     "EPSG:{code} at {lon}, {lat}: {forward:.4} m forward, {ground:.4} m back, {turn:e}° of convergence, \
                      {scale:e} of scale"
@@ -59,16 +62,17 @@ fn the_geoid_gives_the_heights_proj_does() {
         .iter()
         .filter_map(|point| {
             let name = point["grid"].as_str().unwrap();
-            let grid = geoid::grids().iter().find(|g| g.name == name)?;
+            let grid = geoid::grids().iter().find(|g| g.name == name).expect(name);
             let (lon, lat, expected) = (
                 point["lon"].as_f64().unwrap(),
                 point["lat"].as_f64().unwrap(),
                 point["height"].as_f64().unwrap(),
             );
             let h = geoid::height(lon, lat);
+            // Asked as "is close", so that a height that is not a number fails
+            let close = (h - expected).abs() < grid.max_error_metres + 0.01;
 
-            ((h - expected).abs() >= grid.within + 0.01)
-                .then(|| format!("{name} at {lon}, {lat}: {h}, PROJ {expected}"))
+            (!close).then(|| format!("{name} at {lon}, {lat}: {h}, PROJ {expected}"))
         })
         .collect();
 

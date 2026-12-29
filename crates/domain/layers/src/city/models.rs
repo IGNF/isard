@@ -12,10 +12,10 @@ pub mod file;
 pub mod layer;
 pub mod paths;
 
-use blocks::InstanceBlocks;
 use glam::{DMat3, DMat4, DVec2, DVec3};
 use isard_geodesy::crs::mercator;
 use isard_graphic_engine::renderer::models::{INSTANCE_FLOATS, InstancePlace, pack_instance};
+use isard_map::ground::AltitudeReference;
 use paths::Path;
 
 /// Numbers per instance handed over by the page: longitude, latitude, altitude, heading, pitch, roll, scale
@@ -28,7 +28,7 @@ pub struct Instance {
     pub lon: f64,
     /// Degrees
     pub lat: f64,
-    /// Metres, above the ground or above the ellipsoid (`ModelLayer::ground`)
+    /// Metres above the ground, the sea or the ellipsoid (`ModelLayer::reference`)
     pub altitude: f64,
     /// Degrees, clockwise from the north
     pub heading: f64,
@@ -107,30 +107,16 @@ impl Instance {
     }
 }
 
-/// The instances' footprint (Mercator, its corners): `reach` metres (a model's, at scale 1) times each one's scale
-/// around it, on a body of `circumference` metres; the center of the world without any
-#[must_use]
-pub fn footprint(instances: &[Instance], reach: f64, circumference: f64) -> (DVec2, DVec2) {
-    InstanceBlocks::new(instances, &|_| 0.0, reach, circumference).footprint()
-}
-
-/// The middle of the instances (Mercator; the center of the world without any): the layer's origin, their offsets
-/// small from it in f32
-#[must_use]
-pub fn origin_of(instances: &[Instance]) -> DVec2 {
-    InstanceBlocks::new(instances, &|_| 0.0, 0.0, 1.0).origin()
-}
-
 /// The instances as the vertex shader reads them (`INSTANCE_FLOATS` floats each, packed by the graphic engine), in
-/// `order` (their indices: `InstanceBlocks::order`, block after block), from `origin`; `anchor` the mesh's, `ground`
-/// the altitude of the relief under instance `i` (metres, as drawn)
+/// `order` (their indices: `InstanceBlocks::order`, block after block), from `origin`; `anchor` the mesh's, `foot`
+/// where the altitude of instance `i` is counted from (metres above the ellipsoid, as drawn), None at 0
 #[must_use]
 pub fn instance_data(
     instances: &[Instance],
     order: &[u32],
     anchor: DVec3,
     origin: DVec2,
-    ground: impl Fn(usize) -> Option<f64>,
+    foot: impl Fn(usize) -> Option<f64>,
 ) -> Vec<f32> {
     let mut out = Vec::with_capacity(order.len() * INSTANCE_FLOATS);
 
@@ -144,7 +130,7 @@ pub fn instance_data(
             &InstancePlace {
                 index,
                 offset: mercator(instance.lon, instance.lat) - origin,
-                altitude: instance.altitude + ground(index as usize).unwrap_or(0.0),
+                altitude: instance.altitude + foot(index as usize).unwrap_or(0.0),
                 matrix: instance.matrix(anchor),
                 lat: instance.lat.to_radians(),
                 lon: instance.lon.to_radians(),
@@ -170,7 +156,7 @@ pub fn reach(anchor: DVec3, positions: impl Iterator<Item = [f32; 3]>) -> f64 {
 pub struct Glow {
     /// Metres from the model's foot up
     pub from: f32,
-    /// Linear red, green, blue
+    /// Red, green, blue as the screen shows them (sRGB)
     pub color: [f32; 3],
 }
 
@@ -179,7 +165,7 @@ pub struct Glow {
 pub struct Highlight {
     /// The feature's number in the model (`hit.index` of a pick)
     pub feature: f32,
-    /// Linear red, green, blue
+    /// Red, green, blue as the screen shows them (sRGB)
     pub color: [f32; 3],
 }
 
@@ -213,8 +199,8 @@ struct Moving {
 #[derive(Debug, Default)]
 pub struct ModelLayer {
     instances: Vec<Instance>,
-    /// Altitudes above the relief (else above the ellipsoid)
-    ground: bool,
+    /// What the altitudes are above
+    reference: AltitudeReference,
     moving: Vec<Moving>,
     /// Bumped when the instances move or change: their floats written again
     version: u64,
@@ -235,12 +221,12 @@ pub struct ModelLayer {
 }
 
 impl ModelLayer {
-    /// A layer of `instances`, their altitudes above the relief if `ground`
+    /// A layer of `instances`, their altitudes above `reference`
     #[must_use]
-    pub fn new(instances: Vec<Instance>, ground: bool) -> Self {
+    pub fn new(instances: Vec<Instance>, reference: AltitudeReference) -> Self {
         Self {
             instances,
-            ground,
+            reference,
             ..Self::default()
         }
     }
@@ -251,10 +237,10 @@ impl ModelLayer {
         &self.instances
     }
 
-    /// Whether the altitudes are above the relief
+    /// What the altitudes are above
     #[must_use]
-    pub const fn ground(&self) -> bool {
-        self.ground
+    pub const fn reference(&self) -> AltitudeReference {
+        self.reference
     }
 
     /// Changes each time the instances move or are replaced
@@ -344,7 +330,7 @@ impl ModelLayer {
     pub fn place_at(&mut self, time: f64) -> bool {
         // The same time given again (each frame of a paused clock) moves nothing
         let clocked = self.animation.as_ref().is_some_and(|a| a.clock) && time.to_bits() != self.time.to_bits();
-        let mut moved = clocked;
+        let mut moved = false;
 
         self.time = time;
 
@@ -363,16 +349,18 @@ impl ModelLayer {
             moved |= next != *instance;
             *instance = next;
         }
+        // A clip moves the model's vertices, not its instances: nothing of theirs to write again
         if moved {
             self.version += 1;
         }
 
-        moved
+        moved || clocked
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use super::blocks::InstanceBlocks;
     use super::*;
 
     fn instance(heading: f64, pitch: f64, roll: f64, scale: f64) -> Instance {
@@ -428,11 +416,14 @@ mod tests {
             lon,
             ..instance(0.0, 0.0, 0.0, scale)
         };
-        let (min, max) = footprint(&[at(0.0, 2.0), at(90.0, 1.0)], 10.0, 1000.0);
+        let (min, max) = InstanceBlocks::new(&[at(0.0, 2.0), at(90.0, 1.0)], &|_| 0.0, 10.0, 1000.0).footprint();
 
         assert!((min.x - 0.48).abs() < 1e-12 && (max.x - 0.76).abs() < 1e-12);
         assert!((min.y - 0.48).abs() < 1e-12 && (max.y - 0.52).abs() < 1e-12);
-        assert_eq!(footprint(&[], 10.0, 1000.0), (DVec2::splat(0.5), DVec2::splat(0.5)));
+        assert_eq!(
+            InstanceBlocks::new(&[], &|_| 0.0, 10.0, 1000.0).footprint(),
+            (DVec2::splat(0.5), DVec2::splat(0.5))
+        );
     }
 
     #[test]
@@ -475,7 +466,7 @@ mod tests {
             0.0,
             3.0,
         ]);
-        let origin = origin_of(&instances);
+        let origin = InstanceBlocks::new(&instances, &|_| 0.0, 0.0, 1.0).origin();
         // The relief 100 m high everywhere; the two standing, in the instances' order
         let data = instance_data(&instances, &[0, 2], DVec3::ZERO, origin, |_| Some(100.0));
         let floats = INSTANCE_FLOATS;
@@ -502,7 +493,10 @@ mod tests {
 
         assert!((column.length() - 3.0).abs() < 1e-6);
         // None standing: the center of the world
-        assert_eq!(origin_of(&instances[1..2]), DVec2::splat(0.5));
+        assert_eq!(
+            InstanceBlocks::new(&instances[1..2], &|_| 0.0, 0.0, 1.0).origin(),
+            DVec2::splat(0.5)
+        );
     }
 
     #[test]
@@ -547,6 +541,7 @@ mod tests {
             since: 0.0,
         }));
         assert!(layer.place_at(10_000.0));
+        assert_eq!(layer.version(), 0, "no instance moved");
         assert!(!layer.place_at(10_000.0));
         assert!(!layer.advance(20_000.0));
         assert_eq!(layer.pose(), Some(("", 5.0)));
@@ -570,7 +565,7 @@ mod tests {
 
     #[test]
     fn an_ifc_models_storeys_above_those_shown_are_not_drawn() {
-        let mut layer = ModelLayer::new(Vec::new(), true);
+        let mut layer = ModelLayer::new(Vec::new(), AltitudeReference::Ground);
 
         layer.add_primitive_storeys(0, 1);
         layer.add_primitive_storeys(1, 2);

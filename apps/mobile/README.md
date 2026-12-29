@@ -10,7 +10,7 @@ isard to colleagues: they open it in Expo Go, nothing to install from a store.
 its page's markup and styles into `src/generated/`, and copies the few data files examples read next to them (the
 wind's GRIB2 files, the mall's GeoJSON, a model) into `assets/files/`. The app shows an example in a WebView: its page
 imports isard from jsDelivr (the version of `packages/typescript`, published), its workers started from there
-through a small script (`WORKER_SHIM`, `src/page.ts`), and asks the app for its data files by name. The examples'
+through a small script (`packages/python/js/worker-shim.ts`, the notebook widget's), and asks the app for its data files by name. The examples'
 pictures (`assets/thumbs/`) are made by `bun run thumbnails` (Chrome draws each page at a phone's width) and kept in
 the repository.
 

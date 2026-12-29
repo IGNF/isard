@@ -33,6 +33,7 @@ pub mod copc;
 pub mod ept;
 pub mod files;
 pub mod frame;
+mod json;
 pub mod las;
 pub mod layer;
 #[cfg(any(feature = "laz", test))]

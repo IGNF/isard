@@ -49,6 +49,8 @@ pub const LAYERS: [&str; 3] = ["poi", "transportation", "landcover"];
 /// The streets a piece of furniture faces: OpenMapTiles' classes of roads
 const STREETS: [&str; 6] = ["primary", "secondary", "tertiary", "minor", "service", "trunk"];
 
+// The distances below are isard's own, by eye
+
 /// Metres a piece of furniture looks for its street within
 const FACING_METRES: f64 = 25.0;
 
@@ -145,14 +147,7 @@ fn lawns(layer: Option<&TileLayer>) -> Vec<Green<'_>> {
         .map(|f| {
             let rings: Vec<&[[i32; 2]]> = f.geometry().collect();
             let outer = rings.first().copied().unwrap_or_default();
-            let bounds = outer.iter().fold(
-                [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY],
-                |[x0, y0, x1, y1], &[x, y]| {
-                    let (x, y) = (f64::from(x), f64::from(y));
-
-                    [x0.min(x), y0.min(y), x1.max(x), y1.max(y)]
-                },
-            );
+            let bounds = crate::city::box_of(outer);
 
             Green { rings, bounds }
         })

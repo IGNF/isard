@@ -1,5 +1,5 @@
 {
-  "$comment": "Recorded by `scripts/test/collada-fixture.ts` (commit 26a5f05c, deleted with the reader) from the former page reader `parseCollada` (TypeScript, before its port to Rust); never edited by hand. Per document of `collada/`: the paths of its images, those found, and each primitive in order (positions in glTF axes, metres)",
+  "$comment": "Recorded by `scripts/test/collada-fixture.ts` (commit 26a5f05c, deleted with the reader) from the former page reader `parseCollada` (TypeScript, before its port to Rust); not edited by hand but for a material without a color, white since (0.8 grey there). Per document of `collada/`: the paths of its images, those found, and each primitive in order (positions in glTF axes, metres)",
   "tolerance": {
     "position": 0.00001,
     "sum": 0.001,
@@ -132,7 +132,7 @@
           "uvBounds": [[0, 0], [1, 1]],
           "positionSum": -0.49999967217445374,
           "indexSum": 17,
-          "color": [0.8, 0.8, 0.8, 1],
+          "color": [1, 1, 1, 1],
           "image": "textures/brick.png"
         },
         {
@@ -162,7 +162,7 @@
           "uvBounds": [[0, 0], [1, 1]],
           "positionSum": 14,
           "indexSum": 17,
-          "color": [0.8, 0.8, 0.8, 1],
+          "color": [1, 1, 1, 1],
           "image": "textures/brick.png"
         },
         {

@@ -39,7 +39,7 @@ fn fragment(in: Out) -> @location(0) vec4f {
   return isard_color(vec4f(vec3f(in.height / u.tallest), 1.0), in.column);
 }";
 
-/// The vertex of that shader layer, as `ShaderLayer::vertex_struct` declares its attributes
+/// The vertex of that shader layer, as the custom material's `made` declares its attributes
 const SHADER_VERTEX: &str = "struct Vertex {
   @location(0) corner: vec3<f32>,
   @location(1) height: f32,
@@ -79,7 +79,8 @@ fn number(shader: &Shader) -> usize {
         Shader::PageGeometry { .. } => 21,
         Shader::Scene => 22,
         Shader::ViewshedCompare => 23,
-        Shader::ViewshedTint | Shader::ViewshedVolume => 24,
+        Shader::ViewshedTint => 24,
+        Shader::ViewshedVolume => 41,
         Shader::Outline => 25,
         Shader::Quads => 26,
         Shader::Projectors => 27,
@@ -100,7 +101,7 @@ fn number(shader: &Shader) -> usize {
 }
 
 /// The modules `number` knows
-const MODULES: usize = 41;
+const MODULES: usize = 42;
 
 /// The shader layer's module whole, as a custom material interns it (`crates/technique/graphic-engine/src/renderer/custom.rs`)
 fn interned(inputs: &str) -> &'static str {
@@ -209,9 +210,14 @@ fn validated(shader: &Shader) -> Result<(), String> {
 
 #[test]
 fn every_module_is_listed() {
-    let numbers: std::collections::BTreeSet<usize> = every("").iter().map(number).collect();
+    let modules = every("");
+    // The variants of one module (a panorama's cameras, 3D Tiles with their splats) share its number and its label
+    let numbers: std::collections::BTreeSet<(usize, &str)> =
+        modules.iter().map(|module| (number(module), module.label())).collect();
+    let distinct: std::collections::BTreeSet<usize> = numbers.iter().map(|&(number, _)| number).collect();
 
-    assert_eq!(numbers.len(), MODULES, "a module missing from `every`");
+    assert_eq!(distinct.len(), numbers.len(), "two modules of one number");
+    assert_eq!(distinct.len(), MODULES, "a module missing from `every`");
 }
 
 #[test]
@@ -371,7 +377,7 @@ use isard_rhi::reflect::{{Binding, Dimension, Reflected, Sample, Sampling}};
 /// The bytes of the view's uniforms (`shared/view.wgsl`), group 0 binding 0 of every module reading the view
 pub const VIEW_UNIFORMS: u64 = {view_uniforms};
 
-/// The bytes of a shader layer's own uniforms (its frame's, `layers/shader/isard.wgsl`), group 1 binding 0 of a custom
+/// The bytes of a shader layer's own uniforms (its frame's: `SHADER_ISARD`), group 1 binding 0 of a custom
 /// material's module
 pub const LAYER_UNIFORMS: u64 = {layer_uniforms};
 
@@ -562,4 +568,69 @@ fn the_backdrops_uniforms_are_of_their_modules_sizes() {
 
         assert!(declared.resources.contains(&(0, 0, uniforms)), "{material:?}");
     }
+}
+
+/// An application's code declaring a name of the engine's is refused with that name, whatever module takes it: the
+/// guide lists them (`docs/layers/custom.md`)
+#[test]
+fn a_name_of_the_engine_declared_again_is_refused_by_name() {
+    use isard_graphic_engine::renderer::custom::{GroundMaterial, intern_ground};
+
+    let inputs = inputs();
+    let ground = |code| Shader::Ground {
+        inputs: &inputs,
+        circumference: 1.0,
+        code,
+    };
+    let layer = |code| Shader::PageGeometry {
+        vertex: SHADER_VERTEX,
+        inputs: &inputs,
+        code,
+    };
+    let latitude = "fn latitude(y: f32) -> f32 { return y; }";
+
+    for shader in [Shader::Effect(EFFECT), ground(GROUND), layer(SHADER_LAYER)] {
+        assert_eq!(shader.check_names(), Ok(()), "{}", shader.label());
+    }
+    for shader in [Shader::Effect(latitude), ground(latitude), layer(latitude)] {
+        let refused = shader.check_names().unwrap_err();
+
+        assert!(refused.contains("`latitude`"), "{}: {refused}", shader.label());
+    }
+    // A plain name the engine's own helpers leave to the page
+    assert_eq!(
+        Shader::Effect(&format!("fn pack_depth(d: f32) -> f32 {{ return d; }}\n{EFFECT}")).check_names(),
+        Ok(())
+    );
+    // One of its own inputs: the texture `rings`
+    assert!(ground("const rings = 1;").check_names().is_err());
+
+    let refused = intern_ground(GroundMaterial {
+        code: latitude.to_owned(),
+        uniforms: Vec::new(),
+        textures: Vec::new(),
+        circumference: 1.0,
+        lifted: false,
+    });
+
+    assert!(refused.is_err_and(|error| error.contains("`latitude`")));
+}
+
+#[test]
+fn the_guide_names_what_an_effect_cannot_declare_again() {
+    let guide = include_str!("../../../../docs/layers/custom.md");
+    let module = naga::front::wgsl::parse_str(&Shader::Effect(EFFECT).source()).unwrap();
+    let types = module.types.iter().filter_map(|(_, of)| of.name.as_deref());
+    let functions = module.functions.iter().filter_map(|(_, of)| of.name.as_deref());
+    let globals = module.global_variables.iter().filter_map(|(_, of)| of.name.as_deref());
+    let constants = module.constants.iter().filter_map(|(_, of)| of.name.as_deref());
+    let missing: Vec<&str> = types
+        .chain(functions)
+        .chain(globals)
+        .chain(constants)
+        .filter(|name| *name != "effect" && !name.to_lowercase().starts_with("isard_"))
+        .filter(|name| !guide.contains(&format!("`{name}`")) && !guide.contains(&format!("`{name}(")))
+        .collect();
+
+    assert!(missing.is_empty(), "not in docs/layers/custom.md: {missing:?}");
 }

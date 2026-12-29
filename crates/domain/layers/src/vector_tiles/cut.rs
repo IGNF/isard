@@ -14,7 +14,7 @@ use crate::city::{RoofMode, roof_number};
 use crate::maplibre_style::Drawn;
 use crate::maplibre_style::paint::Part;
 use crate::maplibre_style::value::Value as StyleValue;
-use crate::mvt::{GeometryType, TileFeature, TileLayer, Value};
+use crate::mvt::{GeometryType, RingKind, RingTurns, TileFeature, TileLayer, Value};
 use glam::DVec2;
 use isard_geodesy::crs::web_mercator_metres_at;
 use isard_graphic_engine::scene::clip::{clip_line, clip_ring};
@@ -102,7 +102,7 @@ pub fn cut_tile(
     roofs: RoofMode,
     sublayers: usize,
 ) -> CutTile {
-    let d = u32::from(at.z.saturating_sub(at.source_max_zoom));
+    let levels_past = u32::from(at.z.saturating_sub(at.source_max_zoom));
     let mut sink = Sink::new(at);
     let mut parts = Parts::default();
     let mut next = 0;
@@ -131,17 +131,28 @@ pub fn cut_tile(
         let extent = f64::from(data.extent);
         // In the units of the tile cut (the source's but past its deepest level)
         let deeper = Deeper {
-            levels: d,
-            offset: (at.x - ((at.x >> d) << d), at.y - ((at.y >> d) << d)),
+            levels: levels_past,
+            offset: (
+                at.x - ((at.x >> levels_past) << levels_past),
+                at.y - ((at.y >> levels_past) << levels_past),
+            ),
             extent,
         };
-        parts.read(feature, &deeper);
+        // A polygon in a line layer is drawn as its outline
+        let outlined = styled.part == Part::Outline
+            || (styled.drawn == Drawn::Line && feature.geometry_type() == GeometryType::Polygon);
+        // Its outline's own lines, else its rings, closed
+        let outline = feature.outline().filter(|_| outlined);
+        let closed = outlined && outline.is_none();
+
+        match outline {
+            Some(lines) => parts.read(lines, &deeper),
+            None => parts.read(feature.geometry(), &deeper),
+        }
 
         match (styled.drawn, styled.part) {
-            (_, Part::Outline) => sink.lines(&parts, true, f, extent),
+            (_, Part::Outline) | (Drawn::Line, _) => sink.lines(&parts, closed, f, extent),
             (Drawn::Circle, _) => sink.circles(&parts, f, extent),
-            // A polygon's rings in a line layer, closed: its outline
-            (Drawn::Line, _) => sink.lines(&parts, feature.geometry_type() == GeometryType::Polygon, f, extent),
             (Drawn::Extrusion, _) => sink.polygons(&parts, f, roof_of(feature, roofs), extent),
             (Drawn::Fill | Drawn::Background, _) => sink.polygons(&parts, f, (0, f32::NAN), extent),
         }
@@ -179,11 +190,11 @@ struct Parts {
 }
 
 impl Parts {
-    /// A feature's point lists, in the units of the tile `deeper` says (the source tile's own at its level)
-    fn read(&mut self, feature: TileFeature, deeper: &Deeper) {
+    /// A feature's point `lists`, in the units of the tile `deeper` says (the source tile's own at its level)
+    fn read<'a>(&mut self, lists: impl Iterator<Item = &'a [[i32; 2]]>, deeper: &Deeper) {
         self.points.clear();
         self.ends.clear();
-        for part in feature.geometry() {
+        for part in lists {
             self.points.extend(part.iter().map(|&p| deeper.point(p)));
             self.ends.push(self.points.len());
         }
@@ -335,42 +346,50 @@ impl Sink {
         self.run = run;
     }
 
-    /// A feature's polygons cut to the tile, each ring an outline when it turns clockwise on screen (a hole otherwise,
-    /// dropped with an outline cut away), with their roof; a building with a sloped roof the tile cuts keeps its whole
-    /// outline
+    /// A feature's polygons cut to the tile (`mvt::RingTurns`: a hole is dropped with an outline cut away), their
+    /// outlines clockwise on screen from here, with their roof; a building with a sloped roof the tile cuts keeps its
+    /// whole outline
     fn polygons(&mut self, rings: &Parts, f: u32, roof: (u8, f32), extent: f64) {
         let mut outline = false;
+        let mut turns = RingTurns::default();
 
         for ring in rings.iter() {
-            // Twice the signed area: positive for a ring turning clockwise on screen, an outline
-            let area = shapes::area(ring);
+            let Some(kind) = turns.kind(shapes::area(ring)) else {
+                continue;
+            };
+            let starts = kind == RingKind::Outline;
 
-            if area == 0.0 || (area < 0.0 && !outline) {
+            if !starts && !outline {
                 continue;
             }
 
-            let clipped = clip_ring(ring.to_vec(), DVec2::ZERO, DVec2::splat(extent));
+            let mut ring = ring.to_vec();
 
-            if area > 0.0 {
+            // The walls of its extrusion face outwards by the way it turns
+            if turns.reversed() {
+                ring.reverse();
+            }
+
+            // A sloped roof (or one to generate) over a building the tile cuts: its whole outline
+            let crosses = |p: &DVec2| p.x < 0.0 || p.y < 0.0 || p.x > extent || p.y > extent;
+            let whole = (starts && roof.0 > 1 && ring.iter().any(crosses)).then(|| ring.clone());
+            let clipped = clip_ring(ring, DVec2::ZERO, DVec2::splat(extent));
+
+            if starts {
                 outline = clipped.len() >= 3;
             }
             if clipped.len() < 3 {
                 continue;
             }
-            if area > 0.0 {
+            if starts {
                 self.polygon(f, roof);
-                // A sloped roof (or one to generate) over a building the tile cuts: its whole outline
-                if roof.0 > 1
-                    && ring
-                        .iter()
-                        .any(|p| p.x < 0.0 || p.y < 0.0 || p.x > extent || p.y > extent)
-                {
+                if let Some(whole) = whole {
                     let frame = self.frame;
 
                     self.out
                         .fills
                         .roof_outlines
-                        .extend(ring.iter().flat_map(|&p| frame.mercator(p, extent)));
+                        .extend(whole.iter().flat_map(|&p| frame.mercator(p, extent)));
                 }
             }
 
@@ -470,6 +489,46 @@ mod tests {
         assert_eq!(out.fills.feature, [7]);
         assert_eq!(out.fills.ring_start, [0, 4]);
         assert!(out.fills.points.iter().all(|&v| (0.0..=0.1).contains(&v)));
+    }
+
+    #[test]
+    fn a_polygon_whose_rings_turn_the_other_way_is_the_same_polygon() {
+        // An outline and its hole, then the same turning the other way (a version 1 tile's may)
+        let outline = ring(&[[10.0, 10.0], [90.0, 10.0], [90.0, 90.0], [10.0, 90.0], [10.0, 10.0]]);
+        let hole = ring(&[[20.0, 20.0], [20.0, 30.0], [30.0, 30.0], [30.0, 20.0], [20.0, 20.0]]);
+        let reversed = [&outline, &hole].map(|ring| ring.iter().rev().copied().collect::<Vec<_>>());
+        let cut = |rings: &[Vec<DVec2>]| {
+            let mut s = sink();
+
+            s.polygons(&parts(rings), 7, (0, f32::NAN), 100.0);
+
+            s.done().fills
+        };
+        let (expected, fills) = (cut(&[outline, hole]), cut(&reversed));
+
+        assert_eq!(expected.polygon_start, [0, 2]);
+        assert_eq!(fills.polygon_start, expected.polygon_start);
+        assert_eq!(fills.ring_start, expected.ring_start);
+
+        // Each ring turns as the specification's, the way the walls of a building face
+        let turns = |fills: &Fills| {
+            let points: Vec<DVec2> = fills
+                .points
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|&p| DVec2::from(p))
+                .collect();
+
+            fills
+                .ring_start
+                .windows(2)
+                .map(|ends| shapes::area(&points[ends[0] as usize..ends[1] as usize]) > 0.0)
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(turns(&expected), [true, false]);
+        assert_eq!(turns(&fills), [true, false]);
     }
 
     #[test]

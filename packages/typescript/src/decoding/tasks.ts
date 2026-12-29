@@ -9,6 +9,7 @@
 import type { CogRead, CogTile } from '../cartography/archives.ts';
 import type { GeometryKind } from '../data/columns.ts';
 import type { FeatureFileRead, FeatureFileSource } from '../data/files.ts';
+import type { AskAgain } from '../util/fetch.ts';
 import type { RequestRules } from '../util/requests.ts';
 import type { CompressedTexture, TextureFormats } from '../wasm/isard_tiles3d.js';
 
@@ -152,9 +153,10 @@ export type TaskName = TaskAsked['task'];
 export type SharedModule = WebAssembly.Module | 'coming' | 'failed';
 
 export type TaskRequest =
-  /** Where the modules are, the compressed texture formats the GPU reads, and the bytes of source tiles this worker
-   * keeps for its vector tiles' tasks (`keptShare`): once, before any task */
-  | { type: 'modules'; modules: TaskModules; formats: TextureFormats; keptBytes: number }
+  /** Where the modules are, the compressed texture formats the GPU reads, the bytes of source tiles this worker keeps
+   * for its vector tiles' tasks (`keptShare`) and the channel its request timings go on (`REQUEST_CHANNEL`): once,
+   * before any task */
+  | { type: 'modules'; modules: TaskModules; formats: TextureFormats; keptBytes: number; requestChannel: string }
   /** The page's request rules (`setRequestHeaders`, `setAllowedOrigins`) */
   | { type: 'requests'; rules: RequestRules }
   /** The state the tasks named `task` share from now on (`Tasks::broadcast`), in place of the one before; `key`: the
@@ -196,7 +198,8 @@ export type TaskReply =
   /** `more`: the task goes on and answers again (an IFC file's storeys before its last). `kept`: the worker keeps
    * something for this task until `forget` (an IFC file open for its elements' properties) */
   | ({ type: 'result'; id: number; more?: true; kept?: true } & TaskResult)
-  | { type: 'error'; id: number; error: string; aborted: boolean };
+  /** `askAgain`: what the module that failed says of asking again (`askAgainOf`) */
+  | { type: 'error'; id: number; error: string; aborted: boolean; askAgain?: AskAgain };
 
 /** What a worker posts: `started` once its script has run (one that never does cannot be served from its URL), then
  * its tasks' replies */

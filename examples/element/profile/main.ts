@@ -1,8 +1,8 @@
 /**
  * Elevation profile: the relief along a line, from Chamonix (1,035 m) up to the Aiguille du Midi (3,842 m), over the
  * IGN's orthophotos and relief. The line lies on the relief (`addLines`), its two ends are pins to drag; the relief is
- * sampled along it (`map.elevationAt`, as fine as the relief tiles loaded there: sampled again when finer ones arrive)
- * and drawn as a chart, with the line's length, its lowest and highest points, what it climbs and descends. The cursor
+ * sampled along it (`map.altitudeAboveSea`, as fine as the relief tiles loaded there: sampled again when finer ones
+ * arrive) and drawn as a chart, with the line's length, its lowest and highest points, what it climbs and descends. The cursor
  * over the chart puts a dot on the map at that point of the line.
  *
  * As a web component: `<isard-map>` in the page (index.html), its simple options as attributes, the map awaited from
@@ -43,7 +43,7 @@ const state: { points: ProfilePoint[] } = { points: [] };
 
 /** The profile sampled again and drawn: the chart, the figures */
 const draw = () => {
-  state.points = sample(ends[0], ends[1], (at) => map.elevationAt(at));
+  state.points = sample(ends[0], ends[1], (at) => map.altitudeAboveSea(at));
 
   const { line: path, area } = chart(state.points);
   const { length, lowest, highest, climb, descent } = summary(state.points);

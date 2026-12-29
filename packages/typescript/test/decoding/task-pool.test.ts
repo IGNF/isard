@@ -1,4 +1,5 @@
 /** The page's pool of task workers (src/decoding/task-pool.ts): where a task goes, what follows its replies */
+
 import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { copyFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -6,6 +7,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { TaskPool, type TaskTaker } from '../../src/decoding/task-pool.ts';
 import type { TaskReply, TaskRequest, WorkerMessage } from '../../src/decoding/tasks.ts';
+import { REQUEST_CHANNEL } from '../../src/util/request-timing.ts';
 import { setGlobals } from '../shared/fakes.ts';
 
 /** A worker stand-in that keeps the messages it gets, and what each transferred */
@@ -123,7 +125,13 @@ describe('workers', () => {
     expect(worker(0).options).toEqual({ type: 'module' });
     FakeWorker.all.forEach((w) => {
       // Each of 3 workers keeps its share of the 192 MB of source tiles
-      expect(w.messages[0]).toEqual({ type: 'modules', modules, formats, keptBytes: 64 << 20 });
+      expect(w.messages[0]).toEqual({
+        type: 'modules',
+        modules,
+        formats,
+        keptBytes: 64 << 20,
+        requestChannel: REQUEST_CHANNEL,
+      });
     });
   });
 
@@ -633,6 +641,14 @@ describe('destroy', () => {
     expect(taken.errors[0]?.name).toBe('AbortError');
     expect(await run.catch((error: unknown) => error instanceof DOMException && error.name)).toBe('AbortError');
   });
+
+  test('starts no worker again: a task asked after it ends as cancelled', async () => {
+    const tasks = pool(2);
+
+    tasks.destroy();
+    expect(await tasks.run({ task: 'tiles3d', input: input() }).catch((e: Error) => e.name)).toBe('AbortError');
+    expect(FakeWorker.all).toHaveLength(0);
+  });
 });
 
 describe("raster tiles' images", () => {
@@ -672,8 +688,8 @@ describe("raster tiles' images", () => {
     controller.abort();
     expect(worker(0).got('cancel')).toEqual([{ type: 'cancel', id: asked?.id ?? 0 }]);
     worker(0).reply({ type: 'error', id: asked?.id ?? 0, error: 'AbortError', aborted: true });
-    expect(decoded).rejects.toThrow('aborted');
-    expect(tasks.decodeImage(blob, 256, controller.signal)).rejects.toThrow('aborted');
+    await expect(decoded).rejects.toThrow('aborted');
+    await expect(tasks.decodeImage(blob, 256, controller.signal)).rejects.toThrow('aborted');
     await Promise.resolve();
     expect(worker(0).got('start')).toHaveLength(1);
   });
@@ -690,6 +706,16 @@ describe("raster tiles' images", () => {
     expect(warn).toHaveBeenCalledTimes(1);
     warn.mockRestore();
   });
+});
+
+test('the same block of several files is spread over the workers', () => {
+  const tasks = pool(4);
+
+  for (let file = 0; file < 16; file += 1) {
+    tasks.cogTile(`cog://https://example.org/${file}.tif/3/4/4`, {}, signal()).catch(() => undefined);
+  }
+
+  expect(FakeWorker.all.filter((w) => w.started().length > 0).length).toBeGreaterThan(1);
 });
 
 describe('without workers', () => {
@@ -716,6 +742,21 @@ describe('without workers', () => {
     expect(result).toMatchObject({ task: 'pointCloud', words: new BigUint64Array(1) });
     expect(messages.map((m) => m.type)).toEqual(['modules', 'broadcast', 'start']);
     expect(FakeWorker.all).toHaveLength(0);
+  });
+
+  test('a pool destroyed gives up its task in the page', async () => {
+    const runner = new URL('./page-runner-stand-in.ts', import.meta.url).href;
+    const { messages } = await import('./page-runner-stand-in.ts');
+    const tasks = new TaskPool('decoder.js', 0, runner, modules, formats);
+    const from = messages.length;
+    // The stand-in answers no tile
+    const tile = tasks.cogTile('cog://https://example.org/a.tif/0/0/0', {}, signal()).catch((e: Error) => e);
+
+    await Bun.sleep(0);
+    tasks.destroy();
+    await tile;
+    await Bun.sleep(0);
+    expect(messages.slice(from).map((m) => m.type)).toEqual(['modules', 'start', 'cancel']);
   });
 
   test('a file of the tasks that does not load fails the task that asked for it; the next task loads it again', async () => {

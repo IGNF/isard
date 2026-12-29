@@ -75,9 +75,9 @@ const _: () = assert!(size_of::<PrimitiveUniforms>() <= SLOT as usize);
 /// How the primitives are lit and marked
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct ModelLook {
-    /// The glow at night: metres from the foot up, linear color
+    /// The glow at night: metres from the foot up, color as the screen shows it (sRGB)
     pub glow: Option<(f32, [f32; 3])>,
-    /// The feature highlighted: its number, linear color
+    /// The feature highlighted: its number, color as the screen shows it (sRGB)
     pub highlight: Option<(f32, [f32; 3])>,
     /// 0 by day, 1 at night
     pub night: f32,
@@ -273,7 +273,7 @@ impl DrawnModel {
             let parts = [
                 (ModelPart::Seen, runs.seen, true),
                 (ModelPart::Lit, runs.seen, glow),
-                (ModelPart::All, runs.seen, true),
+                (ModelPart::Picked, runs.seen, true),
                 (ModelPart::Shadow, runs.either, !glass(primitive)),
             ];
 

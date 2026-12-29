@@ -67,9 +67,9 @@ impl<P: Pipelines> MaterialPipelines<P> {
             )
             .collect();
         let module = backend.module(&material.shader().source(), &material.reflected(), &constants)?;
-        // A layer's targets off the frame: its colors and its depth or none (`Material::offscreen`); a scene's depth its
-        // depth packed in a color (`view.wgsl`'s `fragment_depth`), the picking pass its features' numbers, the frame
-        // its colors; each over a depth and its stencil
+        // A layer's targets off the frame: its colors and its depth or none (`Material::offscreen`); a scene's depth
+        // its depth packed in a color (`view.wgsl`'s `fragment_depth`), the picking pass its features' numbers, the
+        // frame its colors; each over a depth and its stencil
         let (colors, depth): (Vec<ColorFormat>, Option<TargetFormat>) = match pass {
             Pass::Offscreen => {
                 let offscreen = material.offscreen();
@@ -227,11 +227,10 @@ pub struct StencilUse {
 }
 
 impl StencilUse {
-    /// The stencil prepared for a run of `stencil`'s step: cleared before a count once references marked it, a
-    /// reference of its own for `Stencil::Once` (cleared again after 255)
+    /// The stencil prepared for a run of `stencil`'s step: a reference of its own for `Stencil::Once` (the stencil
+    /// cleared after 255 of them)
     fn prepare<P: Pipelines>(&mut self, pass: &mut impl RenderPass<P>, stencil: Stencil) -> Result<(), String> {
         match stencil {
-            Stencil::Count if self.marked => self.clear(pass)?,
             Stencil::Once => {
                 if self.reference == 255 {
                     self.clear(pass)?;
@@ -240,7 +239,7 @@ impl StencilUse {
                 self.marked = true;
                 pass.stencil_reference(self.reference);
             }
-            Stencil::None | Stencil::Count | Stencil::Counted => pass.stencil_reference(0),
+            Stencil::None | Stencil::Clear => pass.stencil_reference(0),
             // Each draw's reference (`Draw::reference`), the stencil the layer's own (`own`) or its pass's
             Stencil::Level
             | Stencil::Leveled
@@ -295,7 +294,7 @@ pub struct Encoding<'a, P: Pipelines> {
 ///
 /// # Errors
 ///
-/// A pass the backend cannot begin again when the stencil is cleared
+/// A stencil the backend cannot clear
 pub fn encode_list<P: Pipelines>(
     pass: &mut impl RenderPass<P>,
     stencil: &mut StencilUse,
@@ -452,13 +451,23 @@ impl<Into> HostParts<Into> for () {
     fn draw(&self, _: &mut Into, _: u32, _: Pass, _: &Buffer) {}
 }
 
+/// The part of `rect` (x, y, width, height, device pixels) in a layer's `columns` (from and to, device pixels from the
+/// left: `Layering::columns`)
+#[must_use]
+pub fn columns_within([from, to]: [f32; 2], [x, y, width, height]: [u32; 4]) -> [u32; 4] {
+    let left = x.max(from.max(0.0) as u32);
+    let right = x.saturating_add(width).min(to.max(0.0) as u32);
+
+    [left, y, right.saturating_sub(left), height]
+}
+
 /// `node`'s parts encoded into `pass`, each of its lists in turn: in its columns of the swipe on the frame, from its
 /// view then again from each copy of the world when it repeats, in a picking pass from its ordinal's view; a list the
 /// host left for itself drawn by `host`
 ///
 /// # Errors
 ///
-/// A picking pass with more layers than views, or a pass the backend cannot begin again
+/// A picking pass with more layers than views, or a stencil the backend cannot clear
 pub fn encode_node<P: Pipelines, View, R: RenderPass<P>>(
     pass: &mut R,
     node: &super::graph::Drawn<'_, View>,
@@ -486,14 +495,12 @@ pub fn encode_node<P: Pipelines, View, R: RenderPass<P>>(
                 ordinal += 1;
             }
 
-            let columns = listed.layering.columns.filter(|_| node.target.is_none());
+            // On the canvas and in the features' ids, which are of its size, not in a layer's own target
+            let columns = listed.layering.columns.filter(|_| node.target.is_none() || picking);
             let copies = if listed.layering.repeats { part.copies.len() } else { 0 };
 
-            if let Some([from, to]) = columns {
-                // The layer's columns (device pixels from the left), every row
-                let from = from.max(0.0) as u32;
-
-                pass.scissor(Some([from, 0, (to.max(0.0) as u32).saturating_sub(from), u32::MAX]));
+            if let Some(columns) = columns {
+                pass.scissor(Some(columns_within(columns, [0, 0, u32::MAX, u32::MAX])));
             }
             // The host's part, numbered by its placeholder
             let host_part = listed.resources.backend();
@@ -541,6 +548,21 @@ pub fn encode_node<P: Pipelines, View, R: RenderPass<P>>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_layer_of_the_swipe_is_drawn_in_its_columns_within_the_part_drawn() {
+        let block = [90, 40, 21, 21];
+
+        // The line at 100: on its left, on its right, a block wholly on the other side
+        assert_eq!(columns_within([-1e9, 100.0], block), [90, 40, 10, 21]);
+        assert_eq!(columns_within([100.0, 1e9], block), [100, 40, 11, 21]);
+        assert_eq!(columns_within([-1e9, 50.0], block)[2], 0);
+        assert_eq!(
+            columns_within([300.0, 1e9], [0, 0, u32::MAX, u32::MAX]),
+            [300, 0, 999_999_700, u32::MAX]
+        );
+    }
+
     use crate::renderer::draw::{Bindings, Draw, Mesh, Resources};
     use isard_rhi::memory::{BufferUse, Gpu, Handle, Numbers};
     use isard_rhi::reflect::Reflected;

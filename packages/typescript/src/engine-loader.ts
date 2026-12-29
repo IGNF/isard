@@ -6,10 +6,12 @@
 import { TaskPool } from './decoding/task-pool.ts';
 import { qualitySettings } from './map/module.api.ts';
 import type { GeoMapOptions } from './types.ts';
+import { absoluteUrl } from './util/absolute-url.ts';
 import { compileModule } from './util/compile.ts';
 import { touchScreen } from './util/device.ts';
 import type {
   Camera,
+  checkNetwork,
   circleRing,
   Engine,
   FeatureExpressions,
@@ -18,7 +20,6 @@ import type {
   lampHead,
   lampLight,
   loadVectorStyle,
-  rampColors,
   StyleRasters,
   tileKeyBounds,
   treeInstances,
@@ -38,7 +39,6 @@ export interface Bindings {
   loadVectorStyle: typeof loadVectorStyle;
   StyleRasters: typeof StyleRasters;
   FeatureExpressions: typeof FeatureExpressions;
-  rampColors: typeof rampColors;
   isStreet: typeof isStreet;
   tileKeyBounds: typeof tileKeyBounds;
   isWoodland: typeof isWoodland;
@@ -47,6 +47,7 @@ export interface Bindings {
   lampHead: typeof lampHead;
   lampLight: typeof lampLight;
   circleRing: typeof circleRing;
+  checkNetwork: typeof checkNetwork;
 }
 
 /**
@@ -107,6 +108,7 @@ export type AssetFile =
   | 'isard_regrid_bg.wasm'
   | 'isard_grid_bg.wasm'
   | 'isard_coordinate_grids_bg.wasm'
+  | 'isard_report_bg.wasm'
   | 'isard_services_bg.wasm'
   | 'decoder.worker.js'
   | 'decoder.page.js';
@@ -116,6 +118,11 @@ const pageAssets = (): string | undefined => {
   const url: unknown = Reflect.get(globalThis, 'isardAssetsUrl');
 
   return typeof url === 'string' ? url : undefined;
+};
+
+/** A file `assetUrl` does not name: TypeScript refuses the call as soon as `AssetFile` has one more */
+const unknownFile = (file: never): never => {
+  throw new Error(`isard: ${String(file)} is not a file of isard`);
 };
 
 /**
@@ -137,6 +144,8 @@ export const assetUrl = (
 
     return new URL(file, base ? new URL(dir, base) : dir);
   }
+  // Each URL written out: a bundler finds the files to serve by reading `new URL('…', import.meta.url)` in the source,
+  // which a name made at run time would hide from it
   switch (file) {
     case 'isard_webgpu_bg.wasm':
       return new URL('./isard_webgpu_bg.wasm', import.meta.url);
@@ -168,12 +177,16 @@ export const assetUrl = (
       return new URL('./isard_grid_bg.wasm', import.meta.url);
     case 'isard_coordinate_grids_bg.wasm':
       return new URL('./isard_coordinate_grids_bg.wasm', import.meta.url);
+    case 'isard_report_bg.wasm':
+      return new URL('./isard_report_bg.wasm', import.meta.url);
     case 'isard_services_bg.wasm':
       return new URL('./isard_services_bg.wasm', import.meta.url);
     case 'decoder.worker.js':
       return new URL('./decoder.worker.js', import.meta.url);
-    default:
+    case 'decoder.page.js':
       return new URL('./decoder.page.js', import.meta.url);
+    default:
+      return unknownFile(file);
   }
 };
 
@@ -223,7 +236,6 @@ export const loadEngine = (url: string | URL): Promise<Bindings> => {
       loadVectorStyle: bindings.loadVectorStyle,
       StyleRasters: bindings.StyleRasters,
       FeatureExpressions: bindings.FeatureExpressions,
-      rampColors: bindings.rampColors,
       isStreet: bindings.isStreet,
       tileKeyBounds: bindings.tileKeyBounds,
       isWoodland: bindings.isWoodland,
@@ -232,6 +244,7 @@ export const loadEngine = (url: string | URL): Promise<Bindings> => {
       lampHead: bindings.lampHead,
       lampLight: bindings.lampLight,
       circleRing: bindings.circleRing,
+      checkNetwork: bindings.checkNetwork,
     };
 
     return loaded;
@@ -249,9 +262,8 @@ export const loadEngine = (url: string | URL): Promise<Bindings> => {
  * to the module; absolute, the workers being elsewhere */
 export const pointsUrl = (options: Pick<GeoMapOptions, 'pointsWasmUrl' | 'assetsUrl'>): string => {
   const url = assetUrl('isard_points_bg.wasm', options.pointsWasmUrl, options.assetsUrl);
-  const base = typeof document === 'undefined' ? undefined : document.baseURI;
 
-  return base ? new URL(url, base).href : String(url);
+  return absoluteUrl(url);
 };
 
 /** Where the decoding workers load the Potree module from (`isard_potree_bg.wasm`: the point cloud module with Brotli,
@@ -262,18 +274,16 @@ export const potreeUrl = (options: Pick<GeoMapOptions, 'pointsWasmUrl' | 'assets
     beside && URL.canParse('isard_potree_bg.wasm', beside)
       ? new URL('isard_potree_bg.wasm', beside)
       : assetUrl('isard_potree_bg.wasm', undefined, options.assetsUrl);
-  const base = typeof document === 'undefined' ? undefined : document.baseURI;
 
-  return base ? new URL(url, base).href : String(url);
+  return absoluteUrl(url);
 };
 
 /** Where the decoding workers load the 3D Tiles module from (`isard_tiles3d_bg.wasm`: a tile's content decoded for
  * the GPU): the option, or next to the module; absolute, the workers being elsewhere */
 export const tiles3dUrl = (options: Pick<GeoMapOptions, 'tiles3dWasmUrl' | 'assetsUrl'>): string => {
   const url = assetUrl('isard_tiles3d_bg.wasm', options.tiles3dWasmUrl, options.assetsUrl);
-  const base = typeof document === 'undefined' ? undefined : document.baseURI;
 
-  return base ? new URL(url, base).href : String(url);
+  return absoluteUrl(url);
 };
 
 /** Where the decoding workers load a module beside the 3D Tiles module from: the SOG module (`isard_sog_bg.wasm`: SOG
@@ -293,9 +303,8 @@ export const decoderModuleUrl = (
   const beside = options.tiles3dWasmUrl ? tiles3dUrl(options) : undefined;
   const url =
     beside && URL.canParse(file, beside) ? new URL(file, beside) : assetUrl(file, undefined, options.assetsUrl);
-  const base = typeof document === 'undefined' ? undefined : document.baseURI;
 
-  return base ? new URL(url, base).href : String(url);
+  return absoluteUrl(url);
 };
 
 /** Where the workers load the vector tiles module from (`isard_vector_tiles_bg.wasm`: the vector tiles read, and those
@@ -303,24 +312,27 @@ export const decoderModuleUrl = (
  * being elsewhere */
 export const vectorTilesUrl = (options: Pick<GeoMapOptions, 'vectorTilesWasmUrl' | 'assetsUrl'>): string => {
   const url = assetUrl('isard_vector_tiles_bg.wasm', options.vectorTilesWasmUrl, options.assetsUrl);
-  const base = typeof document === 'undefined' ? undefined : document.baseURI;
 
-  return base ? new URL(url, base).href : String(url);
+  return absoluteUrl(url);
 };
 
 /** Where the workers load the grid module from (`isard_grid_bg.wasm`: GRIB2 and NetCDF files read into grids): the
  * option, or next to the module (absolute: the workers resolve it against their own URL otherwise) */
 export const gridUrl = (options: Pick<GeoMapOptions, 'gridWasmUrl' | 'assetsUrl'>): string => {
   const url = assetUrl('isard_grid_bg.wasm', options.gridWasmUrl, options.assetsUrl);
-  const base = typeof document === 'undefined' ? undefined : document.baseURI;
 
-  return base ? new URL(url, base).href : String(url);
+  return absoluteUrl(url);
 };
 
 /** Where the page loads the coordinate grids module from (`isard_coordinate_grids_bg.wasm`: the MGRS grid's and a
  * CRS grid's lines and labels), with the first grid: in `assetsUrl`, or next to the module */
 export const coordinateGridsUrl = (options: Pick<GeoMapOptions, 'assetsUrl'>): string | URL =>
   assetUrl('isard_coordinate_grids_bg.wasm', undefined, options.assetsUrl);
+
+/** Where the page loads the report module from (`isard_report_bg.wasm`: the reading of what `GeoMap.report` recorded),
+ * with the first report: in `assetsUrl`, or next to the module */
+export const reportUrl = (options: Pick<GeoMapOptions, 'assetsUrl'>): string | URL =>
+  assetUrl('isard_report_bg.wasm', undefined, options.assetsUrl);
 
 /** Where the page loads the services module from (`isard_services_bg.wasm`: the requests of geocoding, routes,
  * altitudes and catalogs written, their answers read), with the first service asked: in `assetsUrl`, or next to the
@@ -404,6 +416,8 @@ export const destroyedEngine = (camera: Camera): Engine => {
     {},
     {
       get: (_, name) => {
+        // Not a promise: an `async` function may return it
+        if (name === 'then') return undefined;
         if (name === 'camera') return () => state.camera;
         if (name === 'setCamera') {
           // What it leaves out (or gives undefined) kept, as the engine's `setCamera`

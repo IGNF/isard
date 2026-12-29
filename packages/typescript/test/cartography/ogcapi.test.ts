@@ -67,6 +67,15 @@ describe('ogcFeatures', () => {
     });
   });
 
+  test('a box that is not four numbers is refused, not left out: the whole collection would come', async () => {
+    const asked = serve(() => ({ type: 'FeatureCollection', features: [], links: [] }));
+
+    await expect(ogcFeatures('https://example.org', 'c', { bbox: [5, 51, 6] as never })).rejects.toThrow(
+      'isard: a box is [west, south, east, north]',
+    );
+    expect(asked.length).toBe(0);
+  });
+
   test('at most `count` features; an empty page ends it; not a collection throws', async () => {
     serve(() => ({
       type: 'FeatureCollection',
@@ -149,7 +158,7 @@ describe('ogcSource', () => {
 
     serve((url) => (url.pathname.startsWith('/tileMatrixSets/') ? tms : tileset('WorldCRS84Quad', 'map')));
     // A map tileset is not a style's source there
-    await expect(ogcSource('https://example.org/c/map/tiles')).rejects.toThrow("ogcMapTiles'");
+    await expect(ogcSource('https://example.org/c/map/tiles')).rejects.toThrow('use `ogcMapTiles`');
     serve((url) => (url.pathname.startsWith('/tileMatrixSets/') ? tms : tileset('WorldCRS84Quad', 'vector')));
 
     const source = await ogcSource('https://example.org/t/WorldCRS84Quad');

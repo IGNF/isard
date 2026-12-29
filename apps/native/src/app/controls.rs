@@ -1,17 +1,22 @@
 //! The mouse, the trackpad and the keys moving the camera, as the SDK's controls do in a browser (`ui/interaction.ts`,
 //! its rates and easings): a drag pans, kept going on release (inertia); a right drag, or a drag with Ctrl or Shift,
 //! turns and tilts around what the cursor grabbed; the wheel zooms around the cursor, eased, a trackpad's scroll and
-//! pinch directly; the trackpad's rotation turns; the keys ease the camera. The events read here, what they do is the
+//! pinch directly; a double click zooms in by a level, out with Shift; the trackpad's rotation turns; the keys ease the
+//! camera. The events read here, what they do is the
 //! map's controls (`drag`, `release`, `wheel`, `key`: `isard_map::navigation::controls`, the same code as the
-//! browser's), the inertia and the wheel's easing stepped in the map's frame. At street level, W A S D E Q fly the
-//! eye while held, faster with Shift. The rates are the controls' (`isard_map::navigation::controls`): this file hands
-//! over winit's raw values.
+//! browser's), the inertia and the wheel's easing stepped in the map's frame. The rates are the controls'
+//! (`isard_map::navigation::controls`): this file hands over winit's raw values.
+//!
+//! Two things of the page are not done here. No option of the application puts the camera at street level, though the
+//! keys that fly the eye there (W A S D E Q) are read. The system's setting for reduced motion, which the page reads as
+//! `prefers-reduced-motion`, is not: the keys always ease the camera.
 
 use super::backend::NativeBackend;
 use super::native_map::NativeMap;
+use super::picking::is_near;
 use isard_map::navigation::controls::Scroll;
 use winit::event::{ElementState, MouseButton, MouseScrollDelta};
-use winit::keyboard::{KeyCode, ModifiersState};
+use winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey};
 
 /// What the pressed button does
 #[derive(Clone, Copy, PartialEq)]
@@ -20,13 +25,40 @@ enum Drag {
     Rotate,
 }
 
+/// Milliseconds between two clicks of a double click at most: the default of macOS's
+/// `NSEvent.doubleClickInterval` and of Windows's `GetDoubleClickTime`
+const DOUBLE_CLICK_MS: f64 = 500.0;
+/// CSS pixels between two taps of a double tap at most, a finger being less precise than a mouse: MapLibre's `MAX_DIST`
+/// (`src/ui/handler/tap_recognizer.ts`)
+pub const DOUBLE_TAP_TOLERANCE: f64 = 30.0;
+
+/// The click before, which a second one makes a double click
+#[derive(Clone, Copy, Default)]
+struct LastClick(Option<((f64, f64), f64)>);
+
+impl LastClick {
+    /// Whether a click at `at` and `now` (ms) is the second of a double click, `tolerance` from the first at most (CSS
+    /// pixels). The next one is then a first click again
+    fn is_doubled(&mut self, at: (f64, f64), now: f64, tolerance: f64) -> bool {
+        let doubled = self
+            .0
+            .is_some_and(|(before, time)| now - time <= DOUBLE_CLICK_MS && is_near(before, at, tolerance));
+
+        self.0 = (!doubled).then_some((at, now));
+
+        doubled
+    }
+}
+
 /// The controls' state between events
 #[derive(Default)]
 pub struct Controls {
     /// The cursor (CSS pixels)
     cursor: Option<(f64, f64)>,
     modifiers: ModifiersState,
-    drag: Option<Drag>,
+    /// The button that drags the map, and what its drag does
+    drag: Option<(MouseButton, Drag)>,
+    last_click: LastClick,
 }
 
 impl Controls {
@@ -35,7 +67,8 @@ impl Controls {
         self.modifiers = modifiers;
     }
 
-    /// A button pressed or released at the cursor
+    /// A button pressed or released at the cursor. Any button drags, as on the page; another one pressed or released
+    /// meanwhile changes nothing
     pub fn button(&mut self, map: &mut NativeMap<impl NativeBackend>, button: MouseButton, state: ElementState) {
         let Some((x, y)) = self.cursor else {
             return;
@@ -43,25 +76,25 @@ impl Controls {
 
         match state {
             ElementState::Pressed => {
-                let rotate = button == MouseButton::Right
-                    || (button == MouseButton::Left && (self.modifiers.control_key() || self.modifiers.shift_key()));
-
-                if !rotate && button != MouseButton::Left {
+                if self.drag.is_some() {
                     return;
                 }
+
+                let rotate = button == MouseButton::Right || self.modifiers.control_key() || self.modifiers.shift_key();
+
                 // A turn goes around what the cursor grabbed (a roof, the relief)
                 if rotate {
                     map.set_pivot(x, y);
                 } else {
                     map.clear_pivot();
                 }
-                self.drag = Some(if rotate { Drag::Rotate } else { Drag::Pan });
+                self.drag = Some((button, if rotate { Drag::Rotate } else { Drag::Pan }));
                 // Grabbing the map stops what was moving it
                 map.grab();
             }
-            ElementState::Released => match self.drag.take() {
-                Some(Drag::Rotate) => map.clear_pivot(),
-                Some(Drag::Pan) => {
+            ElementState::Released => match self.drag.take_if(|(held, _)| *held == button) {
+                Some((_, Drag::Rotate)) => map.clear_pivot(),
+                Some((_, Drag::Pan)) => {
                     map.release(x, y);
                 }
                 None => {}
@@ -69,10 +102,35 @@ impl Controls {
         }
     }
 
+    /// Where the cursor is (CSS pixels), the corner before it first moved
+    pub fn cursor_at(&self) -> (f64, f64) {
+        self.cursor.unwrap_or_default()
+    }
+
+    /// Whether a button drags the map: `button`, or any for none
+    pub fn is_dragging(&self, button: Option<MouseButton>) -> bool {
+        self.drag
+            .is_some_and(|(held, _)| button.is_none_or(|button| button == held))
+    }
+
+    /// A click at `at` (CSS pixels) and `now` (ms), the mouse's or a finger's: what held the map lets it go without
+    /// inertia, and the second of a double click zooms around it, `tolerance` from the first at most
+    pub fn click(&mut self, map: &mut NativeMap<impl NativeBackend>, at: (f64, f64), now: f64, tolerance: f64) {
+        if let Some((_, Drag::Rotate)) = self.drag.take() {
+            map.clear_pivot();
+        }
+
+        if self.last_click.is_doubled(at, now, tolerance) {
+            let levels = if self.modifiers.shift_key() { -1.0 } else { 1.0 };
+
+            map.zoom_by(levels, at.0, at.1);
+        }
+    }
+
     /// The cursor moved (CSS pixels); whether the camera moved
     pub fn cursor(&mut self, map: &mut NativeMap<impl NativeBackend>, (x, y): (f64, f64)) -> bool {
         let last = self.cursor.replace((x, y));
-        let (Some(drag), Some((x0, y0))) = (self.drag, last) else {
+        let (Some((_, drag)), Some((x0, y0))) = (self.drag, last) else {
             return false;
         };
         let (dx, dy) = (x - x0, y - y0);
@@ -85,7 +143,8 @@ impl Controls {
         true
     }
 
-    /// The wheel or a trackpad's scroll (`scale`: device pixels per CSS pixel)
+    /// The wheel or a trackpad's scroll (`scale`: the screen's scale factor, by which winit multiplied the
+    /// trackpad's points)
     pub fn wheel(&mut self, map: &mut NativeMap<impl NativeBackend>, delta: MouseScrollDelta, scale: f64) {
         let Some(at) = self.cursor else {
             return;
@@ -117,16 +176,28 @@ impl Controls {
 
     /// A key pressed or released: at street level W A S D E Q fly the eye while held (every key tells the flight's
     /// speed, Shift's own included, as on the page); else, pressed, the arrows pan, with Shift they turn and tilt, +
-    /// and - zoom, 0 faces north, eased as on the page (`isard_map::navigation::controls`); whether the camera moves
-    pub fn key(&mut self, map: &mut NativeMap<impl NativeBackend>, key: KeyCode, state: ElementState) -> bool {
+    /// and - zoom, 0 faces north, eased as on the page (`isard_map::navigation::controls`); whether the camera moves.
+    /// The flight's keys are read by their place on the keyboard (`code`), the others by what they write (`key`), as on
+    /// the page: `-` is where the keyboard's layout has it. With Ctrl, Alt or Command, a key is a shortcut, not the map's
+    pub fn key(
+        &mut self,
+        map: &mut NativeMap<impl NativeBackend>,
+        (code, key): (KeyCode, &Key),
+        state: ElementState,
+    ) -> bool {
         let down = state == ElementState::Pressed;
         // Shift's own event comes before the modifiers' change
-        let shift = match key {
+        let shift = match code {
             KeyCode::ShiftLeft | KeyCode::ShiftRight => down,
             _ => self.modifiers.shift_key(),
         };
+
+        if down && (self.modifiers.control_key() || self.modifiers.alt_key() || self.modifiers.super_key()) {
+            return false;
+        }
+
         // As the DOM's `KeyboardEvent.code` names them
-        let code = match key {
+        let code = match code {
             KeyCode::KeyW => "KeyW",
             KeyCode::KeyA => "KeyA",
             KeyCode::KeyS => "KeyS",
@@ -146,16 +217,15 @@ impl Controls {
         }
         // As the DOM's `KeyboardEvent.key` names them
         let name = match key {
-            KeyCode::ArrowLeft => "ArrowLeft",
-            KeyCode::ArrowRight => "ArrowRight",
-            KeyCode::ArrowUp => "ArrowUp",
-            KeyCode::ArrowDown => "ArrowDown",
-            KeyCode::Equal | KeyCode::NumpadAdd => "+",
-            KeyCode::Minus | KeyCode::NumpadSubtract => "-",
-            KeyCode::Digit0 | KeyCode::Numpad0 => "0",
+            Key::Named(NamedKey::ArrowLeft) => "ArrowLeft",
+            Key::Named(NamedKey::ArrowRight) => "ArrowRight",
+            Key::Named(NamedKey::ArrowUp) => "ArrowUp",
+            Key::Named(NamedKey::ArrowDown) => "ArrowDown",
+            Key::Character(written) => written.as_str(),
             _ => return false,
         };
 
+        // Reduced motion: not read from the system
         map.key(name, shift, false)
     }
 
@@ -167,6 +237,7 @@ impl Controls {
 
 #[cfg(test)]
 mod tests {
+    use super::super::picking::CLICK_TOLERANCE;
     use super::*;
     use isard_graphic_engine::renderer::frame::FrameSource;
     use isard_layers::layered_map::frame::ViewFrame;
@@ -231,7 +302,7 @@ mod tests {
     /// The frames' steps on `map` (the flight, the controls' motions), without drawing it, until it moves no more
     fn settle(map: &mut NativeMap<impl NativeBackend>) {
         for _ in 0..200 {
-            let mut frame = ViewFrame(&mut *map);
+            let mut frame = ViewFrame::new(&mut *map);
 
             frame.take_results();
             frame.apply_changes();
@@ -252,7 +323,7 @@ mod tests {
         let size = ((800.0 * ratio) as u32, (600.0 * ratio) as u32);
         let mut map = match NativeMap::<B>::headless(size, ratio) {
             Ok(map) => map,
-            Err(error) => return eprintln!("skipped: nothing to draw natively with ({error})"),
+            Err(error) => return crate::app::adapter::no_adapter(&error),
         };
         let mut controls = Controls::default();
         let mut recorded = RECORDED.iter();
@@ -301,8 +372,10 @@ mod tests {
         controls.button(&mut map, MouseButton::Right, ElementState::Released);
         check(&mut map);
 
-        controls.key(&mut map, KeyCode::ArrowLeft, ElementState::Pressed);
-        controls.key(&mut map, KeyCode::ArrowLeft, ElementState::Released);
+        let left = (KeyCode::ArrowLeft, &Key::Named(NamedKey::ArrowLeft));
+
+        controls.key(&mut map, left, ElementState::Pressed);
+        controls.key(&mut map, left, ElementState::Released);
         check(&mut map);
 
         controls.wheel(&mut map, MouseScrollDelta::LineDelta(0.0, 1.0), 2.0);
@@ -333,6 +406,88 @@ mod tests {
             finger(500.0, 300.0, (0.0, -20.0)),
         );
         check(&mut map);
+    }
+
+    #[test]
+    fn a_drag_ends_with_its_own_button() {
+        let mut map = match NativeMap::<Wgpu>::headless((800, 600), 1.0) {
+            Ok(map) => map,
+            Err(error) => return crate::app::adapter::no_adapter(&error),
+        };
+        let mut controls = Controls::default();
+
+        controls.cursor(&mut map, (400.0, 300.0));
+        controls.button(&mut map, MouseButton::Left, ElementState::Pressed);
+        // The right button pressed and released while the left one drags
+        controls.button(&mut map, MouseButton::Right, ElementState::Pressed);
+        controls.button(&mut map, MouseButton::Right, ElementState::Released);
+        assert!(controls.cursor(&mut map, (410.0, 300.0)), "still dragged");
+        controls.button(&mut map, MouseButton::Left, ElementState::Released);
+        assert!(!controls.cursor(&mut map, (420.0, 300.0)), "dropped");
+    }
+
+    #[test]
+    fn two_clicks_close_in_time_and_place_are_a_double_click() {
+        let mut last = LastClick::default();
+
+        assert!(!last.is_doubled((10.0, 10.0), 0.0, CLICK_TOLERANCE));
+        assert!(last.is_doubled((12.0, 10.0), 300.0, CLICK_TOLERANCE));
+        // A third one starts again
+        assert!(!last.is_doubled((12.0, 10.0), 500.0, CLICK_TOLERANCE));
+        // Too late, then too far
+        assert!(!last.is_doubled((12.0, 10.0), 1100.0, CLICK_TOLERANCE));
+        assert!(!last.is_doubled((20.0, 10.0), 1200.0, CLICK_TOLERANCE));
+    }
+
+    #[test]
+    fn two_taps_of_a_finger_may_land_further_apart() {
+        let mut last = LastClick::default();
+
+        assert!(!last.is_doubled((10.0, 10.0), 0.0, DOUBLE_TAP_TOLERANCE));
+        assert!(last.is_doubled((30.0, 20.0), 300.0, DOUBLE_TAP_TOLERANCE));
+        assert!(!last.is_doubled((10.0, 10.0), 1000.0, DOUBLE_TAP_TOLERANCE));
+        assert!(!last.is_doubled((50.0, 10.0), 1300.0, DOUBLE_TAP_TOLERANCE));
+    }
+
+    #[test]
+    fn a_double_click_zooms_by_a_level_and_with_shift_out() {
+        let mut map = match NativeMap::<Wgpu>::headless((800, 600), 1.0) {
+            Ok(map) => map,
+            Err(error) => return crate::app::adapter::no_adapter(&error),
+        };
+        let mut controls = Controls::default();
+        let zoom = map.camera_as_moved().zoom;
+
+        controls.click(&mut map, (400.0, 300.0), 0.0, CLICK_TOLERANCE);
+        settle(&mut map);
+        assert!((map.camera_as_moved().zoom - zoom).abs() < 1e-9, "one click");
+
+        controls.click(&mut map, (400.0, 300.0), 200.0, CLICK_TOLERANCE);
+        settle(&mut map);
+        assert!((map.camera_as_moved().zoom - zoom - 1.0).abs() < 1e-6);
+
+        controls.modifiers(ModifiersState::SHIFT);
+        controls.click(&mut map, (400.0, 300.0), 2000.0, CLICK_TOLERANCE);
+        controls.click(&mut map, (400.0, 300.0), 2200.0, CLICK_TOLERANCE);
+        settle(&mut map);
+        assert!((map.camera_as_moved().zoom - zoom).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_key_is_what_it_writes() {
+        let mut map = match NativeMap::<Wgpu>::headless((800, 600), 1.0) {
+            Ok(map) => map,
+            Err(error) => return crate::app::adapter::no_adapter(&error),
+        };
+        let mut controls = Controls::default();
+        let written = |text: &str| Key::Character(text.into());
+
+        // A French keyboard: - is on the 6 of an American one, and its 0's place writes à
+        assert!(controls.key(&mut map, (KeyCode::Digit6, &written("-")), ElementState::Pressed));
+        assert!(!controls.key(&mut map, (KeyCode::Digit0, &written("à")), ElementState::Pressed));
+        // Command and 0: a shortcut
+        controls.modifiers(ModifiersState::SUPER);
+        assert!(!controls.key(&mut map, (KeyCode::Digit0, &written("0")), ElementState::Pressed));
     }
 
     #[test]

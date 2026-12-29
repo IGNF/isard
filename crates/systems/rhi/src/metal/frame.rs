@@ -15,6 +15,7 @@ use objc2_metal::{
     MTLTextureUsage,
 };
 use std::cell::{Cell, OnceCell, RefCell};
+use std::collections::VecDeque;
 
 /// Samples a pixel of the frame
 const SAMPLES: u32 = 4;
@@ -92,10 +93,7 @@ impl Metal {
         Some(Self {
             memory: Memory::new(&device, &queue),
             defaults: Defaults::new(device.metal())?,
-            pipelines: MetalPipelines {
-                device: device.clone(),
-                frame: color,
-            },
+            pipelines: MetalPipelines::new(device.clone(), color),
             textures: FrameTextures::new(&device, color, (width.max(1), height.max(1))),
             timing: Timing::default(),
             device,
@@ -171,7 +169,7 @@ impl Metal {
     pub fn set_timed(&self, on: bool) {
         self.timing.on.set(on);
         if !on {
-            self.timing.pending.replace(None);
+            self.timing.pending.borrow_mut().clear();
         }
     }
 
@@ -233,7 +231,7 @@ impl Backend for Metal {
 
         Ok(MetalCommands::new(
             self.command_buffer()?,
-            (&self.memory, &self.defaults),
+            (&self.memory, &self.pipelines, &self.defaults),
         ))
     }
 
@@ -249,6 +247,7 @@ impl Backend for Metal {
             output,
             drawable,
             size: self.textures.size,
+            whole: false,
         };
 
         Ok(Some(self.commands()?.of_frame(frame)))
@@ -258,6 +257,8 @@ impl Backend for Metal {
         let MetalCommands { commands, frame, .. } = commands;
 
         self.memory.encode_reads(&commands);
+        // What was written since the commands began goes before them too, as wgpu's queue sends it
+        self.memory.flush();
         if let Some(drawable) = frame.as_ref().and_then(|frame| frame.drawable) {
             commands.presentDrawable(drawable);
         }
@@ -281,16 +282,19 @@ pub(super) struct Frame<'f> {
     /// The window's drawable, shown once the frame is sent
     drawable: Option<&'f ProtocolObject<dyn MTLDrawable>>,
     pub(super) size: (u32, u32),
+    /// Drawn in one pass, its samples let go: no other pass may follow
+    pub(super) whole: bool,
 }
 
 /// The time of the frames on the GPU, whole, while asked for
 #[derive(Default)]
 struct Timing {
     on: Cell<bool>,
-    /// The frames measured so far
+    /// The frames sent so far to be measured
     frames: Cell<u64>,
-    /// The last one's number and commands, until the GPU is done with them
-    pending: RefCell<Option<(u64, Sent)>>,
+    /// Those the GPU is not done with, their number and their commands, in the order they were sent: several when it
+    /// is more than a frame behind
+    pending: RefCell<VecDeque<(u64, Sent)>>,
     last: Cell<Option<(u64, f64)>>,
 }
 
@@ -302,23 +306,49 @@ impl Timing {
         }
         self.measured();
         self.frames.set(self.frames.get() + 1);
-        self.pending.replace(Some((self.frames.get(), commands)));
+        self.pending.borrow_mut().push_back((self.frames.get(), commands));
     }
 
-    /// The last frame measured, from its commands' start to their end
+    /// The last frame measured, from its commands' start to their end; one whose commands failed is not
     fn measured(&self) -> Option<(u64, f64)> {
-        let done = self
-            .pending
-            .borrow()
-            .as_ref()
-            .filter(|(_, commands)| commands.status() == MTLCommandBufferStatus::Completed)
-            .map(|(frame, commands)| (*frame, (commands.GPUEndTime() - commands.GPUStartTime()) * 1000.0));
+        let mut pending = self.pending.borrow_mut();
 
-        if let Some(time) = done {
-            self.pending.replace(None);
-            self.last.set(Some(time));
+        while let Some((frame, commands)) = pending.front() {
+            match commands.status() {
+                MTLCommandBufferStatus::Completed => {
+                    let ms = (commands.GPUEndTime() - commands.GPUStartTime()) * 1000.0;
+
+                    self.last.set(Some((*frame, ms)));
+                }
+                MTLCommandBufferStatus::Error => {}
+                _ => break,
+            }
+            pending.pop_front();
         }
 
         self.last.get()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_frame_is_measured_while_the_gpu_is_still_behind_on_the_next() {
+        let Some(metal) = Metal::headless((8, 8)) else {
+            eprintln!("no Metal device");
+            return;
+        };
+        let [done, waiting] = [(); 2].map(|()| metal.command_buffer().unwrap());
+
+        done.commit();
+        done.waitUntilCompleted();
+        metal.set_timed(true);
+        metal.timing.sent(done);
+        // Never committed: the GPU is not done with it
+        metal.timing.sent(waiting);
+
+        assert_eq!(metal.time().map(|(frame, _)| frame), Some(1));
     }
 }

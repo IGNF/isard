@@ -5,6 +5,10 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
+/// Lists and typed values nested one inside the other at most, `Null` past it: a list of lists of points is 3 deep, a
+/// file of nothing but parentheses would overflow the stack
+const MAX_NESTING: usize = 64;
+
 /// An attribute's value
 #[derive(Clone, Debug, PartialEq)]
 pub enum Value {
@@ -231,6 +235,7 @@ fn arguments(written: &str) -> Vec<Value> {
     let mut reader = Reader {
         bytes: written.as_bytes(),
         at: 0,
+        depth: 0,
     };
 
     match reader.value() {
@@ -243,12 +248,27 @@ fn arguments(written: &str) -> Vec<Value> {
 struct Reader<'a> {
     bytes: &'a [u8],
     at: usize,
+    /// Values being read, one inside the other (`MAX_NESTING`)
+    depth: usize,
 }
 
 impl Reader<'_> {
+    /// Past the spaces from here, and the comments (`/* … */`) among them
     fn skip_spaces(&mut self) {
-        while self.bytes.get(self.at).is_some_and(u8::is_ascii_whitespace) {
-            self.at += 1;
+        loop {
+            while self.bytes.get(self.at).is_some_and(u8::is_ascii_whitespace) {
+                self.at += 1;
+            }
+
+            let rest = self.bytes.get(self.at..).unwrap_or_default();
+
+            if !rest.starts_with(b"/*") {
+                return;
+            }
+            self.at = rest[2..]
+                .windows(2)
+                .position(|two| two == b"*/")
+                .map_or(self.bytes.len(), |end| self.at + end + 4);
         }
     }
 
@@ -263,8 +283,25 @@ impl Reader<'_> {
         std::str::from_utf8(&self.bytes[start..self.at]).unwrap_or_default()
     }
 
-    /// The value from here; `Null` for anything not understood
+    /// The value from here; `Null` for anything not understood, and for the rest of what is nested past `MAX_NESTING`
     fn value(&mut self) -> Value {
+        if self.depth == MAX_NESTING {
+            self.at = self.bytes.len();
+
+            return Value::Null;
+        }
+
+        self.depth += 1;
+
+        let value = self.value_here();
+
+        self.depth -= 1;
+
+        value
+    }
+
+    /// `value`, its nesting counted
+    fn value_here(&mut self) -> Value {
         self.skip_spaces();
 
         let Some(&first) = self.bytes.get(self.at) else {
@@ -439,6 +476,25 @@ mod tests {
         assert_eq!(wall.get(8).text(), Some("x"));
         assert!(file.entity(3).is_none(), "a complex instance is left out");
         assert!(File::read("<xml/>".to_owned()).is_err());
+    }
+
+    #[test]
+    fn a_comment_among_the_attributes_is_left_out() {
+        let file = "ISO-10303-21;\nDATA;\n#1=IFCWALL('a',/* the owner, (none) */$,'Wall'/**/,#4);\nENDSEC;\n";
+        let wall = File::read(file.to_owned()).unwrap().entity(1).unwrap();
+
+        assert_eq!(wall.attributes.len(), 4);
+        assert_eq!(wall.get(2).text(), Some("Wall"));
+        assert_eq!(wall.get(3).reference(), Some(4));
+    }
+
+    #[test]
+    fn values_nested_without_end_do_not_overflow_the_stack() {
+        let list = |depth: usize| format!("({}{})", "(".repeat(depth), ")".repeat(depth));
+
+        assert_eq!(arguments(&list(2)), [Value::List(vec![Value::List(Vec::new())])]);
+        assert_eq!(arguments(&list(1_000_000)).len(), 1);
+        assert_eq!(arguments(&format!("({}", "IFCLABEL(".repeat(1_000_000))).len(), 1);
     }
 
     #[test]

@@ -5,6 +5,7 @@ import {
   compare,
   compareAll,
   conclusion,
+  loadThreshold,
   markdownTable,
   metricOf,
   parsePerf,
@@ -141,6 +142,18 @@ describe('the table and its conclusion', () => {
     expect(conclusion(compareAll(parsePerf(PERF), parsePerf(PERF)))).toBe('no path slower');
   });
 
+  test('nothing measured, or a side without an example, is said and never "no path slower" alone', () => {
+    const one = parsePerf(PERF).filter((s) => s.example === 'vector-3d');
+
+    expect(conclusion([])).toBe('nothing measured: no number read from the outputs');
+    expect(conclusion(compareAll(parsePerf(PERF), one))).toBe(
+      'no path slower; not compared: wind-streets (not on the branch)',
+    );
+    expect(conclusion(compareAll(one, parsePerf(PERF)))).toBe(
+      'no path slower; not compared: wind-streets (not on main)',
+    );
+  });
+
   test('aligned, and in Markdown', () => {
     const text = textTable(rows).split('\n');
 
@@ -163,12 +176,19 @@ describe('busyProcesses', () => {
   106  12.0 bun scripts/perf/perf.ts vector-3d
   107   0.0 /Applications/GeForceNOW.app/Contents/MacOS/GeForceNOWContainer.app/Contents/MacOS/GeForceNOWContainer`;
 
-  test('the games played, the builds and measures; this process, idle games and the rest left out', () => {
+  test('the games played, the builds; this process, idle games and the rest left out', () => {
     const { builds, games } = busyProcesses(ps, 106);
 
     expect(games).toHaveLength(2);
     expect(games.some((g) => g.includes('GeForceNOW'))).toBe(false);
     expect(builds).toEqual(['/Users/k/.rustup/toolchains/stable/bin/rustc --crate-name isard_core']);
+  });
+
+  test('a measure waiting for the lock held here is not a build', () => {
+    const measures = ['perf.ts vector-3d', 'profile.ts', 'bench.ts', 'feature-colors.ts'];
+    const waiting = measures.map((script, i) => `  20${i}   0.0 bun scripts/perf/${script}`).join('\n');
+
+    expect(busyProcesses(waiting, 1).builds).toEqual([]);
   });
 
   test('a shell whose text names a build is not one: the build itself has its own process', () => {
@@ -177,5 +197,16 @@ describe('busyProcesses', () => {
 
     expect(busyProcesses(waiting, 1).builds).toEqual([]);
     expect(busyProcesses(`${waiting}\n${running}`, 1).builds).toEqual(['bun scripts/build/build.ts']);
+  });
+});
+
+describe('the busy threshold given (`--max-load`)', () => {
+  test('a number over 0 is taken, nothing given leaves the default', () => {
+    expect(loadThreshold('6.5')).toBe(6.5);
+    expect(loadThreshold(undefined)).toBeUndefined();
+  });
+
+  test('what is not one is refused, no load being ever over it', () => {
+    expect(['abc', '', '-1', '0'].map(loadThreshold)).toEqual([Number.NaN, Number.NaN, Number.NaN, Number.NaN]);
   });
 });

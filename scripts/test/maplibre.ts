@@ -10,7 +10,7 @@
  *
  * Put the picture next to isard's (`tests/visual/out/visual.playwright.ts-<name>/<name>-actual.png`, after a
  * `bun run test:visual <name>`). MapLibre comes from the benchmark's dependencies (`apps/bench`, `bun install` there).
- * A view's camera is its example's first camera (`examples/<name>/main.ts`): keep them in step when an example moves.
+ * The views and their cameras: `maplibre-views.ts`.
  * The IGN's styles do not draw from the fixtures (their sprites and glyphs are not recorded): compare those against
  * main instead.
  */
@@ -18,42 +18,16 @@
 import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from '@playwright/test';
-import { testChrome } from '../shared/chrome.ts';
+import { readArgs } from '../shared/args.ts';
+import { testChrome, testChromeFlags } from '../shared/chrome.ts';
+import { serveFiles } from '../shared/server.ts';
+import { VIEWS, type View } from './maplibre-views.ts';
+import { HEIGHT, VIEWPORTS, WIDTH } from './visual/cases.ts';
 import { fixtures, intercept } from './visual/fixtures.ts';
 
 const root = join(import.meta.dir, '../..');
 const maplibre = join(root, 'apps/bench/node_modules/maplibre-gl/dist');
 const OPENFREEMAP = 'https://tiles.openfreemap.org/styles/';
-
-/** A view: its style (an OpenFreeMap style's name, or a URL), its camera and its canvas (CSS pixels) */
-interface View {
-  style: string;
-  center: [lon: number, lat: number];
-  zoom: number;
-  pitch?: number;
-  bearing?: number;
-  size?: [width: number, height: number];
-}
-
-/** The views compared: the visual cases whose labels come from a basemap, at their example's first camera */
-const VIEWS: Record<string, View> = {
-  basic: { style: 'positron', center: [2.4358, 48.8427], zoom: 15 },
-  vector: { style: 'positron', center: [1.909, 47.902], zoom: 13 },
-  'ogc-grid': { style: 'positron', center: [6.962, 50.938], zoom: 15, size: [480, 300] },
-  nitf: { style: 'positron', center: [6.643, 44.9], zoom: 13.4 },
-  geojson: { style: 'positron', center: [2.39, 48.84], zoom: 10.6 },
-  geopackage: { style: 'positron', center: [6.648, 44.9005], zoom: 14.2 },
-  lambert93: { style: 'positron', center: [2.317, 48.8595], zoom: 13.2 },
-  shapefile: { style: 'positron', center: [4.87, 45.79], zoom: 10.4 },
-  mall: { style: 'positron', center: [2.2372, 48.8906], zoom: 17.3, pitch: 58, bearing: -20 },
-  'camera-controls': { style: 'liberty', center: [2.3499, 48.853], zoom: 16.5, pitch: 50, bearing: -20 },
-  'ortho-city': { style: 'liberty', center: [2.3376, 48.8606], zoom: 16.8, pitch: 55, bearing: 30 },
-  trees: { style: 'liberty', center: [2.6615, 48.4045], zoom: 16.3, pitch: 72, bearing: 20 },
-  'vector-3d': { style: 'liberty', center: [2.3376, 48.8606], zoom: 16.2, pitch: 65, bearing: 30 },
-  'vector-night': { style: 'liberty', center: [2.3322, 48.8705], zoom: 16.4, pitch: 70, bearing: -20 },
-  'wind-streets': { style: 'liberty', center: [2.3376, 48.8606], zoom: 16.4, pitch: 55, bearing: 30 },
-  xr: { style: 'liberty', center: [2.3488, 48.8534], zoom: 16, pitch: 60, bearing: -20 },
-};
 
 /** The page drawing one view: MapLibre without fades, its drawing kept for the screenshot, `done` once idle */
 const pageOf = (view: View): string => {
@@ -81,9 +55,8 @@ window.map.once('idle', () => { window.done = true; });
 </script></body></html>`;
 };
 
-const args = process.argv.slice(2);
-const out = args.find((a) => a.startsWith('--out='))?.slice('--out='.length) ?? join(root, 'tests/visual/out/maplibre');
-const asked = args.filter((a) => !a.startsWith('--'));
+const { named: asked, option } = readArgs();
+const out = option('out') ?? join(root, 'tests/visual/out/maplibre');
 const unknown = asked.filter((name) => !(name in VIEWS));
 
 if (!existsSync(maplibre)) {
@@ -98,28 +71,14 @@ mkdirSync(out, { recursive: true });
 
 // One server for the page and MapLibre's files; the page it serves is the view being drawn
 let current: View | undefined;
-const server = Bun.serve({
-  port: 0,
-  fetch: (request) => {
-    const path = new URL(request.url).pathname;
-
-    if (path === '/') return new Response(current ? pageOf(current) : '', { headers: { 'content-type': 'text/html' } });
-
-    const type = path.endsWith('.css') ? 'text/css' : 'text/javascript';
-
-    return new Response(Bun.file(join(maplibre, path)), { headers: { 'content-type': type } });
-  },
+const { origin, stop } = serveFiles(maplibre, {
+  route: (path) =>
+    path === '/' && current ? new Response(pageOf(current), { headers: { 'content-type': 'text/html' } }) : undefined,
 });
-const origin = `http://localhost:${server.port}`;
 const browser = await chromium.launch({
   executablePath: await testChrome(),
   headless: true,
-  args: [
-    '--use-angle=swiftshader',
-    '--enable-unsafe-swiftshader',
-    '--ignore-gpu-blocklist',
-    '--font-render-hinting=none',
-  ],
+  args: testChromeFlags(WIDTH, HEIGHT),
 });
 // The tiles, styles, glyphs and sprites from the visual tests' recordings, never the network
 const traffic = await intercept(
@@ -133,7 +92,8 @@ for (const name of asked.length > 0 ? asked : Object.keys(VIEWS)) {
   current = VIEWS[name];
   if (!current) continue;
 
-  const [width, height] = current.size ?? [640, 400];
+  // The picture isard's is taken at
+  const [width, height] = VIEWPORTS[name] ?? [WIDTH, HEIGHT];
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1 });
   const page = await context.newPage();
 
@@ -167,7 +127,7 @@ for (const name of asked.length > 0 ? asked : Object.keys(VIEWS)) {
 }
 
 await browser.close();
-server.stop();
+stop();
 
 /** A symbol MapLibre shows, as `queryRenderedFeatures` gives it */
 interface SymbolFeature {

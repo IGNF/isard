@@ -6,7 +6,7 @@
 //! (`wkb`).
 //!
 //! The application's Arrow library (apache-arrow, DuckDB-Wasm, parquet-wasm) holds the table; its buffers are listed
-//! by the caller, isard does not depend on one (as geoarrow-js and deck.gl read them).
+//! by the caller, isard does not depend on one.
 
 use super::wkb;
 use crate::features::geometry::{Geometry, GeometryWriter, Kind};
@@ -109,7 +109,7 @@ pub struct GeometryField {
     pub name: String,
     /// How it is encoded
     pub encoding: ColumnEncoding,
-    /// The name of its CRS (`EPSG:2154`), from a string or a PROJJSON's `id`
+    /// The name of its CRS (`EPSG:2154`), from a string or a PROJJSON's `id`; None for longitudes and latitudes
     pub crs: Option<String>,
 }
 
@@ -117,7 +117,8 @@ pub struct GeometryField {
 /// file's `geo` metadata
 ///
 /// # Errors
-/// When a GeoArrow extension is not one of the encodings read, or the table has no geometry column
+/// When a GeoArrow extension is not one of the encodings read, the column's CRS is not known (`crs_name`), or the table
+/// has no geometry column
 pub fn geometry_field(fields: &[Field], geo: Option<&str>) -> Result<GeometryField, Error> {
     let json = |text: Option<&str>| text.and_then(|t| serde_json::from_str::<Value>(t).ok());
 
@@ -126,12 +127,12 @@ pub fn geometry_field(fields: &[Field], geo: Option<&str>) -> Result<GeometryFie
             continue;
         };
         let encoding = ColumnEncoding::from_name(name).ok_or_else(|| Error::Extension(name.to_owned()))?;
-        let crs = json(field.metadata).and_then(|m| crs_name(m.get("crs")?));
+        let crs = json(field.metadata).as_ref().and_then(|m| m.get("crs")).map(crs_name);
 
         return Ok(GeometryField {
             name: field.name.to_owned(),
             encoding,
-            crs,
+            crs: crs.transpose()?.flatten(),
         });
     }
 
@@ -152,26 +153,101 @@ pub fn geometry_field(fields: &[Field], geo: Option<&str>) -> Result<GeometryFie
     Ok(GeometryField {
         name: primary.to_owned(),
         encoding: encoding.ok_or(Error::NoGeometry)?,
-        crs: column.get("crs").and_then(crs_name),
+        crs: column.get("crs").map(crs_name).transpose()?.flatten(),
     })
 }
 
 /// A CRS as GeoArrow and GeoParquet give it, as a name: a string (`EPSG:2154`, `OGC:CRS84`, or PROJJSON in a string),
-/// or a PROJJSON object by its `id`
-fn crs_name(crs: &Value) -> Option<String> {
+/// or a PROJJSON object by its `id`; None for null, read as longitudes and latitudes as a column that says nothing, and
+/// for a PROJJSON object without `id` that describes them (`in_degrees_on_wgs84`)
+///
+/// # Errors
+/// When another CRS is given that has no code (a custom or a compound one): its metres would be read as degrees
+fn crs_name(crs: &Value) -> Result<Option<String>, Error> {
     match crs {
-        Value::String(text) if text.trim_start().starts_with('{') => crs_name(&serde_json::from_str(text).ok()?),
-        Value::String(text) => Some(text.clone()),
-        Value::Object(_) => {
-            let id = crs.get("id")?;
-            let authority = id.get("authority")?.as_str()?;
-
-            match id.get("code")? {
-                Value::String(code) => Some(format!("{authority}:{code}")),
-                Value::Number(code) => Some(format!("{authority}:{code}")),
-                _ => None,
-            }
+        Value::Null => Ok(None),
+        Value::String(text) if text.trim_start().starts_with('{') => {
+            crs_name(&serde_json::from_str(text).map_err(|_| Error::Crs("PROJJSON cut short".to_owned()))?)
         }
+        Value::String(text) => Ok(Some(text.clone())),
+        _ => match projjson_code(crs) {
+            None if !in_degrees_on_wgs84(crs) => Err(Error::Crs(name_of(crs).unwrap_or("unnamed").to_owned())),
+            code => Ok(code),
+        },
+    }
+}
+
+/// A PROJJSON object's `name`
+fn name_of(object: &Value) -> Option<&str> {
+    object.get("name")?.as_str()
+}
+
+/// The starts of the names (lowered, letters and digits alone) of the datums read as WGS 84 without a code, as EPSG
+/// and ESRI (`D_WGS_1984`) write them, each followed or not by a realization (`ETRS89-FRA [RGF93 v1]`).
+///
+/// `isard_geodesy::datum` has the opposite rule for the text of a CRS: it compares the ellipsoid and takes any datum on
+/// it as WGS 84 but a list of far ones. This crate cannot call it (it is under the domain's crates), so it knows no
+/// ellipsoid and takes these names alone; any other is an error the application answers by naming the CRS. A CRS with a
+/// code has its datum checked by the layer, with `isard_geodesy`
+const WGS84_DATUMS: [&str; 9] = [
+    "wgs84",
+    "wgs1984",
+    "worldgeodeticsystem1984",
+    "etrs89",
+    "etrs1989",
+    "europeanterrestrialreferencesystem1989",
+    "rgf93",
+    "rgf1993",
+    "reseaugeodesiquefrancais1993",
+];
+
+/// The whole names of the datums PROJ makes for a CRS given by an ellipsoid alone (`+ellps=GRS80`). A longer name is
+/// another datum: `Unknown based on GRS 1980 ellipsoid using towgs84=-199.87,74.79,246.62` is shifted from WGS 84
+const ELLIPSOID_ALONE_DATUMS: [&str; 2] = ["unknownbasedonwgs84ellipsoid", "unknownbasedongrs1980ellipsoid"];
+
+/// Whether a PROJJSON object is a geographic CRS in degrees from Greenwich, on a datum of `WGS84_DATUMS` or
+/// `ELLIPSOID_ALONE_DATUMS`. The order of its axes does not count: GeoArrow and GeoParquet always write the longitude
+/// first
+fn in_degrees_on_wgs84(crs: &Value) -> bool {
+    let Some(datum) = crs.get("datum").or_else(|| crs.get("datum_ensemble")) else {
+        return false;
+    };
+    let datum_name = name_of(datum).unwrap_or_default();
+    let datum_name: String = datum_name
+        .strip_prefix("D_")
+        .unwrap_or(datum_name)
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .map(|c| c.to_ascii_lowercase())
+        .collect();
+    let on_wgs84 = WGS84_DATUMS.iter().any(|known| datum_name.starts_with(known))
+        || ELLIPSOID_ALONE_DATUMS.contains(&datum_name.as_str());
+    let from_greenwich = datum
+        .get("prime_meridian")
+        .and_then(|meridian| meridian.get("longitude"))
+        .is_none_or(|longitude| longitude.as_f64() == Some(0.0));
+    // The third axis, if any, is a height
+    let in_degrees = crs
+        .pointer("/coordinate_system/axis")
+        .and_then(Value::as_array)
+        .is_none_or(|axes| {
+            axes.iter()
+                .take(2)
+                .filter_map(|axis| axis.get("unit"))
+                .all(|unit| unit.as_str().or_else(|| name_of(unit)) == Some("degree"))
+        });
+
+    crs.get("type").and_then(Value::as_str) == Some("GeographicCRS") && on_wgs84 && from_greenwich && in_degrees
+}
+
+/// The authority and code of a PROJJSON object's `id` (`EPSG:2154`)
+fn projjson_code(crs: &Value) -> Option<String> {
+    let id = crs.get("id")?;
+    let authority = id.get("authority")?.as_str()?;
+
+    match id.get("code")? {
+        Value::String(code) => Some(format!("{authority}:{code}")),
+        Value::Number(code) => Some(format!("{authority}:{code}")),
         _ => None,
     }
 }
@@ -224,6 +300,8 @@ pub struct Chunk<'a> {
     pub offsets: Vec<&'a [i32]>,
     /// The innermost child's coordinates
     pub coordinates: Coordinates<'a>,
+    /// Whether each row has a geometry (Arrow's validity), None when all have one
+    pub valid: Option<&'a [bool]>,
 }
 
 /// A chunk of a WKB column: each row's bytes from `offsets[i]` to `offsets[i + 1]`
@@ -253,6 +331,8 @@ pub enum Error {
     Extension(String),
     /// No field with a GeoArrow extension, nor GeoParquet metadata naming one
     NoGeometry,
+    /// A CRS given without a code to find it by, that is not longitudes and latitudes on WGS 84 (its name)
+    Crs(String),
     /// A WKB geometry that cannot be read
     Wkb(wkb::Error),
 }
@@ -272,6 +352,11 @@ impl fmt::Display for Error {
             Self::Layout => f.write_str("a GeoArrow column whose lists do not match its encoding"),
             Self::Extension(name) => write!(f, "a GeoArrow column of geoarrow.{name}, not read"),
             Self::NoGeometry => f.write_str("no GeoArrow geometry column in the table"),
+            Self::Crs(name) => write!(
+                f,
+                "the geometry column's CRS ({name}) has no code, and is not in degrees on WGS 84, ETRS89 or RGF93: give \
+                 its id in the column's metadata, or convert the table to a CRS that has one"
+            ),
             Self::Wkb(error) => error.fmt(f),
         }
     }
@@ -279,7 +364,7 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-/// A native column's chunks in one kind
+/// A native column's chunks in one kind, a null row a feature without a geometry
 ///
 /// # Errors
 /// When the kind does not draw the encoding, or a chunk's lists do not match it
@@ -288,12 +373,65 @@ pub fn read(encoding: Encoding, chunks: &[Chunk], kind: Kind) -> Result<Geometry
     let rows = chunks.iter().map(|c| c.length).sum();
     let offsets = as_kind(encoding, gathered.offsets, rows, kind).ok_or(Error::NotDrawnAs { encoding, kind })?;
 
-    Ok(Geometry {
+    let geometry = Geometry {
         kind,
         positions: gathered.positions,
         heights: gathered.heights,
         offsets,
-    })
+    };
+
+    // GeoArrow writes an empty point as `NaN NaN`
+    let empty = |[x, y]: &[f64; 2]| x.is_nan() && y.is_nan();
+    let empty_points = matches!(encoding, Encoding::Point) && geometry.positions.as_chunks::<2>().0.iter().any(empty);
+
+    // Only a column that has nulls or empty points is written again
+    Ok(
+        if empty_points || chunks.iter().any(|c| c.valid.is_some_and(|v| v.contains(&false))) {
+            without_null_rows(&geometry, chunks, empty_points)
+        } else {
+            geometry
+        },
+    )
+}
+
+/// The geometry less what its null rows hold (Arrow leaves anything under a null), and less its empty points (NaN) when
+/// it is of points: those features without geometry
+fn without_null_rows(geometry: &Geometry, chunks: &[Chunk], points: bool) -> Geometry {
+    let mut out = Geometry {
+        kind: geometry.kind,
+        positions: Vec::with_capacity(geometry.positions.len()),
+        heights: geometry.heights.as_ref().map(|h| Vec::with_capacity(h.len())),
+        offsets: vec![vec![0]; geometry.offsets.len()],
+    };
+    let valid = chunks
+        .iter()
+        .flat_map(|c| (0..c.length).map(|row| c.valid.is_none_or(|v| v.get(row) == Some(&true))));
+
+    for (row, valid) in valid.enumerate() {
+        if !valid || (points && geometry.positions[2 * row].is_nan()) {
+            let end = out.offsets[0].last().copied().unwrap_or(0);
+
+            out.offsets[0].push(end);
+            continue;
+        }
+
+        // The row's lists, level by level, down to its positions
+        let (mut first, mut end) = (row, row + 1);
+
+        for (from, to) in geometry.offsets.iter().zip(&mut out.offsets) {
+            let base = to.last().copied().unwrap_or(0);
+            let start = from[first];
+
+            to.extend(from[first + 1..=end].iter().map(|&o| o - start + base));
+            (first, end) = (start as usize, from[end] as usize);
+        }
+        out.positions.extend_from_slice(&geometry.positions[2 * first..2 * end]);
+        if let (Some(to), Some(from)) = (&mut out.heights, &geometry.heights) {
+            to.extend_from_slice(&from[first..end]);
+        }
+    }
+
+    out
 }
 
 /// A WKB column's chunks in one kind, a row without a geometry (null, or no bytes) a feature without one
@@ -446,6 +584,7 @@ mod tests {
                     size: 2,
                     z: false,
                 },
+                valid: None,
             },
             Chunk {
                 length: 1,
@@ -455,6 +594,7 @@ mod tests {
                     y: &separated.1,
                     z: None,
                 },
+                valid: None,
             },
         ];
         let fills = read(Encoding::Polygon, &chunks, Kind::Polygons).unwrap();
@@ -486,6 +626,7 @@ mod tests {
                 size: 3,
                 z: true,
             },
+            valid: None,
         }];
         let read_points = read(Encoding::Point, &points, Kind::Points).unwrap();
 
@@ -502,6 +643,7 @@ mod tests {
                 size: 2,
                 z: false,
             },
+            valid: None,
         }];
 
         assert_eq!(
@@ -564,5 +706,103 @@ mod tests {
 
         assert_eq!(geometry.offsets, [vec![0, 1, 1, 2]]);
         assert_eq!(geometry.positions, [2.0, 48.0, 2.0, 48.0]);
+    }
+
+    #[test]
+    fn a_null_row_is_a_feature_without_geometry() {
+        // A null point's child holds anything, usually 0, 0
+        let points = [Chunk {
+            length: 3,
+            offsets: vec![],
+            coordinates: Coordinates::Interleaved {
+                values: &[1.0, 2.0, 0.0, 0.0, 3.0, 4.0],
+                size: 2,
+                z: false,
+            },
+            valid: Some(&[true, false, true]),
+        }];
+        let read_points = read(Encoding::Point, &points, Kind::Points).unwrap();
+
+        assert_eq!(read_points.offsets, [vec![0, 1, 1, 2]]);
+        assert_eq!(read_points.positions, [1.0, 2.0, 3.0, 4.0]);
+
+        // Arrow's columnar format lets a null list span values (Variable-size List Layout)
+        let polygons = [Chunk {
+            length: 2,
+            offsets: vec![&[0, 1, 2], &[0, 4, 8]],
+            coordinates: Coordinates::Separated {
+                x: &[0.0, 0.0, 0.0, 0.0, 5.0, 6.0, 6.0, 5.0],
+                y: &[0.0, 0.0, 0.0, 0.0, 5.0, 5.0, 6.0, 5.0],
+                z: None,
+            },
+            valid: Some(&[false, true]),
+        }];
+        let read_polygons = read(Encoding::Polygon, &polygons, Kind::Polygons).unwrap();
+
+        assert_eq!(read_polygons.offsets, [vec![0, 0, 1], vec![0, 1], vec![0, 4]]);
+        assert_eq!(read_polygons.positions, [5.0, 5.0, 6.0, 5.0, 6.0, 6.0, 5.0, 5.0]);
+    }
+
+    #[test]
+    fn a_crs_without_a_code_is_an_error_not_degrees() {
+        let field = |metadata: &'static str| {
+            let fields = [Field {
+                name: "geom",
+                extension: Some("geoarrow.point"),
+                metadata: Some(metadata),
+            }];
+
+            geometry_field(&fields, None).map(|f| f.crs)
+        };
+
+        assert_eq!(field(r#"{"crs":null}"#), Ok(None));
+        assert_eq!(field("{}"), Ok(None));
+        assert_eq!(
+            field(r#"{"crs":{"type":"CompoundCRS","name":"RGF93 v1 / Lambert-93 + NGF-IGN69"}}"#),
+            Err(Error::Crs("RGF93 v1 / Lambert-93 + NGF-IGN69".to_owned()))
+        );
+    }
+
+    /// The CRS read of a column whose PROJJSON is `crs`
+    fn crs_of(crs: &str) -> Result<Option<String>, Error> {
+        let metadata = format!(r#"{{"crs":{crs}}}"#);
+        let fields = [Field {
+            name: "geom",
+            extension: Some("geoarrow.point"),
+            metadata: Some(&metadata),
+        }];
+
+        geometry_field(&fields, None).map(|field| field.crs)
+    }
+
+    #[test]
+    fn a_geographic_crs_without_a_code_is_degrees_on_a_datum_taken_as_wgs_84() {
+        for datum in [
+            r#""datum_ensemble":{"name":"World Geodetic System 1984 ensemble"}"#,
+            r#""datum":{"name":"European Terrestrial Reference System 1989"}"#,
+            r#""datum":{"name":"Reseau Geodesique Francais 1993 v1"}"#,
+            r#""datum":{"name":"Unknown based on WGS 84 ellipsoid","prime_meridian":{"name":"Greenwich","longitude":0}}"#,
+            r#""datum":{"name":"Unknown based on GRS 1980 ellipsoid"}"#,
+            r#""datum":{"name":"D_WGS_1984"},"coordinate_system":{"axis":[{"unit":"degree"},{"unit":"degree"},{"unit":"metre"}]}"#,
+        ] {
+            let crs = format!(r#"{{"type":"GeographicCRS","name":"unknown",{datum}}}"#);
+
+            assert_eq!(crs_of(&crs), Ok(None), "{datum}");
+        }
+    }
+
+    #[test]
+    fn a_crs_without_a_code_on_another_datum_meridian_or_unit_is_an_error() {
+        for crs in [
+            r#"{"type":"GeographicCRS","name":"unknown","datum":{"name":"European Datum 1950"}}"#,
+            r#"{"type":"GeographicCRS","name":"unknown","datum":{"name":"Unknown based on Airy 1830 ellipsoid"}}"#,
+            r#"{"type":"GeographicCRS","name":"unknown","datum":{"name":"Unknown based on GRS 1980 ellipsoid using towgs84=-199.87,74.79,246.62"}}"#,
+            r#"{"type":"GeographicCRS","name":"unknown"}"#,
+            r#"{"type":"GeographicCRS","name":"unknown","datum":{"name":"WGS 84","prime_meridian":{"longitude":2.33722917}}}"#,
+            r#"{"type":"GeographicCRS","name":"unknown","datum":{"name":"WGS 84"},"coordinate_system":{"axis":[{"unit":{"name":"grad"}}]}}"#,
+            r#"{"type":"ProjectedCRS","name":"unknown","base_crs":{"datum":{"name":"World Geodetic System 1984"}}}"#,
+        ] {
+            assert_eq!(crs_of(crs), Err(Error::Crs("unknown".to_owned())), "{crs}");
+        }
     }
 }

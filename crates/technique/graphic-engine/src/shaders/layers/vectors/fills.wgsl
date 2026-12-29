@@ -1,7 +1,7 @@
 // The vector tiles' fills (after `view.wgsl`, `overlay.wgsl` and the feature styles): drawn as they are on flat
 // ground, and into the ground's pages over the relief (`draping`: the same, from the page's view); their pattern
-// (`fill-pattern`) from the icon atlas, faded from the whole zoom's to the next's as MapLibre's; their translation
-// along the ground (`fill-translate`)
+// (`fill-pattern`) from the icon atlas, faded from the whole zoom's to the next's (`renderer::tiles::pattern_fade`, isard's own
+// timing); their translation along the ground (`fill-translate`)
 
 // The fills are not pulled towards the camera
 const DEPTH_BIAS: f32 = 0.0;
@@ -41,10 +41,7 @@ struct FillOut {
 
 // The pattern's pixel at a place (CSS pixels of the world at a whole zoom), repeated
 fn pattern_at(at: vec2<f32>, pattern: vec4<f32>, ratio: f32) -> vec4<f32> {
-  let p = at * ratio;
-  let texel = p - pattern.zw * floor(p / pattern.zw);
-
-  return textureLoad(icon_atlas, vec2<i32>(pattern.xy + texel), 0);
+  return textureLoad(icon_atlas, pattern_texel(at, pattern, ratio), 0);
 }
 
 @vertex
@@ -88,13 +85,13 @@ fn fragment(in: FillOut) -> @location(0) vec4<f32> {
 
   let at = in.at;
 
-  // As MapLibre: the pattern of the whole zoom under the camera's fading into the next's, twice as fine
+  // The pattern of the whole zoom under the camera's, fading into the next's, twice as fine (`pattern_fade`)
   let p = mix(pattern_at(at.xy, in.pattern, in.ratio), pattern_at(at.zw, in.pattern, in.ratio), fill.zoom.y);
 
   return vec4<f32>(p.rgb / max(p.a, 1e-4), p.a * in.color.a);
 }
 
-// Into the features' ids the effects read (`Layer::encode_ids`): the feature's number across the layer's tiles (its
+// Into the features' ids the effects read (the picking's pass): the feature's number across the layer's tiles (its
 // tile's first, `pick_base`), the layer's ordinal
 @fragment
 fn fragment_ids(in: FillOut) -> @location(0) vec4<f32> {

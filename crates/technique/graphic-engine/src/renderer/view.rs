@@ -17,9 +17,9 @@ pub struct ViewUniforms {
     pub matrix: [f32; 16],
     /// The eye in the local frame; w: its distance to the center, standing at its altitude (local units)
     pub eye: [f32; 4],
-    /// The local frame's east, its scale in w
+    /// The local frame's east; w: how far the globe is from the plane it blends into (0 the plane, 1 the globe)
     pub east: [f32; 4],
-    /// Its north, the body's radius in w
+    /// Its north; w: the globe's radius (local units)
     pub north: [f32; 4],
     /// Its up, the world's size in w
     pub up: [f32; 4],
@@ -68,9 +68,9 @@ pub fn clip_matrix(m: &glam::DMat4) -> [f32; 16] {
 
 /// A camera's view, as the renderer writes it for the modules: what it is in the uniforms is the camera's own
 pub trait Uniforms {
-    /// The view's uniforms: `ordinal`, the layer's in a picking pass (0: the frame); `off_camera`, another view than the
-    /// camera's sharing its local frame (the sun's, a probe's, a viewshed's face: `off_camera()` in WGSL); `clip`, the
-    /// clipping volume in that frame (`NO_CLIP` for what measures the scene as it stands: a probe, a viewshed)
+    /// The view's uniforms: `ordinal`, the layer's in a picking pass (0: the frame); `off_camera`, another view than
+    /// the camera's sharing its local frame (the sun's, a probe's, a viewshed's face: `off_camera()` in WGSL); `clip`,
+    /// the clipping volume in that frame (`NO_CLIP` for what measures the scene as it stands: a probe, a viewshed)
     fn uniforms(&self, ordinal: (u8, bool), clip: &Clip) -> ViewUniforms;
 }
 

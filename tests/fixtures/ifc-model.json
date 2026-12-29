@@ -1,7 +1,7 @@
 {
   "recorded": "scripts/test/ifc-fixture.ts from packages/typescript/src/city/ifc.ts at 85887590, web-ifc 0.0.78",
   "tolerance": {
-    "metres": 0.000001
+    "metres": 1e-6
   },
   "models": [
     {
@@ -1186,7 +1186,8 @@
               "IsExternal": true,
               "LoadBearing": false,
               "FireRating": "REI30",
-              "AcousticRating": "29dB Rw"
+              "AcousticRating": "29dB Rw",
+              "SurfaceSpreadOfFlame": "A2 s1 d0"
             },
             "Qto_SlabBaseQuantities": {
               "NetVolume": 6.437500000000378,

@@ -34,7 +34,7 @@ pub enum TacticalKind {
     AssemblyArea,
     /// An objective (`OBJ`)
     Objective,
-    /// An area of operations
+    /// An area of operations, or a general area (the letters' `GAG---`)
     Area,
 }
 
@@ -48,6 +48,7 @@ enum Identity {
 }
 
 impl Identity {
+    /// The standard's hues (blue, red, green, yellow), in isard's own darker shades: thin lines on a light map
     const fn color(self) -> &'static str {
         match self {
             Self::Friend => "#1c4f9c",
@@ -75,7 +76,7 @@ fn kind_of_function(function: &str) -> Option<TacticalKind> {
         "OLAGS-" => TacticalKind::SupportingAttack,
         "GAA---" => TacticalKind::AssemblyArea,
         "OAO---" => TacticalKind::Objective,
-        "GAG---" => TacticalKind::Area,
+        "SAO---" | "GAG---" => TacticalKind::Area,
         _ => return None,
     })
 }
@@ -137,6 +138,27 @@ fn echelon_of(amplifier: &str) -> Option<&'static str> {
     })
 }
 
+/// The echelon written on a boundary, by a letter SIDC's size (its twelfth character, MIL-STD-2525C)
+const fn echelon_of_size(size: char) -> Option<&'static str> {
+    Some(match size {
+        'A' => "Ø",
+        'B' => "•",
+        'C' => "••",
+        'D' => "•••",
+        'E' => "I",
+        'F' => "II",
+        'G' => "III",
+        'H' => "X",
+        'I' => "XX",
+        'J' => "XXX",
+        'K' => "XXXX",
+        'L' => "XXXXX",
+        'M' => "XXXXXX",
+        'N' => "++",
+        _ => return None,
+    })
+}
+
 /// A SIDC read, in either form; none for a graphic not drawn here
 fn decode(sidc: &str) -> Option<Decoded> {
     // The character at a place of the code, which `Sidc::read` made ASCII and of its full length
@@ -166,7 +188,7 @@ fn decode(sidc: &str) -> Option<Decoded> {
                 identity: identity_of_affiliation(at(&code, 1)),
                 // Its status: A anticipated or planned
                 planned: at(&code, 3) == 'A',
-                echelon: None,
+                echelon: echelon_of_size(at(&code, 11)),
             })
         }
     }
@@ -176,10 +198,10 @@ fn decode(sidc: &str) -> Option<Decoded> {
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
 #[cfg_attr(isard_api, api(record, module = "defense", json))]
 pub struct TacticalOptions {
-    /// Its name: a phase line's (`PL BLUE`), an area's, an objective's
+    /// Its name: a phase line's (`BLUE`, written `PL BLUE`), an area's, an objective's
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
-    /// A boundary's echelon, as written on it (`XX` for divisions, `III` for regiments; default the numeric SIDC's)
+    /// A boundary's echelon, as written on it (`XX` for divisions, `III` for regiments; default the SIDC's)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub echelon: Option<String>,
     /// An axis's width at its start, metres (default a tenth of its length)
@@ -297,8 +319,29 @@ fn direction(a: DVec2, b: DVec2) -> DVec2 {
     if length > 0.0 { along / length } else { along }
 }
 
-/// An axis of advance as an arrow along its points (two at least): its body narrowing from `width` to two thirds of
-/// it, its head at the last point twice as wide as the body there and as long
+/// A path (two points at least) without its last `length` metres, the points passed on the way back left out
+fn shortened(mut path: Vec<DVec2>, length: f64) -> Vec<DVec2> {
+    let mut rest = length;
+
+    while let [.., before, end] = path[..] {
+        let stretch = before.distance(end);
+        let last = path.len() - 1;
+
+        if stretch >= rest || last == 1 {
+            path[last] = end - direction(before, end) * rest;
+            break;
+        }
+        path.truncate(last);
+        rest -= stretch;
+    }
+
+    path
+}
+
+/// An axis of advance as an arrow along its points (two at least, from its start to its tip), isard's own simple arrow,
+/// not the standard's drawing: its body narrowing from `width` to two thirds of
+/// it, its head at the last point twice as wide as the body there and one and a half times as long as the body is wide,
+/// a third of the axis at most
 fn arrow(points: &[[f64; 2]], width: Option<f64>) -> Vec<[f64; 2]> {
     let local = Local::around(points[0]);
     let path: Vec<DVec2> = points.iter().map(|&point| local.metres(point)).collect();
@@ -306,14 +349,10 @@ fn arrow(points: &[[f64; 2]], width: Option<f64>) -> Vec<[f64; 2]> {
     let start = width.unwrap_or(length / 10.0);
     let end = start * 2.0 / 3.0;
     let head = (end * 1.5).min(length / 3.0);
-    // The body ends `head` before the tip, along the last stretch
     let tip = path[path.len() - 1];
-    let last = direction(path[path.len() - 2], tip);
-    let neck = tip - last * head;
-    let mut body = path;
+    let body = shortened(path, head);
     let end_of_body = body.len() - 1;
-
-    body[end_of_body] = neck;
+    let neck = body[end_of_body];
 
     let mut along = 0.0;
     let mut left = Vec::with_capacity(body.len());
@@ -348,7 +387,7 @@ fn arrow(points: &[[f64; 2]], width: Option<f64>) -> Vec<[f64; 2]> {
         right.push(point - offset);
     }
 
-    let side = last.perp() * end;
+    let side = direction(neck, tip).perp() * end;
     let first = left[0];
 
     left.into_iter()
@@ -359,9 +398,10 @@ fn arrow(points: &[[f64; 2]], width: Option<f64>) -> Vec<[f64; 2]> {
         .collect()
 }
 
-/// The point halfway along a line
+/// The point halfway along a line, measured in metres: a degree of longitude is shorter than one of latitude
 fn middle(points: &[[f64; 2]]) -> [f64; 2] {
-    let points: Vec<DVec2> = points.iter().copied().map(DVec2::from).collect();
+    let local = Local::around(points[0]);
+    let points: Vec<DVec2> = points.iter().map(|&point| local.metres(point)).collect();
     let half = points.windows(2).map(|pair| pair[0].distance(pair[1])).sum::<f64>() / 2.0;
     let mut walked = 0.0;
 
@@ -371,12 +411,12 @@ fn middle(points: &[[f64; 2]]) -> [f64; 2] {
         if walked + length >= half {
             let along = if length > 0.0 { (half - walked) / length } else { 0.0 };
 
-            return (pair[0] + (pair[1] - pair[0]) * along).into();
+            return local.lon_lat(pair[0] + (pair[1] - pair[0]) * along);
         }
         walked += length;
     }
 
-    points[0].into()
+    local.lon_lat(points[0])
 }
 
 /// The middle of a closed ring's points
@@ -500,4 +540,51 @@ pub fn merge(graphics: impl IntoIterator<Item = TacticalGraphic>) -> TacticalGra
     }
 
     all
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Degrees of longitude on the equator for metres
+    fn degrees(metres: f64) -> f64 {
+        metres / (EARTH_RADIUS * RAD)
+    }
+
+    #[test]
+    fn an_arrow_s_head_goes_back_over_the_points_close_to_its_tip() {
+        // An axis due east with a last stretch of 100 m, a tenth of its head: 10.1 km long, 1,010 m wide at its start,
+        // its body two thirds of it at its end, its head one and a half times that, 1,010 m
+        let ring = arrow(&[0.0, 5000.0, 10_000.0, 10_100.0].map(|x| [degrees(x), 0.0]), None);
+        let metres: Vec<[f64; 2]> = ring
+            .iter()
+            .map(|&[lon, lat]| [lon, lat].map(|v| (v * EARTH_RADIUS * RAD).round()))
+            .collect();
+
+        // The left side, the head, the right side back: never backwards, never across itself
+        assert_eq!(
+            metres,
+            [
+                [0.0, 505.0],
+                [5000.0, 412.0],
+                [9090.0, 337.0],
+                [9090.0, 673.0],
+                [10_100.0, 0.0],
+                [9090.0, -673.0],
+                [9090.0, -337.0],
+                [5000.0, -412.0],
+                [0.0, -505.0],
+                [0.0, 505.0],
+            ]
+        );
+    }
+
+    #[test]
+    fn the_middle_of_a_line_is_measured_in_metres() {
+        // At 60° N a degree of longitude is half one of latitude: the line is 1.5 degrees of latitude long, its middle
+        // a quarter up its second stretch
+        let [lon, lat] = middle(&[[5.0, 60.0], [6.0, 60.0], [6.0, 61.0]]);
+
+        assert!((lon - 6.0).abs() < 1e-9 && (lat - 60.25).abs() < 1e-9, "{lon} {lat}");
+    }
 }

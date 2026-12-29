@@ -1,16 +1,16 @@
 //! Height of the geoid above the WGS 84 ellipsoid over France, mainland and overseas, from the IGN's grids: RAF20 for
-//! mainland France (RGF93 v2b to NGF-IGN69), and those of the Antilles, French Guiana, Réunion, Mayotte and Saint
-//! Pierre and Miquelon to the altitudes of each territory. The IGN's terrain model gives altitudes and 3D Tiles
-//! ellipsoidal heights: adding the geoid height to the altitudes puts both on the same surface (about 45 m apart in
-//! France, -40 m in the Antilles).
+//! mainland France (RGF93 v2b to NGF-IGN69), RAC23 for Corsica (to NGF-IGN78), and those of the Antilles, French
+//! Guiana, Réunion, Mayotte and Saint Pierre and Miquelon to the altitudes of each territory. The IGN's terrain model
+//! gives altitudes and 3D Tiles ellipsoidal heights: adding the geoid height to the altitudes puts both on the same
+//! surface (about 45 m apart in France, -40 m in the Antilles).
 //!
 //! `data/geoid/grids.json`: the grids, their territory, PROJ grid, datum and geometry, read when the crate is built
-//! (`build.rs`): a grid is added or replaced there and in its file, no code. `data/geoid/*.bin`: nodes of PROJ's `fr_ign_*.tif` grids (converted by IGN, Licence Ouverte), every few ones, in
-//! centimetres, northern row first, each as its difference from the plane of its west, north and north-west neighbours
-//! (from its west one on the first row, its north one in the first column), zigzagged in 7-bit groups (LEB128): small
-//! numbers on a smooth surface, most of them a byte, 11 KB gzipped for all (25 KB as `i16` heights). Made by
-//! `scripts/dev/geoid.ts`, decoded at the first call. Bilinear interpolation of them stays within 0.33 m of the full
-//! grid for RAF20 (every fourth node), within 0.1 m overseas.
+//! (`build.rs`): a grid is added or replaced there and in its file, no code. `data/geoid/*.bin`: nodes of PROJ's
+//! `fr_ign_*.tif` grids (converted by IGN, Licence Ouverte), every few ones, in centimetres, northern row first, each
+//! as its difference from the plane of its west, north and north-west neighbours (from its west one on the first row,
+//! its north one in the first column), zigzagged in 7-bit groups (LEB128): small numbers on a smooth surface, most of
+//! them a byte, 13 KB gzipped for all. Made by `scripts/dev/geoid.ts`, decoded at the first call. Bilinear
+//! interpolation of them stays within 0.33 m of the full grid for RAF20 (every fourth node), within 0.1 m elsewhere.
 
 use std::sync::LazyLock;
 
@@ -53,14 +53,29 @@ impl Bounds {
         )
     }
 
-    /// The box of the bounds of several grids
-    fn around(grids: &[Grid]) -> Self {
-        grids.iter().map(|grid| grid.bounds).fold(grids[0].bounds, |a, b| Self {
-            west: a.west.min(b.west),
-            east: a.east.max(b.east),
-            south: a.south.min(b.south),
-            north: a.north.max(b.north),
-        })
+    /// The box around two
+    fn joined(&self, other: &Self) -> Self {
+        Self {
+            west: self.west.min(other.west),
+            east: self.east.max(other.east),
+            south: self.south.min(other.south),
+            north: self.north.max(other.north),
+        }
+    }
+
+    /// The boxes of grids, those in reach of one another joined: the Antilles in one, Corsica in another, rather than
+    /// one over the Atlantic and the south of France
+    fn of_regions(grids: &[Grid]) -> Vec<Self> {
+        let mut regions: Vec<Self> = Vec::new();
+
+        for Grid { bounds, .. } in grids {
+            match regions.iter_mut().find(|region| region.apart(bounds) < MARGIN + FADE) {
+                Some(region) => *region = region.joined(bounds),
+                None => regions.push(*bounds),
+            }
+        }
+
+        regions
     }
 }
 
@@ -207,7 +222,7 @@ impl Grid {
     }
 }
 
-// The grids of `data/geoid/grids.json` (`SOURCES`, `ISLAND_SOURCES`) and their margins (`MARGIN`, `FADE`,
+// The grids of `data/geoid/grids.json` (`TERRITORY_SOURCES`, `ISLAND_SOURCES`) and their margins (`MARGIN`, `FADE`,
 // `ISLAND_EDGE`), written by build.rs
 #[expect(clippy::unreadable_literal, reason = "the manifest's numbers as JSON writes them")]
 mod grids {
@@ -216,7 +231,7 @@ mod grids {
     include!(concat!(env!("OUT_DIR"), "/geoid_grids.rs"));
 }
 
-use grids::{FADE, ISLAND_EDGE, ISLAND_SOURCES, MARGIN, SOURCES};
+use grids::{FADE, ISLAND_EDGE, ISLAND_SOURCES, MARGIN, TERRITORY_SOURCES};
 
 /// A geoid grid, as its manifest describes it (`data/geoid/grids.json`)
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -227,12 +242,16 @@ pub struct GeoidGrid {
     pub territory: &'static str,
     /// The PROJ grid it is made from (`fr_ign_*.tif`), its reference values
     pub proj: &'static str,
-    /// The datum of the altitudes it lifts
+    /// The datum of the altitudes it lifts, as the IGN names it (`IGN 1989`)
     pub datum: &'static str,
+    /// Their vertical CRS's EPSG code
+    pub vertical_code: u32,
+    /// Its name in EPSG (`Reunion 1989`), which a file's WKT gives
+    pub vertical_name: &'static str,
     /// Laid over a territory's grid (an island with altitudes of its own), else a territory's
     pub island: bool,
-    /// Its kept nodes' error against the full grid (metres)
-    pub within: f64,
+    /// The largest error of its kept nodes, interpolated, against the full grid (metres)
+    pub max_error_metres: f64,
 }
 
 /// The grids embedded, the territories' first
@@ -243,20 +262,20 @@ pub fn grids() -> &'static [GeoidGrid] {
 
 /// The grids decoded
 struct Grids {
-    /// Of `SOURCES`
-    around: Vec<Grid>,
+    /// Of `TERRITORY_SOURCES`
+    territories: Vec<Grid>,
     /// Of `ISLAND_SOURCES`
     islands: Vec<Grid>,
-    /// The box of the islands' grids: a place outside it skips them at once
-    islands_bounds: Bounds,
+    /// The boxes of the islands' grids, by region: a place outside them skips the islands at once
+    islands_regions: Vec<Bounds>,
 }
 
 static GRIDS: LazyLock<Grids> = LazyLock::new(|| {
     let islands: Vec<Grid> = ISLAND_SOURCES.iter().map(Grid::decode).collect();
 
     Grids {
-        around: SOURCES.iter().map(Grid::decode).collect(),
-        islands_bounds: Bounds::around(&islands),
+        territories: TERRITORY_SOURCES.iter().map(Grid::decode).collect(),
+        islands_regions: Bounds::of_regions(&islands),
         islands,
     }
 });
@@ -271,49 +290,81 @@ fn smoothstep(t: f64) -> f64 {
 /// Geoid height (m) above the ellipsoid at a longitude and latitude (degrees). Inside a grid, its value; outside, the
 /// value of its nearest edge, held over `MARGIN` degrees then faded to 0 over `FADE` degrees, the grids in reach
 /// weighed by their fade over the square of their distance (continuous everywhere, the nearest grid at its edge); 0
-/// away from France and for non-finite input
+/// away from France and for non-finite input. Past the grids these are not the geoid's heights: the values held and
+/// faded are isard's own choice, so that the relief has no step there, and 0 can be tens of metres off
 #[must_use]
 pub fn height(lon: f64, lat: f64) -> f64 {
     if !lon.is_finite() || !lat.is_finite() {
         return 0.0;
     }
 
-    let grids = &*GRIDS;
-    let below = around(&grids.around, lon, lat);
+    let near_islands = GRIDS.islands_regions.iter().any(|region| region.contains(lon, lat));
+    let islands: &[Grid] = if near_islands { &GRIDS.islands } else { &[] };
 
-    if !grids.islands_bounds.contains(lon, lat) {
-        return below;
+    height_among(islands.iter(), lon, lat)
+}
+
+/// The geoid over a box of longitudes and latitudes (degrees), its islands' grids chosen once: for many places close to
+/// one another (a relief tile's pixels)
+pub struct GeoidOver {
+    islands: Vec<&'static Grid>,
+}
+
+impl GeoidOver {
+    /// None when every height is 0 there: no grid in reach
+    #[must_use]
+    pub fn new(west: f64, south: f64, east: f64, north: f64) -> Option<Self> {
+        let bounds = Bounds {
+            west,
+            east,
+            south,
+            north,
+        };
+        let grids = &*GRIDS;
+        let reached = grids
+            .territories
+            .iter()
+            .any(|grid| grid.bounds.apart(&bounds) < MARGIN + FADE);
+
+        reached.then(|| Self {
+            islands: grids
+                .islands
+                .iter()
+                .filter(|island| island.bounds.apart(&bounds) <= 0.0)
+                .collect(),
+        })
     }
 
-    grids.islands.iter().fold(below, |below, island| {
-        let inside = island.bounds.inside(lon, lat);
+    /// The geoid height (m) at a place of the box (degrees, finite), as `height` gives it
+    #[must_use]
+    pub fn height(&self, lon: f64, lat: f64) -> f64 {
+        height_among(self.islands.iter().copied(), lon, lat)
+    }
+}
 
-        if inside <= 0.0 {
-            return below;
+/// The height at a place, the islands' grids laid over the territories'. From the last laid to the first, each hides
+/// what is below it by its weight: where it hides all, nothing below is read
+#[inline]
+fn height_among(islands: impl DoubleEndedIterator<Item = &'static Grid>, lon: f64, lat: f64) -> f64 {
+    let (mut height, mut seen) = (0.0, 1.0);
+
+    for island in islands.rev() {
+        let weight = smoothstep(island.bounds.inside(lon, lat) / ISLAND_EDGE);
+
+        if weight > 0.0 {
+            height += seen * weight * island.value(lon, lat);
+            seen *= 1.0 - weight;
         }
+        if seen <= 0.0 {
+            return height;
+        }
+    }
 
-        below + (island.value(lon, lat) - below) * smoothstep(inside / ISLAND_EDGE)
-    })
+    height + seen * height_from_territories(&GRIDS.territories, lon, lat)
 }
 
-/// Whether the geoid height can be other than 0 over a box of longitudes and latitudes (degrees): a grid in reach
-#[must_use]
-pub fn reaches(west: f64, south: f64, east: f64, north: f64) -> bool {
-    let bounds = Bounds {
-        west,
-        east,
-        south,
-        north,
-    };
-
-    GRIDS
-        .around
-        .iter()
-        .any(|grid| grid.bounds.apart(&bounds) < MARGIN + FADE)
-}
-
-/// The height of grids at a place: the grid it is in, else those in reach blended
-fn around(grids: &[Grid], lon: f64, lat: f64) -> f64 {
+/// The height of the territories' `grids` at a place: that of the grid it is in, else those in reach blended
+fn height_from_territories(grids: &[Grid], lon: f64, lat: f64) -> f64 {
     let (mut sum, mut weights, mut fade) = (0.0, 0.0, 0.0_f64);
 
     // A loop on the path of every pixel of the relief: the first grid the place is in returns at once
@@ -347,7 +398,7 @@ mod tests {
     #[test]
     fn edges() {
         // Each grid's north-west node, its edge held within the margin where no other grid is near
-        for grid in &GRIDS.around {
+        for grid in &GRIDS.territories {
             assert!(
                 (height(grid.bounds.west, grid.bounds.north) - grid.node(0, 0)).abs() < 1e-9,
                 "{}",
@@ -356,7 +407,7 @@ mod tests {
         }
 
         assert!((height(-5.5, 51.5) - 53.87).abs() < 0.01);
-        assert!((height(9.0, 41.5) - height(8.5, 42.0)).abs() < 1e-9);
+        assert!((height(9.0, 41.1) - GRIDS.territories[0].value(8.5, 42.0)).abs() < 1e-9);
         assert!((height(55.14 - 0.5, -21.0) - height(55.14, -21.0)).abs() < 1e-9);
         assert!((height(-57.0, 47.0) - height(-56.52, 47.0)).abs() < 1e-9);
 
@@ -370,11 +421,13 @@ mod tests {
             } = island.bounds;
             let (lon, lat) = (f64::midpoint(west, east), f64::midpoint(south, north));
 
-            assert!((height(west, north) - around(&GRIDS.around, west, north)).abs() < 1e-9);
+            assert!((height(west, north) - height_from_territories(&GRIDS.territories, west, north)).abs() < 1e-9);
             assert!((height(lon, lat) - island.value(lon, lat)).abs() < 1e-9);
         }
 
         // A box reached where a grid is in reach of it, and only there
+        let reaches = |west, south, east, north| GeoidOver::new(west, south, east, north).is_some();
+
         assert!(
             reaches(9.0, 41.0, 12.4, 45.0) && reaches(-58.0, 10.0, -57.0, 20.0) && reaches(58.0, -25.0, 59.0, -15.0)
         );
@@ -384,6 +437,22 @@ mod tests {
         // Nothing far from France, nor for non-finite input
         assert!(height(-40.0, 0.0).abs() < f64::EPSILON && height(100.0, 30.0).abs() < f64::EPSILON);
         assert!(height(f64::NAN, 45.0).abs() < f64::EPSILON && height(2.0, f64::INFINITY).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn a_box_gives_the_heights_of_its_places() {
+        // Across Corsica's edges, over the Antilles' islands, in the Alps
+        for (west, south) in [(8.3, 41.1), (9.3, 42.9), (-61.4, 15.7), (6.8, 45.8)] {
+            let over = GeoidOver::new(west, south, west + 0.6, south + 0.6).unwrap();
+
+            for i in 0..=30 {
+                for j in 0..=30 {
+                    let (lon, lat) = (west + 0.02 * f64::from(i), south + 0.02 * f64::from(j));
+
+                    assert!((over.height(lon, lat) - height(lon, lat)).abs() < 1e-12, "{lon} {lat}");
+                }
+            }
+        }
     }
 
     /// No jump between two places `step` apart larger than `most` along a line from `from`, `steps` times
@@ -402,16 +471,26 @@ mod tests {
     #[test]
     fn continuous_everywhere() {
         // Small steps along lines crossing the grids, their margin and the fade: no jump larger than the slope allows
+        // (0.28 m a step at most, at 6° W, 39.49° N). A grid's edge without its fade would jump at once by the metres
+        // between two references, as Corsica's below
         for lat in [30.0, 38.5, 41.0, 45.0, 51.5, 52.0, 56.0] {
             assert_continuous((-15.0, lat), (0.01, 0.0), 3000, 0.5);
         }
 
-        for lon in [-12.0, -6.0, 0.0, 8.5, 10.0, 13.0] {
+        for lon in [-12.0, -6.0, 0.0, 8.3, 10.0, 13.0] {
             assert_continuous((lon, 34.0), (0.0, 0.01), 2400, 0.5);
         }
 
+        // Corsica's grid, finer steps across its edges at sea, where it stands up to 3 m above the mainland's
+        // (0.35 m a step at most, at sea, at 9.743° E, 43° N)
+        for lat in [41.25, 42.0, 42.5, 43.0] {
+            assert_continuous((8.0, lat), (0.001, 0.0), 2000, 0.4);
+        }
+        for lon in [8.45, 9.0, 9.5] {
+            assert_continuous((lon, 41.0), (0.0, 0.001), 2500, 0.4);
+        }
         // Overseas, finer steps across each grid and the islands' edges: the Antilles, French Guiana, Réunion,
-        // Mayotte, Saint Pierre and Miquelon
+        // Mayotte, Saint Pierre and Miquelon (0.09 m a step at most, east of Guadeloupe)
         for lat in [
             14.3, 14.6, 15.0, 15.85, 15.9, 16.0, 16.3, 16.589, 17.9, 18.0, 18.1, 20.0,
         ] {

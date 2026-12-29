@@ -1,14 +1,17 @@
-//! What a 3D tile's content decodes into (`city::tiles3d::content`), against its characterization
-//! (`tests/fixtures/tiles3d-contents.json`, recorded on the former `isard_tiles3d::decode` before it moved here, slice
-//! 20): for the b3dm, i3dm, cmpt and pnts samples of `data/tiles3d` (`CesiumGS`'s) and the Lille tile compressed with
+//! What a 3D tile's content decodes into (`city::tiles3d::content`), against what is recorded in
+//! `tests/fixtures/tiles3d-contents.json` (`ISARD_RECORD_CONTENTS=1` writes its `cases` again after an intended change,
+//! then `bunx biome format --write` gives the file its form back; the git diff shows which samples changed): for the b3dm, i3dm, cmpt and pnts samples of `data/tiles3d` (`CesiumGS`'s) and the Lille tile compressed with
 //! Draco, the anchor, each primitive's vertices, indices, uvs, features, image and color, the images, the points and
 //! the features' properties, as checksums of their exact bytes; and a SOG file written here (`tiles3d/sog_file.rs`), its
-//! splats' bytes. An intended difference is written next to its case. Then the Lille tile compressed by gltfpack and
+//! splats' bytes. Then the Lille tile compressed by gltfpack and
 //! gltf-pipeline (the graphic engine's `data/`) against the b3dm.
 
+#[expect(dead_code, reason = "the recordings' gunzip is not used here")]
+mod common;
 #[path = "tiles3d/sog_file.rs"]
 mod sog_file;
 
+use common::root;
 use glam::{DMat4, DVec3};
 use isard_graphic_engine::formats::draco;
 use isard_layers::city::tiles3d::content::{Mesh, decode, draco_requests};
@@ -36,10 +39,6 @@ const SAMPLES: [&str; 18] = [
     "pointCloudRGBA.pnts",
     "lille_draco.glb",
 ];
-
-fn root() -> String {
-    format!("{}/../../..", env!("CARGO_MANIFEST_DIR"))
-}
 
 /// The bytes of a sample
 fn sample(file: &str) -> Vec<u8> {
@@ -191,49 +190,31 @@ fn cases() -> Json {
         .into()
 }
 
-/// A decoded tile's description without its anchor and positions
-fn without_positions(case: &Json) -> Json {
-    let mut case = case.clone();
-
-    if let Some(case) = case.as_object_mut() {
-        case.remove("anchor");
-    }
-    for primitive in case["primitives"].as_array_mut().into_iter().flatten() {
-        primitive.as_object_mut().map(|p| p.remove("positions"));
-    }
-
-    case
-}
-
-/// Every sample as recorded on the former reader; those whose numbers this crate's tests read otherwise as stated in
-/// the fixture (`float_roundtrip`): their anchor and positions only
+/// Every sample as recorded
 #[test]
 fn the_contents_decode_as_recorded() {
     let path = format!("{}/tests/fixtures/tiles3d-contents.json", root());
     let cases = cases();
-    let fixture: Json = serde_json::from_str(&std::fs::read_to_string(&path).expect("fixture")).expect("JSON");
+    let mut fixture: Json = serde_json::from_str(&std::fs::read_to_string(&path).expect("fixture")).expect("JSON");
+
+    if std::env::var_os("ISARD_RECORD_CONTENTS").is_some() {
+        fixture["cases"] = cases.clone();
+        std::fs::write(&path, serde_json::to_string_pretty(&fixture).expect("JSON")).expect("fixture written");
+    }
+
     let recorded = fixture["cases"].as_object().expect("cases");
-    let stated = &fixture["float_roundtrip"]["cases"];
 
     assert_eq!(recorded.len(), SAMPLES.len());
     for (name, recorded) in recorded {
-        let expected = match stated.get(name) {
-            Some(stated) => {
-                assert_eq!(without_positions(stated), without_positions(recorded), "{name}");
-                stated
-            }
-            None => recorded,
-        };
-
         assert!(
-            &cases[name] == expected,
+            &cases[name] == recorded,
             "{name}: the content decodes otherwise than recorded: {}",
             cases[name]
         );
     }
 }
 
-/// A SOG file's splats, as the former decoder gave them for the same file (`sog`, recorded in the fixture)
+/// A SOG file's splats, as the fixture has them (`sog`)
 #[test]
 fn a_sog_file_decodes_as_recorded() {
     let path = format!("{}/tests/fixtures/tiles3d-contents.json", root());
@@ -244,12 +225,14 @@ fn a_sog_file_decodes_as_recorded() {
 
     assert_eq!(mesh.splats.iter().map(|s| s.colors.len()).sum::<usize>(), 64 * 64);
     assert_eq!(described["anchor"], recorded["anchor"]);
-    for (piece, recorded) in described["pieces"]
-        .as_array()
-        .expect("pieces")
-        .iter()
-        .zip(recorded["pieces"].as_array().expect("pieces"))
-    {
+
+    let (pieces, recorded) = (
+        described["pieces"].as_array().expect("pieces"),
+        recorded["pieces"].as_array().expect("pieces"),
+    );
+
+    assert_eq!(pieces.len(), recorded.len());
+    for (piece, recorded) in pieces.iter().zip(recorded) {
         assert_eq!(
             (&piece["count"], &piece["colors"]),
             (&recorded["count"], &recorded["colors"])
@@ -262,60 +245,69 @@ fn a_sog_file_decodes_as_recorded() {
     }
 }
 
+/// A corner of a triangle: its place relative to the original's anchor and its texture coordinates
+type Corner = (DVec3, [f32; 2]);
+
+/// The triangles of a mesh's first primitive, their places shifted by `shift`
+fn triangles(mesh: &Mesh, shift: DVec3) -> Vec<[Corner; 3]> {
+    let primitive = &mesh.primitives[0];
+    let positions = primitive.positions.as_chunks::<3>().0;
+    let uvs = primitive.uvs.as_chunks::<2>().0;
+
+    assert_eq!(positions.len(), uvs.len());
+
+    primitive
+        .indices
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|corners| {
+            corners.map(|i| {
+                (
+                    DVec3::from(positions[i as usize].map(f64::from)) + shift,
+                    uvs[i as usize],
+                )
+            })
+        })
+        .collect()
+}
+
+/// Asserts that `mesh` has the triangles of `original`, each once and turned the same way, in any order: their corners
+/// within `metres`, their texture coordinates within `uv`
+fn assert_same_triangles(name: &str, mesh: &Mesh, original: &Mesh, metres: f64, uv: f32) {
+    let decoded = triangles(mesh, mesh.anchor - original.anchor);
+    let mut left = triangles(original, DVec3::ZERO);
+    let same_corner = |a: &Corner, b: &Corner| {
+        (a.0 - b.0).length() < metres && (a.1[0] - b.1[0]).abs() < uv && (a.1[1] - b.1[1]).abs() < uv
+    };
+
+    assert_eq!(decoded.len(), left.len(), "{name}: its triangles");
+    for triangle in &decoded {
+        // The same corners in the same order, from any of the three
+        let found = left
+            .iter()
+            .position(|other| (0..3).any(|turn| (0..3).all(|k| same_corner(&triangle[k], &other[(k + turn) % 3]))))
+            .unwrap_or_else(|| panic!("{name}: a triangle without counterpart: {triangle:?}"));
+
+        left.swap_remove(found);
+    }
+}
+
 /// The same tile compressed by gltfpack: meshopt alone, meshopt with 14-bit quantization, with the exponential
 /// filter (`EXT_meshopt_compression`, `KHR_mesh_quantization`, `KHR_texture_transform`)
 #[test]
 fn meshopt_variants_decode_like_the_original() {
     let original = lille();
-    let o = &original.primitives[0];
 
-    for (name, bytes, tolerance) in [
+    for (name, bytes, metres) in [
         ("noq", sample("lille_noq.glb"), 0.01),
         ("q", sample("lille_q.glb"), 0.6),
         ("vpf", sample("lille_vpf.glb"), 0.6),
     ] {
         let mesh = decode(&bytes, &lille_rtc(), true, &[], &[]).unwrap();
-        let p = &mesh.primitives[0];
 
-        assert_eq!(p.indices.len(), o.indices.len());
-        assert!(p.image.is_some());
-
-        let shift = mesh.anchor - original.anchor;
-        let at = |positions: &[f32], i: u32| {
-            let i = i as usize * 3;
-
-            DVec3::new(
-                f64::from(positions[i]),
-                f64::from(positions[i + 1]),
-                f64::from(positions[i + 2]),
-            )
-        };
-
-        // Every decoded triangle has a counterpart in the original within the quantization step
-        for t in p.indices.as_chunks::<3>().0 {
-            let corners = t.map(|i| at(&p.positions, i) + shift);
-            let matched = o.indices.as_chunks::<3>().0.iter().any(|u| {
-                corners
-                    .iter()
-                    .all(|c| u.iter().any(|&j| (at(&o.positions, j) - *c).length() < tolerance))
-            });
-
-            if !matched {
-                let nearest = corners.map(|c| {
-                    (0..o.positions.len() as u32 / 3)
-                        .map(|j| (at(&o.positions, j) - c).length())
-                        .fold(f64::MAX, f64::min)
-                });
-
-                panic!("{name}: triangle {t:?} without counterpart, nearest original vertices {nearest:?}");
-            }
-        }
-
-        // Same texture coordinates range once the texture transform is applied
-        let range = |uvs: &[f32]| uvs.iter().fold((f32::MAX, f32::MIN), |(a, b), &v| (a.min(v), b.max(v)));
-        let (a, b) = (range(&p.uvs), range(&o.uvs));
-
-        assert!((a.0 - b.0).abs() < 1e-3 && (a.1 - b.1).abs() < 1e-3, "{a:?} vs {b:?}");
+        assert!(mesh.primitives[0].image.is_some());
+        assert_same_triangles(name, &mesh, &original, metres, 1e-3);
     }
 }
 
@@ -359,38 +351,28 @@ fn basisu_textures_prefer_the_ktx2_image() {
     assert_eq!(&bytes[..12], b"\xabKTX 20\xbb\r\n\x1a\n");
 }
 
-/// The Lille tile compressed by gltf-pipeline, its Draco decoded here: as many triangles as the original, its
-/// texture coordinates kept, its extent within Draco's quantization of the original's
+/// The Lille tile compressed by gltf-pipeline, its Draco decoded here: the original's triangles, within Draco's
+/// quantization
 #[test]
 fn a_draco_tile_decodes_like_the_original() {
     let original = lille();
     let mesh = task::decode(&sample("lille_draco.glb"), &lille_rtc(), true).unwrap();
-    let (p, o) = (&mesh.primitives[0], &original.primitives[0]);
 
-    assert_eq!(p.indices.len(), o.indices.len());
-    assert!(p.image.is_some());
+    assert!(mesh.primitives[0].image.is_some());
 
-    let bounds = |positions: &[f32], shift: DVec3| {
-        positions
-            .as_chunks::<3>()
-            .0
-            .iter()
-            .fold((DVec3::splat(f64::MAX), DVec3::splat(f64::MIN)), |(lo, hi), p| {
-                let v = DVec3::new(f64::from(p[0]), f64::from(p[1]), f64::from(p[2])) + shift;
+    // gltf-pipeline's defaults: 11 bits for the positions, over the widest side of the tile (8451 m, steps of 4.13 m, by
+    // which it widened the bounds it wrote in the file's accessor), and 10 bits for the texture coordinates
+    let positions = triangles(&original, DVec3::ZERO)
+        .into_iter()
+        .flatten()
+        .map(|(at, _)| at);
+    let (lo, hi) = positions.fold((DVec3::INFINITY, DVec3::NEG_INFINITY), |(lo, hi), at| {
+        (lo.min(at), hi.max(at))
+    });
+    let step = (hi - lo).max_element() / f64::from((1 << 11) - 1);
+    // Each coordinate within half a step: a corner within half the diagonal of a cube of a step
+    let metres = step * 3f64.sqrt() / 2.0;
 
-                (lo.min(v), hi.max(v))
-            })
-    };
-    let (a, b) = (
-        bounds(&p.positions, mesh.anchor - original.anchor),
-        bounds(&o.positions, DVec3::ZERO),
-    );
-
-    // gltf-pipeline's 14-bit quantization of a tile 8 km across: a step of about half a metre
-    let step = (b.1 - b.0).max_element() / f64::from(1 << 14);
-
-    assert!(
-        (a.0 - b.0).abs().max_element() < 2.5 * step && (a.1 - b.1).abs().max_element() < 2.5 * step,
-        "{a:?} vs {b:?}"
-    );
+    assert!((step - 4.13).abs() < 0.01, "{step}");
+    assert_same_triangles("draco", &mesh, &original, metres, 1.0 / 1023.0);
 }

@@ -23,14 +23,14 @@ pnpm add isard
 :::
 
 The package is ES modules with their types (your bundler keeps what you use), the engine
-(`isard_webgpu_bg.wasm`, some 830 KB gzipped, through WebGPU, 3D Tiles included), modules each loaded with the first
-data that needs it (`isard_tiles3d_bg.wasm`, 99 KB, a 3D tile's content decoded for the GPU, with `isard_draco_bg.wasm` and
+(`isard_webgpu_bg.wasm`, some 1362 KB gzipped, through WebGPU, 3D Tiles included), modules each loaded with the first
+data that needs it (`isard_tiles3d_bg.wasm`, a 3D tile's content decoded for the GPU, with `isard_draco_bg.wasm` and
 `isard_ktx2_bg.wasm` decoding Draco geometry and transcoding KTX2 images, loaded with the first of them;
-`isard_points_bg.wasm`, 84 KB, the LAZ decoder of point clouds, and `isard_potree_bg.wasm` for Potree's Brotli nodes;
-`isard_sog_bg.wasm` for SOG splats; `isard_collada_bg.wasm` for COLLADA models; `isard_vector_tiles_bg.wasm`, 56 KB, the vector tiles read and those drawn as geometry; `isard_archives_bg.wasm`
+`isard_points_bg.wasm`, the LAZ decoder of point clouds, and `isard_potree_bg.wasm` for Potree's Brotli nodes;
+`isard_sog_bg.wasm` for SOG splats; `isard_collada_bg.wasm` for COLLADA models; `isard_vector_tiles_bg.wasm`, the vector tiles read, styled and cut; `isard_archives_bg.wasm`
 for the tiles of PMTiles archives and MBTiles files; `isard_nitf_bg.wasm` for NITF files;
-`isard_grid_bg.wasm`, 70 KB, GRIB2 and NetCDF files, with the first file `map.readGrids` reads or the first streets'
-wind; `isard_coordinate_grids_bg.wasm`, the MGRS grid and the CRS grids, with the first `addMgrsGrid` or `addCrsGrid`) and one worker, `decoder.worker.js`, which prepares the vector tiles, 3D Tiles, models and point clouds. It draws through WebGPU, which every current browser gives on most computers
+`isard_grid_bg.wasm`, GRIB2 and NetCDF files, with the first file `map.readGrids` reads or the first streets'
+wind; `isard_coordinate_grids_bg.wasm`, the MGRS grid and the CRS grids, with the first `addMgrsGrid` or `addCrsGrid`; `isard_report_bg.wasm`, the reading of a `map.report()`, with the first one) and one worker, `decoder.worker.js`, which prepares the vector tiles, 3D Tiles, models and point clouds. It draws through WebGPU, which current browsers give on most computers
 ([WebGPU on the computers](./devices#webgpu-on-the-computers)).
 
 ## A first map
@@ -87,9 +87,8 @@ export default defineConfig({ plugins: [isard()] });
 ```
 
 In development it keeps the package out of Vite's dependency pre-bundling (its files are found next to it, linked
-outside the project too); in a build it copies its files (the engine `isard_webgpu_bg.wasm`, the modules `isard_points_bg.wasm`, `isard_potree_bg.wasm`, `isard_tiles3d_bg.wasm`, `isard_sog_bg.wasm`,
-`isard_vector_tiles_bg.wasm`, `isard_archives_bg.wasm`, `isard_nitf_bg.wasm`, `isard_grid_bg.wasm` and the worker
-`decoder.worker.js`) to `dist/isard/` and tells the maps of the page (`isard({ folder })` for another folder).
+outside the project too); in a build it copies its files (the engine, the modules and the worker)
+to `dist/isard/` and tells the maps of the page (`isard({ folder })` for another folder).
 
 Elsewhere, serve those files from one folder and give it:
 

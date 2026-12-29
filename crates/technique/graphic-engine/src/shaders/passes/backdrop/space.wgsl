@@ -14,6 +14,7 @@ struct Space {
 
 @group(0) @binding(0) var<uniform> space: Space;
 
+// A number from 0 to 1 of a cell: `hash13` of Dave Hoskins' "Hash without Sine"
 fn star_hash(q: vec3<f32>) -> f32 {
   var p = fract(q * 0.1031);
 

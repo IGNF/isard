@@ -4,6 +4,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TaskReply, TaskRequest } from '../../src/decoding/tasks.ts';
+import { errorAskingAgain } from '../../src/util/fetch.ts';
 import {
   bitmap,
   colladaWasm,
@@ -119,7 +120,8 @@ beforeEach(() => {
 describe('decoding worker', () => {
   test('listens to messages; the 3D Tiles module loads with the first tile', async () => {
     expect(handler).toBeFunction();
-    // A map without workers in another test of this process may have compiled the module already (`prepare`)
+    // A map without workers in another test of this process may have compiled the module already (`prepare`): where it
+    // is loaded from is tested below, on modules of their own
     const compiled = tiles3dWasm.init.mock.calls.length;
 
     send({
@@ -138,16 +140,30 @@ describe('decoding worker', () => {
       },
       formats: { astc: false, bptc: false, etc: false, s3tc: true },
       keptBytes: 16 << 20,
+      requestChannel: 'requests',
     });
     expect(tiles3dWasm.init).toHaveBeenCalledTimes(compiled);
     task(1);
     await answered(1);
     expect(tiles3dWasm.init).toHaveBeenLastCalledWith({ module_or_path: expect.any(Promise) });
-    if (compiled === 0) expect(fetches.map(({ url }) => url)).toContain('https://example.org/isard_tiles3d_bg.wasm');
     // The point cloud module waits for the first point cloud, the Draco and KTX2 modules for the first tile needing them
     expect(pointsWasm.init).not.toHaveBeenCalled();
     expect(dracoWasm.init).not.toHaveBeenCalled();
     expect(ktx2Wasm.init).not.toHaveBeenCalled();
+  });
+
+  test('a module is loaded from the URL the page gave, once', async () => {
+    // Modules of its own: none loaded yet, whatever the tests before
+    const ownModules = '../../src/decoding/task-modules.ts?own';
+    const { setModules, moduleReady }: typeof import('../../src/decoding/task-modules.ts') = await import(ownModules);
+    const init = mock(async (input: { module_or_path: Promise<Response | WebAssembly.Module> }) => {
+      await input.module_or_path;
+    });
+
+    setModules({ tiles3d: 'https://example.org/own/isard_tiles3d_bg.wasm' });
+    await Promise.all([moduleReady('tiles3d', init), moduleReady('tiles3d', init)]);
+    expect(init).toHaveBeenCalledTimes(1);
+    expect(fetches.map(({ url }) => url)).toEqual(['https://example.org/own/isard_tiles3d_bg.wasm']);
   });
 
   test("a task run in one call of the 3D Tiles module with its abort signal and the GPU's formats", async () => {
@@ -236,6 +252,20 @@ describe('decoding worker', () => {
 
     expect(answer?.message).toEqual({ type: 'error', id: 6, error: 'Error: isard: 6.b3dm: HTTP 500', aborted: false });
   });
+
+  test.each(['never', 'refused', 'slower', 'later'] as const)(
+    "a module's failure to ask again '%s' is answered with it",
+    async (askAgain) => {
+      tiles3dWasm.runTiles3dTask.mockImplementation(async () => {
+        throw errorAskingAgain('isard: 6.b3dm: it failed', askAgain);
+      });
+      task(6);
+
+      const [answer] = await answered(1);
+
+      expect(answer?.message).toMatchObject({ type: 'error', id: 6, askAgain });
+    },
+  );
 
   test('an abort cancels that task only, answered as aborted', async () => {
     tiles3dWasm.runTiles3dTask.mockImplementation(

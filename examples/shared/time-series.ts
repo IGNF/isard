@@ -27,7 +27,7 @@ export const periodOf = (time: Date | number) =>
   );
 
 /** The clock's steps: the start of each period, each shown in turn (none of the place's photos between 1965 and 2000:
- * at a speed, 25 years of nothing, then six periods in twelve years) */
+ * at a speed, 35 years of nothing, then the six periods from 2000 on) */
 export const STEPS: number[] = PERIODS.map((p) => Date.UTC(p.year, 0, 1));
 
 /** The first period's start, the map's time at first */

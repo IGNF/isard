@@ -15,6 +15,7 @@ crate-type = ["cdylib"]
 path = "src/vector_tiles.rs"
 
 [dependencies]
+isard-geodesy = { path = "../../crates/domain/geodesy" }
 isard-layers = { path = "../../crates/domain/layers" }
 # The tiles downloaded by the worker's `fetch`, with the page's request rules
 isard-system = { path = "../../crates/systems/system", features = ["web"] }

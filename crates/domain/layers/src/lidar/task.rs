@@ -3,9 +3,8 @@
 //! index or a Virtual Point Cloud (its files), or a node (its points, with the grid that places them). Its function
 //! downloads it through the `Fetch` port (HTTP range requests for a COPC file's head, pages and chunks, as the server
 //! answers them) and gives, in one buffer of words (`Loaded`), the bytes of a head, a page or a VPC (read by the layer,
-//! which knows the file's CRS: the D1 decision of slice 20, the loading of a node gives a content or its children),
-//! the files of an index tile (read here: the engine carries no vector tile decoder), or the node's vertices decoded
-//! here (`points`).
+//! which knows the file's CRS), the files of an index tile (read here: the engine carries no vector tile decoder), or
+//! the node's vertices decoded here (`points`).
 //!
 //! The same function runs on both hosts: natively on the application's threads (`download_and_decode`), in a browser
 //! on the page's decoding workers through the point cloud module (`bindings/points`, the Potree module for a `BROTLI`
@@ -65,7 +64,7 @@ pub struct NodeTask {
     /// How they are stored
     pub points: NodePoints,
     /// The positions of the node's square (`frame::node_grid`, made where the file's CRS is known)
-    pub grid: PositionGrid,
+    pub grid: Box<PositionGrid>,
     /// Among the first nodes the view wants: downloaded before the others
     pub urgent: bool,
 }
@@ -105,13 +104,15 @@ impl PointCloudTask {
         }
     }
 
-    /// When it is downloaded: a head and a page first (the nodes under them wait for them), a node of the view's first
-    /// before the others, the files of a cloud as the browser chooses
+    /// When it is downloaded: a VPC, a head and a page first (what is under them waits for them), a node of the view's
+    /// first before the others, a cell's files as the browser chooses
     #[must_use]
     pub const fn priority(&self) -> Priority {
         match self {
-            Self::Head { .. } | Self::Page { .. } | Self::Node(NodeTask { urgent: true, .. }) => Priority::High,
-            Self::Node(_) | Self::Vpc { .. } => Priority::Low,
+            Self::Head { .. } | Self::Page { .. } | Self::Vpc { .. } | Self::Node(NodeTask { urgent: true, .. }) => {
+                Priority::High
+            }
+            Self::Node(_) => Priority::Low,
             Self::IndexTile(_) => Priority::Auto,
         }
     }
@@ -215,7 +216,7 @@ impl PointCloudTask {
             NODE => {
                 let url = read.text()?;
                 let range = read.range()?;
-                let grid = PositionGrid::parse(&read.numbers()?)?;
+                let grid = Box::new(PositionGrid::parse(&read.numbers()?)?);
                 let urgent = read.byte()? != 0;
                 let points = match read.byte()? {
                     COPC => NodePoints::Copc {
@@ -660,6 +661,7 @@ mod tests {
     /// A grid of one square: its four corners at the origin, up the z axis
     fn grid() -> PositionGrid {
         PositionGrid {
+            cubic: false,
             min: [0.0, 0.0],
             max: [10.0, 10.0],
             side: 2,
@@ -696,14 +698,14 @@ mod tests {
                     },
                     count: 120,
                 },
-                grid: grid(),
+                grid: Box::new(grid()),
                 urgent: true,
             }),
             PointCloudTask::Node(NodeTask {
                 url: "https://a.test/r0.las".to_owned(),
                 range: None,
                 points: NodePoints::LasFile,
-                grid: grid(),
+                grid: Box::new(grid()),
                 urgent: false,
             }),
         ];

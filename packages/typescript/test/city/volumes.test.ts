@@ -87,7 +87,34 @@ describe('volume layers', () => {
     expect(Array.from(engine.last('setVolumeHeights')?.[1] as Float32Array)).toEqual([500, 3000, 1, 1, 0, 1000, 0, 1]);
 
     layer.at([7, 45, 100]);
-    expect(Array.from(engine.last('volumesAt')?.[3] as Uint8Array)).toEqual([0, 1]);
+    expect(Array.from(engine.last('volumesAt')?.[2] as Uint8Array)).toEqual([0, 1]);
+  });
+
+  test('an expression without a value for one volume: that one not drawn, the others at their heights', async () => {
+    const { map, engine } = await create();
+
+    const data: Feature<{ name: string; levels?: number }>[] = [
+      AREA,
+      { ...ZONE, properties: { ...ZONE.properties, levels: 2 } },
+    ];
+
+    map.addVolumes({
+      data,
+      floor: 0,
+      ceiling: ['*', ['get', 'levels'], 100],
+    });
+
+    const heights = Array.from(engine.last('setVolumeHeights')?.[1] as Float32Array);
+
+    expect([heights[1], heights[5]]).toEqual([Number.NaN, 200]);
+  });
+
+  test('a ceiling reference without a value: the sea, the default', async () => {
+    const { map, engine } = await create();
+
+    map.addVolumes({ data: [AREA], floor: 0, ceiling: 300, ceilingReference: ['get', 'reference'] });
+
+    expect(Array.from(engine.last('setVolumeHeights')?.[1] as Float32Array)).toEqual([0, 300, 0, 1]);
   });
 
   test('a filter function is asked again at each point tested: what it reads may have changed', async () => {
@@ -96,10 +123,10 @@ describe('volume layers', () => {
     const layer = map.addVolumes({ data: [AREA, ZONE], ceiling: 1000, filter: (p) => p.name === shown });
 
     layer.at([7, 45, 100]);
-    expect(Array.from(engine.last('volumesAt')?.[3] as Uint8Array)).toEqual([1, 0]);
+    expect(Array.from(engine.last('volumesAt')?.[2] as Uint8Array)).toEqual([1, 0]);
     shown = 'R';
     layer.at([7, 45, 100]);
-    expect(Array.from(engine.last('volumesAt')?.[3] as Uint8Array)).toEqual([0, 1]);
+    expect(Array.from(engine.last('volumesAt')?.[2] as Uint8Array)).toEqual([0, 1]);
   });
 
   test('a filter expression is asked again of the features given by `setData`', async () => {
@@ -108,7 +135,7 @@ describe('volume layers', () => {
     const tested = () => {
       layer.at([7, 45, 100]);
 
-      return Array.from(engine.last('volumesAt')?.[3] as Uint8Array);
+      return Array.from(engine.last('volumesAt')?.[2] as Uint8Array);
     };
 
     expect(tested()).toEqual([0, 1]);

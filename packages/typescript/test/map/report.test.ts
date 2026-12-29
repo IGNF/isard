@@ -1,158 +1,16 @@
 import { describe, expect, test } from 'bun:test';
+import type { Layer } from '../../src/layers/layers.ts';
 import type { DrawnFrame } from '../../src/map/frame-loop.ts';
-import { causesOf, limitOf, type ReportHost, record } from '../../src/map/report.ts';
-import type { MapReport } from '../../src/types.ts';
-
-/** A report of a map drawing smoothly, nothing found: each test changes what it looks at */
-const smooth = (): Omit<MapReport, 'causes' | 'limit' | 'toJSON'> => ({
-  seconds: 5,
-  frames: {
-    count: 300,
-    fps: 60,
-    interval: { mean: 16.7, median: 16.7, p95: 17, worst: 20 },
-    cpuMs: { mean: 1, median: 1, p95: 2, worst: 4 },
-    still: 0,
-  },
-  gpu: { frames: 100, ms: 5, parts: [] },
-  longTasks: { count: 0, ms: 0, worst: 0 },
-  requests: { count: 0, bytes: 0, failed: 0, hosts: [] },
-  layers: [],
-  memory: { budget: 1000, held: 100 },
-});
-
-const codes = (report: Omit<MapReport, 'causes' | 'limit' | 'toJSON'>) => causesOf(report).map((c) => c.code);
-
-describe('the causes of a report', () => {
-  test('a smooth map has none', () => {
-    expect(codes(smooth())).toEqual([]);
-  });
-
-  test('slow frames waiting on the GPU', () => {
-    const report = smooth();
-
-    report.frames = { ...report.frames, fps: 25, interval: { mean: 40, median: 40, p95: 50, worst: 60 } };
-    report.gpu = { frames: 100, ms: 38, parts: [] };
-    expect(codes(report).sort()).toEqual(['gpu-bound', 'slow-frames']);
-  });
-
-  test('slow frames waiting on the main thread', () => {
-    const report = smooth();
-
-    report.frames = { ...report.frames, fps: 30, interval: { mean: 33, median: 33, p95: 40, worst: 50 } };
-    report.frames.cpuMs = { mean: 20, median: 20, p95: 25, worst: 30 };
-    expect(codes(report).sort()).toEqual(['cpu-bound', 'slow-frames']);
-  });
-
-  test("frames under the display's rate waiting on the GPU, not yet slow", () => {
-    const report = smooth();
-
-    // 40 a second, the GPU's 26 ms a frame taking them (Firefox's WebGPU on an integrated GPU)
-    report.frames = { ...report.frames, fps: 40, interval: { mean: 25, median: 25, p95: 48, worst: 62 } };
-    report.gpu = { frames: 100, ms: 26, parts: [] };
-    expect(causesOf(report).map((c) => [c.code, c.severity])).toEqual([['gpu-bound', 'medium']]);
-  });
-
-  test('frames alternating between one and two refreshes, judged on their mean', () => {
-    const report = smooth();
-
-    // A median of one refresh hides a frame of two every other time: 44 a second, the GPU's 23 ms taking them
-    report.frames = { ...report.frames, fps: 44, interval: { mean: 22.6, median: 16.7, p95: 33.4, worst: 50 } };
-    report.gpu = { frames: 100, ms: 23.3, parts: [] };
-    expect(codes(report)).toEqual(['gpu-bound']);
-    expect(limitOf(report, causesOf(report)).message).toBe('the GPU: 23.3 ms of work for a frame every 22.6 ms');
-  });
-
-  test('a standing map redrawn all the time', () => {
-    const report = smooth();
-
-    report.frames.still = 250;
-    expect(codes(report)).toEqual(['still-frames']);
-  });
-
-  test('a slow WMS server whose requests fail', () => {
-    const report = smooth();
-
-    report.requests.hosts = [
-      {
-        host: 'wms.example.org',
-        requests: 20,
-        bytes: 0,
-        failed: 4,
-        ms: { mean: 1800, median: 1500, p95: 3000, worst: 4000 },
-        wms: true,
-      },
-    ];
-    expect(codes(report).sort()).toEqual(['failed-requests', 'slow-server', 'wms']);
-  });
-
-  test('the main thread held, a GPU memory full', () => {
-    const report = smooth();
-
-    report.longTasks = { count: 3, ms: 900, worst: 600 };
-    report.memory = { budget: 1000, held: 950 };
-    expect(codes(report)).toEqual(['long-tasks', 'memory-full']);
-  });
-
-  test('the most severe first', () => {
-    const report = smooth();
-
-    report.memory = { budget: 1000, held: 950 };
-    report.longTasks = { count: 1, ms: 700, worst: 700 };
-    expect(causesOf(report).map((c) => c.severity)).toEqual(['high', 'low']);
-  });
-});
-
-describe('what holds a map back', () => {
-  const limit = (report: Omit<MapReport, 'causes' | 'limit' | 'toJSON'>) => limitOf(report, causesOf(report)).by;
-  const slow = () => {
-    const report = smooth();
-
-    report.frames = { ...report.frames, fps: 25, interval: { mean: 40, median: 40, p95: 50, worst: 60 } };
-
-    return report;
-  };
-
-  test('nothing, the GPU, the main thread, something else', () => {
-    expect(limit(smooth())).toBe('none');
-
-    const gpu = slow();
-
-    gpu.gpu = { frames: 100, ms: 38, parts: [] };
-    expect(limit(gpu)).toBe('gpu');
-
-    const cpu = slow();
-
-    cpu.frames.cpuMs = { mean: 30, median: 30, p95: 35, worst: 40 };
-    expect(limit(cpu)).toBe('main-thread');
-    // Slow, with the GPU and the engine idle: the page, the browser or the machine
-    expect(limit(slow())).toBe('other');
-  });
-
-  test('the network, once the frames are fine', () => {
-    const report = smooth();
-
-    report.requests.hosts = [
-      {
-        host: 'tiles.example',
-        requests: 30,
-        bytes: 0,
-        failed: 0,
-        ms: { mean: 2800, median: 2500, p95: 4000, worst: 5000 },
-        wms: false,
-      },
-    ];
-    expect(limit(report)).toBe('network');
-  });
-});
+import { type ReportHost, record, reportReader } from '../../src/map/report.ts';
 
 describe('a report recorded', () => {
-  /** A map drawing a frame every 16 ms, 2 ms of engine each, its GPU timing turned on for the last third */
-  const host = (still: boolean): ReportHost & { timing: boolean[] } => {
+  /** A map drawing a frame every 16 ms, 2 ms of engine each, its GPU timing turned on for the last third; the
+   * recordings it was given to read (`isard_map::report` reads them, held to `tests/fixtures/map-report.json`) */
+  const host = (still: boolean) => {
     const timing: boolean[] = [];
+    const recordings: Record<string, unknown[]>[] = [];
     let on = false;
-
-    return {
-      timing,
+    const map: ReportHost = {
       layers: [],
       watch: (watcher: (frame: DrawnFrame) => void) => {
         const interval = setInterval(() => watcher({ now: performance.now(), ms: 2, still }), 16);
@@ -170,27 +28,90 @@ describe('a report recorded', () => {
         on ? { frame: Math.floor(performance.now() / 16), ms: 3, parts: [{ part: 'ground', ms: 3 }] } : undefined,
       rasterStats: () => [],
       memory: () => ({ budget: 1000, held: 10, layers: [] }),
+      reader: async () => (recording) => {
+        recordings.push(JSON.parse(recording));
+
+        return JSON.stringify({
+          frames: { count: 20 },
+          gpu: { frames: 1, ms: 3, parts: [{ part: 'ground', ms: 3 }] },
+          layers: [],
+          causes: [],
+        });
+      },
     };
+
+    return { map, timing, recordings };
   };
 
   test('its frames, its GPU time over the last third, the timing turned off after', async () => {
-    const map = host(false);
+    const { map, timing, recordings } = host(false);
     const report = await record(map, 0.6);
+    const [{ frames = [], gpu = [] } = {}] = recordings;
 
-    expect(report.frames.count).toBeGreaterThan(20);
-    expect(report.frames.fps).toBe(Math.round(1000 / report.frames.interval.mean));
-    expect(report.frames.fps).toBeGreaterThan(30);
-    expect(report.frames.cpuMs.median).toBe(2);
+    expect(frames.length).toBeGreaterThan(20);
+    expect(frames[0]).toMatchObject({ ms: 2, still: false });
+    expect(gpu[0]).toEqual({ parts: [{ part: 'ground', ms: 3 }] });
+    expect(timing).toEqual([true, false]);
     expect(report.gpu?.parts).toEqual([{ part: 'ground', ms: 3 }]);
-    expect(map.timing).toEqual([true, false]);
-    expect(report.causes).toEqual([]);
+  });
+
+  test('a layer removed, added or working for another while recording keeps its handle on its GPU time', async () => {
+    const [kept, removed, added, inner] = [1, 2, 3, 4].map((id) => ({ id }) as unknown as Layer) as [
+      Layer,
+      Layer,
+      Layer,
+      Layer,
+    ];
+    const { map, recordings } = host(false);
+    const parts = [kept, removed, added, inner].map((layer) => ({ part: 'layer' as const, layer, ms: 1 }));
+
+    map.layers = [kept, removed];
+    map.gpuTimings = () => ({ frame: 1, ms: 4, parts });
+    // Removed before the end
+    setTimeout(() => Object.assign(removed, { id: -1 }), 250);
+    // The engine's reading, the layers of the parts as the recording names them
+    map.reader = async () => (text) => {
+      const recording = JSON.parse(text);
+
+      recordings.push(recording);
+
+      return JSON.stringify({
+        gpu: { frames: 1, ms: 4, parts: recording.gpu[0].parts },
+        layers: [{ gpuMs: 1 }],
+        causes: [{ code: 'gpu-layer', layer: 0 }],
+      });
+    };
+
+    const report = await record(map, 0.3);
+
+    expect(recordings[0]?.gpu).toEqual([{ parts: [0, 1, 2, 3].map((layer) => ({ part: 'layer', layer, ms: 1 })) }]);
+    expect(report.gpu?.parts.map((part) => part.layer)).toEqual([kept, removed, added, inner]);
+    expect(report.layers).toMatchObject([{ layer: kept, gpuMs: 1 }]);
+    expect(report.causes[0]?.layer).toBe(kept);
   });
 
   test('in JSON whole', async () => {
-    const report = await record(host(true), 0.3);
+    const report = await record(host(true).map, 0.3);
     const json = JSON.parse(JSON.stringify(report));
 
-    expect(json.frames.still).toBe(report.frames.count);
+    expect(json.frames).toEqual({ count: 20 });
     expect(json.seconds).toBe(0.3);
+  });
+
+  test('read by the report module, asked for once the recording is over', async () => {
+    const { map, timing } = host(false);
+
+    map.reader = () => {
+      // The GPU timing is off again: nothing records any more
+      expect(timing).toEqual([true, false]);
+
+      return reportReader(new URL('../../src/wasm/isard_report_bg.wasm', import.meta.url));
+    };
+
+    const report = await record(map, 0.3);
+
+    expect(report.frames.count).toBeGreaterThan(5);
+    expect(report.gpu?.parts).toEqual([{ part: 'ground', ms: 3 }]);
+    expect(report.memory).toEqual({ budget: 1000, held: 10 });
   });
 });

@@ -78,14 +78,14 @@ map.addRaster({
   url: 'https://…/wmts?…&TILEMATRIXSET=2154_10cm_6_20&TILEMATRIX={z}&TILECOL={x}&TILEROW={y}',
   grid: {
     crs: 'EPSG:2154',
-    matrices: [{ id: '0', resolution: 209715.2, origin: [0, 12000000] }, /* … one per level */],
+    matrices: [{ id: '0', resolution: 209715.2, origin: [0, 12000000], tileWidth: 256, tileHeight: 256 }, /* … one per level */],
     bounds: [-5.5, 41, 10, 51.5],
   },
 });
 ```
 
 A `grid` is the tile matrix set of a WMTS in any CRS: per level its `resolution` (CRS units per pixel), the `origin`
-of its tile (0, 0) (the top-left corner), its tile size (256 by default), optionally its `matrixWidth`, `matrixHeight`
+of its tile (0, 0) (the top-left corner), its tile size in pixels (`tileWidth`, `tileHeight`), optionally its `matrixWidth`, `matrixHeight`
 and `limits` (the tiles the service has), and `id`, written for `{z}` in the URL (`{x}` the column, `{y}` the row,
 from the north). `bounds` (longitudes and latitudes) keeps the layer from asking for tiles where the source has
 nothing. `minZoom` and `maxZoom` are then the map's zooms, by default those the levels span.
@@ -127,13 +127,13 @@ matrix set as a style's source, its tiles redrawn as Web Mercator ones by the ma
 ```ts
 map.addRaster({
   url: 'https://…/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&CRS=EPSG:2154&BBOX={bbox}&WIDTH={width}&HEIGHT={height}&LAYERS=…&FORMAT=image/png&TRANSPARENT=TRUE',
-  grid: { crs: 'EPSG:2154', bounds: [-5.5, 41, 10, 51.5] },
+  grid: { crs: 'EPSG:2154', matrices: [], bounds: [-5.5, 41, 10, 51.5] },
 });
 ```
 
-A grid without matrices asks for one image a tile: `{bbox}` is the box of the Web Mercator tile in the CRS (minimum
-x, minimum y, maximum x, maximum y), a pixel larger, `{width}` and `{height}` the tile's size. In WMS 1.3, EPSG:4326
-puts the latitude first: ask for `CRS=CRS:84` with a `grid` in `'CRS:84'` instead.
+A grid with no matrix asks for one image a tile: `{bbox}` is the box of the Web Mercator tile in the CRS (minimum
+x, minimum y, maximum x, maximum y), a pixel larger, `{width}` and `{height}` the tile's size. A WMS 1.3.0 in a CRS
+whose axes put the latitude first (EPSG:4326, EPSG:4258, EPSG:4171) is sent it so, as the standard says.
 
 ### Longitudes and latitudes
 

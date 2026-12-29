@@ -4,23 +4,27 @@
  * crates' `[workspace.package]`, a changelog section) and pushing it to main is its release. Once the checks pass on
  * main, the Release workflow runs `--publish`: each package whose version is not on npm yet is built and published
  * with provenance through npm's trusted publishing (no token anywhere), the binaries' packages first (isard's optional
- * dependencies), then isard; isard's commit is then tagged `v<version>` with a GitHub release of its changelog section, its bill of materials
- * (`scripts/build/sbom.ts`, CycloneDX) and the binaries. On a machine, `bun run release:dry` checks a release before pushing it (isard's
- * version described in the changelog, the same in the crates; build, lint, types, tests) and packs each new version
- * without publishing: its file list (of the binaries' packages, this machine's, its binary built here). A package npm
- * does not have yet is left to `--first` (a placeholder 0.0.0 of each binary's package, published from a machine logged in to npm: npm's trusted publishing is set up in a package's settings, after
+ * dependencies), then isard; isard's commit is then tagged `v<version>` with a GitHub release of its changelog section,
+ * its bill of materials (`scripts/build/sbom.ts`, CycloneDX) and the binaries. A run that failed on the way is run
+ * again on the same commit: it does what is left (`release-state.ts`). On a machine, `bun run release:dry` checks a
+ * release before pushing it (isard's version described in the changelog, the same in the crates; build, lint, types,
+ * tests) and packs each new version without publishing: its file list (of the binaries' packages, this machine's, its
+ * binary built here). A package npm does not have yet is left to `--first` (a placeholder 0.0.0 of each binary's
+ * package, published from a machine logged in to npm: npm's trusted publishing is set up in a package's settings, after
  * it exists).
  */
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { $ } from 'bun';
 import { cliDependencies, cliManifest, cliPackages, layOutCliPackage } from './cli-packages.ts';
+import { binaryFile, npmView, remainingFor, stuckMessage } from './release-state.ts';
 
 const root = join(import.meta.dir, '../..');
 const publish = process.argv.includes('--publish');
 $.cwd(root);
 
-const fail = (message: string): never => {
+// Its type written on the name: what follows a call is then known not to run
+const fail: (message: string) => never = (message) => {
   console.error(message);
   process.exit(1);
 };
@@ -47,13 +51,6 @@ const packageAt = (dir: string) => {
 
 const isard = packageAt('packages/typescript');
 
-const onNpm = async (name: string, version: string) =>
-  (await $`npm view ${name}@${version} version`.nothrow().quiet().text()).trim() === version;
-
-/** Whether npm has the package at all: a package's first version is published by hand, npm's trusted publishing being
- * set up in its settings after it */
-const known = async (name: string) => (await $`npm view ${name} name`.nothrow().quiet().text()).trim() === name;
-
 // isard's version is described in the changelog and taken by the crates (`[workspace.package]`)
 const { version } = isard.manifest;
 
@@ -68,9 +65,10 @@ const cratesVersion = /^\[workspace\.package\][^[]*?^version = "([^"]+)"/ms.exec
 if (cratesVersion !== version)
   fail(`the crates are at ${cratesVersion} (Cargo.toml), the package at ${version}: align them`);
 
-const isardNew = !(await onNpm(isard.manifest.name, version));
 const cli = cliPackages();
-const cliKnown = await Promise.all(cli.map(({ name }) => known(name)));
+// Whether npm has each package at all: a package's first version is published by hand, npm's trusted publishing being
+// set up in its settings after it
+const cliKnown = await Promise.all(cli.map(async ({ name }) => (await npmView(name, 'name')) !== undefined));
 const cliUnknown = cli.filter((_, i) => !cliKnown[i]);
 const unknown = cliUnknown.map(({ name }) => name);
 
@@ -130,23 +128,60 @@ if (process.argv.includes('--first')) {
   process.exit(0);
 }
 
+/** The files of the GitHub release, by name: the bill of materials (CycloneDX) of what the version ships, and the
+ * binaries, named by platform, for those who take them without npm */
+const makeReleaseFiles = async (): Promise<string[]> => {
+  const sbom = join(root, 'target/cli-packages', `isard-${version}.cdx.json`);
+
+  mkdirSync(join(root, 'target/cli-packages'), { recursive: true });
+  await $`bun scripts/build/sbom.ts ${sbom}`;
+
+  return [
+    sbom,
+    ...cli.map((pkg) => {
+      const file = join(root, 'target/cli-packages', binaryFile(pkg));
+
+      copyFileSync(join(binaries, pkg.name, pkg.binary), file);
+
+      return file;
+    }),
+  ];
+};
+
+/** The changelog's section of the version, without its heading */
+const releaseNotes = (): string => {
+  const changelog = readFileSync(join(root, 'CHANGELOG.md'), 'utf8');
+  const start = changelog.indexOf(`## [${version}]`);
+  const next = changelog.indexOf('\n## [', start + 1);
+
+  return changelog.slice(changelog.indexOf('\n', start) + 1, next < 0 ? undefined : next).trim();
+};
+
 if (publish) {
   // In the workflow, on the commit the checks passed on
-  if (!isardNew) {
-    console.log(`nothing new to publish: isard@${version} is on npm`);
+  const commit = process.env.RELEASE_SHA ?? (await $`git rev-parse HEAD`.text()).trim();
+  const left = await remainingFor(isard.manifest.name, version, commit);
+
+  if (left.step === 'nothing') {
+    console.log(`nothing new to publish: isard@${version} is on npm, with its GitHub release`);
     process.exit(0);
   }
-  // isard's optional dependencies must be there before it, or its installation fails
-  if (isardNew && cliUnknown.length > 0) {
-    fail(
-      `${cliUnknown.map(({ name }) => name).join(', ')} not on npm: publish their first versions by hand first (\`bun scripts/release/release.ts --first\`), then add this workflow as their trusted publisher`,
-    );
-  }
-  await $`bun run build`;
-  if (isardNew) {
+  if (left.step === 'stuck') fail(stuckMessage(version, left.commit));
+
+  // Before anything is published: a file that cannot be made stops the release while nothing of it is out
+  const files = await makeReleaseFiles();
+
+  if (left.step === 'publish') {
+    // isard's optional dependencies must be there before it, or its installation fails
+    if (cliUnknown.length > 0) {
+      fail(
+        `${cliUnknown.map(({ name }) => name).join(', ')} not on npm: publish their first versions by hand first (\`bun scripts/release/release.ts --first\`), then add this workflow as their trusted publisher`,
+      );
+    }
+    await $`bun run build`;
     // The binaries' packages first, each one not published yet (a release run again after a failure)
     for (const pkg of cli) {
-      if (await onNpm(pkg.name, version)) continue;
+      if (await npmView(`${pkg.name}@${version}`, 'version')) continue;
       layOutCliPackage(
         cliDir(pkg.name),
         pkg,
@@ -158,68 +193,47 @@ if (publish) {
     }
     prepareIsard();
     await npmPublish(isard.dir);
-
-    // The tag and the GitHub release, its notes the changelog section of the version
-    const changelog = readFileSync(join(root, 'CHANGELOG.md'), 'utf8');
-    const start = changelog.indexOf(`## [${version}]`);
-    const next = changelog.indexOf('\n## [', start + 1);
-    const notes = changelog.slice(changelog.indexOf('\n', start) + 1, next < 0 ? undefined : next).trim();
-    const sha = process.env.RELEASE_SHA ?? (await $`git rev-parse HEAD`.text()).trim();
-
-    await $`gh release create v${version} --target ${sha} --title ${`isard ${version}`} --notes ${notes}`;
-
-    // Its bill of materials (CycloneDX): the crates of its WebAssembly modules, the Python package's dependencies
-    const sbom = `isard-${version}.cdx.json`;
-
-    await $`bun scripts/build/sbom.ts ${sbom}`;
-    await $`gh release upload v${version} ${sbom}`;
-
-    // The binaries, named by platform (`isard-linux-x64`, `isard-win32-x64.exe`), for those who take them without npm
-    mkdirSync(join(root, 'target/cli-packages'), { recursive: true });
-
-    const assets = cli.map((pkg) => {
-      const asset = join(root, 'target/cli-packages', pkg.binary.replace('isard', `isard-${pkg.os}-${pkg.cpu}`));
-
-      copyFileSync(join(binaries, pkg.name, pkg.binary), asset);
-
-      return asset;
-    });
-
-    await $`gh release upload v${version} ${assets}`;
   }
+
+  // The tag and the GitHub release with its files, or those a first run did not send
+  const wanted = left.step === 'finish' ? files.filter((file) => left.files.includes(basename(file))) : files;
+
+  if (left.step === 'publish' || left.create) {
+    await $`gh release create v${version} --target ${commit} --title ${`isard ${version}`} --notes ${releaseNotes()} ${wanted}`;
+  } else await $`gh release upload v${version} ${wanted}`;
   process.exit(0);
 }
 
-if (!isardNew) fail(`nothing new to publish (isard@${version} is on npm): raise its version`);
+if (await npmView(`${isard.manifest.name}@${version}`, 'version'))
+  fail(`nothing new to publish (isard@${version} is on npm): raise its version`);
 // The build first: the types need the engine's bindings it generates
 await $`bun run build`;
 await $`bun run lint`;
 await $`bun run typecheck`;
 await $`bun run test`;
-if (isardNew) {
-  const kept = readFileSync(isard.path, 'utf8');
 
-  prepareIsard();
-  try {
-    await $`npx --yes npm@11 pack --dry-run`.cwd(isard.dir);
-  } finally {
-    // The repository's manifest back
-    writeFileSync(isard.path, kept);
-  }
+const kept = readFileSync(isard.path, 'utf8');
 
-  // The binary's package of this machine, its binary built here
-  const host = cli.find(({ os, cpu }) => os === process.platform && cpu === process.arch);
+prepareIsard();
+try {
+  await $`npx --yes npm@11 pack --dry-run`.cwd(isard.dir);
+} finally {
+  // The repository's manifest back
+  writeFileSync(isard.path, kept);
+}
 
-  if (host) {
-    await $`cargo build --release --locked -p isard-tools`;
-    layOutCliPackage(
-      cliDir(host.name),
-      host,
-      cliManifest(host, isard.manifest, version),
-      licence,
-      join(root, 'target/release', host.binary),
-    );
-    await $`npx --yes npm@11 pack --dry-run`.cwd(cliDir(host.name));
-  }
+// The binary's package of this machine, its binary built here
+const host = cli.find(({ os, cpu }) => os === process.platform && cpu === process.arch);
+
+if (host) {
+  await $`cargo build --release --locked -p isard-tools`;
+  layOutCliPackage(
+    cliDir(host.name),
+    host,
+    cliManifest(host, isard.manifest, version),
+    licence,
+    join(root, 'target/release', host.binary),
+  );
+  await $`npx --yes npm@11 pack --dry-run`.cwd(cliDir(host.name));
 }
 console.log(`isard@${version} ready: push to main, the Release workflow publishes once the checks pass`);

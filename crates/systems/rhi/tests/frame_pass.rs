@@ -1,9 +1,12 @@
-//! The frame's own pass (`Commands::frame_pass`) drawn by each backend: the same draws give the same picture, in one
-//! pass or in a pass a measured part. Without a GPU of the backend's, a test says so and passes.
+//! The frame's own pass (`Commands::frame_pass`) and a pass into a target (`Commands::pass`) drawn by each backend: the
+//! same draws give the same picture, in one pass or in a pass a measured part. Without a GPU of the backend's, a test
+//! says so and passes.
 
 #![cfg(any(feature = "wgpu", all(feature = "metal", target_vendor = "apple")))]
 
-use isard_rhi::encode::{Attachments, Backend, ColorFormat, Commands, Pipelines, RenderPass, TimedPart};
+use isard_rhi::encode::{
+    Attachments, Backend, ColorFormat, Commands, DepthOps, PassInto, Pipelines, RenderPass, TimedPart,
+};
 use isard_rhi::memory::{Image, TargetFormat};
 use isard_rhi::pipeline::{Blend, Compare, Stencil, Step, Topology, Vertices, Winding};
 use isard_rhi::reflect::Reflected;
@@ -37,7 +40,17 @@ struct Draws<P: Pipelines> {
 }
 
 impl<P: Pipelines> Draws<P> {
+    /// Into the frame's own pass
     fn new(pipelines: &P) -> Self {
+        Self::into_colors(pipelines, ColorFormat::Frame, 4)
+    }
+
+    /// Into a pass of a target's colors
+    fn for_targets(pipelines: &P) -> Self {
+        Self::into_colors(pipelines, ColorFormat::Target(TargetFormat::Packed), 1)
+    }
+
+    fn into_colors(pipelines: &P, color: ColorFormat, samples: u32) -> Self {
         let entries = ["near", "far", "red", "green", "white", "yellow"];
         let reflected = Reflected {
             resources: Vec::new(),
@@ -69,9 +82,9 @@ impl<P: Pipelines> Draws<P> {
                 .unwrap()
         };
         let frame = Attachments {
-            colors: &[ColorFormat::Frame],
+            colors: &[color],
             depth: Some(TargetFormat::Depth),
-            samples: 4,
+            samples,
         };
         let output = Attachments {
             depth: None,
@@ -161,6 +174,122 @@ fn assert_last_alone(output: &[u8]) {
     }
 }
 
+/// A pass into a target whose depth is let go after it, as the picking pass's is: red on the left half, then within the
+/// first six columns the stencil cleared and yellow behind the red; the target's image
+fn into_a_target<B: Backend>(backend: &B) -> Image {
+    let draws = Draws::for_targets(backend.pipelines());
+    let memory = backend.memory();
+    let target = memory.target(TargetFormat::Packed, (SIDE, SIDE)).unwrap();
+    let depth = memory.target(TargetFormat::Depth, (SIDE, SIDE)).unwrap();
+    let mut commands = backend.commands().unwrap();
+    let into = PassInto {
+        colors: &[&target],
+        layer: 0,
+        load: false,
+        keep_colors: true,
+        viewport: None,
+        depth: Some((&depth, DepthOps::default())),
+        mips: &[],
+    };
+
+    commands
+        .pass(&into, |pass| {
+            pass.stencil_reference(1);
+            draw(pass, &draws.red, Some([0, 0, 4, SIDE]));
+            pass.scissor(Some([0, 0, 6, SIDE]));
+            pass.clear_stencil().unwrap();
+            pass.set_pipeline(&draws.yellow);
+            pass.draw((0, 3), 1);
+            pass.stencil_reference(1);
+            draw(pass, &draws.white, Some([0, 0, 2, 2]));
+        })
+        .unwrap();
+    backend.submit(commands).unwrap();
+
+    target
+}
+
+/// The picture of `into_a_target`: the depth, the scissor and the colors outlive the stencil's clearing
+fn assert_into_a_target(picture: &[u8]) {
+    let pixel = |x: usize, y: usize| picture[(y * SIDE as usize + x) * 4..][..4].to_vec();
+
+    assert_eq!(pixel(0, 0), [255; 4], "white over the stencil cleared");
+    assert_eq!(pixel(3, 6), [255, 0, 0, 255], "yellow hidden by the depth of the red");
+    assert_eq!(pixel(5, 6), [255, 255, 0, 255], "yellow within the scissor");
+    assert_eq!(pixel(7, 6), [0; 4], "nothing out of the scissor");
+}
+
+/// A fragment that is white where the array bound holds three numbers, and reads a depth and a volume its group leaves
+/// empty
+#[cfg(feature = "reflect")]
+const LENGTH: &str = "
+@group(0) @binding(1) var<storage, read> values: array<u32>;
+@group(0) @binding(2) var sun: texture_depth_2d;
+@group(0) @binding(3) var volume: texture_3d<i32>;
+@vertex fn vertex(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
+  return vec4<f32>(f32((i << 1u) & 2u) * 2.0 - 1.0, f32(i & 2u) * 2.0 - 1.0, 0.5, 1.0);
+}
+@fragment fn fragment() -> @location(0) vec4<f32> {
+  let empty = textureLoad(sun, vec2<i32>(0), 0) + f32(textureLoad(volume, vec3<i32>(0), 0).x);
+
+  return vec4<f32>(f32(arrayLength(&values) == 3u), min(empty, 0.0), 0.0, 1.0);
+}";
+
+/// `LENGTH` drawn over a target with an array of three numbers; the target's image
+#[cfg(feature = "reflect")]
+fn length_drawn<B: Backend>(backend: &B) -> Image {
+    use isard_rhi::memory::{BufferUse, Group};
+
+    let (pipelines, memory) = (backend.pipelines(), backend.memory());
+    let module = pipelines
+        .module(LENGTH, &isard_rhi::reflect::reflect(LENGTH).unwrap(), &[])
+        .unwrap();
+    let screen = Vertices {
+        buffers: &[],
+        topology: Topology::Triangles,
+        front: Winding::Counterclockwise,
+        cull: false,
+    };
+    let target = Attachments {
+        colors: &[ColorFormat::Target(TargetFormat::Packed)],
+        depth: None,
+        samples: 1,
+    };
+    let step = Step {
+        vertex: "vertex",
+        fragment: "fragment",
+        depth_write: false,
+        compare: Compare::Always,
+        stencil: Stencil::None,
+        colors: true,
+        blend: Blend::Replace,
+    };
+    let pipeline = pipelines.pipeline(&module, screen, target, &step).unwrap();
+    let values = memory.buffer(BufferUse::Storage, &[0; 12]);
+    let image = memory.target(TargetFormat::Packed, (SIDE, SIDE)).unwrap();
+    let mut commands = backend.commands().unwrap();
+    let into = PassInto {
+        colors: &[&image],
+        layer: 0,
+        load: false,
+        keep_colors: true,
+        viewport: None,
+        depth: None,
+        mips: &[],
+    };
+
+    commands
+        .pass(&into, |pass| {
+            pass.set_pipeline(&pipeline);
+            pass.bind(&module, 0, &Group::tables(&[Some(values.object())]));
+            pass.draw((0, 3), 1);
+        })
+        .unwrap();
+    backend.submit(commands).unwrap();
+
+    image
+}
+
 /// The triangle drawn with `pipeline`, within `scissor`
 fn draw<P: Pipelines>(pass: &mut impl RenderPass<P>, pipeline: &P::Pipeline, scissor: Option<[u32; 4]>) {
     pass.scissor(scissor);
@@ -190,7 +319,7 @@ mod on_wgpu {
     use isard_rhi::wgpu::frame::{Output, Wgpu};
     use std::task::{Context, Poll, Waker};
 
-    /// wgpu drawing frames of 8 × 8, four samples a pixel; None without an adapter
+    /// wgpu drawing frames of 8 × 8, four samples a pixel; None without an adapter (never in CI)
     fn backend() -> Option<Wgpu> {
         let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
 
@@ -210,7 +339,11 @@ mod on_wgpu {
         };
 
         device
-            .inspect_err(|error| eprintln!("no wgpu adapter: {error}"))
+            .inspect_err(|error| {
+                // In CI a failure, where every test would pass undrawn
+                assert!(std::env::var_os("CI").is_none(), "no wgpu adapter: {error}");
+                eprintln!("skipped: no wgpu adapter ({error})");
+            })
             .ok()
             .map(|device| Wgpu::new(device).unwrap())
     }
@@ -258,6 +391,48 @@ mod on_wgpu {
 
         into_an_image(&backend, Output::Target);
         assert_last_alone(&backend.device.read_target().unwrap());
+    }
+
+    /// `image` read back once the GPU has drawn it
+    fn read_back(backend: &Wgpu, image: &Image) -> Vec<u8> {
+        let read = backend.memory().read(image, (0, 0, SIDE, SIDE));
+
+        backend.submit(backend.commands().unwrap()).unwrap();
+        backend.device.device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+        backend.memory().take(&read).unwrap().unwrap()
+    }
+
+    #[test]
+    fn a_stencil_cleared_in_a_target_s_pass_keeps_its_depth_and_its_scissor() {
+        let Some(backend) = backend() else {
+            return;
+        };
+
+        assert_into_a_target(&read_back(&backend, &into_a_target(&backend)));
+    }
+
+    #[cfg(feature = "reflect")]
+    #[test]
+    fn a_draw_reads_the_length_of_its_array() {
+        let Some(backend) = backend() else {
+            return;
+        };
+
+        assert_eq!(read_back(&backend, &length_drawn(&backend))[..4], [255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn a_buffer_of_a_few_bytes_keeps_them() {
+        let Some(backend) = backend() else {
+            return;
+        };
+        let memory = backend.memory();
+        let buffer = memory.buffer(isard_rhi::memory::BufferUse::Instances, &[1, 2, 3]);
+        let read = memory.read_buffer(&buffer);
+
+        backend.submit(backend.commands().unwrap()).unwrap();
+        backend.device.device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+        assert_eq!(memory.take(&read), Some(Ok(vec![1, 2, 3, 0])));
     }
 
     #[test]
@@ -322,6 +497,67 @@ mod on_metal {
         backend.submit(backend.commands().unwrap()).unwrap();
         backend.finish().unwrap();
         assert_drawn(&backend.memory().take(&drawn).unwrap().unwrap());
+    }
+
+    /// `image` read back once the GPU has drawn it
+    fn read_back(backend: &Metal, image: &Image) -> Vec<u8> {
+        let read = backend.memory().read(image, (0, 0, SIDE, SIDE));
+
+        backend.submit(backend.commands().unwrap()).unwrap();
+        backend.finish().unwrap();
+        backend.memory().take(&read).unwrap().unwrap()
+    }
+
+    #[test]
+    fn a_stencil_cleared_in_a_target_s_pass_keeps_its_depth_and_its_scissor() {
+        let Some(backend) = Metal::headless((SIDE, SIDE)) else {
+            eprintln!("no Metal device");
+            return;
+        };
+
+        assert_into_a_target(&read_back(&backend, &into_a_target(&backend)));
+    }
+
+    #[cfg(feature = "reflect")]
+    #[test]
+    fn a_draw_reads_the_length_of_its_array() {
+        let Some(backend) = Metal::headless((SIDE, SIDE)) else {
+            eprintln!("no Metal device");
+            return;
+        };
+
+        assert_eq!(read_back(&backend, &length_drawn(&backend))[..4], [255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn a_write_made_while_a_frame_is_recorded_is_seen_by_it() {
+        let Some(backend) = Metal::headless((SIDE, SIDE)) else {
+            eprintln!("no Metal device");
+            return;
+        };
+        let uniforms = backend.memory().uniforms(16);
+        let commands = backend.begin(Output::Target).unwrap().unwrap();
+
+        backend.memory().write(&uniforms, 0, &[7; 16]);
+
+        let read = backend.memory().read_buffer(&uniforms);
+
+        backend.submit(commands).unwrap();
+        backend.finish().unwrap();
+        assert_eq!(backend.memory().take(&read), Some(Ok(vec![7; 16])));
+    }
+
+    #[test]
+    fn a_frame_drawn_in_one_pass_takes_no_other() {
+        let Some(backend) = Metal::headless((SIDE, SIDE)) else {
+            eprintln!("no Metal device");
+            return;
+        };
+        let mut commands = backend.begin(Output::Target).unwrap().unwrap();
+
+        commands.frame_pass(Some(BLUE), None, |_| ()).unwrap();
+        assert!(commands.frame_pass(None, None, |_| ()).is_err());
+        backend.submit(commands).unwrap();
     }
 
     #[test]

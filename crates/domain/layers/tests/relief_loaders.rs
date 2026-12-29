@@ -8,6 +8,7 @@ use isard_layers::relief::composed::{self, Coverage, Extent, TerrainMode};
 use isard_layers::relief::dted;
 use isard_layers::relief::encodings::{self, Encoding};
 use isard_layers::relief::source::{Altitudes, Downloads, ReliefSource, Source};
+use isard_layers::xyz::host::FetchFailure;
 use isard_map::camera::tiles::TileId;
 use serde_json::Value;
 use std::cell::RefCell;
@@ -107,8 +108,10 @@ fn pixels_are_altitudes_in_their_encoding() {
             .collect();
         let floor = case["floor"].as_f64().map(|f| f as f32);
         let heights = encodings::altitudes(&rgba, encoding, floor);
+        let expected = case["heights"].as_array().unwrap();
 
-        for (k, (got, want)) in heights.iter().zip(case["heights"].as_array().unwrap()).enumerate() {
+        assert_eq!(heights.len(), expected.len(), "{} floor {floor:?}", case["encoding"]);
+        for (k, (got, want)) in heights.iter().zip(expected).enumerate() {
             assert!(
                 same(f64::from(*got), number(want), number(&fixture["tolerance"])),
                 "{} floor {floor:?}, pixel {k}: {got}, expected {want}",
@@ -158,7 +161,11 @@ fn dted_cells_read_their_heights_and_tiles() {
             (got.columns as u64, got.rows as u64),
             (read["columns"].as_u64().unwrap(), read["rows"].as_u64().unwrap())
         );
-        for (k, (h, want)) in got.heights.iter().zip(read["heights"].as_array().unwrap()).enumerate() {
+
+        let expected = read["heights"].as_array().unwrap();
+
+        assert_eq!(got.heights.len(), expected.len(), "{}: its posts", given["name"]);
+        for (k, (h, want)) in got.heights.iter().zip(expected).enumerate() {
             assert!(
                 same(f64::from(*h), number(want), 0.0),
                 "{}: post {k}: {h}, expected {want}",
@@ -270,17 +277,17 @@ struct Grids<'a> {
 
 #[expect(clippy::unused_async_trait_impl, reason = "the grids are made at once")]
 impl Downloads for Grids<'_> {
-    type Error = String;
+    fn waits_for_shared(&self) {}
 
-    async fn bytes(&self, url: &str, _: bool) -> Result<Option<Vec<u8>>, String> {
-        Err(format!("no download in the test ({url})"))
+    async fn bytes(&self, url: &str, _: bool) -> Result<Option<Vec<u8>>, FetchFailure> {
+        Err(FetchFailure::Final(format!("no download in the test ({url})").into()))
     }
 
-    async fn pixels(&self, url: &str, _: bool) -> Result<Option<Vec<u8>>, String> {
-        Err(format!("no download in the test ({url})"))
+    async fn pixels(&self, url: &str, _: bool) -> Result<Option<Vec<u8>>, FetchFailure> {
+        Err(FetchFailure::Final(format!("no download in the test ({url})").into()))
     }
 
-    async fn loader(&self, source: usize, tile: TileId, _: bool) -> Result<Option<Vec<f32>>, String> {
+    async fn loader(&self, source: usize, tile: TileId, _: bool) -> Result<Option<Vec<f32>>, FetchFailure> {
         self.loaded
             .borrow_mut()
             .push(format!("{source} {}/{}/{}", tile.z, tile.x, tile.y));
@@ -311,12 +318,8 @@ impl Downloads for Grids<'_> {
     }
 
     #[expect(clippy::unused_async_trait_impl, reason = "no COG among the recorded reliefs")]
-    async fn cog(&self, _: usize, url: &str, _: TileId, _: bool) -> Result<Option<Vec<f32>>, String> {
-        Err(format!("no COG in the fixture ({url})"))
-    }
-
-    fn unreadable(&self, why: String) -> String {
-        why
+    async fn cog(&self, _: usize, url: &str, _: TileId) -> Result<Option<Vec<f32>>, FetchFailure> {
+        Err(FetchFailure::Final(format!("no COG in the fixture ({url})").into()))
     }
 }
 

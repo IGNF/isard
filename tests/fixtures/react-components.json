@@ -12,7 +12,8 @@
           },
           "color": "#f00"
         }
-      ]
+      ],
+      ["map", "arrangeLayer", "layer#1", {}]
     ],
     [
       [
@@ -21,7 +22,8 @@
         {
           "color": "#00f"
         }
-      ]
+      ],
+      ["map", "arrangeLayer", "layer#1", {}]
     ],
     [
       [
@@ -36,7 +38,8 @@
           },
           "color": "#00f"
         }
-      ]
+      ],
+      ["map", "arrangeLayer", "layer#2", {}]
     ],
     [["map", "hasLayer", "layer#2"], ["layer#2", "remove"]]
   ],
@@ -53,7 +56,8 @@
           "radius": 3,
           "type": "circles"
         }
-      ]
+      ],
+      ["map", "arrangeLayer", "layer#1", {}]
     ],
     [
       ["layer#1", "setValues", [1]],
@@ -74,9 +78,11 @@
         "add",
         {
           "type": "streetWind",
+          "styleUrl": "https://styles.test/city.json",
           "wind": [3, 1]
         }
-      ]
+      ],
+      ["map", "arrangeLayer", "layer#1", {}]
     ],
     [
       ["layer#1", "setWind", [4, 1]],
@@ -95,10 +101,11 @@
         "layer#1",
         {
           "type": "streetWind",
-          "wind": [4, 1],
-          "source": "other"
+          "styleUrl": "https://styles.test/other.json",
+          "wind": [4, 1]
         }
-      ]
+      ],
+      ["map", "arrangeLayer", "layer#2", {}]
     ],
     [["map", "hasLayer", "layer#2"], ["layer#2", "remove"]]
   ],
@@ -108,9 +115,11 @@
         "map",
         "setClipVolume",
         {
-          "kind": "box",
-          "center": [2, 48],
-          "size": [10, 10, 10]
+          "shape": "box",
+          "position": [2, 48],
+          "width": 10,
+          "length": 10,
+          "height": 10
         }
       ],
       ["map", "on", "clipvolume", "function"]
@@ -121,9 +130,11 @@
         "map",
         "setClipVolume",
         {
-          "kind": "box",
-          "center": [2, 48],
-          "size": [20, 10, 10]
+          "shape": "box",
+          "position": [2, 48],
+          "width": 20,
+          "length": 10,
+          "height": 10
         }
       ]
     ],
@@ -135,7 +146,8 @@
         "map",
         "setFirstPerson",
         {
-          "position": [2, 48]
+          "lonLat": [2, 48],
+          "bearing": 0
         }
       ]
     ],
@@ -145,8 +157,8 @@
         "map",
         "setFirstPerson",
         {
-          "position": [2, 48.1],
-          "heading": 30
+          "lonLat": [2, 48.1],
+          "bearing": 30
         }
       ]
     ],
@@ -159,7 +171,8 @@
         "setViewshed",
         [
           {
-            "position": [2, 48, 10]
+            "position": [2, 48],
+            "height": 10
           }
         ]
       ]
@@ -170,8 +183,9 @@
         "setViewshed",
         [
           {
-            "position": [2, 48, 12],
-            "radius": 500
+            "position": [2, 48],
+            "height": 12,
+            "range": 500
           }
         ]
       ]
@@ -222,9 +236,11 @@
           "id": "mine",
           "render": "function"
         }
-      ]
+      ],
+      ["map", "arrangeLayer", "custom#1", {}],
+      ["map", "arrangeLayer", "custom#1", {}]
     ],
-    [],
+    [["map", "arrangeLayer", "custom#1", {}]],
     [
       ["map", "hasLayer", "custom#1"],
       ["custom#1", "remove"],
@@ -235,7 +251,9 @@
           "id": "mine",
           "render": "function"
         }
-      ]
+      ],
+      ["map", "arrangeLayer", "custom#2", {}],
+      ["map", "arrangeLayer", "custom#2", {}]
     ],
     [["map", "hasLayer", "custom#2"], ["custom#2", "remove"]]
   ]

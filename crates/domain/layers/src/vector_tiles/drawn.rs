@@ -25,11 +25,11 @@ use crate::vector_tiles::style_layers::{feature_ranges, ground_translation, patt
 use glam::DVec2;
 use isard_data::style::layer::LayerStyle;
 use isard_data::style::layer::{Kind, LayerAtZoom, LayerRule};
-use isard_graphic_engine::renderer::draping::{ComposedPages, Overlaid, OverlaidPages, PageScale, tile_zoom};
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Passes, Resources};
 use isard_graphic_engine::renderer::feature_tables::{FeatureTables, FeatureUniforms, Layout};
 use isard_graphic_engine::renderer::graph::Layering;
 use isard_graphic_engine::renderer::graph::Listed;
+use isard_graphic_engine::renderer::ground_pages::{GroundPages, LayerPages, PageContent, PageScale, tile_zoom};
 use isard_graphic_engine::renderer::material::PIECE_BYTES;
 use isard_graphic_engine::renderer::overlay::{DRAPE_MARGIN, DrapeStyle};
 use isard_graphic_engine::renderer::pages::bounds;
@@ -48,7 +48,7 @@ use tile::Tile;
 /// Highest block above its ground, metres, to bound the tiles in view (the tallest towers are lower)
 const MAX_HEIGHT: f64 = 1000.0;
 /// Memory of the vector tiles kept on the GPU out of view per layer (bytes): a pan back or a zoom out and in again
-/// shows them without a download. The former limit was 256 tiles (`PARKED_TILES`); the mesh of a Liberty tile of
+/// shows them without a download. The mesh of a Liberty tile of
 /// Paris (`tests/fixtures/vector-tile-geometry.json`) is 13.6 MB at level 14, 3.9 MB at 15, 0.9 MB at 16, 0.1 MB at
 /// 17 and under 0.13 MB at 18: 256 MB keeps some 256 tiles of a city's levels 16 to 18, where `vector-3d` draws
 pub const KEPT_BYTES: usize = 256 << 20;
@@ -138,9 +138,9 @@ pub struct VectorLayer {
     pub parts: Vec<[Range<usize>; 2]>,
     /// How the last frame numbered its features in the picking pass: per tile its first number
     pub pick_nodes: isard_graphic_engine::renderer::picking::Nodes,
-    /// Over the relief its fills and lines are drawn into the ground's pages (`overlaid`), not into the frame: this
-    /// frame's pages and its lists into them, the sublayers drawn there (as `at` and `shows`)
-    pages: OverlaidPages,
+    /// Its fills and lines are drawn into the ground's pages (`page_content`), not into the frame: this frame's
+    /// pages and its lists into them, the sublayers drawn there (as `at` and `shows`)
+    pages: LayerPages,
 }
 
 impl VectorLayer {
@@ -179,7 +179,7 @@ impl VectorLayer {
             pick_nodes: isard_graphic_engine::renderer::picking::Nodes::default(),
             list: DrawList::default(),
             parts: Vec::new(),
-            pages: OverlaidPages::default(),
+            pages: LayerPages::default(),
         }
     }
 
@@ -252,7 +252,7 @@ impl VectorLayer {
     /// pixels of the screen). The zoom is not in it: a page is drawn at its own tile's (`tile_zoom`), once. None
     /// while it draws none (hidden, no tile)
     #[must_use]
-    pub fn overlaid(&self, zoom: f64, bearing: f64) -> Option<Overlaid> {
+    pub fn page_content(&self, zoom: f64, bearing: f64) -> Option<PageContent> {
         use std::hash::{Hash, Hasher};
 
         if !self.shown || self.opacity <= 0.0 || self.drawn.is_empty() {
@@ -273,7 +273,7 @@ impl VectorLayer {
 
         (self.rules_set, self.under, turns.then(|| bearing.round() as i64)).hash(&mut state);
 
-        Some(Overlaid {
+        Some(PageContent {
             pieces: self
                 .tiles()
                 .map(|(_, tile)| {
@@ -287,16 +287,16 @@ impl VectorLayer {
                 .collect(),
             state: state.finish(),
             opacity: self.opacity,
-            ..Overlaid::default()
+            ..PageContent::default()
         })
     }
 
-    /// The ground's pages composed this frame under it (`overlaid`), for its lists to draw into
-    pub fn take_pages(&mut self, pages: Option<&ComposedPages>) {
+    /// The ground's pages composed this frame under it (`page_content`), for its lists to draw into
+    pub fn take_pages(&mut self, pages: Option<&GroundPages>) {
         self.pages.take(pages);
     }
 
-    /// Its lists into the frame's pages (`OverlaidPages`), each the fills and lines of its tiles reaching into the
+    /// Its lists into the frame's pages (`LayerPages`), each the fills and lines of its tiles reaching into the
     /// page, from the page's view (`stages`, `offscreen_view`)
     fn list_pages(&mut self, frame: &Frame) {
         // Out of the layer while its lists are made: its tiles read meanwhile
@@ -477,8 +477,7 @@ impl VectorLayer {
             .collect()
     }
 
-    /// Its group (3) at the slot `slot` of the sublayers': the icon atlas, the relief's ground depth, the pixels'
-    /// colors (`bound`)
+    /// Its group (3) at the slot `slot` of the sublayers': the icon atlas (`bound`)
     #[must_use]
     pub fn sublayer_bindings(&self, slot: usize) -> Group<'_> {
         self.slots.group(slot, &self.bound)
@@ -687,7 +686,7 @@ impl VectorLayer {
                     pattern: values.pattern,
                     zoom: [
                         whole as f32,
-                        (camera.zoom - whole) as f32,
+                        tiles::pattern_fade(camera.zoom),
                         values.atlas.0 as f32,
                         values.atlas.1 as f32,
                     ],
@@ -807,7 +806,10 @@ impl VectorLayer {
                     continue;
                 };
                 let polygons = tile.polygons.as_polygons();
-                let hit = tile.picks[part.clone()].iter().rev().find(|p| p.holds(&polygons, at));
+                let hit = tile.picks[part.clone()]
+                    .iter()
+                    .rev()
+                    .find(|p| tile.draws_at(p.feature, zoom) && p.holds(&polygons, at));
 
                 if let Some(p) = hit
                     && (p.feature as usize) < tile.features.count
@@ -883,7 +885,7 @@ impl isard_map::map::layer::Layer for VectorLayer {
         });
     }
 
-    fn held(&self) -> usize {
+    fn gpu_bytes(&self) -> usize {
         self.bytes()
     }
 
@@ -909,16 +911,16 @@ impl isard_map::map::layer::Layer for VectorLayer {
         Self::solid(self)
     }
 
-    fn overlaid(
+    fn page_content(
         &self,
         zoom: f64,
         bearing: f64,
         _relief: bool,
-    ) -> Option<isard_graphic_engine::renderer::draping::Overlaid> {
-        Self::overlaid(self, zoom, bearing)
+    ) -> Option<isard_graphic_engine::renderer::ground_pages::PageContent> {
+        Self::page_content(self, zoom, bearing)
     }
 
-    fn take_pages(&mut self, pages: Option<&isard_graphic_engine::renderer::draping::ComposedPages>) {
+    fn take_pages(&mut self, pages: Option<&isard_graphic_engine::renderer::ground_pages::GroundPages>) {
         Self::take_pages(self, pages);
     }
 

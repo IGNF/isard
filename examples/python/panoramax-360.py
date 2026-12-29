@@ -5,7 +5,7 @@ its place: the drag looks around, the wheel, Z and S go to the next photos."""
 
 from isard_map import Map, ref
 
-# A survey car's 360° photos of 8 May 2025, and the one the walk starts at: rue de Rivoli, by the Louvre
+# A survey car's 360° photos of 8 May 2025, and the one the walk starts at: by the Louvre, place du Carrousel
 SEQUENCE = "9fe7f3ab-14e3-4174-8731-b06e31d9577b"
 START = "b0b8a672-d1a8-4625-9ae3-7a104bb98b2d"
 

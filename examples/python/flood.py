@@ -73,7 +73,8 @@ m = Map(
     basemap="ign-plan-grey-vector",
     terrain={"model": "ign"},
 )
-# The BD TOPO buildings (bati_surf, which the style draws flat) raised to their height, 8 metres without
+# The BD TOPO buildings (bati_surf, which the style draws flat) raised to their height; their surfaces
+# without a height (cemeteries, sports grounds) left out
 m.vector_tiles(style=ref("PLAN_STYLES.grey")).vectors(
     layers=js("() => false"),
     extra_layers=[
@@ -81,7 +82,8 @@ m.vector_tiles(style=ref("PLAN_STYLES.grey")).vectors(
             "id": "buildings",
             "type": "fill-extrusion",
             "source-layer": "bati_surf",
-            "paint": {"fill-extrusion-color": "#e4e1d8", "fill-extrusion-height": ["coalesce", ["get", "hauteur"], 8]},
+            "filter": [">", ["coalesce", ["get", "hauteur"], 0], 0],
+            "paint": {"fill-extrusion-color": "#e4e1d8", "fill-extrusion-height": ["get", "hauteur"]},
         }
     ],
 )
@@ -104,7 +106,7 @@ print(f"The Seine at {level - SCALE_ZERO:.2f} m on the Austerlitz scale ({level:
 
 
 def tell(ground):
-    """The water's depth over the ground's altitude, in words"""
+    """The water's depth over the ground's altitude, both above the sea (NGF-IGN69), in words"""
     if ground is not None:
         print(f"Water {level - ground:.1f} m deep here" if ground < level else "Dry ground here")
 
@@ -112,7 +114,7 @@ def tell(ground):
 def depth(click):
     """The water's depth at a click, from the relief the map holds there"""
     if click.get("lonLat"):
-        m.elevation_at(click["lonLat"], then=tell)
+        m.altitude_above_sea(click["lonLat"], then=tell)
 
 
 m.on("click", depth)

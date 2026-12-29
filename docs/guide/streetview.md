@@ -17,7 +17,7 @@ await panoramas.show(panoramas.nearest([2.3348, 48.8506])?.index ?? 0);
 ```
 
 - **Positions** (`orientationsUrl`): GeoJSON points, Lambert-93 by default (or the CRS of the file's `crs` member,
-  or `crs`), altitudes above the geoid (NGF-IGN69) raised by the RAF20 geoid onto the IGN relief (`geoid: false` for
+  or `crs`), altitudes above the geoid (NGF-IGN69) raised by the French geoid onto the IGN relief (`geoid: false` for
   heights above the ellipsoid); each with its `id` and the vehicle's `heading`, `pitch`, `roll` in degrees, in the
   CRS's grid (turned by its meridian convergence there, `gridNorth`). `isard attitudes` prepares such a file once,
   in longitudes and latitudes, its attitudes against the true north and its heights above the ellipsoid
@@ -53,7 +53,7 @@ Without panoramas, the camera itself goes to street level:
 
 ```ts
 map.setFirstPerson({ lonLat: [2.3431, 48.8862], height: 1.7, bearing: 180, pitch: 90, fov: 75 });
-map.firstPerson; // the eye, while there is one
+map.getFirstPerson(); // the eye, while there is one
 map.setFirstPerson(undefined);
 ```
 

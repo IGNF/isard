@@ -9,6 +9,7 @@
 //! the jobs not on the tree yet (labels, trees, extrusions).
 
 use super::archive::{self, ArchivedTile};
+use isard_system::retry::may_pass;
 use isard_system::{Clock, Fetch, FetchError, IntoBytes, Priority, Request, Timeout};
 use std::time::Duration;
 
@@ -38,16 +39,15 @@ pub async fn download_or_read<F: Fetch<Body: IntoBytes + for<'a> From<&'a [u8]>>
     let Some(tile) = ArchivedTile::of_url(url) else {
         return download(fetch, clock, url, priority).await;
     };
-    let bytes = archive::tile(fetch, &tile, priority)
-        .await
-        .map_err(FetchError::Unreadable)?;
+    let bytes = archive::tile(fetch, &tile, priority).await?;
 
     Ok(bytes.map(|bytes| F::Body::from(&bytes[..])))
 }
 
 /// The bytes of the tile at `url`, `priority` its place among the page's requests; None when there is no tile there
 /// (204, 404, 410), or the page's rules refuse the URL (`setAllowedOrigins`: reported by them, never asked again). An
-/// error status is asked again after `RETRY_PAUSE`, then twice as long, `ATTEMPTS` requests in all
+/// error status that may pass (`may_pass`) is asked again after `RETRY_PAUSE`, then twice as long, `ATTEMPTS` requests
+/// in all
 ///
 /// # Errors
 ///
@@ -64,7 +64,8 @@ pub async fn download<F: Fetch>(
     loop {
         match fetch.fetch(&request).await {
             Err(FetchError::Refused) => return Ok(None),
-            Err(FetchError::Status(_)) if attempt < ATTEMPTS => {
+            // No answer fails at once: it is the tiles' own backoff that asks again
+            Err(error @ FetchError::Status(_)) if attempt < ATTEMPTS && may_pass(&error) => {
                 clock.sleep(RETRY_PAUSE * attempt).await;
                 attempt += 1;
             }
@@ -166,6 +167,15 @@ mod tests {
 
         assert_eq!(result, Err(FetchError::Status(500)));
         assert_eq!(requests.len(), 3);
+    }
+
+    #[test]
+    fn a_status_that_will_not_pass_fails_at_once() {
+        for status in [400, 401, 403] {
+            let (result, requests, _) = downloaded(vec![Err(FetchError::Status(status)); 3]);
+
+            assert_eq!((result, requests.len()), (Err(FetchError::Status(status)), 1));
+        }
     }
 
     #[test]

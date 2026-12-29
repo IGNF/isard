@@ -11,7 +11,7 @@ const turbines = map.addModels({
   ],
 });
 turbines.setInstances(moved); // instances moved, added, removed: the file stays on the GPU
-map.pickFeature(point, { layers: [turbines] }); // { layer: turbines, index, feature: undefined }
+await map.pickFeature(point, { layers: [turbines] }); // { layer: turbines, index, feature: undefined }
 ```
 
 ```python [Python]
@@ -40,10 +40,13 @@ Each instance:
 |                 |                                                                                                                            |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `lonLat`        | where its origin stands                                                                                                    |
-| `altitude`      | metres above the ground (the relief under it, as drawn), 0 by default; above the ellipsoid with `altitudeReference: 'sea'` |
+| `altitude`      | metres above the ground (the relief under it, as drawn), 0 by default; above the sea (the geoid) with `altitudeReference: 'sea'`, the ellipsoid with `'ellipsoid'` |
 | `heading`       | degrees clockwise from the north of the model's front (glTF's +Z; its up is +Y)                                            |
 | `pitch`, `roll` | degrees, nose up, right side down                                                                                          |
 | `scale`         | 1 by default: the file's metres                                                                                            |
+
+With a vertical exaggeration of the relief, a model's altitude above the sea or the ellipsoid is not exaggerated (the
+geoid height under it is), where the altitudes of lines and volumes are exaggerated with the relief.
 
 The instances are uploaded once (until they or the relief under them change), and the vertex shader puts each one in
 its east-north-up frame relative to the camera: exact at street level, on the plane and the globe (where instances past
@@ -259,6 +262,10 @@ north (`from: 'site'`: as precise as the file's site, often approximate). It sta
 the [georeferenced BIM scene](../examples/ifc-scene)). With `instances` given, they put it where they say, as for any
 model. A file that does not say where it stands is drawn nowhere without them.
 
+**Properties.** An element's `properties` hold its attributes, the property and quantity sets of its type
+(`IfcRelDefinesByType`) and its own, which replace the type's of the same names. Single values and quantities are read; a
+bounded, enumerated, list or table value is there as null.
+
 **web-ifc** (some 6 MB of script and 1.6 MB of WebAssembly) is fetched on the first IFC model from jsDelivr;
 `webIfc: '/libs/web-ifc/'` in `addModels` takes it from a folder of yours (its `web-ifc-api.js` and `web-ifc.wasm`), the
 worker importing it from a `blob:` URL (`worker-src blob:` under a Content Security Policy). The elements' properties
@@ -283,7 +290,7 @@ to leave them open): a closed mesh (a wall, a slab) shows its section as on a pl
 the picking are cut alike: what is cut casts no shadow and cannot be clicked.
 
 ```ts
-// Every volume: its foot's altitude, metres above the ground or the ellipsoid (`altitudeReference: 'sea'`), its height
+// Every volume: its foot's altitude, metres above the ground or the sea (`altitudeReference: 'sea'`), its height
 const common = {
   altitude: place.elevation - 2.05,
   altitudeReference: "sea",

@@ -1,14 +1,12 @@
-//! How high the prisms over a square of the ground reach (`prism_heights`): from below its lowest ground to above its
-//! highest, the tiles' mesh between its points allowed for. Once the height of the shadow volumes the fills were drawn
-//! as over the relief; the fills are now drawn into the ground's pages (`renderer::draping`), and only the vector
-//! tiles' range in view still reads it (`isard_layers::vector_tiles::drawn`).
+//! The range of heights a vector tile's fills span over the relief (`prism_heights`): from below the lowest ground of
+//! its square to above the highest, the ground mesh's sag between its points allowed for. The vector tiles in view are
+//! chosen by it (`isard_layers::vector_tiles::drawn`).
 
-use crate::scene::shapes;
+use crate::scene::{shapes, tile_grid};
 
-/// Grid cells across a tile of the ground: the engines' tile mesh
-const GROUND_CELLS: f64 = 16.0;
-/// Metres a margin of the prisms adds, below and above what they must hold
+/// Metres added below and above what the range must hold
 const PRISM_MARGIN: f64 = 10.0;
+
 /// How far a chord `length` metres long sags under a sphere of `radius`
 fn sag(length: f64, radius: f64) -> f64 {
     length * length / (8.0 * radius)
@@ -16,10 +14,10 @@ fn sag(length: f64, radius: f64) -> f64 {
 
 /// Bottom and top of the prisms of a tile `size` across (Mercator) in relief (metres, exaggerated as the ground is):
 /// the ground's lowest and highest altitudes over it (`ground`, before exaggeration), the bottom lowered by how far the
-/// ground's chords sag under the globe (the ground drawn at most one level coarser than the tile: 16 cells across
-/// twice its size) and by its skirts (5 % of a tile of its size), the top raised by how far the fills' own chords sag
-/// (cut at `shapes::SQUARE`); never past the body's whole range (`whole`), which holds any ground. Tight prisms are
-/// what keeps the shadow volumes cheap: their walls cover the screen in a tilted view
+/// ground's chords sag under the globe (the ground drawn at most one level coarser than the tile: `tile_grid::GRID`
+/// cells across twice its size) and by its skirts (5 % of a tile of its size), the top raised by how far the fills' own
+/// chords sag (cut at `shapes::SQUARE`); never past the body's whole range (`whole`),
+/// which holds any ground, the top's chords over it
 #[must_use]
 pub fn prism_heights(ground: (f32, f32), exaggeration: f32, size: f64, radius: f64, whole: (f64, f64)) -> (f64, f64) {
     let exaggeration = f64::from(exaggeration);
@@ -27,12 +25,15 @@ pub fn prism_heights(ground: (f32, f32), exaggeration: f32, size: f64, radius: f
     let (lo, hi) = (low.min(high), low.max(high));
     // Metres across the tile at the equator: no less anywhere else
     let metres = size * std::f64::consts::TAU * radius;
-    let ground_chord = 2.0 * metres / GROUND_CELLS * std::f64::consts::SQRT_2;
+    let ground_chord = 2.0 * metres / f64::from(tile_grid::GRID) * std::f64::consts::SQRT_2;
     let fill_chord = metres.min(shapes::SQUARE * std::f64::consts::TAU * radius) * std::f64::consts::SQRT_2;
     let bottom = lo - sag(ground_chord, radius) - 0.05 * metres - PRISM_MARGIN;
     let top = hi + sag(fill_chord, radius) + PRISM_MARGIN;
 
-    (bottom.max(whole.0).min(lo), top.min(whole.1).max(hi))
+    (
+        bottom.max(whole.0).min(lo),
+        top.min(whole.1 + sag(fill_chord, radius)).max(hi),
+    )
 }
 
 #[cfg(test)]
@@ -58,5 +59,11 @@ mod tests {
 
         assert_eq!(b3, -3250.0);
         assert!(t3 > 3000.0 && t3 < 5000.0, "{t3}");
+        // A tile of level 8 over the Himalaya: its cap's chords sag, still over Everest
+        let size = 1.0 / 256.0;
+        let (_, t8) = prism_heights((3000.0, 8849.0), 1.0, size, radius, whole);
+        let chord = size * std::f64::consts::TAU * radius * std::f64::consts::SQRT_2;
+
+        assert!(t8 - sag(chord, radius) > 8849.0, "{t8}");
     }
 }

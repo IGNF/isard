@@ -9,12 +9,19 @@
 //! (`isard_analysis::street_wind`), given back as words (`to_words`, read back by `flows_from_words`). The layer mixes
 //! the two by the wind far away (`set_wind`): a new wind needs no new solution.
 
+use super::bytes::{Reader, Writer};
 use super::layer::FlowLayer;
 use super::wind::FlowField;
 use crate::maplibre_style::load::{NoArchives, StyleInput, load_style};
 use crate::mvt::{self, GeometryType};
+use crate::xyz::template::tile_url;
+use futures_util::future::try_join_all;
+use glam::DVec2;
+use isard_geodesy::body::Body;
+use isard_geodesy::crs::lon_lat;
 use isard_graphic_engine::renderer::graph::Layering;
 use isard_graphic_engine::renderer::graph::Listed;
+use isard_graphic_engine::streaming::retry_pause;
 use isard_map::camera::Camera;
 use isard_map::map::layer::FrameScene;
 use isard_rhi::memory::Gpu;
@@ -40,9 +47,9 @@ pub struct StreetWindTask {
 /// velocities of each cell, row after row from the north
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct StreetFlows {
-    /// The wind towards the east's
+    /// For the wind towards the east: its east and north velocities
     pub east: (Vec<f32>, Vec<f32>),
-    /// The wind towards the north's
+    /// For the wind towards the north: its east and north velocities
     pub north: (Vec<f32>, Vec<f32>),
 }
 
@@ -58,29 +65,24 @@ impl StreetWindTask {
         }
     }
 
-    /// The task in bytes, for the `Tasks` port: its fields in order, numbers as f64, texts after their length (u32),
-    /// little-endian
+    /// The task in bytes, for the `Tasks` port: its fields in order
     #[must_use]
     pub fn to_bytes(&self) -> Box<[u8]> {
-        let mut out = Vec::new();
-        let text = |out: &mut Vec<u8>, text: &str| {
-            out.extend_from_slice(&(text.len() as u32).to_le_bytes());
-            out.extend_from_slice(text.as_bytes());
-        };
-        let number = |out: &mut Vec<u8>, x: f64| out.extend_from_slice(&x.to_le_bytes());
+        let mut out = Writer::default();
 
-        text(&mut out, &self.style);
-        number(&mut out, self.layers.len() as f64);
+        out.text(&self.style);
+        out.count(self.layers.len());
         for layer in &self.layers {
-            text(&mut out, layer);
+            out.text(layer);
         }
         for bound in self.bounds {
-            number(&mut out, bound);
+            out.number(bound);
         }
-        number(&mut out, f64::from(self.size.0));
-        number(&mut out, f64::from(self.size.1));
-        number(&mut out, f64::from(self.iterations));
-        out.into()
+        out.count(self.size.0 as usize);
+        out.count(self.size.1 as usize);
+        out.count(self.iterations as usize);
+
+        out.0.into()
     }
 
     /// A task read back from its bytes (`to_bytes`)
@@ -93,8 +95,8 @@ impl StreetWindTask {
         let style = read.text()?;
         let layers = (0..read.count()?).map(|_| read.text()).collect::<Result<_, _>>()?;
         let bounds = [read.number()?, read.number()?, read.number()?, read.number()?];
-        let size = (read.number()? as u32, read.number()? as u32);
-        let iterations = read.number()? as u32;
+        let size = (read.count()? as u32, read.count()? as u32);
+        let iterations = read.count()? as u32;
 
         Ok(Self {
             style,
@@ -107,7 +109,7 @@ impl StreetWindTask {
 }
 
 /// A task run (`input`: `StreetWindTask::to_bytes`): the style loaded for its vector tiles, those over the square
-/// downloaded at their deepest level, their buildings laid on its cells, the flows solved, given back in words
+/// downloaded together at their deepest level (`level_over`), their buildings laid on its cells, the flows solved, given back in words
 /// (`to_words`). A tile with nothing there holds no building
 ///
 /// # Errors
@@ -118,19 +120,36 @@ pub async fn download_and_solve<F: Fetch<Body: IntoBytes>>(fetch: &F, input: &[u
     let style = load_style(fetch, &NoArchives, StyleInput::Url(&task.style))
         .await
         .map_err(|e| e.to_string())?;
-    let z = u32::from(style.max_zoom);
+    let z = level_over(task.bounds, u32::from(style.max_zoom));
+    let tiles = tiles_over(task.bounds, z);
+    let template = &style.tiles;
+    let bodies = try_join_all(tiles.iter().map(|&(column, row)| async move {
+        let url = tile_url(template, (z as u8, world_column(column, z), row), &Body::EARTH);
+
+        fetch.fetch(&Request::new(url)).await.map_err(|e| e.to_string())
+    }))
+    .await?;
     let mut rings = Rings::default();
 
-    for (column, row) in tiles_over(task.bounds, z) {
-        let url = tile_url(&style.tiles, z, column, row);
-        let Some(body) = fetch.fetch(&Request::new(url)).await.map_err(|e| e.to_string())? else {
-            continue;
-        };
-
-        rings.add_tile(&task, z, (column, row), &body.into_bytes())?;
+    for (&tile, body) in tiles.iter().zip(bodies) {
+        if let Some(body) = body {
+            rings.add_tile(&task, z, tile, &body.into_bytes())?;
+        }
     }
 
     Ok(to_words(&solve(&task, &rings)))
+}
+
+/// The level whose tiles a square is read from: `deepest`, or the first shallower one of at most `MAX_TILES` over it
+fn level_over([west, north, east, south]: [f64; 4], deepest: u32) -> u32 {
+    let tiles = |z: &u32| {
+        let n = f64::from(1_u32 << z.min(&31));
+        let across = |from: f64, to: f64| (to * n).floor() - (from * n).floor() + 1.0;
+
+        across(west, east) * across(north, south)
+    };
+
+    (0..=deepest).rev().find(|z| tiles(z) <= MAX_TILES as f64).unwrap_or(0)
 }
 
 /// The tiles of level `z` over a square (Mercator: west, north, east, south): their column (past the antimeridian
@@ -145,15 +164,9 @@ pub fn tiles_over([west, north, east, south]: [f64; 4], z: u32) -> Vec<(i64, u32
         .collect()
 }
 
-/// The URL of a tile: its column brought back into the world's
-#[must_use]
-pub fn tile_url(template: &str, z: u32, column: i64, row: u32) -> String {
-    let n = 1_i64 << z;
-
-    template
-        .replace("{z}", &z.to_string())
-        .replace("{x}", &column.rem_euclid(n).to_string())
-        .replace("{y}", &row.to_string())
+/// A column past the antimeridian brought back into the world's at level `z`
+fn world_column(column: i64, z: u32) -> u32 {
+    column.rem_euclid(1_i64 << z.min(31)) as u32
 }
 
 /// The buildings laid on a square's cells: their rings' points (x and y interleaved, in cells from the north-west
@@ -193,35 +206,13 @@ impl Rings {
                     (f64::from(row) + f64::from(y) / extent) / n,
                 )
             };
-            let (types, lists, features) = (
-                layer.geometry_types(),
-                layer.point_list_start(),
-                layer.feature_list_start(),
-            );
 
-            for (feature, kind) in types.iter().enumerate() {
-                if *kind != GeometryType::Polygon {
+            for feature in layer.features() {
+                if feature.geometry_type() != GeometryType::Polygon {
                     continue;
                 }
 
-                let (first, end) = (features[feature] as usize, features[feature + 1] as usize);
-                let ring = |list: usize| &layer.points()[lists[list] as usize..lists[list + 1] as usize];
-                let mut list = first;
-
-                // A ring turning clockwise on screen starts a polygon, the others are its holes (the vector tile
-                // specification); a ring of no area is left out
-                while list < end {
-                    let polygon = list;
-
-                    list += 1;
-                    while list < end && signed_area(ring(list)) <= 0 {
-                        list += 1;
-                    }
-
-                    let rings: Vec<&[[i32; 2]]> = (polygon..list)
-                        .map(ring)
-                        .filter(|points| signed_area(points) != 0)
-                        .collect();
+                for rings in mvt::polygons(feature.geometry()) {
                     let (mut min, mut max) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
 
                     for &point in rings.iter().flat_map(|points| points.iter()) {
@@ -229,7 +220,7 @@ impl Rings {
 
                         (min, max) = ([min[0].min(x), min[1].min(y)], [max[0].max(x), max[1].max(y)]);
                     }
-                    if rings.is_empty() || max[0] < x0 || min[0] > x1 || max[1] < y0 || min[1] > y1 {
+                    if max[0] < x0 || min[0] > x1 || max[1] < y0 || min[1] > y1 {
                         continue;
                     }
                     self.polygon_start.push(self.ring_start.len() as u32);
@@ -248,19 +239,6 @@ impl Rings {
 
         Ok(())
     }
-}
-
-/// Twice a ring's signed area in tile units: positive when it turns clockwise on screen (y down), an exterior ring
-fn signed_area(points: &[[i32; 2]]) -> i64 {
-    let n = points.len();
-
-    (0..n)
-        .map(|i| {
-            let ([x0, y0], [x1, y1]) = (points[i], points[(i + 1) % n]);
-
-            i64::from(x0) * i64::from(y1) - i64::from(x1) * i64::from(y0)
-        })
-        .sum()
 }
 
 /// The flows of a square's streets round its buildings
@@ -348,7 +326,8 @@ pub struct Streets {
     pub layers: Vec<String>,
     /// Side of the square solved around the view, metres (default 1200)
     pub size: f64,
-    /// Side of a cell of its grid, metres (default 4): smaller, the narrow streets better seen, longer to solve
+    /// Side of a cell of its grid, metres (default 4; at most 1024 cells a side): smaller, the narrow streets better
+    /// seen, longer to solve
     pub cell: f64,
     /// The solver's sweeps (default 300)
     pub iterations: u32,
@@ -378,16 +357,19 @@ impl Streets {
     pub fn from_json(json: &str) -> Result<Self, String> {
         serde_json::from_str(json).map_err(|e| format!("a street wind layer's streets: {e}"))
     }
+
+    /// Cells a side of a square: 8 to `MAX_SIDE`. A square and cells of size 0 give NaN, which is 0 as an integer: 8
+    fn cells_a_side(&self) -> u32 {
+        ((self.size / self.cell).round() as u32).clamp(8, MAX_SIDE)
+    }
 }
 
-/// Pause before a square that failed is asked for again (ms)
-const RETRY_FIRST_MS: f64 = 1000.0;
+/// Cells a side of a square at most (the default's 300 are solved in a second or so): a cell too small for its square,
+/// or of 0, is made larger
+const MAX_SIDE: u32 = 1024;
 
-/// Longest pause before a square that failed again and again is asked for again (ms)
-const RETRY_MAX_MS: f64 = 30_000.0;
-
-/// The Earth's circumference at the equator in Web Mercator, metres
-const EARTH_METRES: f64 = 40_075_016.686;
+/// Tiles downloaded for a square at most: past them, those of a shallower level, their buildings a little simpler
+const MAX_TILES: usize = 64;
 
 /// The square a layer solved or is solving: in Mercator (west, north, east, south), its cells across and down
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -410,8 +392,8 @@ pub struct StreetWindLayer {
     asked: Option<u32>,
     /// After a failure, no square asked for before this time (ms, the host's clock)
     retry_at: f64,
-    /// The pause after the next failure (ms), doubled by each
-    wait: f64,
+    /// Failures since the last square solved: the more, the longer the pause (`retry_pause`)
+    failures: u32,
 }
 
 impl StreetWindLayer {
@@ -425,14 +407,18 @@ impl StreetWindLayer {
             square: None,
             asked: None,
             retry_at: f64::NEG_INFINITY,
-            wait: RETRY_FIRST_MS,
+            failures: 0,
         }
     }
 
     /// Where it reads its buildings and how it solves them: the square solved again at the next frame
     pub fn set_streets(&mut self, streets: Streets, tasks: &mut HostedTasks) {
         self.cancel(tasks);
-        self.square = None;
+        if let Some(square) = self.square.take()
+            && streets.style.is_empty()
+        {
+            self.clear(square);
+        }
         self.retry_at = f64::NEG_INFINITY;
         self.streets = streets;
     }
@@ -473,7 +459,7 @@ impl StreetWindLayer {
             match output.and_then(|words| flows_from_words(&words)) {
                 Ok(flows) => {
                     self.show(flows);
-                    self.wait = RETRY_FIRST_MS;
+                    self.failures = 0;
                     changed = true;
                 }
                 Err(error) => return Err(self.failed(&error, now)),
@@ -483,18 +469,17 @@ impl StreetWindLayer {
         let (x, y) = (camera.center.x, camera.center.y);
 
         if !self.at_street_level(camera) {
-            if self.square.take().is_some() {
+            if let Some(square) = self.square.take() {
                 self.cancel(tasks);
-                let none = no_field(x, y);
-
-                self.flow.set_basis(none.clone(), none);
+                self.clear(square);
                 changed = true;
             }
             return Ok(changed);
         }
 
         // Half the square in Mercator, at the view's latitude
-        let half = self.streets.size / 2.0 / (EARTH_METRES * latitude(y).to_radians().cos());
+        let half =
+            self.streets.size / 2.0 / (camera.body.circumference() * lon_lat(camera.center).y.to_radians().cos());
 
         if let Some(Square {
             bounds: [west, north, east, south],
@@ -509,7 +494,7 @@ impl StreetWindLayer {
             return Ok(changed);
         }
 
-        let sides = (self.streets.size / self.streets.cell).round().max(8.0) as u32;
+        let sides = self.streets.cells_a_side();
         let square = Square {
             bounds: [x - half, y - half, x + half, y + half],
             size: (sides, sides),
@@ -553,7 +538,11 @@ impl StreetWindLayer {
         else {
             return;
         };
-        let bounds = [longitude(west), latitude(south), longitude(east), latitude(north)];
+        // The flows are at the middles of the cells: the field's corner points lie half a cell inside the square
+        let half = DVec2::new((east - west) / f64::from(width), (south - north) / f64::from(height)) / 2.0;
+        let north_west = lon_lat(DVec2::new(west, north) + half);
+        let south_east = lon_lat(DVec2::new(east, south) - half);
+        let bounds = [north_west.x, south_east.y, south_east.x, north_west.y];
         let field = |(u, v): (Vec<f32>, Vec<f32>)| FlowField {
             width: width as usize,
             height: height as usize,
@@ -567,6 +556,14 @@ impl StreetWindLayer {
         self.flow.set_weights(self.wind.0, self.wind.1);
     }
 
+    /// Nothing shown any more of the square solved
+    fn clear(&mut self, square: Square) {
+        let [west, north, ..] = square.bounds;
+        let none = no_field(west, north);
+
+        self.flow.set_basis(none.clone(), none);
+    }
+
     /// The task in flight no longer wanted
     fn cancel(&mut self, tasks: &mut HostedTasks) {
         if let Some(id) = self.asked.take() {
@@ -577,8 +574,8 @@ impl StreetWindLayer {
     /// A square failed: asked for again after a pause, doubled for the next failure; the error said
     fn failed(&mut self, error: &str, now: f64) -> String {
         self.square = None;
-        self.retry_at = now + self.wait;
-        self.wait = (self.wait * 2.0).min(RETRY_MAX_MS);
+        self.retry_at = now + retry_pause(self.failures);
+        self.failures = self.failures.saturating_add(1);
 
         format!("the streets' wind not computed, tried again: {error}")
     }
@@ -612,7 +609,7 @@ impl isard_map::map::layer::Layer for StreetWindLayer {
 
 /// A field of no value at Mercator (`x`, `y`): no particle is born there nor moves (the map idles)
 fn no_field(x: f64, y: f64) -> FlowField {
-    let (lon, lat) = (longitude(x), latitude(y));
+    let DVec2 { x: lon, y: lat } = lon_lat(DVec2::new(x, y));
 
     FlowField {
         width: 2,
@@ -620,48 +617,6 @@ fn no_field(x: f64, y: f64) -> FlowField {
         u: vec![f32::NAN; 4],
         v: vec![f32::NAN; 4],
         bounds: [lon, lat, lon + 1e-4, lat + 1e-4],
-    }
-}
-
-/// The longitude of Mercator's `x` (0 to 1), degrees
-fn longitude(x: f64) -> f64 {
-    x * 360.0 - 180.0
-}
-
-/// The latitude of Mercator's `y` (0 to 1, down), degrees
-fn latitude(y: f64) -> f64 {
-    (std::f64::consts::PI * (1.0 - 2.0 * y)).sinh().atan().to_degrees()
-}
-
-/// A task's fields read back in `to_bytes`' order
-struct Reader<'a>(&'a [u8]);
-
-impl<'a> Reader<'a> {
-    fn take(&mut self, length: usize) -> Result<&'a [u8], String> {
-        let (taken, rest) = self
-            .0
-            .split_at_checked(length)
-            .ok_or_else(|| "a street wind task: cut short".to_owned())?;
-
-        self.0 = rest;
-
-        Ok(taken)
-    }
-
-    fn number(&mut self) -> Result<f64, String> {
-        let bytes = self.take(8)?;
-
-        Ok(f64::from_le_bytes(bytes.try_into().unwrap_or_default()))
-    }
-
-    fn count(&mut self) -> Result<usize, String> {
-        Ok(self.number()? as usize)
-    }
-
-    fn text(&mut self) -> Result<String, String> {
-        let length = u32::from_le_bytes(self.take(4)?.try_into().unwrap_or_default()) as usize;
-
-        String::from_utf8(self.take(length)?.to_vec()).map_err(|e| format!("a street wind task: {e}"))
     }
 }
 
@@ -749,9 +704,22 @@ mod tests {
     }
 
     #[test]
+    fn a_courtyard_stays_one_in_a_tile_whose_rings_turn_the_other_way() {
+        let turned = |ring: &[[i32; 2]]| ring.iter().rev().copied().collect::<Vec<_>>();
+        let outer = turned(&[[0, 0], [2048, 0], [2048, 2048], [0, 2048]]);
+        let courtyard = turned(&[[512, 512], [512, 1024], [1024, 1024], [1024, 512]]);
+        let mut rings = Rings::default();
+
+        rings
+            .add_tile(&task(), 14, (8192, 5898), &building_tile(&[&outer, &courtyard]))
+            .expect("a tile");
+        assert_eq!(rings.polygon_start.len(), 1);
+        assert_eq!(rings.ring_start.len(), 2);
+    }
+
+    #[test]
     fn a_column_past_the_antimeridian_asks_for_the_world_s_tile() {
-        assert_eq!(tile_url("{z}/{x}/{y}", 2, -1, 3), "2/3/3");
-        assert_eq!(tile_url("{z}/{x}/{y}", 2, 5, 0), "2/1/0");
+        assert_eq!([-1, 3, 5].map(|column| world_column(column, 2)), [3, 3, 1]);
     }
 
     #[test]
@@ -855,6 +823,24 @@ mod tests {
         assert!(layer.follow(&mut tasks, &street, 0.0).is_err());
         assert_eq!(layer.follow(&mut tasks, &street, 500.0), Ok(false));
         assert!(layer.follow(&mut tasks, &street, 1000.0).is_err());
+        // Failed again: twice as long
+        assert_eq!(layer.retry_at(), 3000.0);
+    }
+
+    #[test]
+    fn a_square_has_8_to_1024_cells_a_side_whatever_its_sizes() {
+        let sides = |size: f64, cell: f64| {
+            Streets {
+                size,
+                cell,
+                ..Streets::default()
+            }
+            .cells_a_side()
+        };
+
+        assert_eq!(sides(1200.0, 4.0), 300);
+        assert_eq!((sides(10.0, 4.0), sides(1200.0, 0.0)), (8, 1024));
+        assert_eq!(sides(0.0, 0.0), 8);
     }
 
     #[test]
@@ -922,5 +908,15 @@ mod tests {
         layer.flow.set_playing(true);
         assert!(!layer.flow.advance(&gpu, 0.0, &camera));
         assert!(!layer.flow.advance(&gpu, 20.0, &camera));
+    }
+
+    #[test]
+    fn a_square_is_read_from_the_deepest_level_of_few_enough_tiles() {
+        // 1 200 m at 48.86° north: 0.0000455 of the world, 12 tiles of level 18 across, 6 of level 17
+        let half = 1200.0 / 2.0 / (40_075_016.686 * 48.86_f64.to_radians().cos());
+        let square = [0.5 - half, 0.344 - half, 0.5 + half, 0.344 + half];
+
+        assert_eq!([14, 17, 18].map(|deepest| level_over(square, deepest)), [14, 17, 17]);
+        assert!(tiles_over(square, 17).len() <= MAX_TILES && tiles_over(square, 18).len() > MAX_TILES);
     }
 }

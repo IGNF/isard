@@ -158,10 +158,20 @@ const glTexelBytes = (gl: WebGL2RenderingContext, internal: number, format?: num
   return (channels[format ?? 0] ?? 4) * (channel[type ?? 0] ?? 1);
 };
 
+/** The first level of a WebGL texture (of a face of a cube map), from which `generateMipmap` makes the others */
+interface FirstLevel {
+  width: number;
+  height: number;
+  depth: number;
+  texelBytes: number;
+}
+
 /** WebGL: each object's storage as it is given, by the object bound where the call applies; taken back as deleted */
 const countWebGl = (): void => {
   const gl = WebGL2RenderingContext.prototype;
   const sizes = new WeakMap<object, Map<string, number>>();
+  /** The textures' first levels, by target (a cube map's faces have one each) */
+  const firstLevels = new WeakMap<object, Map<number, FirstLevel>>();
   /** The objects bound, by `unit:target` for the textures, by target for the buffers and renderbuffers */
   const bound = new WeakMap<WebGL2RenderingContext, Map<string, object | null>>();
   const units = new WeakMap<WebGL2RenderingContext, number>();
@@ -185,6 +195,17 @@ const countWebGl = (): void => {
     bytes += size - (parts.get(key) ?? 0);
     parts.set(key, size);
     sizes.set(object, parts);
+  };
+  /** An image given to a level of a texture; its first one kept for `generateMipmap` */
+  const setLevel = (object: object | null | undefined, target: number, level: number, image: FirstLevel) => {
+    if (!object) return;
+    set(object, `${target}:${level}`, image.width * image.height * image.depth * image.texelBytes);
+    if (level !== 0) return;
+
+    const levels = firstLevels.get(object) ?? new Map<number, FirstLevel>();
+
+    levels.set(target, image);
+    firstLevels.set(object, levels);
   };
   const drop = (object: object | null) => {
     if (!object) return;
@@ -246,16 +267,40 @@ const countWebGl = (): void => {
     const height = sized ? (args[4] as number) : (source?.height ?? 0);
     const [format, type] = (sized ? args.slice(6, 8) : args.slice(3, 5)) as number[];
 
-    set(texture(c, target ?? 0), `${target}:${level}`, width * height * glTexelBytes(c, internal ?? 0, format, type));
+    setLevel(texture(c, target ?? 0), target ?? 0, level ?? 0, {
+      width,
+      height,
+      depth: 1,
+      texelBytes: glTexelBytes(c, internal ?? 0, format, type),
+    });
   });
   wrap('texImage3D', (c, args) => {
     const [target, level, internal, width, height, depth, , format, type] = args as number[];
 
-    set(
-      texture(c, target ?? 0),
-      `${level}`,
-      (width ?? 0) * (height ?? 0) * (depth ?? 1) * glTexelBytes(c, internal ?? 0, format, type),
-    );
+    setLevel(texture(c, target ?? 0), target ?? 0, level ?? 0, {
+      width: width ?? 0,
+      height: height ?? 0,
+      depth: depth ?? 1,
+      texelBytes: glTexelBytes(c, internal ?? 0, format, type),
+    });
+  });
+  // The levels it makes, down to one texel. Storage given with its levels (`texStorage2D`) is counted already: it has no
+  // first level here
+  wrap('generateMipmap', (c, [target]) => {
+    const made = texture(c, target as number);
+
+    if (!made) return;
+    firstLevels.get(made)?.forEach(({ width, height, depth, texelBytes }, face) => {
+      // A 3D texture's depth is halved too, an array keeps its layers
+      const volume = face === c.TEXTURE_3D;
+      const levels = Math.floor(Math.log2(Math.max(width, height, volume ? depth : 1, 1)));
+
+      Array.from({ length: levels }, (_, i) => i + 1).forEach((level) => {
+        const layers = volume ? Math.max(1, depth >> level) : depth;
+
+        set(made, `${face}:${level}`, texels(width >> level, height >> level, layers, 1) * texelBytes);
+      });
+    });
   });
   wrap('texStorage2D', (c, [target, levels, internal, width, height]) => {
     const faces = target === c.TEXTURE_CUBE_MAP ? 6 : 1;
@@ -313,5 +358,7 @@ export const countGpuMemory = (): void => {
   countWebGl();
 };
 
-/** The GPU memory held now, MB: the engine's allocations and a WebGL canvas's samples */
-export const gpuMb = (): number => Math.round((bytes + canvasSamples()) / 1048576);
+/** The GPU memory held now, MB: the engine's allocations and a WebGL canvas's samples; undefined when no allocation was
+ * seen (an engine drawing from a worker), which is not 0 */
+export const gpuMb = (): number | undefined =>
+  bytes > 0 ? Math.round((bytes + canvasSamples()) / 1048576) : undefined;

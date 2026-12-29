@@ -27,11 +27,11 @@ describe('lines in space', () => {
       altitudeReference: 'ground',
     });
 
-    expect(engine.last('addLines')?.slice(4)).toEqual([Float64Array.of(210, 0), false]);
+    expect(engine.last('addLines')?.slice(4)).toEqual([Float64Array.of(210, 0), 'ground']);
     map.addLines({ data: path([[2.3, 48.8, 35]]), altitudeReference: 'sea' });
-    expect(engine.last('addLines')?.slice(4)).toEqual([Float64Array.of(35), true]);
+    expect(engine.last('addLines')?.slice(4)).toEqual([Float64Array.of(35), 'sea']);
     map.addLines({ data: path([[2.3, 48.8, 35]]) });
-    expect(engine.last('addLines')?.slice(4)).toEqual([undefined, false]);
+    expect(engine.last('addLines')?.slice(4)).toEqual([undefined, undefined]);
     // New points keep the layer in space
     measure.setData(
       path([
@@ -39,7 +39,7 @@ describe('lines in space', () => {
         [2.321, 48.841, 50],
       ]),
     );
-    expect(engine.last('setLines')?.slice(4)).toEqual([Float64Array.of(100, 50), false]);
+    expect(engine.last('setLines')?.slice(4)).toEqual([Float64Array.of(100, 50), 'ground']);
   });
 });
 
@@ -197,7 +197,6 @@ describe('layers', () => {
     const tiles = {
       vectorCompanions: () => ({
         styled: () => Promise.resolve(),
-        restyled: () => undefined,
         refresh: () => undefined,
         setFacades: () => undefined,
         setDrape: (drape?: Drape) => told.push(drape),
@@ -272,6 +271,17 @@ describe('layers', () => {
     expect(engine.args('removeLayer').length).toBe(1);
   });
 
+  test('a layer removed after its map is destroyed: nothing left to do, nothing thrown', async () => {
+    const { map } = await create();
+    const line = map.addLines({ data: [] });
+    const photos = [{ lonLat: [2, 48] as [number, number], url: 'p.jpg' }];
+    const panoramas = map.addPanoramas({ photos });
+
+    map.destroy();
+    expect(() => line.remove()).not.toThrow();
+    expect(() => panoramas.remove()).not.toThrow();
+  });
+
   test('vector tiles: none on a destroyed map (their workers would never stop)', async () => {
     const { map } = await create();
 
@@ -299,15 +309,13 @@ describe('layers', () => {
     const { map, engine } = await create({ zoom: 12 });
     const style = {
       version: 8 as const,
-      sources: { v: { type: 'vector' as const, tiles: ['https://t/{z}/{x}/{y}'] } },
+      sources: {
+        v: { type: 'vector' as const, tiles: ['https://t/{z}/{x}/{y}'] },
+        relief: { type: 'raster' as const, tiles: ['https://t/shade/{z}/{x}/{y}.png'], maxzoom: 6, tileSize: 256 },
+      },
       layers: [{ id: 'shade', type: 'raster' as const, source: 'relief', maxzoom: 7 }],
     };
-    const tiles = new VectorTiles(map, { style }, async () => ({
-      style,
-      tiles: 'https://t/{z}/{x}/{y}',
-      maxzoom: 14,
-      rasters: { relief: { tiles: 'https://t/shade/{z}/{x}/{y}.png', maxzoom: 6, tileSize: 256 } },
-    }));
+    const tiles = new VectorTiles(map, { style });
     const ground = tiles.vectors();
     const before = engine.args('addRaster').length;
 
@@ -328,13 +336,7 @@ describe('layers', () => {
       sources: { v: { type: 'vector' as const, tiles: ['https://t/{z}/{x}/{y}'] } },
       layers: [{ id: 'names', type: 'symbol' as const, source: 'v', 'source-layer': 'place' }],
     };
-    // The style as the engine loads it (the fake engine loads none)
-    const tiles = new VectorTiles(map, { style }, async () => ({
-      style,
-      tiles: 'https://t/{z}/{x}/{y}',
-      maxzoom: 14,
-      rasters: {},
-    }));
+    const tiles = new VectorTiles(map, { style });
     const ground = tiles.vectors();
     const labels = tiles.labels();
     const settled = () => new Promise((r) => setTimeout(r, 20));
@@ -398,5 +400,38 @@ describe('layers', () => {
     // Only the first layer still on the map
     expect(engine.args('removeLayer').slice(removed)).toEqual([[id]]);
     expect(internals.vectorSets.size).toBe(0);
+  });
+});
+
+describe('the order of a layer and its companions', () => {
+  const tiles = (id: string) => ({ url: `https://tiles.example/${id}/{z}/{x}/{y}.png`, id });
+  /** The map's layers by their names, from the lowest */
+  const names = (map: object, named: Record<string, Layer>) =>
+    (Reflect.get(map, 'layers') as Layer[]).flatMap((layer) =>
+      Object.keys(named).filter((name) => named[name] === layer),
+    );
+
+  test('moved with its companions, which keep their places around it; another moved under it goes under them', async () => {
+    const { map } = await create();
+    const [low, under, layer, over, high] = ['low', 'under', 'layer', 'over', 'high'].map((id) =>
+      map.addRaster(tiles(id)),
+    ) as Layer[] as [Layer, Layer, Layer, Layer, Layer];
+    const named = { low, under, layer, over, high };
+
+    layer.companions.push(over, under);
+    layer.moveBefore(undefined);
+    expect(names(map, named)).toEqual(['low', 'high', 'under', 'layer', 'over']);
+    layer.moveBefore(low);
+    expect(names(map, named)).toEqual(['under', 'layer', 'over', 'low', 'high']);
+    high.moveBefore(layer);
+    expect(names(map, named)).toEqual(['high', 'under', 'layer', 'over', 'low']);
+  });
+
+  test('a layer waiting for a map destroyed first is done waiting', async () => {
+    const { map } = await create();
+    const idle = map.whenIdle();
+
+    map.destroy();
+    await expect(idle).resolves.toBeUndefined();
   });
 });

@@ -5,17 +5,16 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { MILSYMBOL_URL } from '../js/cdn.ts';
 
 const root = join(import.meta.dir, '..');
 const out = join(root, 'src/isard_map/static/widget.js');
-const isard: unknown = JSON.parse(readFileSync(join(root, '../typescript/package.json'), 'utf8'));
-const version =
-  typeof isard === 'object' && isard !== null && 'version' in isard && typeof isard.version === 'string'
-    ? isard.version
-    : undefined;
+const { version, devDependencies }: { version?: string; devDependencies?: Record<string, string> } = JSON.parse(
+  readFileSync(join(root, '../typescript/package.json'), 'utf8'),
+);
+/** milsymbol (MIT), which `isard/military` draws its symbols with, its version the one isard is tested with */
+const milsymbol = devDependencies?.milsymbol;
 
-if (!version) throw new Error('no version in packages/typescript/package.json');
+if (!version || !milsymbol) throw new Error('packages/typescript/package.json: no version, or no milsymbol');
 
 const built = await Bun.build({
   entrypoints: [join(root, 'js/widget.ts')],
@@ -27,9 +26,8 @@ const built = await Bun.build({
       name: 'isard-from-jsdelivr',
       setup: (build) => {
         // isard and its entry points (isard/geoplateforme…), from the same folder
-        // milsymbol, which isard/military's symbols are drawn with, at the version isard is tested with
         build.onResolve({ filter: /^milsymbol$/ }, () => ({
-          path: MILSYMBOL_URL,
+          path: `https://cdn.jsdelivr.net/npm/milsymbol@${milsymbol}/index.js`,
           external: true,
         }));
         build.onResolve({ filter: /^isard(\/[a-z]+)?$/ }, ({ path }) => ({

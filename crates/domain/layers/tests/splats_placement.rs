@@ -1,6 +1,5 @@
-//! The one-tile tileset of a scene of splats placed by hand (`city::splats`), against its characterization
-//! (`tests/fixtures/splats-placement.json`, recorded on the SDK's former `lidar/splats.ts` before the placement moved
-//! here, slice 20.6): for positions on both hemispheres, headings, scales, the three up axes and a radius, the up axis
+//! The one-tile tileset of a scene of splats placed by hand (`city::splats`), against
+//! what was recorded (`tests/fixtures/splats-placement.json`): for positions on both hemispheres, headings, scales, the three up axes and a radius, the up axis
 //! told to the decoder, the bounding sphere, the file as the content and the root's transform to a micrometre.
 
 use isard_layers::city::splats::{Placement, tileset};
@@ -44,7 +43,10 @@ fn the_tilesets_are_the_ones_recorded() {
         ];
 
         for (made, recorded) in pairs {
-            for (m, r) in numbers(made).iter().zip(numbers(recorded)) {
+            let (made, recorded) = (numbers(made), numbers(recorded));
+
+            assert_eq!(made.len(), recorded.len(), "{url}: its numbers");
+            for (m, r) in made.iter().zip(&recorded) {
                 assert!((m - r).abs() < 1e-6, "{url}: {m} against {r}");
             }
         }

@@ -5,7 +5,7 @@
 
 use glam::DVec2;
 use isard_geodesy::crs::{
-    self as geo, CrsParameters, Named, Registry, epsg_code as code_of, grid_north_of as numeric_grid_north,
+    self as geo, CrsParameters, Named, PolarScale, Registry, epsg_code as code_of, grid_north_of as numeric_grid_north,
 };
 use isard_geodesy::projection::Ellipsoid;
 use js_sys::{Array, Float64Array, Function, Reflect};
@@ -36,6 +36,15 @@ fn write(p: DVec2) {
 #[must_use]
 pub fn epsg_code(name: &str) -> Option<u32> {
     code_of(name)
+}
+
+/// Whether altitudes given with positions in the CRS named are above the geoid (NGF-IGN69) unless the page says:
+/// Lambert-93 and the CC zones (`isard_geodesy::file_crs`, the rule of a point cloud's files too)
+#[cfg_attr(isard_api, api(function, module = "geodesy", internal))]
+#[wasm_bindgen(js_name = geoidByDefault)]
+#[must_use]
+pub fn geoid_by_default(name: &str) -> bool {
+    isard_geodesy::file_crs::geoid_by_default(code_of(name), None)
 }
 
 /// A coordinate reference system isard computes (its doc, the SDK's, on its `impl` block). `GeodesyCrs` in
@@ -353,8 +362,7 @@ pub fn polar_stereographic(a: f64, f: f64, north: bool, lat_ts: f64, k0: f64, lo
     projected(CrsParameters::Polar {
         ellipsoid: Ellipsoid::new(a, f),
         north,
-        lat_ts,
-        k0,
+        scale: PolarScale::of_numbers(lat_ts, k0),
         lon0,
         false_origin: (x0, y0),
     })
@@ -382,8 +390,8 @@ pub struct PolarStereographicParameters {
 }
 
 /// Transverse Mercator (EPSG method 9807) by Krüger's series to the sixth order (Karney, 2011), angles in degrees, on
-/// an ellipsoid of semi-major axis `a` and flattening `f` (default GRS80): exact to the tenth of a millimetre within
-/// 4000 km of the central meridian. The projection of the UTM zones
+/// an ellipsoid of semi-major axis `a` and flattening `f` (default GRS80): under 5 nm of error within
+/// 3900 km of the central meridian (Karney's figure). The projection of the UTM zones
 #[cfg_attr(
     isard_api,
     api(

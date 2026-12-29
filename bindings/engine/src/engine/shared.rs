@@ -33,7 +33,7 @@ impl Shared {
     }
 }
 
-/// The format of the picking pass's target (`engine::pick`): a feature's number and the layer's ordinal
+/// The format of the picking pass's target (`engine::picking::pick`): a feature's number and the layer's ordinal
 #[cfg(target_arch = "wasm32")]
 pub const PICK_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 

@@ -7,28 +7,31 @@
 //!   isard assets <folder> --base <the URL it is served at> [--only ifc,fonts,styles] [--last-code 0x24f]
 
 use crate::Args;
+use isard_layers::labels::candidates::layer_fonts;
+use isard_layers::labels::glyphs::GLYPHS_URL;
+use isard_layers::maplibre_style::json::Json;
+use isard_layers::maplibre_style::sprites::sprite_file;
 use isard_layers::vector_tiles::known_styles::style_urls;
-use isard_layers::xyz::template::encode_component;
+use isard_system::url::component;
 use serde_json::{Map, Value, json};
 use std::path::Path;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-/// web-ifc's folder on its CDN, as the SDK's workers load it (TS `WEB_IFC`, `decoding/protocol.ts`)
+/// web-ifc's folder on its CDN, as the SDK's workers load it (TS `WEB_IFC`, `decoding/tasks.ts`)
 const WEB_IFC: &str = "https://cdn.jsdelivr.net/npm/web-ifc@0.0.78/";
 /// web-ifc's files, as its worker loads them
 const IFC_FILES: [&str; 2] = ["web-ifc-api.js", "web-ifc.wasm"];
-/// The fonts of the labels by default (TS `GLYPHS_URL`, `cartography/glyphs.ts`)
-const GLYPHS_URL: &str = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf";
 /// The fonts of the symbol layers that name none (TS `DEFAULT_FONT` and its bold and italic, `cartography/glyphs.ts`)
 const LABEL_FONTS: [&str; 3] = ["Noto Sans Regular", "Noto Sans Bold", "Noto Sans Italic"];
-/// The last character of the fonts' ranges fetched by default: every range
+/// The last character of the fonts' ranges fetched by default: the first 65,536 characters
 const LAST_CODE: u32 = 0xffff;
-/// A sprite's files: their extension and pixel ratio, and their suffix in the folder; its index and its image first
-const SPRITE_FILES: [(&str, u32, &str); 4] = [
-    ("json", 1, ".json"),
-    ("png", 1, ".png"),
-    ("json", 2, "@2x.json"),
-    ("png", 2, "@2x.png"),
+/// A sprite's files: their extension, whether they are a high-density screen's, and their suffix in the folder; its
+/// index and its image first
+const SPRITE_FILES: [(&str, bool, &str); 4] = [
+    ("json", false, ".json"),
+    ("png", false, ".png"),
+    ("json", true, "@2x.json"),
+    ("png", true, "@2x.png"),
 ];
 /// Files fetched at once
 const PARALLEL: usize = 8;
@@ -76,40 +79,43 @@ fn ranges(last_code: u32) -> Vec<String> {
         .collect()
 }
 
-/// The fonts of a style's labels: the first of each symbol layer's `text-font`, named as the labels' tasks fetch them
-fn style_fonts(style: &Value) -> Vec<String> {
+/// The fonts of a style's labels: all those each symbol layer's `text-font` can give, named as the labels' tasks fetch
+/// them; an error for a layer whose fonts are only known from its features
+fn style_fonts(style: &Value) -> Result<Vec<String>, String> {
     let mut fonts: Vec<String> = Vec::new();
     let layers = style["layers"].as_array().map_or(&[][..], Vec::as_slice);
 
     for layer in layers.iter().filter(|l| l["type"] == "symbol") {
-        if let Some(font) = layer["layout"]["text-font"][0].as_str() {
-            let font = isard_layers::labels::candidates::label_font(font);
+        let text_font = layer["layout"]
+            .get("text-font")
+            .map(|json| Json::parse(&json.to_string()).map_err(|_| "text-font: not JSON".to_owned()))
+            .transpose()?;
+        let of_layer = layer_fonts(text_font.as_ref()).ok_or_else(|| {
+            format!(
+                "the layer {} computes the names of its fonts from its features ({}): which to gather is not known",
+                layer["id"], layer["layout"]["text-font"]
+            )
+        })?;
 
+        for font in of_layer {
             if !fonts.contains(&font) {
                 fonts.push(font);
             }
         }
     }
 
-    fonts
+    Ok(fonts)
 }
 
-/// A sprite's file of `extension` at `ratio` (`…@2x.png`), its query kept after it (TS `spriteFile`)
-fn sprite_file(url: &str, extension: &str, ratio: u32) -> String {
-    let suffix = format!("{}.{extension}", if ratio > 1 { "@2x" } else { "" });
-
-    match url.find(['?', '#']) {
-        Some(query) => format!("{}{suffix}{}", &url[..query], &url[query..]),
-        None => format!("{url}{suffix}"),
-    }
-}
-
-/// `task` done on each of `items`, `PARALLEL` at a time; the first error
+/// `task` done on each of `items`, `PARALLEL` at a time. After an error no other is started, and it is returned
 fn pooled<T: Sync>(items: &[T], task: impl Fn(&T) -> Result<(), String> + Sync) -> Result<(), String> {
     let next = AtomicUsize::new(0);
+    let failed = AtomicBool::new(false);
     let work = || -> Result<(), String> {
-        while let Some(item) = items.get(next.fetch_add(1, Ordering::Relaxed)) {
-            task(item)?;
+        while !failed.load(Ordering::Relaxed)
+            && let Some(item) = items.get(next.fetch_add(1, Ordering::Relaxed))
+        {
+            task(item).inspect_err(|_| failed.store(true, Ordering::Relaxed))?;
         }
 
         Ok(())
@@ -146,8 +152,8 @@ fn local_style(
     for (id, url) in sprites {
         let mut found = Vec::new();
 
-        for (extension, ratio, suffix) in SPRITE_FILES {
-            let bytes = get(&sprite_file(&url, extension, ratio))?;
+        for (extension, high_density, suffix) in SPRITE_FILES {
+            let bytes = get(&sprite_file(&url, extension, high_density))?;
 
             if let Some(bytes) = &bytes {
                 write(&format!("sprites/{name}/{id}{suffix}"), bytes)?;
@@ -218,12 +224,12 @@ pub(crate) fn gather(what: &Gather, get: Get, write: Write, log: &mut dyn FnMut(
         fonts.extend(LABEL_FONTS.map(|font| (font.to_owned(), GLYPHS_URL.to_owned())));
         hosted.insert("glyphs".into(), json!(glyphs));
     }
-    for (_, style) in &styles {
+    for (name, style) in &styles {
         let Some(from) = style["glyphs"].as_str() else {
             continue;
         };
 
-        for font in style_fonts(style) {
+        for font in style_fonts(style).map_err(|e| format!("the style {name}: {e}"))? {
             if !fonts.iter().any(|(f, _)| *f == font) {
                 fonts.push((font, from.to_owned()));
             }
@@ -240,9 +246,7 @@ pub(crate) fn gather(what: &Gather, get: Get, write: Write, log: &mut dyn FnMut(
             .collect();
 
         pooled(&files, |(font, url, range)| {
-            let url = url
-                .replace("{fontstack}", &encode_component(font))
-                .replace("{range}", range);
+            let url = url.replace("{fontstack}", &component(font)).replace("{range}", range);
 
             match get(&url)? {
                 Some(bytes) => write(&format!("fonts/{font}/{range}.pbf"), &bytes),
@@ -388,6 +392,28 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_file_stops_the_others() {
+        let started = AtomicUsize::new(0);
+        let files: Vec<usize> = (0..1000).collect();
+        // The first one fails at once, the others arrive slowly
+        let error = pooled(&files, |&file| {
+            started.fetch_add(1, Ordering::Relaxed);
+
+            if file == 0 {
+                return Err("no network".into());
+            }
+
+            std::thread::sleep(std::time::Duration::from_millis(5));
+
+            Ok(())
+        });
+
+        assert_eq!(error, Err("no network".to_owned()));
+        // Those under way when it failed, or a few more on a busy machine
+        assert!(started.into_inner() < 200);
+    }
+
+    #[test]
     fn web_ifc_copied_and_what_to_give_the_map_returned() {
         let files = IFC_FILES
             .iter()
@@ -410,10 +436,8 @@ mod tests {
 
     #[test]
     fn fonts_by_range_and_styles_rewritten_to_the_folder_their_sources_kept() {
-        let font = |url: &str, name: &str, range: &str| {
-            url.replace("{fontstack}", &encode_component(name))
-                .replace("{range}", range)
-        };
+        let font =
+            |url: &str, name: &str, range: &str| url.replace("{fontstack}", &component(name)).replace("{range}", range);
         let mut files = HashMap::from([
             (font(OFM, "Noto Sans Regular", "0-255"), "noto 0".to_owned()),
             (font(OFM, "Noto Sans Regular", "256-511"), "noto 256".to_owned()),
@@ -471,15 +495,57 @@ mod tests {
     }
 
     #[test]
-    fn a_sprite_s_files_keep_its_query() {
+    fn every_font_an_expression_can_give_is_gathered() {
+        let fonts = |text_font: Value| {
+            style_fonts(&json!({ "layers": [
+                { "id": "names", "type": "symbol", "layout": { "text-font": text_font } },
+                { "id": "roads", "type": "line" }
+            ] }))
+        };
+        let by_zoom = json!([
+            "step",
+            ["zoom"],
+            ["literal", ["Noto Sans Bold"]],
+            12,
+            ["literal", ["Noto Sans Italic"]]
+        ]);
+        let by_class = json!([
+            "match",
+            ["get", "class"],
+            "city",
+            ["literal", ["Noto Sans Bold"]],
+            ["literal", ["Open Sans"]]
+        ]);
+
+        assert_eq!(fonts(json!(["Open Sans", "Arial"])).unwrap(), ["Open Sans Regular"]);
         assert_eq!(
-            sprite_file("https://s.org/sprite?key=1", "png", 2),
-            "https://s.org/sprite@2x.png?key=1"
+            fonts(json!(["literal", ["Noto Sans Bold"]])).unwrap(),
+            ["Noto Sans Bold"]
         );
+        assert_eq!(fonts(by_zoom).unwrap(), ["Noto Sans Bold", "Noto Sans Italic"]);
         assert_eq!(
-            sprite_file("https://s.org/sprite", "json", 1),
-            "https://s.org/sprite.json"
+            fonts(json!({ "stops": [[0, ["Noto Sans Bold"]], [12, ["Noto Sans Italic"]]] })).unwrap(),
+            ["Noto Sans Bold", "Noto Sans Italic"]
         );
+        // The default font too, that of a feature without a class
+        assert_eq!(
+            fonts(by_class).unwrap(),
+            ["Noto Sans Bold", "Noto Sans Regular", "Open Sans Regular"]
+        );
+        // A layer that names none
+        assert_eq!(
+            style_fonts(&json!({ "layers": [{ "id": "names", "type": "symbol" }] })).unwrap(),
+            ["Noto Sans Regular"]
+        );
+        assert!(
+            fonts(json!(["array", ["get", "font"]])).is_ok(),
+            "an operator isard does not know: its labels take the default font"
+        );
+        assert!(fonts(json!(["get", "font"])).is_err_and(|e| e.contains("names")));
+    }
+
+    #[test]
+    fn the_ranges_of_the_fonts_go_to_the_last_character() {
         assert_eq!(ranges(511), ["0-255", "256-511"]);
     }
 

@@ -3,6 +3,7 @@
 //! as it is uploaded.
 
 use crate::xyz::native::decoding_threads;
+use futures_util::future::join_all;
 use isard_graphic_engine::renderer::images::{self, MeshImage, MeshImages};
 use isard_rhi::memory::Gpu;
 use isard_system::native::images::Image;
@@ -27,26 +28,33 @@ impl MeshImage for FileImage {
     }
 }
 
-/// Reads a file's images (each its bytes and media type) on the decoding threads (`set_images`), given to `done` once
-/// all are, none where one cannot be read
+/// Reads a file's images (each its bytes and media type) on the decoding threads (`set_images`), side by side, given to
+/// `done` once all are, none where one cannot be read (told in the console)
 pub fn decode_images(encoded: Vec<(Rc<[u8]>, String)>, done: Box<dyn FnOnce(MeshImages)>) {
     isard_system::native::local::spawn(async move {
-        let mut read: MeshImages = Vec::with_capacity(encoded.len());
+        let images = encoded.into_iter().map(|(bytes, mime)| async move {
+            file_image(bytes, &mime)
+                .await
+                .inspect_err(|error| isard_system::platform::warn(&format!("An image of a 3D file not read: {error}")))
+                .ok()
+                .map(|image| Box::new(image) as _)
+        });
 
-        for (bytes, mime) in encoded {
-            read.push(file_image(bytes, &mime).await.map(|image| Box::new(image) as _));
-        }
-        done(read);
+        done(join_all(images).await);
     });
 }
 
-/// An image of a file (`bytes` of media type `mime`), at its own size, straight alpha; None if it cannot be read
-async fn file_image(bytes: Rc<[u8]>, mime: &str) -> Option<FileImage> {
+/// An image of a file (`bytes` of media type `mime`), at its own size, straight alpha
+async fn file_image(bytes: Rc<[u8]>, mime: &str) -> Result<FileImage, String> {
     if mime == "image/ktx2" {
-        return Some(FileImage::Ktx2(bytes));
+        return Ok(FileImage::Ktx2(bytes));
     }
 
-    let decoded = decoding_threads()?.decode(bytes.to_vec(), DecodeSize::Own).await.ok()?;
+    let decoded = decoding_threads()
+        .ok_or("no decoding thread")?
+        .decode(bytes.to_vec(), DecodeSize::Own)
+        .await
+        .map_err(|error| error.to_string())?;
 
-    Some(FileImage::Decoded(decoded.image))
+    Ok(FileImage::Decoded(decoded.image))
 }

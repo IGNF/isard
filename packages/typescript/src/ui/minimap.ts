@@ -7,6 +7,7 @@ import type { FeatureCollection } from '../data/features.ts';
 import { minimapOutline, minimapView } from '../map/module.api.ts';
 import { GeoMap } from '../map.ts';
 import type { Basemap } from '../types.ts';
+import { defined } from '../util/defined.ts';
 import type { Control } from './controls.ts';
 
 export interface MinimapOptions {
@@ -37,7 +38,7 @@ export class MinimapControl implements Control {
   private stop: (() => void) | undefined;
 
   constructor(options: MinimapOptions = {}) {
-    this.options = { basemap: 'ign-plan-grey', zoomOffset: 4, size: 160, color: '#e3342f', ...options };
+    this.options = { basemap: 'ign-plan-grey', zoomOffset: 4, size: 160, color: '#e3342f', ...defined(options) };
   }
 
   onAdd(map: GeoMap): HTMLElement {
@@ -63,6 +64,7 @@ export class MinimapControl implements Control {
       projection: 'mercator',
       interactive: false,
       attributionControl: false,
+      ...(map.assetsUrl && { assetsUrl: map.assetsUrl }),
     }).then(
       (mini) => {
         if (state.removed) {

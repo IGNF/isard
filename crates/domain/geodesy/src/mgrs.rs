@@ -4,12 +4,13 @@
 //! UTM: its zone (1 to 60, the 6° strips from 180° W; Norway's 32 V and Svalbard's 31 to 37 X their exceptions), its
 //! hemisphere, its easting and northing in metres (the zone's transverse Mercator on WGS 84, EPSG:326zz or 327zz).
 //! MGRS: the same with its latitude band (C to X, 8° each, X 12°), its 100 km square (two letters) and its digits
-//! within it (1 to 5 each: 10 km to 1 m). Between 80° S and 84° N: the polar caps (UPS) are not written.
+//! within it (1 to 5 each: 10 km to 1 m). Between 80° S and 84° N: the polar caps (UPS) are not written. The letters'
+//! origins and the exceptions' zones match the `mgrs` library (`proj4js/mgrs`).
 
 use crate::coordinate_text;
 use crate::projection::{Ellipsoid, Transverse};
 use glam::DVec2;
-use std::fmt::{self, Write as _};
+use std::fmt;
 
 /// The latitude bands, from 80° S, 8° each (X 12°, to 84° N)
 const BANDS: &[u8; 20] = b"CDEFGHJKLMNPQRSTUVWX";
@@ -99,7 +100,7 @@ pub fn utm_zone(lon: f64, lat: f64) -> u32 {
     if (56.0..64.0).contains(&lat) && (3.0..12.0).contains(&lon) {
         return 32;
     }
-    if (72.0..84.0).contains(&lat) && (0.0..42.0).contains(&lon) {
+    if (72.0..=84.0).contains(&lat) && (0.0..42.0).contains(&lon) {
         return match lon {
             l if l < 9.0 => 31,
             l if l < 21.0 => 33,
@@ -201,26 +202,18 @@ pub fn to_mgrs(lon: f64, lat: f64, precision: u32) -> Result<String, MgrsError> 
     let utm = to_utm(lon, lat, None)?;
     let digits = precision.min(5);
     let square = square_id(utm.zone, utm.easting, utm.northing);
-    let mut text = grid_zone(utm.zone, lat);
+    let square = format!("{} {square}", grid_zone(utm.zone, lat));
 
-    text.push(' ');
-    text += &square;
-
-    if digits > 0 {
-        let unit = 10f64.powi(5 - digits as i32);
-        let within = |value: f64| ((value % SQUARE) / unit).floor() as u64;
-        let width = digits as usize;
-
-        // Writing into a String cannot fail
-        let _ = write!(
-            text,
-            " {:0width$} {:0width$}",
-            within(utm.easting),
-            within(utm.northing)
-        );
+    if digits == 0 {
+        return Ok(square);
     }
 
-    Ok(text)
+    let unit = 10f64.powi(5 - digits as i32);
+    let within = |value: f64| ((value % SQUARE) / unit).floor() as u64;
+    let (easting, northing) = (within(utm.easting), within(utm.northing));
+    let width = digits as usize;
+
+    Ok(format!("{square} {easting:0width$} {northing:0width$}"))
 }
 
 /// A UTM position as one line, its eastings and northings to the metre (`31N 448252 5411954`)
@@ -327,8 +320,27 @@ fn parse(text: &str) -> Option<MgrsText> {
     })
 }
 
+/// Whether a text is written as a polar caps' position: its band, its square's two letters, then digits (`ZAH 12345
+/// 12345`)
+fn is_polar(text: &str) -> bool {
+    let compact: Vec<u8> = text
+        .bytes()
+        .filter(|b| !b.is_ascii_whitespace())
+        .map(|b| b.to_ascii_uppercase())
+        .collect();
+
+    matches!(compact.as_slice(), [band, column, row, digits @ ..]
+        if POLAR_BANDS.contains(band)
+            && column.is_ascii_uppercase()
+            && row.is_ascii_uppercase()
+            // Without them, any word of three letters would do ("Bar")
+            && !digits.is_empty()
+            && digits.iter().all(u8::is_ascii_digit))
+}
+
 /// Reads an MGRS position (`31UDQ5212312345`, `31U DQ 52123 12345`, lower case too): the middle of the square it
-/// names
+/// names, though the text itself designates its south-west corner. The middle is the least error for a position whose
+/// digits were cut
 ///
 /// # Errors
 /// `NotMgrs` for a text that is none; `UnpairedDigits` for digits that are not two halves of 0 to 5 each;
@@ -336,9 +348,8 @@ fn parse(text: &str) -> Option<MgrsText> {
 /// polar caps' positions (UPS).
 pub fn from_mgrs(text: &str) -> Result<MgrsPosition, MgrsError> {
     let not_mgrs = || MgrsError::NotMgrs(text.to_owned());
-    let first = text.trim_start().bytes().next().map(|b| b.to_ascii_uppercase());
 
-    if first.is_some_and(|b| POLAR_BANDS.contains(&b)) {
+    if is_polar(text) {
         return Err(MgrsError::Polar(text.to_owned()));
     }
 
@@ -371,6 +382,8 @@ pub fn from_mgrs(text: &str) -> Result<MgrsPosition, MgrsError> {
     let south = -80.0 + band as f64 * 8.0;
     let north = if parts.band == b'X' { 84.0 } else { south + 8.0 };
     let band_northing = to_utm(f64::from(zone) * 6.0 - 183.0, south, Some(zone))?.northing;
+    // The first repetition of the row that is not wholly south of the band. A square of slack: a parallel's northing is
+    // not the same across the zone
     let northing = row_northing + ROW_CYCLE * ((band_northing - row_northing - SQUARE) / ROW_CYCLE).ceil();
     let utm = Utm {
         zone,
@@ -379,7 +392,7 @@ pub fn from_mgrs(text: &str) -> Result<MgrsPosition, MgrsError> {
         northing,
     };
     let lon_lat = from_utm(&utm)?;
-    // The middle of the square named, within the band but for half the square (a degree of latitude, 111 km)
+    // The middle of a square cut by the band's edge can lie up to half a square outside the band (111 km a degree)
     let slack = precision / 2.0 / 111_000.0 + 1e-9;
 
     if lon_lat.y < south - slack || lon_lat.y > north + slack {
@@ -434,5 +447,21 @@ mod tests {
             assert!(from_mgrs(text).is_err(), "{text}");
         }
         assert_eq!(to_utm(0.0, 85.0, None), Err(MgrsError::OutOfRange));
+        assert!(matches!(from_mgrs("ZAH 12345 12345"), Err(MgrsError::Polar(_))));
+        assert!(matches!(from_mgrs("Bar"), Err(MgrsError::NotMgrs(_))));
+        for name in ["Berlin", "Bordeaux", "Annecy"] {
+            assert!(matches!(from_mgrs(name), Err(MgrsError::NotMgrs(_))), "{name}");
+        }
+    }
+
+    #[test]
+    fn svalbard_s_zones_hold_to_84_degrees_north() {
+        // 32 X does not exist
+        assert_eq!(utm_zone(10.0, 84.0), 33);
+
+        let text = to_mgrs(10.0, 84.0, 5).unwrap();
+        let back = from_mgrs(&text).unwrap().lon_lat;
+
+        assert!((back - DVec2::new(10.0, 84.0)).length() < 1e-4, "{text} {back}");
     }
 }

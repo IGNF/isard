@@ -109,8 +109,7 @@ export class Interaction {
     container.addEventListener('wheel', wheel, { passive: false });
     this.cleanup.push(() => container.removeEventListener('wheel', wheel));
     listen('dblclick', (e) => {
-      if (this.gestures.doubleClickZoom && !this.map.getFirstPerson())
-        this.map.engine.zoomBy(e.shiftKey ? -1 : 1, ...this.local(e));
+      if (this.gestures.doubleClickZoom) this.map.engine.zoomBy(e.shiftKey ? -1 : 1, ...this.local(e));
     });
     listen('contextmenu', (e) => e.preventDefault());
 
@@ -155,17 +154,27 @@ export class Interaction {
     return [e.clientX - this.rect.left, e.clientY - this.rect.top];
   }
 
+  /** Whether one pointer dragged turns the map (`rotate`), or pans it */
+  private drags(rotate: boolean): boolean {
+    return rotate ? this.gestures.dragRotate : this.gestures.dragPan;
+  }
+
   private down(e: PointerEvent): void {
     this.map.canvas.setPointerCapture(e.pointerId);
 
     const point = this.local(e);
     const rotate = e.button === 2 || e.ctrlKey || e.shiftKey;
     const touches = e.pointerType === 'touch' ? [...this.pointers.values()].length + 1 : 1;
-    const { dragPan, dragRotate, touch } = this.gestures;
 
-    // A gesture turned off: the pointer left to the page (a second finger, a turn, a pan)
-    if ((touches > 1 && !touch) || (rotate && !dragRotate) || (!rotate && touches === 1 && !dragPan)) return;
+    // Two fingers' gestures turned off: the second left to the page
+    if (touches > 1 && !this.gestures.touch) return;
     this.pointers.set(e.pointerId, { point, start: point, button: e.button, rotate, moved: [0, 0] });
+    // Its gesture turned off: the map not held, the pointer followed for its click alone
+    if (touches === 1 && !this.drags(rotate)) {
+      this.moved = false;
+
+      return;
+    }
     // A new gesture: told again from here (the engine's `grab` below)
     this.pointers.forEach((q) => {
       q.moved = [0, 0];
@@ -176,7 +185,8 @@ export class Interaction {
     } else {
       this.map.engine.clearPivot();
     }
-    this.moved = false;
+    // A gesture of several fingers is no click
+    this.moved = this.pointers.size > 1;
     // Grabbing the map stops what moves it by itself (inertia, wheel zoom) and any running animation
     this.map.engine.grab();
     this.map.animate(undefined);
@@ -203,6 +213,10 @@ export class Interaction {
     // Two fingers: a tilt or a pinch, once told; a turn; a pan (at street level, each turns the eye)
     if (this.pointers.size === 2 && other) {
       engine.twoFingers(...p.point, ...point, ...other.point, ...p.moved, ...other.moved, this.gestures.rotateSpeed);
+    } else if (!this.drags(p.rotate)) {
+      p.point = point;
+
+      return;
     } else if (p.rotate) {
       engine.turn(dx, dy, this.gestures.rotateSpeed);
     } else {
@@ -225,7 +239,13 @@ export class Interaction {
 
       return;
     }
-    if (!p.rotate && this.pointers.size === 0 && !this.map.getFirstPerson() && this.gestures.inertia) {
+    if (
+      !p.rotate &&
+      this.drags(false) &&
+      this.pointers.size === 0 &&
+      !this.map.getFirstPerson() &&
+      this.gestures.inertia
+    ) {
       this.map.engine.release(...p.point);
     }
   }

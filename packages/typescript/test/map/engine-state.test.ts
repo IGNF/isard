@@ -1,8 +1,8 @@
 /**
  * The engine's state a map gives it, characterized: the engine's calls at creation for a few option sets, the calls of
  * each scene setter and reading, and the calls a new engine gets after a device loss (the settings replayed, the
- * quality, the swipe). Recorded from the hand-written map before its methods were declared in Rust; an intended
- * difference is written in the fixture's `stated`.
+ * quality, the swipe). Recorded: a change of these calls shows here, and one meant is written in the fixture's
+ * `stated`.
  *
  *   ISARD_RECORD_ENGINE_STATE=1 bun test test/map/engine-state.test.ts    records the fixture again
  */

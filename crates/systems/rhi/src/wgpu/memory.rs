@@ -1,7 +1,7 @@
 //! The GPU's memory port (`memory::Gpu`) on wgpu: the buffers and tables the layers hold by handle,
 //! made and written here, looked up when a pass is encoded (`objects`), freed once given back and the lists made again
 //! (`release`, at the start of a frame). The groups binding them are made here too, kept by the object each holds as
-//! its own (`group`: an index, no hashing a draw) and dropped with the first object they bind freed.
+//! its own (`try_group`: an index, no hashing a draw) and dropped with the first object they bind freed.
 
 use super::device::DEPTH;
 use super::mips::Mips;
@@ -26,9 +26,9 @@ pub const fn array_layers(n: u32) -> u32 {
 }
 
 /// Copies a decoded image of the platform, `size` texels, into layer `layer` of `texture` (RGBA8) with its top-left
-/// corner at `origin` (texels), as much of it as the texture holds, straight alpha: its pixels written, the browser's image copied by the GPU
-/// (`copy_external_image_to_texture`). `Memory::copy_image`'s, and the engine's for its textures made outside the
-/// memory (a raster's polar caps, a panorama's images)
+/// corner at `origin` (texels), as much of it as the texture holds, straight alpha: its pixels written, the browser's
+/// image copied by the GPU (`copy_external_image_to_texture`). `Memory::copy_image`'s, and the engine's for its textures made outside the
+/// memory
 pub fn copy_image(
     queue: &wgpu::Queue,
     image: ImageSource<'_>,
@@ -116,8 +116,8 @@ pub struct Objects {
     buffers: Slots<wgpu::Buffer>,
     tables: Slots<(wgpu::Texture, wgpu::TextureView)>,
     /// The textures behind the images, by number: an array made here (`Gpu::array`: a raster source's pool, its
-    /// texture kept), or a view of the engine's kept by handle (`Memory::image`: the icon atlas, the relief's ground
-    /// depth, a vector layer's pixels' colors)
+    /// texture kept), or a view of the engine's kept by handle (`Memory::keep_view`: the icon atlas, the relief's
+    /// ground depth, a vector layer's pixels' colors)
     images: Slots<(Option<wgpu::Texture>, wgpu::TextureView)>,
 }
 
@@ -210,8 +210,8 @@ pub struct GroupKey {
 /// Groups by the number of what they are kept by, a few each
 type Kept = Vec<Vec<(GroupKey, wgpu::BindGroup)>>;
 
-/// The groups an owner keeps at most: the ground's draws of a frame (the ground alone, a stack of raster layers or
-/// two, the relief round a viewshed's observers)
+/// The groups an owner keeps at most: those of a frame's few draws that take the same textures in other company. Fewer,
+/// and a group is made again at every frame; more, and what it holds is let go later
 const KEPT: usize = 4;
 
 /// The memory of a device
@@ -394,14 +394,6 @@ impl Memory {
         Image::new(id, self.released.clone())
     }
 
-    /// A buffer of the engine's kept by handle, which groups described bind (`memory::Group`): a view's uniforms
-    pub fn keep_buffer(&self, buffer: wgpu::Buffer) -> Buffer {
-        let size = buffer.size();
-        let Handle(id) = self.objects.borrow_mut().buffers.insert(buffer);
-
-        Buffer::new(id, size, self.released.clone())
-    }
-
     /// A table's texture kept, its handle given
     fn keep(&self, texture: wgpu::Texture, table_format: TableFormat) -> Table {
         let size = (texture.width(), texture.height());
@@ -411,13 +403,8 @@ impl Memory {
         Table::new(id, table_format, size, self.released.clone())
     }
 
-    /// The group binding what `key` says, made by `make` the first time
-    pub fn group(&self, key: GroupKey, make: impl FnOnce(&Objects) -> wgpu::BindGroup) -> wgpu::BindGroup {
-        self.try_group(key, |objects| Some(make(objects)))
-            .unwrap_or_else(|| unreachable!("made above"))
-    }
-
-    /// The same, none when `make` cannot make it (an object it binds gone)
+    /// The group binding what `key` says, made by `make` the first time; none when `make` cannot make it (an object it
+    /// binds gone)
     pub fn try_group(
         &self,
         key: GroupKey,
@@ -495,7 +482,7 @@ impl Memory {
                 wgpu::TextureUsages::COPY_SRC,
                 wgpu::TextureAspect::All,
             ),
-            // Its depth read (compared), its stencil the 3D Tiles' stand-ins'
+            // Its depth read (compared), its stencil tested and marked by the draws
             TargetFormat::Depth => (DEPTH, wgpu::TextureUsages::empty(), wgpu::TextureAspect::DepthOnly),
             // A layer's own depth off the frame, not read
             TargetFormat::DepthAlone => (
@@ -831,6 +818,13 @@ impl Gpu for Memory {
         }
 
         let (width, height) = levels[0].size;
+
+        if !width.is_multiple_of(4) || !height.is_multiple_of(4) {
+            return Err(format!(
+                "{format:?} image of {width} × {height}: its sides are not multiples of 4, as WebGPU asks"
+            ));
+        }
+
         let most = self.device.limits().max_texture_dimension_2d;
 
         if width.max(height) > most {
@@ -1054,14 +1048,20 @@ pub const fn texture_format(format: ArrayFormat) -> wgpu::TextureFormat {
     }
 }
 
-/// A buffer of `usage` holding `bytes` (at least 4: a buffer is never empty)
+/// A buffer of `usage` holding `bytes`, zeros after them up to 4 bytes (a buffer is never empty)
 #[inline(never)]
 fn buffer(device: &wgpu::Device, usage: wgpu::BufferUsages, bytes: &[u8]) -> wgpu::Buffer {
     use wgpu::util::DeviceExt as _;
 
+    let mut contents = std::borrow::Cow::Borrowed(bytes);
+
+    if bytes.len() < 4 {
+        contents.to_mut().resize(4, 0);
+    }
+
     device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
         label: Some("features"),
-        contents: if bytes.len() < 4 { &[0; 4] } else { bytes },
+        contents: &contents,
         usage,
     })
 }

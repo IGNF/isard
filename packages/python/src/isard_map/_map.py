@@ -3,15 +3,17 @@
 from __future__ import annotations
 
 import pathlib
+import weakref
 from collections.abc import Callable, Sequence
 from typing import Any
 
 import anywidget
 import traitlets
 
-from ._data import camel, options, to_geojson
-from ._js import JsObject, to_js
+from ._data import camel, options, plain, to_geojson
+from ._js import JsObject, names_page_object, to_js
 from ._map_api import MapApi
+from ._replay import Replay
 
 
 class Map(MapApi, anywidget.AnyWidget):
@@ -39,12 +41,17 @@ class Map(MapApi, anywidget.AnyWidget):
         options it was given, those left as None out"""
         self._clicks: list[Callable[[dict[str, Any]], None]] = []
         self._ids = 0
-        # The calls made before the map is shown, sent once it is there
-        self._ready = False
-        self._pending: list[dict[str, Any]] = []
         # The functions given to the page (`{ $callback }`), and what waits for a call's answer, by number
         self._callbacks: dict[int, Callable[..., Any]] = {}
         self._answers: dict[int, Callable[[Any], Any]] = {}
+        # The page's objects the notebook holds, by handle, and those of the layers removed
+        self._objects: weakref.WeakValueDictionary[str, JsObject] = weakref.WeakValueDictionary()
+        self._gone: weakref.WeakSet[JsObject] = weakref.WeakSet()
+        # The calls sent again to each view of the map as it is shown (a cell run again, the page reloaded), which makes
+        # its map anew
+        self._replay = Replay(held=self._objects.__contains__, awaited=self._answers.__contains__)
+        # Whether a view was shown: before, there is nobody to send to
+        self._shown = False
         # Dates, isard's exports and the like as the page reads them (`sun={"date": datetime(...)}`)
         self.options = to_js(self, options(settings))
         self.on_msg(self._message)
@@ -53,25 +60,47 @@ class Map(MapApi, anywidget.AnyWidget):
 
     def add(self, type: str, data: Any = None, id: str | None = None, **settings: Any) -> str | JsObject:
         """Adds a layer of a kind of `map.add` (`'circles'`, `'lines'`, `'fills'`, `'extrusions'`, `'tiles3d'`,
-        `'models'`…) with its options; its id, given or made, is returned. A layer of the same id is replaced."""
-        if isinstance(data, JsObject):
-            # Data the page holds (a handle: bytes read there, BD TOPO's buildings…): the layer made there
-            return self._invoke("map", "add", ({"type": type, "data": data, **settings},), {})
+        `'models'`…) with its options; its id, given or made, is returned. A layer of the same id is replaced.
+        With `data` the page holds (a handle), or an option that names one of its objects (`before=layer`,
+        `drape={"raster": layer}`, a `ref`), the layer itself is returned, which has no id."""
+        values = settings.pop("values", None)
+        given = {camel(k): to_js(self, v, camel(k)) for k, v in settings.items() if v is not None}
+        # (Every option looked at: a Python function is refused in any of them)
+        in_page = [names_page_object(option) for option in given.values()]
+        if isinstance(data, JsObject) or any(in_page):
+            if id is not None:
+                raise ValueError("isard: a layer of an object the page holds takes no id: keep the layer returned")
+            if values is not None:
+                raise ValueError("isard: a layer of an object the page holds takes no values")
+            # Bytes read there, BD TOPO's buildings, a raster draped…: the layer made there
+            source = {} if data is None else {"data": data}
+            return self._invoke("map", "add", ({"type": type, **source, **given},), {})
         self._ids += 1
         key = id or f"{type}-{self._ids}"
-        spec = {"id": key, "type": type, **options(settings)}
+        spec = {"id": key, "type": type, **given}
+        if values is not None:
+            spec["values"] = plain(values)
         if data is not None:
             spec["data"] = to_geojson(data)
         self.layers = [*(layer for layer in self.layers if layer["id"] != key), spec]
         return key
 
     def set_data(self, id: str, data: Any) -> None:
-        """A layer's data, given anew (the layer kept, its data set in place)"""
+        """A layer's data, given anew (the layer kept, its data set in place); a `KeyError` for an id not on the map"""
+        self._check_layer(id, "set_data(data)")
         self.layers = [{**layer, "data": to_geojson(data)} if layer["id"] == id else layer for layer in self.layers]
 
     def remove(self, id: str) -> None:
-        """Takes a layer away"""
+        """Takes a layer away; a `KeyError` for an id not on the map"""
+        self._check_layer(id, "remove()")
         self.layers = [layer for layer in self.layers if layer["id"] != id]
+
+    def _check_layer(self, id: str, method: str) -> None:
+        """An error when `id` names none of the notebook's layers; `method`: what a handle is asked instead"""
+        if isinstance(id, JsObject):
+            raise TypeError(f"isard: a layer the page holds has no id: call its own {method}")
+        if all(layer["id"] != id for layer in self.layers):
+            raise KeyError(f"isard: no layer {id!r} on the map")
 
     # isard's API
 
@@ -131,8 +160,10 @@ class Map(MapApi, anywidget.AnyWidget):
         if then is not None:
             self._answers[self._ids] = then
             message["answer"] = True
+        result = JsObject(self, handle)
+        self._objects[handle] = result
         self._post(message)
-        return JsObject(self, handle)
+        return result
 
     def _callback(self, function: Callable[..., Any]) -> int:
         self._ids += 1
@@ -140,10 +171,22 @@ class Map(MapApi, anywidget.AnyWidget):
         return self._ids
 
     def _post(self, message: dict[str, Any]) -> None:
-        if self._ready:
+        self._record(message)
+        if self._shown:
             self.send(message)
-        else:
-            self._pending.append(message)
+
+    def _record(self, message: dict[str, Any]) -> None:
+        """Keeps a call for the next views, unless it is about a layer removed: a new view does not have it"""
+        target = message.get("target")
+        if self._objects.get(target) in self._gone:
+            self._gone.add(self._objects[message["handle"]])
+            return
+        if message["method"] == "remove" and not message["args"]:
+            gone = self._replay.remove(target)
+            if gone is not None:
+                self._gone.update(self._objects[handle] for handle in gone if handle in self._objects)
+                return
+        self._replay.add(message)
 
     def _call(self, method: str, *args: Any) -> None:
         self._ids += 1
@@ -153,15 +196,17 @@ class Map(MapApi, anywidget.AnyWidget):
 
     def _message(self, _widget: Any, content: dict[str, Any], _buffers: Any) -> None:
         if content.get("kind") == "ready":
-            self._ready = True
-            for message in self._pending:
-                self.send(message)
-            self._pending.clear()
+            calls = self._replay.messages(animated=not self._shown)
+            self._shown = True
+            self.send({"kind": "replay", "view": content.get("view"), "messages": calls})
         if content.get("kind") == "event" and content.get("callback") in self._callbacks:
             self._callbacks[content["callback"]](*content.get("args", []))
         if content.get("kind") == "result" and content.get("id") in self._answers:
             self._answers.pop(content["id"])(content.get("value"))
         if content.get("kind") == "failed":
+            self._answers.pop(content.get("id"), None)
+            print(f"isard: {content.get('message')}")
+        if content.get("kind") == "error":
             print(f"isard: {content.get('message')}")
         if content.get("kind") == "click":
             click = content["click"]

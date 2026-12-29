@@ -1,6 +1,7 @@
 //! Geodesy of the body the map is drawn on (the Earth's WGS 84 by default): body-centered coordinates (ECEF,
 //! EPSG:4978 on the Earth, the frame of 3D Tiles) to longitude, latitude and height, and the local east-north-up axes.
 
+use crate::projection::Ellipsoid;
 use glam::DVec3;
 use std::f64::consts::PI;
 
@@ -19,8 +20,8 @@ pub struct Body {
 impl Body {
     /// The WGS 84 ellipsoid
     pub const EARTH: Self = Self {
-        radius: 6_378_137.0,
-        flattening: 1.0 / 298.257_223_563,
+        radius: Ellipsoid::WGS84.a,
+        flattening: Ellipsoid::WGS84.f,
         // Its dry land, from the shore of the Dead Sea (-430 m) up past the summit of Everest (8849 m)
         relief: (-450.0, 8900.0),
     };
@@ -55,8 +56,23 @@ impl Body {
 
     /// Length of the equator (m): the width of the Web Mercator world
     #[must_use]
-    pub fn circumference(&self) -> f64 {
+    pub const fn circumference(&self) -> f64 {
         2.0 * PI * self.radius
+    }
+
+    /// Its mean radius (m), (2a + b) / 3: the sphere distances are laid out on where its flattening does not count (the
+    /// Earth's: 6 371 008.8 m)
+    #[must_use]
+    pub fn mean_radius(&self) -> f64 {
+        self.radius * (1.0 - self.flattening / 3.0)
+    }
+
+    /// Metres of a degree of latitude, and of longitude at the equator: a 360th of the equator (111.32 km on the
+    /// Earth, where the mean sphere gives 111.19), as Web Mercator scales its world. Turns degrees into metres over a
+    /// few metres or a few kilometres, where the flattening does not matter
+    #[must_use]
+    pub const fn metres_per_degree(&self) -> f64 {
+        self.circumference() / 360.0
     }
 
     /// Half the width of the Web Mercator world (m): its bounds in the body's Mercator metres (EPSG:3857 on the Earth)
@@ -87,28 +103,33 @@ impl Body {
         )
     }
 
-    /// Body-centered coordinates to longitude, latitude (degrees) and ellipsoidal height (m): Bowring's method,
-    /// refined three times (sub-millimetre near the surface)
+    /// Body-centered coordinates to longitude, latitude (degrees) and ellipsoidal height (m): the latitude by
+    /// three passes of the usual fixed-point iteration on N, the prime vertical's radius, written with `atan2` so that
+    /// it holds on the polar axis (within 0.5 mm up to 36 000 km), ±90° on the polar axis, 0 at the center. Within
+    /// about 43 km of the center, inside the ellipsoid's evolute, a place has several normals: the latitude is then not
+    /// to be relied on
     #[must_use]
     pub fn from_ecef(&self, p: DVec3) -> DVec3 {
         let (a, e2) = (self.radius, self.e2());
+
+        // Every latitude is the center's
+        if p == DVec3::ZERO {
+            return DVec3::new(0.0, 0.0, -a);
+        }
+
         let lon = p.y.atan2(p.x);
         let r = p.x.hypot(p.y);
         let mut lat = p.z.atan2(r * (1.0 - e2));
 
+        // Without a division by r nor by cos φ: both are 0 on the polar axis
         for _ in 0..3 {
             let n = a / (1.0 - e2 * lat.sin().powi(2)).sqrt();
-            let h = r / lat.cos() - n;
 
-            lat = p.z.atan2(r * (1.0 - e2 * n / (n + h)));
+            lat = p.z.atan2(r - e2 * n * lat.cos());
         }
 
-        let n = a / (1.0 - e2 * lat.sin().powi(2)).sqrt();
-        let h = if lat.cos().abs() > 1e-9 {
-            r / lat.cos() - n
-        } else {
-            p.z.abs() - n * (1.0 - e2)
-        };
+        let (sin, cos) = lat.sin_cos();
+        let h = r * cos + p.z * sin - a * (1.0 - e2 * sin * sin).sqrt();
 
         DVec3::new(lon.to_degrees(), lat.to_degrees(), h)
     }
@@ -118,7 +139,7 @@ impl Body {
     ///
     /// Up is the ellipsoid's normal at the position, `(x/a², y/a², z/b²)` normalized, the normal Cesium's
     /// `eastNorthUpToFixedFrame` uses (`Ellipsoid.geodeticSurfaceNormal`): the geodetic normal on the surface, within
-    /// 5e-7 rad of `enu` at the position's longitude and latitude a kilometre above. On the polar axis, east is +Y as
+    /// 6e-7 rad of `enu` at the position's longitude and latitude a kilometre above. On the polar axis, east is +Y as
     /// `enu` gives at longitude 0 (Cesium's convention). `p` must not be the body's center.
     #[must_use]
     pub fn enu_at(&self, p: DVec3) -> [DVec3; 3] {
@@ -188,6 +209,21 @@ mod tests {
     }
 
     #[test]
+    fn a_place_on_the_polar_axis_or_at_the_center_has_a_latitude_and_a_height() {
+        let polar_radius = Body::EARTH.radius * (1.0 - Body::EARTH.flattening);
+
+        for (z, lat, h) in [
+            (polar_radius, 90.0, 0.0),
+            (-polar_radius - 1000.0, -90.0, 1000.0),
+            (0.0, 0.0, -Body::EARTH.radius),
+        ] {
+            let place = from_ecef(DVec3::new(0.0, 0.0, z));
+
+            assert!((place - DVec3::new(0.0, lat, h)).length() < 1e-6, "{z}: {place}");
+        }
+    }
+
+    #[test]
     fn enu_at_the_poles_is_enu_at_longitude_zero() {
         for lat in [90.0, -90.0] {
             let at = enu_at(to_ecef(0.0, lat, 0.0));
@@ -237,14 +273,17 @@ mod tests {
     }
 
     #[test]
-    fn lille_rtc_center_is_on_the_ground() {
-        // RTC_CENTER of a tile of the Lille photomesh
+    fn lille_rtc_center_is_where_proj_places_it() {
+        // RTC_CENTER of a tile of the Lille photomesh, and where PROJ 9.8.0 places it:
+        // `echo 4056896.270481 202047.449822 4900910.163548 | cct -d 9 -I +proj=cart +ellps=WGS84`
         let g = from_ecef(DVec3::new(4_056_896.270_481, 202_047.449_822, 4_900_910.163_548));
 
+        // Within the round trip's tolerances: a tenth of a millimetre
         assert!(
-            (g.x - 2.85).abs() < 0.1 && (g.y - 50.55).abs() < 0.1 && g.z.abs() < 2000.0,
+            (g.x - 2.851_171_986).abs() < 1e-9 && (g.y - 50.536_677_278).abs() < 1e-9,
             "{g}"
         );
+        assert!((g.z + 47.348_922).abs() < 1e-4, "{g}");
     }
 
     #[test]

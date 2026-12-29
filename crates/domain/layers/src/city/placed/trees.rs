@@ -6,7 +6,7 @@ use super::{Placed, hash, in_tile, is, kept, layer_named, lon_lat, positive, til
 use crate::city::in_rings;
 use crate::city::models::Instance;
 use crate::maplibre_style::Style;
-use crate::mvt::{GeometryType, TileFeature, TileLayer, Value};
+use crate::mvt::{self, GeometryType, TileFeature, TileLayer, Value};
 use isard_map::camera::tiles::TileId;
 
 /// Whether a style layer is OpenMapTiles' grass (the lawns of parks and gardens among it)
@@ -72,42 +72,11 @@ pub fn conifer_share(feature: TileFeature<'_>) -> f64 {
     } else if leaf == Some("mixed") || nature.contains("mixte") {
         0.5
     } else if text("class") == Some("wood") {
+        // Of a wood that does not say: isard's own shares, no inventory gives them
         if text("subclass") == Some("forest") { 0.35 } else { 0.15 }
     } else {
         0.0
     }
-}
-
-/// Twice a ring's signed area: positive for a ring turning clockwise on screen (y down), an outline
-fn twice_area(ring: &[[i32; 2]]) -> f64 {
-    let n = ring.len();
-
-    (0..n)
-        .map(|i| {
-            let ([xi, yi], [xj, yj]) = (ring[i].map(f64::from), ring[(i + 1) % n].map(f64::from));
-
-            xi * yj - xj * yi
-        })
-        .sum()
-}
-
-/// A feature's polygons: each an outline and the holes after it
-fn polygons_of(feature: TileFeature<'_>) -> Vec<Vec<&[[i32; 2]]>> {
-    let mut polygons: Vec<Vec<&[[i32; 2]]>> = Vec::new();
-
-    for ring in feature.geometry() {
-        let area = twice_area(ring);
-
-        if area > 0.0 {
-            polygons.push(vec![ring]);
-        } else if area < 0.0
-            && let Some(last) = polygons.last_mut()
-        {
-            last.push(ring);
-        }
-    }
-
-    polygons
 }
 
 /// A point scattered over a polygon: where (tile units), and a number in [0, 1) for its size and heading
@@ -120,14 +89,8 @@ type Scattered = ([f64; 2], f64);
 #[must_use]
 pub fn scatter(rings: &[&[[i32; 2]]], extent: f64, spacing: f64, tile: TileId, max_cells: f64) -> Vec<Scattered> {
     let outer = rings.first().copied().unwrap_or_default();
-    let [mut x0, mut y0, mut x1, mut y1] = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
-
-    for &[x, y] in outer {
-        let (x, y) = (f64::from(x), f64::from(y));
-
-        (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
-    }
-    (x0, y0, x1, y1) = (x0.max(0.0), y0.max(0.0), x1.min(extent), y1.min(extent));
+    let [x0, y0, x1, y1] = crate::city::box_of(outer);
+    let (x0, y0, x1, y1) = (x0.max(0.0), y0.max(0.0), x1.min(extent), y1.min(extent));
 
     if !positive(spacing) || x0 >= x1 || y0 >= y1 {
         return Vec::new();
@@ -141,6 +104,7 @@ pub fn scatter(rings: &[&[[i32; 2]]], extent: f64, spacing: f64, tile: TileId, m
     };
     let (cx0, cx1) = ((x0 / cell).floor() as i64, (x1 / cell).ceil() as i64);
     let (cy0, cy1) = ((y0 / cell).floor() as i64, (y1 / cell).ceil() as i64);
+    // The multipliers of known hashes (FNV, MurmurHash2, MurmurHash3), here only to tell the tiles apart
     let seed = i64::from(
         (u32::from(tile.z) + 1).wrapping_mul(0x0100_0193)
             ^ tile.x.wrapping_mul(0x5bd1_e995)
@@ -169,11 +133,12 @@ fn number_of(k: f64) -> i64 {
 
 /// The trees over the polygons kept by the style's layers in a tile (`spacing[s]` metres apart in style layer `s`, 0:
 /// none), scale 0.75 to 1.25, kind 1 a conifer (as many as its wood's `conifer_share`), else 0; past `max_trees`,
-/// thinned evenly
+/// thinned evenly. A wood in several style layers (a color and a pattern) has its trees once
 #[must_use]
 pub fn trees(layers: &[TileLayer], style: &Style, tile: TileId, spacing: &[f64], max_trees: usize) -> Vec<Placed> {
     // Metres across the tile at its middle: the cells in tile units
     let across = tile_metres(tile);
+    let mut seen = std::collections::HashSet::new();
     let mut found: Vec<(Scattered, f64, f64)> = Vec::new();
 
     for (s, layer) in style.layers.iter().enumerate() {
@@ -190,13 +155,17 @@ pub fn trees(layers: &[TileLayer], style: &Style, tile: TileId, spacing: &[f64],
         let cell = metres / across * extent;
 
         for feature in data.features() {
-            if !is(feature, GeometryType::Polygon) || !kept(style, s, feature, tile.z) {
+            if !is(feature, GeometryType::Polygon)
+                || seen.contains(&(&raw const *data, feature.index()))
+                || !kept(style, s, feature, tile.z)
+            {
                 continue;
             }
+            seen.insert((&raw const *data, feature.index()));
 
             let conifers = conifer_share(feature);
 
-            for rings in polygons_of(feature) {
+            for rings in mvt::polygons(feature.geometry()) {
                 for point in scatter(&rings, extent, cell, tile, max_trees as f64 * 4.0) {
                     found.push((point, extent, conifers));
                 }
@@ -217,6 +186,7 @@ pub fn trees(layers: &[TileLayer], style: &Style, tile: TileId, spacing: &[f64],
         .filter(|((_, k), _, _)| keep >= 1.0 || hash(number_of(*k), z, x, y) < keep)
         .map(|((at, k), extent, conifers)| {
             let [lon, lat] = lon_lat(tile, extent, at);
+            // Any fixed numbers, others for the rank below: the two draws are independent
             let conifer = hash(number_of(k), 3, 5, 17) < conifers;
 
             Placed {
@@ -234,6 +204,7 @@ pub fn trees(layers: &[TileLayer], style: &Style, tile: TileId, spacing: &[f64],
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::mvt::writer::LayerWriter;
 
     #[test]
     fn woods_and_grass_grow_trees_by_default_closer_in_woods() {
@@ -253,5 +224,67 @@ mod tests {
 
         assert_eq!(trees[0].scale, 2.0);
         assert_eq!(trees[0].heading, turned(3.0));
+    }
+
+    /// The trees every 25 m over the wood of the tile (15, 16600, 11270), its one polygon of `rings`
+    fn wood(rings: &[Vec<[i32; 2]>]) -> Vec<Placed> {
+        wood_in(
+            r##"[{ "id": "wood", "type": "fill", "source-layer": "landcover", "paint": { "fill-color": "#0a0" } }]"##,
+            rings,
+        )
+    }
+
+    /// The same under the layers of `style`
+    fn wood_in(style: &str, rings: &[Vec<[i32; 2]>]) -> Vec<Placed> {
+        let style = Style::parse(style).expect("a style");
+        let mut writer = LayerWriter::default();
+        let mut tile = Vec::new();
+
+        writer.feature(None, GeometryType::Polygon, std::iter::empty(), rings);
+        writer.finish("landcover", 4096, &mut tile);
+
+        let layers = mvt::decode(&tile, |_| true).expect("a tile");
+
+        trees(
+            &layers,
+            &style,
+            TileId {
+                z: 15,
+                x: 16_600,
+                y: 11_270,
+            },
+            &vec![25.0; style.layers.len()],
+            5000,
+        )
+    }
+
+    #[test]
+    fn a_wood_two_layers_draw_has_its_trees_once() {
+        let rings = [vec![[0, 0], [4096, 0], [4096, 4096], [0, 4096]]];
+        let twice = wood_in(
+            r##"[{ "id": "wood", "type": "fill", "source-layer": "landcover", "paint": { "fill-color": "#0a0" } },
+                { "id": "wood-pattern", "type": "fill", "source-layer": "landcover", "paint": { "fill-color": "#0b0" } }]"##,
+            &rings,
+        );
+
+        let once = wood(&rings).len();
+
+        assert!(once > 0);
+        assert_eq!(twice.len(), once);
+    }
+
+    #[test]
+    fn a_wood_whose_rings_turn_the_other_way_grows_the_same_trees_none_in_its_clearing() {
+        let square = |a: i32, b: i32| vec![[a, a], [b, a], [b, b], [a, b]];
+        let turned = |mut ring: Vec<[i32; 2]>| {
+            ring.reverse();
+
+            ring
+        };
+        let whole = wood(&[square(0, 4096)]);
+        let with_clearing = wood(&[square(0, 4096), turned(square(1000, 3000))]);
+
+        assert!(!with_clearing.is_empty() && with_clearing.len() < whole.len());
+        assert_eq!(wood(&[turned(square(0, 4096)), square(1000, 3000)]), with_clearing);
     }
 }

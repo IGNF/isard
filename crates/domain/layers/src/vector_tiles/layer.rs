@@ -8,6 +8,8 @@ use super::rules::rules;
 use super::source::source_tile;
 use super::task::{TaskStyle, VectorTileTask};
 use crate::city::RoofMode;
+use crate::labels::glyphs::GLYPHS_URL;
+use crate::maplibre_style::Drawn;
 use crate::maplibre_style::json::Json;
 use crate::maplibre_style::load::LoadedStyle;
 use crate::maplibre_style::sprites::{Sprite, sprites_json};
@@ -92,29 +94,23 @@ impl VectorTileLayer {
         Ok(layer)
     }
 
-    /// The style of a layer drawing the style layers of `loaded` that `keep` keeps (as the SDK's `vectors({ layers })`),
-    /// its streets glowing at night, its tiles cut from the style's vector source, their roofs made as `roofs` says
-    ///
-    /// # Errors
-    ///
-    /// A style layer kept is not drawn as vectors
-    pub fn of_style(loaded: &LoadedStyle, keep: impl Fn(&Json) -> bool, roofs: RoofMode) -> Result<Self, String> {
-        let layers: Vec<String> = loaded
-            .style
-            .get("layers")
-            .and_then(Json::as_array)
+    /// The style of a layer drawing the style layers of `loaded` that `keep` keeps (`drawn_layers`), its streets
+    /// glowing at night, its tiles cut from the style's vector source, their roofs made as `roofs` says
+    #[must_use]
+    pub fn of_style(loaded: &LoadedStyle, keep: impl Fn(usize, &Json) -> bool, roofs: RoofMode) -> Self {
+        let layers = drawn_layers(loaded, keep, &[])
             .into_iter()
-            .flatten()
-            .filter(|layer| keep(layer))
-            .map(Json::to_string)
+            .map(|(_, layer)| layer.clone())
             .collect();
 
-        Self::new(
-            &format!("[{}]", layers.join(",")),
-            &[],
-            (&loaded.tiles, loaded.max_zoom),
+        Self {
+            layers,
+            lit: Vec::new(),
+            tiles: loaded.tiles.clone(),
+            max_zoom: loaded.max_zoom,
             roofs,
-        )
+            labels: None,
+        }
     }
 
     /// The layer with its tiles' labels: `labels`, a JSON object of the style's `symbol` and `fill-extrusion` layers
@@ -130,30 +126,33 @@ impl VectorTileLayer {
         }
     }
 
-    /// The labels, as `with_labels` takes them, of `loaded`'s `symbol` layers that `keep` keeps, from its glyphs and
+    /// The labels, as `with_labels` takes them, of `loaded`'s `symbol` layers that `keep` keeps (given each layer's
+    /// place in the style), from its glyphs (`GLYPHS_URL` without) and, if one of them shows an icon (`shows_icons`),
     /// its `sprites` as the host loaded them (`maplibre_style::sprites::load_sprites`), a label in a building on its
     /// roof when `roofs`
     #[must_use]
     pub fn labels_of_style(
         loaded: &LoadedStyle,
-        keep: impl Fn(&Json) -> bool,
+        keep: impl Fn(usize, &Json) -> bool,
         sprites: &[Sprite],
         roofs: bool,
     ) -> String {
         let layers: Vec<String> = loaded
-            .style
-            .get("layers")
-            .and_then(Json::as_array)
-            .into_iter()
-            .flatten()
-            .filter(|layer| match layer.get("type").and_then(Json::as_str) {
-                Some("symbol") => keep(layer),
+            .layers()
+            .iter()
+            .enumerate()
+            .filter(|(place, layer)| match layer.get("type").and_then(Json::as_str) {
+                Some("symbol") => keep(*place, layer),
                 Some("fill-extrusion") => true,
                 _ => false,
             })
-            .map(Json::to_string)
+            .map(|(_, layer)| layer.to_string())
             .collect();
-        let glyphs = loaded.style.get("glyphs").cloned().unwrap_or(Json::Null);
+        let sprites = if shows_icons(loaded) { sprites } else { &[] };
+        let glyphs = match loaded.style.get("glyphs") {
+            None | Some(Json::Null) => Json::String(GLYPHS_URL.to_owned()),
+            Some(url) => url.clone(),
+        };
 
         format!(
             r#"{{"glyphs":{glyphs},"roofs":{roofs},"layers":[{}],"sprites":{}}}"#,
@@ -166,21 +165,6 @@ impl VectorTileLayer {
     #[must_use]
     pub fn labels(&self) -> Option<&str> {
         self.labels.as_deref()
-    }
-
-    /// The first level whose tiles hold something it draws: the least `minzoom` of its style layers (0 if one has none)
-    #[must_use]
-    pub fn first_level(&self) -> u8 {
-        self.layers
-            .iter()
-            .map(|layer| {
-                layer
-                    .get("minzoom")
-                    .and_then(Json::as_f64)
-                    .map_or(0, |zoom| zoom.floor().clamp(0.0, 24.0) as u8)
-            })
-            .min()
-            .unwrap_or(0)
     }
 
     /// The source's deepest level: a tile past it is cut from its tile there
@@ -205,7 +189,7 @@ impl VectorTileLayer {
         let json = TaskStyle::to_json(&layers, &self.tiles, self.max_zoom, self.roofs);
 
         match &self.labels {
-            Some(labels) => format!(r#"{},"labels":{labels}}}"#, json.strip_suffix('}').unwrap_or(&json)),
+            Some(labels) => TaskStyle::with_labels(&json, labels),
             None => json,
         }
     }
@@ -223,6 +207,8 @@ impl VectorTileLayer {
             .find(|layer| layer.get("id").and_then(Json::as_str) == Some(id))
             .ok_or_else(|| format!("no style layer \"{id}\" drawn"))?;
         let properties = layer.get(group.key()).cloned().unwrap_or(Json::Object(Vec::new()));
+        // An outline of its own is lines cut from the fill: they appear or go, or only change color
+        let outlined = [properties.get(name).is_some(), value != Json::Null];
         let properties = if value == Json::Null {
             without(&properties, name)
         } else {
@@ -232,11 +218,57 @@ impl VectorTileLayer {
         *layer = with(layer, group.key(), properties);
 
         Ok(match (group, name) {
-            (Group::Layout, "visibility") | (Group::Paint, "line-dasharray") => Restyle::Rules,
+            (Group::Layout, "visibility" | "line-cap" | "line-join" | "line-miter-limit")
+            | (Group::Paint, "line-dasharray") => Restyle::Rules,
+            (Group::Paint, "fill-outline-color") if outlined == [true, true] => Restyle::Styles,
             (Group::Paint, "fill-outline-color" | "fill-antialias") => Restyle::Recut,
             _ => Restyle::Styles,
         })
     }
+}
+
+/// The style layers a vector layer draws, each with its place in the style's `layers` followed by `extra`: those of
+/// `loaded` that `keep` keeps (given their place), then the application's own (`extra`, the SDK's `extraLayers`). Those
+/// not drawn as vectors (symbols, rasters) are left out
+pub fn drawn_layers<'a>(
+    loaded: &'a LoadedStyle,
+    keep: impl Fn(usize, &Json) -> bool,
+    extra: &'a [Json],
+) -> Vec<(usize, &'a Json)> {
+    let of_style = loaded.layers();
+    let kept = of_style.iter().enumerate().filter(|(place, layer)| keep(*place, layer));
+    let added = extra.iter().enumerate().map(|(i, layer)| (of_style.len() + i, layer));
+
+    kept.chain(added)
+        .filter(|(_, layer)| layer.get("type").and_then(Json::as_str).and_then(Drawn::of).is_some())
+        .collect()
+}
+
+/// The paint properties of the patterns a vector layer draws, whose images come from the style's sprites
+const PATTERNS: [&str; 4] = [
+    "fill-pattern",
+    "background-pattern",
+    "line-pattern",
+    "fill-extrusion-pattern",
+];
+
+/// Whether style layer `layer` is drawn with a pattern: its tiles then need the style's sprites
+#[must_use]
+pub fn has_pattern(layer: &Json) -> bool {
+    layer
+        .get("paint")
+        .is_some_and(|paint| PATTERNS.iter().any(|name| paint.get(name).is_some()))
+}
+
+/// Whether a symbol layer of `loaded` shows an icon: its labels then need the style's sprites
+#[must_use]
+pub fn shows_icons(loaded: &LoadedStyle) -> bool {
+    loaded.layers().iter().any(|layer| {
+        layer.get("type").and_then(Json::as_str) == Some("symbol")
+            && layer
+                .get("layout")
+                .is_some_and(|layout| layout.get("icon-image").is_some())
+    })
 }
 
 /// Where a vector tile layer's tiles are prepared, the style they are prepared under, and the tiles to prepare again
@@ -411,8 +443,13 @@ impl VectorTileTasks {
                 load.urgent,
             );
         }
-        // A tile's restyle replaces a restyle of it still in flight (a task of the same id)
+        // A tile's restyle replaces a restyle of it still in flight (a task of the same id). It would replace a cut too:
+        // a tile awaited is restyled once its cut came, if it was asked under an older style (`arrived`)
         for node in std::mem::take(&mut self.restyle) {
+            if self.asked_under.contains_key(&node) {
+                continue;
+            }
+
             let task = VectorTileTask {
                 restyle: true,
                 labels_alone: false,
@@ -489,17 +526,14 @@ impl VectorTileTasks {
 
 /// `object` with `key` set to `value` (in its place, or added last); not an object: an object of that key alone
 fn with(object: &Json, key: &str, value: Json) -> Json {
-    let mut entries = match object {
-        Json::Object(entries) => entries.clone(),
-        _ => Vec::new(),
+    let mut changed = match object {
+        Json::Object(_) => object.clone(),
+        _ => Json::Object(Vec::new()),
     };
 
-    match entries.iter_mut().find(|(k, _)| k == key) {
-        Some((_, v)) => *v = value,
-        None => entries.push((key.to_owned(), value)),
-    }
+    changed.set(key, value);
 
-    Json::Object(entries)
+    changed
 }
 
 /// `object` without `key`
@@ -541,6 +575,14 @@ mod tests {
         assert_eq!(
             layer.set_property(Group::Paint, "water", "fill-outline-color", red.clone()),
             Ok(Restyle::Recut)
+        );
+        assert_eq!(
+            layer.set_property(Group::Paint, "water", "fill-outline-color", red.clone()),
+            Ok(Restyle::Styles)
+        );
+        assert_eq!(
+            layer.set_property(Group::Layout, "road", "line-cap", Json::String("round".to_owned())),
+            Ok(Restyle::Rules)
         );
         assert!(layer.set_property(Group::Paint, "nowhere", "fill-color", red).is_err());
         assert!(!layer.rules().expect("rules")[1].visible);
@@ -585,18 +627,19 @@ mod tests {
             tiles: "t/{z}/{x}/{y}".to_owned(),
             max_zoom: 14,
             rasters: Vec::new(),
+            unread: Vec::new(),
         };
-        let raised = |layer: &Json| layer.get("type").and_then(Json::as_str) == Some("fill-extrusion");
-        let buildings = VectorTileLayer::of_style(&loaded, raised, RoofMode::Data).expect("a layer");
+        let raised = |_: usize, layer: &Json| layer.get("type").and_then(Json::as_str) == Some("fill-extrusion");
+        let buildings = VectorTileLayer::of_style(&loaded, raised, RoofMode::Data);
 
-        assert_eq!(buildings.layers.len(), 2);
-        assert_eq!(buildings.first_level(), 13);
-        assert_eq!(
-            VectorTileLayer::of_style(&loaded, |_| true, RoofMode::Data)
-                .unwrap()
-                .first_level(),
-            0
-        );
+        let least: Vec<f64> = buildings
+            .rules()
+            .expect("rules")
+            .iter()
+            .map(|rule| rule.min_zoom)
+            .collect();
+
+        assert_eq!(least, [14.0, 13.5]);
     }
 
     /// The tasks a fake host was given: (node, its input read back)
@@ -657,6 +700,41 @@ mod tests {
 
         // Other labels: cut again
         assert!(tasks.set_labels(r#"{"layers":[],"roofs":true}"#.to_owned()));
+    }
+
+    #[test]
+    fn a_tile_being_cut_is_not_restyled_in_place_of_its_cut() {
+        let started = Started::default();
+        let mut tasks = VectorTileTasks::default();
+        let key = isard_map::camera::tiles::tile_key(3, 1, 1);
+        let mut load = Work::<()> {
+            load: vec![isard_graphic_engine::streaming::Load {
+                node: 7,
+                key,
+                urgent: false,
+            }],
+            ..Work::default()
+        };
+        let ids = || -> Vec<(u32, bool)> { started.0.borrow().iter().map(|(id, t)| (*id, t.restyle)).collect() };
+
+        tasks.set_host(Box::new(started.clone()));
+        tasks.set_layer(layer()).expect("a style");
+        // Tile 7, drawn, is cut again and recolored in the same frame, then recolored while its cut is in flight
+        tasks.restyle(vec![7]);
+        tasks.dispatch(&mut load, 18, |_| key, |_| true);
+        assert_eq!(ids(), [(7, false)]);
+
+        tasks
+            .set_property((Group::Paint, "water", "fill-color"), Json::String("red".to_owned()))
+            .expect("set");
+        tasks.restyle(vec![7]);
+        tasks.dispatch(&mut Work::<()>::default(), 18, |_| key, |_| true);
+        assert_eq!(ids(), [(7, false)]);
+
+        // Its cut there, under the former color: restyled
+        tasks.arrived(7);
+        tasks.dispatch(&mut Work::<()>::default(), 18, |_| key, |_| true);
+        assert_eq!(ids(), [(7, false), (7, true)]);
     }
 
     #[test]

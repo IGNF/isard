@@ -11,3 +11,14 @@ describe('trees at points', () => {
     expect(treeKind({})).toBe('broadleaved');
   });
 });
+
+test.each([
+  ['Ginkgo', 'broadleaved'],
+  ['Calocedrus', 'conifer'],
+  ['Thujopsis', 'conifer'],
+  ['x Cupressocyparis', 'conifer'],
+  ['Cupressocyparis', 'conifer'],
+  ['Sciadopitys', 'conifer'],
+] as const)('%s is drawn %s', (genus, kind) => {
+  expect(treeKind({ genus })).toBe(kind);
+});

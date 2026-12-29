@@ -10,7 +10,7 @@
 //! their budget (`upload_next`), or failed (`failed`) and asked for again after a pause.
 //!
 //! One `VectorTileLoading` per map, beside its layers (`isard_map::map::layers::Layers`), which every call that reaches
-//! a layer is given: whatever draws the map (wgpu's engine, the native application on Metal) holds both and calls the
+//! a layer is given: whatever draws the map (the page's engine, the native application) holds both and calls the
 //! frame's steps in their order (`take_results`, `stream`, `upload_next`, `show_labels`, `dispatch_tasks`), with its
 //! clock and its console where a step reports a failure (`isard_map::map::host::LayerHost`). The labels of the tiles
 //! are in `labels`.
@@ -30,10 +30,10 @@ use crate::maplibre_style::json::Json;
 use glam::{DMat4, DVec2};
 use isard_data::style::layer::LayerRule;
 use isard_graphic_engine::renderer::feature_tables::FeatureTables;
-use isard_graphic_engine::renderer::feature_texels_of_floats;
 use isard_graphic_engine::renderer::tiles::UploadedTile;
+use isard_graphic_engine::renderer::{FEATURE_TEXELS, feature_texels_of_floats};
 use isard_graphic_engine::scene::shapes::Polygons;
-use isard_graphic_engine::streaming::{RETRY_FIRST_MS, Work};
+use isard_graphic_engine::streaming::{Motion, Work};
 use isard_map::camera::View;
 use isard_map::camera::tiles::key_tile;
 use isard_map::camera::tiles::{ReliefTops, StreamedTiles, TileMeasure};
@@ -106,9 +106,11 @@ impl VectorTileStream {
             refine_pixels: REFINE_PIXELS,
             first_level: 0,
         };
-        let wake = layer
-            .streaming
-            .update(&self.source, &measure, (changed, at.moving), at.now);
+        let motion = Motion {
+            changed,
+            moving: at.moving,
+        };
+        let wake = layer.streaming.update(&self.source, &measure, motion, at.now);
 
         self.keep(layer.streaming.take_work());
         layer.show_drawn(at.frame);
@@ -383,8 +385,9 @@ impl VectorTileLoading {
         }
     }
 
-    /// Brings every vector tile layer's tiles to `view` (the frame's) under the relief's `tops`; the time of the next frame needed though nothing changes (a request
-    /// waiting for its turn, a retry), None if none
+    /// Brings every vector tile layer's tiles to `view` (the frame's) under the relief's `tops`; the time of the next
+    /// frame needed though nothing changes (a request waiting for its turn, a tile or its labels alone to ask for
+    /// again), None if none
     pub fn stream<T: Layer>(
         &mut self,
         layers: &mut Layers<T>,
@@ -399,7 +402,9 @@ impl VectorTileLoading {
                 return false;
             };
 
-            if let Some(due) = stream.update(layer, (view, tops), at) {
+            let labels = self.labels.get(&id).and_then(|labels| labels.retry_at(at.now));
+
+            for due in [stream.update(layer, (view, tops), at), labels].into_iter().flatten() {
                 wake = Some(wake.map_or(due, |w| w.min(due)));
             }
 
@@ -409,17 +414,22 @@ impl VectorTileLoading {
         wake
     }
 
-    /// The tile `node` of vector tile layer `id` failed to come at `now` (ms): asked again after a pause
+    /// The task of tile `node` of vector tile layer `id` failed at `now` (ms): the tile asked again after a pause, cut
+    /// anew if it was one drawn that could not be restyled
     pub fn failed<T: Layer>(&mut self, layers: &mut Layers<T>, id: u32, node: u32, now: f64) {
         if node >= LABELS_TASKS {
             if let Some(labels) = self.labels.get_mut(&id) {
-                labels.task_failed(node, now + RETRY_FIRST_MS);
+                labels.task_failed(node, now);
             }
 
             return;
         }
         if let Some(layer) = layers.layer_of_mut::<VectorLayer>(id) {
-            layer.streaming.failed(node, now);
+            if layer.streaming.awaits(node) {
+                layer.streaming.failed(node, now);
+            } else {
+                layer.streaming.update_failed(node, now);
+            }
         }
     }
 
@@ -648,6 +658,15 @@ fn set_rules<T: Layer>(layers: &mut Layers<T>, id: u32, rules: Vec<LayerRule>) {
 fn set_texels(gpu: &dyn Gpu, layer: &mut VectorLayer, key: u32, texels: &[[f32; 4]]) {
     for features in layer.features(Some(key)) {
         FeatureTables::set_texels(features, gpu, texels);
+    }
+    if let Some(tile) = layer.streaming.content_mut(key) {
+        // A feature's sixth texel starts with its zooms (`FEATURE_TEXELS`)
+        tile.zoom_ranges = texels
+            .as_chunks::<FEATURE_TEXELS>()
+            .0
+            .iter()
+            .map(|feature| [feature[5][0], feature[5][1]])
+            .collect();
     }
 }
 

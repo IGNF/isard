@@ -27,12 +27,12 @@ pub enum ModelFormat {
     /// A COLLADA document (`.dae`), its textures next to it
     Collada,
     /// An IFC file (`.ifc`): read on the web only, its geometry meshed there by web-ifc (`city::ifc`); natively
-    /// refused, no IFC geometry reader in Rust (decision D1 of slice 19)
+    /// refused, no IFC geometry reader in Rust
     Ifc,
 }
 
 impl ModelFormat {
-    /// The format of its name in the API: `"glb"` (the default) or `"collada"`
+    /// The format of its name in the API: `"glb"` (the default), `"collada"` or `"ifc"`
     ///
     /// # Errors
     ///
@@ -94,7 +94,7 @@ pub fn decode(bytes: &[u8]) -> Result<Mesh, String> {
 ///
 /// # Errors
 ///
-/// `input` is not a format and a URL, names an IFC file (read on the web only, D1), the file could not be downloaded,
+/// `input` is not a format and a URL, names an IFC file (read on the web only), the file could not be downloaded,
 /// is not there, or does not decode
 pub async fn download_and_decode<F: Fetch<Body: IntoBytes>>(fetch: &F, input: &[u8]) -> Output {
     let (format, url) = ModelFormat::read_task_input(input)?;
@@ -332,8 +332,7 @@ mod tests {
         }
     }
 
-    /// The textures' case recorded on the workers' former TypeScript (`tests/fixtures/task-results.json`, "a COLLADA
-    /// model with textures"): one the page gave, one next to the document, one not there
+    /// Its three textures: one the page gave, one next to the document, one not there
     #[test]
     fn a_collada_document_s_textures_come_from_the_page_else_next_to_it_and_one_missing_is_left_out() {
         let document = br#"<COLLADA><library_images>

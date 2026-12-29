@@ -1,5 +1,5 @@
 {
-  "$comment": "The draws of a point cloud's nodes (list, look's and nodes' uniforms, EDL's uniforms and targets) on fixed nodes, recorded once on the scene's draws (isard_scene::lidar::points) before they moved to the graphic engine. A characterization, never edited by hand",
+  "$comment": "The draws of a point cloud's nodes (list, look's and nodes' uniforms, EDL's uniforms and targets) on fixed nodes, recorded once on the scene's draws (isard_scene::lidar::points) before they moved to the graphic engine. A characterization, never edited by hand, but for EDL's uniforms: rewritten when they took the terms giving a depth's distance in place of the near and far planes, and but for the fourth number of `look`, 1 then and 0 now: it told the shader that the palette hid classes, which the shader now reads from each point's class, and nothing reads it any more",
   "cases": {
     "five nodes by class after three: the slots grown": {
       "draws": [
@@ -103,7 +103,7 @@
         },
         null
       ],
-      "look": [2.0, 5.0, 1.0, 1.0, 0.0, 1.0, 1.0, 400.0, 300.0, 0.0, 0.0, 0.0],
+      "look": [2.0, 5.0, 1.0, 0, 0.0, 1.0, 1.0, 400.0, 300.0, 0.0, 0.0, 0.0],
       "passes": "Passes(9)"
     },
     "lit before unlit": {
@@ -144,7 +144,7 @@
             "size": [1280, 800]
           }
         },
-        "uniforms": [0.5, 120000.0, 1.0, 2.799999952316284]
+        "uniforms": [60000, 0, 120000, -119999.5, 1, 2.799999952316284, 0, 0]
       },
       "groups": [
         {
@@ -169,7 +169,7 @@
         },
         null
       ],
-      "look": [4.0, 10.0, 0.0, 1.0, 0.0, 1.0, 1.0, 640.0, 400.0, 0.0, 0.0, 0.0],
+      "look": [4.0, 10.0, 0.0, 0, 0.0, 1.0, 1.0, 640.0, 400.0, 0.0, 0.0, 0.0],
       "passes": "Passes(25)"
     },
     "lit then unlit: the targets let go": {
@@ -211,7 +211,7 @@
         },
         null
       ],
-      "look": [4.0, 10.0, 0.0, 1.0, 0.0, 1.0, 1.0, 640.0, 400.0, 0.0, 0.0, 0.0],
+      "look": [4.0, 10.0, 0.0, 0, 0.0, 1.0, 1.0, 640.0, 400.0, 0.0, 0.0, 0.0],
       "passes": "Passes(9)"
     },
     "no node, lighting asked": {
@@ -224,7 +224,7 @@
         },
         null
       ],
-      "look": [2.0, 5.0, 0.0, 1.0, 0.0, 1.0, 1.0, 400.0, 300.0, 0.0, 0.0, 0.0],
+      "look": [2.0, 5.0, 0.0, 0, 0.0, 1.0, 1.0, 400.0, 300.0, 0.0, 0.0, 0.0],
       "passes": "Passes(0)"
     },
     "one node by intensity, an empty range": {
@@ -249,7 +249,7 @@
         },
         null
       ],
-      "look": [2.0, 5.0, 3.0, 1.0, 100.0, 101.0, 1.0, 400.0, 300.0, 0.0, 0.0, 0.0],
+      "look": [2.0, 5.0, 3.0, 0, 100.0, 101.0, 1.0, 400.0, 300.0, 0.0, 0.0, 0.0],
       "passes": "Passes(9)"
     },
     "the handles capped at 24 bits": {
@@ -312,7 +312,7 @@
         },
         null
       ],
-      "look": [2.0, 5.0, 0.0, 1.0, 0.0, 1.0, 1.0, 400.0, 300.0, 0.0, 0.0, 0.0],
+      "look": [2.0, 5.0, 0.0, 0, 0.0, 1.0, 1.0, 400.0, 300.0, 0.0, 0.0, 0.0],
       "passes": "Passes(9)"
     },
     "three nodes by RGB, adaptive and round, unlit": {
@@ -375,7 +375,7 @@
         },
         null
       ],
-      "look": [2.0, 5.0, 0.0, 1.0, 0.0, 1.0, 1.0, 400.0, 300.0, 0.0, 0.0, 0.0],
+      "look": [2.0, 5.0, 0.0, 0, 0.0, 1.0, 1.0, 400.0, 300.0, 0.0, 0.0, 0.0],
       "passes": "Passes(9)"
     },
     "three nodes by class before five": {
@@ -438,7 +438,7 @@
         },
         null
       ],
-      "look": [2.0, 5.0, 1.0, 1.0, 0.0, 1.0, 1.0, 400.0, 300.0, 0.0, 0.0, 0.0],
+      "look": [2.0, 5.0, 1.0, 0, 0.0, 1.0, 1.0, 400.0, 300.0, 0.0, 0.0, 0.0],
       "passes": "Passes(9)"
     },
     "two nodes by elevation from 10 to 50 m, fixed and square, lit at a pixel ratio of 2": {
@@ -479,7 +479,7 @@
             "size": [1280, 800]
           }
         },
-        "uniforms": [0.5, 120000.0, 1.0, 2.799999952316284]
+        "uniforms": [60000, 0, 120000, -119999.5, 1, 2.799999952316284, 0, 0]
       },
       "groups": [
         {
@@ -504,7 +504,7 @@
         },
         null
       ],
-      "look": [4.0, 10.0, 2.0, 1.0, 10.0, 50.0, 0.0, 640.0, 400.0, 0.0, 0.0, 0.0],
+      "look": [4.0, 10.0, 2.0, 0, 10.0, 50.0, 0.0, 640.0, 400.0, 0.0, 0.0, 0.0],
       "passes": "Passes(25)"
     }
   }

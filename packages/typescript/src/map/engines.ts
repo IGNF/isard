@@ -20,6 +20,7 @@ import { defaultWorkerCount, type EngineClass, startTaskPool } from '../engine-l
 import type { ReadsCogTile, Settings } from '../settings.ts';
 import { applySettings, type NitfTiles } from '../settings.ts';
 import type { GeoMapOptions } from '../types.ts';
+import { absoluteUrl } from '../util/absolute-url.ts';
 import type { Engine, TaskHost } from '../wasm/isard_webgpu.js';
 import { withXrAdapters } from './xr.ts';
 
@@ -30,6 +31,7 @@ export type Tiles3dEngineOptions = Pick<
   | 'workerUrl'
   | 'pointsWasmUrl'
   | 'tiles3dWasmUrl'
+  | 'gridWasmUrl'
   | 'vectorTilesWasmUrl'
   | 'assetsUrl'
   | 'quality'
@@ -170,7 +172,7 @@ export class MapEngines {
   /** The picture of a NITF image's tile (`nitf://<file>/<image>/{z}/{x}/{y}`), made by a worker (in the page without
    * them); undefined past the image */
   readonly nitfTile: NitfTiles = (url, priority, signal) =>
-    this.fileTasks()?.nitfTile(url, priority, signal) ?? nitfTilePicture(url, priority, signal);
+    this.fileTasks()?.nitfTile(url, priority, signal) ?? nitfTilePicture(url, priority);
 
   /** The workers reading the tiles of files: the tiles' pool, unless the map has no workers (`workers: false` or 0,
    * or none in this browser): that is done in the page then */
@@ -183,17 +185,24 @@ export class MapEngines {
     return this.tileTasks().pool;
   }
 
-  /** A new engine drawing on `canvas` (its device asked for), with the settings and the decoding workers */
+  /** A new engine drawing on `canvas` (its device asked for), with the settings and the decoding workers; `refused`:
+   * see `applySettings` */
   async create(
     canvas: HTMLCanvasElement,
     redraw: () => void,
     settings: Settings,
     nitfTiles: NitfTiles,
+    refused?: (error: unknown) => void,
   ): Promise<Engine> {
     // On an adapter fit for immersive sessions where the browser binds WebXR to WebGPU
     const engine = await withXrAdapters(() => this.engineClass.create(canvas, redraw, this.options.antialias));
 
-    applySettings(engine, settings, nitfTiles);
+    try {
+      applySettings(engine, settings, nitfTiles, refused);
+    } catch (error) {
+      engine.free();
+      throw error;
+    }
     this.pool ??= startTaskPool(this.options, engine);
     // Without workers the engine decodes its raster tiles' images itself
     if (!this.pool.inPage) engine.setTileLoader(this.pool);
@@ -217,17 +226,10 @@ export class MapEngines {
   async readFeatures(file: FeatureFileSource, kind: GeometryKind): Promise<FeatureFileRead> {
     const module = compiledFeaturesModule();
     // A URL relative to the page, not to the worker
-    const base = globalThis.location?.href;
-    const absolute =
-      file.url !== undefined && base !== undefined ? { ...file, url: new URL(file.url, base).href } : file;
+    const absolute = file.url === undefined ? file : { ...file, url: absoluteUrl(file.url) };
     const read = await this.pool?.readFeatures(absolute, kind, module);
 
     return read ?? readFeatureFile(absolute, kind, module);
-  }
-
-  /** Height of the geoid above the ellipsoid at a position, in metres */
-  geoidHeight(lon: number, lat: number): number {
-    return this.engineClass.geoidHeight(lon, lat);
   }
 
   /** The matrix of a custom layer's model at a position */

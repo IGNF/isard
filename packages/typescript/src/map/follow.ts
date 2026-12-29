@@ -13,9 +13,9 @@ import { featuresModule, KIND_NUMBERS, takenOut } from '../data/files.ts';
 import { prepareGeodesy } from '../geodesy/module.ts';
 import type { FollowWfsOptions } from '../types.api.ts';
 import { fetchOk } from '../util/fetch.ts';
+import { report } from '../util/report.ts';
 import { FollowedTiles } from '../wasm/isard_features.js';
 import type { Engine } from '../wasm/isard_webgpu.js';
-import { report } from './checks.ts';
 import type { InScene } from './in-scene.ts';
 
 /** A WFS followed. Its features are the layer's (`layer.features()`, an extrusion layer's `properties()`); `stop` lets
@@ -55,6 +55,8 @@ export class WfsFollow<P = Properties> implements InScene, FollowedWfs {
   #publishing: ReturnType<typeof setTimeout> | undefined;
   #waking: ReturnType<typeof setTimeout> | undefined;
   #stopped = false;
+  /** A tile's failure was said: the engine asks for it again after a pause, the next ones are not */
+  #failureSaid = false;
   readonly #off: () => void;
 
   constructor(
@@ -80,9 +82,11 @@ export class WfsFollow<P = Properties> implements InScene, FollowedWfs {
 
     // The defaults (the Géoplateforme, level 15, 5000 features a tile, 64 tiles kept) are the engine's follow's
     const { url, typeName, srsName, count, params = {}, zoom, kept } = this.#options;
+    // A parameter left undefined is not sent
+    const given = Object.entries(params).filter(([, value]) => value !== undefined);
 
     this.#engine = engine;
-    this.#id = engine.addFollow(url, typeName, srsName, count, Object.entries(params).flat(), zoom, kept);
+    this.#id = engine.addFollow(url, typeName, srsName, count, given.flat().map(String), zoom, kept);
     this.update();
   }
 
@@ -154,22 +158,38 @@ export class WfsFollow<P = Properties> implements InScene, FollowedWfs {
     const controller = new AbortController();
 
     this.#requests.set(node, controller);
-    try {
-      const answer = new Uint8Array(await (await fetchOk(url, { signal: controller.signal })).arrayBuffer());
 
-      // Cancelled, or the engine lost meanwhile
-      if (this.#requests.get(node) !== controller) return;
-      this.#requests.delete(node);
-      this.#tiles.add(node, answer);
+    const failure = await this.read(node, url, controller).then(
+      () => undefined,
+      (error: unknown) => ({ error }),
+    );
+
+    // Cancelled, or the engine lost meanwhile
+    if (this.#requests.get(node) !== controller) return;
+    this.#requests.delete(node);
+    if (failure) {
+      this.sayFailure(failure.error);
+      engine.followAnswered(id, node, false);
+    } else {
       this.#properties.delete(node);
       if (!engine.followAnswered(id, node, true)) this.forgetTile(node);
-    } catch {
-      if (this.#requests.get(node) !== controller) return;
-      this.#requests.delete(node);
-      engine.followAnswered(id, node, false);
     }
     // A request done: the next waiting its turn asked for
     this.update();
+  }
+
+  /** Tile `node`'s answer among the tiles, unless its request was cancelled meanwhile; rejected by an answer that is
+   * not features (a server's error page) as by a failed download */
+  private async read(node: number, url: string, controller: AbortController): Promise<void> {
+    const answer = new Uint8Array(await (await fetchOk(url, { signal: controller.signal })).arrayBuffer());
+
+    if (this.#requests.get(node) === controller) this.#tiles.add(node, answer);
+  }
+
+  private sayFailure(error: unknown): void {
+    if (this.#failureSaid) return;
+    this.#failureSaid = true;
+    console.warn(`isard: ${this.#options.typeName}: a tile could not be read (its next failures not reported)`, error);
   }
 
   private forgetTile(node: number): void {

@@ -1,8 +1,8 @@
 //! What decoding a point cloud's node into the GPU's vertices costs, in points a second: COPC chunks of Paris (`LiDAR
 //! HD`, point format 6) and Autzen (format 7, colors), an EPT node's whole LAZ file, a Potree 2.0 node stored `DEFAULT`
 //! (the lion's attributes, 50,000 points written here) and the lion's `BROTLI` node 46: `points::copc_vertices`,
-//! `laz_file_vertices`, `potree_vertices`. Its names are those the former decoding was measured under before it moved
-//! here (slice 21.1), so that criterion compares them. `cargo bench -p isard-layers --features laz,brotli --bench
+//! `laz_file_vertices`, `potree_vertices`. Its names are those the decoding was measured under before it moved
+//! into this crate, so that criterion compares them. `cargo bench -p isard-layers --features laz,brotli --bench
 //! lidar`.
 
 use criterion::{Criterion, Throughput, criterion_group, criterion_main};
@@ -37,6 +37,7 @@ fn grid(info: &Info, (min, side): ([f64; 3], f64)) -> PositionGrid {
     let nodes = PositionGrid::nodes(lo, hi, 9);
 
     PositionGrid {
+        cubic: false,
         min: lo,
         max: hi,
         side: 9,

@@ -25,26 +25,33 @@ describe('the clipping volume', () => {
     expect(map.getClipVolume()).toBeUndefined();
   });
 
-  test("a box's handles: a face dragged out widens it, the opposite face kept; each change told; gone without them", async () => {
+  test('its handles drawn where the engine says; a drag told and set; gone without them', async () => {
     const { map, engine, container } = await create();
-    // A metre a pixel at the equator, up the screen as it rises
-    const metre = 111319.49;
+    const fake = engine as unknown as Record<string, unknown>;
+    const drags: unknown[][] = [];
+    const box: ClipVolume = { shape: 'box', position: [0, 0], width: 20, length: 10, height: 4, handles: true };
 
-    engine.projecting = (lon, lat, height) => [400 + lon * metre, 300 - lat * metre - height];
-    map.setClipVolume({ shape: 'box', position: [0, 0], width: 20, length: 10, height: 4, handles: true });
+    // An edge, one out of sight, a handle, the one that moves the volume
+    fake.clipVolumeHandles = () =>
+      Float64Array.of(2, 1, 2, 3, 4, ...Array(4).fill(Number.NaN), 410, 298, 0, 400, 290, 1);
+    fake.dragClipVolume = (...args: unknown[]) => {
+      drags.push(args);
+
+      return { width: 24, position: [1, 0] };
+    };
+    map.setClipVolume(box);
 
     const overlay = container.children.find((c) => c.className === 'isard-overlay');
-    const handles = overlay?.children.find((c) => c.className === 'isard-clipvolume');
-    const discs = handles?.children[0]?.children.filter((c) => c.tagName === 'circle') ?? [];
-    // The east face's disc: half the width east of the foot, half-way up
-    const east = discs[1];
+    const shapes = overlay?.children.find((c) => c.className === 'isard-clipvolume')?.children[0]?.children ?? [];
+    const lines = shapes.filter((c) => c.tagName === 'line');
+    const [size, middle] = shapes.filter((c) => c.tagName === 'circle');
     const told: unknown[] = [];
 
     map.on('clipvolume', (volume) => told.push(volume));
-    // Four faces, the top and the bottom, the middle
-    expect(discs).toHaveLength(7);
-    expect(Number(east?.getAttribute('cx'))).toBeCloseTo(410, 4);
-    expect(Number(east?.getAttribute('cy'))).toBeCloseTo(298, 4);
+    expect(lines).toHaveLength(2);
+    expect(lines.filter((line) => line.style.display === 'none')).toHaveLength(1);
+    expect(size?.getAttribute('cx')).toBe('410');
+    expect(middle?.getAttribute('class')).toBe('isard-clipvolume-move');
 
     const event = (x: number, y: number) => ({
       button: 0,
@@ -55,82 +62,25 @@ describe('the clipping volume', () => {
       stopPropagation() {},
     });
 
-    east?.dispatch('pointerdown', event(410, 298));
-    east?.dispatch('pointermove', event(414, 298));
-    east?.dispatch('pointerup', event(414, 298));
+    size?.dispatch('pointerdown', event(410, 298));
+    size?.dispatch('pointermove', event(414, 298));
+    size?.dispatch('pointerup', event(414, 298));
 
-    const box = map.getClipVolume();
+    // The volume where it was pressed, the handle's number, the pointer then and now, the ground under it then
+    const [volume, index, drag] = drags[0] ?? [];
 
-    expect(box?.shape === 'box' && box.width).toBeCloseTo(24, 6);
-    // Its center 2 m east: its west face where it was
-    expect(box?.shape === 'box' && box.position[0] * metre).toBeCloseTo(2, 6);
-    expect(told).toHaveLength(1);
+    expect([volume, index]).toEqual([box, 0]);
+    expect([...(drag as Float64Array)].slice(0, 4)).toEqual([410, 298, 414, 298]);
+    expect(map.getClipVolume()).toEqual({ ...box, width: 24, position: [1, 0] });
+    expect(told).toEqual([map.getClipVolume()]);
+
     // A move with no button held: the drag over
-    east?.dispatch('pointerdown', event(412, 298));
-    east?.dispatch('pointermove', { ...event(420, 298), buttons: 0 });
-    east?.dispatch('pointermove', event(430, 298));
+    size?.dispatch('pointerdown', event(412, 298));
+    size?.dispatch('pointermove', { ...event(420, 298), buttons: 0 });
+    size?.dispatch('pointermove', event(430, 298));
     expect(told).toHaveLength(1);
 
-    map.setClipVolume({ shape: 'box', position: [0, 0], width: 20, length: 10, height: 4 });
+    map.setClipVolume({ ...box, handles: false });
     expect(overlay?.children.some((c) => c.className === 'isard-clipvolume')).toBe(false);
-  });
-
-  test("a cylinder's rim and a polygon's vertex dragged: its radius, the vertex moved on the ground", async () => {
-    const { map, engine, container } = await create();
-    const metre = 111319.49;
-
-    engine.projecting = (lon, lat, height) => [400 + lon * metre, 300 - lat * metre - height];
-
-    const discs = () =>
-      container.children
-        .find((c) => c.className === 'isard-overlay')
-        ?.children.find((c) => c.className === 'isard-clipvolume')
-        ?.children[0]?.children.filter((c) => c.tagName === 'circle') ?? [];
-    const event = (x: number, y: number) => ({
-      button: 0,
-      buttons: 1,
-      clientX: x,
-      clientY: y,
-      pointerId: 1,
-      stopPropagation() {},
-    });
-
-    map.setClipVolume({ shape: 'cylinder', position: [0, 0], radius: 5, height: 4, handles: true });
-
-    // The rim, the top and the bottom, the middle
-    const [rim] = discs();
-
-    expect(discs()).toHaveLength(4);
-    rim?.dispatch('pointerdown', event(405, 298));
-    rim?.dispatch('pointermove', event(408, 298));
-    rim?.dispatch('pointerup', event(408, 298));
-    const cylinder = map.getClipVolume();
-
-    expect(cylinder?.shape === 'cylinder' && cylinder.radius).toBeCloseTo(8, 6);
-
-    map.setClipVolume({
-      shape: 'polygon',
-      polygon: [
-        [0, 0],
-        [1e-4, 0],
-        [0, 1e-4],
-      ],
-      height: 4,
-      handles: true,
-    });
-
-    const [first] = discs();
-
-    // Three vertices, the top and the bottom, the middle; the ground under the pointer (x / 10, y / 10) degrees
-    expect(discs()).toHaveLength(6);
-    first?.dispatch('pointerdown', event(400, 300));
-    first?.dispatch('pointermove', event(401, 300));
-    first?.dispatch('pointerup', event(401, 300));
-
-    const polygon = map.getClipVolume();
-
-    // The metres east the ground moved under the pointer (a tenth of a degree at 30° north), at the vertex's latitude
-    expect(polygon?.shape === 'polygon' && polygon.polygon[0]?.[0]).toBeCloseTo(0.1 * Math.cos(Math.PI / 6), 6);
-    expect(polygon?.shape === 'polygon' && polygon.polygon[1]).toEqual([1e-4, 0]);
   });
 });

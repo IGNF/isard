@@ -18,7 +18,7 @@ pub fn tiles_budget(budget: usize, pools: usize) -> usize {
 }
 
 /// The main thread's time a frame gives its uploads to the GPU (ms): one total shared by every layer, each still
-/// uploading one tile past it so that none stops loading (`docs/contribute/target.md`, "Budgets"; Cesium gives its
+/// uploading one tile past it so that none stops loading (`docs/contribute/decisions.md`, "Budgets"; Cesium gives its
 /// whole load queue one time slice). Each raster, 3D Tiles or point cloud layer took 8 ms before, three layers up to
 /// 24 ms of a 16.7 ms frame
 pub const UPLOAD_MS: f64 = 4.0;
@@ -100,6 +100,7 @@ pub struct LoadingProfile {
     pub mesh_requests: usize,
 }
 
+// The numbers of both profiles are isard's own, chosen without a recorded measure
 impl LoadingProfile {
     /// Everything visible loads and shows as soon as it arrives (the default)
     pub const IMMEDIATE: Self = Self {

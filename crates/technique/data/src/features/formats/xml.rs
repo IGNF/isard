@@ -2,6 +2,7 @@
 //! `Track`), its attributes and the text directly inside it (CDATA included, references resolved), built with
 //! quick-xml. A document's elements are few (a placemark, a track point), so a tree costs little against its text.
 
+use super::MAX_DEPTH;
 use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
 
@@ -51,10 +52,8 @@ impl Element {
 }
 
 /// A name without its namespace prefix
-fn local(name: &[u8]) -> String {
-    let local = name.rsplit(|&b| b == b':').next().unwrap_or(name);
-
-    String::from_utf8_lossy(local).into_owned()
+fn local(name: &str) -> String {
+    name.rsplit(':').next().unwrap_or(name).to_owned()
 }
 
 /// An element as it opens: its name and attributes
@@ -63,10 +62,9 @@ fn open(start: &BytesStart) -> Element {
         .attributes()
         .flatten()
         .map(|a| {
-            let value = a.normalized_value(quick_xml::XmlVersion::Implicit1_0).map_or_else(
-                |_| String::from_utf8_lossy(&a.value).into_owned(),
-                std::borrow::Cow::into_owned,
-            );
+            let value = a
+                .normalized_value(quick_xml::XmlVersion::Implicit1_0)
+                .map_or_else(|_| a.value.clone().into_owned(), std::borrow::Cow::into_owned);
 
             (local(a.key.as_ref()), value)
         })
@@ -82,7 +80,8 @@ fn open(start: &BytesStart) -> Element {
 /// The document's tree, its root an element named `#document` holding the document's element
 ///
 /// # Errors
-/// When the text is not well-formed XML (an element closed that was not open, a text not UTF-8)
+/// When the text is not well-formed XML (an element closed that was not open, a text not UTF-8), or nests its elements
+/// past `MAX_DEPTH`
 pub fn parse(text: &[u8]) -> Result<Element, String> {
     let mut reader = Reader::from_reader(text);
     let mut open_elements = vec![Element {
@@ -96,6 +95,9 @@ pub fn parse(text: &[u8]) -> Result<Element, String> {
 
         match &event {
             Event::Eof => break,
+            Event::Start(_) if open_elements.len() > MAX_DEPTH => {
+                return Err(format!("XML elements nested more than {MAX_DEPTH} deep"));
+            }
             Event::Start(start) => open_elements.push(open(start)),
             Event::Empty(start) => open_elements[top].children.push(open(start)),
             Event::End(_) if top > 0 => {
@@ -103,14 +105,12 @@ pub fn parse(text: &[u8]) -> Result<Element, String> {
 
                 open_elements[top - 1].children.push(element);
             }
-            Event::Text(t) => open_elements[top].text += &t.decode().map_err(|e| e.to_string())?,
-            Event::CData(t) => open_elements[top].text += &t.decode().map_err(|e| e.to_string())?,
+            Event::Text(t) => open_elements[top].text += t,
+            Event::CData(t) => open_elements[top].text += t,
             Event::GeneralRef(r) => {
                 if let Some(c) = r.resolve_char_ref().map_err(|e| e.to_string())? {
                     open_elements[top].text.push(c);
-                } else if let Some(entity) =
-                    quick_xml::escape::resolve_predefined_entity(&r.decode().map_err(|e| e.to_string())?)
-                {
+                } else if let Some(entity) = quick_xml::escape::resolve_predefined_entity(r) {
                     open_elements[top].text += entity;
                 }
             }
@@ -141,5 +141,11 @@ mod tests {
         assert_eq!(track.attribute("a"), Some("1 & 2"));
         assert_eq!(track.text, "x & é<y>");
         assert_eq!(track.children("when").count(), 1);
+    }
+
+    #[test]
+    fn elements_nested_past_the_limit_are_an_error_not_a_stack_overflow() {
+        assert!(parse("<a>".repeat(MAX_DEPTH).as_bytes()).is_ok());
+        assert!(parse("<a>".repeat(1_000_000).as_bytes()).is_err());
     }
 }

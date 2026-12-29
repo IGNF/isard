@@ -1,5 +1,5 @@
 //! `formats::tiff` against the `tiff` crate: every tile of every directory of the fixtures (`tests/fixtures/cog`, made
-//! by GDAL: LZW with horizontal differencing, Deflate with the floating point predictor, a big-endian `BigTIFF` of
+//! by GDAL: LZW with horizontal differencing, Deflate with the floating point predictor, of one band and of two, a big-endian `BigTIFF` of
 //! signed integers) gives the samples the `tiff` crate decodes, exactly. The JPEG fixture's tiles are images for the
 //! platform's decoder, not compared here.
 
@@ -94,7 +94,13 @@ fn compared(name: &str) -> usize {
 #[test]
 fn every_tile_of_the_fixtures_decodes_as_the_tiff_crate_does() {
     // 300 × 200 pixels in tiles of 128 (3 × 2), and but for the last an overview of 150 × 100 (2 × 1)
-    for (name, tiles) in [("rgb-lzw", 8), ("dem-deflate", 8), ("dem-point", 8), ("int16-big", 6)] {
+    for (name, tiles) in [
+        ("rgb-lzw", 8),
+        ("dem-deflate", 8),
+        ("dem-point", 8),
+        ("two-floats", 8),
+        ("int16-big", 6),
+    ] {
         assert_eq!(compared(name), tiles, "{name}");
     }
 }

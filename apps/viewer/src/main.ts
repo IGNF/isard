@@ -6,7 +6,9 @@
  */
 
 import {
+  archiveDescription,
   type Basemap,
+  type Feature,
   type FeatureFile,
   type FeatureFileFormat,
   GeoMap,
@@ -14,9 +16,9 @@ import {
   PointCloudLayer,
 } from 'isard';
 import pkg from 'isard/package.json' with { type: 'json' };
-import { PMTiles } from 'pmtiles';
+import { reproject } from 'isard/projections';
 import { Bridge } from './bridge.ts';
-import { boundsCamera, Layers, readFeatures } from './layers.ts';
+import { Layers, readFeatures } from './layers.ts';
 import {
   type AddMessage,
   type Bounds,
@@ -79,17 +81,9 @@ const report = (message: string, id?: string): void => {
 
 const layers = new Layers(map, report);
 
-const size = (): [number, number] => {
-  const canvas = map.getCanvas();
-
-  return [canvas.clientWidth, canvas.clientHeight];
-};
-
 const fit = (bounds: Bounds, padding = 40, duration = 0): void => {
-  const camera = boundsCamera(bounds, size(), padding);
-
-  if (duration > 0) map.easeTo({ ...camera, pitch: 0, bearing: 0 }, duration);
-  else map.setCamera({ ...camera, pitch: 0, bearing: 0 });
+  // A point, a small box: no closer than a street
+  map.fitBounds(bounds, { padding, duration, pitch: 0, bearing: 0, maxZoom: 18 });
 };
 
 /** The host fitted the view itself (a camera, bounds): a file read later does not move it */
@@ -201,11 +195,15 @@ map.on('click', async ({ point, lonLat }) => {
 
 // ── Files ──
 
+/** The ids given, those of the files still being read among them */
+const given = new Set<string>();
+
 /** A layer id from a file name, unique */
 const idOf = (name: string): string => {
   let id = name;
 
-  for (let n = 2; layers.entries.has(id); n += 1) id = `${name}-${n}`;
+  for (let n = 2; given.has(id) || layers.entries.has(id); n += 1) id = `${name}-${n}`;
+  given.add(id);
 
   return id;
 };
@@ -232,11 +230,14 @@ const collection = async (json: unknown, text: string): Promise<GeoJsonCollectio
   if (json.type === 'Topology') {
     if (!isRecord(json.objects) || !Array.isArray(json.arcs)) throw new Error('not TopoJSON');
 
-    return readFeatures(map, {
-      bytes: new TextEncoder().encode(text),
-      format: 'topojson',
-      ...(Object.keys(json.objects)[0] ? { name: Object.keys(json.objects)[0] as string } : {}),
-    });
+    // Each of its objects, one after the other
+    const read = await Promise.all(
+      Object.keys(json.objects).map((name) =>
+        readFeatures(map, { bytes: new TextEncoder().encode(text), format: 'topojson', name }),
+      ),
+    );
+
+    return { type: 'FeatureCollection', features: read.flatMap(({ features }) => features) };
   }
   if (json.type === 'FeatureCollection') {
     if (!isCollection(json)) throw new Error('not GeoJSON: its features');
@@ -246,7 +247,8 @@ const collection = async (json: unknown, text: string): Promise<GeoJsonCollectio
   if (json.type === 'Feature') {
     if (!isFeature(json)) throw new Error('not GeoJSON: a feature');
 
-    return { type: 'FeatureCollection', features: [json] };
+    // Its own `crs` member applied here: the collection has none
+    return reproject(json as unknown as Feature) as unknown as GeoJsonCollection;
   }
   if (!isGeometry(json)) throw new Error('not GeoJSON');
 
@@ -303,11 +305,13 @@ const addSource = async (name: string, source: File | string, at?: LonLat): Prom
       }
       case 'pmtiles': {
         const u = url();
-        // Its header read by Protomaps' reader, for its bounds
-        const header = await new PMTiles(u).getHeader();
+        const { bounds } = await archiveDescription(`pmtiles://${u}`).catch((error: unknown) => {
+          if (typeof source !== 'string') URL.revokeObjectURL(u);
+          throw error;
+        });
 
         layers.add({ type: 'addPmtiles', id, name, url: u }, typeof source === 'string' ? {} : { blob: u });
-        fit([header.minLon, header.minLat, header.maxLon, header.maxLat]);
+        if (bounds) fit(bounds);
         break;
       }
       case 'pointcloud': {
@@ -327,9 +331,12 @@ const addSource = async (name: string, source: File | string, at?: LonLat): Prom
         );
         break;
       }
-      case 'tiles3d':
-        layers.add({ type: 'addTiles3d', id, name, url: url() });
+      case 'tiles3d': {
+        const u = url();
+
+        layers.add({ type: 'addTiles3d', id, name, url: u }, typeof source === 'string' ? {} : { blob: u });
         break;
+      }
       case 'mbtiles':
         throw new Error('MBTiles are read by the local server: bun scripts/dev/viewer.ts file.mbtiles');
     }
@@ -359,6 +366,7 @@ const flyToCloud = (id: string): void => {
 
       const [lon, lat] = info.center;
 
+      // Some 500 m round its center: what is read first gives no extent
       if (entry) entry.bounds = [lon - 0.005, lat - 0.005, lon + 0.005, lat + 0.005];
 
       return;

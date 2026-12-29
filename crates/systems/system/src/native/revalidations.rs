@@ -1,6 +1,6 @@
 //! The stale answers already given (`Freshness::StaleWhileRevalidate`), asked again on threads of their own.
 
-use super::{Client, Get, TIMEOUT, console, has_failed, locked};
+use super::{Client, Get, console, has_failed, locked};
 use crate::url::origin;
 use std::collections::{HashSet, VecDeque};
 use std::ops::Range;
@@ -99,7 +99,7 @@ fn ask_waiting(client: &Client, queue: &Mutex<Queue>) {
         // A failure leaves the entry as it is
         let failed = client
             .kept(get)
-            .is_some_and(|kept| has_failed(&client.ask(get, Some(&kept), TIMEOUT)));
+            .is_some_and(|kept| has_failed(&client.ask(get, Some(&kept), None)));
         let mut queue = locked(queue);
 
         queue.keys.remove(&*get.key());

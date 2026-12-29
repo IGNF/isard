@@ -3,18 +3,23 @@
  * the SDK's (packages/typescript/test/defense/tactical.test.ts): what the SDK's TypeScript tactical graphics
  * (`defense/tactical.ts`) gave before their port to Rust, for the example's plan and for each kind, identity, status
  * and echelon of either form of code, a characterization: no reference outside isard draws these graphics. It runs
- * that TypeScript, so it takes a checkout where it still is (commit 9aff1f79, `git worktree add <folder> 9aff1f79`):
+ * that TypeScript, so it takes a checkout where it still is (commit d6c1e21e3, `git worktree add <folder> d6c1e21e3`):
  *
  *   bun scripts/test/tactical-fixture.ts <that checkout>
+ *
+ * What was corrected since: the place of a label in the middle of its line, calculated with PROJ
+ * (`fixture-corrections.ts`), and the echelon of a letter code (its twelfth character), which that TypeScript did not
+ * read and is given to it (`written`).
  */
 
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { middleOf } from './fixture-corrections.ts';
 
 const root = join(import.meta.dir, '../..');
 const before = process.argv[2];
 
-if (!before) throw new Error('usage: bun scripts/test/tactical-fixture.ts <a checkout of 9aff1f79>');
+if (!before) throw new Error('usage: bun scripts/test/tactical-fixture.ts <a checkout of d6c1e21e3>');
 
 const { tacticalGraphic, tacticalKind } = await import(join(before, 'packages/typescript/src/defense/tactical.ts'));
 const { GRAPHICS } = await import(join(before, 'examples/shared/military.ts'));
@@ -24,6 +29,8 @@ interface Case {
   sidc: string;
   points: number[][];
   options?: { name?: string; echelon?: string; width?: number };
+  /** The echelon its letter code says, as it is written */
+  written?: string;
 }
 
 const LINE = [
@@ -53,7 +60,7 @@ const cases: Case[] = [
     points: LINE,
     options: { echelon: 'XX' },
   },
-  { what: 'a boundary in letters without an echelon: no label', sidc: 'GFGPGLB----KUSX', points: LINE },
+  { what: 'a boundary in letters, its echelon an army', sidc: 'GFGPGLB----KUSX', points: LINE, written: 'XXXX' },
   { what: 'a phase line, hostile and planned', sidc: 'GHGAGLP--------', points: LINE, options: { name: 'BLUE' } },
   { what: 'a phase line without a name', sidc: 'GFGPGLP--------', points: LINE },
   { what: 'a code in lower case, spaces around it', sidc: ' ghgaglp-------x ', points: LINE, options: { name: 'RED' } },
@@ -113,21 +120,41 @@ const cases: Case[] = [
   { what: 'one point only', sidc: 'GFGPGLB--------', points: [[5, 45]] },
 ];
 
+/** The kinds whose label stands in the middle of their line */
+const LABELLED_IN_THE_MIDDLE = ['boundary', 'main-attack', 'supporting-attack'];
+
+/** A case's graphic, its labels in the middle of its line placed there */
+const graphicOf = ({ sidc, points, options, written }: Case) => {
+  const graphic = tacticalGraphic(sidc, points, written ? { ...options, echelon: written } : options);
+
+  if (graphic && LABELLED_IN_THE_MIDDLE.includes(tacticalKind(sidc) ?? '')) {
+    for (const label of graphic.labels.features) {
+      label.geometry.coordinates = middleOf(points.map(([lon = 0, lat = 0]) => [lon, lat]));
+    }
+  }
+
+  return graphic ?? null;
+};
+
 const fixture = {
   generator:
-    "scripts/test/tactical-fixture.ts: what the SDK's TypeScript tactical graphics (defense/tactical.ts at 9aff1f79) gave before their port to isard-layers::defense::tactical: for each code, its kind (null when not drawn) and, from its control points and options, its lines, areas and labels as GeoJSON (null without a graphic)",
+    "scripts/test/tactical-fixture.ts: what the SDK's TypeScript tactical graphics (defense/tactical.ts at d6c1e21e3) gave before their port to isard-layers::defense::tactical: for each code, its kind (null when not drawn) and, from its control points and options, its lines, areas and labels as GeoJSON (null without a graphic); since then, the labels in the middle of a line stand at half its length on the ground (calculated with PROJ's cct: scripts/test/fixture-corrections.ts), and the echelon of a letter code (its twelfth character) is written",
   tolerances: {
     // A tenth of a millimetre on the ground: the cosine and the square roots are the platform's
     degrees: 1e-9,
   },
-  graphics: cases.map(({ what, sidc, points, options }) => ({
-    what,
-    sidc,
-    points,
-    ...(options ? { options } : {}),
-    kind: tacticalKind(sidc) ?? null,
-    graphic: tacticalGraphic(sidc, points, options) ?? null,
-  })),
+  graphics: cases.map((c) => {
+    const { what, sidc, points, options } = c;
+
+    return {
+      what,
+      sidc,
+      points,
+      ...(options ? { options } : {}),
+      kind: tacticalKind(sidc) ?? null,
+      graphic: graphicOf(c),
+    };
+  }),
 };
 
 writeFileSync(join(root, 'tests/fixtures/tactical.json'), `${JSON.stringify(fixture)}\n`);

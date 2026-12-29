@@ -14,6 +14,7 @@ use super::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Span};
 use super::material::ModelPart;
 use super::meshes::UploadedMesh;
 use super::meshes::vertices::Quantization;
+use super::refusal::Refusal;
 use super::splats::{BINS, SplatPiece};
 use glam::{DMat4, DVec3};
 use isard_rhi::memory::{Buffer, BufferUse, Gpu, Group, Handle, Image, Object, Table, TableFormat, TargetFormat};
@@ -80,7 +81,7 @@ pub struct TilePlace {
 }
 
 /// A tile's drape once its page table is built: the table's first page (column, row), its level, and the rows that
-/// turn a point about the tile's anchor into the table's cells (`renderer::pages::drape_rows`, until slice 15)
+/// turn a point about the tile's anchor into the table's cells (`renderer::pages::drape_rows`)
 #[derive(Clone, Copy, Debug)]
 pub struct TileDrape {
     /// The table's first page (column, row)
@@ -167,6 +168,11 @@ impl Tile {
         true
     }
 
+    /// Its features in the layer's color again, their table let go
+    pub fn clear_feature_colors(&mut self) {
+        self.colors = None;
+    }
+
     /// The version of the layer's colors its features hold (0: none)
     #[must_use]
     pub fn colors_version(&self) -> u32 {
@@ -229,7 +235,7 @@ pub struct Ordered<'a> {
     pub reference: u8,
     /// Its content
     pub content: &'a Tile,
-    /// How far it faded in (1: whole)
+    /// Its share of the pixels while it fades (`Fades::weight`)
     pub fade: f32,
     /// Where it is drawn from
     pub place: TilePlace,
@@ -267,6 +273,7 @@ pub struct TileDraws {
     /// The splats' own target off the frame (`Material::SplatsAlone`): their colors at the canvas's size, kept while
     /// the canvas keeps its size; and the scene's depth that hides them
     alone: Option<(Image, (u32, u32))>,
+    refused: Refusal,
     scene_depth: Option<Object>,
 }
 
@@ -312,20 +319,23 @@ impl TileDraws {
             // Its handles in the picking pass: one a feature, one at least (the tile as a whole)
             let handles = mesh.feature_count.max(1);
             let place = &ordered.place;
+            // Past the last number: a tile hiding what is behind it, not picked
+            let numbered = base.saturating_add(handles) < super::draw::PICK_ID_MAX;
+            let first = if numbered { base } else { super::draw::PICK_ID_MAX };
             let uniforms = TileUniforms {
                 matrix: super::view::clip_matrix(&place.to_clip),
                 local: super::view::matrix(&place.local),
                 frame: tile_frame(place, ordered.tile, ordered.drape.as_ref()),
                 own: [
                     if by_feature { 1.0 } else { 0.0 },
-                    base as f32,
+                    first as f32,
                     handles as f32,
                     ordered.fade,
                 ],
                 quantized: quantized(mesh.quantization.as_ref()),
             };
 
-            if base.saturating_add(handles) < super::draw::PICK_ID_MAX {
+            if numbered {
                 self.picked.push((base, ordered.tile));
                 base += handles;
             }
@@ -499,6 +509,11 @@ impl TileDraws {
         &self.list
     }
 
+    /// Why the splats' own target could not be made, given once: they are then drawn in the frame's pass
+    pub fn refusal(&mut self) -> Option<String> {
+        self.refused.take()
+    }
+
     /// The dispatches of the frame: its splats sorted where the view turned, then projected
     #[must_use]
     pub const fn dispatches(&self) -> &DispatchList {
@@ -526,7 +541,10 @@ impl TileDraws {
         let material = match into {
             SplatsInto::Alone { size, depth } if !splatted.is_empty() => {
                 if self.alone.as_ref().is_none_or(|(_, at)| *at != size) {
-                    self.alone = gpu.target(TargetFormat::Packed, size).ok().map(|color| (color, size));
+                    self.alone = None;
+                    self.alone = self
+                        .refused
+                        .make(size, || Ok((gpu.target(TargetFormat::Packed, size)?, size)));
                 }
                 self.scene_depth = Some(depth);
                 if self.alone.is_some() {
@@ -698,7 +716,7 @@ impl TileDraws {
                 let range = [(0, primitive.count)];
 
                 self.list.push(material(ModelPart::Seen, textured), handles, &range);
-                self.list.push(material(ModelPart::All, false), handles, &range);
+                self.list.push(material(ModelPart::Picked, false), handles, &range);
                 self.list.push(material(ModelPart::Shadow, false), handles, &range);
                 // A textured mesh has its lights in its photos
                 if facades && !textured {
@@ -793,7 +811,7 @@ mod tests {
             textured: false,
             part,
         };
-        let parts = [ModelPart::Seen, ModelPart::All, ModelPart::Shadow, ModelPart::Lit];
+        let parts = [ModelPart::Seen, ModelPart::Picked, ModelPart::Shadow, ModelPart::Lit];
         let expected: Vec<(Material, u32, u32, u8)> = parts
             .iter()
             .map(|&p| (part(false, p), 0, 0, FINEST))

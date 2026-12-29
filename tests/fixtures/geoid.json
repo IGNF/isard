@@ -126,6 +126,34 @@
       "lat": 17.9,
       "lon": -62.85,
       "place": "Gustavia"
+    },
+    {
+      "grid": "corsica",
+      "height": 47.629262,
+      "lat": 41.92,
+      "lon": 8.74,
+      "place": "Ajaccio"
+    },
+    {
+      "grid": "corsica",
+      "height": 48.565083,
+      "lat": 42.7,
+      "lon": 9.45,
+      "place": "Bastia"
+    },
+    {
+      "grid": "corsica",
+      "height": 49.974105,
+      "lat": 42.31,
+      "lon": 9.15,
+      "place": "Corte"
+    },
+    {
+      "grid": "corsica",
+      "height": 47.450327,
+      "lat": 41.39,
+      "lon": 9.16,
+      "place": "Bonifacio"
     }
   ]
 }

@@ -4,8 +4,8 @@
 //! at the draw's offset (dynamic, as large as the module's structure), its other buffers, its textures of the kind it
 //! declares (filterable when a linear sampler samples them), its samplers by their kind and name (compared, the nearest
 //! texel for `isard_nearest`, else linear). Modules declaring the same group share its layout, so a group made once
-//! (kept by the memory, `Memory::group`) is bound for each of them. A group's empty binding takes an empty texture of
-//! its kind (`Defaults`).
+//! (kept by the memory, `Memory::try_group`) is bound for each of them. A group's empty binding takes an empty texture
+//! of its kind (`Defaults`).
 //!
 //! Systems level, wgpu's side: it knows no layer, no material and no pass of the frame.
 
@@ -14,7 +14,7 @@ use super::memory::{GroupKey, Memory, Objects, target_format};
 use super::pipeline::{attributes, blend, buffer, compare, primitive, stencil};
 use crate::encode::{Attachments, ColorFormat, Commands, ComputePass, PassInto, Pipelines, RenderPass, TimedPart};
 use crate::memory::{Buffer, Group, Image};
-use crate::pipeline::{Step, Vertices};
+use crate::pipeline::{Stencil, Step, Vertices};
 use crate::reflect::{Binding, Dimension, Reflected, Sample, Sampling};
 use std::borrow::BorrowMut;
 use std::cell::{OnceCell, RefCell};
@@ -90,12 +90,6 @@ impl WgpuPipelines {
             label: Some("stencil clear"),
             source: wgpu::ShaderSource::Wgsl(crate::pipeline::STENCIL_CLEAR.into()),
         });
-        let zero = wgpu::StencilFaceState {
-            compare: wgpu::CompareFunction::Always,
-            fail_op: wgpu::StencilOperation::Zero,
-            depth_fail_op: wgpu::StencilOperation::Zero,
-            pass_op: wgpu::StencilOperation::Zero,
-        };
         let pipeline = self.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("stencil clear"),
             layout: None,
@@ -120,12 +114,7 @@ impl WgpuPipelines {
                 format: super::device::DEPTH,
                 depth_write_enabled: Some(false),
                 depth_compare: Some(wgpu::CompareFunction::Always),
-                stencil: wgpu::StencilState {
-                    front: zero,
-                    back: zero,
-                    read_mask: 0xff,
-                    write_mask: 0xff,
-                },
+                stencil: stencil(Stencil::Clear),
                 bias: wgpu::DepthBiasState::default(),
             }),
             multisample: wgpu::MultisampleState::default(),
@@ -522,6 +511,16 @@ impl Defaults {
     }
 }
 
+/// The whole of `buffer`, its size said: left out (`as_entire_binding`), wgpu's Metal backend takes that of its own
+/// allocation, a few bytes larger for a buffer also read as vertices, and `arrayLength` counts one element too many
+fn whole(buffer: &wgpu::Buffer) -> wgpu::BindingResource<'_> {
+    wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+        buffer,
+        offset: 0,
+        size: wgpu::BufferSize::new(buffer.size()),
+    })
+}
+
 /// `group` made in `layout`: its uniforms from 0 (`size` bytes, the draw's offset given when it is bound), its other
 /// objects at their bindings, an empty texture of its kind where it leaves one empty, the backend's samplers. None when
 /// a buffer it binds is gone
@@ -560,10 +559,8 @@ fn make_group(
                     offset: 0,
                     size: wgpu::BufferSize::new(size),
                 }),
-                Binding::Uniform | Binding::Storage { .. } if at == 0 => {
-                    objects.buffer(group.uniforms?).as_entire_binding()
-                }
-                Binding::Uniform | Binding::Storage { .. } => objects.buffer_of(object(at)?)?.as_entire_binding(),
+                Binding::Uniform | Binding::Storage { .. } if at == 0 => whole(objects.buffer(group.uniforms?)),
+                Binding::Uniform | Binding::Storage { .. } => whole(objects.buffer_of(object(at)?)?),
                 Binding::Texture(..) => wgpu::BindingResource::TextureView(texture.as_ref()?),
                 Binding::Sampler(sampling) => wgpu::BindingResource::Sampler(pipelines.defaults.sampler(sampling)),
             };
@@ -918,11 +915,10 @@ impl<E: BorrowMut<wgpu::CommandEncoder>> Commands<WgpuPipelines> for WgpuCommand
 
         drop(objects);
 
-        let size = colors.first().map_or((1, 1), |view| {
-            let size = view.texture().size();
-
-            (size.width, size.height)
-        });
+        let size = colors
+            .first()
+            .or(depth.as_ref().map(|(view, ..)| view))
+            .map_or((1, 1), |view| (view.texture().width(), view.texture().height()));
         let mut render = target_pass(
             BorrowMut::borrow_mut(&mut self.encoder),
             (&colors, (into.load, into.keep_colors)),
@@ -937,7 +933,7 @@ impl<E: BorrowMut<wgpu::CommandEncoder>> Commands<WgpuPipelines> for WgpuCommand
 
         let mut pass = WgpuPass::new(&mut render, None, (self.memory, self.pipelines), size);
 
-        // One color over a depth with a stencil: two layers may mark it in turn (two 3D Tiles layers' levels)
+        // One color over a depth with a stencil: two layers may mark it in turn
         if let ([color], Some((_, true, _))) = (&colors[..], &depth) {
             pass.target_color = Some(color.texture().format());
         }

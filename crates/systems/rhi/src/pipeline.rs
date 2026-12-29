@@ -1,10 +1,10 @@
-//! A pipeline by its interface, as every backend makes it (#538): the layout of its vertices, and each step it is drawn
+//! A pipeline by its interface, as every backend makes it: the layout of its vertices, and each step it is drawn
 //! in (the module's entry points, the depth test and write, the stencil, the colors written and how they blend). A
 //! backend makes its pipelines from this and the WGSL alone (`wgpu::pipeline`, `metal::pipeline`).
 //!
 //! Systems level: it knows neither the layers nor their materials, nor the frame's passes. Which material is drawn
-//! with which vertices and steps in which pass is the renderer's (`isard-graphic-engine::renderer`; today
-//! `crates/technique/graphic-engine/src/renderer/material.rs`).
+//! with which vertices and steps in which pass is the renderer's (`isard-graphic-engine::renderer::material`). The
+//! examples given here in the words of the map are what the renderer does with a state, not what the state is.
 
 /// The format of a vertex attribute
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -120,10 +120,8 @@ pub struct Vertices {
 /// The depth test of a step
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Compare {
-    /// None: drawn over everything (a fill on flat ground, the colors of a shadow volume)
+    /// None: drawn over everything (a fill on flat ground)
     Always,
-    /// Nearer: a shadow volume's faces counted where they are behind the ground (`Stencil::Count`)
-    Less,
     /// Nearer or as near: the faces hiding one another
     LessEqual,
     /// Exactly where the depth was drawn: a translucent material's colors after its depth, the lights on the faces
@@ -155,8 +153,8 @@ pub enum Blend {
     /// Its alpha written, the target's colors kept (color `dst`, alpha `src`): a raster mask clearing a tile's texels,
     /// their colors left for the filtering at the cut
     Transparent,
-    /// The larger of what is drawn and of what was, channel by channel (`max(src, dst)`, alpha too): a viewshed's
-    /// observers accumulated, a pixel seen as soon as one of them sees it
+    /// The larger of what is drawn and of what was, channel by channel (`max(src, dst)`, alpha too): draws
+    /// accumulated in any order, a pixel set as soon as one of them sets it
     Max,
 }
 
@@ -165,18 +163,13 @@ pub enum Blend {
 pub enum Stencil {
     /// Nothing
     None,
-    /// A shadow volume's faces counted where they lie behind the ground, from a clear stencil (the backend clears it
-    /// before the run): the back faces add one, the front ones take one away, both wrapping. What is under the ground
-    /// inside the volume ends not zero
-    Count,
-    /// Drawn where the count is not zero, the count cleared on the way: each pixel colored once, the stencil left
-    /// clear
-    Counted,
-    /// The finest level of a layer of tiles drawn at each pixel (the 3D Tiles): drawn where the draw's reference
-    /// (the draw's stencil reference: 255 for the selected tiles, a stand-in parent's depth + 1) is at least what the stencil
-    /// holds, which it then holds; the stencil cleared before the layer, its values left after it
+    /// Set to 0 wherever the step draws, whatever it held (`STENCIL_CLEAR`)
+    Clear,
+    /// The highest reference drawn at each pixel: drawn where the draw's stencil reference is at least what the stencil
+    /// holds, which it then holds (a finer level, of a higher reference, over a coarser one, in any order); the stencil
+    /// cleared before the first such draw, its values left after the last
     Level,
-    /// Over the finest level drawn (`Level`'s test), leaving the stencil as it is: a 3D tile's points
+    /// Over the highest reference drawn (`Level`'s test), leaving the stencil as it is
     Leveled,
     /// Each pixel drawn once in the run: drawn where the stencil is not the run's reference, which it then holds (the
     /// backend gives each run of such a step a reference of its own): a translucent line's joins and pieces blended
@@ -216,8 +209,8 @@ pub struct Step {
     pub blend: Blend,
 }
 
-/// Clears a pass's stencil without ending it (`encode::RenderPass::clear_stencil`, where the backend draws it): a
-/// triangle over the target, its color left as it is
+/// Clears a pass's stencil without ending it (`encode::RenderPass::clear_stencil`): a triangle over the target drawn
+/// with `Stencil::Clear`, its colors and depth left as they are
 pub const STENCIL_CLEAR: &str = "@vertex fn vertex(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
   return vec4<f32>(f32((i << 1u) & 2u) * 2.0 - 1.0, f32(i & 2u) * 2.0 - 1.0, 0.0, 1.0);
 }

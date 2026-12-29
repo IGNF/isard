@@ -6,7 +6,7 @@
 //! It lives beside `LayeredMap` and not in `isard-map`: it names the raster layers, the labels and the analyses, which
 //! the map, under them, cannot.
 
-use super::{LayeredMap, Layers};
+use super::LayeredMap;
 use crate::labels::placing::{Placement, Placing};
 use crate::relief::ground_layer::GroundLayer;
 use crate::relief::layer::ReliefLayer;
@@ -17,13 +17,13 @@ use isard_graphic_engine::renderer::custom::ground::OverGround;
 use isard_graphic_engine::renderer::draw::{DrawList, Pass, Passes, Placeholder, Resources};
 use isard_graphic_engine::renderer::frame::SceneAnalyses;
 use isard_graphic_engine::renderer::graph::{Counted, Drawn, Layering, Listed, Part};
-use isard_graphic_engine::renderer::pages::slots::Masking;
+use isard_graphic_engine::renderer::pages::slots::SlotDrawing;
 use isard_graphic_engine::renderer::view::NO_CLIP;
 use isard_map::camera::View;
 use isard_map::ground::tiles::ground_view;
 use isard_map::map::Map;
 use isard_map::map::layer::{FrameScene, Layer};
-use isard_map::map::update::{FrameInputs, Step};
+use isard_map::map::update::Step;
 
 /// What a step of the frame (`isard_map::map::update::Step`) lists in the scene
 pub enum Listing<'a> {
@@ -78,7 +78,7 @@ impl<L: Layer + ?Sized, H: RasterHost> LayeredMap<L, H> {
         let layers = &self.map.layers;
         let ground = &self.map.ground;
         let layering = |id: u32, layer: &L| Layering {
-            repeats: layer.repeats(),
+            repeats: layer.repeats_on_world_copies(),
             above_shadows: layer.above_shadows(),
             columns: columns(id),
             counted: Counted::Layer(id),
@@ -137,7 +137,7 @@ impl<L: Layer + ?Sized, H: RasterHost> LayeredMap<L, H> {
     /// another grid and their masks, their polar caps (`isard_graphic_engine::renderer::pages::slots`); none on a
     /// frame without a tile arrived
     #[must_use]
-    pub fn maskings(&self) -> Vec<Masking<'_>> {
+    pub fn slot_drawings(&self) -> Vec<SlotDrawing<'_>> {
         self.map
             .layers
             .iter()
@@ -145,9 +145,9 @@ impl<L: Layer + ?Sized, H: RasterHost> LayeredMap<L, H> {
             .flat_map(|source| {
                 let caps = source.caps.as_ref().map(crate::xyz::caps::Caps::drawing);
 
-                std::iter::once(source.masking()).chain(caps)
+                std::iter::once(source.slot_drawing()).chain(caps)
             })
-            .filter(|masking| masking.jobs.stages().next().is_some())
+            .filter(|slot_drawing| slot_drawing.jobs.stages().next().is_some())
             .collect()
     }
 
@@ -162,22 +162,22 @@ impl<L: Layer + ?Sized, H: RasterHost> LayeredMap<L, H> {
     }
 }
 
-/// A node for each list `maskings` draw into their pools' pages, off the frame, from `view`
+/// A node for each list `slot_drawings` draw into their pools' pages, off the frame, from `view`
 #[must_use]
-pub fn page_nodes<'a>(maskings: &'a [Masking<'a>], view: &'a View) -> Vec<Drawn<'a, View>> {
-    maskings
+pub fn page_nodes<'a>(slot_drawings: &'a [SlotDrawing<'a>], view: &'a View) -> Vec<Drawn<'a, View>> {
+    slot_drawings
         .iter()
-        .flat_map(|masking| {
-            masking.jobs.stages().filter_map(move |list| {
+        .flat_map(|slot_drawing| {
+            slot_drawing.jobs.stages().filter_map(move |list| {
                 Some(Drawn {
                     view,
                     off_camera: false,
                     clip: NO_CLIP,
-                    target: Some(Resources::offscreen(masking, list)?),
+                    target: Some(Resources::offscreen(slot_drawing, list)?),
                     parts: vec![Part {
                         node: "raster slots",
                         pass: Pass::Offscreen,
-                        lists: vec![(list, masking as &dyn Resources).into()],
+                        lists: vec![(list, slot_drawing as &dyn Resources).into()],
                         copies: &[],
                     }],
                 })
@@ -186,26 +186,26 @@ pub fn page_nodes<'a>(maskings: &'a [Masking<'a>], view: &'a View) -> Vec<Drawn<
         .collect()
 }
 
-/// Places the labels of `layers` (the map's, set aside while they are prepared) for the frame of `inputs`, before the
-/// layers are prepared, from the top layer down: a label shows only where none placed before it does. Whether a
-/// frame is wanted (a layer waits for what is placed, or the placement goes on over the next frames)
+/// Places the labels of `map`'s layers for `view` at `now` (ms), from the top layer down: a label shows only where none
+/// placed before it does. Whether a frame is wanted (a layer waits for what is placed, or the placement goes on over
+/// the next frames)
 pub fn place_labels<H: RasterHost>(
     placement: &mut Placement,
-    map: &Map<dyn Layer, ReliefLayer<H>>,
-    layers: &mut Layers<dyn Layer>,
-    inputs: &FrameInputs<'_>,
+    map: &mut Map<dyn Layer, ReliefLayer<H>>,
+    (view, now): (&View, f64),
     placing: Placing,
 ) -> bool {
+    let moving = map.nav.moving(now);
     let relief = map
         .terrain
         .as_ref()
         .and_then(|(source, exaggeration)| isard_map::ground::frame_relief(source, *exaggeration));
 
     placement.place(
-        &mut crate::labels::layer::symbol_layers_mut(layers),
-        (&map.nav.camera, inputs.frame.view),
+        &mut crate::labels::layer::symbol_layers_mut(&mut map.layers),
+        (&map.nav.camera, view),
         relief,
-        (inputs.frame.now, inputs.loading.moving),
+        (now, moving),
         placing,
         // The clock itself, not the frame's time: it bounds the time the placement takes
         &H::now,

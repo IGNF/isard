@@ -2,17 +2,17 @@
  * What a component loads, declared rather than written as an effect: `useSource(wfs(typeName, box))` gives the
  * Géoplateforme's features once fetched (undefined before), to give to a `<Layer>`'s `data`; `geojson(url)`,
  * `gpx(url)`, `shapefile(url)`, `windGrids(url)` the same, `useLoaded(key, load)` anything else. Loaded again only when
- * the source changes (its key), given up when the component goes; React's strict mode, mounting twice, loads once what
- * it keeps. A source is plain data compared by its key: written inline at each render, it loads nothing again.
+ * the source changes (its key), given up when the component goes; React's strict mode mounts twice: the first load is
+ * given up. A source is plain data compared by its key: written inline at each render, it loads nothing again.
  */
 
 import { useEffect, useRef, useState } from 'react';
 import type { FeatureCollection, Properties } from '../data/features.ts';
 import type { FeatureFile } from '../data/files.api.ts';
+import { download } from '../map/layer-spec.ts';
 import type { GeoMap } from '../map.ts';
 import type { ogcFeatures as ogcFeaturesOf } from '../services/services.api.ts';
 import type { TimedField, WindComponents } from '../types.api.ts';
-import { request } from '../util/fetch.ts';
 import { useMap } from './context.ts';
 
 /** Something a component loads: `$source` tells two sources apart (the same key, the same thing loaded), `load` loads
@@ -31,13 +31,7 @@ export const source = <T>(key: string, load: (signal: AbortSignal) => Promise<T>
 
 /** A GeoJSON file */
 export const geojson = <P = Properties>(url: string): Source<FeatureCollection<P>> =>
-  source(`geojson:${url}`, async (signal) => {
-    const response = await request(url, { signal });
-
-    if (!response.ok) throw new Error(`${url}: ${response.status}`);
-
-    return response.json();
-  });
+  source(`geojson:${url}`, async (signal) => (await download(url, signal)) as FeatureCollection<P>);
 
 /** A Shapefile (its zip, or its `.shp` with its parts beside it), read by the layer it is given to off the page,
  * reprojected from its `.prj` */
@@ -73,7 +67,7 @@ export const ogcFeatures = <P = Properties>(
   });
 
 /** The wind of a GRIB2 or NetCDF file (`map.readGrids`, `windFields`): a flow layer's `fields`, read by the map's
- * workers (inside an `<IsardMap>`) */
+ * workers (inside an `<IsardMap>`); its download is not given up when the component goes, its result is dropped */
 export const windGrids = (url: string, options: WindComponents = {}): Source<TimedField[]> => ({
   $source: `wind:${url}:${JSON.stringify(options)}`,
   map: true,

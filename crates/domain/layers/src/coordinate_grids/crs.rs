@@ -6,10 +6,10 @@
 //! The CRS converts arrays of points (`Conversion`): a built-in one (`isard_geodesy::crs::Crs`) itself, or one the
 //! application brings (a proj4 converter in the SDK), called back a few times a view.
 
-use super::{GridDrawing, GridView, LabelKind, STEPS, round_half_up, ticks};
+use super::{GridDrawing, GridView, LabelKind, STEPS, ticks};
 use glam::DVec2;
 use isard_geodesy::coordinate_text;
-use isard_geodesy::crs::{Crs, WEB_MERCATOR_MAX_LATITUDE};
+use isard_geodesy::crs::{Crs, WEB_MERCATOR_MAX_LATITUDE, WEB_MERCATOR_WORLD};
 use isard_map::camera::scale::round_length;
 
 /// How a CRS converts its points, an array at a time: longitudes and latitudes (degrees) to its coordinates
@@ -88,7 +88,7 @@ fn french(value: f64) -> String {
 /// A line's coordinate as a label: kilometres from a step of 1 km, metres under it
 fn coordinate(value: f64, spacing: f64) -> String {
     if spacing >= 1000.0 {
-        format!("{} km", french(round_half_up(value / 1000.0)))
+        format!("{} km", french(value / 1000.0))
     } else {
         format!("{} m", french(value))
     }
@@ -122,15 +122,21 @@ fn rectangle_ring([xmin, ymin, xmax, ymax]: [f64; 4]) -> Vec<[f64; 2]> {
     ring
 }
 
-/// Longitudes and latitudes converted into the CRS, in place; a point that does not convert there (Web Mercator's
-/// poles) taken again at the edge of the Mercator map
+/// Longitudes and latitudes converted into the CRS, in place; a point that does not convert there, or that lands past
+/// 20 000 km near a pole (Web Mercator's are at 238 000 km and at infinity), taken again at the latitude where Web
+/// Mercator's square ends
 fn projected<C: Conversion>(conversion: &C, points: &mut [[f64; 2]]) -> Result<(), C::Error> {
     let lon_lats = points.to_vec();
 
     conversion.forward_many(points)?;
 
     let missed: Vec<usize> = (0..points.len())
-        .filter(|&i| !(points[i][0].is_finite() && points[i][1].is_finite()))
+        .filter(|&i| {
+            let ([x, y], [_, lat]) = (points[i], lon_lats[i]);
+            let too_far = lat.abs() > WEB_MERCATOR_MAX_LATITUDE && y.abs() > WEB_MERCATOR_WORLD / 2.0;
+
+            !(x.is_finite() && y.is_finite()) || too_far
+        })
         .collect();
 
     if missed.is_empty() {
@@ -178,7 +184,10 @@ impl ProjectedGrid {
 
         let area = match extent {
             Some(extent) => {
-                let mut ring = rectangle_ring(extent);
+                // Its east past 180° when it is across the antimeridian
+                let [west, south, east, north] = extent;
+                let east = if east < west { east + 360.0 } else { east };
+                let mut ring = rectangle_ring([west, south, east, north]);
 
                 projected(conversion, &mut ring).map_err(GridError::Conversion)?;
 
@@ -260,6 +269,16 @@ impl ProjectedGrid {
             spacing *= 10.0;
         }
 
+        let mut grid = GridDrawing {
+            spacing,
+            ..GridDrawing::default()
+        };
+
+        // A view beside the area, along one axis or both: nothing of the grid in it
+        if xmin > xmax || ymin > ymax {
+            return Ok(grid);
+        }
+
         let vertical: Vec<f64> = ticks(xmin, xmax, spacing).collect();
         let horizontal: Vec<f64> = ticks(ymin, ymax, spacing).collect();
         let along =
@@ -275,10 +294,6 @@ impl ProjectedGrid {
 
         conversion.inverse_many(&mut points)?;
 
-        let mut grid = GridDrawing {
-            spacing,
-            ..GridDrawing::default()
-        };
         let per_line = STEPS as usize + 1;
         let lines = vertical.len() + horizontal.len();
 
@@ -311,5 +326,29 @@ mod tests {
         assert_eq!(french(650.0), "650");
         assert_eq!(french(0.125_4), "0,125");
         assert_eq!(coordinate(652_000.0, 1000.0), "652 km");
+    }
+
+    #[test]
+    fn a_line_between_two_kilometres_says_so() {
+        assert_eq!(coordinate(2500.0, 2500.0), "2,5 km");
+        assert_eq!(coordinate(5000.0, 2500.0), "5 km");
+        assert_eq!(coordinate(-1500.0, 1500.0), "-1,5 km");
+    }
+
+    #[test]
+    fn a_view_beside_the_area_has_no_line() {
+        let crs = Crs::from_epsg(2154).expect("Lambert-93");
+        // Mainland France, then a view of Salzburg, east of it at its latitudes
+        let grid = ProjectedGrid::new(&crs, Some([-5.1, 41.3, 9.6, 51.1]), None).expect("a grid");
+        let salzburg = GridView {
+            west: 12.9,
+            south: 47.7,
+            east: 13.2,
+            north: 47.9,
+            metres_per_pixel: 50.0,
+        };
+        let drawn = grid.lines(&crs, &salzburg).expect("drawn");
+
+        assert_eq!((drawn.points.len(), drawn.labels.len()), (0, 0));
     }
 }

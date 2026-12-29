@@ -204,7 +204,8 @@ pub struct StreetWindOptions {
 impl FieldsMethods {
     /// The grids of a GRIB2 or classic NetCDF file (its URL, or its bytes): a weather or ocean model's fields on grids
     /// of longitudes and latitudes, read on a decoding worker by the grid module (loaded with the first file). GRIB2 on
-    /// a regular latitude/longitude grid, packed simply, in groups or in groups of spatial differences (NOAA's GFS);
+    /// a regular latitude/longitude grid, packed simply, in groups, in groups of spatial differences (NOAA's GFS) or
+    /// with CCSDS (Météo-France's AROME, ECMWF's open data);
     /// NetCDF-3 with the CF conventions. `windFields` pairs a wind's components into the fields of `addFlow`;
     /// `options.signal` aborts the reading
     #[api(engine = "readGrids", returns = "Promise<Grid[]>")]
@@ -215,8 +216,9 @@ impl FieldsMethods {
     }
 
     /// The fields of a flow layer from grids: their east and north components (by their standard names
-    /// `eastward_wind`… or names `UGRD`, `u10`…; `which` names them) paired by time and level, at a level (by default
-    /// the first found: a model's 10 m wind), sorted by time
+    /// `eastward_wind`… or names `UGRD`, `u10`…; `which` names them) paired by time, level, ensemble member and place,
+    /// sorted by time. One component at one level, of one member and over one region: those of the first found that
+    /// `which` allows (a model's 10 m wind). Throws when an east component has several north ones, none with its name
     #[api(engine = "windFields", returns = "TimedField[]")]
     fn wind_fields(
         #[api(ts = "readonly Grid[]")] grids: Page,
@@ -232,6 +234,23 @@ impl FieldsMethods {
         #[api(ts = "readonly TimedField[]")] fields: Page,
         #[api(ts = "Date | number")] time: Page,
         #[api(ts = "LonLat")] lon_lat: Page,
+    ) {
+    }
+
+    /// The fields of an image (PNG, as wind maps ship them), a flow layer's `fields`: the east component in red, the north
+    /// in green, each scaled from 0-255 to its range (`u`, `v`, m/s), none where the image is less than half opaque,
+    /// its pixels the grid's points over `bounds`; `count` fields one under the other (a model's hours, the first at
+    /// the top; default 1)
+    #[api(
+        function = "flowFieldsFromImage",
+        from = "weather/image-fields.ts",
+        returns = "Promise<FlowField[]>",
+        python = false
+    )]
+    fn flow_fields_from_image(
+        #[api(ts = "string | URL")] url: Page,
+        #[api(ts = "ImageFields")] fields: Page,
+        #[api(ts = "RequestInit", optional)] init: Option<Page>,
     ) {
     }
 }

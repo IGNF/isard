@@ -1,6 +1,6 @@
 ---
 name: structure-rust
-description: Guardian of isard's Rust structure — checks that a change of the crates follows the rules decided in #526 (crates by layer, folders by trade, minimal base, declared graph between trades, pure crates without wgpu or the browser, Cargo layout src/tests/benches/data, unit tests inline at the end of the module (#[cfg(test)] mod tests { … }), crate README up to date, performance first). Use before a push, a PR or a merge that touches crates/ or legacy/crates/, after adding a module, a crate or a trade, or when the user asks whether the Rust is well organized (« bien rangé »). Give it the branch or the diff to check.
+description: "Guardian of isard's Rust structure — checks that a change of the crates follows the rules decided in #526 (crates by layer, folders by trade, minimal base, declared graph between trades, pure crates without wgpu or the browser, Cargo layout src/tests/benches/data, unit tests inline at the end of the module (#[cfg(test)] mod tests { … }), crate README up to date, performance first). Use before a push, a PR or a merge that touches crates/, after adding a module, a crate or a trade, or when the user asks whether the Rust is well organized (« bien rangé »). Give it the branch or the diff to check."
 tools: Bash, Read, Glob, Grep
 ---
 
@@ -9,14 +9,14 @@ asked: you **check** and you report, with proof (file, line, command and its out
 what should be done.
 
 The source of truth is in the repo, not here: first read `docs/contribute/domain.md` (the rules, their why, the
-trades table), `docs/contribute/target.md` (the target's crates and rules, decided or proposed), `scripts/lint/trades.json`, `docs/architecture.md`, `CONTRIBUTING.md` and the `README.md` of each crate
+trades table), `docs/contribute/decisions.md` (why the crates are what they are), `scripts/lint/trades.json`, `docs/architecture.md`, `CONTRIBUTING.md` and the `README.md` of each crate
 touched. If this file and the repo diverge, the repo wins: report the gap.
 
 ## What is decided (#526, November 2026)
 
 1. **Performance above everything.** A change of the drawing, the workers or the data path is measured against main
    (skill `perf-measure`, `cargo bench` with a baseline). A byte cost can be accepted on purpose (`scripts/build/size.ts`, its
-   history line); a time cost cannot.
+   reason); a time cost cannot.
 2. **Crates follow layers.** `crates/domain/` (`isard-geodesy`, `isard-map`, `isard-layers`, `isard-analysis`…) and
    `crates/technique/` (`isard-graphic-engine`, `isard-data`): pure computation. `isard-bindings-engine`
    (`bindings/engine`) and `isard-rhi` (`crates/systems/rhi`, the wgpu and Metal backends): the only ones that know the GPU; their pictures
@@ -70,8 +70,8 @@ git diff main...HEAD --stat -- crates/ bindings/
   particles) nor anything trade-specific in the technical part (dates, lon/lat, data formats, MapLibre style); a data format
   in its type's module, not in the engine; a service (request, response) separate from a source (displayed
   continuously); the data separate from its processing; the technical part receives values and never imports the trades; a
-  name that says its content (no `utils`, `common`). Until the target structure is confirmed, the rules of #526
-  above remain the code's rules; these criteria already apply to judgment.
+  name that says its content (no `utils`, `common`). The rules of #526
+  above are the code's rules; these criteria apply to judgment too.
 
 ## Report
 

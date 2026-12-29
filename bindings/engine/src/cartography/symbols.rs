@@ -1,14 +1,12 @@
 //! The symbol layer on wgpu: its page API and the glyphs and icons it adds to the map's atlases (packed by the
 //! renderer, `isard_graphic_engine::renderer::glyph_atlas`); its labels placed by the engine's
-//! `isard_layers::labels::placing::Placement`. The layer itself, without a GPU, is the target's (`isard_layers::labels::layer`),
+//! `isard_layers::labels::placing::Placement`. The layer itself, without a GPU, is `isard-layers`' (`isard_layers::labels::layer`),
 //! drawn from its list by the renderer.
 
 use crate::engine::Engine;
-use isard_layers::labels::features::{Labelling, label_features};
-use isard_layers::labels::glyphs;
+use isard_layers::labels::features::{Labelling, Rings, label_features};
 use isard_layers::labels::layer::SymbolLayer;
 use isard_layers::maplibre_style::json::Json;
-use isard_layers::maplibre_style::sprites::Sheet;
 use wasm_bindgen::prelude::*;
 
 /// The symbol layers' calls from the page (`isard_layers::labels::layer::SymbolLayer`)
@@ -55,7 +53,8 @@ impl Engine {
     }
 
     /// The labels of a GeoJSON symbol layer's features (`isard_layers::labels::features::label_features`): `features`
-    /// the JSON list of each feature's label as the page evaluated its style, `images` the JSON index of the map's
+    /// the JSON list of each feature's label as the page evaluated its style, the rings it names of their polygons flat
+    /// (`Rings`), `images` the JSON index of the map's
     /// images their icons name (`x`, `y` their places in the icon atlas). Either the labels, as `setSymbols` takes them
     /// (their glyphs packed into the map's glyph atlas), or the glyph ranges their texts need first (`addGlyphRange`)
     ///
@@ -63,28 +62,59 @@ impl Engine {
     ///
     /// Throws (to JavaScript) when `features` or `images` is not JSON
     #[wasm_bindgen(js_name = labelFeatures)]
-    pub fn label_features(&mut self, features: &str, images: &str) -> Result<FeatureLabels, JsError> {
+    pub fn label_features(
+        &mut self,
+        features: &str,
+        ring_start: &[u32],
+        positions: &[f64],
+        images: &str,
+    ) -> Result<FeatureLabels, JsError> {
         let read =
             |json: &str| Json::parse(json).map_err(|e| JsError::new(&format!("labels: JSON malformed at {}", e.at)));
         let (features, images) = (read(features)?, read(images)?);
         let map = &mut self.map_view.layered;
 
+        let rings = Rings {
+            start: ring_start,
+            positions,
+        };
+
         Ok(FeatureLabels(label_features(
-            &features,
+            (&features, &rings),
             &images,
             &map.fonts,
             &mut map.map.atlases.glyphs,
+            isard_system::platform::now(),
         )))
     }
 
     /// A glyph range of a font (its first code point `start`) for the GeoJSON symbol layers' texts, the bytes of its
-    /// file (`MapLibre`'s glyph protobuf), none for a range the page could not fetch (its characters stay blank)
+    /// file (`MapLibre`'s glyph protobuf), none for a range that is not there (its characters stay blank)
+    ///
+    /// # Errors
+    ///
+    /// Throws (to JavaScript) when the file is malformed; its characters stay blank, it is not asked for again
     #[wasm_bindgen(js_name = addGlyphRange)]
-    pub fn add_glyph_range(&mut self, font: String, start: u32, bytes: Option<Vec<u8>>) {
-        // A malformed file counts as an empty one: its characters stay blank, it is not asked for again
-        let read = bytes.map_or_else(Vec::new, |bytes| glyphs::read(&bytes).unwrap_or_default());
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "a wasm-bindgen export: JavaScript hands its values over"
+    )]
+    pub fn add_glyph_range(&mut self, font: String, start: u32, bytes: Option<Vec<u8>>) -> Result<(), JsError> {
+        self.map_view
+            .layered
+            .fonts
+            .read((font, start), bytes.as_deref())
+            .map_err(|error| JsError::new(&error))
+    }
 
-        self.map_view.layered.fonts.add((font, start), read);
+    /// A glyph range the page could not fetch for a reason that may pass (no answer, a server's failure): its
+    /// characters stay blank, and labelling asks for it again once the pause given back (ms) is over
+    #[wasm_bindgen(js_name = glyphRangeFailed)]
+    pub fn glyph_range_failed(&mut self, font: String, start: u32) -> f64 {
+        self.map_view
+            .layered
+            .fonts
+            .failed((font, start), isard_system::platform::now())
     }
 
     /// Layer-wide style of a symbol layer: size scale and opacity as zoom stops (four zooms then four values each),
@@ -119,41 +149,14 @@ impl Engine {
         place.map_or_else(Box::default, |(x, y)| Box::from([x, y]))
     }
 
-    /// A sprite of a vector basemap's style, as the page fetched it: its id in the style (`default` for a style's only
-    /// sprite), its JSON `index` as text, and its sheet decoded to `width` × `height` RGBA pixels (not premultiplied).
-    /// Its images join the map's under `prefix` then their names in the style, each cut into the icon atlas the first
-    /// time a label or a pattern shows it (`Sprites::add`)
-    ///
-    /// # Errors
-    ///
-    /// Throws (to JavaScript) when `index` is not JSON
-    #[wasm_bindgen(js_name = addSprite)]
-    pub fn add_sprite(
-        &mut self,
-        prefix: &str,
-        id: &str,
-        index: &str,
-        width: u32,
-        height: u32,
-        rgba: Vec<u8>,
-    ) -> Result<(), JsError> {
-        let index =
-            Json::parse(index).map_err(|e| JsError::new(&format!("sprite {id}: JSON malformed at {}", e.at)))?;
-        let sheet = Sheet { width, height, rgba };
-
-        self.map_view.layered.sprites.add(prefix, id, &index, sheet);
-
-        Ok(())
-    }
-
-    /// Forgets the sprites' images added under `prefix` (their basemap removed)
+    /// Forgets the sprites' images added under `prefix` (`addSprites`; their basemap removed)
     #[wasm_bindgen(js_name = removeSprites)]
     pub fn remove_sprites(&mut self, prefix: &str) {
         self.map_view.layered.sprites.remove(prefix);
     }
 
     /// Where a vector tile's patterns (`names`, the sprites' images added under `prefix`) are in the icon atlas, as
-    /// `vectorTileArrived` and `setVectorTileStyles` take them: five numbers each, x, y, width, height (texels) and
+    /// `vectorTileArrived` and `setVectorTileLayer` take them: five numbers each, x, y, width, height (texels) and
     /// pixels per CSS pixel, zeros for an image the atlas does not have
     #[wasm_bindgen(js_name = patternPlaces)]
     #[expect(
@@ -189,18 +192,6 @@ impl Engine {
         self.map_view.layered.fonts = atlases.1;
         self.map_view.layered.vector_tiles.moved_labels = atlases.2;
         self.map_view.layered.sprites = atlases.3;
-    }
-}
-
-impl Engine {
-    /// Glyph bitmaps for the labels, packed into the map's glyph atlas (`Atlases::add_glyphs`): `glyphs` gives for each
-    /// its font's number in `fonts`, its code point, its bitmap's width and height (its buffer included), `bitmaps`
-    /// them one after the other. The place of each in the atlas, x then y (-1, -1 for a glyph without ink or once the
-    /// atlas is full); a glyph's place stays valid as the atlas grows, and on an engine that took this one's atlases.
-    /// The next frame writes them to the GPU's memory. Not exported to the page, whose labels come shaped from the
-    /// engine's glyph ranges: the native picture test `symbols` fills the atlas this way, without a glyph file
-    pub fn add_glyphs(&mut self, fonts: &[String], glyphs: &[u32], bitmaps: &[u8]) -> Vec<i32> {
-        self.map_view.layered.map.atlases.add_glyphs(fonts, glyphs, bitmaps)
     }
 }
 

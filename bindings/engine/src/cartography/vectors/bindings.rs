@@ -233,14 +233,13 @@ impl Engine {
         Ok(taken)
     }
 
-    /// Streams the tiles of a vector tile layer from now on: those of levels `first_level` (the source's first with
-    /// content) down to the source's deepest level `max_zoom`, then cut from its tiles down to
-    /// `vector_tiles::source::OVERZOOM_LEVEL`, as far toward the horizon as
-    /// `reach` times the screen center's distance. Called again (a new quality's reach), its tiles are kept. Each frame
-    /// then hands the tiles to prepare to the layer's tasks (`setVectorTileTasks`)
+    /// Streams the tiles of a vector tile layer from now on: those of the source down to its deepest level `max_zoom`,
+    /// then cut from its tiles down to `vector_tiles::source::OVERZOOM_LEVEL`, as far toward the horizon as `reach`
+    /// times the screen center's distance. Called again (a new quality's reach), its tiles are kept. Each frame then
+    /// hands the tiles to prepare to the layer's tasks (`setVectorTileTasks`)
     #[wasm_bindgen(js_name = setVectorTileLoading)]
-    pub fn set_vector_tile_loading(&mut self, id: u32, first_level: u8, max_zoom: u8, reach: f64) {
-        let source = isard_layers::vector_tiles::source::VectorTileSource::new(first_level, max_zoom);
+    pub fn set_vector_tile_loading(&mut self, id: u32, max_zoom: u8, reach: f64) {
+        let source = isard_layers::vector_tiles::source::VectorTileSource::new(max_zoom);
 
         self.map_view
             .layered
@@ -260,15 +259,6 @@ impl Engine {
             isard_system::platform::now(),
         );
         (self.map_view.redraw)();
-    }
-
-    /// The keys of the tiles a vector tile layer draws, in their order (the picking numbers their features so)
-    #[wasm_bindgen(js_name = vectorTilesDrawn)]
-    #[must_use]
-    pub fn vector_tiles_drawn(&self, id: u32) -> Vec<u32> {
-        self.layer::<VectorLayer>(id)
-            .map(|layer| layer.drawn().to_vec())
-            .unwrap_or_default()
     }
 
     /// The tiles a vector tile layer draws, in their order: level, column and row each
@@ -313,8 +303,8 @@ export interface VectorTileFeature {
   sublayer: number;
   /** The source layer it was read from */
   sourceLayer: string;
-  /** Its properties */
-  properties: Record<string, string | number | boolean>;
+  /** Its properties (null: a value the tile holds without a type) */
+  properties: Record<string, string | number | boolean | null>;
 }
 "#;
 
@@ -330,8 +320,6 @@ impl Engine {
     /// The source tile is malformed
     #[wasm_bindgen(js_name = vectorFeature, unchecked_return_type = "VectorTileFeature | undefined")]
     pub fn vector_feature(&mut self, id: u32, node: u32, index: u32) -> Result<JsValue, crate::host::Error> {
-        use isard_data::features::PropertyValue;
-
         let layer = self
             .map_view
             .layered
@@ -347,14 +335,7 @@ impl Engine {
         let properties = js_sys::Object::new();
 
         for (key, value) in &feature.properties {
-            let value = match value {
-                PropertyValue::Text(text) => JsValue::from_str(text),
-                PropertyValue::Number(number) => JsValue::from_f64(*number),
-                PropertyValue::Bool(flag) => JsValue::from_bool(*flag),
-                PropertyValue::Null => JsValue::NULL,
-            };
-
-            js_sys::Reflect::set(&properties, &JsValue::from_str(key), &value)
+            js_sys::Reflect::set(&properties, &JsValue::from_str(key), &crate::js::property_value(value))
                 .map_err(|_| crate::host::Error::from("a property not set".to_owned()))?;
         }
 
@@ -394,7 +375,7 @@ impl Engine {
 
     /// The labels of a vector tile layer (its style's, `setVectorTileLayer`'s `labels`) shown in symbol layer
     /// `symbols`: those of its tiles drawn, joined by the frame each time they change, their icons the images of the
-    /// sprites added under prefix `sprites` (`addSprite`)
+    /// sprites added under prefix `sprites` (`addSprites`)
     #[wasm_bindgen(js_name = setVectorTileLabels)]
     pub fn set_vector_tile_labels(&mut self, id: u32, symbols: u32, sprites: &str) {
         self.map_view.layered.vector_tiles.set_labels(id, symbols, sprites);

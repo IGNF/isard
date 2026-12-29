@@ -1,6 +1,6 @@
-//! The frame's nodes (`graph::Drawn`, what `frame::walk` gives) drawn on any backend of `isard-rhi`: the views' uniforms
-//! written, the materials' pipelines made, then each node's pass begun, into its targets or the frame, and its lists
-//! encoded (`renderer::encode`); the page's effects over the frame. Besides the frame: the nodes drawn off it (a
+//! The frame's nodes (`graph::Drawn`, what `frame::walk` gives) drawn on any backend of `isard-rhi`: the views'
+//! uniforms written, the materials' pipelines made, then each node's pass begun, into its targets or the frame, and its
+//! lists encoded (`renderer::encode`); the page's effects over the frame. Besides the frame: the nodes drawn off it (a
 //! probe's depth, the ground's pages), the layers' dispatches, the picking pass.
 //!
 //! Written once over `isard_rhi::encode::Backend` and compiled for each: no call per draw goes through a pointer.
@@ -9,8 +9,8 @@ use crate::renderer::compute::{DispatchList, Dispatched};
 use crate::renderer::draw::Pass;
 use crate::renderer::effects::{self, EffectDraw};
 use crate::renderer::encode::{
-    self, Encoding, HostParts, KernelPipelines, MaterialPipelines, NodeViews, StencilUse, encode_dispatches,
-    encode_list, encode_node,
+    self, Encoding, HostParts, KernelPipelines, MaterialPipelines, NodeViews, StencilUse, columns_within,
+    encode_dispatches, encode_list, encode_node,
 };
 use crate::renderer::graph::{self, Drawn, timed_part};
 use crate::renderer::picking::{self, Block};
@@ -214,6 +214,17 @@ impl<B: Backend> Renderer<B> {
                 .chain(layers.iter().enumerate().map(|(place, layer)| (layer, place)));
 
             for (listed, place) in drawn {
+                // A layer of the swipe in the columns it shows in, within the block
+                let shown = listed
+                    .layering
+                    .columns
+                    .map_or(block.rect(), |columns| columns_within(columns, block.rect()));
+
+                if shown[2] == 0 {
+                    continue;
+                }
+                pass.scissor(Some(shown));
+
                 let repeated = if listed.layering.repeats { copies.len() } else { 0 };
 
                 for copy in 0..=repeated {
@@ -404,6 +415,8 @@ impl<B: Backend> Renderer<B> {
             *size = backend.size();
             images.clear();
         }
+        // Those of effects taken off let go
+        images.truncate(effects.len().min(2));
         while images.len() < effects.len().min(2) {
             images.push(backend.frame_image());
         }
@@ -421,8 +434,10 @@ impl<B: Backend> Renderer<B> {
     ///
     /// # Errors
     ///
-    /// A module or a pipeline the backend does not make
+    /// A name of the engine's declared again, a module or a pipeline the backend does not make
     pub fn make_effect(&mut self, backend: &B, id: u32, source: &str) -> Result<(), String> {
+        Shader::Effect(source).check_names()?;
+
         let pipelines = backend.pipelines();
         let module = pipelines.module(&Shader::Effect(source).source(), &effects::reflected(), &[])?;
         let screen = Vertices {
@@ -578,8 +593,8 @@ fn write_view(memory: &dyn Gpu, buffers: &mut Vec<Buffer>, place: usize, uniform
     memory.write(&buffers[place], 0, bytemuck::bytes_of(uniforms));
 }
 
-/// The uniforms of a picking pass drawn from each of `views` in turn: for each, one for each of `layers` layers with its
-/// ordinal, from 1; one at least, the relief's depth's
+/// The uniforms of a picking pass drawn from each of `views` in turn: for each, one for each of `layers` layers with
+/// its ordinal, from 1; one at least, the relief's depth's
 fn write_pick_views<'v, V: Uniforms + 'v>(
     memory: &dyn Gpu,
     buffers: &mut Vec<Buffer>,

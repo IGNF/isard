@@ -30,8 +30,8 @@ pub struct GetFeature {
 }
 
 impl GetFeature {
-    /// The request's URL, its query written as the browser's `URLSearchParams` writes it: the same requests as the SDK
-    /// made, byte for byte (the visual tests answer them from their recordings)
+    /// The request's URL, its query written as the browser's `URLSearchParams` writes it, byte
+    /// for byte (the visual tests answer them from their recordings)
     #[must_use]
     pub fn url(&self) -> String {
         let [west, south, east, north] = self.bounds;

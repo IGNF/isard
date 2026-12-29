@@ -19,9 +19,9 @@ pub struct Inputs {
     textures: Vec<Option<Texture>>,
 }
 
-/// The texels an application gives for a texture, checked: its name in the shader, their format, their size (width, height, and layers: 0
-/// for a 2D texture, else a 2D array), the bytes of a layer, the texels row after row, layer after layer (none: an
-/// empty texture)
+/// The texels an application gives for a texture, checked: its name in the shader, their format, their size (width,
+/// height, and layers: 0 for a 2D texture, else a 2D array), the bytes of a layer, the texels row after row, layer
+/// after layer (none: an empty texture)
 pub struct Texels<'a> {
     name: &'a str,
     format: ArrayFormat,
@@ -144,8 +144,8 @@ impl Inputs {
         }
     }
 
-    /// Creates or replaces the texture `texels` are for, among those its material describes, `described`. A new name, or
-    /// another format or kind, needs its material made again: `describe` is given its textures, and what it
+    /// Creates or replaces the texture `texels` are for, among those its material describes, `described`. A new name,
+    /// or another format or kind, needs its material made again: `describe` is given its textures, and what it
     /// makes is returned. Nothing changes when any of it fails
     ///
     /// # Errors

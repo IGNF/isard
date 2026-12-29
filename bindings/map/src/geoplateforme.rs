@@ -62,7 +62,7 @@ pub fn lambert93_grid(name: &str) -> JsValue {
         .matrices
         .iter()
         .map(|m| {
-            object(&[
+            isard_system::web::values::object(&[
                 ("id", m.id.as_str().into()),
                 ("resolution", m.resolution.into()),
                 ("origin", pair(m.origin).into()),
@@ -75,24 +75,12 @@ pub fn lambert93_grid(name: &str) -> JsValue {
         b.iter().map(|&v| JsValue::from(v)).collect::<js_sys::Array>().into()
     });
 
-    object(&[
+    isard_system::web::values::object(&[
         ("crs", set.crs.as_str().into()),
         ("matrices", matrices.into()),
         ("bounds", bounds),
         ("name", name.into()),
     ])
-}
-
-/// A plain object of `fields`
-fn object(fields: &[(&str, JsValue)]) -> JsValue {
-    let object = js_sys::Object::new();
-
-    for (key, value) in fields {
-        // A plain object made here: setting a field cannot fail
-        let _ = js_sys::Reflect::set(&object, &JsValue::from_str(key), value);
-    }
-
-    object.into()
 }
 
 /// The levels of a tile matrix set (`geoplateformeMatrixSet`): none known, NaN

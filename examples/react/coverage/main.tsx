@@ -30,6 +30,9 @@ import { element } from '../../shared/page.ts';
 /** The radar's label: its name */
 const name = (p: { name: string }) => p.name;
 
+/** The IGN's relief, made once: the map takes its options again when their object changes */
+const TERRAIN = { model: 'ign' } as const;
+
 const App = () => {
   const [coverage, setCoverage] = useState<Coverage>(2500);
   const map = useRef<GeoMap>(undefined);
@@ -45,7 +48,7 @@ const App = () => {
         id="map"
         {...CAMERA}
         basemap="ign-ortho"
-        terrain={{ model: 'ign' }}
+        terrain={TERRAIN}
         projection="mercator"
         time={0}
         onLoad={(loaded) => {

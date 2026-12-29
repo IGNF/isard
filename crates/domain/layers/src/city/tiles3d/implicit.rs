@@ -2,6 +2,10 @@
 //! given by the availability bits of subtree files rather than listed. A placeholder tile stands for what is not
 //! expanded yet, its content the subtree file holding it; a subtree becomes tiles a few levels at a time
 //! (`CHUNK_LEVELS`), the deeper ones behind placeholders that expand from the subtree already in memory.
+//!
+//! Not read: the metadata of the tiles and of their contents (`TILE_BOUNDING_BOX`, `TILE_MINIMUM_HEIGHT`,
+//! `TILE_GEOMETRIC_ERROR`…), which the specification gives precedence over the volumes and errors worked out here. The
+//! tiles of such a tileset are drawn, in looser volumes, at a level that may not be its author's.
 
 use super::tileset::{Content, ImplicitJson, Tile, Tiles, classify};
 use super::volume::Volume;
@@ -92,9 +96,10 @@ fn relative(subtree: &Subtree, tile: Coord, local: u32) -> (u32, u32, u32) {
     )
 }
 
-/// Deepest subtree file allowed: its bitstreams index `branching^levels` bits in u64
+/// Deepest subtree file allowed: its bitstreams index `branching^levels` bits in u64 (quadtree, octree)
 const MAX_SUBTREE_LEVELS: [u32; 2] = [31, 20];
-/// Levels of a subtree turned into nodes at once (the deeper ones wait behind placeholders)
+/// Levels of a subtree turned into nodes at once (the deeper ones wait behind placeholders;
+/// quadtree, octree)
 const CHUNK_LEVELS: [u32; 2] = [4, 3];
 /// Implicit levels: tile coordinates are u32
 const MAX_LEVELS: u32 = 31;
@@ -475,6 +480,7 @@ impl Implicit {
             center,
             radius,
             bounds: volume.oriented(&self.transform),
+            request_volume: None,
             ground: volume.ground(&self.transform, center, radius),
             error: self.error / f64::from(tile.level).exp2(),
             replace: self.replace,

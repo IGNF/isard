@@ -27,8 +27,8 @@ questions → one). Order: first what blocks the rest or starts soon, names at t
 ## After the decision
 
 1. Mark it decided (✓) with its answer, where the question is asked (board, note).
-2. Carry it to where it matters: `docs/contribute/target.md` (the point marked Decided, or Proposed (to confirm)
-   until the maintainer confirms it, with its reason), then `docs/contribute/domain.md` or `docs/architecture.md`
+2. Carry it to where it matters: `docs/contribute/decisions.md` (the decision and its reasons, in the section it
+   belongs to; a point not yet confirmed stays on the board), then `docs/contribute/domain.md` or `docs/architecture.md`
    when it changes the code's rules or how the parts talk.
 3. Run the review again (skill `architecture-review`) on everything the decision touches: a decision often
    contradicts a cell or an answer written before it.

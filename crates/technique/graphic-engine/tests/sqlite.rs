@@ -1,23 +1,25 @@
 //! `SQLite` read in place against `SQLite` itself: the databases of `tests/fixtures/sqlite.json` (pages of 512 to 65,536
 //! bytes, rows past a page, an index), their schema, every row in rowid order and rows found through an index, as `SQLite`
-//! answered (`scripts/test/archives-fixture.ts`). The former TypeScript reader read the same file
-//! (`packages/typescript/test/data/sqlite-contract.test.ts`).
+//! answered (`scripts/test/archives-fixture.ts`).
 
 use isard_graphic_engine::formats::bytes::ReadBytes;
-use isard_graphic_engine::formats::sqlite::{SqlValue, SqliteFile};
+use isard_graphic_engine::formats::sqlite::{SqlRow, SqlValue, SqliteFile, Table};
 use serde_json::{Value as Json, json};
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
-/// A file's bytes in memory
-struct Bytes(Vec<u8>);
+/// A file's bytes in memory, and how many of them were read
+struct Bytes(Vec<u8>, Cell<usize>);
 
 impl ReadBytes for Bytes {
     #[expect(clippy::unused_async_trait_impl, reason = "read at once")]
     async fn read_bytes(&self, offset: u64, length: u64) -> Result<Vec<u8>, String> {
         let start = (offset as usize).min(self.0.len());
         let end = (start + length as usize).min(self.0.len());
+
+        self.1.set(self.1.get() + end - start);
 
         Ok(self.0[start..end].to_vec())
     }
@@ -96,6 +98,25 @@ fn value(json: &Json) -> SqlValue {
     }
 }
 
+/// A row by its columns' names as the file writes them, `rowid` added where the table has one
+fn row_json(table: &Table, row: &SqlRow) -> Json {
+    let mut record: serde_json::Map<String, Json> = table
+        .names
+        .iter()
+        .cloned()
+        .zip(row.values.iter().map(written))
+        .collect();
+
+    if let Some(rowid) = row.rowid {
+        record.insert("rowid".to_owned(), json!(rowid));
+    }
+    if let (Some(alias), Some(rowid)) = (table.rowid_alias, row.rowid) {
+        record.insert(table.names[alias].clone(), json!(rowid));
+    }
+
+    Json::Object(record)
+}
+
 fn record_json(record: &HashMap<String, SqlValue>) -> Json {
     Json::Object(record.iter().map(|(k, v)| (k.clone(), written(v))).collect())
 }
@@ -110,7 +131,10 @@ fn sqlite_files_read_as_sqlite_answered() {
     assert_eq!(base64(&base64_of(b"tiles!?")), b"tiles!?");
     for database in fixture["databases"].as_array().expect("databases") {
         let name = database["file"].as_str().expect("file");
-        let bytes = Bytes(std::fs::read(format!("{fixtures}/{name}")).expect("the database"));
+        let bytes = Bytes(
+            std::fs::read(format!("{fixtures}/{name}")).expect("the database"),
+            Cell::new(0),
+        );
         let file = SqliteFile::new();
         let schema: Vec<Json> = now(file.schema(&bytes))
             .expect("schema")
@@ -122,16 +146,10 @@ fn sqlite_files_read_as_sqlite_answered() {
 
         for (table, rows) in database["tables"].as_object().expect("tables") {
             let found = now(file.table(&bytes, table)).expect("schema").expect("the table");
-            let read: Vec<Json> = now(file.rows(&bytes, found.root))
+            let read: Vec<Json> = now(file.rows(&bytes, &found))
                 .expect("rows")
                 .into_iter()
-                .map(|row| {
-                    let rowid = row.rowid;
-                    let mut record = record_json(&found.named(row));
-
-                    record["rowid"] = json!(rowid);
-                    record
-                })
+                .map(|row| row_json(&found, &row))
                 .collect();
 
             assert_eq!(&Json::from(read), rows, "{name}: {table}");
@@ -147,11 +165,13 @@ fn sqlite_files_read_as_sqlite_answered() {
             let values: Vec<SqlValue> = lookup["values"].as_array().expect("values").iter().map(value).collect();
             let found =
                 now(file.first(&bytes, lookup["table"].as_str().expect("table"), &columns, &values)).expect("read");
-            let mut expected = lookup["row"].clone();
-
-            if let Some(row) = expected.as_object_mut() {
-                row.remove("rowid");
-            }
+            // A record found is by its columns' names in lower case
+            let expected = lookup["row"].as_object().map_or(Json::Null, |row| {
+                row.iter()
+                    .filter(|(name, _)| *name != "rowid")
+                    .map(|(name, value)| (name.to_lowercase(), value.clone()))
+                    .collect()
+            });
             assert_eq!(
                 found.as_ref().map_or(Json::Null, record_json),
                 expected,
@@ -159,4 +179,47 @@ fn sqlite_files_read_as_sqlite_answered() {
             );
         }
     }
+}
+
+#[test]
+fn the_first_columns_of_rows_are_theirs_without_their_overflow_pages() {
+    let path = format!(
+        "{}/../../../tests/fixtures/archives/pages-512.sqlite",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = Bytes(std::fs::read(path).expect("the database"), Cell::new(0));
+    let tables = ["things", "notes"].map(|name| {
+        now(SqliteFile::new().table(&bytes, name))
+            .expect("schema")
+            .expect("the table")
+    });
+    // The values and the bytes read of the first `count` columns, by a file nothing of which is read yet
+    let read = |table: &Table, count: usize| {
+        bytes.1.set(0);
+
+        let rows = now(SqliteFile::new().first_columns(&bytes, table, count)).expect("rows");
+
+        (rows, bytes.1.get())
+    };
+    let mut spared = 0;
+
+    for table in &tables {
+        let (whole, whole_bytes) = read(table, usize::MAX);
+        let columns = whole.first().map_or(0, |row| row.values.len());
+
+        for count in 0..=columns {
+            let (rows, rows_bytes) = read(table, count);
+
+            assert_eq!(rows.len(), whole.len());
+            for (row, whole) in rows.iter().zip(&whole) {
+                assert_eq!((row.rowid, &row.values[..]), (whole.rowid, &whole.values[..count]));
+            }
+            assert!(
+                rows_bytes <= whole_bytes,
+                "{count} columns: {rows_bytes} of {whole_bytes}"
+            );
+            spared += whole_bytes - rows_bytes;
+        }
+    }
+    assert!(spared > 0, "no overflow page spared");
 }

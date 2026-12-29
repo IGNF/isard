@@ -1,6 +1,9 @@
 //! The application: its options, then its map in a window (`event_loop`) or drawn once without one (`--screenshot`), on
 //! either backend (`backend`)
 
+#[cfg(test)]
+#[path = "../tests/scenes/adapter.rs"]
+mod adapter;
 pub mod backend;
 #[cfg(test)]
 #[path = "../tests/scenes/comparison.rs"]
@@ -36,8 +39,10 @@ use std::time::{Duration, Instant};
 const SIZE: (f64, f64) = (1280.0, 800.0);
 /// Milliseconds the map loads before a profile's moves (`bun run profile`'s wait)
 const PROFILE_WAIT_MS: f64 = 15_000.0;
-/// A flight's frames (`--fly`: three seconds at 60 frames a second) and how far east it goes (degrees of longitude)
+/// A flight's frames (`--fly`: three seconds at 60 frames a second)
 const FLIGHT_FRAMES: u32 = 180;
+/// The flight's reach (degrees of longitude), times the sine of an angle that grows from 0 to 1 radian: it goes 5° east
+/// (6 × sin 1), a little slower at the end. Kept so: the times measured after it stay comparable
 const FLIGHT_DEGREES: f64 = 6.0;
 /// A screenshot's frames with nothing loading, and how long it may load
 const SCREENSHOT_QUIET: u32 = 30;
@@ -62,17 +67,17 @@ Usage: isard-native [options]
   --fly                    with --screenshot: a fast flight across France first, then how long until it
                            has all loaded (the network's and the uploads' pace)
   --backend wgpu|metal     drawn through wgpu (default) or on Metal without it (macOS)
-  --tiles3d URL            a 3D Tiles layer over the map (a tileset.json; again for more), on either backend
+  --tiles3d URL|PATH       a 3D Tiles layer over the map (a tileset.json; again for more), on either backend
   --nitf URL|PATH          a NITF file's images over the basemap, each placed by its corners (again for more),
                            on either backend
-  --pointcloud URL         a point cloud over the map (a COPC file, an EPT's ept.json, a Potree's metadata.json or
+  --pointcloud URL|PATH    a point cloud over the map (a COPC file, an EPT's ept.json, a Potree's metadata.json or
                            cloud.js; again for more), its CRS the one its file names, on either backend
   --wind PATH              the wind of a GRIB2 or classic NetCDF file (a model's east and north components) as
                            particles over the map, at its first hour, on either backend
   --street-wind U,V        the wind through the streets around the view for a wind far away of U m/s towards the east
                            and V towards the north, between OpenFreeMap's buildings, on either backend
-  --model URL|PATH         a glTF binary model (.glb) standing at the view's center on the relief (again for more),
-                           on either backend
+  --model URL|PATH         a model (glTF binary .glb, or COLLADA .dae) standing at the view's center on the relief
+                           (again for more), on either backend
   --projected-image JSON   a photo thrown onto the scene from the camera that took it, map.addProjectedImage's options
                            ({\"image\": URL or path, \"camera\": {...}, \"opacity\": 0.8}; again for more), on either backend
   --panoramas JSON         360° photos as panoramas, map.addPanoramas' options ({\"photos\": [{\"url\", \"lonLat\",
@@ -92,8 +97,9 @@ Usage: isard-native [options]
   --trees --lamps --furniture   the trees, the street lamps, the street furniture placed in the basemap's tiles
                            around the view, as the SDK's `trees()`, `lamps()`, `furniture()`, on either backend
 
-Drag to pan, right-drag (or Ctrl or Shift and drag) to turn and tilt, scroll or pinch to zoom, rotate two fingers to
-turn; the arrows pan, Shift and the arrows turn and tilt; N toggles the night; Escape quits.";
+Drag to pan, right-drag (or Ctrl or Shift and drag) to turn and tilt, scroll or pinch to zoom, double-click to zoom in
+(out with Shift), rotate two fingers to turn; the arrows pan, Shift and the arrows turn and tilt; N toggles
+the night; Escape quits.";
 
 /// What draws the map
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -180,6 +186,9 @@ impl Options {
                 .filter(|v| v.is_finite())
                 .ok_or(format!("{name}: a number"))
         };
+        let positive = |value: Option<String>, name: &str| {
+            number(value, name).and_then(|v| if v > 0.0 { Ok(v) } else { Err(format!("{name}: over 0")) })
+        };
 
         while let Some(arg) = args.next() {
             match arg.as_str() {
@@ -209,11 +218,11 @@ impl Options {
                     let (w, h) = value.split_once('x').ok_or("--size: WxH")?;
 
                     options.size = (
-                        number(Some(w.to_owned()), "--size")?,
-                        number(Some(h.to_owned()), "--size")?,
+                        positive(Some(w.to_owned()), "--size")?,
+                        positive(Some(h.to_owned()), "--size")?,
                     );
                 }
-                "--pixel-ratio" => options.pixel_ratio = Some(number(args.next(), "--pixel-ratio")?),
+                "--pixel-ratio" => options.pixel_ratio = Some(positive(args.next(), "--pixel-ratio")?),
                 "--no-cache" => options.cache = false,
                 "--backend" => match args.next().as_deref() {
                     Some("wgpu") => options.backend = Drawing::Wgpu,
@@ -234,13 +243,18 @@ impl Options {
                 "--trees" => options.placed.push(placed::Things::Trees),
                 "--lamps" => options.placed.push(placed::Things::Lamps),
                 "--furniture" => options.placed.push(placed::Things::Furniture),
-                "--tiles3d" => options.tiles3d.push(args.next().ok_or("--tiles3d: a tileset's URL")?),
-                "--nitf" => options
-                    .nitf
-                    .push(model_url(args.next().ok_or("--nitf: a NITF file's URL or path")?)?),
-                "--pointcloud" => options
-                    .point_clouds
-                    .push(args.next().ok_or("--pointcloud: a point cloud's URL")?),
+                "--tiles3d" => options.tiles3d.push(file_url(
+                    "--tiles3d",
+                    args.next().ok_or("--tiles3d: a tileset's URL or path")?,
+                )?),
+                "--nitf" => options.nitf.push(file_url(
+                    "--nitf",
+                    args.next().ok_or("--nitf: a NITF file's URL or path")?,
+                )?),
+                "--pointcloud" => options.point_clouds.push(file_url(
+                    "--pointcloud",
+                    args.next().ok_or("--pointcloud: a point cloud's URL or path")?,
+                )?),
                 "--wind" => options.wind = Some(args.next().ok_or("--wind: a GRIB2 or NetCDF file's path")?),
                 "--street-wind" => {
                     let value = args.next().unwrap_or_default();
@@ -251,9 +265,10 @@ impl Options {
                         number(Some(v.to_owned()), "--street-wind")?,
                     ]);
                 }
-                "--model" => options
-                    .models
-                    .push(model_url(args.next().ok_or("--model: a model's URL or path")?)?),
+                "--model" => options.models.push(file_url(
+                    "--model",
+                    args.next().ok_or("--model: a model's URL or path")?,
+                )?),
                 "--projected-image" => options
                     .projected_images
                     .push(args.next().ok_or("--projected-image: its options as JSON")?),
@@ -274,17 +289,24 @@ impl Options {
             }
         }
 
+        if options.screenshot.is_none() && (options.pick.is_some() || options.fly) {
+            return Err("--pick and --fly: with --screenshot".into());
+        }
+        if options.screenshot.is_some() && options.profile.is_some() {
+            return Err("--profile: in a window, without --screenshot".into());
+        }
+
         Ok(options)
     }
 }
 
-/// A model's URL as `--model` gives it: a URL as it is, a path made a `file://` URL of its absolute path
-fn model_url(given: String) -> Result<String, String> {
+/// The URL of a file as `option` gives it: a URL as it is, a path made a `file://` URL of its absolute path
+fn file_url(option: &str, given: String) -> Result<String, String> {
     if given.contains("://") {
         return Ok(given);
     }
 
-    let path = std::path::absolute(&given).map_err(|e| format!("--model {given}: {e}"))?;
+    let path = std::path::absolute(&given).map_err(|e| format!("{option} {given}: {e}"))?;
 
     Ok(format!("file://{}", path.display()))
 }
@@ -306,6 +328,8 @@ fn screenshot<B: NativeBackend>(options: &Options, path: &str) -> Result<(), Str
     }
 
     let started = Instant::now();
+    // The end of the last frame with something still loading
+    let mut last_loading = started;
     let mut quiet = 0;
 
     while quiet < SCREENSHOT_QUIET {
@@ -313,15 +337,20 @@ fn screenshot<B: NativeBackend>(options: &Options, path: &str) -> Result<(), Str
             return Err(format!("still loading after {} s", SCREENSHOT_TIMEOUT.as_secs()));
         }
         run_tasks();
-        quiet = if map.draw_frame(None)? { 0 } else { quiet + 1 };
+        if map.draw_frame(None)? {
+            quiet = 0;
+            last_loading = Instant::now();
+        } else {
+            quiet += 1;
+        }
         std::thread::sleep(Duration::from_millis(16));
     }
 
     if options.fly {
-        // The quiet frames counted out: when the last tile came in
-        let loaded = started.elapsed().as_secs_f64() - f64::from(SCREENSHOT_QUIET) * 0.016;
-
-        println!("loaded {loaded:.2} s after the flight");
+        println!(
+            "loaded {:.2} s after the flight",
+            last_loading.duration_since(started).as_secs_f64()
+        );
     }
     if let Some(at) = options.pick {
         let picked = picking::pick_once(&mut map, at, |map| map.draw_frame(None).map(|_| ()))?;
@@ -374,6 +403,11 @@ fn run<B: NativeBackend>(options: Options) -> Result<(), String> {
 pub fn main() {
     let options = match Options::parse(std::env::args().skip(1)) {
         Ok(options) => options,
+        Err(message) if message == HELP => {
+            println!("{HELP}");
+
+            return;
+        }
         Err(message) => {
             eprintln!("{message}");
             std::process::exit(2);
@@ -423,10 +457,28 @@ mod tests {
     }
 
     #[test]
+    fn a_path_is_a_file_s_url() {
+        let options = parse(&[
+            "--pointcloud",
+            "/data/a.copc.laz",
+            "--tiles3d",
+            "https://a.fr/tileset.json",
+        ])
+        .expect("valid");
+
+        assert_eq!(options.point_clouds, ["file:///data/a.copc.laz"]);
+        assert_eq!(options.tiles3d, ["https://a.fr/tileset.json"]);
+    }
+
+    #[test]
     fn options_refuse_what_they_do_not_know() {
         assert!(parse(&["--zoom", "near"]).is_err());
         assert!(parse(&["--basemap", "satellite"]).is_err());
         assert!(parse(&["--center", "2.33"]).is_err());
+        assert!(parse(&["--size", "0x600"]).is_err() && parse(&["--pixel-ratio", "-1"]).is_err());
+        assert!(parse(&["--fly"]).is_err() && parse(&["--pick", "1,2"]).is_err());
+        assert!(parse(&["--screenshot", "a.png", "--profile"]).is_err());
+        assert!(parse(&["--screenshot", "a.png", "--pick", "1,2"]).is_ok());
         assert!(parse(&["--frobnicate"]).is_err_and(|e| e.contains(HELP)));
     }
 }

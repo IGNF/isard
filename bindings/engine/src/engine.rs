@@ -1,10 +1,11 @@
 //! The engine exported to JavaScript: made asynchronously (the device), then drawn frame after frame. Here the engine
 //! itself and what every trade's exports share: the frame loop in `frame`, the sun's shadows and the night in `scene`,
-//! what is under the pointer in `picking`, what the pipelines share in `shared` and `view`, the page's task
-//! host in `tasks`. The exports of each trade are in the crate's module of its name (`crate::cartography`,
-//! `crate::city`…), the camera's in `crate::camera`, the settings' in `crate::settings`.
+//! the map's time given to its layers in `map_time`, what is under the pointer in `picking`, what the pipelines share
+//! in `shared` and `view`, the page's task host in `tasks`. The exports of each trade are in the crate's module of its
+//! name (`crate::cartography`, `crate::city`…), the camera's in `crate::camera`, the settings' in `crate::settings`.
 
 mod frame;
+mod map_time;
 pub(crate) mod picking;
 pub(crate) mod scene;
 pub(crate) mod shared;
@@ -20,7 +21,6 @@ use crate::engine::shared::Shared;
 use crate::engine::view::ViewBinding;
 use isard_graphic_engine::renderer::ground::Grid;
 use isard_map::map::layer::Layer;
-use isard_map::map::layers::Rank;
 use isard_rhi::wgpu::device::Device;
 use isard_rhi::wgpu::frame::Wgpu;
 use std::cell::{Cell, RefCell};
@@ -32,7 +32,7 @@ use wasm_bindgen::prelude::*;
 // into the SDK's `types.api.ts` next to this module's folder (`src/wasm/`, `dist/wasm/`), exported again from here
 #[wasm_bindgen(typescript_custom_section)]
 const TYPES: &str = r#"
-import type { AnimationOptions, Camera, FirstPersonView, FitBoundsOptions, FitBox, FlyToOptions, IfcElement, IfcSummary, PointCloudFiles, PointCloudFilesSource } from '../types.api.js';
+import type { AnimationOptions, AtmosphereOptions, Camera, CelestialBody, ClipVolume, FirstPersonView, FitBoundsOptions, FitBox, FlyToOptions, Grid, IfcElement, IfcSummary, PointCloudFiles, PointCloudFilesSource } from '../types.api.js';
 export type { AnimationOptions, Camera, FirstPersonView, FitBoundsOptions, FitBox, FlyToOptions, IfcElement, IfcSummary, PointCloudFiles, PointCloudFilesSource };
 "#;
 
@@ -59,7 +59,7 @@ pub struct Engine {
     pub(crate) wgpu: Wgpu,
     /// The groups of the views the engine's own layers draw with (`frame::own_view_group`), by their uniforms
     own_view_groups: RefCell<Vec<(isard_rhi::memory::Object, wgpu::BindGroup)>>,
-    /// Pool of decoding workers for 3D Tiles (`load`, `abort`), set by the JavaScript side
+    /// The page's decoding workers for the images of the raster tiles (`TileLoaderLike`), set by `setTileLoader`
     #[cfg(target_arch = "wasm32")]
     pub(crate) loader: Option<JsValue>,
     /// The files being read into grids for the page (`readGrids`), shared with their signals' abort
@@ -74,16 +74,16 @@ pub struct Engine {
     /// The solid scene's depth from the camera (the views on `targets`'), drawn before the frame's pass for the shadows
     /// and for the layers asking for it (`Layer::wants_scene_depth`)
     scene_depth: Option<scene::SceneDepth>,
-    /// The relief's ground alone from the camera, for the layers asking for it (`Layer::wants_ground_depth`)
-    ground_depth: Option<scene::SceneDepth>,
-    /// The panorama the page set and the projectors' depth (`setPanorama`); the videos and photos in the scene are
-    /// layers (`addSceneImage`)
+    /// The depth texture the projectors' depths are drawn into, one after the other; the panoramas, videos and photos
+    /// are layers
     pub(crate) imagery: crate::imagery::Imagery,
     /// Images copied into textures since the last frame, closed once it is submitted (the copies read them then)
     pub(crate) copied_images: Vec<crate::host::Image>,
     /// The feature layers' styles evaluated feature by feature, by layer and batch (`styleFeatures`)
     pub(crate) feature_styles:
         std::collections::HashMap<(u32, Option<u32>), isard_layers::feature_layers::style::StyledFeatures>,
+    /// The operators of their expressions said unsupported, once each
+    pub(crate) unsupported: std::collections::BTreeSet<String>,
     pub(crate) background: [f32; 3],
     /// The mesh every tile of the ground is drawn as, shared by the ground, the globe's base and the polar caps
     pub(crate) grid: Rc<Grid>,
@@ -115,7 +115,7 @@ impl Engine {
         canvas: web_sys::HtmlCanvasElement,
         #[wasm_bindgen(unchecked_param_type = "() => void")] redraw: js_sys::Function,
         antialias: Option<bool>,
-    ) -> Result<Engine, JsValue> {
+    ) -> Result<Engine, crate::host::Error> {
         let size = (canvas.width(), canvas.height());
         let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
 
@@ -124,7 +124,7 @@ impl Engine {
         let instance = wgpu::Instance::new(descriptor);
         let surface = instance
             .create_surface(wgpu::SurfaceTarget::Canvas(canvas))
-            .map_err(crate::js::thrown)?;
+            .map_err(|e| e.to_string())?;
         // WebGPU's storage buffers and compute too (the projection of the 3D Tiles' splats)
         let limits = wgpu::Limits::downlevel_defaults();
         let gpu = Device::new(
@@ -135,7 +135,7 @@ impl Engine {
             isard_system::platform::error,
         )
         .await
-        .map_err(|e| crate::js::thrown(format!("no device: {e}")))?;
+        .map_err(|e| format!("no device: {e}"))?;
 
         Ok(Self::with_gpu(
             gpu,
@@ -191,8 +191,8 @@ impl Engine {
             next_wake: Rc::new(Cell::new(f64::INFINITY)),
             picking: picking::pick::Picking::default(),
             scene_depth: None,
-            ground_depth: None,
             feature_styles: std::collections::HashMap::new(),
+            unsupported: std::collections::BTreeSet::new(),
             imagery: crate::imagery::Imagery::default(),
             copied_images: Vec::new(),
             background: [0.95, 0.95, 0.94],
@@ -202,13 +202,8 @@ impl Engine {
 
 #[wasm_bindgen]
 impl Engine {
-    /// The backend drawing: "browserwebgpu" or "gl"
-    #[must_use]
-    pub fn backend(&self) -> String {
-        self.wgpu.device.backend.clone()
-    }
-
-    /// Viewport in CSS pixels and device pixel ratio
+    /// Viewport in CSS pixels and device pixel ratio, the ratio lowered where the canvas would pass the GPU's largest
+    /// texture (a wall of screens): its targets are of the canvas's size
     pub fn resize(&mut self, width: f64, height: f64, pixel_ratio: f64) {
         // A size that is not a number keeps the last one
         if width.is_finite() && height.is_finite() {
@@ -216,7 +211,10 @@ impl Engine {
             self.map_view.layered.map.nav.camera.height = height.max(1.0);
         }
         if pixel_ratio.is_finite() && pixel_ratio > 0.0 {
-            self.map_view.pixel_ratio = pixel_ratio;
+            let camera = &self.map_view.layered.map.nav.camera;
+            let most = f64::from(self.wgpu.device.device.limits().max_texture_dimension_2d);
+
+            self.map_view.pixel_ratio = pixel_ratio.min(most / camera.width.max(camera.height));
         }
     }
 
@@ -251,7 +249,7 @@ impl Engine {
             .map(|(id, layer)| {
                 (
                     *id,
-                    as_raster(&**layer).map_or_else(|| layer.held(), RasterLayer::pool_bytes),
+                    as_raster(&**layer).map_or_else(|| layer.gpu_bytes(), RasterLayer::pool_bytes),
                 )
             })
             .filter(|&(_, bytes)| bytes > 0)
@@ -355,13 +353,7 @@ impl Engine {
 }
 
 impl Engine {
-    /// Keeps layer `id` over the layers added after it, under the application's labels (a basemap's labels): the
-    /// native application's, whose engine is never made again (the page keeps its order in `MapModel`)
-    pub fn keep_layer_on_top(&mut self, id: u32) {
-        self.map_view.layered.map.layers.set_rank(id, Rank::KeptOnTop);
-    }
-
-    /// Adds a layer under a new id, returned, under the layers kept on top (`keep_layer_on_top`)
+    /// Adds a layer under a new id, returned, under the layers kept on top (`Rank::KeptOnTop`)
     pub(crate) fn add_layer(&mut self, layer: Box<dyn Layer>) -> u32 {
         self.map_view.layered.map.layers.add(layer)
     }

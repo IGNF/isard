@@ -1,3 +1,4 @@
+// Changed from basisu 0.1.0: see vendor/README.md and vendor/basisu.patch.
 //! The XUASTC LDR stream decompressor: all three stream syntaxes decoded block
 //! by block into logical ASTC blocks and handed to a caller callback in raster
 //! order. The init callback validates the header (aborting before any

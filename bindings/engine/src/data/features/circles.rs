@@ -1,4 +1,4 @@
-//! The circle layer on wgpu: its page API and its part of the frame. The layer itself, without a GPU, is the target's
+//! The circle layer on wgpu: its page API and its part of the frame. The layer itself, without a GPU, is `isard-layers`'
 //! (`isard_layers::feature_layers::circles`), drawn from its list by the renderer.
 
 use crate::engine::Engine;
@@ -42,8 +42,8 @@ impl Engine {
         }
     }
 
-    /// The share of a circle layer's circles, their stroke included, their edge fades over (`MapLibre`'s
-    /// `circle-blur`): 0 sharp, 1 opaque at their center only; negative, 0
+    /// How much a circle layer's circles fade towards their edge, stroke included (`MapLibre`'s `circle-blur`): 0 is a
+    /// sharp edge, 1 is opaque at the center only; a negative value counts as 0
     #[wasm_bindgen(js_name = setCircleBlur)]
     pub fn set_circle_blur(&mut self, id: u32, blur: f32) {
         if let Some(layer) = self.layer_mut::<CircleLayer>(id) {

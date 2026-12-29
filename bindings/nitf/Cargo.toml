@@ -23,8 +23,6 @@ serde_json.workspace = true
 wasm-bindgen.workspace = true
 # The reads' promises
 wasm-bindgen-futures = "0.4"
-# The reads' abort, the page's
-web-sys = { version = "0.3.106", features = ["AbortSignal"] }
 
 [lints]
 workspace = true

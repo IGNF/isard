@@ -1,5 +1,5 @@
 {
-  "$comment": "Recorded once on the former TypeScript cut and tessellation (main at 228724bc); the recorder's text is in the description of the pull request that ported the cut to Rust. A characterization, never edited by hand",
+  "$comment": "Recorded once on the former TypeScript cut and tessellation (main at 228724bc); the recorder's text is in the description of the pull request that ported the cut to Rust. The `styles` of the level 18 tiles recorded again from the Rust cut when their last zoom became 20 instead of 24, their values the same. The `blocks`, `blockIndices` and `blockRanges` of the case with generated roofs recorded again from the Rust roofs, when round outlines finely drawn came to keep their roof: the former TypeScript gave others. A characterization, never edited by hand",
   "sourceMaxZoom": 14,
   "deepest": 18,
   "cases": [
@@ -713,9 +713,9 @@
           "sum": 11505
         },
         "styles": {
-          "hash": "0778753e",
+          "hash": "73c20c1e",
           "length": 4360,
-          "sum": 6966.796691656113
+          "sum": 6962.796691656113
         }
       },
       "mesh": {
@@ -866,9 +866,9 @@
           "sum": 3689
         },
         "styles": {
-          "hash": "298ff0dc",
+          "hash": "166f10fc",
           "length": 1500,
-          "sum": 2208.6305751800537
+          "sum": 2204.6305751800537
         }
       },
       "mesh": {
@@ -1019,9 +1019,9 @@
           "sum": 5124
         },
         "styles": {
-          "hash": "9547865d",
+          "hash": "2bfb01fd",
           "length": 1962,
-          "sum": 2629.6042585372925
+          "sum": 2625.6042585372925
         }
       },
       "mesh": {
@@ -1210,19 +1210,19 @@
           "sum": 1024676
         },
         "blocks": {
-          "length": 11254320,
-          "hash": "cb010793",
-          "sum": 871312838
+          "length": 11258800,
+          "hash": "475036f2",
+          "sum": 871678131
         },
         "blockIndices": {
-          "length": 435354,
-          "hash": "97d24d52",
-          "sum": 61046216278
+          "length": 435636,
+          "hash": "c4dad724",
+          "sum": 61121449928
         },
         "blockRanges": {
           "length": 170,
-          "hash": "24118565",
-          "sum": 3047478
+          "hash": "da601d00",
+          "sum": 3049452
         },
         "bounds": [0.5064697265625, 0.343994140625, 0.50653076171875, 0.34405517578125]
       }
@@ -1478,9 +1478,9 @@
           "sum": 8344
         },
         "styles": {
-          "hash": "4e555ffc",
+          "hash": "0f6c901c",
           "length": 1566,
-          "sum": 2908.9234942793846
+          "sum": 2904.9234942793846
         }
       },
       "mesh": {

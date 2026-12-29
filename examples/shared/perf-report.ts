@@ -21,8 +21,8 @@ export interface ReportLike {
     interval: { mean: number; median: number; p95: number };
     cpuMs: { median: number };
   };
-  gpu?: { ms: number; parts: { part: string; layer?: { id: number }; ms: number }[] };
-  longTasks?: { count: number; ms: number };
+  gpu?: { ms: number; parts: { part: string; layer?: { id: number }; ms: number }[] } | undefined;
+  longTasks?: { count: number; ms: number } | undefined;
   requests: { count: number; hosts: { host: string; requests: number; ms: { median: number } }[] };
   limit: { by: string; message: string };
   causes: { severity: string; message: string; remedy: string }[];

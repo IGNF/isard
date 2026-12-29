@@ -5,7 +5,7 @@
 //! (else its index). The glTF embedded only: one by URL is an error.
 
 use super::b3dm::BatchTable;
-use super::table::{FeatureTable, Kind, f32_at};
+use super::table::{FeatureTable, Kind, f32_at, oct_decode};
 use glam::{DMat3, DMat4, DVec3};
 use isard_geodesy::body;
 use isard_graphic_engine::formats::bytes::{index, slice, trim_padding, u32_at};
@@ -31,18 +31,6 @@ pub struct Instances<'a> {
     pub features: Vec<u32>,
     /// The batch table's JSON and its length (the features' count)
     pub batch: Option<BatchTable>,
-}
-
-/// A unit vector from its oct-encoded u16 pair (`NORMAL_UP_OCT32P`)
-fn oct_decode_16(x: u16, y: u16) -> DVec3 {
-    let (mut u, mut v) = (f64::from(x) / 65535.0 * 2.0 - 1.0, f64::from(y) / 65535.0 * 2.0 - 1.0);
-    let w = 1.0 - u.abs() - v.abs();
-
-    if w < 0.0 {
-        (u, v) = ((1.0 - v.abs()) * u.signum(), (1.0 - u.abs()) * v.signum());
-    }
-
-    DVec3::new(u, v, w).normalize_or_zero()
 }
 
 /// Three f32 at byte `i`
@@ -109,7 +97,11 @@ pub fn parse(bytes: &[u8]) -> Result<Instances<'_>, String> {
             b.as_chunks::<4>()
                 .0
                 .iter()
-                .map(|e| oct_decode_16(u16::from_le_bytes([e[0], e[1]]), u16::from_le_bytes([e[2], e[3]])))
+                .map(|e| {
+                    let share = |low: u8, high: u8| f64::from(u16::from_le_bytes([low, high])) / 65535.0;
+
+                    oct_decode(share(e[0], e[1]), share(e[2], e[3]))
+                })
                 .collect()
         }))
     };

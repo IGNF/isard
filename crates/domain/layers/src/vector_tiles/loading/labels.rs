@@ -10,6 +10,7 @@ use crate::vector_tiles::drawn::VectorLayer;
 use crate::vector_tiles::layer::VectorTileTasks;
 use crate::vector_tiles::packed::Packed;
 use isard_graphic_engine::renderer::glyph_atlas::Atlases;
+use isard_graphic_engine::streaming::retry_pause;
 use isard_map::camera::tiles::tile_key;
 use isard_map::map::layer::Layer;
 use isard_map::map::layers::Layers;
@@ -52,10 +53,19 @@ pub struct VectorTileLabels {
     asked: HashMap<u32, u64>,
     /// The id of the next labels task, past `LABELS_TASKS`
     next_task: u32,
-    /// The tiles whose labels task failed, asked again from that time (ms)
-    failed: HashMap<u64, f64>,
+    /// The tiles whose labels task failed, until their labels come or are no longer wanted
+    failed: HashMap<u64, Failed>,
     /// The tiles drawn when the labels come alone were last let go (`TiledLabels::let_go_alone`)
     drawn: Vec<u64>,
+}
+
+/// Labels whose task failed
+#[derive(Clone, Copy, Debug)]
+struct Failed {
+    /// How many times in a row
+    times: u32,
+    /// When they are asked for again (ms)
+    again: f64,
 }
 
 impl VectorTileLabels {
@@ -76,12 +86,15 @@ impl VectorTileLabels {
 
             wanted
         });
-        self.failed.retain(|_, &mut at| at > now);
+        self.failed.retain(|tile, _| label_tiles.contains(tile));
 
         let missing: Vec<u64> = self
             .tiles
             .missing(label_tiles)
-            .filter(|tile| !self.failed.contains_key(tile) && !self.asked.values().any(|asked| asked == tile))
+            .filter(|tile| {
+                self.failed.get(tile).is_none_or(|failed| failed.again <= now)
+                    && !self.asked.values().any(|asked| asked == tile)
+            })
             .collect();
 
         for tile in missing {
@@ -115,11 +128,30 @@ impl VectorTileLabels {
         self.asked.get(&task).copied()
     }
 
-    /// Labels task `task` failed: its tile's labels are asked again from `again` (ms)
-    pub(super) fn task_failed(&mut self, task: u32, again: f64) {
+    /// Labels task `task` failed at `now` (ms): its tile's labels are asked again after a pause, longer at each failure
+    /// in a row (`retry_pause`)
+    pub(super) fn task_failed(&mut self, task: u32, now: f64) {
         if let Some(tile) = self.asked.remove(&task) {
-            self.failed.insert(tile, again);
+            let before = self.failed.get(&tile).map_or(0, |failed| failed.times);
+
+            self.failed.insert(
+                tile,
+                Failed {
+                    times: before + 1,
+                    again: now + retry_pause(before),
+                },
+            );
         }
+    }
+
+    /// When the next labels that failed are to be asked for again, after `now` (ms): a frame is needed then, though
+    /// nothing changes
+    pub(super) fn retry_at(&self, now: f64) -> Option<f64> {
+        self.failed
+            .values()
+            .map(|failed| failed.again)
+            .filter(|&at| at > now)
+            .reduce(f64::min)
     }
 }
 
@@ -178,6 +210,7 @@ impl VectorTileLoading {
             return;
         };
 
+        kept.failed.remove(&key);
         if let Ok(read) = Packed::read(&alone.packed) {
             let labels = placed_labels(&kept.sprites, &read, images);
 
@@ -215,7 +248,8 @@ impl VectorTileLoading {
     ///
     /// # Errors
     ///
-    /// The labels need a table past the GPU's largest texture (the symbol layer keeps its labels)
+    /// The labels of a layer need a table past the GPU's largest texture (its symbol layer keeps those it had, the
+    /// other layers take theirs); the first of them is told
     pub fn show_labels<T: Layer>(&mut self, gpu: &dyn Gpu, layers: &mut Layers<T>, at: LabelsAt) -> Result<(), String> {
         let mut joined = Vec::new();
 
@@ -238,25 +272,28 @@ impl VectorTileLoading {
             )]
             let level = at.zoom.floor().clamp(0.0, f64::from(stream.source.deepest)) as u8;
             let source_level = tasks.max_zoom().unwrap_or(u8::MAX);
-            let label_tiles = TiledLabels::label_tiles(&drawn, level.max(stream.source.first_level), source_level);
+            let label_tiles = TiledLabels::label_tiles(&drawn, level, source_level);
 
             labels.ask((&label_tiles, &drawn), tasks, stream.source.deepest, at.now);
             if let Some(list) = labels.tiles.joined(&label_tiles, at.zoom) {
                 joined.push((symbols, list));
             }
         }
+
+        let mut shown = Ok(());
+
         for (symbols, list) in joined {
             if let Some(layer) = layers.layer_of_mut::<SymbolLayer>(symbols) {
-                layer.set_labels(
+                shown = shown.and(layer.set_labels(
                     gpu,
                     (&list.anchors, &list.boxes, &list.styles),
                     &list.quads,
                     &list.paths,
-                )?;
+                ));
             }
         }
 
-        Ok(())
+        shown
     }
 
     /// The tiles' labels of every vector tile layer, by the labels' style, taken for the engine made in this one's
@@ -315,4 +352,43 @@ fn placed_labels(prefix: &str, read: &Packed<'_>, images: &mut LabelImages<'_>) 
     labels.bitmaps = Vec::new();
 
     labels
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LABELS_TASKS, VectorTileLabels};
+
+    /// The labels of tile `tile` asked for, then their task failed at `now` (ms)
+    fn fail(labels: &mut VectorTileLabels, tile: u64, now: f64) {
+        labels.asked.insert(LABELS_TASKS, tile);
+        labels.task_failed(LABELS_TASKS, now);
+    }
+
+    #[test]
+    fn labels_that_failed_say_when_a_frame_is_to_ask_for_them_again() {
+        let mut labels = VectorTileLabels::default();
+
+        assert_eq!(labels.retry_at(0.0), None);
+
+        fail(&mut labels, 7, 500.0);
+        fail(&mut labels, 8, 200.0);
+
+        // The first due, then the other
+        assert_eq!(labels.retry_at(1000.0), Some(1200.0));
+        assert_eq!(labels.retry_at(1200.0), Some(1500.0));
+        // Both asked for by the frames drawn then
+        assert_eq!(labels.retry_at(1500.0), None);
+    }
+
+    #[test]
+    fn labels_that_keep_failing_are_asked_for_less_and_less_often() {
+        let mut labels = VectorTileLabels::default();
+
+        fail(&mut labels, 7, 0.0);
+        assert_eq!(labels.retry_at(0.0), Some(1000.0));
+        fail(&mut labels, 7, 1000.0);
+        assert_eq!(labels.retry_at(1000.0), Some(3000.0));
+        fail(&mut labels, 7, 3000.0);
+        assert_eq!(labels.retry_at(3000.0), Some(7000.0));
+    }
 }

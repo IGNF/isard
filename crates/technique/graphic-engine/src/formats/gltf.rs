@@ -4,12 +4,12 @@
 //! buffer views sliced from the binary chunk or decompressed by meshopt. The positions come out in f32 relative to an
 //! anchor, the center of their bounds, exact to the millimetre over tens of kilometres.
 //!
-//! What a mesh means on a map is the caller's: a 3D tile puts its glTF y up on the ground and in ECEF (its root matrix),
-//! reads its features' properties and its `RTC_CENTER`. The decoder only reads the `CESIUM_RTC` extension's center
-//! (`Gltf::cesium_rtc`) for the caller to put in its root matrix.
+//! What a mesh means on a map is the caller's: a 3D tile puts its glTF y up on the ground and in ECEF (its root
+//! matrix), reads its features' properties and its `RTC_CENTER`. The decoder only reads the `CESIUM_RTC` extension's
+//! center (`Gltf::cesium_rtc`) for the caller to put in its root matrix.
 //!
 //! The bytes come from the network: every size and offset is checked (overflow included) before it is used or
-//! allocated, and the values a file may hand over are bounded (`MAX_VALUES`), so a malformed file is an error, never a
+//! allocated, and the values and bytes a file may hand over are bounded (`budget`), so a malformed file is an error, never a
 //! panic.
 //!
 //! - `accessor`: the values of the accessors (strides, normalization, sparse)
@@ -26,17 +26,22 @@ mod words;
 use self::animation::Builder;
 use self::animation::{Rig, Skin};
 use self::splats::Stored;
+use super::budget::{Budget, MAX_VALUES, VALUES_PER_PRIMITIVE, VALUES_PER_VERTEX};
 use super::bytes::{index, slice, trim_padding, u32_at};
 use super::draco;
 use super::meshopt;
-use glam::{DMat4, DQuat, DVec2, DVec3};
+use glam::{DMat3, DMat4, DQuat, DVec2, DVec3};
+use isard_data::bounds;
 use serde_json::Value;
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
+use std::ops::Deref;
 use std::rc::Rc;
+use std::sync::LazyLock;
 
 /// One textured triangle mesh. A mesh used by several nodes of the scene (instances) gives a primitive per node: its
-/// positions are its own (moved by the node), its texture coordinates, triangles and image shared
+/// positions are its own (moved by the node), its image shared, and its texture coordinates and triangles too when they
+/// are the file's (not transformed, wound back or made from a strip)
 pub struct Primitive {
     /// x, y, z relative to the anchor, in the axes of the root matrix
     pub positions: Vec<f32>,
@@ -46,11 +51,13 @@ pub struct Primitive {
     pub indices: Rc<[u32]>,
     /// Its image in `Mesh::images`
     pub image: Option<usize>,
-    /// Base color factor of its material (linear RGBA, white by default), which multiplies the image
+    /// Base color of its material as the screen shows it (sRGB-encoded RGBA, white by default), which multiplies the
+    /// image. The colors of the vertices (`COLOR_0`) are read for points and splats, not for triangles
     pub color: [f32; 4],
     /// The feature of each vertex (`EXT_mesh_features` feature IDs, a b3dm's `_BATCHID`), None without
     pub features: Option<Rc<[f32]>>,
-    /// The palette entries of each vertex and their weights (`Mesh::rig`), None in a model without animations
+    /// The palette entries of each vertex and their weights (`Mesh::rig`), None in a model without animations:
+    /// it is drawn by its node's transform (glTF asks for the joints')
     pub skin: Option<Vec<Skin>>,
     /// Its morph targets, in a model whose clips move their weights; None without (a model without animations has its
     /// targets' weights at rest applied to its positions)
@@ -108,8 +115,8 @@ pub struct Mesh {
     pub splats: Vec<Splats>,
     /// Its animations (glTF `animations`), None without
     pub rig: Option<Rig>,
-    /// The features its property table lists (`EXT_structural_metadata`, the table of the first primitive with
-    /// `EXT_mesh_features`), which may be more than its vertices name; 0 without
+    /// The features its property tables list (`EXT_structural_metadata`), which may be more than its vertices name; 0
+    /// without
     pub listed_features: usize,
 }
 
@@ -123,11 +130,7 @@ impl Mesh {
     pub fn from_glb(bytes: &[u8], root: &DMat4) -> Result<Self, String> {
         let (json, bin) = parse_glb(bytes)?;
         #[cfg(feature = "draco")]
-        let geometry = Gltf::new(&json, bin, &[], &[])
-            .draco_requests()?
-            .iter()
-            .map(draco::decode)
-            .collect::<Result<Vec<_>, _>>()?;
+        let geometry = draco::decode_all(&Gltf::new(&json, bin, &[], &[]).draco_requests()?)?;
         // Without the Draco decoder: a Draco primitive is an error of `Gltf::mesh`
         #[cfg(not(feature = "draco"))]
         let geometry = Vec::new();
@@ -254,13 +257,11 @@ pub fn relative(positions: &[DVec3], anchor: DVec3) -> Vec<f32> {
         .collect()
 }
 
-/// Colors given as floats, three or four a point (0-1, or 0-255 when one passes 1), as bytes; white when they are not
-/// three or four a point
+/// Colors given as floats from 0 to 1, three or four a point, as bytes; white when they are not three or four a point
 #[must_use]
 pub fn float_colors(colors: &[f32], count: usize) -> Vec<[u8; 4]> {
     let components = colors.len().checked_div(count).unwrap_or(3);
-    let scale = if colors.iter().any(|&c| c > 1.0) { 1.0 } else { 255.0 };
-    let byte = |c: f32| (c * scale).round().clamp(0.0, 255.0) as u8;
+    let byte = |c: f32| (c * 255.0).round().clamp(0.0, 255.0) as u8;
 
     if !(3..=4).contains(&components) {
         return vec![[255; 4]; count];
@@ -306,12 +307,37 @@ fn triangles(indices: &[u32], fan: bool) -> Vec<u32> {
         .collect()
 }
 
+/// Triangles turned round: a transform that mirrors turns their faces inside out (glTF 2.0, 3.7.4)
+fn wound_back(indices: &[u32]) -> Rc<[u32]> {
+    indices
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .flat_map(|&[a, b, c]| [a, c, b])
+        .collect()
+}
+
 /// The extension of the Draco-compressed primitives
 pub const DRACO: &str = "KHR_draco_mesh_compression";
 
 /// Whether a primitive is Draco-compressed (its geometry decoded by the caller, its attributes the decoder's)
 fn is_draco(primitive: &Value) -> bool {
     primitive["extensions"][DRACO].is_object()
+}
+
+/// The property table of a primitive's first feature ID set (`EXT_mesh_features`), None without
+fn property_table(primitive: &Value) -> Option<usize> {
+    index(&feature_set(primitive)?["propertyTable"])
+}
+
+/// The feature ID set of a primitive that is read (`EXT_mesh_features`): the first given by an attribute, else the
+/// first that numbers the vertices themselves (neither an attribute nor a texture). One given by a texture is not read
+fn feature_set(primitive: &Value) -> Option<&Value> {
+    let sets = primitive["extensions"]["EXT_mesh_features"]["featureIds"].as_array()?;
+
+    sets.iter()
+        .find(|set| !set["attribute"].is_null())
+        .or_else(|| sets.iter().find(|set| set["texture"].is_null()))
 }
 
 /// The material of a primitive (`Value::Null` without one)
@@ -330,6 +356,53 @@ fn uv_set(json: &Value, primitive: &Value) -> u64 {
         .unwrap_or(0)
 }
 
+/// A linear channel from 0 to 1 encoded in sRGB, as the images and the canvas hold it (IEC 61966-2-1)
+fn srgb_encoded(linear: f64) -> f64 {
+    if linear <= 0.003_130_8 {
+        12.92 * linear
+    } else {
+        1.055 * linear.powf(1.0 / 2.4) - 0.055
+    }
+}
+
+/// How finely a linear channel is read in `SRGB_BYTES`: within one level of the exact byte, the darkest included
+const LINEAR_STEPS: f32 = 4095.0;
+
+/// The sRGB byte of each linear channel, `LINEAR_STEPS` apart: the points' colors, without a power for each
+static SRGB_BYTES: LazyLock<Vec<u8>> = LazyLock::new(|| {
+    (0..=LINEAR_STEPS as u32)
+        .map(|i| (srgb_encoded(f64::from(i) / f64::from(LINEAR_STEPS)) * 255.0).round() as u8)
+        .collect()
+});
+
+/// The colors of `count` points as the screen shows them: `COLOR_0` (`colors`, three or four a point, linear, from 0
+/// to 1; none: white) times the material's base color factor (linear)
+fn point_colors(colors: &[f32], count: usize, factor: [f64; 4]) -> Vec<[u8; 4]> {
+    let [r, g, b, a] = factor.map(|f| f as f32);
+    let table = &*SRGB_BYTES;
+    // A float cast to an integer stays within its bounds: a negative channel is 0
+    let encoded = |c: f32| table[((c * LINEAR_STEPS).round() as usize).min(LINEAR_STEPS as usize)];
+    let alpha = |a: f32| (a * 255.0).round() as u8;
+
+    if colors.is_empty() {
+        return vec![[encoded(r), encoded(g), encoded(b), alpha(a)]; count];
+    }
+
+    let opaque = alpha(factor[3] as f32);
+
+    colors
+        .chunks_exact(colors.len() / count)
+        .map(|c| {
+            [
+                encoded(c[0] * r),
+                encoded(c[1] * g),
+                encoded(c[2] * b),
+                c.get(3).map_or(opaque, |&c| alpha(c * a)),
+            ]
+        })
+        .collect()
+}
+
 /// The base color factor of a primitive's material (linear RGBA, clamped to 0-1): white without one, or with one
 /// that is not four numbers
 fn base_color_factor(json: &Value, primitive: &Value) -> [f64; 4] {
@@ -342,7 +415,8 @@ fn base_color_factor(json: &Value, primitive: &Value) -> [f64; 4] {
 }
 
 /// Texture coordinates through `KHR_texture_transform` (gltfpack uses it for quantized uv):
-/// uv' = offset + rotation · (scale · uv)
+/// uv' = offset + rotation · (scale · uv), the rotation counterclockwise as the extension's text and example have it
+/// (the GLSL sample of its README turns the other way)
 fn texture_transform(transform: &Value, uvs: &[f32]) -> Rc<[f32]> {
     let mut uvs = uvs.to_vec();
     let pair = |key: &str, default: f64| {
@@ -448,7 +522,7 @@ struct Out {
 type Geometry = (Rc<[f32]>, Rc<[f32]>, Rc<[u32]>);
 
 /// glTF extensions this decoder handles (a tile requiring another one is refused)
-const SUPPORTED: [&str; 9] = [
+const SUPPORTED: [&str; 12] = [
     "CESIUM_RTC",
     splats::EXTENSION,
     splats::SPZ,
@@ -458,20 +532,38 @@ const SUPPORTED: [&str; 9] = [
     "KHR_materials_unlit",
     DRACO,
     "KHR_texture_basisu",
+    WEBP,
+    "EXT_mesh_features",
+    "EXT_structural_metadata",
 ];
+
+/// The extension of the textures given as WebP images
+const WEBP: &str = "EXT_texture_webp";
 
 /// Deepest node hierarchy followed
 const MAX_DEPTH: u32 = 32;
 /// Node visits allowed per node of the file: a hierarchy is a tree (each node once), some slack for files sharing
 /// nodes, none for a graph whose shared children would multiply the visits
 const VISITS_PER_NODE: usize = 4;
-/// Values a tile may hand over in all, counted for each primitive of each node (`VALUES_PER_VERTEX`, and its
-/// indices): an accessor is decoded once however many use it, but each use is a primitive to upload, and one without
-/// buffer view costs no byte of the file, so a tiny file could otherwise ask for gigabytes. An accessor is decoded
-/// only if it fits in what is left. 16 M values: 64 MB, far above a real tile
-const MAX_VALUES: usize = 1 << 24;
-/// Values a vertex of a primitive counts against `MAX_VALUES`: its position and uv
-const VALUES_PER_VERTEX: usize = 5;
+/// The bytes of a buffer view
+#[derive(Clone)]
+pub enum ViewBytes<'a> {
+    /// As the binary chunk holds them
+    Stored(&'a [u8]),
+    /// Decompressed (`EXT_meshopt_compression`)
+    Decoded(Rc<[u8]>),
+}
+
+impl Deref for ViewBytes<'_> {
+    type Target = [u8];
+
+    fn deref(&self) -> &[u8] {
+        match self {
+            Self::Stored(bytes) => bytes,
+            Self::Decoded(bytes) => bytes,
+        }
+    }
+}
 
 /// An image of the glTF used by a primitive: its index in the glTF, its bytes, its media type
 type Image = (usize, Rc<[u8]>, String);
@@ -489,6 +581,8 @@ pub struct Gltf<'a> {
     spz: &'a [Inflated],
     /// Buffer views decompressed so far (`EXT_meshopt_compression`)
     views: RefCell<HashMap<usize, Rc<[u8]>>>,
+    /// Bytes of views left to copy or decompress (`bounds::MAX_DECODED_BYTES`): many views may name the same ones
+    bytes: Budget,
     /// Accessors read so far, by index (`floats`, `indices`)
     floats: RefCell<HashMap<usize, Rc<[f32]>>>,
     /// Index accessors read so far, by index
@@ -499,8 +593,12 @@ pub struct Gltf<'a> {
     images: RefCell<Vec<Image>>,
     /// Node visits left
     visits: Cell<usize>,
-    /// Values left to decode (`MAX_VALUES`)
-    values: Cell<usize>,
+    /// Values left to hand over, counted for each primitive of each node: an accessor is decoded once however many use
+    /// it, but each use is a primitive to upload, and one without buffer view costs no byte of the file. An accessor is
+    /// decoded only if it fits in what is left
+    values: Budget,
+    /// The property tables its primitives name (`property_tables`), once asked
+    tables: OnceCell<Vec<(usize, usize)>>,
 }
 
 impl<'a> Gltf<'a> {
@@ -509,7 +607,7 @@ impl<'a> Gltf<'a> {
     /// # Errors
     ///
     /// The glTF requires an extension this decoder does not handle, or has bad accessors, views or nodes, Draco geometry
-    /// missing from the caller's, more values than `MAX_VALUES`…; the error says which
+    /// missing from the caller's, more values than allowed (`budget`)…; the error says which
     pub fn mesh(&self, root: &DMat4) -> Result<Mesh, String> {
         check_extensions(self.json)?;
 
@@ -593,19 +691,63 @@ impl<'a> Gltf<'a> {
         DVec3::new(at(0), at(1), at(2))
     }
 
-    /// The features listed by the property table of the first primitive with `EXT_mesh_features` (its `count`), 0
-    /// without
+    /// The property tables (`EXT_structural_metadata`) its primitives name by their first feature ID set
+    /// (`EXT_mesh_features`), each once in the order they name them, with the features it counts. A mesh has one list of
+    /// features: a table's are numbered after those of the tables before it (`numbered`)
+    #[must_use]
+    pub fn property_tables(&self) -> &[(usize, usize)] {
+        self.tables.get_or_init(|| {
+            let mut tables: Vec<(usize, usize)> = Vec::new();
+
+            for primitive in self.json["meshes"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .flat_map(|mesh| mesh["primitives"].as_array().into_iter().flatten())
+            {
+                if let Some(table) = property_table(primitive)
+                    && tables.iter().all(|&(known, _)| known != table)
+                {
+                    let count =
+                        index(&self.json["extensions"]["EXT_structural_metadata"]["propertyTables"][table]["count"]);
+
+                    tables.push((table, count.unwrap_or(0)));
+                }
+            }
+
+            tables
+        })
+    }
+
+    /// The features its property tables list, all together
     fn listed_features(&self) -> usize {
-        self.json["meshes"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .flat_map(|m| m["primitives"].as_array().into_iter().flatten())
-            .find_map(|p| index(&p["extensions"]["EXT_mesh_features"]["featureIds"][0]["propertyTable"]))
-            .and_then(|table| {
-                index(&self.json["extensions"]["EXT_structural_metadata"]["propertyTables"][table]["count"])
-            })
-            .unwrap_or(0)
+        self.property_tables()
+            .iter()
+            .fold(0, |sum, &(_, count)| sum.saturating_add(count))
+    }
+
+    /// The features of a primitive's vertices numbered in the mesh's list: `own`, a row of the primitive's own table,
+    /// after the rows of the tables before it; one that is no row of it (`nullFeatureId`, a primitive without a table)
+    /// after all the tables, a feature without properties. As they are in a mesh without a table, or with one that all
+    /// its primitives name
+    fn numbered(&self, primitive: &Value, own: Rc<[f32]>) -> Rc<[f32]> {
+        let tables = self.property_tables();
+        let at = property_table(primitive).and_then(|table| tables.iter().position(|&(known, _)| known == table));
+
+        if tables.is_empty() || (tables.len() == 1 && at.is_some()) {
+            return own;
+        }
+
+        let rows = at.map_or(0, |at| tables[at].1) as f32;
+        let before = tables[..at.unwrap_or(0)]
+            .iter()
+            .map(|&(_, count)| count as f32)
+            .sum::<f32>();
+        let listed = self.listed_features() as f32;
+
+        own.iter()
+            .map(|&feature| feature + if feature < rows { before } else { listed })
+            .collect()
     }
 
     /// The Draco-compressed primitives, to decode before `mesh` (empty when there are none)
@@ -631,7 +773,7 @@ impl<'a> Gltf<'a> {
                 out.push(draco::Request {
                     mesh: mesh_index,
                     primitive: primitive_index,
-                    data: self.view(view)?.to_vec(),
+                    data: self.copy(view)?,
                     position: attribute("POSITION").ok_or("Draco without POSITION")?,
                     uv: if points {
                         None
@@ -663,7 +805,7 @@ impl<'a> Gltf<'a> {
                 if let Some(view) = splats::spz_view(primitive).filter(|&v| out.iter().all(|i| i.view != v)) {
                     out.push(Inflated {
                         view,
-                        bytes: self.view(view)?.to_vec(),
+                        bytes: self.copy(view)?,
                     });
                 }
             }
@@ -672,8 +814,8 @@ impl<'a> Gltf<'a> {
         Ok(out)
     }
 
-    /// A glTF from its chunks (`parse_glb`), nothing read yet, its node visits bounded by its node count; `draco`, `spz`:
-    /// its Draco primitives decoded and its SPZ streams inflated by the caller
+    /// A glTF from its chunks (`parse_glb`), nothing read yet, its node visits bounded by its node count; `draco`,
+    /// `spz`: its Draco primitives decoded and its SPZ streams inflated by the caller
     #[must_use]
     pub fn new(json: &'a Value, bin: &'a [u8], draco: &'a [draco::Geometry], spz: &'a [Inflated]) -> Self {
         let nodes = json["nodes"].as_array().map_or(0, Vec::len);
@@ -689,7 +831,9 @@ impl<'a> Gltf<'a> {
             sequences: RefCell::default(),
             images: RefCell::default(),
             visits: Cell::new(nodes.saturating_mul(VISITS_PER_NODE)),
-            values: Cell::new(MAX_VALUES),
+            bytes: Budget::new(bounds::MAX_DECODED_BYTES, "glTF"),
+            values: Budget::new(MAX_VALUES, "glTF"),
+            tables: OnceCell::new(),
         }
     }
 
@@ -697,21 +841,18 @@ impl<'a> Gltf<'a> {
     ///
     /// # Errors
     ///
-    /// Past `MAX_VALUES` in all
+    /// More than are left
     pub fn spend(&self, count: usize) -> Result<(), String> {
-        let left = self.within(count)?;
-
-        self.values.set(left);
-
-        Ok(())
+        self.values.spend(count)
     }
 
-    /// The budget left after `count` values, an error if they do not fit (nothing spent)
-    fn within(&self, count: usize) -> Result<usize, String> {
-        self.values
-            .get()
-            .checked_sub(count)
-            .ok_or_else(|| "glTF too large".into())
+    /// A copy of the bytes of buffer view `index`, taken from the bytes the file may ask for
+    fn copy<T: for<'b> From<&'b [u8]>>(&self, index: usize) -> Result<T, String> {
+        let view = self.view(index)?;
+
+        self.bytes.spend(view.len())?;
+
+        Ok(T::from(&view))
     }
 
     /// Walks node `index` and its children (depth-first), pushing the primitives of their meshes to `out` in world
@@ -734,7 +875,7 @@ impl<'a> Gltf<'a> {
 
         self.visits.set(visits);
 
-        let node = &self.json["nodes"][index];
+        let node = self.json["nodes"].get(index).ok_or("glTF node out of the file")?;
         let local = if node["matrix"].is_null() {
             let t = numbers(&node["translation"], [0.0; 3])?;
             let r = numbers(&node["rotation"], [0.0, 0.0, 0.0, 1.0])?;
@@ -763,6 +904,8 @@ impl<'a> Gltf<'a> {
                 .enumerate()
             {
                 let key = (mesh, primitive_index);
+
+                self.spend(VALUES_PER_PRIMITIVE)?;
 
                 if primitive["extensions"][splats::EXTENSION].is_object() {
                     if let Some(stored) = self.splats(primitive)? {
@@ -1028,18 +1171,30 @@ impl<'a> Gltf<'a> {
             self.spend(indices.len().saturating_mul(2))?;
             triangles(&indices, mode == 6).into()
         };
+        let indices = if world.determinant() < 0.0 {
+            wound_back(&indices)
+        } else {
+            indices
+        };
         let count = positions.len() / 3;
-        // The feature of each vertex: the first feature ID set given by an attribute (`EXT_mesh_features`), else a
-        // b3dm's `_BATCHID`; not for Draco primitives (their attributes are the decoder's)
-        let feature_set = &primitive["extensions"]["EXT_mesh_features"]["featureIds"][0];
-        let attribute = feature_set["attribute"]
-            .as_u64()
-            .map_or_else(|| "_BATCHID".to_owned(), |n| format!("_FEATURE_ID_{n}"));
+        // The feature of each vertex: its feature ID set's (`feature_set`), else a b3dm's `_BATCHID`; not for Draco
+        // primitives (their attributes are the decoder's)
+        let set = feature_set(primitive);
+        let set_attribute = set.and_then(|set| set["attribute"].as_u64());
+        let attribute = set_attribute.map_or_else(|| "_BATCHID".to_owned(), |n| format!("_FEATURE_ID_{n}"));
         let features = match self::index(&primitive["attributes"][attribute]) {
+            // Each vertex a feature of its own
+            None if set.is_some() && set_attribute.is_none() && !is_draco(primitive) => {
+                self.spend(count)?;
+
+                Some(self.numbered(primitive, (0..count).map(|vertex| vertex as f32).collect()))
+            }
             Some(accessor) if !is_draco(primitive) => {
                 self.spend(count)?;
 
-                Some(self.floats(accessor)?).filter(|f| f.len() == count)
+                Some(self.floats(accessor)?)
+                    .filter(|f| f.len() == count)
+                    .map(|f| self.numbered(primitive, f))
             }
             _ => None,
         };
@@ -1057,17 +1212,24 @@ impl<'a> Gltf<'a> {
             .collect();
         let base_color = &material(self.json, primitive)["pbrMetallicRoughness"]["baseColorTexture"];
         let texture = index(&base_color["index"]);
-        let color = base_color_factor(self.json, primitive).map(|c| c as f32);
+        // Encoded once here rather than for each pixel: exact without an image; an image's texels, sRGB already, are
+        // multiplied by it as they are, close to the linear product, a little
+        // lighter in the dark (a few levels of 255)
+        let [r, g, b, a] = base_color_factor(self.json, primitive);
+        let color = [srgb_encoded(r), srgb_encoded(g), srgb_encoded(b), a].map(|c| c as f32);
         let transform = &base_color["extensions"]["KHR_texture_transform"];
         let uvs = if transform.is_object() {
             texture_transform(transform, &uvs)
         } else {
             uvs
         };
-        // KHR_texture_basisu: the KTX2 image first (transcoded by the workers), else the plain one
+        // The KTX2 image first (transcoded by the workers), then the WebP one, else the plain one
         let image = texture.and_then(|t| {
             let texture = &self.json["textures"][t];
-            let source = index(&texture["extensions"]["KHR_texture_basisu"]["source"]).or(index(&texture["source"]))?;
+            let extension = |name: &str| index(&texture["extensions"][name]["source"]);
+            let source = extension("KHR_texture_basisu")
+                .or_else(|| extension(WEBP))
+                .or_else(|| index(&texture["source"]))?;
 
             self.image(source)
         });
@@ -1121,8 +1283,8 @@ impl<'a> Gltf<'a> {
             .collect()
     }
 
-    /// A point primitive (mode 0): its positions, colors (`COLOR_0` times the material's base color, else that color)
-    /// and normals, from the accessors or the Draco decoder
+    /// A point primitive (mode 0): its positions, colors (`COLOR_0` times the material's base color, else that color,
+    /// as the screen shows them) and normals, from the accessors or the Draco decoder
     fn points(
         &self,
         key: (usize, usize),
@@ -1153,7 +1315,12 @@ impl<'a> Gltf<'a> {
                 None => Ok(Rc::from(Vec::new())),
             };
 
-            [positions, optional("COLOR_0")?, optional("NORMAL")?]
+            let colors = match index(&attributes["COLOR_0"]) {
+                Some(a) => self.colors(a)?,
+                None => Rc::from(Vec::new()),
+            };
+
+            [positions, colors, optional("NORMAL")?]
         };
         let count = positions.len() / 3;
         let colored = colors.len() == count * 3 || colors.len() == count * 4;
@@ -1165,29 +1332,27 @@ impl<'a> Gltf<'a> {
             return Err("inconsistent glTF points".into());
         }
 
-        let factor = base_color_factor(self.json, primitive);
-        let base = if colors.is_empty() {
-            vec![[255; 4]; count]
-        } else {
-            float_colors(&colors, count)
-        };
-        let colors = base
-            .into_iter()
-            .map(|c| std::array::from_fn(|i| (f64::from(c[i]) * factor[i]).round() as u8))
-            .collect();
+        let colors = point_colors(&colors, count, base_color_factor(self.json, primitive));
         let world_positions = positions
             .as_chunks::<3>()
             .0
             .iter()
             .map(|&p| world.transform_point3(DVec3::from(p.map(f64::from))))
             .collect();
+        // The normals by the inverse transpose, square to their faces under a scale of its own on each axis; by the
+        // matrix itself when it flattens the points
+        let linear = DMat3::from_mat4(*world);
+        let turn = if linear.determinant() == 0.0 {
+            linear
+        } else {
+            linear.inverse().transpose()
+        };
         let normals = normals
             .as_chunks::<3>()
             .0
             .iter()
             .map(|&n| {
-                world
-                    .transform_vector3(DVec3::from(n.map(f64::from)))
+                (turn * DVec3::from(n.map(f64::from)))
                     .normalize_or_zero()
                     .as_vec3()
                     .to_array()
@@ -1231,60 +1396,60 @@ impl<'a> Gltf<'a> {
     /// # Errors
     ///
     /// A view outside the binary chunk, or meshopt data that does not decode
-    pub fn view(&self, index: usize) -> Result<Rc<[u8]>, String> {
+    pub fn view(&self, index: usize) -> Result<ViewBytes<'a>, String> {
         if let Some(view) = self.views.borrow().get(&index) {
-            return Ok(view.clone());
+            return Ok(ViewBytes::Decoded(view.clone()));
         }
 
         let view = &self.json["bufferViews"][index];
         let ext = &view["extensions"]["EXT_meshopt_compression"];
         let field = |v: &Value, name: &str| self::index(&v[name]).ok_or(format!("buffer view without {name}"));
-        let bytes: Rc<[u8]> = if ext.is_object() {
-            if ext["buffer"].as_u64().unwrap_or(0) != 0 {
-                return Err("meshopt data outside the binary chunk".into());
-            }
 
-            let (count, stride) = (field(ext, "count")?, field(ext, "byteStride")?);
-
-            // The decoded size is the view's
-            if count.checked_mul(stride) != Some(field(view, "byteLength")?) {
-                return Err("meshopt view of the wrong size".into());
-            }
-
-            let decoded = meshopt::decode(&meshopt::View {
-                data: slice(self.bin, offset(&ext["byteOffset"])?, field(ext, "byteLength")?)
-                    .ok_or("meshopt view out of the binary chunk")?,
-                count,
-                stride,
-                mode: meshopt::Mode::parse(ext["mode"].as_str().unwrap_or(""))?,
-                filter: meshopt::Filter::parse(ext["filter"].as_str())?,
-            })?;
-
-            decoded.into()
-        } else {
+        if !ext.is_object() {
             if view["buffer"].as_u64().unwrap_or(0) != 0 {
                 return Err("buffer view outside the binary chunk".into());
             }
 
-            slice(self.bin, offset(&view["byteOffset"])?, field(view, "byteLength")?)
-                .ok_or("buffer view out of the binary chunk")?
-                .into()
-        };
+            return slice(self.bin, offset(&view["byteOffset"])?, field(view, "byteLength")?)
+                .map(ViewBytes::Stored)
+                .ok_or_else(|| "buffer view out of the binary chunk".into());
+        }
+        if ext["buffer"].as_u64().unwrap_or(0) != 0 {
+            return Err("meshopt data outside the binary chunk".into());
+        }
 
-        self.views.borrow_mut().insert(index, bytes.clone());
+        let (count, stride) = (field(ext, "count")?, field(ext, "byteStride")?);
+        let length = field(view, "byteLength")?;
 
-        Ok(bytes)
+        // The decoded size is the view's
+        if count.checked_mul(stride) != Some(length) {
+            return Err("meshopt view of the wrong size".into());
+        }
+        self.bytes.spend(length)?;
+
+        let decoded: Rc<[u8]> = meshopt::decode(&meshopt::View {
+            data: slice(self.bin, offset(&ext["byteOffset"])?, field(ext, "byteLength")?)
+                .ok_or("meshopt view out of the binary chunk")?,
+            count,
+            stride,
+            mode: meshopt::Mode::parse(ext["mode"].as_str().unwrap_or(""))?,
+            filter: meshopt::Filter::parse(ext["filter"].as_str())?,
+        })?
+        .into();
+
+        self.views.borrow_mut().insert(index, decoded.clone());
+
+        Ok(ViewBytes::Decoded(decoded))
     }
 
-    /// An image of the glTF as its place in `Mesh::images`: added on its first use, its bytes shared with its buffer
-    /// view
+    /// An image of the glTF as its place in `Mesh::images`: added on its first use; None without its bytes
     fn image(&self, index: usize) -> Option<usize> {
         if let Some(k) = self.images.borrow().iter().position(|(i, _, _)| *i == index) {
             return Some(k);
         }
 
         let image = &self.json["images"][index];
-        let bytes = self.view(self::index(&image["bufferView"])?).ok()?;
+        let bytes = self.copy(self::index(&image["bufferView"])?).ok()?;
         let mime = image["mimeType"].as_str().unwrap_or("image/jpeg").to_owned();
         let mut images = self.images.borrow_mut();
 
@@ -1370,6 +1535,71 @@ mod tests {
     }
 
     #[test]
+    fn vertices_are_features_by_the_first_set_that_says_so() {
+        let bin = [
+            f32s(&[0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0]),
+            f32s(&[7.0, 7.0, 8.0]),
+        ]
+        .concat();
+        let features = |sets: Value| {
+            let json = json!({
+                "asset": {"version": "2.0"},
+                "buffers": [{"byteLength": 48}],
+                "bufferViews": [
+                    {"buffer": 0, "byteLength": 36},
+                    {"buffer": 0, "byteOffset": 36, "byteLength": 12}
+                ],
+                "accessors": [
+                    {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"},
+                    {"bufferView": 1, "componentType": 5126, "count": 3, "type": "SCALAR"}
+                ],
+                "meshes": [{"primitives": [{
+                    "attributes": {"POSITION": 0, "_FEATURE_ID_0": 1},
+                    "extensions": {"EXT_mesh_features": {"featureIds": sets}}
+                }]}],
+                "nodes": [{"mesh": 0}]
+            });
+
+            triangle(&json, &bin).unwrap().primitives[0]
+                .features
+                .as_deref()
+                .map(<[f32]>::to_vec)
+        };
+        let by_texture = json!({"featureCount": 2, "texture": {"index": 0}});
+
+        assert_eq!(features(json!([{"featureCount": 3}])), Some(vec![0.0, 1.0, 2.0]));
+        assert_eq!(
+            features(json!([by_texture, {"featureCount": 2, "attribute": 0}])),
+            Some(vec![7.0, 7.0, 8.0])
+        );
+        assert_eq!(features(json!([by_texture])), None);
+    }
+
+    #[test]
+    fn a_point_s_normal_stays_square_to_its_face_under_an_uneven_scale() {
+        let h = std::f32::consts::FRAC_1_SQRT_2;
+        let bin = f32s(&[0.0, 0.0, 0.0, h, h, 0.0]);
+        let json = json!({
+            "asset": {"version": "2.0"},
+            "buffers": [{"byteLength": 24}],
+            "bufferViews": [{"buffer": 0, "byteLength": 24}],
+            "accessors": [
+                {"bufferView": 0, "componentType": 5126, "count": 1, "type": "VEC3"},
+                {"bufferView": 0, "byteOffset": 12, "componentType": 5126, "count": 1, "type": "VEC3"}
+            ],
+            "meshes": [{"primitives": [{"mode": 0, "attributes": {"POSITION": 0, "NORMAL": 1}}]}],
+            "nodes": [{"mesh": 0, "scale": [2.0, 1.0, 1.0]}]
+        });
+        let mesh = triangle(&json, &bin).unwrap();
+        let normal = mesh.points[0].normals[0];
+
+        assert!(
+            (normal[0] - 0.447_213_6).abs() < 1e-5 && (normal[1] - 0.894_427_2).abs() < 1e-5,
+            "{normal:?}"
+        );
+    }
+
+    #[test]
     fn interleaved_attributes_follow_the_byte_stride() {
         // x y z u v per vertex, 20 bytes apart
         let bin = f32s(&[
@@ -1434,7 +1664,7 @@ mod tests {
     }
 
     #[test]
-    fn the_base_color_factor_of_the_material_is_kept() {
+    fn the_base_color_of_the_material_is_encoded_as_the_screen_shows_it() {
         let bin = f32s(&[0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
         let mut json = json!({
             "asset": {"version": "2.0"},
@@ -1446,7 +1676,15 @@ mod tests {
             "nodes": [{"mesh": 0}]
         });
 
-        assert_eq!(triangle(&json, &bin).unwrap().primitives[0].color, [0.8, 0.1, 0.2, 0.5]);
+        // The factor is linear (glTF 2.0, 3.9.2), its alpha a coverage: linear 0.8, 0.1 and 0.2 are sRGB 231, 89 and
+        // 124
+        let bytes = |json: &Value| {
+            triangle(json, &bin).unwrap().primitives[0]
+                .color
+                .map(|c| (c * 255.0).round() as u8)
+        };
+
+        assert_eq!(bytes(&json), [231, 89, 124, 128]);
         // Without material, or a factor of the wrong size: white; out of range: clamped
         json["meshes"][0]["primitives"][0]["material"] = Value::Null;
         assert_eq!(triangle(&json, &bin).unwrap().primitives[0].color, [1.0; 4]);
@@ -1454,7 +1692,7 @@ mod tests {
         json["materials"][0]["pbrMetallicRoughness"]["baseColorFactor"] = json!([0.5, 0.5]);
         assert_eq!(triangle(&json, &bin).unwrap().primitives[0].color, [1.0; 4]);
         json["materials"][0]["pbrMetallicRoughness"]["baseColorFactor"] = json!([2.0, -1.0, 0.5, 1.0]);
-        assert_eq!(triangle(&json, &bin).unwrap().primitives[0].color, [1.0, 0.0, 0.5, 1.0]);
+        assert_eq!(bytes(&json), [255, 0, 188, 255]);
     }
 
     /// The one-triangle tile of the tests below, with `nodes` and `scenes` given
@@ -1486,6 +1724,62 @@ mod tests {
         let moved = with_nodes(&json!([{"mesh": 0, "translation": [10.0, 0.0, 0.0]}]), None).unwrap();
 
         assert!((moved.anchor.x - 10.5).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_mirrored_node_s_triangles_are_wound_back() {
+        // glTF 2.0, 3.7.4: a negative determinant of the node's global transform turns the winding round
+        let indices = |nodes: &Value| with_nodes(nodes, None).unwrap().primitives[0].indices.to_vec();
+
+        assert_eq!(indices(&json!([{"mesh": 0, "scale": [-1.0, 1.0, 1.0]}])), [0, 2, 1]);
+        assert_eq!(indices(&json!([{"mesh": 0, "scale": [-1.0, -1.0, 1.0]}])), [0, 1, 2]);
+        // Mirrored by its parent and again by itself: not mirrored
+        assert_eq!(
+            indices(&json!([
+                {"children": [1], "scale": [1.0, 1.0, -1.0]},
+                {"mesh": 0, "scale": [-1.0, 1.0, 1.0]}
+            ])),
+            [0, 1, 2]
+        );
+    }
+
+    #[test]
+    fn a_file_that_requires_its_webp_textures_and_its_features_is_read() {
+        // Positions, a feature a vertex, the image's bytes
+        let mut bin = f32s(&[0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 7.0, 7.0, 7.0]);
+
+        bin.extend(b"RIFF");
+
+        let extensions = ["EXT_texture_webp", "EXT_mesh_features", "EXT_structural_metadata"];
+        let json = json!({
+            "asset": {"version": "2.0"},
+            "extensionsUsed": extensions,
+            "extensionsRequired": extensions,
+            "buffers": [{"byteLength": 52}],
+            "bufferViews": [
+                {"buffer": 0, "byteLength": 36},
+                {"buffer": 0, "byteOffset": 36, "byteLength": 12},
+                {"buffer": 0, "byteOffset": 48, "byteLength": 4}
+            ],
+            "accessors": [
+                {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"},
+                {"bufferView": 1, "componentType": 5126, "count": 3, "type": "SCALAR"}
+            ],
+            "images": [{"bufferView": 2, "mimeType": "image/webp"}],
+            "textures": [{"extensions": {"EXT_texture_webp": {"source": 0}}}],
+            "materials": [{"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}],
+            "meshes": [{"primitives": [{
+                "attributes": {"POSITION": 0, "_FEATURE_ID_0": 1},
+                "material": 0,
+                "extensions": {"EXT_mesh_features": {"featureIds": [{"featureCount": 8, "attribute": 0}]}}
+            }]}],
+            "nodes": [{"mesh": 0}]
+        });
+        let mesh = triangle(&json, &bin).unwrap();
+        let primitive = &mesh.primitives[0];
+
+        assert_eq!(mesh.image(primitive), Some((&b"RIFF"[..], "image/webp")));
+        assert_eq!(primitive.features.as_deref(), Some(&[7.0; 3][..]));
     }
 
     #[test]
@@ -1580,7 +1874,7 @@ mod tests {
     }
 
     #[test]
-    fn point_colors_take_the_base_color() {
+    fn points_without_colors_take_the_base_color() {
         let bin = f32s(&[0.0, 0.0, 0.0, 1.0, 0.0, 0.0]);
         let mut json = json!({
             "asset": {"version": "2.0"},
@@ -1593,7 +1887,7 @@ mod tests {
         });
         let mesh = triangle(&json, &bin).unwrap();
 
-        assert_eq!(mesh.points[0].colors, [[255, 128, 0, 255]; 2]);
+        assert_eq!(mesh.points[0].colors, [[255, 188, 0, 255]; 2]);
         assert_eq!(mesh.points[0].normals.len(), 0);
         // Colors of the wrong count: an error
         json["accessors"]
@@ -1608,6 +1902,25 @@ mod tests {
         let mesh = triangle(&json, &bin).unwrap();
 
         assert!(mesh.points.is_empty() && mesh.primitives.is_empty());
+    }
+
+    #[test]
+    fn point_colors_are_linear_and_multiplied_by_the_base_color() {
+        // Linear 0.5 is sRGB 188, a quarter 137; the alpha is not encoded
+        assert_eq!(
+            point_colors(&[1.0, 0.5, 0.0, 0.5, 0.5, 1.0], 2, [1.0, 0.5, 1.0, 1.0]),
+            [[255, 137, 0, 255], [188, 137, 255, 255]]
+        );
+        assert_eq!(point_colors(&[1.0, 1.0, 1.0, 0.5], 1, [1.0; 4]), [[255, 255, 255, 128]]);
+
+        // Every byte within one level of its exact encoding, the dark ones included
+        for byte in 0..=255u8 {
+            let linear = f32::from(byte) / 255.0;
+            let exact = srgb_encoded(f64::from(linear)) * 255.0;
+            let [r, ..] = point_colors(&[linear; 3], 1, [1.0; 4])[0];
+
+            assert!((f64::from(r) - exact).abs() < 1.0, "{byte}: {r}, exact {exact}");
+        }
     }
 
     #[test]

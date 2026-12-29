@@ -11,7 +11,6 @@ import { mapHarness } from '../shared/map-harness.ts';
 const { frames, downloads, fetchMock, gpu, create, loseDevice, restoreDevice } = await mapHarness();
 const { TaskPool } = await import('../../src/decoding/task-pool.ts');
 
-/** A model task's input as the engine writes it (`ModelFormat::task_input`) */
 /** A model task's input: its file's URL */
 const modelInput = (url: string) => new TextEncoder().encode(url);
 
@@ -229,7 +228,7 @@ describe('device loss', () => {
 
     expect(fresh).not.toBe(engine);
     expect(engine.freed).toBe(true);
-    expect(fresh.calls[0]).toEqual(['setBody', [1737400, 0, undefined, -9200, 10800]]);
+    expect(fresh.calls[0]).toEqual(['setBody', ['moon']]);
     expect(fresh.last('setZoomRange')).toEqual([3, 22]);
     expect(fresh.last('setMaxPitch')).toEqual([50]);
     expect(fresh.last('setProjection')?.[0]).toBe(false);
@@ -273,6 +272,31 @@ describe('device loss', () => {
     expect(fresh).not.toBe(engine);
     expect(fresh.args('addCircles').length).toBe(1);
     expect(map.getCamera()).toMatchObject({ center: [5, 6], zoom: 7 });
+  });
+});
+
+describe('a map without its engine', () => {
+  test("the geoid's height is known while the GPU is lost and once the map is destroyed", async () => {
+    const { map } = await create();
+    // A point of tests/fixtures/geoid.json, PROJ's height there (metres)
+    const height = () => map.geoidHeight([2.35, 48.85]);
+
+    expect(height()).toBeCloseTo(43.7955, 1);
+    await loseDevice(map);
+    expect(height()).toBeCloseTo(43.7955, 1);
+    await restoreDevice();
+    map.destroy();
+    expect(height()).toBeCloseTo(43.7955, 1);
+  });
+
+  test('no scale, no counters and no relief to read, as before the engine is there', async () => {
+    const { map } = await create();
+    const answers = () => [map.metersPerPixel(), map.stats(), map.elevationAt([2.35, 48.85])];
+
+    await loseDevice(map);
+    expect(answers()).toEqual([undefined, undefined, undefined]);
+    map.destroy();
+    expect(answers()).toEqual([undefined, undefined, undefined]);
   });
 });
 
@@ -336,4 +360,55 @@ describe('destroy', () => {
     map.emit('move', map.getCamera());
     expect(move).not.toHaveBeenCalled();
   });
+});
+
+test('an immersive session whose GPU is lost while it starts ends', async () => {
+  const previous = Reflect.get(navigator, 'xr');
+  const left: (() => void)[] = [];
+  let ends = 0;
+  let accept: (session: unknown) => void = () => undefined;
+  const session = {
+    inputSources: [],
+    addEventListener: (type: string, listener: () => void) => {
+      if (type === 'end') left.push(listener);
+    },
+    requestReferenceSpace: async () => 'floor',
+    requestAnimationFrame: () => 0,
+    updateRenderState: () => undefined,
+    end: async () => {
+      ends++;
+      for (const listener of left) listener();
+    },
+  };
+
+  Object.defineProperty(navigator, 'xr', {
+    configurable: true,
+    value: { isSessionSupported: async () => true, requestSession: () => new Promise((resolve) => (accept = resolve)) },
+  });
+  Reflect.set(
+    globalThis,
+    'XRGPUBinding',
+    class {
+      getPreferredColorFormat = () => 'rgba8unorm';
+      createProjectionLayer = () => ({});
+    },
+  );
+
+  try {
+    const { map } = await create();
+    const engine = map.engine as unknown as FakeEngine;
+
+    Object.assign(engine, { renderXrTexture: () => false, endXr: () => undefined, gpuDevice: () => ({}) });
+    const entered = map.enterXR('immersive-vr').catch((error: unknown) => error);
+
+    await loseDevice(map);
+    accept(session);
+    await entered;
+    expect(ends).toBe(1);
+    await restoreDevice();
+    map.destroy();
+  } finally {
+    Object.defineProperty(navigator, 'xr', { configurable: true, value: previous });
+    Reflect.deleteProperty(globalThis, 'XRGPUBinding');
+  }
 });

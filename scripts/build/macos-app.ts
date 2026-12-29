@@ -12,7 +12,8 @@
  *
  *   bun run app:macos               both architectures, the rustup targets added when missing
  *   bun run app:macos --host-only   this Mac's architecture alone (no cross build, no lipo): quicker, not universal
- *   bun run app:macos --upload      then attached to the GitHub release of its version (`gh`, the release made first)
+ *   bun run app:macos --upload      then attached to the GitHub release of its version (`gh`, the release made first);
+ *                                   refused unless the checkout is the release's commit, without a change
  *
  * Reading the output: `── <step>` before each step and its tools' output (Cargo's, hdiutil's), then what was made:
  * the app and the dmg with their sizes, the binary's architectures, and how to open them.
@@ -100,6 +101,21 @@ const framedLogo = (svg: string): string => {
   return svg.replace('viewBox="0 0 64 64"', `viewBox="${-margin} ${-margin} ${side} ${side}"`);
 };
 
+/**
+ * Why the app of this checkout must not go to the release `tag`, undefined when it may: the version in Cargo.toml stays
+ * the same until the next release, so only the tag's own commit (`tagged`), unchanged (`status`: `git status
+ * --porcelain`), builds what was released
+ */
+export const uploadRefusal = (tag: string, tagged: string, head: string, status: string): string | undefined => {
+  if (head !== tagged) {
+    return `--upload: the checkout is at ${head.slice(0, 10)}, the release ${tag} at ${tagged.slice(0, 10)}: git checkout ${tag} first`;
+  }
+
+  return status.trim()
+    ? `--upload: the checkout has changes the release ${tag} does not:\n${status.trimEnd()}`
+    : undefined;
+};
+
 /** A folder's size on disk, its files summed */
 const folderSize = (path: string): number =>
   readdirSync(path, { recursive: true, withFileTypes: true })
@@ -130,6 +146,23 @@ const main = async () => {
     fail('No [workspace.package] version in Cargo.toml');
   const hostTarget = process.arch === 'arm64' ? 'aarch64-apple-darwin' : 'x86_64-apple-darwin';
   const targets = hostOnly ? [hostTarget] : [...TARGETS];
+
+  const tag = `v${version}`;
+
+  if (upload) {
+    // Checked before the build, minutes long. The release is the Release workflow's (.github/workflows/release.yml): a
+    // dmg goes to an existing one only
+    if ((await $`gh release view ${tag}`.quiet().nothrow()).exitCode !== 0) {
+      fail(`No GitHub release ${tag}: release the version first, then upload its dmg`);
+    }
+
+    // The tag as GitHub has it: a release made there leaves no tag in this clone until it is fetched
+    const tagged = (await $`gh api ${`repos/{owner}/{repo}/commits/${tag}`} --jq .sha`.text()).trim();
+    const head = (await $`git rev-parse HEAD`.text()).trim();
+    const refusal = uploadRefusal(tag, tagged, head, await $`git status --porcelain`.text());
+
+    if (refusal) fail(refusal);
+  }
 
   const dist = join(root, 'target/dist');
   const app = join(dist, 'isard.app');
@@ -215,12 +248,6 @@ Not notarized: a copy downloaded is opened once with right-click → Open (or Sy
 Open Anyway), or after xattr -dr com.apple.quarantine /Applications/isard.app.`);
 
   if (upload) {
-    const tag = `v${version}`;
-
-    // The release is the Release workflow's (`bun run release`): a dmg goes to an existing one only
-    if ((await $`gh release view ${tag}`.quiet().nothrow()).exitCode !== 0) {
-      fail(`No GitHub release ${tag}: release the version first, then upload its dmg`);
-    }
     await $`gh release upload ${tag} ${dmg} --clobber`;
     console.log(`\n${dmgPath} attached to the GitHub release ${tag}`);
   }

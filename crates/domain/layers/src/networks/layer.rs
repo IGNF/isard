@@ -15,13 +15,13 @@
 //! off the frame into a map of `HEAT_SCALE` of the canvas (`Material::NetworkHeat`), blurred by a separable gaussian
 //! as wide as the halo (`Material::HeatBlur`, across then down), laid under the lines (`Material::HeatLay`: the mean
 //! color, its opacity `1 - exp(-k·weight)` as blended layers grow). It costs the screen's pixels rather than the
-//! streets drawn over each other: on a region, the halo's pass from 10–13 ms to 4–5.5 ms (#146's prototype). Its blur
-//! and opacity fitted to the halo drawn directly over four views. The layer's lists off the frame are its `stages`,
-//! each into its target (`Resources::offscreen`).
+//! streets drawn over each other: on a region, the halo's pass from 10–13 ms to 4–5.5 ms (measured when it was chosen,
+//! #146). Its blur and opacity fitted to the halo drawn directly over four views. The layer's lists off the frame are
+//! its `stages`, each into its target (`Resources::offscreen`).
 
 use super::levels::{level_at, levels};
 use super::style::{LineStyle, NetworkStyle};
-use super::{check_edges, clamp_costs, default_ramp, edge_scales};
+use super::{check, check_count, clamp_costs, default_ramp, edge_scales};
 use crate::Frame;
 use glam::DVec2;
 use isard_data::style::layer::stops;
@@ -30,6 +30,7 @@ use isard_graphic_engine::renderer::feature_tables::RAMP_TEXELS;
 use isard_graphic_engine::renderer::graph::Layering;
 use isard_graphic_engine::renderer::graph::Listed;
 use isard_graphic_engine::renderer::overlay::Overlay;
+use isard_graphic_engine::renderer::refusal::Refusal;
 use isard_graphic_engine::scene::pieces::RELIEF_SEGMENTS;
 use isard_graphic_engine::scene::pieces::{Grid, Lines, Piece};
 use isard_graphic_engine::shaders::HEAT_SCALE;
@@ -54,7 +55,8 @@ pub struct NetworkUniforms {
     unreached: [f32; 4],
 }
 
-/// The heat map's lines' width (texels of the map)
+/// The heat map's lines' width (texels of the map): isard's own choice, thin before the blur that gives the halo its
+/// width
 const HEAT_LINE: f64 = 1.5;
 /// The blur's sigma, a share of the halo's half width, and the opacity's scale: the least color difference with the
 /// halo drawn directly
@@ -153,6 +155,8 @@ pub struct NetworkLayer {
     list: DrawList,
     /// Its heat map while the halo is one (`Halo::Heat`)
     heat: Option<HeatMap>,
+    /// Its targets the GPU refused
+    refused: Refusal,
 }
 
 impl NetworkLayer {
@@ -163,8 +167,8 @@ impl NetworkLayer {
     ///
     /// # Errors
     ///
-    /// When the edges are not node pairs or name a node past the last, or the nodes or edges need a table past the
-    /// GPU's largest texture
+    /// When the edges are not node pairs or name a node past the last, the lines are not one an edge, or the nodes or
+    /// edges need a table past the GPU's largest texture
     pub fn new(
         gpu: &dyn Gpu,
         mercator: &[f64],
@@ -173,7 +177,7 @@ impl NetworkLayer {
     ) -> Result<Self, String> {
         let nodes = mercator.len() / 2;
 
-        check_edges(edges, nodes)?;
+        check(mercator.len(), edges, lines.map(|(start, line)| (start, line.len())))?;
 
         let edge_count = edges.len() / 2;
         // The points as they came, no copy (millions for a region): pairs of f64 are a DVec2
@@ -228,11 +232,12 @@ impl NetworkLayer {
             halo: Halo::None,
             list: DrawList::default(),
             heat: None,
+            refused: Refusal::default(),
         };
 
         // Unreached until the first values
-        layer.set_values(gpu, None);
-        layer.set_scales(gpu, None);
+        layer.set_values(gpu, None)?;
+        layer.set_scales(gpu, None)?;
         gpu.write_table(&layer.ramp_table, &default_ramp());
 
         Ok(layer)
@@ -248,31 +253,50 @@ impl NetworkLayer {
     }
 
     /// One value per node, in node order; negative (or 1e30 and above) = unreached. None: every node unreached
-    pub fn set_values(&self, gpu: &dyn Gpu, values: Option<&[f32]>) {
+    ///
+    /// # Errors
+    ///
+    /// When they are not as many as the nodes
+    pub fn set_values(&self, gpu: &dyn Gpu, values: Option<&[f32]>) -> Result<(), String> {
+        check_count("values", values, self.nodes)?;
         if let Some(values) = values {
-            let count = values.len().min(self.nodes);
-
-            gpu.write_table(&self.values, bytemuck::cast_slice(&values[..count]));
+            gpu.write_table(&self.values, bytemuck::cast_slice(values));
         } else {
             gpu.write_table(&self.values, bytemuck::cast_slice(&vec![-1.0f32; self.nodes]));
         }
+
+        Ok(())
     }
 
     /// Per edge, the cost of travelling it from A to B then from B to A (Infinity: closed that way); None: values
     /// interpolated along the edges
-    pub fn set_costs(&mut self, gpu: &dyn Gpu, costs: Option<&[f32]>) {
+    ///
+    /// # Errors
+    ///
+    /// When they are not two an edge
+    pub fn set_costs(&mut self, gpu: &dyn Gpu, costs: Option<&[f32]>) -> Result<(), String> {
+        check_count("costs", costs, 2 * self.edge_count)?;
         self.with_costs = costs.is_some();
         if let Some(costs) = costs {
             gpu.write_table(&self.costs, bytemuck::cast_slice(&clamp_costs(costs, self.edge_count)));
         }
+
+        Ok(())
     }
 
     /// Width factor of each edge (1 for all without)
-    pub fn set_scales(&self, gpu: &dyn Gpu, scales: Option<&[f32]>) {
+    ///
+    /// # Errors
+    ///
+    /// When they are not one an edge
+    pub fn set_scales(&self, gpu: &dyn Gpu, scales: Option<&[f32]>) -> Result<(), String> {
+        check_count("edge widths", scales, self.edge_count)?;
         gpu.write_table(
             &self.scales,
             bytemuck::cast_slice(&edge_scales(scales, self.edge_count)),
         );
+
+        Ok(())
     }
 
     /// The node values (R32F, a table), read by layers colored by them
@@ -313,7 +337,7 @@ impl NetworkLayer {
 
     /// Lists this frame's draws (its halo drawn directly, then its lines: its pieces in view at the level of the zoom)
     /// and writes what they read; `heat`, the width (device pixels) of the heat map's lines when the backend draws the
-    /// halo as a heat map on flat ground (`Halo::Heat`, its lines from `heat_draws`), none where it cannot
+    /// halo as a heat map on flat ground (`Halo::Heat`, its lines from `prepare_heat`), none where it cannot
     pub fn prepare(&mut self, frame: &Frame, heat: Option<f64>) {
         self.ranges.clear();
         self.list.clear(Passes::NONE);
@@ -408,29 +432,35 @@ impl NetworkLayer {
         if self.heat.as_ref().is_none_or(|heat| heat.size != size) {
             let map = || frame.gpu.target(TargetFormat::Heat, size);
 
-            self.heat = match (map(), map()) {
-                (Ok(first), Ok(second)) => Some(HeatMap {
-                    maps: [first, second],
+            self.heat = None;
+            self.heat = self.refused.make(size, || {
+                Ok(HeatMap {
+                    maps: [map()?, map()?],
                     size,
                     uniforms: frame.gpu.uniforms(3 * u64::from(SLOT)),
                     lines: DrawList::default(),
                     across: DrawList::default(),
                     down: DrawList::default(),
-                }),
-                _ => None,
-            };
+                })
+            });
+            // A page's map alone draws networks: the module of the services reads their files, without a console
+            #[cfg(feature = "layered_map")]
+            if let Some(error) = self.refused.take() {
+                isard_system::platform::warn(&format!("isard: a network drawn without its halo: {error}"));
+            }
         }
 
         let Some(heat) = &mut self.heat else {
             return;
         };
-        // A gaussian holding as much as the halo's quadratic falloff, its opacity such that a lone line's middle is
-        // the halo's
+        // A gaussian fitted to the halo drawn directly (`SIGMA`). A line `HEAT_LINE` wide blurred by it peaks at
+        // `HEAT_LINE / (sigma·√(2π))`: brought to `OPACITY_SCALE` times the halo's opacity
         let reach = stops(&self.style.halo, frame.camera.zoom) * frame.pixel_ratio * 0.5 + 1.0;
         let sigma = (SIGMA * reach * HEAT_SCALE).max(0.5);
         let radius = (3.0 * sigma).ceil() as i32;
-        let k = OPACITY_SCALE * f64::from(self.style.halo_opacity) * (2.0 * std::f64::consts::PI).sqrt() * sigma
-            / HEAT_LINE;
+        let opacity_per_weight =
+            OPACITY_SCALE * f64::from(self.style.halo_opacity) * (2.0 * std::f64::consts::PI).sqrt() * sigma
+                / HEAT_LINE;
 
         // The blur across, down, then the laying
         for (slot, step) in [[1, 0], [0, 1], [0, 0]].into_iter().enumerate() {
@@ -438,7 +468,7 @@ impl NetworkLayer {
                 step,
                 radius,
                 sigma: sigma as f32,
-                k: k as f32,
+                k: opacity_per_weight as f32,
                 pad: [0.0; 3],
             };
 
@@ -530,7 +560,7 @@ impl isard_map::map::layer::Layer for NetworkLayer {
     }
 
     // Its halo laid over the frame once
-    fn repeats(&self) -> bool {
+    fn repeats_on_world_copies(&self) -> bool {
         false
     }
 
@@ -603,5 +633,30 @@ impl Resources for NetworkLayer {
         }
 
         Some(self.group_bindings(draw.bindings.0))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use isard_rhi::memory::Numbers;
+
+    #[test]
+    fn a_line_past_the_points_given_is_refused() {
+        // One edge between two nodes, its line of two points
+        let (mercator, points) = ([0.5, 0.35, 0.51, 0.35], [0.5, 0.35, 0.51, 0.35]);
+        let network = |start: &[u32], points: &[f64]| {
+            NetworkLayer::new(&Numbers::default(), &mercator, &[0, 1], Some((start, points)))
+        };
+
+        assert!(network(&[0, 2], &points).is_ok());
+
+        let why = |answer: Result<NetworkLayer, String>| answer.err().expect("refused");
+
+        assert_eq!(
+            why(network(&[0, 4], &points)),
+            "network line 0 goes from point 0 to point 4, of 2 points"
+        );
+        assert!(why(network(&[0, 1], &points[..3])).contains("(length 3)"));
     }
 }

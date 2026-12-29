@@ -4,20 +4,13 @@
  * names: a line leaves this file when its module becomes generated.
  */
 
-export type { LineOfSight, SightPoint } from './analysis/sight.ts';
+export type { LineOfSight } from './analysis/sight.ts';
 export { basicStyle } from './cartography/archive-layer.ts';
+export { type ArchiveDescription, archiveDescription } from './cartography/archives.ts';
 export { OPENFREEMAP_ATTRIBUTION } from './cartography/basemaps.ts';
-export type {
-  CrsGrid,
-  CrsGridLabel,
-  CrsGridOptions,
-  MgrsGrid,
-  MgrsGridLabel,
-  MgrsGridOptions,
-} from './cartography/coordinate-grids.ts';
+export type { CrsGrid, MgrsGrid } from './cartography/coordinate-grids.ts';
 export {
   type GeoPackage,
-  type GeoPackageContent,
   openGeoPackage,
 } from './cartography/geopackage.ts';
 export {
@@ -32,16 +25,15 @@ export {
   LIDAR_HD_FOOTPRINTS,
 } from './cartography/geoplateforme.ts';
 export { DEFAULT_FONT, GLYPHS_URL } from './cartography/glyphs.ts';
-export type { ImageOptions, Pixels, SpriteIcon } from './cartography/icons.ts';
+export type { Pixels } from './cartography/icons.ts';
 export { type OgcSource, type OgcSourceOptions, ogcSource } from './cartography/ogcapi.ts';
 export type { VectorFeature, VectorLayerStyle } from './cartography/vectors.ts';
 export { isStreet } from './cartography/vectortiles/companions.ts';
-export type { FurnitureOptions, LampsOptions, TreesOptions } from './cartography/vectortiles/models.ts';
 export type { LoadedStyle } from './cartography/vectortiles/style.ts';
-export type { LabelsOptions, VectorTilesOptions } from './cartography/vectortiles.ts';
+export type { VectorTilesOptions } from './cartography/vectortiles.ts';
 export { OPENFREEMAP_STYLES, PLAN_STYLES, VectorTiles } from './cartography/vectortiles.ts';
 export type { PolygonArrays, TileKey } from './city/extrusions.ts';
-export { type TreeColors, type TreeKind, type TreeOptions, treeKind } from './city/trees.ts';
+export { treeKind } from './city/trees.ts';
 export { circleRing, flightLevel, rangeRings, type VolumeStretch } from './city/volumes.ts';
 export type {
   AttributeColumn,
@@ -100,23 +92,7 @@ export type {
   StyleLayer,
 } from './style/style.ts';
 export { interpolate } from './style/values.ts';
-export type {
-  Drape,
-  FeatureHit,
-  Filled,
-  MapGpuTimings,
-  MapMemory,
-  MapReport,
-  MapReportCause,
-  MapReportHost,
-  MapReportLayer,
-  MapReportLimit,
-  MapReportOptions,
-  MapReportSpread,
-  PickOptions,
-  Placement,
-  RasterMask,
-} from './types.ts';
+export type { Filled } from './types.ts';
 export { type ControlSpec, controlOf } from './ui/control-spec.ts';
 export {
   AttributionControl,

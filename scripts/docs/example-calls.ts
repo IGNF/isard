@@ -7,17 +7,20 @@
  *   bun run build && bun run docs:calls          every example (a few minutes; the network needed)
  *   bun run docs:calls ifc lidar-hd              some, the others kept as they are
  *
+ * An example whose page does not load keeps its record, and the script exits 1.
+ *
  * Chrome: CHROME_PATH, else the installed one (`chrome.ts`). Behind a proxy, `https_proxy`.
  */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import puppeteer, { type Target } from 'puppeteer-core';
+import { readArgs } from '../shared/args.ts';
 import { proxyFlags, systemChrome } from '../shared/chrome.ts';
 import { serveFiles } from '../shared/server.ts';
 
 const root = join(import.meta.dir, '../..');
 const out = join(root, 'docs/examples/calls.json');
-const named = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+const { named } = readArgs();
 const all = readdirSync(join(root, 'examples'))
   .filter((d) => !d.startsWith('zz-') && existsSync(join(root, 'examples', d, 'main.ts')))
   .sort();
@@ -60,11 +63,7 @@ const SERVICES: [RegExp, string][] = [
 ];
 
 /** The libraries by the URL of their code */
-const LIBRARIES: [RegExp, (m: RegExpExecArray) => string][] = [
-  [/\/npm\/web-ifc@([^/]+)\//, (m) => `web-ifc ${m[1]}`],
-  [/gstatic\.com\/draco\//, () => 'Draco decoder'],
-  [/\/libs\/basis\//, () => 'Basis transcoder'],
-];
+const LIBRARIES: [RegExp, (m: RegExpExecArray) => string][] = [[/\/npm\/web-ifc@([^/]+)\//, (m) => `web-ifc ${m[1]}`]];
 
 /** The modules each function needs, when the example calls it only later */
 const IMPLIED: [RegExp, string][] = [
@@ -84,8 +83,9 @@ const WORKER: Record<string, string> = {
   isard_ktx2: 'decoding',
   isard_collada: 'decoding',
   isard_ifc: 'decoding',
-  isard_vector_tiles: 'basemap',
-  isard_grid: 'basemap',
+  isard_vector_tiles: 'decoding',
+  isard_regrid: 'decoding',
+  isard_grid: 'decoding',
 };
 
 /** The functions that load something: a layer, a source, a file, a module; and the report, what its example shows (the
@@ -123,7 +123,8 @@ const browser = await puppeteer.launch({
   defaultViewport: { width: 1024, height: 640, deviceScaleFactor: 1 },
 });
 
-/** An example opened and left to load: the modules, workers, hosts and code it asked for */
+/** An example opened and left to load: the modules, workers, hosts and code it asked for; undefined when its page did
+ * not load */
 const observe = async (slug: string) => {
   const page = await browser.newPage();
   const modules = new Set<string>();
@@ -163,10 +164,19 @@ const observe = async (slug: string) => {
 
   browser.on('targetcreated', attach);
   page.on('request', (r) => seen(r.url()));
-  await page.goto(`${origin}/examples/${slug}/`).catch(() => {});
+  const failure = await page.goto(`${origin}/examples/${slug}/`).then(
+    (response) => (response?.ok() ? undefined : `HTTP ${response?.status()}`),
+    (error: unknown) => String(error),
+  );
   await new Promise((r) => setTimeout(r, LOAD_MS));
   browser.off('targetcreated', attach);
   await page.close();
+  if (failure) {
+    console.error(`${slug}: page not loaded (${failure}), its record kept as it was`);
+    process.exitCode = 1;
+
+    return undefined;
+  }
 
   return { modules, workers, hosts, code };
 };
@@ -178,6 +188,9 @@ for (const slug of slugs) {
   const source = readFileSync(join(root, 'examples', slug, 'main.ts'), 'utf8');
   const functions = api(source);
   const seen = await observe(slug);
+
+  if (!seen) continue;
+
   const modules = new Set([
     ...seen.modules,
     ...IMPLIED.filter(([f]) => functions.some((n) => f.test(n))).map(([, m]) => m),

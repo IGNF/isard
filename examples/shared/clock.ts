@@ -78,7 +78,7 @@ export const clock = (
 
     hourHand.setAttribute('transform', `rotate(${((h % 12) / 12) * 360})`);
     minuteHand.setAttribute('transform', `rotate(${(h % 1) * 360})`);
-    // The sun up from 6 to 21 (a summer day in Paris), else the moon
+    // The sun up from 6:00 to 21:30 (a summer day in Paris, whatever the date shown), else the moon
     sky.textContent = h >= 6 && h < 21.5 ? '☀' : '☾';
     time.textContent = clockTime(h);
     dial.setAttribute('aria-valuenow', h.toFixed(2));

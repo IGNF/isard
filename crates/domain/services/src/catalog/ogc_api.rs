@@ -50,13 +50,30 @@ pub async fn collections<F: Fetch<Body = Vec<u8>>>(fetch: &F, url: &str) -> Resu
         .await?
         .ok_or_else(|| ServiceError::Missing { url: asked.clone() })?;
 
-    Ok(read(answer, &asked))
+    read(answer, &asked)
 }
 
-/// The URL of a service's collections, from its landing page, in JSON
+/// The URL of a service's collections, from its landing page (its query kept: a key), in JSON whatever
+/// format the page was asked in (`f`)
 #[must_use]
 pub fn collections_url(url: &str) -> String {
-    format!("{}/collections?f=json", url.trim_end_matches('/'))
+    let (page, query) = url
+        .split_once('?')
+        .map_or((url, None), |(page, query)| (page, Some(query)));
+    let page = page.trim_end_matches('/');
+
+    match query {
+        Some(query) => {
+            let kept: String = query
+                .split('&')
+                .filter(|parameter| !parameter.is_empty() && !parameter.starts_with("f="))
+                .flat_map(|parameter| [parameter, "&"])
+                .collect();
+
+            format!("{page}/collections?{kept}f=json")
+        }
+        None => format!("{page}/collections?f=json"),
+    }
 }
 
 /// The collections of an answer of `/collections`, read from `asked`
@@ -67,13 +84,26 @@ pub fn collections_url(url: &str) -> String {
 pub fn parse(json: &[u8], asked: &str) -> Result<Vec<OgcCollection>, ServiceError> {
     let answer: Answer = serde_json::from_slice(json).map_err(|e| unreadable(asked, &e))?;
 
-    Ok(read(answer, asked))
+    read(answer, asked)
 }
 
-fn read(answer: Answer, asked: &str) -> Vec<OgcCollection> {
-    answer
+/// The collections isard can read of an answer; one that is malformed is left out, all of them an error
+fn read(answer: Answer, asked: &str) -> Result<Vec<OgcCollection>, ServiceError> {
+    let (collections, refused): (Vec<_>, Vec<_>) = answer
         .collections
         .into_iter()
+        .map(serde_json::from_value::<Collection>)
+        .partition(Result::is_ok);
+
+    if collections.is_empty()
+        && let Some(Err(why)) = refused.first()
+    {
+        return Err(unreadable(asked, why));
+    }
+
+    Ok(collections
+        .into_iter()
+        .flatten()
         .map(|c| {
             let crs = c
                 .crs
@@ -109,13 +139,13 @@ fn read(answer: Answer, asked: &str) -> Vec<OgcCollection> {
                 tiles,
             }
         })
-        .collect()
+        .collect())
 }
 
 /// An answer of `/collections`, what isard reads of it
 #[derive(Deserialize)]
 struct Answer {
-    collections: Vec<Collection>,
+    collections: Vec<serde_json::Value>,
     #[serde(default)]
     crs: Vec<String>,
 }
@@ -206,7 +236,7 @@ const WEB_MERCATOR_QUAD: &str = "WebMercatorQuad";
 /// Not JSON of a tileset, no tileset in the set asked for, no URL template of its tiles, or not in Web Mercator without a
 /// link to its tile matrix set
 pub fn read_tileset(json: &[u8], asked: &str, tile_matrix_set: Option<&str>) -> Result<TilesetAnswer, ServiceError> {
-    let answer: TilesetJson = serde_json::from_slice(json).map_err(|_| unreadable(asked, &"not a tileset"))?;
+    let answer: TilesetJson = serde_json::from_slice(json).map_err(|error| unreadable(asked, &error))?;
 
     if let Some(tilesets) = answer.tilesets {
         let listed = match tile_matrix_set {
@@ -393,5 +423,47 @@ mod tests {
             panic!("listed")
         };
         assert_eq!(url, "https://a.org/c/tiles/AdV_25832");
+    }
+
+    #[test]
+    fn a_tileset_that_is_not_json_says_what_it_is_not() {
+        let Err(ServiceError::Unreadable { why, .. }) = read_tileset(b"<html>", "https://a.org/c/tiles", None) else {
+            panic!("unreadable")
+        };
+
+        assert!(why.contains("line 1 column 1"), "{why}");
+    }
+
+    #[test]
+    fn a_landing_pages_query_is_kept_after_the_path() {
+        assert_eq!(
+            collections_url("https://a.org/ogc/"),
+            "https://a.org/ogc/collections?f=json"
+        );
+        assert_eq!(
+            collections_url("https://a.org/ogc?key=K"),
+            "https://a.org/ogc/collections?key=K&f=json"
+        );
+        assert_eq!(
+            collections_url("https://a.org/ogc?f=html&key=K"),
+            "https://a.org/ogc/collections?key=K&f=json"
+        );
+    }
+
+    #[test]
+    fn a_malformed_collection_is_left_out_and_all_of_them_an_error() {
+        let asked = "https://a.org/collections?f=json";
+        let one = br#"{"collections":[{"title":"without an id"},{"id":"x"}]}"#;
+
+        assert_eq!(
+            parse(one, asked)
+                .unwrap()
+                .iter()
+                .map(|c| c.id.as_str())
+                .collect::<Vec<_>>(),
+            ["x"]
+        );
+        assert!(parse(br#"{"collections":[{"title":"without an id"}]}"#, asked).is_err());
+        assert!(parse(br#"{"collections":[]}"#, asked).is_ok_and(|c| c.is_empty()));
     }
 }

@@ -6,7 +6,8 @@
 //! last upload, or all of them when its image is made again (grown, more pages, a new device). A place given once
 //! stays valid: the glyph atlas grows its first page up to `GLYPH_PAGE_MAX`, then adds pages after it, a glyph's row
 //! counting the rows of the pages before its own (`y + page × size`); the icon atlas doubles, its icons keeping their
-//! texels. An engine made again (after a GPU loss) takes the atlases of the one before whole (`Atlases::for_new_device`).
+//! texels. An engine made again (after a GPU loss) takes the atlases of the one before whole
+//! (`Atlases::for_new_device`).
 
 use isard_rhi::memory::{ArrayFormat, Gpu, Image, Object};
 use std::collections::{BTreeMap, HashMap};
@@ -42,9 +43,9 @@ impl Atlases {
 
     /// Glyph bitmaps for the labels, packed into the glyph atlas (written to the GPU's memory by the next `upload`):
     /// `glyphs` gives for each its font's number in `fonts`, its code point, its bitmap's width and height (its buffer
-    /// included), `bitmaps` them one after the other. A glyph of a font and code point added before keeps its place. The
-    /// place of each (x, y of its texels' top left corner, `y` counting the rows of the pages before its own), -1, -1
-    /// for a glyph without ink or past the atlas's last page
+    /// included), `bitmaps` them one after the other. A glyph of a font and code point added before keeps its place.
+    /// The place of each (x, y of its texels' top left corner, `y` counting the rows of the pages before its own), -1,
+    /// -1 for a glyph without ink or past the atlas's last page
     pub fn add_glyphs(&mut self, fonts: &[String], glyphs: &[u32], bitmaps: &[u8]) -> Vec<i32> {
         self.glyphs
             .add_list(fonts, glyphs, bitmaps)
@@ -191,7 +192,7 @@ impl GlyphAtlas {
                 _ => 1,
             };
 
-            if top + height <= side {
+            if top + height <= side && width + 2 <= side {
                 self.shelves.push(Shelf {
                     page: last_page,
                     y: top,
@@ -470,6 +471,21 @@ mod tests {
         // Its texels where its place says, the padding blank
         assert_eq!(atlas.pages[0][512 + 1], 9);
         assert_eq!(atlas.pages[0][512], 0);
+    }
+
+    #[test]
+    fn a_glyph_wider_than_the_page_makes_it_grow() {
+        let mut atlas = GlyphAtlas::default();
+
+        assert_eq!(
+            atlas.add("Noto Sans Regular", 0x2014, (600, 20), &bitmap(600, 20, 7)),
+            Some((1, 1))
+        );
+        assert_eq!(atlas.size, 1024);
+        // Its first row whole, then the padding
+        assert_eq!((atlas.pages[0][1024 + 600], atlas.pages[0][1024 + 601]), (7, 0));
+        // Its last row too
+        assert_eq!((atlas.pages[0][20 * 1024 + 600], atlas.pages[0][21 * 1024 + 1]), (7, 0));
     }
 
     #[test]

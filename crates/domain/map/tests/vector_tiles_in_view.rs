@@ -1,53 +1,21 @@
-//! The tiles' measure (`isard_map::camera::tiles::TileMeasure`) against the recorded views of
-//! `tests/fixtures/vector-tiles-in-view.json` (724 CSS pixels) and `raster-tiles-in-view.json` (362, the rasters'): each tile the former selection wanted is in view, its parent was big
-//! enough on screen to be refined, and it was not (or stands at the deepest level). The views that hold the previous
-//! one's tiles (`held`, the hysteresis) are left out: their tiles follow the view before, not the measure alone.
-//!
-//! The files were recorded from the former selection, deleted in slice 27.0: they are now frozen references. The
-//! streaming traversal that replaced it is tested against them in `crates/domain/layers/src/vector_tiles/loading.rs`.
+//! The tiles' measure (`isard_map::camera::tiles::TileMeasure`) against recordings of isard's own answers, kept since:
+//! `tests/fixtures/vector-tiles-in-view.json` (724 CSS pixels) and `raster-tiles-in-view.json` (362, the rasters'):
+//! each tile recorded is in view, its parent was big enough on screen to be refined, and it was not (or stands at the
+//! deepest level). The views that hold the previous one's tiles (`held`, the hysteresis) are left out: their tiles
+//! follow the view before, not the measure alone. The streaming traversal is tested against the same files in
+//! `crates/domain/layers/src/vector_tiles/loading.rs`.
 
-use isard_map::camera::Camera;
-use isard_map::camera::tiles::{GLOBE_MIN_Z, ReliefTops, TileId, TileMeasure};
+mod common;
+
+use common::{camera, tops};
+use isard_map::camera::tiles::{GLOBE_MIN_Z, TileId, TileMeasure};
 use serde_json::Value as Json;
-use std::collections::HashMap;
 
 /// The size a vector tile is refined past (CSS pixels), as `vector-tiles-in-view.json` was recorded with (the raster
 /// fixture says its own, `refinePixels`)
 const VECTOR_REFINE_PIXELS: f64 = 724.0;
 /// The deepest level `vector-tiles-in-view.json` was recorded with (the raster fixture says its own, `levels`)
 const VECTOR_DEEPEST: u8 = 18;
-
-/// The camera of a recorded view, 1280 × 800 CSS pixels
-fn camera(view: &Json) -> Camera {
-    let c = &view["camera"];
-    let number = |key: &str| c[key].as_f64().unwrap_or(0.0);
-    let mut camera = Camera::new(number("lon"), number("lat"), number("zoom"));
-
-    camera.width = 1280.0;
-    camera.height = 800.0;
-    camera.pitch = number("pitch");
-    camera.bearing = number("bearing");
-    camera.globe = c["globe"].as_bool().unwrap_or(false);
-    camera.elevation = number("elevation");
-
-    camera
-}
-
-/// The relief's tops of a recorded view (level, column, row, metres)
-fn tops(view: &Json) -> ReliefTops {
-    let tops: HashMap<TileId, f32> = view["tops"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .map(|t| {
-            let n = |i: usize| t[i].as_f64().unwrap_or(0.0);
-
-            (TileId::new(n(0) as u8, n(1) as u32, n(2) as u32), n(3) as f32)
-        })
-        .collect();
-
-    ReliefTops::new(tops)
-}
 
 /// Checks every view of the fixture `name` against the measure
 fn check_fixture(name: &str) {
@@ -96,11 +64,11 @@ fn check_fixture(name: &str) {
 }
 
 #[test]
-fn the_measure_sees_and_sizes_the_recorded_vector_tiles_as_the_former_selection_did() {
+fn the_measure_sees_and_sizes_the_recorded_vector_tiles() {
     check_fixture("vector-tiles-in-view.json");
 }
 
 #[test]
-fn the_measure_sees_and_sizes_the_recorded_raster_tiles_as_the_former_selection_did() {
+fn the_measure_sees_and_sizes_the_recorded_raster_tiles() {
     check_fixture("raster-tiles-in-view.json");
 }

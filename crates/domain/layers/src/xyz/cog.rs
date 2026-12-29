@@ -12,9 +12,9 @@
 use super::archive::{self, Kind, Ranges};
 use super::reprojection::{Matrix, Plan, SourceCrs};
 use isard_graphic_engine::formats::bytes::ReadBytes;
-use isard_graphic_engine::formats::tiff::{self, Decoding, SampleFormat, Samples, Tiles};
+use isard_graphic_engine::formats::tiff::{self, Decoding, SampleFormat, Samples, Tiles, photometric};
 use isard_graphic_engine::renderer::pages::slots::CELLS;
-use isard_system::{Fetch, IntoBytes, Priority};
+use isard_system::{Fetch, FetchError, IntoBytes, Priority};
 use std::rc::Rc;
 
 /// The `GeoTIFF` and GDAL fields read
@@ -35,6 +35,15 @@ mod key {
     pub const PROJECTED_CRS: u16 = 3072;
     /// The code of a CRS of the file's own
     pub const USER_DEFINED: u32 = 32767;
+}
+
+/// The value of no data written in GDAL's tag, as the samples hold it: 32-bit floats (`single`) hold the float nearest
+/// the decimal text (`-9999.9`, `-3.40282347e+38`)
+#[must_use]
+pub fn no_data(text: &str, single: bool) -> Option<f64> {
+    let value: f64 = text.trim().parse().ok()?;
+
+    Some(if single { f64::from(value as f32) } else { value })
 }
 
 /// A COG's head: its levels, how its tiles decode, and where its pixels stand
@@ -63,6 +72,21 @@ pub struct Colors {
     pub min: f64,
     /// The value of the last color
     pub max: f64,
+}
+
+impl Colors {
+    /// A ramp's: its 256 texels, from the least to the greatest of its `values`, in any order; from 0 to 1 without any
+    #[must_use]
+    pub fn over(values: &[f64], rgba: Vec<u8>) -> Self {
+        let least = values.iter().copied().reduce(f64::min).unwrap_or(0.0);
+        let greatest = values.iter().copied().reduce(f64::max).unwrap_or(1.0);
+
+        Self {
+            rgba,
+            min: least,
+            max: greatest,
+        }
+    }
 }
 
 /// A tile of a COG named by its URL
@@ -97,13 +121,14 @@ pub fn template(file: &str) -> String {
     format!("cog://{file}/{{z}}/{{x}}/{{y}}")
 }
 
-/// Whether a URL is a `GeoTIFF`'s (`.tif`, `.tiff`, before its query): read as a COG
+/// Whether a URL is a `GeoTIFF`'s (`.tif`, `.tiff`, before its query): read as a COG; not a template of tiles that are
+/// `GeoTIFF`s (`{z}`)
 #[must_use]
 pub fn is_cog(url: &str) -> bool {
     let path = url.split(['?', '#']).next().unwrap_or(url);
     let extension = path.rsplit_once('.').map_or("", |(_, extension)| extension);
 
-    extension.eq_ignore_ascii_case("tif") || extension.eq_ignore_ascii_case("tiff")
+    !url.contains("{z}") && (extension.eq_ignore_ascii_case("tif") || extension.eq_ignore_ascii_case("tiff"))
 }
 
 impl Cog {
@@ -140,14 +165,16 @@ impl Cog {
         };
         let code = key(key::PROJECTED_CRS).or_else(|| key(key::GEOGRAPHIC_CRS));
         let (origin, resolution) = placement(full, key(key::RASTER_TYPE) == Some(2))?;
+        let decoding = full.decoding(tiff.little)?;
+        let single = decoding.format == SampleFormat::Float && decoding.bits == 32;
 
         Ok(Self {
             levels,
-            decoding: full.decoding(tiff.little)?,
             epsg: code.filter(|&code| code != key::USER_DEFINED),
             origin,
             resolution,
-            no_data: full.text(tag::NO_DATA).and_then(|text| text.trim().parse().ok()),
+            no_data: full.text(tag::NO_DATA).and_then(|text| no_data(&text, single)),
+            decoding,
         })
     }
 
@@ -193,13 +220,18 @@ impl Cog {
     }
 
     /// Whether its pixels are one sample to color by a ramp (elevations, a simulation's values), rather than colors,
-    /// bytes shown grey as they are, or images
+    /// indices of the file's own, bytes shown grey as they are, or images
     #[must_use]
     pub fn takes_colors(&self) -> bool {
         let d = &self.decoding;
-        let colored = d.samples >= 3 && d.photometric != 1;
+        let colored = d.palette.is_some() || self.is_rgb();
 
         !(d.is_encoded_image() || colored || (d.bits == 8 && d.format == SampleFormat::Unsigned))
+    }
+
+    /// Whether a pixel is its red, its green and its blue
+    fn is_rgb(&self) -> bool {
+        self.decoding.samples >= 3 && self.decoding.photometric == photometric::RGB
     }
 
     /// Whether `value` is no data: NaN or the file's value of no data
@@ -208,16 +240,33 @@ impl Cog {
     }
 
     /// The pixels of a tile within the image as RGBA, `within.0` × `within.1`, from its `samples` (a tile of `tile`
-    /// pixels): RGB and its alpha, of 8 or 16 bits, or the first sample (grey and its alpha) colored by `colors`, else
-    /// grey. No data transparent
+    /// pixels): RGB, of 8 or 16 bits, or the first sample colored by `colors`, else by the file's palette, else grey,
+    /// with the alpha the file has, apart from the colors. No data transparent, nor an index past the palette
     #[must_use]
     pub fn rgba(&self, samples: &Samples, tile: (u32, u32), within: (u32, u32), colors: Option<&Colors>) -> Vec<u8> {
         let s = self.decoding.samples;
         let shift = if self.decoding.bits == 16 { 8 } else { 0 };
         let byte = |value: f64| (value as i64 >> shift).clamp(0, 255) as u8;
-        let rgb = s >= 3 && self.decoding.photometric != 1;
+        let alpha_of = |at: usize| self.decoding.alpha.map_or(255, |alpha| byte(samples.get(at + alpha)));
+        let rgb = self.is_rgb();
+        let palette = self.decoding.palette.as_deref();
+        let white_is_zero = self.decoding.photometric == photometric::WHITE_IS_ZERO;
+        // The color of a first sample without a ramp: its palette's (none past it), else a grey
+        let plain = |value: f64| match palette {
+            Some(palette) => palette.get(value as usize).copied(),
+            None if white_is_zero => Some([255 - byte(value); 3]),
+            None => Some([byte(value); 3]),
+        };
         let scale = colors.map(|c| 255.0 / if c.max > c.min { c.max - c.min } else { 1.0 });
         let mut out = vec![0; within.0 as usize * within.1 as usize * 4];
+        // A color the file multiplied by its alpha, given back apart from it
+        let straight = |color: u8, alpha: u8| {
+            if self.decoding.premultiplied && alpha > 0 {
+                (u32::from(color) * 255 / u32::from(alpha)).min(255) as u8
+            } else {
+                color
+            }
+        };
 
         for (row, line) in out.chunks_exact_mut(within.0 as usize * 4).enumerate() {
             let start = row * tile.0 as usize * s;
@@ -233,16 +282,18 @@ impl Cog {
                         continue;
                     }
 
-                    let alpha = if s >= 4 { byte(samples.get(at + 3)) } else { 255 };
+                    let alpha = alpha_of(at);
 
-                    pixel.copy_from_slice(&[byte(first), byte(green), byte(blue), alpha]);
+                    let [red, green, blue] = [first, green, blue].map(|value| straight(byte(value), alpha));
+
+                    pixel.copy_from_slice(&[red, green, blue, alpha]);
                     continue;
                 }
                 if self.missing(first) {
                     continue;
                 }
 
-                let alpha = if s == 2 { byte(samples.get(at + 1)) } else { 255 };
+                let alpha = alpha_of(at);
 
                 match (colors, scale) {
                     (Some(colors), Some(scale)) => {
@@ -251,7 +302,13 @@ impl Cog {
                         pixel[..3].copy_from_slice(&colors.rgba[t..t + 3]);
                         pixel[3] = (u32::from(colors.rgba[t + 3]) * u32::from(alpha) / 255) as u8;
                     }
-                    _ => pixel.copy_from_slice(&[byte(first), byte(first), byte(first), alpha]),
+                    _ => {
+                        if let Some(color) = plain(first) {
+                            let [red, green, blue] = color.map(|value| straight(value, alpha));
+
+                            pixel.copy_from_slice(&[red, green, blue, alpha]);
+                        }
+                    }
                 }
             }
         }
@@ -282,16 +339,20 @@ fn placement(full: &tiff::Directory, pixel_is_point: bool) -> Result<([f64; 2], 
         if matrix[1] != 0.0 || matrix[4] != 0.0 {
             return Err("a rotated GeoTIFF is not read".to_owned());
         }
+        if matrix[0] <= 0.0 || matrix[5] >= 0.0 {
+            return Err("a GeoTIFF stored south up or east to west is not read".to_owned());
+        }
         ((matrix[3], matrix[7]), (matrix[0], -matrix[5]))
     } else {
         let &[sx, sy, ..] = full.numbers(tag::PIXEL_SCALE) else {
             return Err("a GeoTIFF without its place (no pixel scale)".to_owned());
         };
         // Pixel (i, j) stands at (x, y)
-        let tie = full.numbers(tag::TIEPOINT);
-        let at = |k: usize| tie.get(k).copied().unwrap_or(0.0);
+        let &[column, row, _, x, y, ..] = full.numbers(tag::TIEPOINT) else {
+            return Err("a GeoTIFF without its place (no tie point)".to_owned());
+        };
 
-        ((at(3) - at(0) * sx, at(4) + at(1) * sy), (sx, sy))
+        ((x - column * sx, y + row * sy), (sx, sy))
     };
     // A point's coordinates are those of its pixel's center
     let shift = if pixel_is_point { 0.5 } else { 0.0 };
@@ -300,7 +361,8 @@ fn placement(full: &tiff::Directory, pixel_is_point: bool) -> Result<([f64; 2], 
 }
 
 /// The longitudes and latitudes around a box of a CRS (17 points of each edge projected): west, south, east, north;
-/// None where none of them has any
+/// None where none of them has any. Its edges bound a box that holds no pole; one round a pole reaches it, at every
+/// longitude
 #[must_use]
 pub fn lon_lat_bounds([x0, y0, x1, y1]: [f64; 4], crs: &mut dyn SourceCrs) -> Option<[f64; 4]> {
     let mut points: Vec<f64> = (0..=16)
@@ -324,25 +386,42 @@ pub fn lon_lat_bounds([x0, y0, x1, y1]: [f64; 4], crs: &mut dyn SourceCrs) -> Op
         |[w, s, e, n], p| [w.min(p[0]), s.min(p[1]), e.max(p[0]), n.max(p[1])],
     );
 
-    (bounds[0] <= bounds[2]).then_some(bounds)
+    if bounds[0] > bounds[2] {
+        return None;
+    }
+
+    let [west, south, east, north] = bounds;
+    let mut holds = |latitude: f64| {
+        let mut pole = [0.0, latitude];
+
+        crs.forward_points(&mut pole);
+
+        pole[0] > x0 && pole[0] < x1 && pole[1] > y0 && pole[1] < y1
+    };
+
+    Some(if holds(90.0) {
+        [-180.0, south, 180.0, 90.0]
+    } else if holds(-90.0) {
+        [-180.0, -90.0, 180.0, north]
+    } else {
+        [west, south, east, north]
+    })
 }
 
 /// The head of the COG at `url`, read once and kept with the thread's open files
 ///
 /// # Errors
 ///
-/// `Cog::read`'s
-pub async fn open<F: Fetch<Body: IntoBytes>>(fetch: &F, url: &str, priority: Priority) -> Result<Rc<Cog>, String> {
+/// The request that failed, else `Cog::read`'s (`FetchError::Unreadable`)
+pub async fn open<F: Fetch<Body: IntoBytes>>(fetch: &F, url: &str, priority: Priority) -> Result<Rc<Cog>, FetchError> {
     let file = archive::opened(Kind::Cog, url);
-    let cog = file.cog().ok_or("not opened as a COG")?;
-    let bytes = Ranges {
-        fetch,
-        url,
-        priority,
-        whole: &file.whole,
-    };
+    let cog = file
+        .cog()
+        .ok_or_else(|| FetchError::Unreadable("not opened as a COG".to_owned()))?;
+    let bytes = Ranges::new(fetch, url, priority, &file);
 
-    cog.get_or_load(async { Cog::read(&bytes).await.map(Rc::new) }).await
+    cog.get_or_load(async { Cog::read(&bytes).await.map(Rc::new).map_err(|why| bytes.failure(why)) })
+        .await
 }
 
 /// A tile of a COG as its file holds it: its samples and its pixels within the image, or the image a platform decodes
@@ -356,7 +435,7 @@ async fn read<F: Fetch<Body: IntoBytes>>(
     fetch: &F,
     tile: &CogTile<'_>,
     priority: Priority,
-) -> Result<Option<(Rc<Cog>, Read)>, String> {
+) -> Result<Option<(Rc<Cog>, Read)>, FetchError> {
     let cog = open(fetch, tile.file, priority).await?;
     let (level, col, row) = tile.position;
     let Some(tiles) = cog.levels.get(level) else {
@@ -366,19 +445,16 @@ async fn read<F: Fetch<Body: IntoBytes>>(
         return Ok(None);
     };
     let file = archive::opened(Kind::Cog, tile.file);
-    let bytes = Ranges {
-        fetch,
-        url: tile.file,
-        priority,
-        whole: &file.whole,
-    }
-    .read_bytes(offset, length)
-    .await?;
+    let file = Ranges::new(fetch, tile.file, priority, &file);
+    let bytes = file.read_bytes(offset, length).await.map_err(|why| file.failure(why))?;
     let read = if let Some(image) = cog.decoding.encoded_image(&bytes) {
         Read::Encoded(image, tiles.tile, within)
     } else {
         let (width, height) = tiles.tile;
-        let samples = cog.decoding.samples(&bytes, width as usize, height as usize)?;
+        let samples = cog
+            .decoding
+            .samples(&bytes, width as usize, height as usize)
+            .map_err(FetchError::Unreadable)?;
 
         Read::Samples(samples, tiles.tile, within)
     };
@@ -413,7 +489,7 @@ pub async fn image<F: Fetch<Body: IntoBytes>>(
     tile: &CogTile<'_>,
     colors: Option<&Colors>,
     priority: Priority,
-) -> Result<Option<Image>, String> {
+) -> Result<Option<Image>, FetchError> {
     Ok(read(fetch, tile, priority).await?.map(|(cog, read)| match read {
         Read::Encoded(bytes, tile, within) => Image::Encoded { bytes, tile, within },
         Read::Samples(samples, size, within) => Image::Pixels(cog.rgba(&samples, size, within, colors), within),
@@ -430,39 +506,55 @@ pub async fn values<F: Fetch<Body: IntoBytes>>(
     fetch: &F,
     tile: &CogTile<'_>,
     priority: Priority,
-) -> Result<Option<(Vec<f32>, (u32, u32))>, String> {
+) -> Result<Option<(Vec<f32>, (u32, u32))>, FetchError> {
     match read(fetch, tile, priority).await? {
         None => Ok(None),
-        Some((_, Read::Encoded(..))) => Err("a COG of images (JPEG, WebP) has no values".to_owned()),
+        Some((_, Read::Encoded(..))) => Err(FetchError::Unreadable(
+            "a COG of images (JPEG, WebP) has no values".to_owned(),
+        )),
         Some((cog, Read::Samples(samples, size, within))) => Ok(Some((cog.values(&samples, size, within), within))),
     }
 }
 
-/// The least and greatest values of the coarsest level of the COG at `url`, for the grey a COG of one sample is
-/// colored with by default; None if it has no value
+/// Tiles read for the range of a file's values at most: a file without overviews has thousands
+const RANGE_TILES: u32 = 16;
+
+/// The least and greatest values of the coarsest level of the COG at `url` (of `RANGE_TILES` of its tiles, evenly
+/// spread, when it has more), for the grey a COG of one sample is colored with by default; None if it has no value
 ///
 /// # Errors
 ///
 /// The file or a tile could not be read
-pub async fn value_range<F: Fetch<Body: IntoBytes>>(fetch: &F, url: &str) -> Result<Option<(f64, f64)>, String> {
+pub async fn value_range<F: Fetch<Body: IntoBytes>>(fetch: &F, url: &str) -> Result<Option<(f64, f64)>, FetchError> {
     let cog = open(fetch, url, Priority::High).await?;
     let level = cog.levels.len() - 1;
-    let (across, down) = cog.levels[level].across();
-    let mut range = (f64::INFINITY, f64::NEG_INFINITY);
-
-    for index in 0..across * down {
+    let (across, _) = cog.levels[level].across();
+    // Those the file lists: its width and height may announce more
+    let count = if across > 0 {
+        u32::try_from(cog.levels[level].counts.len()).unwrap_or(u32::MAX)
+    } else {
+        0
+    };
+    let read = count.min(RANGE_TILES);
+    let tiles = futures_util::future::try_join_all((0..read).map(async |i| {
+        // The middle of each of `read` equal runs of tiles
+        let index = (u64::from(2 * i + 1) * u64::from(count) / u64::from(2 * read)) as u32;
         let tile = CogTile {
             file: url,
             position: (level, index % across, index / across),
         };
 
-        if let Some((values, _)) = values(fetch, &tile, Priority::High).await? {
-            range = values
-                .iter()
-                .filter(|v| !v.is_nan())
-                .fold(range, |(min, max), &v| (min.min(f64::from(v)), max.max(f64::from(v))));
-        }
-    }
+        values(fetch, &tile, Priority::High).await
+    }))
+    .await?;
+    let range = tiles
+        .iter()
+        .flatten()
+        .flat_map(|(values, _)| values.iter())
+        .filter(|value| !value.is_nan())
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(least, greatest), &value| {
+            (least.min(f64::from(value)), greatest.max(f64::from(value)))
+        });
 
     Ok((range.0 <= range.1).then_some(range))
 }
@@ -593,6 +685,87 @@ mod tests {
         assert!(((east - west) - 0.041).abs() < 0.002 && ((north - south) - 0.018).abs() < 0.002);
     }
 
+    /// A COG of one tile of 8-bit samples decoded as `decoding` says
+    fn cog(decoding: Decoding) -> Cog {
+        Cog {
+            levels: Vec::new(),
+            decoding,
+            epsg: None,
+            origin: [0.0; 2],
+            resolution: [1.0; 2],
+            no_data: Some(9.0),
+        }
+    }
+
+    #[test]
+    fn a_palette_s_indices_take_its_colors_and_a_white_zero_is_white() {
+        let decoding = Decoding {
+            compression: 1,
+            predictor: 1,
+            bits: 8,
+            format: SampleFormat::Unsigned,
+            samples: 1,
+            alpha: None,
+            premultiplied: false,
+            photometric: photometric::PALETTE,
+            palette: Some(vec![[1, 2, 3], [40, 50, 60]]),
+            little: true,
+            jpeg_tables: None,
+        };
+        // An index past the palette, and no data, are transparent
+        let samples = Samples::U8(vec![1, 0, 200, 9]);
+        let rgba = |decoding: Decoding| cog(decoding).rgba(&samples, (4, 1), (4, 1), None);
+
+        assert_eq!(
+            rgba(decoding.clone()),
+            [40, 50, 60, 255, 1, 2, 3, 255, 0, 0, 0, 0, 0, 0, 0, 0]
+        );
+        assert!(!cog(decoding.clone()).takes_colors());
+
+        let white_is_zero = Decoding {
+            photometric: photometric::WHITE_IS_ZERO,
+            palette: None,
+            ..decoding
+        };
+
+        assert_eq!(
+            rgba(white_is_zero),
+            [254, 254, 254, 255, 255, 255, 255, 255, 55, 55, 55, 255, 0, 0, 0, 0]
+        );
+    }
+
+    #[test]
+    fn an_associated_alpha_is_taken_out_of_the_colors() {
+        let decoding = Decoding {
+            compression: 1,
+            predictor: 1,
+            bits: 8,
+            format: SampleFormat::Unsigned,
+            samples: 4,
+            alpha: Some(3),
+            premultiplied: true,
+            photometric: photometric::RGB,
+            palette: None,
+            little: true,
+            jpeg_tables: None,
+        };
+        // A white at half opacity, one fully transparent
+        let samples = Samples::U8(vec![128, 128, 64, 128, 0, 0, 0, 0]);
+        let straight = Decoding {
+            premultiplied: false,
+            ..decoding.clone()
+        };
+
+        assert_eq!(
+            cog(decoding).rgba(&samples, (2, 1), (2, 1), None),
+            [255, 255, 127, 128, 0, 0, 0, 0]
+        );
+        assert_eq!(
+            cog(straight).rgba(&samples, (2, 1), (2, 1), None)[..4],
+            [128, 128, 64, 128]
+        );
+    }
+
     #[test]
     fn values_are_sampled_through_the_mesh_and_missing_ones_left_out() {
         // A mosaic of 4 × 4 values, the value its column; the mesh maps the tile onto its 2 × 2 middle
@@ -642,5 +815,32 @@ mod tests {
 
         assert!(mosaic[0].is_nan() && mosaic[3].is_nan());
         assert_eq!((mosaic[2], mosaic[6]), (5.0, 6.0));
+    }
+
+    #[test]
+    fn a_ramp_in_any_order_goes_from_its_least_value_to_its_greatest() {
+        let range = |values: &[f64]| {
+            let colors = Colors::over(values, Vec::new());
+
+            (colors.min, colors.max)
+        };
+
+        assert_eq!(range(&[10.0, 0.0]), (0.0, 10.0));
+        assert_eq!(range(&[]), (0.0, 1.0));
+    }
+
+    #[test]
+    fn a_box_round_the_pole_reaches_it_at_every_longitude() {
+        let mut crs = Crs::from_epsg(3413).expect("the Arctic's polar stereographic is built in");
+        let [west, south, east, north] = lon_lat_bounds([-3e6, -3e6, 3e6, 3e6], &mut crs).expect("bounds");
+
+        assert_eq!((west, east, north), (-180.0, 180.0, 90.0));
+        // PROJ (cct) at a corner, (3 000 000, 3 000 000)
+        assert!((south - 52.211_749_904_2).abs() < 1e-6, "{south}");
+
+        // Beside the pole, only what it covers
+        let beside = lon_lat_bounds([1e6, -3e6, 3e6, -1e6], &mut crs).expect("bounds");
+
+        assert!(beside[3] < 85.0 && beside[2] - beside[0] < 90.0, "{beside:?}");
     }
 }

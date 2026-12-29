@@ -1,11 +1,11 @@
-// A panorama's images over the frame (`engine::panorama`, after `const CAMERAS`): each pixel put back in the local
+// A panorama's images over the frame (after `const CAMERAS`): each pixel put back in the local
 // frame from the camera's depth of the solid scene, taken into each camera of the panorama (its rotation and position,
 // its intrinsics and its radial distortion), the camera's image sampled there, weighted down toward the image's
 // borders. Beyond the reach, and where nothing was drawn (the sky), the pixel is taken on a sphere of the backdrop's
 // radius around the panorama when the eye is within it: the images as a backdrop
 
 struct Panorama {
-  // Clip space (WebGL's, z from -1 to 1) to the local frame
+  // The camera's clip space (z from -1 to 1) to the local frame
   inverse: mat4x4<f32>,
   // The panorama in the local frame, and the radius of its backdrop sphere (local frame)
   center: vec4<f32>,
@@ -46,22 +46,15 @@ fn vertex(@builtin(vertex_index) i: u32) -> Screen {
   return out;
 }
 
-fn unproject(ndc: vec2<f32>, z: f32) -> vec3<f32> {
-  let p = panorama.inverse * vec4<f32>(ndc, z, 1.0);
-
-  return p.xyz / p.w;
-}
-
 @fragment
 fn fragment(in: Screen) -> @location(0) vec4<f32> {
   let uv = in.position.xy / panorama.size.xy;
   let ndc = vec2<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
   let packed = textureLoad(camera_depth, vec2<i32>(in.position.xy), 0);
-  let bytes = vec3<u32>(round(packed.rgb * 255.0));
-  let depth = select(1.0, f32(bytes.x | (bytes.y << 8u) | (bytes.z << 16u)) / 16777215.0, packed.a > 0.5);
-  let near = unproject(ndc, -1.0);
-  let ray = normalize(unproject(ndc, 1.0) - near);
-  var p = select(near + ray * 1e9, unproject(ndc, depth * 2.0 - 1.0), depth < 1.0);
+  let depth = unpack_depth(packed);
+  let near = unprojected(panorama.inverse, ndc, -1.0);
+  let ray = normalize(unprojected(panorama.inverse, ndc, 1.0) - near);
+  var p = select(near + ray * 1e9, unprojected(panorama.inverse, ndc, depth * 2.0 - 1.0), depth < 1.0);
   // Beyond the backdrop, or the sky: the point of the sphere around the panorama on the ray from the eye, when the eye
   // is within it (from outside, only what stands within it)
   let o = near - panorama.center.xyz;

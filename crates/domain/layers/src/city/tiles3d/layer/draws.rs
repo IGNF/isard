@@ -113,7 +113,7 @@ impl Tiles3dLayer {
             opacity: self.opacity,
             facades: self.facades,
             point_size: self.point_size,
-            colored: self.feature_colors.is_some(),
+            colored: self.feature_colors.is_some() || self.feature_time.is_some(),
             drape: drape.map(|(source, style)| DrapeLook {
                 strength: style.strength(source, self.opacity),
                 all_faces: style.all_faces,
@@ -145,6 +145,11 @@ impl Tiles3dLayer {
         draws.scene.list_splats(frame.gpu, (&draws.splatted, into), |k| {
             self.content(*tiles.get(k)?).map(|mesh| &mesh.tile)
         });
+        if let Some(error) = draws.scene.refusal() {
+            self.app.host.warn(&format!(
+                "isard: 3D Tiles' splats drawn in the frame's own pass: {error}"
+            ));
+        }
         self.draws = draws;
     }
 

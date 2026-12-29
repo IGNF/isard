@@ -9,9 +9,9 @@
 //!
 //! What a description costs is the backends' (its module, its pipelines): the layers drawing it hold it
 //! (`CustomRef`, counted), and once none does (`in_use`) the backends let theirs go, made again if it comes back. The
-//! description itself (some kilobytes of text) stays interned as long as the program runs, for the shader layers and the
-//! ground layers alike: bounded by the shaders an application writes, not for one that generates a new text again and
-//! again, which should write what changes in its uniforms.
+//! description itself (some kilobytes of text) stays interned as long as the program runs, for the shader layers and
+//! the ground layers alike: bounded by the shaders an application writes, not for one that generates a new text again
+//! and again, which should write what changes in its uniforms.
 
 pub mod draws;
 pub mod ground;
@@ -97,7 +97,7 @@ pub struct CustomMaterial {
     pub uniforms: Vec<(String, String)>,
     /// Its textures, from binding 2
     pub textures: Vec<CustomTexture>,
-    /// Its vertices' attributes, a vertex buffer each, at locations 0 and up
+    /// Its vertices' attributes, at locations 0 and up, interleaved in two buffers: the vertices', the instances'
     pub attributes: Vec<CustomAttribute>,
     /// Its primitives
     pub topology: CustomTopology,
@@ -111,7 +111,7 @@ pub struct CustomMaterial {
     pub pickable: bool,
 }
 
-/// Attributes a custom material takes at most (the page's shader layers': the vertex buffers of WebGL2)
+/// Attributes a custom material takes at most (a page's shader layer's): half of the 16 every WebGPU device takes
 pub const MAX_ATTRIBUTES: usize = 8;
 
 impl CustomMaterial {
@@ -196,8 +196,8 @@ pub(crate) struct Interned {
     users: AtomicUsize,
 }
 
-/// A layer's hold on its custom material: counted while it lives (`in_use`), so that the backends keep what they made of
-/// it; cloned, held once more
+/// A layer's hold on its custom material: counted while it lives (`in_use`), so that the backends keep what they made
+/// of it; cloned, held once more
 #[derive(Debug)]
 pub struct CustomRef(CustomId);
 
@@ -249,7 +249,7 @@ fn registry() -> &'static Mutex<Vec<&'static Interned>> {
 /// # Errors
 ///
 /// Its uniforms not laid out (a name not WGSL's, a type it does not take), a texture's name not WGSL's, more textures
-/// than `MAX_TEXTURES`
+/// than `MAX_TEXTURES`, WGSL declaring again a name of the engine's
 pub fn intern(material: CustomMaterial) -> Result<CustomRef, String> {
     if let Some(attribute) = material.attributes.iter().find(|a| !attribute_name(&a.name)) {
         return Err(format!("attribute {:?}: not a name it takes", attribute.name));
@@ -271,7 +271,8 @@ pub fn intern(material: CustomMaterial) -> Result<CustomRef, String> {
 ///
 /// # Errors
 ///
-/// Its uniforms not laid out, a texture's name not WGSL's, more textures than `MAX_TEXTURES`
+/// Its uniforms not laid out, a texture's name not WGSL's, more textures than `MAX_TEXTURES`, WGSL declaring again a
+/// name of the engine's
 pub fn intern_ground(material: GroundMaterial) -> Result<CustomRef, String> {
     intern_described(&Described::Ground(material))
 }
@@ -289,18 +290,18 @@ fn intern_described(described: &Described) -> Result<CustomRef, String> {
     }
 
     let mut registry = registry().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    let k = registry
-        .iter()
-        .position(|interned| interned.material == *described)
-        .unwrap_or_else(|| {
-            let interned = match described {
-                Described::Geometry(material) => made(material),
-                Described::Ground(material) => made_ground(material),
-            };
+    let known = registry.iter().position(|interned| interned.material == *described);
+    let k = if let Some(k) = known {
+        k
+    } else {
+        let interned = match described {
+            Described::Geometry(material) => made(material)?,
+            Described::Ground(material) => made_ground(material)?,
+        };
 
-            registry.push(Box::leak(Box::new(interned)));
-            registry.len() - 1
-        });
+        registry.push(Box::leak(Box::new(interned)));
+        registry.len() - 1
+    };
     let id = CustomId(k as u32);
 
     registry[id.0 as usize].users.fetch_add(1, Ordering::Relaxed);
@@ -359,7 +360,8 @@ pub(crate) fn reflected(id: CustomId) -> Reflected {
     };
     let resources: Vec<(u32, u32, Binding)> = std::iter::once((0, 0, Binding::Uniforms(VIEW_UNIFORMS)))
         .chain(engine.iter().copied())
-        // Its uniforms when it declares some: else `u` is a placeholder no code reads, and its draws bind no buffer there
+        // Its uniforms when it declares some: else `u` is a placeholder no code reads, and its draws bind no buffer
+        // there
         .chain((!uniforms.is_empty()).then_some((group, 1, Binding::Uniform)))
         .chain(textures)
         .chain([
@@ -466,13 +468,17 @@ fn inputs(uniforms: &[(String, String)], textures: &[CustomTexture], group: u32)
 /// A ground material's interned form: the ground's module with its fragment the application's (`Shader::Ground`), the
 /// ground's own vertices, one step in the frame's colors: premultiplied over the ground, its depth never written; in
 /// relief tested against the ground's (the same depth: the vertex is the ground's, `@invariant`)
-fn made_ground(material: &GroundMaterial) -> Interned {
-    let source = crate::shaders::Shader::Ground {
-        inputs: &inputs(&material.uniforms, &material.textures, 2),
+fn made_ground(material: &GroundMaterial) -> Result<Interned, String> {
+    let inputs = inputs(&material.uniforms, &material.textures, 2);
+    let shader = crate::shaders::Shader::Ground {
+        inputs: &inputs,
         circumference: material.circumference,
         code: &material.code,
-    }
-    .source();
+    };
+
+    shader.check_names()?;
+
+    let source = shader.source();
     let step = Step {
         vertex: "vertex",
         fragment: "isard_fragment",
@@ -487,7 +493,7 @@ fn made_ground(material: &GroundMaterial) -> Interned {
         blend: Blend::Premultiplied,
     };
 
-    Interned {
+    Ok(Interned {
         material: Described::Ground(material.clone()),
         source: Box::leak(source.into_boxed_str()),
         vertices: Material::Ground {
@@ -499,12 +505,13 @@ fn made_ground(material: &GroundMaterial) -> Interned {
         pick: &[],
         passes: super::draw::Passes::NONE.with(Pass::Color),
         users: AtomicUsize::new(0),
-    }
+    })
 }
 
-/// Its interned form: the WGSL whole (the view's, `struct Vertex` of its attributes, the prelude, its own), a vertex
-/// buffer an attribute, its steps by pass
-fn made(material: &CustomMaterial) -> Interned {
+/// Its interned form: the WGSL whole (the view's, `struct Vertex` of its attributes, the prelude, its own), its vertex
+/// buffers (one of the vertices' attributes, one of the instances'), its steps by pass; an error when its WGSL declares
+/// a name again (`Shader::check_names`)
+fn made(material: &CustomMaterial) -> Result<Interned, String> {
     let fields = material
         .attributes
         .iter()
@@ -517,12 +524,15 @@ fn made(material: &CustomMaterial) -> Interned {
         "struct Vertex {{\n{fields}  @builtin(vertex_index) vertex_index: u32,\n  @builtin(instance_index) instance_index: u32,\n}}\n"
     );
     let inputs = inputs(&material.uniforms, &material.textures, 1);
-    let source = crate::shaders::Shader::PageGeometry {
+    let shader = crate::shaders::Shader::PageGeometry {
         vertex: &vertex,
         inputs: &inputs,
         code: &material.code,
-    }
-    .source();
+    };
+
+    shader.check_names()?;
+
+    let source = shader.source();
     // Its attributes interleaved: those of the vertices in one buffer, those of the instances in another, each at its
     // offset in its own, at its location among all (their order); a buffer only for a rate one has
     let buffers: Vec<VertexBuffer> = [(Rate::Vertex, false), (Rate::Instance, true)]
@@ -594,7 +604,7 @@ fn made(material: &CustomMaterial) -> Interned {
         passes
     };
 
-    Interned {
+    Ok(Interned {
         passes: if material.solid {
             passes.with(Pass::Depth)
         } else {
@@ -607,7 +617,7 @@ fn made(material: &CustomMaterial) -> Interned {
         pick,
         material: Described::Geometry(material.clone()),
         users: AtomicUsize::new(0),
-    }
+    })
 }
 
 impl Interned {

@@ -1,7 +1,12 @@
 //! The city: which buildings are landmarks, drawn as monuments (no office windows, floodlit at night), the roofs a
-//! building's data says (OpenStreetMap's `roof:shape`), the buildings extruded with their roofs and their layer (`extrusion`), the
-//! volumes between a floor and a ceiling (`volumes`: airspace, corridors, range rings) and a glTF model drawn at many positions (`models`), the trees, street lamps and furniture a vector tile's data places (`placed`), the contents of 3D Tiles (`tiles3d`, feature `tiles3d`) and a file of
-//! Gaussian splats placed by hand as a tileset of one tile (`splats`).
+//! building's data says (OpenStreetMap's `roof:shape`), and what is drawn of a city:
+//!
+//! - `extrusion`: the buildings extruded with their roofs, and their layer
+//! - `volumes`: the volumes between a floor and a ceiling (airspace, corridors, range rings)
+//! - `models`: a glTF, COLLADA or IFC model drawn at many positions
+//! - `placed`: the trees, street lamps and furniture a vector tile's data places
+//! - `tiles3d` (feature `tiles3d`): the contents of 3D Tiles
+//! - `splats`: a file of Gaussian splats placed by hand, as a tileset of one tile
 
 pub mod extrusion;
 pub mod ifc;
@@ -36,9 +41,11 @@ pub enum RoofMode {
 pub fn roof_shape(shape: &str) -> Option<RoofShape> {
     Some(match shape {
         "flat" | "skillion" => RoofShape::Flat,
-        "hipped" | "half-hipped" | "side_hipped" | "dome" | "onion" | "round" => RoofShape::Hipped,
-        "gabled" | "saltbox" => RoofShape::Gabled,
+        "hipped" | "half-hipped" | "side_hipped" | "dome" | "onion" => RoofShape::Hipped,
+        // Walls at both ends, up to the ridge
+        "gabled" | "saltbox" | "round" => RoofShape::Gabled,
         "pyramidal" | "cone" => RoofShape::Pyramidal,
+        // A gambrel has two slopes a side as a mansard, but walls at both ends: the slopes are preferred
         "mansard" | "gambrel" => RoofShape::Mansard,
         _ => return None,
     })
@@ -93,23 +100,27 @@ fn middle_of(ring: &[[i32; 2]]) -> [f64; 2] {
     [x / n, y / n]
 }
 
+/// Whether a point lies in the ring of `points` points `at` gives, by its crossings with the line east of the point; the
+/// ring closed or not
+fn in_ring(points: usize, at: impl Fn(usize) -> [f64; 2], [px, py]: [f64; 2]) -> bool {
+    let mut inside = false;
+
+    for i in 0..points {
+        let ([xi, yi], [xj, yj]) = (at(i), at((i + points - 1) % points));
+
+        if (yi > py) != (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi {
+            inside = !inside;
+        }
+    }
+
+    inside
+}
+
 /// Whether a point lies in rings, even-odd: the holes cut out
 #[must_use]
-pub fn in_rings<'a>(rings: impl IntoIterator<Item = &'a [[i32; 2]]>, [px, py]: [f64; 2]) -> bool {
+pub fn in_rings<'a>(rings: impl IntoIterator<Item = &'a [[i32; 2]]>, p: [f64; 2]) -> bool {
     rings.into_iter().fold(false, |inside, ring| {
-        let n = ring.len();
-        let mut crossings = 0;
-
-        for i in 0..n {
-            let j = (i + n - 1) % n;
-            let ([xi, yi], [xj, yj]) = (ring[i].map(f64::from), ring[j].map(f64::from));
-
-            if (yi > py) != (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi {
-                crossings += 1;
-            }
-        }
-
-        if crossings % 2 == 1 { !inside } else { inside }
+        inside != in_ring(ring.len(), |i| ring[i].map(f64::from), p)
     })
 }
 

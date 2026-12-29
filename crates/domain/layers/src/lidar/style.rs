@@ -88,6 +88,9 @@ pub struct EdlStyle {
     pub radius: Option<f64>,
 }
 
+/// How far Eye-Dome Lighting reads the neighbours, unless the style says (CSS pixels): the default of Potree's viewer
+const EDL_RADIUS: f64 = 1.4;
+
 /// The look of a class of points
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[cfg_attr(isard_api, api(interface))]
@@ -170,31 +173,29 @@ impl PointCloudStyle {
     /// The numbers its points are drawn and loaded by: a size out of its range, or a budget, at its default
     #[must_use]
     pub fn points(&self) -> PointStyle {
-        let defaults = PointStyle::default();
+        let defaults = Self::default();
         let positive = |v: f64, default: f64| Some(v).filter(|v| v.is_finite() && *v > 0.0).unwrap_or(default);
         let range = |range: Option<[f64; 2]>| range.unwrap_or([f64::NAN; 2]);
         let edl = match self.edl {
-            Edl::Enabled(false) => (0.0, defaults.edl.1),
-            Edl::Enabled(true) => (1.0, defaults.edl.1),
+            Edl::Enabled(false) => (0.0, EDL_RADIUS),
+            Edl::Enabled(true) => (1.0, EDL_RADIUS),
             Edl::Tuned(tuned) => (
                 tuned.strength.filter(|v| v.is_finite() && *v >= 0.0).unwrap_or(1.0),
-                tuned
-                    .radius
-                    .map_or(defaults.edl.1, |r| positive(r, defaults.edl.1).min(8.0)),
+                tuned.radius.map_or(EDL_RADIUS, |r| positive(r, EDL_RADIUS).min(8.0)),
             ),
         };
 
         PointStyle {
             color: self.color_by.map(points::PointColor::from),
-            size: positive(self.point_size, defaults.size).min(64.0),
-            max_size: positive(self.max_point_size, defaults.max_size).min(64.0),
+            size: positive(self.point_size, defaults.point_size).min(64.0),
+            max_size: positive(self.max_point_size, defaults.max_point_size).min(64.0),
             adaptive: self.size_mode == SizeMode::Adaptive,
             round: self.shape == Shape::Circle,
             edl,
             elevation: range(self.elevation_range),
             intensity: range(self.intensity_range),
-            max_error: positive(self.max_screen_space_error, defaults.max_error),
-            budget: positive(self.point_budget, defaults.budget as f64).min(1e9) as u64,
+            max_error: positive(self.max_screen_space_error, defaults.max_screen_space_error),
+            budget: positive(self.point_budget, defaults.point_budget).min(1e9) as u64,
         }
     }
 
@@ -264,19 +265,9 @@ pub struct PointStyle {
 }
 
 impl Default for PointStyle {
+    /// The numbers of a style that says nothing
     fn default() -> Self {
-        Self {
-            color: None,
-            size: 2.0,
-            max_size: 4.0,
-            adaptive: true,
-            round: true,
-            edl: (0.0, 1.4),
-            elevation: [f64::NAN; 2],
-            intensity: [f64::NAN; 2],
-            max_error: 1.5,
-            budget: 3_000_000,
-        }
+        PointCloudStyle::default().points()
     }
 }
 
@@ -339,34 +330,58 @@ const fn class(rgb: u32, visible: bool) -> Class {
 }
 
 /// The default classes: ASPRS LAS 1.4, then IGN's `LiDAR HD` (64 permanent structures, 65 artefacts, 66 virtual points,
-/// 67 miscellaneous buildings); the noise (7, 18) and the artefacts hidden
+/// 67 miscellaneous buildings); the noise (7, 18) and the artefacts hidden. The colors are isard's own
 pub const CLASSIFICATIONS: [(u8, Class); 23] = [
+    // Never classified
     (0, class(0xa6_a6a6, true)),
+    // Unclassified
     (1, class(0xc8_c8c8, true)),
+    // Ground
     (2, class(0xb0_8458, true)),
+    // Low vegetation
     (3, class(0x9c_cc65, true)),
+    // Medium vegetation
     (4, class(0x5a_a83f, true)),
+    // High vegetation
     (5, class(0x2e_7d32, true)),
+    // Building
     (6, class(0xe5_7352, true)),
+    // Low noise
     (7, class(0xff_00ff, false)),
+    // Model key point (reserved in LAS 1.4)
     (8, class(0xff_0000, true)),
+    // Water
     (9, class(0x3d_8fd6, true)),
+    // Rail
     (10, class(0x8e_6bb0, true)),
+    // Road
     (11, class(0x7a_7a7a, true)),
+    // Overlap (reserved in LAS 1.4)
     (12, class(0xff_e680, true)),
+    // Wire guard
     (13, class(0xff_ff00, true)),
+    // Wire conductor
     (14, class(0xff_c800, true)),
+    // Transmission tower
     (15, class(0xc8_9600, true)),
+    // Wire connector
     (16, class(0xff_9632, true)),
+    // Bridge deck
     (17, class(0xb4_8cc8, true)),
+    // High noise
     (18, class(0xff_00ff, false)),
+    // Permanent structure
     (64, class(0x8c_6e5a, true)),
+    // Artefact
     (65, class(0xff_00ff, false)),
+    // Virtual point
     (66, class(0x5a_6ec8, true)),
+    // Miscellaneous building
     (67, class(0xe6_966e, true)),
 ];
 
-/// The default ramp of the altitudes, low to high: a value and its RGBA
+/// The default ramp of the altitudes, low to high: a value and its RGBA (`ColorBrewer`'s `Spectral` in five classes,
+/// reversed: blue low, red high)
 pub const ELEVATION_RAMP: [(f64, [u8; 4]); 5] = [
     (0.0, [0x2b, 0x83, 0xba, 0xff]),
     (0.25, [0xab, 0xdd, 0xa4, 0xff]),
@@ -385,7 +400,7 @@ pub fn default_class(code: u8) -> Class {
 }
 
 /// A ramp of byte colors as 256 RGBA texels from its lowest value to its highest, each stop's color reached at its
-/// value and interpolated between (`isard_data::style::ramp_texels`, the page's `rampTexels`)
+/// value and interpolated between (`isard_data::style::ramp_texels`)
 #[must_use]
 pub fn ramp_texels(ramp: &[(f64, [u8; 4])]) -> Vec<u8> {
     let stops: Vec<(f64, [f64; 4])> = ramp

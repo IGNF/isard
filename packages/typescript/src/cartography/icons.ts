@@ -2,32 +2,13 @@
  * Icons for the symbol layers. The application's own images (`map.addImage`) are packed on first use by the engine
  * into the map's RGBA icon atlas (premultiplied: no dark fringe where it is scaled). A style's sprites (MapLibre's
  * sprite format: a JSON index and a PNG sheet, `@2x` on high-density screens, one sprite or several with their ids)
- * are fetched and their sheets decoded here, then given whole to the engine, which reads their index and cuts their
- * images into the same atlas (`isard_layers::maplibre_style::sprites`). An icon is laid out around its label by the engine
+ * are loaded by the engine, only their sheets decoded here, by the browser; the engine cuts their images into the same
+ * atlas (`isard_layers::maplibre_style::sprites`). An icon is laid out around its label by the engine
  * (`isard_graphic_engine::scene::text::layout_icon`).
  */
 
-import { spriteFile } from '../map/module.api.ts';
-import { request } from '../util/fetch.ts';
-import { isRecord } from '../util/guards.ts';
-import type { Engine } from '../wasm/isard_webgpu.js';
-
-/** An image of a sprite's index: its place in the sheet (pixels) and how it is drawn */
-export interface SpriteIcon {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  /** Image pixels per CSS pixel (default 1; 2 in an `@2x` sheet) */
-  pixelRatio?: number;
-  /** A signed distance field in alpha, drawn in the icon color */
-  sdf?: boolean;
-  /** Columns and rows that stretch when the icon is fitted to its text (image pixels): the others keep their size */
-  stretchX?: [number, number][];
-  stretchY?: [number, number][];
-  /** Where the text goes when the icon is fitted to it: left, top, right, bottom (image pixels) */
-  content?: [number, number, number, number];
-}
+import type { ImageOptions } from '../types.api.ts';
+import type { DecodeSheet, Engine, LoadedVectorStyle } from '../wasm/isard_webgpu.js';
 
 /** RGBA pixels, straight alpha, row after row */
 export interface Pixels {
@@ -35,9 +16,6 @@ export interface Pixels {
   height: number;
   data: Uint8Array | Uint8ClampedArray;
 }
-
-/** How an image of the application is drawn (`map.addImage`): `SpriteIcon` without its place */
-export type ImageOptions = Omit<SpriteIcon, 'x' | 'y' | 'width' | 'height'>;
 
 /** An icon in the atlas: its place (texels) and how it is drawn */
 export interface Icon {
@@ -51,53 +29,6 @@ export interface Icon {
   stretchY: [number, number][] | undefined;
   content: [number, number, number, number] | undefined;
 }
-
-/** A sprite of a style: its id (`default`: its images keep their names, else `id:name`) and its URL without
- * extension */
-export interface SpriteSource {
-  id: string;
-  url: string;
-}
-
-/** The sprites of a style's `sprite`: one URL, or several with their ids (MapLibre's style specification) */
-export const spriteSources = (sprite: string | readonly SpriteSource[] | undefined): SpriteSource[] => {
-  if (typeof sprite === 'string') return sprite ? [{ id: 'default', url: sprite }] : [];
-
-  return Array.isArray(sprite) ? sprite.filter((s) => typeof s?.url === 'string' && typeof s.id === 'string') : [];
-};
-
-/** A sprite loaded: its id in the style, its index as the server gave it (read by the engine and the workers, not
- * here) and its sheet */
-export interface LoadedSprite {
-  id: string;
-  index: Record<string, unknown>;
-  image: ImageBitmap;
-}
-
-/** Loads a style's sprites (`@2x` above a device pixel ratio of 1, the 1x ones if a server has none); the sprites
- * that fail are left out */
-export const loadSprites = async (
-  sprite: string | readonly SpriteSource[] | undefined,
-  ratio = typeof devicePixelRatio === 'number' ? devicePixelRatio : 1,
-): Promise<LoadedSprite[]> => {
-  const one = async ({ id, url }: SpriteSource, r: number): Promise<LoadedSprite | undefined> => {
-    const [json, png] = await Promise.all([
-      request(spriteFile(url, 'json', r > 1)),
-      request(spriteFile(url, 'png', r > 1)),
-    ]);
-
-    if (!json.ok || !png.ok) return r > 1 ? one({ id, url }, 1) : undefined;
-
-    const index: unknown = await json.json();
-
-    if (!isRecord(index)) return r > 1 ? one({ id, url }, 1) : undefined;
-
-    return { id, index, image: await createImageBitmap(await png.blob()) };
-  };
-  const loaded = await Promise.all(spriteSources(sprite).map((s) => one(s, ratio).catch(() => undefined)));
-
-  return loaded.filter((s): s is LoadedSprite => s !== undefined);
-};
 
 /** The pixels of an image (read back through a canvas) */
 export const readPixels = (image: CanvasImageSource & { width: number; height: number }): Pixels | undefined => {
@@ -116,10 +47,19 @@ export const readPixels = (image: CanvasImageSource & { width: number; height: n
   return g.getImageData(0, 0, width, height);
 };
 
-/** A sprite among the map's icons: `prefix` before its images' names (its basemap's) */
-interface MapSprite extends LoadedSprite {
-  prefix: string;
-}
+/** The sheet of a style's sprite (its PNG file) decoded by the browser, off the main thread, and its pixels read back;
+ * undefined without a canvas to read them. The pixels are a view of the canvas's: the engine copies them once */
+export const decodeSheet: DecodeSheet = async (png) => {
+  const image = await createImageBitmap(new Blob([png]));
+  const pixels = readPixels(image);
+
+  image.close();
+  if (!pixels) return undefined;
+
+  const { width, height, data } = pixels;
+
+  return { width, height, data: new Uint8Array(data.buffer, data.byteOffset, data.byteLength) };
+};
 
 /** The icons of a map. The application's images are each given to the engine on first use, which packs it into the
  * map's icon atlas (`isard_graphic_engine::renderer::glyph_atlas`) and says where. The vector basemaps' sprites are
@@ -128,13 +68,12 @@ export class Icons {
   private readonly images = new Map<string, { pixels: Pixels; options: ImageOptions }>();
   /** Images packed, null for those that cannot be (no pixels, the atlas full) */
   private readonly packed = new Map<string, Icon | null>();
-  private readonly sprites: MapSprite[] = [];
+  /** The vector basemaps' styles whose sprites are among the icons, by the prefix before their images' names */
+  private readonly sprites = new Map<string, LoadedVectorStyle>();
   /** Whether the map has had an engine (`attach`): before, the sprites wait for it */
   private attached = false;
   /** The atlas said once that it is full */
   private full = false;
-  /** Bumped each time images are added or removed: labels laid out without some of theirs are laid out again */
-  version = 0;
 
   /** `engine`: the map's engine of the moment */
   constructor(private readonly engine: () => Engine) {}
@@ -143,26 +82,21 @@ export class Icons {
    * atlases keep their places there) */
   attach(engine: Engine): void {
     this.attached = true;
-    this.sprites.forEach((sprite) => {
-      sendSprite(engine, sprite);
+    this.sprites.forEach((style, prefix) => {
+      engine.addSprites(prefix, style);
     });
   }
 
-  /** A sprite of a vector basemap, `prefix` before its images' names: given to the engine, now or once the map has
-   * one */
-  addSprite(prefix: string, sprite: LoadedSprite): void {
-    const added = { prefix, ...sprite };
-
-    this.sprites.push(added);
-    if (this.attached) sendSprite(this.engine(), added);
+  /** The sprites `style` has loaded, `prefix` before their images' names: given to the engine, now or once the map has
+   * one, in place of those given before under this prefix. `style` is not freed before `removeSprites` */
+  addSprites(prefix: string, style: LoadedVectorStyle): void {
+    this.sprites.set(prefix, style);
+    if (this.attached) this.engine().addSprites(prefix, style);
   }
 
   /** Forgets the sprites added under `prefix` (their basemap removed) */
   removeSprites(prefix: string): void {
-    const kept = this.sprites.filter((sprite) => sprite.prefix !== prefix);
-
-    this.sprites.length = 0;
-    this.sprites.push(...kept);
+    this.sprites.delete(prefix);
     this.engine().removeSprites(prefix);
   }
 
@@ -171,7 +105,6 @@ export class Icons {
     this.images.set(name, { pixels, options });
     // Packed again on its next use (its old place stays taken)
     this.packed.delete(name);
-    this.version += 1;
   }
 
   has(name: string): boolean {
@@ -182,7 +115,6 @@ export class Icons {
   remove(name: string): void {
     this.images.delete(name);
     this.packed.delete(name);
-    this.version += 1;
   }
 
   /** The image of this name, packed into the atlas on first use; undefined if there is none */
@@ -208,7 +140,12 @@ export class Icons {
   private pack(pixels: Pixels, options: ImageOptions): Icon | undefined | false {
     const { width, height } = pixels;
 
-    if (!(width > 0 && height > 0) || pixels.data.length < width * height * 4) return undefined;
+    if (!(width > 0 && height > 0)) return undefined;
+    if (pixels.data.length < width * height * 4) {
+      console.warn(`isard: an image of ${width} × ${height} has ${pixels.data.length} bytes, not 4 a pixel: not drawn`);
+
+      return undefined;
+    }
 
     const rgba = new Uint8Array(pixels.data.buffer, pixels.data.byteOffset, width * height * 4);
     // Undefined from the stand-in engine between a GPU loss and the next
@@ -240,14 +177,3 @@ export class Icons {
     };
   }
 }
-
-/** Gives a sprite to an engine: its index as JSON and its sheet's pixels, which the engine reads and cuts */
-const sendSprite = (engine: Engine, { prefix, id, index, image }: MapSprite): void => {
-  const pixels = readPixels(image);
-
-  if (!pixels) return;
-
-  const rgba = new Uint8Array(pixels.data.buffer, pixels.data.byteOffset, pixels.data.byteLength);
-
-  engine.addSprite(prefix, id, JSON.stringify(index), pixels.width, pixels.height, rgba);
-};

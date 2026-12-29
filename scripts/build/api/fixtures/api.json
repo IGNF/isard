@@ -807,7 +807,9 @@
           "name": "files",
           "type": "Option<PinFiles>",
           "doc": "Its pins' files over a box, asked by the page",
-          "api": {}
+          "api": {
+            "option": true
+          }
         },
         {
           "name": "inverse",
@@ -822,13 +824,17 @@
           "name": "halo",
           "type": "Option<Halo>",
           "doc": "Its halo: on, off, or tuned",
-          "api": {}
+          "api": {
+            "option": true
+          }
         },
         {
           "name": "classes",
           "type": "Option<BTreeMap<u8, PinClass>>",
           "doc": "Its classes' looks by code",
-          "api": {}
+          "api": {
+            "option": true
+          }
         },
         {
           "name": "look",
@@ -852,7 +858,9 @@
           "name": "tint",
           "type": "Option<String>",
           "doc": "A CSS color over its icon",
-          "api": {}
+          "api": {
+            "option": true
+          }
         }
       ]
     },

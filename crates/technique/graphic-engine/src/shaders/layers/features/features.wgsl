@@ -1,13 +1,17 @@
 // The styles of the features (group 2), after `STYLE_TEXELS` and `table.rs`'s WGSL: per feature, the texels of its
-// style its layer keeps (`crate::renderer::feature_tables::Layout`), a value turned into a color by the layer's ramp, its visibility; the
-// layer's opacity as zoom stops
+// style its layer keeps (`crate::renderer::feature_tables::Layout`), a value turned into a color by the layer's ramp,
+// its visibility; the layer's opacity as zoom stops
+
+// Whether the features are a vector tile's: the only styles of 7 texels
+// (`isard_graphic_engine::renderer::FEATURE_TEXELS`)
+const OF_VECTOR_TILES = STYLE_TEXELS == 7u;
 
 struct FeatureLayer {
   opacity_zooms: vec4<f32>,
   opacity_values: vec4<f32>,
   // The ramp: its lowest and highest value, 1 when the layer has one; the zoom
   ramp: vec4<f32>,
-  // The pixel ratio, 1 when the colors follow the zoom (the vector tiles' features), the layer's number for picking
+  // The pixel ratio, 1 when the colors follow the zoom (the vector tiles' features)
   misc: vec4<f32>,
 }
 
@@ -17,6 +21,14 @@ struct FeatureLayer {
 @group(2) @binding(3) var feature_mask: texture_2d<f32>;
 @group(2) @binding(4) var feature_ramp: texture_2d<f32>;
 @group(2) @binding(5) var feature_ramp_sampler: sampler;
+
+// The texel of the patterns' atlas at a place (CSS pixels of the world at a whole zoom) of a `pattern` repeated (its
+// place in the atlas: x, y, width, height), of `ratio` image pixels a CSS pixel
+fn pattern_texel(at: vec2<f32>, pattern: vec4<f32>, ratio: f32) -> vec2<i32> {
+  let p = at * ratio;
+
+  return vec2<i32>(pattern.xy + p - pattern.zw * floor(p / pattern.zw));
+}
 
 fn zoom() -> f32 { return feature_layer.ramp.w; }
 fn pixel_ratio() -> f32 { return feature_layer.misc.x; }
@@ -38,10 +50,10 @@ fn stops(z: vec4<f32>, v: vec4<f32>) -> f32 {
 
 fn feature_visible(f: u32) -> bool {
   if (textureLoad(feature_mask, table_texel(f), 0).r <= 0.5) { return false; }
-  // A vector tile's feature (7: `isard_graphic_engine::renderer::FEATURE_TEXELS`): hidden out of its zoom range (its
+  // A vector tile's feature: hidden out of its zoom range (its
   // filter at each whole zoom); a range whose end is not past its start (0 to 0: a filter that does not read the zoom)
   // shown at every zoom
-  if (STYLE_TEXELS == 7u) {
+  if (OF_VECTOR_TILES) {
     let range = style_texel(f, 5u);
 
     if (range.y > range.x && (zoom() < range.x || zoom() >= range.y)) { return false; }
@@ -72,7 +84,8 @@ fn feature_color(f: u32, k: u32) -> vec4<f32> {
 
   if (feature_layer.misc.y > 0.5) {
     // The color follows the zoom: from the first color at the second zoom of the first size (the tile's level) to
-    // the second color at its third (the next level), held past them
+    // the second color at its third (the next level, or two on for a stretched tile whose style still changes), held
+    // past them
     let z = style_texel(f, 1u);
 
     c = mix(c, style_texel(f, STYLE_TEXELS - 1u), clamp((zoom() - z.y) / max(z.z - z.y, 1e-6), 0.0, 1.0));

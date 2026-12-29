@@ -1,8 +1,9 @@
 //! A flow layer: the particles of a field of velocities (`isard_graphic_engine::scene::flow`) stepped in the map's
 //! view, their trails drawn (`isard_graphic_engine::renderer::flow`): wind maps, currents, the wind of the streets.
 //!
-//! Its fields are a model's hours: the field shown at its time is the mix of the two around it, only a field not on the
-//! GPU yet sent there (the next hour reached, it becomes the field). Its time is its own, or the map's (`clock`). While
+//! Its fields are a model's hours: the field shown at its time is the mix of the two around it. Two are on the GPU, the
+//! one before the time shown and the one after; when the time passes the second, it becomes the first, and only the new
+//! second is sent. Its time is its own, or the map's (`clock`). While
 //! it plays, its host steps it in each frame it draws (`advance`), by the time since the frame before.
 
 use super::wind::{FlowField, TimedField};
@@ -39,6 +40,12 @@ pub struct FlowStyle {
     /// `particles`)
     pub density: f64,
 }
+
+/// The particles of a flow layer when none are said: what the default density (60 for 100 × 100 CSS pixels) shows on a
+/// screen of some 2.7 million CSS pixels, four rows of the trails' table
+pub const PARTICLES: usize = 16_384;
+/// The positions a trail keeps when none are said: the longer, the more memory and vertices a particle takes
+pub const TRAIL: usize = 24;
 
 /// Wind speeds (m/s) from calm to storm
 const COLORS: [(f64, &str); 8] = [
@@ -114,32 +121,36 @@ impl FlowLayer {
             shown: None,
         };
 
-        layer.set_style(&FlowStyle::default());
+        layer.set_style(&FlowStyle::default())?;
 
         Ok(layer)
     }
 
-    /// New fields at their times (a model's hours, sorted here; one field alone at time 0): on another grid, the
-    /// trails start again
+    /// New fields at their times (a model's hours, sorted here; one field alone at time 0; none: no trails):
+    /// on another grid, the trails start again
     pub fn set_fields(&mut self, mut fields: Vec<TimedField>) {
         fields.sort_by(|a, b| a.time.total_cmp(&b.time));
         self.times = fields.iter().map(|f| f.time).collect();
         self.fields = fields;
         self.shown = None;
+        if self.fields.is_empty() {
+            self.trails.set_field((0, 0), (Vec::new(), Vec::new()), &[0.0; 4]);
+        }
         self.show();
     }
 
     /// The time the fields are mixed at (milliseconds since 1970): between two of the model's hours, the field goes
-    /// linearly from one to the other (before the first and after the last, theirs); the particles go on
-    pub fn set_time(&mut self, time: f64) {
-        self.time = Some(time);
+    /// linearly from one to the other (before the first and after the last, theirs); None: the first field's. The
+    /// particles go on
+    pub fn set_time(&mut self, time: Option<f64>) {
+        self.time = time;
         self.show();
     }
 
     /// The map's time: the layer's if it follows the map's clock
     pub fn set_map_time(&mut self, time: f64) {
         if self.clock {
-            self.set_time(time);
+            self.set_time(Some(time));
         }
     }
 
@@ -156,13 +167,21 @@ impl FlowLayer {
     }
 
     /// The look of its trails
-    pub fn set_style(&mut self, style: &FlowStyle) {
+    ///
+    /// # Errors
+    ///
+    /// When one of its colors is not a CSS color: the look stays as it was
+    pub fn set_style(&mut self, style: &FlowStyle) -> Result<(), String> {
         let stops = &style.colors[..style.colors.len().min(8)];
         let speeds: Vec<f32> = stops.iter().map(|&(speed, _)| speed as f32).collect();
-        let colors: Vec<f32> = stops
-            .iter()
-            .flat_map(|(_, color)| parse_css_color(color).map_or([0.0; 4], |c| c.0).map(|x| x as f32))
-            .collect();
+        let mut colors = Vec::with_capacity(stops.len() * 4);
+
+        for (_, color) in stops {
+            let rgba = parse_css_color(color)
+                .ok_or_else(|| format!("a flow layer's colors: \"{color}\" is not a CSS color"))?;
+
+            colors.extend(rgba.0.map(|channel| channel as f32));
+        }
 
         self.trails.flow.set_style(
             &speeds,
@@ -171,6 +190,8 @@ impl FlowLayer {
             style.speed,
             style.density,
         );
+
+        Ok(())
     }
 
     /// Two fields on one grid mixed by weights of any value (the flows of a wind of 1 m/s towards the east and the
@@ -211,8 +232,8 @@ impl FlowLayer {
         self.trails.flow.carried()
     }
 
-    /// The two fields around the time on the GPU and how far between them, a field sent only when it is not there
-    /// yet: the next hour reached, it becomes the field, only the one after it sent
+    /// The two fields around the time on the GPU, and how far between them it is; a field already there is not sent
+    /// again
     fn show(&mut self) {
         let Some(time) = self.time.or_else(|| self.times.first().copied()) else {
             return;
@@ -251,7 +272,7 @@ impl FlowLayer {
 }
 
 impl isard_map::map::layer::Layer for FlowLayer {
-    // Its trails listed; its particles move when its application steps it (`Flow::step`)
+    // Its trails listed; its particles move when its application steps it (`advance`, `step`)
     fn update(&mut self, frame: &crate::Frame<'_>, _loading: &isard_map::map::update::FrameLoading<'_>) -> bool {
         self.trails.prepare(frame);
 

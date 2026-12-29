@@ -235,6 +235,9 @@ fn cut(
                 .map(|w| w[0].distance(w[1]))
                 .sum();
             let mut along = 0.0;
+            // The last direction met, and the next segment that has one: kept from segment to segment, so that a long
+            // run of the same point is walked once
+            let (mut last, mut next) = (None, 0);
 
             for (i, w) in points.windows(2).enumerate().filter(|(_, w)| finite(w)) {
                 let length = w[0].distance(w[1]);
@@ -242,13 +245,17 @@ fn cut(
                 // Its direction, and those of the segments before and after it that have one (a point repeated has
                 // none); none of it for a network
                 let (own, before, after) = if bent {
-                    let own = direction(points, i).unwrap_or(0.0);
+                    let here = direction(points, i);
+                    let own = here.unwrap_or(0.0);
+                    let before = last.unwrap_or(own);
 
-                    (
-                        own,
-                        (0..i).rev().find_map(|j| direction(points, j)).unwrap_or(own),
-                        (i + 1..points.len()).find_map(|j| direction(points, j)).unwrap_or(own),
-                    )
+                    last = here.or(last);
+                    next = next.max(i + 1);
+                    while next < points.len() && direction(points, next).is_none() {
+                        next += 1;
+                    }
+
+                    (own, before, direction(points, next).unwrap_or(own))
                 } else {
                     (0.0, 0.0, 0.0)
                 };
@@ -456,6 +463,38 @@ mod tests {
         assert_eq!(build(&nodes, &[0, 1], Some(&lines), DVec2::ZERO).pieces, built.pieces);
     }
 
+    #[test]
+    fn points_repeated_many_times_leave_the_directions_around_them() {
+        // Each point a thousand times: north to south, then west to east
+        let points: Vec<DVec2> = [[0.1, 0.1], [0.1, 0.2], [0.2, 0.2]]
+            .iter()
+            .flat_map(|&p| [DVec2::from(p); 1000])
+            .collect();
+        let lines = Lines {
+            start: &[0, points.len() as u32],
+            points: &points,
+        };
+        let nodes = [points[0], points[2999]];
+        let (built, bends) = build_bent(&nodes, &[0, 1], Some(&lines), DVec2::ZERO);
+        // The bends of the pieces that go from a point towards another, the first and the last of each direction
+        let of = |axis: usize| {
+            let mut found: Vec<(f32, [f32; 2])> = built
+                .pieces
+                .iter()
+                .zip(&bends)
+                .filter(|(piece, _)| piece.from[axis] < piece.to[axis])
+                .map(|(piece, &bend)| (piece.from[axis], bend))
+                .collect();
+
+            found.sort_by(|a, b| a.0.total_cmp(&b.0));
+
+            (found[0].1[0], found[found.len() - 1].1[1])
+        };
+
+        // South (1) from its start, east (0) after it; then east, coming from the south
+        assert_eq!((of(1), of(0)), ((1.0, 0.0), (1.0, 0.0)));
+    }
+
     fn middle(q: &Piece) -> DVec2 {
         DVec2::new(f64::from(q.from[0] + q.to[0]), f64::from(q.from[1] + q.to[1])) / 2.0
     }
@@ -530,6 +569,13 @@ mod tests {
         let length = |q: &Piece| f64::from((q.to[0] - q.from[0]).hypot(q.to[1] - q.from[1]));
 
         assert!(p.pieces.iter().all(|q| length(q) <= p.grid.size * 1.001));
+
+        // From 0 to 1 along the edge, each piece from where the one before ends
+        let mut fractions: Vec<[f32; 2]> = p.pieces.iter().map(|q| q.fractions).collect();
+
+        fractions.sort_by(|a, b| a[0].total_cmp(&b[0]));
+        assert!(fractions[0][0].abs() < 1e-6 && (fractions[fractions.len() - 1][1] - 1.0).abs() < 1e-6);
+        assert!(fractions.windows(2).all(|two| (two[0][1] - two[1][0]).abs() < 1e-6));
     }
 
     #[test]
@@ -580,10 +626,12 @@ mod tests {
             start: &[0, 3],
             points: &points,
         };
-        // Edge 0 along a line with a point not a number, edge 1 to a node at infinity: no piece reaches them
-        let p = build(&nodes, &[0, 1, 0, 2], Some(&lines), nodes[0]);
+        // Edge 0 along a line with a point not a number, edge 1 to a node at infinity: no piece reaches them; edge 2
+        // between two good nodes keeps its own
+        let p = build(&nodes, &[0, 1, 0, 2, 0, 1], Some(&lines), nodes[0]);
 
         assert!(p.grid.len() < 100_000, "{}", p.grid.len());
+        assert!(p.pieces.iter().any(|q| q.edge == 2), "the good edge's pieces");
         assert!(
             p.pieces
                 .iter()

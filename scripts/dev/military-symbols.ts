@@ -597,6 +597,7 @@ for (const set of SYMBOL_SETS) {
     const frames: number[] = [];
     const modifiers: number[] = [];
     const icons: number[] = [];
+    const undrawnRows: number[] = [];
 
     for (let row = 0; row < numberRows; row++) {
       const symbol = symbolOf(numberSidc(set, row, entity));
@@ -611,9 +612,11 @@ for (const set of SYMBOL_SETS) {
       } catch (error) {
         if (!(error instanceof Undrawn)) throw error;
         icons.push(NONE);
-        if (row === 0) undrawn.push(`${set} ${entity}`);
+        undrawnRows.push(row);
       }
     }
+    if (undrawnRows.length)
+      undrawn.push(`${set} ${entity}${undrawnRows.length < numberRows ? ` (rows ${undrawnRows.join(' ')})` : ''}`);
     entities[entity] = [numberFrameRows.index(frames), packed(icons), packed(modifiers)];
   }
 
@@ -901,22 +904,6 @@ out.table(widths, ([unit, width]) => {
   out.f32(width);
 });
 out.f32(unknownWidth);
-writeFileSync(join(root, 'crates/domain/layers/data/defense/symbols.bin'), out.bytes());
-// The codes the tables hold, for the script that records milsymbol's rendering of some of them
-// (scripts/test/military-symbols-fixture.ts): the tables themselves are not read back in TypeScript
-writeFileSync(
-  join(root, 'tests/fixtures/military-symbols-codes.json'),
-  `${JSON.stringify({
-    letterAffiliations: LETTER_AFFILIATIONS,
-    letters: Object.keys(letters),
-    sets: Object.fromEntries(
-      Object.entries(sets as Record<string, SetTables>).map(([set, of]) => [
-        set,
-        { entities: Object.keys(of.entities), m1: Object.keys(of.m1), m2: Object.keys(of.m2) },
-      ]),
-    ),
-  })}\n`,
-);
 console.log(
   `${letterCodes.length} letter codes, ${Object.values(sets).length} symbol sets, ${data.paths.length} paths, ${data.draws.length} draws, ${data.parts.length} parts, ${(out.bytes().length / 1024).toFixed(0)} KB`,
 );
@@ -938,13 +925,18 @@ interface SetTables {
   support: Record<string, Row>;
 }
 
+/** An icon put together here, its shapes themselves rather than their index */
+type Drawn = [before: number, after: Shape[], box: Box];
+
 /** A symbol from the tables, as `defense::symbols` composes it: the parts in milsymbol's order (frame, icon,
  * modifier, affiliation's letter), what each draws first in reverse order, then what each draws after */
-const composed = (list: (Part | undefined)[], anchor: number[]) => {
+const composed = (list: (Part | Drawn | undefined)[], anchor: number[]) => {
   const drawn = list.filter((part) => part !== undefined);
-  const shapes = [...drawn.map((part) => part[0]).reverse(), ...drawn.map((part) => part[1])].flatMap((index) =>
-    index === NONE ? [] : data.draws[index],
-  );
+  const shapes = [...drawn.map((part) => part[0]).reverse(), ...drawn.map((part) => part[1])].flatMap((drawing) => {
+    if (Array.isArray(drawing)) return drawing;
+
+    return drawing === NONE ? [] : data.draws[drawing];
+  });
   const box: [number, number, number, number] = [100, 100, 100, 100];
 
   for (const [, , [x1, y1, x2, y2]] of drawn) {
@@ -1064,12 +1056,10 @@ for (let i = 0; i < 4000; i++) {
     ...(m1 === '00' ? [] : shapesOf(at(of.m1[m1] ?? NONE, row))),
     ...(m2 === '00' ? [] : shapesOf(at(of.m2[m2] ?? NONE, row))),
   ];
-  const iconPart: Part | undefined = shapes.length
-    ? [NONE, draws.index(shapes), of.boxes[entity] ?? [50, 50, 150, 150]]
+  const iconPart: Drawn | undefined = shapes.length
+    ? [NONE, shapes, of.boxes[entity] ?? [50, 50, 150, 150]]
     : undefined;
 
-  // The check's own draws were added after `data.draws` was taken: read them from the table
-  data.draws = draws.values();
   compare(
     numberSidc(set, row, entity + m1 + m2, amplifier),
     composed(
@@ -1086,3 +1076,22 @@ if (failures.length)
   console.log(`${failures.length} of 8000 differ (milsymbol's | the tables'):\n${failures.join('\n')}`);
 if (failures.length > 4) throw new Error(`${failures.length} of 8000 codes differ from milsymbol`);
 if (!failures.length) console.log('8000 codes at random: the tables give what milsymbol draws');
+
+// ---- Written, once checked ----
+
+writeFileSync(join(root, 'crates/domain/layers/data/defense/symbols.bin'), out.bytes());
+// The codes the tables hold, for the script that records milsymbol's rendering of some of them
+// (scripts/test/military-symbols-fixture.ts): the tables themselves are not read back in TypeScript
+writeFileSync(
+  join(root, 'tests/fixtures/military-symbols-codes.json'),
+  `${JSON.stringify({
+    letterAffiliations: LETTER_AFFILIATIONS,
+    letters: Object.keys(letters),
+    sets: Object.fromEntries(
+      Object.entries(sets as Record<string, SetTables>).map(([set, of]) => [
+        set,
+        { entities: Object.keys(of.entities), m1: Object.keys(of.m1), m2: Object.keys(of.m2) },
+      ]),
+    ),
+  })}\n`,
+);

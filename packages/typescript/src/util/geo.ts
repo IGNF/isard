@@ -3,8 +3,6 @@
  * sent to the engine, the tiles of a view, the flights, the label candidates of the vector tiles.
  */
 
-import { clamp } from './math.ts';
-
 /** Radians in a degree */
 export const RAD = Math.PI / 180;
 
@@ -18,7 +16,7 @@ export const mercatorX = (lon: number): number => {
 
 /** Mercator y of a latitude (degrees), clamped to the edges of the map */
 export const mercatorY = (lat: number): number => {
-  const phi = clamp(lat, -MAX_LAT, MAX_LAT) * RAD;
+  const phi = Math.max(-MAX_LAT, Math.min(MAX_LAT, lat)) * RAD;
 
   return 0.5 - Math.log(Math.tan(Math.PI / 4 + phi / 2)) / (2 * Math.PI);
 };
@@ -37,7 +35,3 @@ export const latitude = (y: number): number => {
 export const toMercator = ([lon, lat]: readonly [number, number, ...unknown[]]): [x: number, y: number] => {
   return [mercatorX(lon), mercatorY(lat)];
 };
-
-/** A tile's URL from its source's template: every {z}, {x} and {y} replaced (`z` a level, or a WMTS matrix's id) */
-export const tileUrl = (template: string, z: number | string, x: number, y: number): string =>
-  template.replaceAll('{z}', String(z)).replaceAll('{x}', String(x)).replaceAll('{y}', String(y));

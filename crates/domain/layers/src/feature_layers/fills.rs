@@ -3,8 +3,8 @@
 //!
 //! Its triangles (`isard_graphic_engine::scene::shapes`) are drawn as they are. On flat ground, into the frame. Over
 //! the relief a fill must lie on the ground, hills and valleys alike: it is drawn into the ground's pages composed
-//! under it (`isard_graphic_engine::renderer::draping`), each from the page's own view, over the raster layers there;
-//! the ground then shows it as it shows them. `overlaid` tells the ground what it draws there, `take_pages` gives it
+//! under it (`isard_graphic_engine::renderer::ground_pages`), each from the page's own view, over the raster layers there;
+//! the ground then shows it as it shows them. `page_content` tells the ground what it draws there, `take_pages` gives it
 //! the pages to draw into, `prepare` lists them (`stages`).
 //!
 //! The triangles are cut along a grid fine enough for the layer (`shapes::square_for`) and sorted by square, their
@@ -13,15 +13,15 @@
 
 use crate::Frame;
 use glam::DVec2;
-use isard_graphic_engine::renderer::draping::{ComposedPages, Overlaid, OverlaidPages, PageScale, page_zoom};
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources};
 use isard_graphic_engine::renderer::feature_tables::{FeatureTables, Layout};
 use isard_graphic_engine::renderer::graph::Layering;
 use isard_graphic_engine::renderer::graph::Listed;
+use isard_graphic_engine::renderer::ground_pages::{GroundPages, LayerPages, PageContent, PageScale, page_zoom};
 use isard_graphic_engine::scene::pieces::{Grid, ranges_into};
 use isard_graphic_engine::scene::shapes::{self, OwnedPolygons, Pick, Polygons, Vertex, picks_of};
-use isard_graphic_engine::scene::split;
-use isard_map::camera::visible::Visible;
+use isard_graphic_engine::scene::{split, world_shift};
+use isard_map::camera::visible::{Look, Visible};
 use isard_map::map::layer::FrameScene;
 use isard_rhi::memory::{Buffer, BufferUse, Gpu};
 use isard_rhi::memory::{Group, Handle};
@@ -59,7 +59,7 @@ pub struct FillLayer {
     ranges: Vec<(u32, u32)>,
     list: DrawList,
     /// Over the relief, the ground's pages composed this frame and its list into each
-    pages: OverlaidPages,
+    pages: LayerPages,
 }
 
 impl FillLayer {
@@ -84,7 +84,7 @@ impl FillLayer {
             visible: Visible::default(),
             ranges: Vec::new(),
             list: DrawList::default(),
-            pages: OverlaidPages::default(),
+            pages: LayerPages::default(),
         };
 
         layer.set_geometry(gpu, polygons, feature);
@@ -120,25 +120,25 @@ impl FillLayer {
     /// geometry's serial and its style as written (a new geometry or style draws again the pages it reaches into
     /// alone). None while it draws nothing
     #[must_use]
-    pub fn overlaid(&self, zoom: f64) -> Option<Overlaid> {
+    pub fn page_content(&self, zoom: f64) -> Option<PageContent> {
         if self.all == 0 || !self.features.layer.shows(zoom) {
             return None;
         }
 
         let max = self.grid.min + DVec2::new(f64::from(self.grid.cols), f64::from(self.grid.rows)) * self.grid.size;
 
-        Some(Overlaid {
+        Some(PageContent {
             pieces: vec![(
                 (self.grid.min, max),
                 self.serial.rotate_left(32) ^ self.features.drawn_as(page_zoom(zoom)),
             )],
             state: 0,
-            ..Overlaid::default()
+            ..PageContent::default()
         })
     }
 
-    /// The ground's pages composed this frame under it (`overlaid`), for its lists to draw into; none on flat ground
-    pub fn take_pages(&mut self, pages: Option<&ComposedPages>) {
+    /// The ground's pages composed this frame under it (`page_content`), for its lists to draw into; none on flat ground
+    pub fn take_pages(&mut self, pages: Option<&GroundPages>) {
         self.pages.take(pages);
     }
 
@@ -155,7 +155,11 @@ impl FillLayer {
         }
 
         let camera = frame.camera;
-        let ((xh, xl), (yh, yl)) = (split(camera.center.x), split(camera.center.y));
+        // The copy of the world the polygons are drawn on, the nearest to the center: beyond the antimeridian too
+        let middle =
+            self.grid.min + DVec2::new(f64::from(self.grid.cols), f64::from(self.grid.rows)) * self.grid.size / 2.0;
+        let shift = world_shift(middle, camera.center);
+        let ((xh, xl), (yh, yl)) = (split(camera.center.x - shift), split(camera.center.y));
 
         frame.gpu.write(
             &self.uniforms,
@@ -168,18 +172,22 @@ impl FillLayer {
         if frame.relief.is_some() {
             self.features
                 .prepare(frame.gpu, page_zoom(camera.zoom), frame.pixel_ratio);
-            self.list_pages(frame);
+            self.list_pages(frame, shift);
 
             return self.pages.any();
         }
         self.pages.take(None);
         self.features.prepare(frame.gpu, camera.zoom, frame.pixel_ratio);
-        // The fills are drawn where they are, on no other copy of the world
         self.ranges.extend_from_slice(self.visible.update(
             &self.grid,
             &self.start,
             frame.view,
-            ((0.0, 0.0), 0.0, 0.0, true),
+            Look {
+                heights: (0.0, 0.0),
+                world_shift: shift,
+                margin: 0.0,
+                inside_far_plane: true,
+            },
         ));
         if self.ranges.is_empty() {
             return false;
@@ -190,16 +198,17 @@ impl FillLayer {
         true
     }
 
-    /// Its lists into the frame's pages (`OverlaidPages`): into each the triangles of the squares reaching into it, as
-    /// on flat ground, from the page's view
-    fn list_pages(&mut self, frame: &Frame) {
+    /// Its lists into the frame's pages (`LayerPages`): into each the triangles of the squares reaching into it, as
+    /// on flat ground, from the page's view; `shift`: the copy of the world they are drawn on, whole worlds east
+    fn list_pages(&mut self, frame: &Frame, shift: f64) {
         // Out of the layer while its lists are made: its grid read meanwhile
         let mut pages = std::mem::take(&mut self.pages);
 
         pages.begin(
             frame.gpu,
             PageScale {
-                center: frame.camera.center,
+                // As the polygons' own offsets: the page is on the first copy of the world
+                center: frame.camera.center - DVec2::new(shift, 0.0),
                 zoom: Some(page_zoom(frame.camera.zoom)),
                 pixel_ratio: frame.pixel_ratio,
             },
@@ -264,18 +273,17 @@ impl isard_map::map::layer::Layer for FillLayer {
         });
     }
 
-    // Over the relief, its lists into the ground's pages a stage each
-    // On flat ground it draws into the frame (`prepare`): no page composed for it
-    fn overlaid(
+    // Over the relief, it is drawn into the ground's pages; on flat ground into the frame (`prepare`), without a page
+    fn page_content(
         &self,
         zoom: f64,
         _bearing: f64,
         relief: bool,
-    ) -> Option<isard_graphic_engine::renderer::draping::Overlaid> {
-        relief.then(|| Self::overlaid(self, zoom)).flatten()
+    ) -> Option<isard_graphic_engine::renderer::ground_pages::PageContent> {
+        relief.then(|| Self::page_content(self, zoom)).flatten()
     }
 
-    fn take_pages(&mut self, pages: Option<&isard_graphic_engine::renderer::draping::ComposedPages>) {
+    fn take_pages(&mut self, pages: Option<&isard_graphic_engine::renderer::ground_pages::GroundPages>) {
         Self::take_pages(self, pages);
     }
 

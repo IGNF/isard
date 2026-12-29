@@ -1,5 +1,8 @@
 //! Domain · widgets — the coordinates control's text: a position written in a CRS, in UTM or in MGRS, as the control
 //! shows it and as a click copies it; does not project the position (the CRS's conversion does) nor draw the control.
+//!
+//! It shows the numbers the French way (`48,8500`) whatever the page's language, and copies them with a point, for a
+//! program to read.
 
 use isard_geodesy::coordinate_text::{french, plain};
 use isard_geodesy::mgrs::{to_mgrs, to_utm, utm_text};

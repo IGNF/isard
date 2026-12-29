@@ -1,8 +1,8 @@
-//! The map's settings (sent again to each new engine), its methods of time (`map.setTime`, `play`, `setSun`…) and its description's keys in the
-//! public API, declared once for every binding. Never compiled: wasm-facade reads it (`wasm-facade.toml`). A method's
-//! `map = "<jsName>"` is the call of the map module's object behind it (`MapModel`, `bindings/map`), which keeps the
-//! map across the page's engines; `option` the map's option that the bindings take again through it (`<isard-map>`'s
-//! attribute, `<IsardMap>`'s prop).
+//! The map's settings (sent again to each new engine), its methods of time (`map.setTime`, `play`, `setSun`…) and its
+//! description's keys in the public API, declared once for every binding. Never compiled: wasm-facade reads it
+//! (`wasm-facade.toml`). A method's `map = "<jsName>"` is the call of the map module's object behind it (`MapModel`,
+//! `bindings/map`), which keeps the map across the page's engines; `option` the map's option that the bindings take
+//! again through it (`<isard-map>`'s attribute, `<IsardMap>`'s prop).
 
 /// The color behind the map, as the map keeps it (its `settings`)
 #[api(settings)]
@@ -31,7 +31,6 @@ pub struct MapSettings {
     /// (`MapLibre`'s `setSky`); default none: the background color; undefined removes them
     #[api(
         store = "atmosphere",
-        convert = "atmosphereSettings",
         engine = "setAtmosphere",
         ts = "AtmosphereOptions | undefined",
         py = "dict[str, Any] | None",
@@ -155,7 +154,8 @@ pub struct SunOptions {
 /// How the map's clock runs (`GeoMap.play`)
 #[api(keywords)]
 pub struct ClockOptions {
-    /// The map's milliseconds a millisecond of the page: 3600 an hour a second (default 1, or the one set before)
+    /// The map's milliseconds a millisecond of the page: 3600 an hour a second (default 1, or the one set before);
+    /// below 0 the time runs backwards
     pub speed: Option<f64>,
     /// The times it runs between, and the times `setTime` is held within (default none, or the one set before)
     #[api(ts = "[start: Date | number, end: Date | number]", py = "Sequence[Any]")]
@@ -183,8 +183,8 @@ pub enum TimeEvents {
 
 /// The keys of a map's description (`map.toSpec`, `map.setSpec`), in the order of the SDK's `MapDescription`, whose
 /// JSON Schema is made from it: the scene's settings, the camera, the layers, the controls. A declaration only: what
-/// changes from one description to the next is found by the page (`map/description-state.ts`) until the layers' and
-/// the scene's options are held in Rust
+/// changes from one description to the next is found by the page (`map/description-state.ts`), which
+/// holds the layers' options
 #[api(description)]
 pub enum DescriptionKey {
     /// The preset whose settings the description's own complete
@@ -281,20 +281,24 @@ pub struct BodyOptions {
     pub relief: Option<[f64; 2]>,
 }
 
-/// Sky, horizon and fog over the plane, with the names and meanings of `MapLibre`'s `setSky`
+/// Sky, horizon and fog over the plane, with the names and meanings of `MapLibre`'s `setSky`. The defaults are isard's
+/// own, paler and with less fog than `MapLibre`'s, given beside them
 #[api(interface)]
 pub struct AtmosphereOptions {
-    /// A CSS color (default `#9cc7ec`)
+    /// A CSS color (default `#9cc7ec`; `MapLibre`'s: `#88C6FC`)
     pub sky_color: Option<String>,
-    /// (default `#e8f1f8`)
+    /// (default `#e8f1f8`; `MapLibre`'s: `#ffffff`)
     pub horizon_color: Option<String>,
-    /// (default `#f2f5f8`)
+    /// (default `#f2f5f8`; `MapLibre`'s: `#ffffff`)
     pub fog_color: Option<String>,
-    /// Blend from the horizon to the sky color, share of the field of view above the horizon, 0-1 (default 0.6)
+    /// Blend from the horizon to the sky color, share of the field of view above the horizon, 0-1 (default 0.6;
+    /// `MapLibre`'s: 0.8)
     pub sky_horizon_blend: Option<f64>,
-    /// Blend from the horizon to the fog color below the horizon, 0-1 (default 0.7)
+    /// Blend from the horizon to the fog color below the horizon, 0-1: the higher, the slower (default 0.7). isard's
+    /// own meaning: `MapLibre`'s mixes the two colors
     pub horizon_fog_blend: Option<f64>,
-    /// Share of the distance to the far plane over which the ground fades into the fog, 0-1 (default 0.4)
+    /// Where the ground's fog starts, from the eye (0) to the far plane (1: no fog), the way
+    /// `MapLibre`'s goes, whose 0 is the map's center (default 0.6)
     pub fog_ground_blend: Option<f64>,
 }
 
@@ -524,10 +528,8 @@ pub struct GeoMapOptions {
     /// A preset of map options (`IGN_PRESETS`: `'ign'`, `'ign-3d'`, `'ign-ortho-3d'`), the other options over it
     #[api(attribute, ts = "'ign' | 'ign-3d' | 'ign-ortho-3d'")]
     pub preset: Option<Page>,
-    /// The folder isard's files are served from (its engine, `isard_webgpu_bg.wasm`, its modules, `isard_points_bg.wasm`,
-    /// `isard_potree_bg.wasm`, `isard_tiles3d_bg.wasm`, `isard_sog_bg.wasm`, `isard_draco_bg.wasm`, `isard_ktx2_bg.wasm`,
-    /// `isard_collada_bg.wasm`, `isard_ifc_bg.wasm`, `isard_vector_tiles_bg.wasm`, `isard_archives_bg.wasm`, `isard_nitf_bg.wasm`, `isard_regrid_bg.wasm`, `isard_grid_bg.wasm`, and its worker, `decoder.worker.js`): one option for a bundler that moves them, the `…Url` options
-    /// below for each one. `isard/vite` sets it for the whole page; default next to the module
+    /// The folder isard's files are served from: every `isard_*_bg.wasm` of the package's `dist/wasm`, and its worker,
+    /// `decoder.worker.js`. One option for a bundler that moves them, the `…Url` options below for each one. `isard/vite` sets it for the whole page; default next to the module
     #[api(ts = "string | URL")]
     pub assets_url: Option<Page>,
     /// Where to load the engine on WebGPU from (`isard_webgpu_bg.wasm`), when a bundler does not resolve the default URL
@@ -558,8 +560,9 @@ pub struct GeoMapOptions {
     pub glyphs: Option<String>,
     /// Workers decoding 3D Tiles and the model layers' files off the main thread: a count, or false to decode on the main
     /// thread (default: cores - 1, 1 to 4; without workers a model's file is decoded by the same jobs in the page, loaded
-    /// with the first model). False (or 0) also decodes the PNG relief and reprojects the equirectangular rasters on the main thread,
-    /// else done by the vector tiles' workers
+    /// with the first model). False (or 0) also decodes the PNG relief and reprojects the equirectangular rasters on the
+    /// main thread, else done by the vector tiles' workers. Vector tiles are read by a worker whatever is given here: a
+    /// page whose security policy forbids workers shows none
     #[api(ts = "number | false")]
     pub workers: Option<Page>,
     /// Where to load the decoding worker from, when a bundler does not resolve the default URL
@@ -594,7 +597,7 @@ pub struct MapPointerEvent {
 }
 
 /// What 'hoverfeature' found under the pointer
-#[api(interface, types = "types.ts: FeatureHit")]
+#[api(interface)]
 pub struct MapHoverFeatureEvent {
     /// Where the pointer is
     #[api(flatten)]
@@ -729,4 +732,157 @@ pub struct EffectOptions {
     pub order: Option<f64>,
     /// Whether it is drawn (default true)
     pub enabled: Option<bool>,
+}
+
+/// Where a new layer goes: under `before`, or on top of the others (under the labels kept on top)
+#[api(interface, types = "layers/layers.ts: Layer")]
+pub struct Placement {
+    /// The layer it goes under
+    #[api(ts = "Layer")]
+    pub before: Option<Page>,
+}
+
+/// What a pick looks at: within `radius` CSS pixels of the point (default 0), among `layers` (default every layer;
+/// the others hide nothing)
+#[api(interface, types = "layers/layers.ts: Layer")]
+pub struct PickOptions {
+    /// CSS pixels around the point
+    pub radius: Option<f64>,
+    /// The layers looked at
+    #[api(ts = "readonly Layer[]")]
+    pub layers: Option<Page>,
+}
+
+/// A picked feature: its layer handle, its index there (in its tile or node, `node`, for vector tiles and point
+/// clouds) and, for line, circle, fill, extrusion, point cloud and 3D
+/// Tiles layers, the feature itself (a building of 3D Tiles with its properties); for a custom layer that picks, what
+/// its `pick` answers there (`isard/three`: three's nearest `Intersection`)
+#[api(interface, types = "layers/layers.ts: Layer")]
+pub struct FeatureHit {
+    /// Its layer
+    #[api(ts = "Layer")]
+    pub layer: Page,
+    /// Its index in the layer, or in its tile or node
+    pub index: f64,
+    /// Its tile or node, for vector tiles and point clouds
+    pub node: Option<f64>,
+    /// The feature itself, where the layer has it
+    #[api(ts = "Feature | undefined")]
+    pub feature: Page,
+    /// What a custom layer's `pick` answers there
+    #[api(ts = "unknown")]
+    pub object: Option<Page>,
+}
+
+/// The GPU memory of a map's layers (`GeoMap.memory`), bytes
+#[api(interface, types = "layers/layers.ts: Layer")]
+pub struct MapMemory {
+    /// What they may hold (`GeoMapOptions.memory`)
+    pub budget: f64,
+    /// What they hold: the tiles of the 3D Tiles, point clouds and vector tiles, the pools of the rasters' tiles (the
+    /// relief's included), each one's full from its creation
+    pub held: f64,
+    /// Each layer's, bottom first
+    #[api(ts = "{ layer: Layer; bytes: number }[]")]
+    pub layers: Page,
+}
+
+/// The GPU time of a frame (`GeoMap.gpuTimings`), in all and by part (ms)
+#[api(interface, types = "layers/layers.ts: Layer")]
+pub struct MapGpuTimings {
+    /// The frame's number
+    pub frame: f64,
+    /// The whole frame's
+    pub ms: f64,
+    /// The backdrop (sky, globe), the ground (the raster layers over the relief), each layer (with its handle), the
+    /// shadows, the panorama, the viewshed
+    #[api(
+        ts = "{ part: 'backdrop' | 'ground' | 'layer' | 'shadows' | 'panorama' | 'viewshed' | 'projectors' | 'effects'; layer?: Layer; ms: number }[]"
+    )]
+    pub parts: Page,
+}
+
+/// How long `GeoMap.report` records: `seconds` (default 5), the map moved meanwhile to measure its frames
+#[api(interface)]
+pub struct MapReportOptions {
+    /// How long it records (default 5)
+    pub seconds: Option<f64>,
+}
+
+/// A layer as it was at the end of the report: its kind, its mean GPU time a frame (ms, where measured), the GPU
+/// memory it holds (bytes) and its counters (its `stats()`, the raster layers' `GeoMap.stats`)
+#[api(
+    interface,
+    types = "layers/layers.ts: Layer; wasm/isard_webgpu.js: NetworkStats, PointCloudStats, RasterLayerStats, Tiles3dStats"
+)]
+pub struct MapReportLayer {
+    /// Its handle
+    #[api(ts = "Layer")]
+    pub layer: Page,
+    /// What it draws, in a word or two (`'3d tiles'`)
+    pub kind: String,
+    /// Its mean GPU time a frame, milliseconds
+    pub gpu_ms: Option<f64>,
+    /// The GPU memory it holds
+    pub bytes: Option<f64>,
+    /// Its counters
+    #[api(ts = "RasterLayerStats | Tiles3dStats | PointCloudStats | NetworkStats")]
+    pub stats: Option<Page>,
+}
+
+/// A cause of slowness the report found (`isard_map::report`): what it is, how bad, what to do about it, and its layer
+/// if it has one
+#[api(interface, types = "layers/layers.ts: Layer")]
+pub struct MapReportCause {
+    /// What it is
+    #[api(
+        ts = "'slow-frames' | 'gpu-bound' | 'cpu-bound' | 'gpu-layer' | 'long-tasks' | 'still-frames' | 'slow-server' | 'wms' | 'failed-requests' | 'heavy-requests' | 'many-tiles' | 'rasters-waiting' | 'memory-full'"
+    )]
+    pub code: String,
+    /// How bad it is
+    #[api(ts = "'high' | 'medium' | 'low'")]
+    pub severity: String,
+    /// It in a sentence, with its numbers
+    pub message: String,
+    /// What to do about it
+    pub remedy: String,
+    /// The layer it comes from
+    #[api(ts = "Layer")]
+    pub layer: Option<Page>,
+}
+
+/// Where a map spent its time while `GeoMap.report` recorded: its frames (their intervals while drawn one after the
+/// other, the engine's time on the main thread, those drawn while nothing changed), its GPU time by part (WebGPU with
+/// `timestamp-query`, the last third of the recording), the main thread's long tasks (Chromium), the requests of the
+/// page and its workers by server, its layers, its GPU memory, and the causes found with what to do. `JSON.stringify`
+/// gives it whole, its layers by id and kind, for an issue.
+#[api(interface)]
+pub struct MapReport {
+    /// How long it recorded
+    pub seconds: f64,
+    /// Its frames
+    pub frames: MapReportFrames,
+    /// The parts' mean a frame: on a GPU drawing by tiles (Apple's), more than the frame
+    #[api(ts = "{ frames: number; ms: number; parts: MapGpuTimings['parts'] }")]
+    pub gpu: Option<Page>,
+    /// The main thread's tasks over 50 ms
+    #[api(ts = "{ count: number; ms: number; worst: number }")]
+    pub long_tasks: Option<Page>,
+    /// The requests, the servers the most asked first
+    #[api(ts = "{ count: number; bytes: number; failed: number; hosts: MapReportHost[] }")]
+    pub requests: Page,
+    /// Its layers at the end
+    #[api(required)]
+    pub layers: Vec<MapReportLayer>,
+    /// The GPU memory its layers may hold, and hold
+    #[api(ts = "{ budget: number; held: number }")]
+    pub memory: Page,
+    /// What holds the map back, in a word and a sentence with its numbers
+    pub limit: MapReportLimit,
+    /// What slows it down, the most severe first
+    #[api(required)]
+    pub causes: Vec<MapReportCause>,
+    /// It whole, its layers by id and kind: what `JSON.stringify` takes
+    #[api(name = "toJSON", ts = "() => unknown")]
+    pub to_json: Page,
 }

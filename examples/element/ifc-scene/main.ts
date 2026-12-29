@@ -88,13 +88,18 @@ map.on('click', async ({ point }) => {
 
   const { class: type, name, storey: _storey, ...sets } = hit.feature?.properties ?? {};
   const title = document.createElement('p');
+  const kind = document.createElement('b');
   const table = document.createElement('table');
 
-  title.innerHTML = `<b>${type ?? ''}</b> ${name ?? ''} · ${file.name}`;
+  // As text, not HTML: these names come from the file
+  kind.textContent = String(type ?? '');
+  title.append(kind, ` ${name ?? ''} · ${file.name}`);
   Object.entries(sets).forEach(([set, values]) => {
-    const head = table.insertRow().insertCell();
+    const head = document.createElement('th');
 
-    head.outerHTML = `<th colspan="2">${set}</th>`;
+    head.colSpan = 2;
+    head.textContent = set;
+    table.insertRow().append(head);
     Object.entries(values as Record<string, unknown>).forEach(([key, value]) => {
       const row = table.insertRow();
 

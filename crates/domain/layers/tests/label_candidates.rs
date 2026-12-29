@@ -4,20 +4,22 @@
 //! along lines, and every label's text, place and style values (along lines, those whose text fits on its line, as
 //! `MapLibre` places them).
 
-use flate2::read::GzDecoder;
+mod common;
+
+use common::gunzipped;
 use glam::DVec2;
 use isard_layers::labels::candidates::{Candidate, LabelStyle, LabelTile, Overlap, Size, candidates};
 use isard_layers::labels::glyphs;
 use isard_layers::labels::placement::{LABEL_FLOATS, QUAD_FLOATS};
-use isard_layers::labels::tile::{GlyphRanges, label_with_glyphs};
+use isard_layers::labels::tile::{GlyphRanges, TileLabels};
 use isard_layers::maplibre_style::color::parse_css_color;
 use isard_layers::maplibre_style::expression::{Compiler, Context, NoProperties};
 use isard_layers::maplibre_style::json::Json;
-use isard_layers::mvt::{self, GeometryType};
-use isard_system::{Clock, Fetch, FetchError, Request};
+use isard_layers::mvt::writer::LayerWriter;
+use isard_layers::mvt::{self, GeometryType, TileLayer};
+use isard_system::{Clock, Fetch, FetchError, IntoBytes, Request};
 use serde_json::Value;
 use std::collections::HashMap;
-use std::io::Read;
 use std::pin::pin;
 use std::task::{Poll, Waker};
 use std::time::Duration;
@@ -43,7 +45,7 @@ impl Recorded {
             .map(|(key, entry)| {
                 (
                     entry["url"].as_str().unwrap().to_owned(),
-                    format!("{ROOT}/tests/visual/fixtures/{key}.gz"),
+                    format!("tests/visual/fixtures/{key}.gz"),
                 )
             })
             .collect();
@@ -52,12 +54,7 @@ impl Recorded {
     }
 
     fn bytes(&self, url: &str) -> Option<Vec<u8>> {
-        let file = std::fs::File::open(self.0.get(url)?).unwrap();
-        let mut bytes = Vec::new();
-
-        GzDecoder::new(file).read_to_end(&mut bytes).unwrap();
-
-        Some(bytes)
+        Some(gunzipped(self.0.get(url)?))
     }
 }
 
@@ -234,6 +231,120 @@ fn same_label(what: &str, got: &Candidate, e: &Value, zoom: f64) {
     }
 }
 
+/// A tile's labels, their glyph ranges fetched first when its texts lack some: the worker's first tiles of a font
+/// label twice
+async fn label_with_glyphs<F: Fetch<Body: IntoBytes>>(
+    (fetch, clock): (&F, &impl Clock),
+    glyphs: &GlyphRanges,
+    style: &LabelStyle,
+    layers: &[TileLayer],
+    tile: &LabelTile,
+) -> TileLabels {
+    let (labels, missing) = glyphs.label(style, layers, tile, None, clock.now());
+
+    if missing.is_empty() {
+        return labels;
+    }
+    assert_eq!(glyphs.load(fetch, clock, &missing).await, [""; 0]);
+
+    glyphs.label(style, layers, tile, None, clock.now()).0
+}
+
+/// A tile's labels along lines (`got`) against the job's (`expected`, all of the tile's). The job also kept the anchors
+/// where the text does not fit on its line both sides (`MapLibre`'s `resample` leaves them out, and labels such a line's
+/// middle instead): the others must be as the job's. How many of the job's are kept, how many left out, and how many
+/// middles are labelled instead
+fn check_along_lines(
+    what: &str,
+    (got, expected): (&[Candidate], &[Value]),
+    style_json: &str,
+    tile: &LabelTile,
+    advance: impl Fn(&str, char) -> Option<f64>,
+) -> [usize; 3] {
+    let along: Vec<&Candidate> = got.iter().filter(|g| g.along.is_some()).collect();
+    let expected_along: Vec<&Value> = expected.iter().filter(|e| e.get("along").is_some()).collect();
+    let is_at = |g: &Candidate, e: &Value| {
+        e["text"] == g.text.as_str()
+            && e["layer"].as_u64() == Some(g.layer as u64)
+            && close(g.at.x, e["lon"].as_f64().unwrap(), DEGREES)
+            && close(g.at.y, e["lat"].as_f64().unwrap(), DEGREES)
+    };
+    // How long a label of the job is, and the line it recorded around it, as much on both sides (CSS pixels, a tile
+    // 512 across at its level). The text at its size at zoom 18, as `MapLibre` places it, its letters spaced
+    let style: Value = serde_json::from_str(style_json).unwrap();
+    let text_length = |e: &Value| {
+        let layout = &style["layers"][e["layer"].as_u64().unwrap() as usize]["layout"];
+        let spacing = layout["text-letter-spacing"].as_f64().unwrap_or(0.0);
+        let font = e["font"].as_str().unwrap();
+        let ems: f64 = e["text"]
+            .as_str()
+            .unwrap()
+            .chars()
+            .map(|c| advance(font, c).expect("a recorded glyph") / 24.0 + spacing)
+            .sum();
+
+        ems * size_at(&e["size"], 18.0)
+    };
+    let line_length = |e: &Value| {
+        let world = 512.0 * tile.zoom.exp2();
+        let points: Vec<DVec2> = numbers(&e["path"])
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&[lon, lat]| isard_geodesy::crs::mercator(lon, lat) * world)
+            .collect();
+
+        points.windows(2).map(|p| (p[1] - p[0]).length()).sum::<f64>()
+    };
+    let mut missing: Vec<&Value> = Vec::new();
+
+    for (i, e) in expected_along.iter().enumerate() {
+        let text = e["text"].as_str().unwrap();
+        let found = along.iter().find(|g| is_at(g, e));
+
+        if let Some(g) = found {
+            same_label(&format!("{what} along {i} {text:?}"), g, e, tile.zoom);
+        } else {
+            missing.push(e);
+        }
+        // An icon alone is always kept; the line around a shield, drawn upright, was not recorded
+        if text.is_empty() {
+            assert!(found.is_some(), "{what} along {i}: an icon lost");
+        } else if e.get("path").is_some() {
+            let (text_length, line_length) = (text_length(e), line_length(e));
+
+            assert_eq!(
+                found.is_some(),
+                text_length <= line_length,
+                "{what} along {i} {text:?}: {text_length} px on {line_length} px"
+            );
+        }
+    }
+
+    let extra: Vec<&&Candidate> = along
+        .iter()
+        .filter(|g| !expected_along.iter().any(|e| is_at(g, e)))
+        .collect();
+
+    // One of its own is the middle of a line whose anchors the text did not fit at
+    for g in &extra {
+        assert!(
+            missing
+                .iter()
+                .any(|e| e["text"] == g.text.as_str() && e["layer"].as_u64() == Some(g.layer as u64)),
+            "{what}: {:?} at {}, which the job had not",
+            g.text,
+            g.at
+        );
+    }
+
+    let kept = expected_along.len() - missing.len();
+
+    assert_eq!(along.len(), kept + extra.len(), "{what}: one label twice");
+
+    [kept, missing.len(), extra.len()]
+}
+
 #[test]
 fn tiles_are_labelled_as_the_workers_labelled_them() {
     let fixture: Value =
@@ -241,6 +352,7 @@ fn tiles_are_labelled_as_the_workers_labelled_them() {
             .unwrap();
     let recorded = Recorded::new();
     let template = fixture["tiles"].as_str().unwrap();
+    let mut counts = Vec::new();
 
     for case in fixture["cases"].as_array().unwrap() {
         let style_json = String::from_utf8(recorded.bytes(case["style"].as_str().unwrap()).unwrap()).unwrap();
@@ -313,26 +425,12 @@ fn tiles_are_labelled_as_the_workers_labelled_them() {
             same_label(&format!("{what} label {i} {:?}", g.text), g, e, tile.zoom);
         }
 
-        // Along lines, the job also kept the anchors where the text does not fit on its line both sides (`MapLibre`'s
-        // `resample` leaves them out, and labels such a line's middle instead): the others as the job's
-        let along: Vec<&Candidate> = got.iter().filter(|g| g.along.is_some()).collect();
-        let mut kept = 0;
-
-        for (i, g) in along.iter().enumerate() {
-            let same = expected.iter().find(|e| {
-                e["text"] == g.text.as_str()
-                    && e["layer"].as_u64() == Some(g.layer as u64)
-                    && close(g.at.x, e["lon"].as_f64().unwrap(), DEGREES)
-                    && close(g.at.y, e["lat"].as_f64().unwrap(), DEGREES)
-            });
-
-            if let Some(e) = same {
-                same_label(&format!("{what} along {i} {:?}", g.text), g, e, tile.zoom);
-                kept += 1;
-            }
-        }
-        assert!(kept > 0, "{what}: {kept} of the job's labels along lines");
+        counts.push(check_along_lines(&what, (&got, expected), &style_json, &tile, advance));
     }
+
+    // The job's labels along lines kept, those left out, and the middles of lines labelled instead: in each of
+    // the first two cases, 4 of those left out are shields, whose line is not recorded
+    assert_eq!(counts, [[813, 186, 44], [24, 28, 2], [7, 2, 0], [5, 8, 0]]);
 }
 
 #[test]
@@ -364,7 +462,7 @@ fn a_tile_task_labels_its_tile_with_the_glyph_ranges_it_fetches() {
     };
 
     // Before any range is read, the texts along lines are not measured: the labels lack them
-    let (first, missing) = ranges.label(&labels, &layers, &tile, None);
+    let (first, missing) = ranges.label(&labels, &layers, &tile, None, 0.0);
 
     assert!(!missing.is_empty() && first.quads.is_empty());
 
@@ -389,16 +487,18 @@ fn a_tile_task_labels_its_tile_with_the_glyph_ranges_it_fetches() {
             .and_then(|bytes| glyphs::read(&bytes).unwrap().into_iter().find(|g| g.id == u32::from(c)))
             .map(|g| f64::from(g.advance))
     };
+    let has_glyph = |l: &Candidate| {
+        l.text
+            .chars()
+            .any(|c| !c.is_whitespace() && advance(&l.font, c).is_some())
+    };
     let texts = candidates(&labels, &layers, &tile, advance)
         .iter()
-        .filter(|l| !l.text.is_empty())
+        .filter(|l| has_glyph(l))
         .count();
 
-    // Every text with ink shaped: as many labels as the candidates with a text, give or take the texts of no glyph
-    assert!(
-        count > texts * 9 / 10 && count <= texts,
-        "{count} labels of {texts} texts"
-    );
+    // Every text with a glyph shaped, none other
+    assert_eq!(count, texts);
     assert_eq!(got.anchors.len(), count * 2);
     assert_eq!(got.boxes.len(), count * 4);
     assert_eq!(got.styles.len(), count * LABEL_FLOATS);
@@ -408,7 +508,7 @@ fn a_tile_task_labels_its_tile_with_the_glyph_ranges_it_fetches() {
         assert!(char::from_u32(quad[5] as u32).is_some_and(|c| !c.is_whitespace()));
     }
     // The ranges read are kept: the same tile labels at once the second time
-    assert_eq!(ranges.label(&labels, &layers, &tile, None).1, Vec::new());
+    assert_eq!(ranges.label(&labels, &layers, &tile, None, 0.0).1, Vec::new());
 }
 
 #[test]
@@ -451,7 +551,7 @@ fn the_tiles_cut_from_a_source_tile_put_back_by_rank_give_its_labels_in_its_orde
         .into_iter()
         .flat_map(|(dx, dy)| {
             let at = DVec2::new(f64::from(2 * x + dx), f64::from(2 * y + dy)) / n;
-            let part = ranges.label(&labels, &layers, &tile, Some([at, at + 1.0 / n])).0;
+            let part = ranges.label(&labels, &layers, &tile, Some([at, at + 1.0 / n]), 0.0).0;
 
             (0..part.layers.len())
                 .map(|i| {
@@ -541,6 +641,9 @@ fn a_tile_s_labels_carry_their_glyphs_bitmaps_and_their_icons_laid_out_from_the_
     let texels: u32 = got.glyphs.chunks(4).map(|g| g[2] * g[3]).sum();
 
     assert_eq!(texels as usize, got.bitmaps.len());
+    // Icons among the quads, and glyphs
+    assert!(got.quads.chunks(QUAD_FLOATS).any(|quad| quad[9] < 0.0));
+    assert!(got.quads.chunks(QUAD_FLOATS).any(|quad| quad[9] >= 0.0));
     for quad in got.quads.chunks(QUAD_FLOATS) {
         let label = quad[0] as usize;
 
@@ -571,7 +674,14 @@ fn a_tile_task_packs_its_labels_with_the_tile() {
     let layers = style.get("layers").unwrap().to_string();
     let glyphs = style.get("glyphs").and_then(Json::as_str).unwrap();
     let plain = TaskStyle::to_json(&layers, fixture["tiles"].as_str().unwrap(), 14, RoofMode::Data);
-    let style = TaskStyle::read(TaskStyle::with_labels(&plain, &layers, glyphs, false).as_bytes()).unwrap();
+    let style = TaskStyle::read(
+        TaskStyle::with_labels(
+            &plain,
+            &format!(r#"{{"glyphs":"{glyphs}","roofs":false,"layers":{layers}}}"#),
+        )
+        .as_bytes(),
+    )
+    .unwrap();
     // A tile of the source's deepest level, and one of its quarters two levels deeper: the labels placed in it alone
     let packed = |z: u8, x: u32, y: u32, labels_alone: bool| {
         let task = VectorTileTask {
@@ -642,4 +752,100 @@ fn a_text_along_a_line_is_not_anchored_where_its_line_comes_in_from_the_next_til
 
         assert!(path.windows(2).any(|s| s[0] != s[1]), "{:?} at {:?}", c.text, c.at);
     }
+}
+
+/// A feature of a test's tile: its geometry's type, its name, its rank, its lists of points
+type TestFeature<'a> = (GeometryType, &'a str, f64, Vec<Vec<[i32; 2]>>);
+
+/// The labels of features of the tile of level 0 under a symbol layer's
+/// `layout`, at a zoom: each its text and its longitude as tile units of 4096
+fn labels(features: &[TestFeature<'_>], layout: &str, zoom: f64) -> Vec<(String, i64, Candidate)> {
+    let mut layer = LayerWriter::default();
+    let mut tile = Vec::new();
+
+    for (kind, name, rank, lists) in features {
+        let properties = [("name", mvt::Value::String(name)), ("rank", mvt::Value::Number(*rank))];
+
+        layer.feature(None, *kind, properties.into_iter(), lists);
+    }
+    layer.finish("l", 4096, &mut tile);
+
+    let style = format!(r#"{{"layers":[{{"id":"s","type":"symbol","source-layer":"l","layout":{layout}}}]}}"#);
+    let tile_at = LabelTile {
+        z: 0,
+        x: 0,
+        y: 0,
+        zoom,
+        roofs: false,
+    };
+
+    candidates(
+        &LabelStyle::from_json(&Json::parse(&style).unwrap()),
+        &mvt::decode(&tile, |_| true).unwrap(),
+        &tile_at,
+        |_, _| Some(12.0),
+    )
+    .into_iter()
+    .map(|label| {
+        let x = ((label.at.x + 180.0) / 360.0 * 4096.0).round() as i64;
+
+        (label.text.clone(), x, label)
+    })
+    .collect()
+}
+
+#[test]
+fn the_tokens_of_a_field_are_replaced_by_zoom_too_and_empty_braces_stay() {
+    let point = [(GeometryType::Point, "Paris", 1.0, vec![vec![[2048, 2048]]])];
+    let text = |field: &str| {
+        labels(&point, &format!(r#"{{"text-field":{field}}}"#), 9.0)[0]
+            .0
+            .clone()
+    };
+
+    assert_eq!(text(r#"{"stops":[[8,"{name}!"],[10,"{rank}"]]}"#), "Paris!");
+    assert_eq!(text(r#""{} {name}""#), "{} Paris");
+    assert_eq!(text(r#""a {b {name}""#), "a {b Paris");
+}
+
+#[test]
+fn a_polygon_is_labelled_inside_and_each_of_several() {
+    let square = |x: i32| vec![[x, 1000], [x + 800, 1000], [x + 800, 1800], [x, 1800]];
+    let found = labels(
+        &[(GeometryType::Polygon, "a", 1.0, vec![square(1000), square(2500)])],
+        r#"{"text-field":"{name}"}"#,
+        0.0,
+    );
+
+    assert_eq!(found.iter().map(|(_, x, _)| *x).collect::<Vec<_>>(), [1400, 2900]);
+}
+
+#[test]
+fn a_line_center_label_stands_at_the_middle_of_each_line() {
+    let lines = vec![vec![[500, 2000], [1500, 2000]], vec![[2000, 2000], [4000, 2000]]];
+    let found = labels(
+        &[(GeometryType::Line, "a", 1.0, lines)],
+        r#"{"text-field":"{name}","symbol-placement":"line-center"}"#,
+        0.0,
+    );
+
+    assert_eq!(found.iter().map(|(_, x, _)| *x).collect::<Vec<_>>(), [1000, 3000]);
+    assert!(
+        found
+            .iter()
+            .all(|(_, _, label)| label.path.is_some() && label.along.is_some())
+    );
+}
+
+#[test]
+fn the_least_sort_key_is_placed_first() {
+    let point = |name, rank| (GeometryType::Point, name, rank, vec![vec![[2048, 2048]]]);
+    let found = labels(
+        &[point("minor", 9.0), point("major", 1.0)],
+        r#"{"text-field":"{name}","symbol-sort-key":["get","rank"],"text-letter-spacing":0.2}"#,
+        0.0,
+    );
+
+    assert_eq!([found[0].0.as_str(), found[1].0.as_str()], ["major", "minor"]);
+    assert!((found[0].2.letter_spacing - 0.2).abs() < 1e-12);
 }

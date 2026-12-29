@@ -11,9 +11,7 @@
 
 /** What a brick is in a map's description: a layer, a control, or settings of the scene */
 export type BrickSpec =
-  | { layer: Record<string, unknown> }
-  | { control: Record<string, unknown> }
-  | { scene: Record<string, unknown> };
+  { layer: Record<string, unknown> } | { control: Record<string, unknown> } | { scene: Record<string, unknown> };
 
 export interface Brick {
   /** Its group in the palette */

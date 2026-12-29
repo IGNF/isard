@@ -13,7 +13,7 @@ lidar.setStyle({ colorBy: 'elevation', classifications: { 66: { visible: false }
 lidar.getStyle(); // the current style, a PointCloudStyle
 lidar.stats(); // { points, nodes, loaded, inFlight, gpuMb, known, files }
 lidar.info(); // { points, format, wkt, center, altitudes } once the head of the file is read
-map.pickFeature(point, { layers: [lidar] }); // feature: a Point, properties { classification, intensity, altitude… }
+await map.pickFeature(point, { layers: [lidar] }); // feature: a Point, properties { classification, intensity, altitude… }
 ```
 
 ```python [Python]
@@ -45,10 +45,10 @@ A 3D Tiles point cloud (`.pnts`, glTF points in a `tileset.json`) is drawn by th
 
 ## Loading
 
-The octree is traversed by screen-space error, as Potree does: nodes taken by priority (the nearest, the coarsest and
-those near the middle of the screen first), each refined while the spacing of its points covers more than
-`maxScreenSpaceError` pixels (1.5), until `pointBudget` points are selected (3 000 000). Points refine additively: a
-node's points stay under its children's. The nodes in view are requested in that order, their downloads aborted when
+The octree's nodes are taken by priority (the nearest, the coarsest and those near the middle of the screen first)
+under a point budget, as in Potree. Each is refined while the spacing of its points covers more than
+`maxScreenSpaceError` pixels (1.5), where Potree goes by the size of the node on the screen, until
+`pointBudget` points are selected (3 000 000). Points refine additively: a node's points stay under its children's. The nodes in view are requested in that order, their downloads aborted when
 they leave the selection; past the map's GPU memory budget ([`memory`](../guide/devices#gpu-memory)), shared with the
 other layers' tiles, the nodes least recently drawn are unloaded.
 
@@ -132,16 +132,16 @@ definition, an EPT's EPSG name), read by the engine (`isard_geodesy::file_crs`, 
 EPSG code naming a built-in CRS (Lambert-93, the CC zones, UTM: see [projections](../guide/projections)) or one
 registered with `registerCrs`; `crs` gives another (`proj4('EPSG:2992')`, or any object with `forward` and `inverse`).
 Natively the same: the CRS built in, the application's own only when it is not (`add_point_cloud`'s `resolve`). The
-page's CRS is called on a grid of each node (9 × 9 positions at most, one every 125 m), every point interpolated in it: exact
-to well under a millimetre, any projection, in the workers.
+page's CRS is called on a grid of each node (9 × 9 positions at most, one every 125 m), every point interpolated in it, in the
+workers: within a millimetre of the exact position (tested in `crates/domain/layers/src/lidar/frame.rs`).
 
-Heights: the engine's are ellipsoidal (those of 3D Tiles, and of the IGN's relief raised by the geoid). The engine
-reads from the file whether its altitudes are in NGF-IGN69 (Lambert-93, the CC zones, a WKT naming IGN69 or NGF) and the
-metres of a unit of z (its vertical unit, a US survey foot…); `geoid` and `verticalScale` say otherwise. Altitudes in
-NGF-IGN69 are raised by the RAF20 geoid height. `verticalOffset` adds
-metres to the altitudes where the cloud stands: a scan not georeferenced, its floor above zero, set on the ground
-(`verticalOffset: -2.55` for a floor at 2.55 m); the camera then turns about it, not about the ground under it. Its
-colors by altitude (`elevationRange`) and `pointCloudInfo`'s altitudes stay the file's.
+Heights: the engine's are ellipsoidal (those of 3D Tiles, and of the IGN's relief raised by the geoid). The engine reads
+from the file whether its altitudes are above the French geoid (Lambert-93, the CC zones, a WKT naming IGN69, NGF or an
+overseas height: Réunion 1989, Guadeloupe 1988…) and the metres of a unit of z (its vertical unit, a US survey foot…);
+`geoid` and `verticalScale` say otherwise. Those altitudes are raised by the height of the place's geoid grid (RAF20 in
+mainland France). `verticalOffset` adds metres to the altitudes where the cloud stands: a scan not georeferenced, its
+floor above zero, set on the ground (`verticalOffset: -2.55` for a floor at 2.55 m); the camera then turns about it, not
+about the ground under it. Its colors by altitude (`elevationRange`) and `pointCloudInfo`'s altitudes stay the file's.
 
 ## Style
 
@@ -154,7 +154,7 @@ colors by altitude (`elevationRange`) and `pointCloudInfo`'s altitudes stay the 
 | `pointSize`, `maxPointSize` | CSS pixels (2, 4) |
 | `sizeMode` | `'adaptive'` (the spacing of the finest level drawn there, at the point's distance, between the two sizes) or `'fixed'` |
 | `shape` | `'circle'` or `'square'` |
-| `edl` | Eye-Dome Lighting: each point shaded by the depth of its neighbours on screen, the relief of a cloud without colors or normals read at once; `true`, or `{ strength, radius }` |
+| `edl` | Eye-Dome Lighting: each point shaded by the depth of its neighbours on screen, the relief of a cloud without colors or normals read at once; `true`, or `{ strength, radius }`. `strength` is 1 by default; it is on Potree's scale, whose viewer starts at 0.4 |
 | `maxScreenSpaceError`, `pointBudget` | see [loading](#loading) |
 
 The engine reads the style (`isard_layers::lidar::style::PointCloudStyle`): a malformed one (a color that is not a

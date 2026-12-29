@@ -1,6 +1,6 @@
 // The vector tiles' lines (after `features/lines.wgsl` and the declarations of `vectors.rs`): their joins as
-// `line-join` says (round, miter, bevel), their offset (`line-offset`, the feature's second size), their translation along the ground,
-// their blur (`line-blur`) and their pattern (`line-pattern`) from the icon atlas
+// `line-join` says (round, miter, bevel), their offset (`line-offset`, the feature's second size), their translation
+// along the ground, their blur (`line-blur`) and their pattern (`line-pattern`) from the icon atlas
 
 struct Bent {
   @builtin(vertex_index) index: u32,
@@ -93,8 +93,8 @@ fn vertex_bent(b: Bent) -> BentOut {
   let f = u32(entry.x);
   let e0 = piece_clip(p, lift, false, 0.0);
   let e1 = piece_clip(p, lift, false, 1.0);
-  // The part in front of the eye: a street passing under the camera cut there (`eye_span`), its cut ends no ends
-  let span = eye_span(p, lift, false, e0, e1);
+  // The part in front of the eye: a street passing under the camera cut there (`piece_span`), its cut ends no ends
+  let span = piece_span(p, lift, false, e0, e1);
   let cut = vec2<bool>(span.x > 0.0, span.y < 1.0);
   // (branches, not `select`, which would sample the ground twice more for every piece)
   var c0 = e0;
@@ -184,6 +184,8 @@ fn vertex_bent(b: Bent) -> BentOut {
 
   let pushed = half_width * cap_length;
   let along = select(select(t * len, len + pushed, cap > 0.0), -pushed, cap < 0.0);
+  // In widths of this piece, its perspective counted: exact in the ground's pages, the only place dashed lines are
+  // drawn (`tiles::list_draws`), seen from straight above. In a tilted view the dashes would break at each joint
   let dash = mix(p.fractions.x, p.fractions.y, at_piece) * entry.y * view.up.w * pixel_ratio() / max(width, 1e-3);
 
   out.color = color;
@@ -202,6 +204,13 @@ fn vertex_bent(b: Bent) -> BentOut {
   out.near = near;
 
   return out;
+}
+
+// How far past each of its ends a dash is drawn, in line widths, `across` line widths from the line's middle, for the
+// line's cap (0 butt, 1 round, 2 square). As MapLibre's, a round cap rounds the dashes, a square one lengthens only the
+// ends of the line
+fn dash_reach(cap: i32, across: f32) -> f32 {
+  return select(0.0, sqrt(max(0.25 - across * across, 0.0)), cap == 1);
 }
 
 @fragment
@@ -237,17 +246,14 @@ fn fragment_bent(in: BentOut) -> @location(0) vec4<f32> {
     }
   }
 
-  // Blurred: the edge fading over that many pixels
-  let blur = in.extra.x;
-  var alpha = select(clamp(half - d + 0.5, 0.0, 1.0), clamp((half - d + 0.5) / blur, 0.0, 1.0), blur > 1.0);
+  // The edge fades over a pixel, and over as many more as it is blurred (MapLibre's `line-blur`)
+  var alpha = clamp((half - d + 0.5) / (max(in.extra.x, 0.0) + 1.0), 0.0, 1.0);
 
-  // A dash has the caps of its line (0 butt, 1 round, 2 square): half a width past each end, round ones less
-  // towards the line's edges
+  // Round dashes reach less far towards the line's edges
   let across = in.at.x / max(in.shape.x, 1e-3);
   let cap = i32(line.params.y);
-  let reach = select(select(0.0, 0.5, cap == 2), sqrt(max(0.25 - across * across, 0.0)), cap == 1);
 
-  alpha *= dashed(in.at.z, w, reach);
+  alpha *= dashed(in.at.z, w, dash_reach(cap, across));
 
   if (alpha <= 0.0) {
     discard;

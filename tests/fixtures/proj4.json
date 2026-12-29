@@ -1,5 +1,5 @@
 {
-  "generator": "scripts/test/proj4-fixture.ts: proj4 definitions, `read` whether isard must read them and `code` the built-in EPSG code they are (the script's table), each point's `x`, `y`, `convergence` (degrees) and `scale` from  (`proj`, `proj -V`)",
+  "generator": "scripts/test/proj4-fixture.ts: proj4 definitions, `read` whether isard must read them and `code` the built-in EPSG code they are (the script's table), each point's `x`, `y`, `convergence` (degrees) and `scale` from PROJ 9.8.0 (`proj`, `proj -V`)",
   "tolerance": {
     "metres": 0.001,
     "convergence": 0.000001,
@@ -998,6 +998,29 @@
       ]
     },
     {
+      "what": "NAD83, a null shift from WGS 84 in EPSG",
+      "definition": "+proj=utm +zone=18 +datum=NAD83 +units=m",
+      "read": true,
+      "code": null,
+      "points": [
+        {
+          "lon": -73.98,
+          "lat": 40.75,
+          "x": 586107.553302,
+          "y": 4511505.635777,
+          "convergence": 0.66585579,
+          "scale": 0.99969126
+        }
+      ]
+    },
+    {
+      "what": "GGRS87 by its name",
+      "definition": "+proj=tmerc +lat_0=0 +lon_0=24 +k=0.9996 +x_0=500000 +y_0=0 +datum=GGRS87",
+      "read": false,
+      "code": null,
+      "points": []
+    },
+    {
       "what": "Lambert-93 by its code",
       "definition": "+init=epsg:2154",
       "read": true,
@@ -1094,6 +1117,66 @@
       ]
     },
     {
+      "what": "a conic of two parallels, no latitude of origin",
+      "definition": "+proj=lcc +lat_1=49 +lat_2=44 +lon_0=3 +ellps=GRS80",
+      "read": true,
+      "code": null,
+      "points": [
+        {
+          "lon": 3,
+          "lat": 46.5,
+          "x": 0,
+          "y": 5698643.37622,
+          "convergence": 0,
+          "scale": 0.99905109
+        }
+      ]
+    },
+    {
+      "what": "a conic of one parallel, no latitude of origin",
+      "definition": "+proj=lcc +lat_1=45 +lon_0=3 +ellps=GRS80",
+      "read": true,
+      "code": null,
+      "points": [
+        {
+          "lon": 3,
+          "lat": 46.5,
+          "x": 0,
+          "y": 166738.762435,
+          "convergence": 0,
+          "scale": 1.00034472
+        }
+      ]
+    },
+    {
+      "what": "a conic without parallels",
+      "definition": "+proj=lcc +ellps=GRS80",
+      "read": false,
+      "code": null,
+      "points": []
+    },
+    {
+      "what": "a conic of a latitude of origin only",
+      "definition": "+proj=lcc +lat_0=45 +ellps=GRS80",
+      "read": false,
+      "code": null,
+      "points": []
+    },
+    {
+      "what": "a conic of opposite parallels",
+      "definition": "+proj=lcc +lat_1=30 +lat_2=-30 +ellps=GRS80",
+      "read": false,
+      "code": null,
+      "points": []
+    },
+    {
+      "what": "a conic of a parallel at the pole",
+      "definition": "+proj=lcc +lat_1=90 +lat_2=45 +ellps=GRS80",
+      "read": false,
+      "code": null,
+      "points": []
+    },
+    {
       "what": "a polar stereographic of scale 1 at the pole",
       "definition": "+proj=stere +lat_0=90 +lon_0=-45 +k=1 +x_0=0 +y_0=0 +datum=WGS84",
       "read": true,
@@ -1108,6 +1191,43 @@
           "scale": 1.00765348
         }
       ]
+    },
+    {
+      "what": "UPS north as PROJ 4 wrote EPSG:32661",
+      "definition": "+proj=stere +lat_0=90 +lat_ts=90 +lon_0=0 +k=0.994 +x_0=2000000 +y_0=2000000 +ellps=WGS84 +datum=WGS84 +units=m +no_defs",
+      "read": true,
+      "code": 32661,
+      "points": [
+        {
+          "lon": 10,
+          "lat": 84,
+          "x": 2115776.050745,
+          "y": 1343401.388264,
+          "convergence": 10,
+          "scale": 0.99673
+        }
+      ]
+    },
+    {
+      "what": "International 1924 with a null shift, as PROJ 4 wrote EPSG:2984",
+      "definition": "+proj=lcc +lat_1=-20.66666666666667 +lat_2=-22.33333333333333 +lat_0=-21.5 +lon_0=166 +x_0=400000 +y_0=300000 +ellps=intl +towgs84=0,0,0,0,0,0,0 +units=m +no_defs",
+      "read": false,
+      "code": null,
+      "points": []
+    },
+    {
+      "what": "its ellipsoid by its axes",
+      "definition": "+proj=lcc +lat_1=-20.66666666666667 +lat_2=-22.33333333333333 +lat_0=-21.5 +lon_0=166 +x_0=400000 +y_0=300000 +a=6378388 +rf=297 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs",
+      "read": false,
+      "code": null,
+      "points": []
+    },
+    {
+      "what": "a sphere with a null shift, as PROJ 4 wrote EPSG:4055",
+      "definition": "+proj=longlat +a=6378137 +b=6378137 +towgs84=0,0,0,0,0,0,0 +no_defs",
+      "read": false,
+      "code": null,
+      "points": []
     },
     {
       "what": "an oblique stereographic",

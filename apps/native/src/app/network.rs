@@ -3,17 +3,16 @@
 //! takes it is never made; each answer wakes the event loop. And the vector tiles' answers shared by the threads that
 //! ask for the same tile at once (`Shared`, a `Fetch` port).
 
-use isard_system::Answer;
 use isard_system::native::Network;
 use isard_system::native::local::{Abort, LocalFuture, LocalNetwork};
-use isard_system::{Fetch, FetchError, Request};
+use isard_system::{Answer, Fetch, FetchError, Request};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::task::Poll;
 
-/// Threads making the map's requests, a blocking request each: the orthophotos, the relief and the labels share
+/// Threads making the map's requests, a blocking request each: the orthophotos and the relief share
 /// them (the buildings have their own). 24, as many as a raster layer asks at once (`LoadingProfile::raster_requests`):
 /// after a fast flight over the orthophotos on the globe, everything in view loads in 1.1 to 1.3 s, 1.3 to 2.0 s with 8
 const THREADS: usize = 24;
@@ -32,7 +31,7 @@ type Delivered = Option<Answer>;
 struct Slot {
     /// Delivered once the thread is done
     answer: Mutex<Option<Delivered>>,
-    /// The map let it go: not asked for if not yet
+    /// The map no longer wants it: a request no thread has taken yet is then never made
     dropped: AtomicBool,
 }
 
@@ -137,7 +136,7 @@ type Fetched = Result<Option<Vec<u8>>, FetchError>;
 
 /// The answers of `network` for the application's threads: the last `capacity` of them by URL, each fetched once
 /// however many ask for it at the same time (the vector tiles of a level past the source's deepest share their source
-/// tile). A request blocks the thread that asks
+/// tile). A request blocks the thread that asks. Kept by URL alone, `range` and `reload` not looked at: for whole files
 pub struct Shared {
     network: Network,
     capacity: usize,

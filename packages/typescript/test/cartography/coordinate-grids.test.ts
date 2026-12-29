@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { addCrsGrid, type CrsGridHost } from '../../src/cartography/coordinate-grids.ts';
+import { addCrsGrid, addMgrsGrid, type CrsGridHost } from '../../src/cartography/coordinate-grids.ts';
 import type { Feature } from '../../src/data/features.ts';
 import { getCrs } from '../../src/geodesy/geodesy.api.ts';
 import { typedCoordinates } from '../../src/ui/search.ts';
@@ -9,7 +9,8 @@ import { typedCoordinates } from '../../src/ui/search.ts';
 const host = (bounds: [number, number, number, number], perPixel: number) => {
   const data: { lines: Feature[][]; labels: Feature[][]; fills: Feature[][] } = { lines: [], labels: [], fills: [] };
   const sets = { lines: 0, labels: 0, fills: 0 };
-  const moves: (() => void)[] = [];
+  const listeners = new Map<string, () => void>();
+  const view = { bounds, perPixel };
   const layer = (kind: 'lines' | 'labels' | 'fills', first: Feature[]) => {
     const index = data[kind].push(first) - 1;
 
@@ -23,20 +24,34 @@ const host = (bounds: [number, number, number, number], perPixel: number) => {
   };
   const map = {
     coordinateGridsUrl: new URL('../../src/wasm/isard_coordinate_grids_bg.wasm', import.meta.url),
-    getBounds: () => bounds,
-    metersPerPixel: () => perPixel,
+    getBounds: () => view.bounds,
+    metersPerPixel: () => view.perPixel,
     addLines: (o: { data: Feature[] }) => layer('lines', o.data),
     addSymbols: (o: { data: Feature[] }) => layer('labels', o.data),
     addFills: (o: { data: Feature[] }) => layer('fills', o.data),
-    on: (_type: string, listener: () => void) => {
-      moves.push(listener);
+    on: (type: string, listener: () => void) => {
+      listeners.set(type, listener);
 
       return () => undefined;
     },
   } as unknown as CrsGridHost;
 
-  return { map, data, sets, moves };
+  return { map, data, sets, listeners, view };
 };
+
+describe('a grid removed before its module is ready', () => {
+  test('draws nothing', async () => {
+    const { map, sets } = host([2.3, 48.83, 2.4, 48.89], 10);
+    const grids = [addMgrsGrid(map), addCrsGrid(map)];
+
+    grids.forEach((grid) => {
+      grid.remove();
+    });
+    await Promise.all(grids.map((grid) => grid.ready));
+
+    expect(sets).toEqual({ lines: 0, labels: 0, fills: 0 });
+  });
+});
 
 describe('CRS grid', () => {
   test("Lambert-93's lines every round step over the view, each straight in Lambert-93, labelled in kilometres", async () => {
@@ -71,16 +86,32 @@ describe('CRS grid', () => {
     const grid = addCrsGrid(wide.map, { labels: false });
 
     await grid.ready;
-    expect(grid.spacing).toBeGreaterThanOrEqual(10_000);
-    expect(wide.data.lines[0]?.length).toBeLessThanOrEqual(82);
+    // Some 1000 km each way: a hundred lines every 10 km, so every 100 km, about ten each way
+    expect(grid.spacing).toBe(100_000);
+    expect(wide.data.lines[0]?.length).toBeGreaterThanOrEqual(16);
+    expect(wide.data.lines[0]?.length).toBeLessThanOrEqual(30);
     expect(wide.data.labels).toEqual([]);
-    wide.moves.forEach((move) => {
-      move();
+    // The same view: nothing drawn again
+    wide.listeners.forEach((listener) => {
+      listener();
     });
-    expect(wide.sets.lines).toBe(2);
+    expect(wide.sets.lines).toBe(1);
   });
 
-  test("kept to Lambert-93's area on a view of the world; Web Mercator's grid past its poles", async () => {
+  test('fitted again once the relief come under a still camera changes the scale', async () => {
+    const paris = host([2.3, 48.83, 2.4, 48.89], 12);
+    const grid = addCrsGrid(paris.map, { labels: false });
+
+    await grid.ready;
+    const before = grid.spacing;
+
+    paris.view.perPixel = 5;
+    paris.listeners.get('idle')?.();
+    expect(grid.spacing).toBeLessThan(before);
+    expect(paris.sets.lines).toBe(2);
+  });
+
+  test("kept to Lambert-93's area on a view of the world", async () => {
     const world = host([-180, -90, 180, 90], 50_000);
     const grid = addCrsGrid(world.map, { labels: false });
 
@@ -105,15 +136,45 @@ describe('CRS grid', () => {
       expect(y).toBeGreaterThanOrEqual(ymin - 1);
       expect(y).toBeLessThanOrEqual(ymax + 1);
     });
+  });
 
-    // Web Mercator: no area, the poles left out, its lines over the world
-    const mercator = host([-180, -90, 180, 90], 50_000);
-    const lines = addCrsGrid(mercator.map, { crs: 'EPSG:3857', labels: false });
+  /** Web Mercator's grid over a view: its step, its lines, and the points they go through */
+  const mercatorOver = async (bounds: [number, number, number, number]) => {
+    const { map, data } = host(bounds, 50_000);
+    const grid = addCrsGrid(map, { crs: 'EPSG:3857', labels: false });
 
-    await lines.ready;
+    await grid.ready;
 
-    expect(lines.area).toBeUndefined();
-    expect(mercator.data.lines[0]?.length).toBeGreaterThan(4);
+    const lines = (data.lines[0] ?? []).flatMap((f) =>
+      f.geometry?.type === 'LineString' ? [f.geometry.coordinates] : [],
+    );
+
+    return { grid, lines, lats: lines.flat().map(([, lat = Number.NaN]) => lat) };
+  };
+
+  test('Web Mercator over the world: no area, a line every 5000 km each way', async () => {
+    const { grid, lines } = await mercatorOver([-180, -85, 180, 85]);
+    const parallels = lines.filter((line) => Math.abs((line[0]?.[1] ?? 0) - (line.at(-1)?.[1] ?? 0)) < 1e-9);
+    // The latitude `y` metres north on Web Mercator's sphere
+    const latitude = (y: number) => (Math.atan(Math.sinh(y / 6_378_137)) * 180) / Math.PI;
+
+    expect(grid.area).toBeUndefined();
+    // 50 km a pixel: 7500 km for 150 pixels, 5000 km the round step
+    expect(grid.spacing).toBe(5_000_000);
+    // From -20 000 km to 20 000 km east, and from -15 000 km to 15 000 km north
+    expect(lines.length - parallels.length).toBe(9);
+    expect(parallels).toHaveLength(7);
+    parallels.forEach((line, i) => {
+      expect(line[0]?.[1]).toBeCloseTo(latitude((i - 3) * 5_000_000), 6);
+    });
+  });
+
+  test('Web Mercator on a view that holds the poles: its lines end where its square does', async () => {
+    const { grid, lats } = await mercatorOver([-180, -90, 180, 90]);
+
+    expect(grid.spacing).toBe(5_000_000);
+    expect(Math.min(...lats)).toBeGreaterThanOrEqual(-85.0512);
+    expect(Math.max(...lats)).toBeLessThanOrEqual(85.0512);
   });
 
   test("the footprint: Lambert-93's rectangle shaded and edged under the lines, its edges straight in Lambert-93", async () => {

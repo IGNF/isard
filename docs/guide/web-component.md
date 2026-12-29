@@ -27,6 +27,7 @@ not when it only moves within it.
 | `min-zoom`, `max-zoom`, `max-pitch` | `minZoom`, `maxZoom`, `maxPitch` | numbers |
 | `basemap`, `hillshade` | `basemap`, `hillshade` | a basemap's name, an opacity |
 | `terrain` | `terrain` | present or `"true"`: on; `"false"`: off; or a model's name (`"ign"`) |
+| `background` | `background` | a CSS color, behind the map |
 | `projection`, `quality` | `projection`, `quality` | |
 | `target-frame-rate` | `targetFrameRate` | a number; absent: the display's rate |
 | `preset` | `preset` | read at creation |
@@ -46,9 +47,9 @@ before the element is in the page; the attributes win over it.
 
 The map's events are DOM events, `isard-<event>`, their `detail` the map's event: `isard-movestart`, `isard-move`,
 `isard-moveend`, `isard-click`, `isard-hover`, `isard-hoverfeature`, `isard-render`, `isard-idle`, `isard-resize`,
-`isard-quality`, `isard-gpulost`, `isard-leave`, `isard-clipvolume`; and `isard-load` (the map) and `isard-error` (the
-error; `preventDefault()` keeps it from the console). The map listens to an event only once the page listens to it:
-`isard-hoverfeature` picks at each move of the pointer.
+`isard-quality`, `isard-gpulost`, `isard-leave`, `isard-clipvolume`, `isard-time`; and `isard-load` (the
+map) and `isard-error` (the error; `preventDefault()` keeps it from the console). The map listens to an event only once
+the page listens to it: `isard-hoverfeature` picks at each move of the pointer.
 
 ```ts
 const element = document.querySelector('isard-map');

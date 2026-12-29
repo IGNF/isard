@@ -152,7 +152,7 @@ fn point_places(geometry: Option<&Json>) -> Vec<[f64; 2]> {
 /// An evaluated value as the provider's fields hold it
 fn json_of(value: &Value<'_>) -> JsonValue {
     match value {
-        Value::Null | Value::Color(_) => JsonValue::Null,
+        Value::Null | Value::Unsupported | Value::Color(_) | Value::Object(_) => JsonValue::Null,
         Value::Bool(b) => JsonValue::Bool(*b),
         Value::Number(n) => json!(n),
         Value::String(text) => JsonValue::String(text.clone().into_owned()),
@@ -232,7 +232,7 @@ pub(crate) mod tests {
     ) {
         let mut map = match NativeMap::<B>::headless((WIDTH, HEIGHT), 1.0) {
             Ok(map) => map,
-            Err(error) => return eprintln!("skipped: nothing to draw natively with ({error})"),
+            Err(error) => return crate::app::adapter::no_adapter(&error),
         };
 
         add(&mut map);

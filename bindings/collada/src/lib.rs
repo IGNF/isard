@@ -9,7 +9,7 @@
 
 use isard_layers::city::models::file;
 use isard_system::DecodeSize;
-use isard_system::web::{Browser, console, images, rules};
+use isard_system::web::{Browser, console, images};
 use js_sys::{Array, BigUint64Array, Object, Promise, Reflect};
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -67,18 +67,7 @@ pub fn run_collada_task(
     })
 }
 
-/// The headers the page adds to its requests by URL prefix (`setRequestHeaders`): `prefixes[i]` with `counts[i]` name
-/// and value pairs, in order, flattened into `pairs`
-#[wasm_bindgen(js_name = setRequestHeaders)]
-pub fn set_request_headers(prefixes: Vec<String>, counts: Vec<u32>, pairs: Vec<String>) {
-    rules::set_request_headers(prefixes, counts, pairs);
-}
-
-/// `check(url)`: false where a request may not go (`setAllowedOrigins`, reported by it); none for any
-#[wasm_bindgen(js_name = setUrlCheck)]
-pub fn set_url_check(check: Option<js_sys::Function>) {
-    rules::set_url_check(check);
-}
+isard_system::export_request_rules!();
 
 /// The URL the page gave for each texture's path (`ModelOptions.images`, made `blob:` URLs); a value not text left out
 fn given_urls(images: &JsValue) -> HashMap<String, String> {
@@ -89,7 +78,7 @@ fn given_urls(images: &JsValue) -> HashMap<String, String> {
     Object::entries(images.unchecked_ref())
         .iter()
         .filter_map(|entry| {
-            let entry = Array::from(&entry);
+            let entry = entry.unchecked_ref::<Array>();
 
             Some((entry.get(0).as_string()?, entry.get(1).as_string()?))
         })

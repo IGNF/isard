@@ -2,34 +2,14 @@
 //! their glyphs and icons, whatever the lengths of the arrays.
 
 use super::{LABEL_FLOATS, Label, QUAD_FLOATS, Quad, TEXELS, flag};
+use crate::labels::style_layout::{
+    COLORS, DIRECTION, FLAGS, HALO_WIDTH, HEIGHT, ICON_BOX, ICON_COLOR, ICON_SIZE, REPEAT_DISTANCE, TEXT_NUMBER,
+    TEXT_SIZE,
+};
 use glam::DVec2;
 use isard_data::style::layer::stops_of;
 use isard_graphic_engine::scene;
-use std::ops::Range;
 
-// Where each part of a label's style lies among its `LABEL_FLOATS`
-/// Fill RGBA, halo RGBA
-const COLORS: Range<usize> = 0..8;
-/// Halo width (CSS pixels)
-const HALO_WIDTH: usize = 8;
-/// Flags (`flag`)
-const FLAGS: usize = 9;
-/// Direction (Mercator, two floats)
-const DIRECTION: usize = 10;
-/// The text's scale as zoom stops
-const TEXT_SIZE: Range<usize> = 12..20;
-/// The icon's box
-const ICON_BOX: Range<usize> = 20..24;
-/// The icon's color
-const ICON_COLOR: Range<usize> = 24..28;
-/// The icon's scale as zoom stops
-const ICON_SIZE: Range<usize> = 28..36;
-/// Height over the ground (metres)
-const HEIGHT: usize = 36;
-/// The text's number in the layer (0: none)
-const TEXT_NUMBER: usize = 37;
-/// The distance within which the same text does not show again (CSS pixels, 0: no limit)
-const REPEAT_DISTANCE: usize = 38;
 /// Scale 1 at every zoom: what a scale whose stops are not numbers takes
 const UNIT_STOPS: [[f32; 4]; 2] = [[0.0; 4], [1.0; 4]];
 

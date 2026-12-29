@@ -22,10 +22,13 @@ pub struct Rgb {
     b: f64,
 }
 
-/// The name now of a Géoplateforme basemap named as before isard 0.5 (`plan` is `ign-plan`); none for another name
+/// Throws unless `name` is a basemap's (`ign-plan`), a former name with the one it has now
+///
+/// # Errors
+///
+/// When no basemap has this name
 #[cfg_attr(isard_api, api(function, module = "map", internal))]
-#[wasm_bindgen(js_name = renamedBasemap)]
-#[must_use]
-pub fn renamed_basemap(name: &str) -> Option<String> {
-    basemaps::renamed(name).map(str::to_owned)
+#[wasm_bindgen(js_name = checkBasemap)]
+pub fn check_basemap(name: &str) -> Result<(), JsError> {
+    basemaps::check(name).map_err(|error| JsError::new(&format!("isard: {error}")))
 }

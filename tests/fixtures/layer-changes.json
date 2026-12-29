@@ -4694,6 +4694,8 @@
   "sequences": {
     "restyled, added, removed, reordered": [
       [
+        "addFills",
+        "styleFeatures",
         "setRasterStyle",
         "styleFeatures",
         "setLineDash",
@@ -4706,12 +4708,10 @@
         "styleFeatures",
         "setCircleBlur",
         "setCircleAlignment",
-        "addFills",
-        "styleFeatures",
         "setLayerOrder"
       ],
-      ["removeLayer", "addRaster", "setRasterStyle", "removeLayer", "removeLayer", "setLayerOrder"],
-      ["setLayerOrder"]
+      ["addRaster", "setRasterStyle", "removeLayer", "removeLayer", "removeLayer"],
+      []
     ],
     "the scene and another type": [
       ["setSky", "setBackground", "addSymbols", "setSymbolLayer", "labelFeatures", "removeLayer"]

@@ -32,7 +32,7 @@ m.add_video(
 | `camera` | |
 |---|---|
 | `position`, `height` | where the camera stands, metres above the ground (default 10) |
-| `altitudeReference` | what `height` is above: `'ground'` (the default) or `'sea'` (an aircraft's altitude) |
+| `altitudeReference` | what `height` is above: `'ground'` (the default), `'sea'` (an aircraft's altitude) or `'ellipsoid'` (a GNSS height) |
 | `direction`, `tilt`, `roll` | degrees clockwise from north it looks, above the horizon (negative below), about its axis (its right side down) |
 | `fov`, `verticalFov` | its angles of view across and up (default 60, and the angle up from the video's width and height) |
 | `range` | metres it throws the video to (default 500) |
@@ -108,7 +108,7 @@ m.add_projected_image(
 
 :::
 
-It resolves once the photo is read: its orientation (EXIF) applied, shrunk to 8192 pixels a side at most (the textures
+It is shown once the photo is read: its orientation (EXIF) applied, shrunk to 8192 pixels a side at most (the textures
 every GPU takes), its mipmaps made so that it does not shimmer seen from far. Several photos are laid in the order they
 were added, the last over the others. The camera is a pinhole (`fov`, `verticalFov`): a lens's distortion is not
 corrected. [Example](../examples/projected-image).

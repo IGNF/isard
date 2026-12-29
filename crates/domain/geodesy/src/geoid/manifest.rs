@@ -10,7 +10,8 @@ use std::fmt;
 /// islands' laid over them
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Layer {
-    Base,
+    /// The grid of a territory (`"base"` in the manifest)
+    Territory,
     Island,
 }
 
@@ -22,13 +23,16 @@ pub struct Entry {
     pub territory: String,
     /// The PROJ grid it is made from
     pub proj: String,
-    /// The datum of the altitudes it lifts
+    /// The datum of the altitudes it lifts, as the IGN names it
     pub datum: String,
-    /// One node in this many of the full grid kept
-    pub every: usize,
+    /// Their vertical CRS in the EPSG registry: its code, and its name without `height`
+    pub vertical_code: u32,
+    pub vertical_name: String,
+    /// One node in this many of the full grid is kept (`every` in the file)
+    pub kept_one_in: usize,
     pub layer: Layer,
-    /// Its kept nodes' error against the full grid (metres)
-    pub within: f64,
+    /// The largest error of its kept nodes, interpolated, against the full grid (metres; `within` in the file)
+    pub max_error_metres: f64,
     pub columns: usize,
     pub rows: usize,
     /// Its north-west node (degrees)
@@ -106,9 +110,9 @@ pub enum ManifestError {
     /// Two grids have this name
     GivenTwice { name: String },
     /// This base grid comes after an island grid: the base grids must come first
-    BaseAfterIsland { name: String },
+    TerritoryAfterIsland { name: String },
     /// The manifest has island grids only
-    NoBaseGrid,
+    NoTerritoryGrid,
 }
 
 impl fmt::Display for ManifestError {
@@ -138,10 +142,10 @@ impl fmt::Display for ManifestError {
                 write!(f, "{section}: its latitudes ({south} to {north}) out of -90° to 90°")
             }
             ManifestError::GivenTwice { name } => write!(f, "grid `{name}` given twice"),
-            ManifestError::BaseAfterIsland { name } => {
+            ManifestError::TerritoryAfterIsland { name } => {
                 write!(f, "grid `{name}`: the base grids come before the islands")
             }
-            ManifestError::NoBaseGrid => write!(f, "no base grid"),
+            ManifestError::NoTerritoryGrid => write!(f, "no base grid"),
         }
     }
 }
@@ -223,7 +227,7 @@ fn entry(grid: &Value, index: usize) -> Result<Entry, ManifestError> {
     }
 
     let layer = match grid.get("layer").and_then(Value::as_str) {
-        Some("base") => Layer::Base,
+        Some("base") => Layer::Territory,
         Some("island") => Layer::Island,
         _ => return Err(ManifestError::BadLayer { section }),
     };
@@ -232,12 +236,21 @@ fn entry(grid: &Value, index: usize) -> Result<Entry, ManifestError> {
         territory: text(grid, "territory", &section)?,
         proj: text(grid, "proj", &section)?,
         datum: text(grid, "datum", &section)?,
-        every: match grid.get("every").and_then(Value::as_u64) {
+        vertical_code: grid
+            .get("verticalCode")
+            .and_then(Value::as_u64)
+            .and_then(|code| u32::try_from(code).ok())
+            .ok_or(ManifestError::NotANumber {
+                section: section.clone(),
+                key: "verticalCode",
+            })?,
+        vertical_name: text(grid, "verticalName", &section)?,
+        kept_one_in: match grid.get("every").and_then(Value::as_u64) {
             Some(n) if n >= 1 => whole(n, "every", &section)?,
             _ => return Err(ManifestError::EveryBelowOne { section }),
         },
         layer,
-        within: positive(grid, "within", &section)?,
+        max_error_metres: positive(grid, "within", &section)?,
         columns: count(grid, "columns", &section)?,
         rows: count(grid, "rows", &section)?,
         west,
@@ -286,14 +299,14 @@ pub fn parse(json: &str) -> Result<Manifest, ManifestError> {
     }
     if let Some(after) = grids
         .windows(2)
-        .find(|pair| pair[0].layer == Layer::Island && pair[1].layer == Layer::Base)
+        .find(|pair| pair[0].layer == Layer::Island && pair[1].layer == Layer::Territory)
     {
-        return Err(ManifestError::BaseAfterIsland {
+        return Err(ManifestError::TerritoryAfterIsland {
             name: after[1].name.clone(),
         });
     }
-    if !grids.iter().any(|g| g.layer == Layer::Base) {
-        return Err(ManifestError::NoBaseGrid);
+    if !grids.iter().any(|g| g.layer == Layer::Territory) {
+        return Err(ManifestError::NoTerritoryGrid);
     }
 
     Ok(Manifest {
@@ -387,7 +400,7 @@ mod tests {
         grids.insert(1, island);
         assert!(matches!(
             parse(&m.to_string()),
-            Err(ManifestError::BaseAfterIsland { .. })
+            Err(ManifestError::TerritoryAfterIsland { .. })
         ));
     }
 

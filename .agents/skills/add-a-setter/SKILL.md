@@ -9,8 +9,8 @@ The why is in `readable-parameters`. Here, the steps.
 
 ## 1. Declared in Rust, or written by hand?
 
-**In the target, a public setter is always declared in Rust and generated** (`generated-api`). Writing it by hand as in
-section 2 is only for `main` code not yet ported, and for the web host layer (DOM).
+**A public setter is always declared in Rust and generated** (`generated-api`). Writing it by hand as in
+section 2 is only for the web host layer (DOM).
 
 - **A map setting, or a layer wasm-facade can generate** (feature layers, settings): declare it in
   its trade's module with its attributes, then `bun run api`. Example:
@@ -25,18 +25,20 @@ section 2 is only for `main` code not yet ported, and for the web host layer (DO
 
 ```ts
 setFacades(facades: boolean): void {
-  this.#facades = facades;                          // 1. the object's copy (its private field)
-  this.map.engine.setFacades(this.id, facades);     // 2. the engine (one call, values already prepared)
+  this.map.engine.setFacades(this.id, facades);     // 1. the engine (one call, values already prepared)
+  this.#facades = facades;                          // 2. the object's copy (its private field)
   this.map.requestRender();                         // 3. a frame
   this.emit('change', { facades });                 // 4. the event (add-an-event)
 }
 ```
 
+- The engine before the copy: a value it refuses throws and is not kept, so that a new engine (after a GPU loss) is
+  never given it.
 - A parameter that only changes the **style**: restyle what is kept, nothing is requested again.
 - A parameter that changes the **cut** (the number of features in a tile): invalidate (`lifecycle`), with no separate
   path.
-- A value the setter may refuse is checked **before** step 1 (declared `check = "<method>"` next to `setting`): it throws
-  with the layer as it was, nothing kept or sent (`setMask`, `checkMask`).
+- A value the setter may refuse is refused by the engine call it makes, which throws (a `Result` in Rust, an exception
+  in TypeScript: skill `report-an-error`); the generated setter has no separate checking step.
 - No engine call before there is an `id`: before creation, the copy is enough, `create(engine)` will send it.
 
 ## 3. The files to touch

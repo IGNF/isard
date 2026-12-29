@@ -120,6 +120,9 @@ const map = await GeoMap.create(element, JSON.parse(localStorage.getItem('map') 
   when its type or what it takes at creation changed; the layers no longer described removed, the new ones added, all
   in the description's order.
 
+The files are read before the layers change: one that cannot be read rejects, the layers left as they were. A
+description given while another is still being applied comes after it, and the map ends as the last one says.
+
 ```ts
 const spec = map.toSpec();
 

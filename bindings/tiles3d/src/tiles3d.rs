@@ -19,8 +19,10 @@ use isard_graphic_engine::formats::{draco, gltf, texture};
 #[cfg(feature = "ktx2")]
 use isard_graphic_engine::renderer::images::block_format;
 use isard_layers::city::tiles3d::task::{self, Loaded, Tiles3dTask};
+use isard_rhi::memory::BlockFormat;
+use isard_system::web::Browser;
 use isard_system::web::images;
-use isard_system::web::{Browser, rules};
+use isard_system::web::values::list;
 use isard_system::{DecodeSize, FetchError};
 use js_sys::{Array, BigUint64Array, Float32Array, Object, Promise, Reflect, Uint8Array, Uint32Array};
 use std::rc::Rc;
@@ -38,11 +40,12 @@ export interface TextureFormats {
 }
 
 /**
- * A texture compressed for the GPU, a KTX2 image transcoded or an opaque image compressed in BC1 or ETC1: a WebGL
- * internal format and its mip levels, from the largest
+ * A texture compressed for the GPU, a KTX2 image transcoded or an opaque image compressed in BC1 or ETC1: the
+ * number of its format (`BlockFormat`) and its mip levels, from the largest
  */
 export interface CompressedTexture {
-  /** WebGL internal format (compressed, or RGBA8 for a KTX2 image when the GPU reads none of the targets) */
+  /** The number of its format (`BlockFormat::number`): compressed, or RGBA8 for a KTX2 image when the GPU reads none of
+   * the targets */
   format: number;
   levels: { width: number; height: number; data: Uint8Array<ArrayBuffer> }[];
 }
@@ -169,10 +172,14 @@ enum Decoded {
 fn decoded(run: &Run, content: &Uint8Array, draco: &JsValue) -> Result<Decoded, JsValue> {
     let bytes = content.to_vec();
     let missing = decoders_missing(&bytes);
+    let url = match run {
+        Run::Tile(task, _) => &task.url,
+        Run::Model(url) => url,
+    };
     // A KTX2 file's Draco requests read here too: the KTX2 and Draco modules then load side by side, never one after
     // the other
     let requests = if draco.is_undefined() && missing != Some("sog") {
-        task::draco_requests(&bytes).map_err(|e| JsError::new(&e))?
+        task::draco_requests(&bytes).map_err(|e| JsError::new(&format!("{url}: {e}")))?
     } else {
         Vec::new()
     };
@@ -196,7 +203,7 @@ fn decoded(run: &Run, content: &Uint8Array, draco: &JsValue) -> Result<Decoded, 
 
             Ok(Decoded::Words(loaded.to_words(), images, task.compress))
         }
-        Run::Model(url) => {
+        Run::Model(_) => {
             let mut mesh = gltf::decode(&bytes, &gltf::y_up_to_z_up(), &geometries, &[])
                 .map_err(|e| JsError::new(&format!("{url}: {e}")))?;
             let images = take_images(&mut mesh.images);
@@ -206,18 +213,7 @@ fn decoded(run: &Run, content: &Uint8Array, draco: &JsValue) -> Result<Decoded, 
     }
 }
 
-/// The headers the page adds to its requests by URL prefix (`setRequestHeaders`): `prefixes[i]` with `counts[i]` name
-/// and value pairs, in order, flattened into `pairs`
-#[wasm_bindgen(js_name = setRequestHeaders)]
-pub fn set_request_headers(prefixes: Vec<String>, counts: Vec<u32>, pairs: Vec<String>) {
-    rules::set_request_headers(prefixes, counts, pairs);
-}
-
-/// `check(url)`: false where a request may not go (`setAllowedOrigins`, reported by it); none for any
-#[wasm_bindgen(js_name = setUrlCheck)]
-pub fn set_url_check(check: Option<js_sys::Function>) {
-    rules::set_url_check(check);
-}
+isard_system::export_request_rules!();
 
 /// The module built with what this one leaves out of a file, None where this one reads all of it: a SOG file, KTX2
 /// images (`KHR_texture_basisu`, listed in its glTF's `extensionsUsed`: the name searched in the bytes, never a
@@ -233,11 +229,11 @@ fn decoders_missing(bytes: &[u8]) -> Option<&'static str> {
     None
 }
 
-/// Whether a content or a glTF binary names `KHR_texture_basisu` (a JSON document never has images)
+/// Whether a content or a glTF binary names `KHR_texture_basisu` (a tile's children never have images)
 fn uses_ktx2(bytes: &[u8]) -> bool {
     const NAME: &[u8] = b"KHR_texture_basisu";
 
-    !task::is_json(bytes) && bytes.windows(NAME.len()).any(|window| window == NAME)
+    !task::is_children(bytes) && bytes.windows(NAME.len()).any(|window| window == NAME)
 }
 
 /// A file handed back to the worker for module `module` (`TaskHandOver`), with its Draco primitives (`requests`) for
@@ -280,7 +276,8 @@ fn draco_geometries(value: &JsValue) -> Result<Vec<draco::Geometry>, JsValue> {
         return Ok(Vec::new());
     }
 
-    Array::from(value)
+    list(value, "the Draco geometries")
+        .map_err(|e| JsError::new(&e))?
         .iter()
         .map(|geometry| {
             let get = |key: &str| Reflect::get(&geometry, &key.into());
@@ -343,7 +340,8 @@ async fn output(
     let decoded = JsFuture::from(Promise::all(&started))
         .await
         .map_err(|e| JsError::new(&images::unreadable(&e).to_string()))?;
-    let prepared = Array::from(&decoded)
+    let prepared = decoded
+        .unchecked_ref::<Array>()
         .iter()
         .map(|image| match block {
             Some(block) if image.is_instance_of::<web_sys::ImageBitmap>() => compressed(image.unchecked_into(), block),
@@ -359,7 +357,7 @@ async fn output(
         if levels.is_undefined() {
             transfer.push(&image);
         } else {
-            for level in Array::from(&levels).iter() {
+            for level in levels.unchecked_ref::<Array>().iter() {
                 transfer.push(
                     &Reflect::get(&level, &"data".into())?
                         .unchecked_into::<Uint8Array>()
@@ -407,7 +405,7 @@ fn started(bytes: &[u8], mime: &str, formats: &JsValue) -> Result<JsValue, JsVal
 
         let format = block_format(transcoded.format).map_err(|e| JsError::new(&e))?;
 
-        return compressed_texture(gl_format(format), &transcoded.levels);
+        return compressed_texture(format, &transcoded.levels);
     }
     #[cfg(not(feature = "ktx2"))]
     let _ = formats;
@@ -435,15 +433,16 @@ fn compressed(image: web_sys::ImageBitmap, block: texture::Block) -> Result<JsVa
     image.close();
 
     let format = match block {
-        texture::Block::Bc1 => 0x83f0,
-        texture::Block::Etc1 => 0x9274,
+        texture::Block::Bc1 => BlockFormat::Bc1,
+        // An ETC1 block is an ETC2 one
+        texture::Block::Etc1 => BlockFormat::Etc2Rgb,
     };
 
     compressed_texture(format, &levels)
 }
 
-/// A texture as JavaScript (`CompressedTexture`)
-fn compressed_texture(format: u32, levels: &[texture::Level]) -> Result<JsValue, JsValue> {
+/// A texture as JavaScript (`CompressedTexture`), its format by its number
+fn compressed_texture(format: BlockFormat, levels: &[texture::Level]) -> Result<JsValue, JsValue> {
     let (texture, out) = (Object::new(), Array::new());
 
     for level in levels {
@@ -454,33 +453,10 @@ fn compressed_texture(format: u32, levels: &[texture::Level]) -> Result<JsValue,
         set(&object, "data", &Uint8Array::from(&level.data[..]))?;
         out.push(&object);
     }
-    set(&texture, "format", &format.into())?;
+    set(&texture, "format", &format.number().into())?;
     set(&texture, "levels", &out)?;
 
     Ok(texture.into())
-}
-
-/// The WebGL internal format of a transcoded format, as the engine's `CompressedTexture::format` takes it
-#[cfg(feature = "ktx2")]
-const fn gl_format(format: isard_rhi::memory::BlockFormat) -> u32 {
-    use isard_rhi::memory::BlockFormat;
-
-    match format {
-        // COMPRESSED_RGBA_ASTC_4x4_KHR
-        BlockFormat::Astc4x4 => 0x93b0,
-        // COMPRESSED_RGBA_BPTC_UNORM
-        BlockFormat::Bc7 => 0x8e8c,
-        // COMPRESSED_RGBA8_ETC2_EAC
-        BlockFormat::Etc2Rgba => 0x9278,
-        // COMPRESSED_RGB8_ETC2
-        BlockFormat::Etc2Rgb => 0x9274,
-        // COMPRESSED_RGBA_S3TC_DXT5_EXT
-        BlockFormat::Bc3 => 0x83f3,
-        // COMPRESSED_RGB_S3TC_DXT1_EXT
-        BlockFormat::Bc1 => 0x83f0,
-        // RGBA8
-        BlockFormat::Rgba8 => 0x8058,
-    }
 }
 
 /// Sets a property of a JavaScript object

@@ -38,6 +38,11 @@ pub enum Error {
     CommandPastCoordinates,
     /// A geometry's command is none of `MoveTo` (1), `LineTo` (2) and `ClosePath` (7)
     Command(u64),
+    /// A layer's extent is 0: its points have no place in the tile
+    NoExtent {
+        /// The layer's name
+        layer: String,
+    },
     /// A layer's extent, or a property's index, past 32 bits
     NumberTooLarge,
     /// The tile is 4 GiB or more: its columns index it in 32 bits
@@ -54,6 +59,7 @@ impl fmt::Display for Error {
             Error::KeyWithoutValue { layer } => write!(f, "mvt: a property's key without its value in layer {layer}"),
             Error::CommandPastCoordinates => write!(f, "mvt: a geometry's command past its coordinates"),
             Error::Command(id) => write!(f, "mvt: geometry command {id}"),
+            Error::NoExtent { layer } => write!(f, "mvt: layer {layer} of extent 0"),
             Error::NumberTooLarge => write!(f, "mvt: an extent or a property index past 32 bits"),
             Error::TileTooLarge => write!(f, "mvt: a tile of 4 GiB or more"),
         }
@@ -142,12 +148,43 @@ pub struct TileLayer {
     feature_list_start: Vec<u32>,
     tags: Vec<[u32; 2]>,
     feature_tag_start: Vec<u32>,
+    outlines: Outlines,
     /// The keys' and the string values' text, one after the other
     text: String,
     key_text: Vec<[u32; 2]>,
     value_types: Vec<ValueType>,
     value_numbers: Vec<f64>,
     value_text: Vec<[u32; 2]>,
+}
+
+/// The outlines written apart from their polygons' rings (`writer::LayerWriter::polygon`), a few features' of a tile
+/// made from others and none of a server's tile
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Outlines {
+    /// The features that have one, in increasing order
+    features: Vec<u32>,
+    /// Per outline, its first line, and the end
+    line_start: Vec<u32>,
+    lines: PointLists,
+}
+
+/// Point lists one after the other: list `l` starts at the point `start[l]`, and stops where the next one starts
+#[derive(Clone, Debug, Default, PartialEq)]
+struct PointLists {
+    points: Vec<[i32; 2]>,
+    start: Vec<u32>,
+}
+
+impl Outlines {
+    /// The lines of the outline of `feature`; None where its rings are its outline
+    fn of(&self, feature: usize) -> Option<impl ExactSizeIterator<Item = &[[i32; 2]]>> {
+        let k = self.features.binary_search(&(feature as u32)).ok()?;
+        let end = |ends: &[u32], next: usize, last: usize| ends.get(next).map_or(last, |&end| end as usize);
+        let lines = self.line_start[k] as usize..end(&self.line_start, k + 1, self.lines.start.len());
+        let PointLists { points, start } = &self.lines;
+
+        Some(lines.map(move |l| &points[start[l] as usize..end(start, l + 1, points.len())]))
+    }
 }
 
 impl TileLayer {
@@ -162,6 +199,10 @@ impl TileLayer {
             + size_of_val(&self.feature_list_start[..])
             + size_of_val(&self.tags[..])
             + size_of_val(&self.feature_tag_start[..])
+            + size_of_val(&self.outlines.features[..])
+            + size_of_val(&self.outlines.line_start[..])
+            + size_of_val(&self.outlines.lines.points[..])
+            + size_of_val(&self.outlines.lines.start[..])
             + self.text.len()
             + size_of_val(&self.key_text[..])
             + self.value_types.len()
@@ -181,6 +222,7 @@ impl TileLayer {
             feature_list_start: Vec::new(),
             tags: Vec::new(),
             feature_tag_start: Vec::new(),
+            outlines: Outlines::default(),
             text: String::new(),
             key_text: Vec::new(),
             value_types: Vec::new(),
@@ -319,8 +361,15 @@ impl<'a> TileFeature<'a> {
             .map(|list| &layer.points[layer.point_list_start[list] as usize..layer.point_list_start[list + 1] as usize])
     }
 
+    /// The lines a polygon is outlined by where its rings are not: those of a tile made from others, whose rings run
+    /// along the edges of the tiles they were cut to. None: its rings, each closed
+    #[must_use]
+    pub fn outline(self) -> Option<impl ExactSizeIterator<Item = &'a [[i32; 2]]>> {
+        self.layer.outlines.of(self.index)
+    }
+
     /// Its properties, keys and values, in the tile's order
-    pub fn properties(self) -> impl Iterator<Item = (&'a str, Value<'a>)> {
+    pub fn properties(self) -> impl DoubleEndedIterator<Item = (&'a str, Value<'a>)> {
         let layer = self.layer;
 
         // The indices were checked against the keys and values when the layer was read
@@ -329,11 +378,85 @@ impl<'a> TileFeature<'a> {
             .filter_map(|&[key, value]| Some((layer.key(key as usize)?, layer.value(value as usize)?)))
     }
 
-    /// Its property of key `key`
+    /// Its property of key `key`, the last one written when there are several (as `MapLibre` keeps it)
     #[must_use]
     pub fn property(self, key: &str) -> Option<Value<'a>> {
-        self.properties().find(|&(k, _)| k == key).map(|(_, v)| v)
+        self.properties().rfind(|&(k, _)| k == key).map(|(_, v)| v)
     }
+}
+
+/// What a ring of a polygon feature is
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RingKind {
+    /// It starts a polygon
+    Outline,
+    /// A hole of the polygon started before it
+    Hole,
+}
+
+/// The way the outlines of a polygon feature turn, from its rings in their order. The specification's turn clockwise on
+/// screen, its holes the other way; a version 1 tile's may do the opposite, so an outline is a ring turning as the
+/// feature's first one, as MapLibre reads them (`classifyRings`)
+#[derive(Clone, Copy, Debug, Default)]
+pub struct RingTurns {
+    /// Whether the outlines turn the other way than the specification's, once a ring with an area is read
+    reversed: Option<bool>,
+}
+
+impl RingTurns {
+    /// What the next ring is, from its signed `area` (positive turning clockwise on screen, y down); none for a ring
+    /// without an area
+    pub fn kind(&mut self, area: f64) -> Option<RingKind> {
+        if area == 0.0 {
+            return None;
+        }
+
+        let turned = area < 0.0;
+
+        Some(if *self.reversed.get_or_insert(turned) == turned {
+            RingKind::Outline
+        } else {
+            RingKind::Hole
+        })
+    }
+
+    /// Whether the feature's rings turn the other way than the specification's
+    #[must_use]
+    pub fn reversed(self) -> bool {
+        self.reversed == Some(true)
+    }
+}
+
+/// Twice a ring's signed area in tile units: positive when it turns clockwise on screen (y down)
+fn twice_area(ring: &[[i32; 2]]) -> f64 {
+    let n = ring.len();
+
+    (0..n)
+        .map(|i| {
+            let ([x0, y0], [x1, y1]) = (ring[i], ring[(i + 1) % n]);
+
+            // Floats: the points of a malformed tile, anywhere in 32 bits, would overflow 64-bit integers. Exact up to
+            // coordinates of some 2^25 units
+            f64::from(x0) * f64::from(y1) - f64::from(x1) * f64::from(y0)
+        })
+        .sum()
+}
+
+/// The polygons of a feature's `rings`: each its outline, then its holes; the rings without an area left out
+#[must_use]
+pub fn polygons<'a>(rings: impl Iterator<Item = &'a [[i32; 2]]>) -> Vec<Vec<&'a [[i32; 2]]>> {
+    let mut polygons: Vec<Vec<&[[i32; 2]]>> = Vec::new();
+    let mut turns = RingTurns::default();
+
+    for ring in rings {
+        match (turns.kind(twice_area(ring)), polygons.last_mut()) {
+            (Some(RingKind::Hole), Some(polygon)) => polygon.push(ring),
+            (Some(_), _) => polygons.push(vec![ring]),
+            (None, _) => {}
+        }
+    }
+
+    polygons
 }
 
 /// The layers of a tile whose names `wanted` takes, in the tile's order
@@ -439,6 +562,10 @@ fn read_one_feature(bytes: &[u8], index: usize) -> Result<Option<TileLayer>, Err
         return Ok(None);
     };
 
+    if layer.extent == 0 {
+        return Err(Error::NoExtent { layer: layer.name });
+    }
+
     read_feature(feature, &mut layer, false)?;
 
     // The feature's properties, as indices of the whole layer's keys and values, become indices of the ones kept
@@ -481,6 +608,10 @@ fn read_layer(bytes: &[u8], geometry: bool) -> Result<TileLayer, Error> {
             _ => {}
         }
     }
+    if layer.extent == 0 {
+        return Err(Error::NoExtent { layer: layer.name });
+    }
+
     // The ends of the last feature's lists and properties
     layer.point_list_start.push(layer.points.len() as u32);
     layer.feature_list_start.push((layer.point_list_start.len() - 1) as u32);
@@ -526,7 +657,20 @@ fn read_feature(bytes: &[u8], layer: &mut TileLayer, geometry: bool) -> Result<(
                     _ => GeometryType::Unknown,
                 };
             }
-            (4, Wire::Bytes(commands)) if geometry => read_geometry(commands, layer)?,
+            (4, Wire::Bytes(commands)) if geometry => {
+                read_geometry(commands, &mut layer.points, &mut layer.point_list_start)?;
+            }
+            (writer::OUTLINE, Wire::Bytes(commands)) if geometry => {
+                let Outlines {
+                    features,
+                    line_start,
+                    lines,
+                } = &mut layer.outlines;
+
+                features.push(layer.geometry_types.len() as u32);
+                line_start.push(lines.start.len() as u32);
+                read_geometry(commands, &mut lines.points, &mut lines.start)?;
+            }
             _ => {}
         }
     }
@@ -587,8 +731,9 @@ fn read_value(bytes: &[u8], layer: &mut TileLayer) -> Result<(), Error> {
 }
 
 /// A geometry's commands (`MoveTo` 1, `LineTo` 2, `ClosePath` 7) as point lists: each `MoveTo` starts one, a
-/// `LineTo` before any `MoveTo` is left out, a `ClosePath` repeats the list's first point
-fn read_geometry(bytes: &[u8], layer: &mut TileLayer) -> Result<(), Error> {
+/// `LineTo` before any `MoveTo` is left out, a `ClosePath` repeats the list's first point. The points are added to
+/// `points`, where each list starts among them to `list_start`
+fn read_geometry(bytes: &[u8], points: &mut Vec<[i32; 2]>, list_start: &mut Vec<u32>) -> Result<(), Error> {
     let mut varints = Varints::new(bytes);
     let mut cursor = [0i64; 2];
     // The first point of the current list in `points`, none before a `MoveTo`
@@ -610,23 +755,21 @@ fn read_geometry(bytes: &[u8], layer: &mut TileLayer) -> Result<(), Error> {
                     };
                     let (dx, dy) = (delta()?, delta()?);
 
-                    cursor[0] += zigzag(dx);
-                    cursor[1] += zigzag(dy);
+                    cursor[0] = cursor[0].wrapping_add(zigzag(dx));
+                    cursor[1] = cursor[1].wrapping_add(zigzag(dy));
                     if id == 1 {
-                        start = Some(layer.points.len());
-                        layer.point_list_start.push(layer.points.len() as u32);
+                        start = Some(points.len());
+                        list_start.push(points.len() as u32);
                     }
                     if start.is_some() {
-                        layer
-                            .points
-                            .push(cursor.map(|c| c.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32));
+                        points.push(cursor.map(|c| c.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32));
                     }
                 }
             }
             // Once whatever its count, which the specification sets to 1
             7 => {
-                if let Some(first) = start.map(|s| layer.points[s]) {
-                    layer.points.push(first);
+                if let Some(first) = start.map(|s| points[s]) {
+                    points.push(first);
                 }
             }
             _ => return Err(Error::Command(id)),
@@ -639,6 +782,63 @@ fn read_geometry(bytes: &[u8], layer: &mut TileLayer) -> Result<(), Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_polygon_s_outline_turns_as_its_feature_s_first_ring() {
+        let outline = [[0, 0], [90, 0], [90, 90], [0, 90]];
+        let hole = [[10, 10], [10, 30], [30, 30], [30, 10]];
+        let flat = [[0, 5], [10, 5], [20, 5]];
+        let other = [[100, 0], [120, 0], [120, 20], [100, 20]];
+        let turned = |mut ring: [[i32; 2]; 4]| {
+            ring.reverse();
+
+            ring
+        };
+        let holes = |rings: &[&[[i32; 2]]]| polygons(rings.iter().copied()).iter().map(Vec::len).collect::<Vec<_>>();
+
+        assert_eq!(holes(&[&flat, &outline, &hole, &flat, &other]), [2, 1]);
+        assert_eq!(
+            holes(&[&flat, &turned(outline), &turned(hole), &flat, &turned(other)]),
+            [2, 1]
+        );
+        assert_eq!(holes(&[&flat]).len(), 0);
+    }
+
+    #[test]
+    fn a_layer_of_extent_0_is_refused() {
+        let feature = bytes_field(2, &varint_field(3, 1));
+        let layer = [bytes_field(1, b"l"), feature, varint_field(5, 0)].concat();
+        let tile = bytes_field(3, &layer);
+        let refused = Error::NoExtent { layer: "l".to_owned() };
+
+        assert_eq!(decode(&tile, |_| true), Err(refused.clone()));
+        assert_eq!(decode_one_feature(&tile, "l", 0), Err(refused));
+    }
+
+    #[test]
+    fn the_last_of_the_same_properties_is_the_one_read() {
+        let value = |text: &[u8]| bytes_field(4, &bytes_field(1, text));
+        let feature = bytes_field(2, &bytes_field(2, &[0, 0, 0, 1]));
+        let layer = [
+            bytes_field(1, b"l"),
+            feature,
+            bytes_field(3, b"k"),
+            value(b"a"),
+            value(b"b"),
+        ]
+        .concat();
+        let layers = decode(&bytes_field(3, &layer), |_| true).expect("a tile");
+
+        assert_eq!(layers[0].feature(0).unwrap().property("k"), Some(Value::String("b")));
+    }
+
+    #[test]
+    fn a_ring_as_wide_as_32_bits_is_measured() {
+        let (low, high) = (i32::MIN, i32::MAX);
+        let ring = [[low, low], [high, low], [high, high], [low, high]];
+
+        assert_eq!(polygons([&ring[..]].into_iter()).len(), 1);
+    }
 
     /// A varint's bytes
     fn varint(mut v: u64) -> Vec<u8> {

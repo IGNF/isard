@@ -2,7 +2,8 @@
  * The network of the visual tests: every request a page or its workers make, answered from the recorded fixtures
  * (tests/visual/fixtures: `manifest.json` and a gzipped body per request), or recorded first (`--record`). A request
  * without fixture is answered 404 and reported, without failing: how many tiles past the screen's edge a map asks for
- * depends on timing, only the pixels decide.
+ * depends on timing, only the pixels decide. An answer in error (a server's refusal) is never a fixture: it is not
+ * recorded, and a manifest that holds one is refused.
  *
  * Requests are intercepted with the Fetch domain of the BROWSER target (a CDP session on Playwright's browser): it sees
  * the requests of the page's workers too (tiles, glyphs, sprites are fetched in workers), and its pictures were checked
@@ -54,6 +55,10 @@ export const clear = (traffic: Traffic) => {
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** The fixtures of a manifest that are a server's refusal, not its data: a page would draw without them unnoticed */
+const refusals = (manifest: Record<string, Fixture>): string[] =>
+  Object.keys(manifest).filter((h) => (manifest[h]?.status ?? 0) >= 400);
+
 /** The recorded fixtures, read once; with `record`, the requests not recorded yet fetched and stored */
 export const fixtures = (dir: string, record: boolean) => {
   const manifestPath = join(dir, 'manifest.json');
@@ -64,10 +69,21 @@ export const fixtures = (dir: string, record: boolean) => {
   const used = new Set<string>();
   const key = (url: string) => createHash('sha256').update(url).digest('hex').slice(0, 20);
   const bodyPath = (h: string) => join(dir, `${h}.gz`);
+  const refused = refusals(manifest);
+
+  if (refused.length > 0 && !record) {
+    const answers = refused.map((h) => `  HTTP ${manifest[h]?.status} ${manifest[h]?.url}`);
+
+    throw new Error(`${manifestPath}: answers in error, record them again (--record)\n${answers.join('\n')}`);
+  }
+  // Asked for again by the recording
+  refused.forEach((h) => {
+    delete manifest[h];
+  });
 
   mkdirSync(dir, { recursive: true });
 
-  /** Fetches the real URL and stores it */
+  /** Fetches the real URL and stores its answer; throws when it is an error */
   const recordOne = async (h: string, url: string, range: string | undefined) => {
     const headers: Record<string, string> = {
       'User-Agent': 'isard-visual-tests',
@@ -80,6 +96,8 @@ export const fixtures = (dir: string, record: boolean) => {
       await sleep(1000 * attempt);
       response = await fetch(url, { headers });
     }
+    if (!response.ok) throw new Error(`HTTP ${response.status}, not recorded`);
+
     writeFileSync(bodyPath(h), Bun.gzipSync(Buffer.from(await response.arrayBuffer()), { level: 9 }));
     manifest[h] = {
       url,

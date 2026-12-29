@@ -34,6 +34,8 @@ pub type Tile = (u8, u32, u32);
 pub const MAX_SIDE: u32 = 512;
 /// Finest level of a page table (its cells counted in u32), not that of a source's tiles
 pub const MAX_TABLE_LEVEL: u8 = 30;
+/// Slots of a pool at most: a cell of its page table holds the slot's number in a byte
+pub const MAX_SLOTS: usize = 256;
 /// The pool's last changes kept (`changed_since`): past them, a reader looks at the whole pool again
 const CHANGES: usize = 256;
 
@@ -69,13 +71,16 @@ pub struct Pool {
 }
 
 impl Pool {
-    /// A pool of `slots` slots (at most `u16::MAX`) of `side` texels in `format`, made in `gpu`'s memory, empty
+    /// A pool of `slots` slots of `side` texels in `format`, made in `gpu`'s memory, empty
     ///
     /// # Errors
     ///
-    /// A pool past the GPU's arrays
+    /// More than `MAX_SLOTS`: a tile in the others would load and never show through the page table; or a pool past the
+    /// GPU's arrays
     pub fn new(gpu: &dyn Gpu, format: ArrayFormat, side: u32, slots: usize) -> Result<Self, String> {
-        let slots = slots.min(usize::from(u16::MAX));
+        if slots > MAX_SLOTS {
+            return Err(format!("a pool of {slots} slots: {MAX_SLOTS} at most"));
+        }
 
         Ok(Self::of(gpu.array(format, side.max(1), slots as u32)?, side, slots))
     }
@@ -338,7 +343,7 @@ pub struct Table {
 }
 
 /// Builds the table of the Mercator extent `min`..`max` (corners in any order) from the tiles of a pool, finest level
-/// `max_z`. Slots past 255 do not fit a cell: such tiles are left out (a coarser tile stands in).
+/// `max_z`. A slot past `MAX_SLOTS` does not fit a cell, which `Pool::new` refuses: its tile would be left out.
 #[must_use]
 pub fn table(min: DVec2, max: DVec2, max_z: u8, tiles: impl Iterator<Item = (Tile, u16)>) -> Table {
     let (min, max) = (min.min(max), min.max(max));
@@ -410,6 +415,14 @@ mod tests {
 
     fn pool(slots: usize) -> Pool {
         Pool::new(&Numbers::default(), ArrayFormat::Rgba8, 4, slots).expect("a pool")
+    }
+
+    #[test]
+    fn a_pool_with_a_slot_past_what_its_page_table_holds_is_refused() {
+        let gpu = Numbers::default();
+
+        assert!(Pool::new(&gpu, ArrayFormat::Rgba8, 4, MAX_SLOTS).is_ok());
+        assert!(Pool::new(&gpu, ArrayFormat::Rgba8, 4, MAX_SLOTS + 1).is_err());
     }
 
     #[test]

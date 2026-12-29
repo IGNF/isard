@@ -17,9 +17,12 @@ from qgis.core import (
 )
 
 from .convert import (
+    category_color,
     clamp_bounds,
+    class_color,
     css_color,
     is_copc,
+    is_wmts,
     layer_id,
     local_path,
     mm_to_px,
@@ -81,6 +84,11 @@ def _color(qcolor):
     return css_color(qcolor.red(), qcolor.green(), qcolor.blue())
 
 
+def _value(value):
+    """An attribute's or a category's value, None for QGIS's null."""
+    return None if hasattr(value, 'isNull') and value.isNull() else value
+
+
 def symbol_style(symbol, kind, layer_opacity=1.0):
     """The bridge style of one QGIS symbol: color, opacity, width or radius."""
     color = symbol.color()
@@ -109,7 +117,8 @@ def symbol_style(symbol, kind, layer_opacity=1.0):
 
 def renderer_style(layer, kind):
     """``(style, color_of, note)``: the layer's style from its renderer when simple; for categorized or graduated
-    renderers a function of a feature giving its color (else None); a note when the renderer was simplified."""
+    renderers a function of a feature giving its color, None for one QGIS does not draw (else no function); a note when
+    the renderer was simplified."""
     renderer = layer.renderer()
     opacity = layer.opacity() if hasattr(layer, 'opacity') else 1.0
     rtype = renderer.type() if renderer else ''
@@ -117,48 +126,27 @@ def renderer_style(layer, kind):
         return symbol_style(renderer.symbol(), kind, opacity), None, None
     if rtype == 'categorizedSymbol':
         field = renderer.classAttribute()
-        colors, default = {}, None
         # Kept in a variable: the symbols belong to these copies of the categories
         categories = renderer.categories()
-        for cat in categories:
-            value, color = cat.value(), _color(cat.symbol().color())
-            if value is None or value == '' or (hasattr(value, 'isNull') and value.isNull()):
-                default = color
-            elif isinstance(value, list):
-                for v in value:
-                    colors[str(v)] = color
-            else:
-                colors[str(value)] = color
+        color = category_color([(_value(c.value()), _color(c.symbol().color()), c.renderState()) for c in categories])
         base = categories[0].symbol() if categories else renderer.sourceSymbol()
         style = symbol_style(base, kind, opacity) if base else {}
         if layer.fields().indexOf(field) < 0:
             return style, None, f'categories by an expression ({field}): one color'
 
-        def color_of(feature):
-            v = feature[field]
-            return colors.get(str(v), default)
-
-        return style, color_of, None
+        return style, lambda feature: color(_value(feature[field])), None
     if rtype == 'graduatedSymbol':
         field = renderer.classAttribute()
         classes = renderer.ranges()
-        ranges = [(r.lowerValue(), r.upperValue(), _color(r.symbol().color())) for r in classes]
+        color = class_color(
+            [(r.lowerValue(), r.upperValue(), _color(r.symbol().color()), r.renderState()) for r in classes]
+        )
         base = classes[0].symbol() if classes else renderer.sourceSymbol()
         style = symbol_style(base, kind, opacity) if base else {}
         if layer.fields().indexOf(field) < 0:
             return style, None, f'classes by an expression ({field}): one color'
 
-        def color_of(feature):
-            try:
-                v = float(feature[field])
-            except (TypeError, ValueError):
-                return None
-            for low, high, color in ranges:
-                if low <= v <= high:
-                    return color
-            return None
-
-        return style, color_of, None
+        return style, lambda feature: color(_value(feature[field])), None
     symbols = renderer.symbols(_render_context()) if renderer else []
     if symbols:
         return symbol_style(symbols[0], kind, opacity), None, f'{rtype} renderer drawn with its first symbol'
@@ -204,13 +192,17 @@ def vector_message(layer, max_features=50_000, simplify_m=0.0, extrude=None):
         # Features without a geometry are left out: the viewer's indices are those of the features drawn
         if not feature.hasGeometry():
             continue
+        color = color_of(feature) if color_of else None
+        # In no category or class, or in one unticked: not drawn by QGIS
+        if color_of and color is None:
+            continue
         if tolerance and kind != 'point':
             simpler = feature.geometry().simplify(tolerance)
             if simpler is not None and not simpler.isEmpty():
                 feature.setGeometry(simpler)
         features.append(feature)
         fids.append(feature.id())
-        colors.append(color_of(feature) if color_of else None)
+        colors.append(color)
     data = json.loads(exporter.exportFeatures(features)) if features else {'type': 'FeatureCollection', 'features': []}
     for i, feat in enumerate(data.get('features', [])):
         props = feat.get('properties') or {}
@@ -233,12 +225,15 @@ def vector_message(layer, max_features=50_000, simplify_m=0.0, extrude=None):
 
 def raster_message(layer, server):
     provider = layer.providerType()
+    notes = []
     opacity = layer.renderer().opacity() if layer.renderer() else 1.0
     if provider == 'wms':
         source, reason = raster_source(layer.source())
         if source is None:
             raise Skipped(reason)
         message = {'type': 'addRaster', 'id': layer_id(layer.id()), **source}
+        if is_wmts(layer.source()):
+            notes.append('WMTS: drawn only if the server names its matrices by their zoom (0, 1, 2…)')
     else:
         path = local_path(layer.source())
         if not path or not path.lower().endswith('.mbtiles'):
@@ -255,7 +250,7 @@ def raster_message(layer, server):
         message['attribution'] = attribution
     if opacity < 1:
         message['opacity'] = round(opacity, 3)
-    return message, Sent(layer.id(), layer.name(), 'raster'), []
+    return message, Sent(layer.id(), layer.name(), 'raster'), notes
 
 
 def _zooms(tiles):

@@ -14,7 +14,7 @@ mod sog_file;
 use criterion::{Criterion, criterion_group, criterion_main};
 use glam::DMat4;
 use isard_graphic_engine::spatial::CHILDREN_IN_CONTENT;
-use isard_graphic_engine::streaming::{Policy, SIBLINGS, Streaming};
+use isard_graphic_engine::streaming::{Motion, Policy, SIBLINGS, Streaming};
 use isard_layers::city::tiles3d::content::decode;
 use isard_layers::city::tiles3d::source::{ROOT, Tiles3dSource};
 use isard_layers::city::tiles3d::tileset::{Content, Inherited, read};
@@ -170,7 +170,7 @@ fn settled(source: &Tiles3dSource, view: &View) -> Streaming<()> {
         streaming.update(
             source,
             &StreamedVolumes::new(view, None, |key| source.volume(key)),
-            (true, false),
+            Motion::ARRIVED,
             0.0,
         );
 
@@ -245,7 +245,7 @@ fn traversal(c: &mut Criterion) {
                 streaming.update(
                     &source,
                     &StreamedVolumes::new(black_box(&view), None, |key| source.volume(key)),
-                    (true, false),
+                    Motion::ARRIVED,
                     0.0,
                 )
             });

@@ -75,6 +75,7 @@
     },
     "./map.schema.json": "./dist/map.schema.json",
     "./decoder.worker.js": "./dist/decoder.worker.js",
+    "./decoder.page.js": "./dist/decoder.page.js",
     "./isard_webgpu_bg.wasm": "./dist/isard_webgpu_bg.wasm",
     "./isard_points_bg.wasm": "./dist/isard_points_bg.wasm",
     "./isard_potree_bg.wasm": "./dist/isard_potree_bg.wasm",
@@ -90,6 +91,7 @@
     "./isard_regrid_bg.wasm": "./dist/isard_regrid_bg.wasm",
     "./isard_grid_bg.wasm": "./dist/isard_grid_bg.wasm",
     "./isard_coordinate_grids_bg.wasm": "./dist/isard_coordinate_grids_bg.wasm",
+    "./isard_report_bg.wasm": "./dist/isard_report_bg.wasm",
     "./isard_services_bg.wasm": "./dist/isard_services_bg.wasm",
     "./package.json": "./package.json"
   },
@@ -123,13 +125,13 @@
     }
   },
   "devDependencies": {
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.1.0",
-    "@types/three": "0.187.0",
+    "@types/three": "0.188.0",
     "apache-arrow": "21.2.0",
     "milsymbol": "3.0.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "three": "^0.187.0"
+    "three": "^0.188.0"
   }
 }

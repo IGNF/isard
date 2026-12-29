@@ -3,6 +3,10 @@
 //!
 //! Systems level, wgpu's side: it knows no layer and no frame of the map.
 
+use crate::memory::MAX_BUFFER_BYTES;
+
+const _: () = assert!(wgpu::Limits::downlevel_defaults().max_buffer_size == MAX_BUFFER_BYTES as u64);
+
 /// What the frame is drawn into
 pub enum Target {
     /// A canvas or a window, presented after each frame
@@ -89,7 +93,7 @@ impl Device {
                 .contains(wgpu::TextureFormatFeatureFlags::BLENDABLE | wgpu::TextureFormatFeatureFlags::FILTERABLE);
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
-                // The compressed formats the adapter has: the KTX2 textures of 3D Tiles transcoded to one of them
+                // The compressed formats the adapter has: a texture is made in one of them;
                 // and timestamps (`setGpuTiming`, off until asked for)
                 required_features: adapter.features()
                     & (wgpu::Features::TEXTURE_COMPRESSION_BC
@@ -106,7 +110,7 @@ impl Device {
         let (target, format, alpha_mode) = match surface {
             Some(surface) => {
                 let capabilities = surface.get_capabilities(&adapter);
-                // Colors written as they are (no sRGB view), as the WebGL2 engine's canvas
+                // Colors written as they are (no sRGB view): the shaders give them encoded already
                 let format = capabilities
                     .formats
                     .iter()

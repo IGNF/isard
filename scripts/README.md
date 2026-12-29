@@ -7,7 +7,7 @@ header says the same in more detail.
 | Folder | For | Run by |
 | --- | --- | --- |
 | [build/](./build/README.md) | the WebAssembly modules, the package, the examples; the size budgets; the bill of materials; the QGIS plugin; the native app as a Mac app and dmg | `bun run build`, `qgis:package`, `app:macos` |
-| [test/](./test/README.md) | the visual tests, the examples on both renderers, every check of the CI at once | `bun run test:visual`, `port`, `check` |
+| [test/](./test/README.md) | the visual tests, the examples drawn through WebGPU, the contract fixtures' makers, every check of the CI at once | `bun run test:visual`, `port`, `check` |
 | [lint/](./lint/README.md) | the repository's rules: trades, pure crates, crate layout, inline unit tests, the docs' crate paths | `bun run lint` |
 | [perf/](./perf/README.md) | frames, profiles, a branch against main, the benchmark, a phone's memory, a thematic map kept steady | `bun run perf`, `perf:main`, `profile`, `bench`, `feature-colors` |
 | [docs/](./docs/README.md) | what the documentation site is built with: live examples, sandbox, StackBlitz, schema, calls, thumbnails | `bun run docs:site`, `docs:calls`, `docs:examples`, `docs:thumbs` |

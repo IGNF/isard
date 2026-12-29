@@ -54,8 +54,14 @@ export const Panoramas = ({ enter, onLoad, ...options }: PanoramasProps): ReactN
 
       const added = map.addPanoramas(stable);
 
-      await added.ready;
-      if (enter) await added.enter(enter);
+      // One that does not load leaves no empty layer on the map
+      try {
+        await added.ready;
+        if (enter) await added.enter(enter);
+      } catch (error) {
+        added.remove();
+        throw error;
+      }
 
       return added;
     },

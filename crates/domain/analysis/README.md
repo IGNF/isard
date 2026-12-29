@@ -1,6 +1,9 @@
 # isard-analysis
 
-Computations on what the map shows and the draws of their results, without a GPU or I/O (the domain level of `crates/`):
+Computations on what the map shows, and the draws of their results (the domain level of `crates/`). `street_wind` and
+the geometry of `clip` and `sight` are pure. `viewshed` and `probe` declare the draws they need and read the depths
+back through the graphic engine's and the RHI's ports (`isard-graphic-engine`, `isard-rhi`): they know no backend, no
+browser and no I/O.
 
 - `street_wind`: the wind through a city's streets, a potential flow round the buildings' footprints laid on a grid
   of cells. The streets' layer that draws it is `isard-layers`' (`fields`); the computation knows nothing of tiles or
@@ -13,4 +16,4 @@ Computations on what the map shows and the draws of their results, without a GPU
   its draws, the same for every backend.
 
 `cargo test -p isard-analysis` runs its unit tests and its characterization (`tests/characterization.rs`, the flows
-the legacy weather crate gave, `data/characterization.txt`).
+round two blocks as recorded in `data/characterization.txt`).

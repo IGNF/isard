@@ -4,7 +4,7 @@ A piece of the photomesh of the Métropole Européenne de Lille (2020, 5 cm, Lic
 its geometry compressed with Draco (`KHR_draco_mesh_compression`), over the IGN orthophoto: 232 small b3dm tiles
 (26.6 MB, 45.4 MB in the source), each decoded by the Draco module in the decoder workers. The tiles are made from the
 source by `scripts/dev/draco-tileset.ts` (textures, bounding volumes and geometric errors unchanged) and served from
-[isard-data](https://github.com/graffkevin/isard-data/tree/main/tiles3d/lille-draco).
+[isard-data](https://github.com/graffkevin/isard-data/tree/d68910d2abd68bbaaa827bdfa61c27bfca87edeb/tiles3d/lille-draco).
 
 <LiveExample slug="tiles3d-draco" height="520px" />
 

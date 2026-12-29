@@ -1,8 +1,14 @@
-//! The layers' order as `packages/typescript/src/map/layer-stack.ts` kept it (`data/layer-order.json`): each
+//! The layers' order as the page's former TypeScript kept it (`data/layer-order.json`, recorded from it): each
 //! operation replayed on `Layers`, then the order compared with what was recorded
 
+use isard_graphic_engine::renderer::frame::LayerFrame;
+use isard_graphic_engine::renderer::graph::Layering;
+use isard_map::camera::View;
+use isard_map::ground::kept::KeptAltitudes;
+use isard_map::map::layer::FrameScene;
 use isard_map::map::layer::Layer;
 use isard_map::map::layers::{Layers, Rank};
+use isard_map::map::update::FrameLoading;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -10,6 +16,12 @@ use std::collections::BTreeMap;
 struct Named(String);
 
 impl Layer for Named {
+    fn update(&mut self, _frame: &LayerFrame<'_, View, KeptAltitudes>, _loading: &FrameLoading<'_>) -> bool {
+        false
+    }
+
+    fn lists<'a>(&'a self, _scene: &mut FrameScene<'a>, _layering: Layering) {}
+
     fn forget(&mut self, _id: u32) {}
 }
 
@@ -40,8 +52,12 @@ fn each_scenario_orders_the_layers_as_it_was_recorded() {
                 "move" => layers.move_layer(id, op["before"].as_str().map(|before| ids[before])),
                 "remove" => layers.remove(id),
                 "toBottom" => layers.move_to_bottom(id),
-                // Made again in the engine under a new id, the same layer of the map: its id and place stay
-                "replace" => {}
+                // Made again, the same layer of the map: another one put at its id's place
+                "replace" => {
+                    let index = layers.index_of(id).expect("a layer of the map");
+
+                    *layers.get_mut(index).expect("a layer at its place") = Named(layer.to_owned());
+                }
                 other => panic!("{name}: unknown operation {other}"),
             }
 

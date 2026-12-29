@@ -1,10 +1,15 @@
 //! The native ports: HTTPS on the calling thread (`ureq`: rustls, gzip, the proxy of `https_proxy`) with an HTTP cache
-//! as a browser has (`Network`; `cache_rules`: what is kept and for how long; `cache`: where, on disk or in memory;
-//! `revalidations`: the stale answers asked again), the thread's own sleep (`Thread`), and `block_on` to wait for a
-//! future on a thread; `local`: the tasks, the clock and the network of a thread that never waits (the application's);
-//! `console`: the standard error; `threads`: the `Tasks` port on native threads; `images`: the `ImageDecode` port on
-//! native threads; `video`: the `VideoDecode` port on the operating system's decoder. A request is made when its future
-//! is first polled, to its end: call it from a thread of its own, never the window's.
+//! as a browser has (`Network`), the thread's own sleep (`Thread`), and `block_on` to wait for a future on a thread. A
+//! request is made when its future is first polled, to its end: call it from a thread of its own, never the window's.
+//!
+//! - `cache_rules`: which answers are kept, and for how long
+//! - `cache`: where they are, on disk or in memory
+//! - `revalidations`: the stale answers given, asked again
+//! - `local`: the tasks, the clock and the network of a thread that never waits (the application's)
+//! - `console`: the standard error
+//! - `threads`: the `Tasks` port on native threads
+//! - `images`: the `ImageDecode` port on native threads
+//! - `video`: the `VideoDecode` port on the operating system's decoder
 
 pub mod cache;
 mod cache_rules;
@@ -32,13 +37,9 @@ use std::task::{Context, Poll, Wake, Waker};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use ureq::http::HeaderMap;
 
-/// The largest body read (a tile is some kilobytes, a style or a TileJSON less)
-const BODY_LIMIT: u64 = 32 << 20;
-/// A request with no answer by then is a network error (a request's own `Timeout` set aside)
-const TIMEOUT: Timeout = Timeout {
-    answer: Duration::from_secs(30),
-    body: Duration::from_secs(30),
-};
+/// A server silent this long, before its answer or in the middle of a body, is a network error (a request's own
+/// `Timeout` set aside). A body may take longer as long as it comes: a video, a city model on a slow line
+const SILENCE: Duration = Duration::from_secs(30);
 /// The same while an expired answer is held that may be given instead: short, the map waits for it; a server that is only
 /// slower is asked again by a thread that has the time
 const HELD_TIMEOUT: Timeout = Timeout {
@@ -172,11 +173,11 @@ impl Network {
     /// takes it); `reload`: past the cache. None for no answer
     #[must_use]
     pub fn answer(&self, url: &str, range: Option<&Range<u64>>, reload: bool) -> Option<Answer> {
-        self.get(Get::new(url, range), reload, TIMEOUT).ok()
+        self.get(Get::new(url, range), reload, None).ok()
     }
 
     /// The answer from the cache when it may be given, else from the server
-    fn get(&self, get: Get<'_>, reload: bool, timeout: Timeout) -> Result<Answer, ureq::Error> {
+    fn get(&self, get: Get<'_>, reload: bool, timeout: Option<Timeout>) -> Result<Answer, ureq::Error> {
         let kept = if reload { None } else { self.client.kept(get) };
         let Some(kept) = kept else {
             return self.client.ask(get, None, timeout);
@@ -194,11 +195,11 @@ impl Network {
             }
             Freshness::Expired => {
                 if !self.client.is_paused(get.url) {
-                    let timeout = Timeout {
-                        answer: timeout.answer.min(HELD_TIMEOUT.answer),
-                        body: timeout.body.min(HELD_TIMEOUT.body),
-                    };
-                    let answer = self.client.ask(get, Some(&kept), timeout);
+                    let timeout = timeout.map_or(HELD_TIMEOUT, |asked| Timeout {
+                        answer: asked.answer.min(HELD_TIMEOUT.answer),
+                        body: asked.body.min(HELD_TIMEOUT.body),
+                    });
+                    let answer = self.client.ask(get, Some(&kept), Some(timeout));
 
                     if !has_failed(&answer) {
                         return answer;
@@ -221,7 +222,7 @@ impl Network {
     pub fn get_blocking(&self, request: &Request) -> Result<Option<Vec<u8>>, FetchError> {
         let get = Get::new(&request.url, request.range.as_ref());
         let answer = self
-            .get(get, request.reload, request.timeout.unwrap_or(TIMEOUT))
+            .get(get, request.reload, request.timeout)
             .map_err(|error| match error {
                 ureq::Error::Timeout(_) => FetchError::TimedOut,
                 error => FetchError::Network(error.to_string()),
@@ -246,6 +247,11 @@ impl Fetch for Network {
 impl Client {
     fn new(user_agent: &str, cache: Option<Arc<dyn Cache>>) -> Self {
         let agent = ureq::Agent::config_builder()
+            .timeout_resolve(Some(SILENCE))
+            .timeout_connect(Some(SILENCE))
+            .timeout_send_request(Some(SILENCE))
+            .timeout_recv_response(Some(SILENCE))
+            .timeout_per_read(Some(SILENCE))
             .http_status_as_error(false)
             // Followed here (`receive`), which reads how long each stands
             .max_redirects(0)
@@ -314,7 +320,7 @@ impl Client {
 
     /// Asks the server, and keeps its answer when it may be; `kept`: what the cache holds, which the server may
     /// confirm (304) rather than send again. A failure pauses the server
-    fn ask(&self, get: Get<'_>, kept: Option<&Kept>, timeout: Timeout) -> Result<Answer, ureq::Error> {
+    fn ask(&self, get: Get<'_>, kept: Option<&Kept>, timeout: Option<Timeout>) -> Result<Answer, ureq::Error> {
         let answer = self
             .receive(get, kept, timeout)
             .map(|received| self.accept(get, kept, received));
@@ -333,21 +339,21 @@ impl Client {
     }
 
     /// What the server answers, its redirects followed
-    fn receive(&self, get: Get<'_>, kept: Option<&Kept>, timeout: Timeout) -> Result<Received, ureq::Error> {
+    fn receive(&self, get: Get<'_>, kept: Option<&Kept>, timeout: Option<Timeout>) -> Result<Received, ureq::Error> {
         let start = Instant::now();
         let mut url = Cow::Borrowed(get.url);
         let mut redirects = Redirects::NONE;
 
         for _ in 0..=REDIRECTS_MAX {
             let asked_at = unix_seconds();
-            let timeout = Timeout {
-                body: timeout.body.saturating_sub(start.elapsed()),
-                ..timeout
-            };
+            let timeout = timeout.map(|asked| Timeout {
+                body: asked.body.saturating_sub(start.elapsed()),
+                ..asked
+            });
             let mut response = self.request(&url, get.range, kept, timeout).call()?;
             let status = response.status().as_u16();
-            // A redirect's too, so that its connection serves again
-            let body = response.body_mut().with_config().limit(BODY_LIMIT).read_to_vec()?;
+            // A redirect's too, so that its connection serves again. Whole whatever its size, as the browser's `fetch`: it grows as it comes, not from the length announced
+            let body = response.body_mut().with_config().limit(u64::MAX).read_to_vec()?;
             let headers = std::mem::take(response.headers_mut());
             let location = headers.get("location").and_then(|location| location.to_str().ok());
 
@@ -409,12 +415,12 @@ impl Client {
         url: &str,
         range: Option<&Range<u64>>,
         kept: Option<&Kept>,
-        timeout: Timeout,
+        timeout: Option<Timeout>,
     ) -> ureq::RequestBuilder<ureq::typestate::WithoutBody> {
         let mut request = self.agent.get(url);
 
         if let Some(range) = range {
-            let last = range.end.saturating_sub(1);
+            let last = range.end.saturating_sub(1).max(range.start);
 
             request = request.header("Range", format!("bytes={}-{last}", range.start));
         }
@@ -425,15 +431,19 @@ impl Client {
             request = request.header("If-Modified-Since", last_modified);
         }
 
+        let Some(Timeout { answer, body }) = timeout else {
+            return request;
+        };
+
         // Each step until the answer's head within `answer`, as a hung server is given up in the browser; the whole
         // body within `body`
         request
             .config()
-            .timeout_resolve(Some(timeout.answer))
-            .timeout_connect(Some(timeout.answer))
-            .timeout_send_request(Some(timeout.answer))
-            .timeout_recv_response(Some(timeout.answer))
-            .timeout_global(Some(timeout.body))
+            .timeout_resolve(Some(answer))
+            .timeout_connect(Some(answer))
+            .timeout_send_request(Some(answer))
+            .timeout_recv_response(Some(answer))
+            .timeout_global(Some(body))
             .build()
     }
 
@@ -534,6 +544,21 @@ fn now() -> f64 {
     static START: LazyLock<Instant> = LazyLock::new(Instant::now);
 
     START.elapsed().as_secs_f64() * 1000.0
+}
+
+/// What `work` answered, or an error saying why it panicked (a file its decoder trips on): the thread goes on, and what
+/// waits for the answer has one
+fn caught<T>(work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+    // What the work was changing is dropped with it: only its answer leaves
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).unwrap_or_else(|panic| {
+        let why = panic
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .or_else(|| panic.downcast_ref::<&str>().copied())
+            .unwrap_or("no message");
+
+        Err(format!("panicked: {why}"))
+    })
 }
 
 /// Runs a future to its end on this thread, the thread parked while it waits

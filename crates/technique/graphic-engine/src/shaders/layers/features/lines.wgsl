@@ -1,7 +1,8 @@
 // A line layer (after `view.wgsl`, `overlay.wgsl`, the feature styles and the declarations of `line`, its uniforms:
-// dash, params, and `line_table`, per line its feature and its length: `LINE_DECLARATIONS`): each piece of a line (`isard_graphic_engine::scene::pieces`)
-// an instanced strip of `segments` parts facing the screen, wide enough for its round caps: two pieces meeting at a
-// point overlap in a round join. In relief the pieces stand on the ground, in parts that follow its bumps
+// dash, params, and `line_table`, per line its feature and its length: `LINE_DECLARATIONS`): each piece of a line
+// (`isard_graphic_engine::scene::pieces`) an instanced strip of `segments` parts facing the screen, wide enough for its
+// round caps: two pieces meeting at a point overlap in a round join. In relief the pieces stand on the ground, in parts
+// that follow its bumps
 
 // Lines in relief are pulled towards the camera by this fraction of their distance: the ground under them is
 // interpolated between the vertices of its mesh and can rise a little above the line
@@ -30,9 +31,6 @@ struct LineOut {
 // How far (metres) the relief may stray from a part of a piece in relief, between its ends: a piece as straight as its
 // ground in fewer parts than `segments`, one on flat ground (a GPU draws thin triangles of a few pixels at a high cost)
 const PART_TOLERANCE: f32 = 0.25;
-
-// The parts a piece over the relief is drawn in at most (`pieces::RELIEF_SEGMENTS`)
-const RELIEF_SEGMENTS: i32 = 8;
 
 // The point along piece `p` of the strip's vertex pair `k` (0 to `segments`) and the piece's parts: as many as the
 // relief's bend along it asks, at its quarters against the straight line between its ends (n parts stray about n²
@@ -77,35 +75,19 @@ fn piece_clip(p: Piece, lift: vec2<f32>, lifted: bool, t: f32) -> vec4<f32> {
   return c;
 }
 
-// How far in front of the eye a piece is cut, against its farther end's depth (clip w)
-const EYE_MARGIN: f32 = 1e-3;
-
-// The span of piece `p` (0 to 1 along it) in front of the eye, its ends' clip positions `c0` and `c1`: all of it, or a
+// The span of piece `p` (0 to 1 along it) in front of the eye, its ends' clip positions `c0` and `c1` (`eye_span`): a
 // piece passing under the camera (a tilted view close to the ground, past the source's deepest level its pieces tens of
-// metres long) cut where it goes behind it, not left out; none (`x` past `y`) if it lies wholly behind. Its depth along
-// it is near enough linear, the ground's heights met by a second step
-fn eye_span(p: Piece, lift: vec2<f32>, lifted: bool, c0: vec4<f32>, c1: vec4<f32>) -> vec2<f32> {
-  let near = EYE_MARGIN * max(c0.w, c1.w);
+// metres long) is cut there, not left out
+fn piece_span(p: Piece, lift: vec2<f32>, lifted: bool, c0: vec4<f32>, c1: vec4<f32>) -> vec2<f32> {
+  let span = eye_span(c0.w, c1.w);
 
-  if (c0.w >= near && c1.w >= near) {
-    return vec2<f32>(0.0, 1.0);
+  if (span.y <= span.x || (span.x <= 0.0 && span.y >= 1.0)) {
+    return span;
   }
 
-  if (max(c0.w, c1.w) <= 0.0) {
-    return vec2<f32>(1.0, 0.0);
-  }
+  let cut = select(span.y, span.x, span.x > 0.0);
 
-  // From the end in front toward the one behind: where the depth meets the margin, then again from that point
-  let start = c0.w < near;
-  let front = select(c1.w, c0.w, c1.w < near);
-  let t_front = select(1.0, 0.0, c1.w < near);
-  let behind = select(c0.w, c1.w, c1.w < near);
-  var t = t_front + (1.0 - 2.0 * t_front) * (front - near) / (front - behind);
-  let w = piece_clip(p, lift, lifted, t).w;
-
-  t = mix(t_front, t, clamp((front - near) / max(front - w, 1e-6), 0.0, 1.0));
-
-  return select(vec2<f32>(0.0, t), vec2<f32>(t, 1.0), start);
+  return eye_span_settled(span, c0.w, c1.w, piece_clip(p, lift, lifted, cut).w);
 }
 
 fn line_vertex(p: Piece, lift: vec2<f32>, lifted: bool) -> LineOut {
@@ -116,8 +98,8 @@ fn line_vertex(p: Piece, lift: vec2<f32>, lifted: bool) -> LineOut {
   let f = u32(entry.x);
   let e0 = piece_clip(p, lift, lifted, 0.0);
   let e1 = piece_clip(p, lift, lifted, 1.0);
-  // The part in front of the eye (`eye_span`)
-  let span = eye_span(p, lift, lifted, e0, e1);
+  // The part in front of the eye
+  let span = piece_span(p, lift, lifted, e0, e1);
   // (branches, not `select`, which would sample the ground twice more for every piece)
   var c0 = e0;
   var c1 = e1;
@@ -223,7 +205,7 @@ fn dash_cover(p: f32, w: f32, length: f32) -> f32 {
 // How much of the dashes covers a point `at` line widths along its line, `w` the derivative of `at` (1 without
 // dashes): the share of the pixel they cover, so that dashes shorter than a pixel keep their ink (a smooth step over
 // two pixels at each end left of a thin path's dashes two thirds of it). `reach`: the line widths a dash is drawn past
-// each of its ends, its caps (as a canvas and MapLibre draw a dash's)
+// each of its ends, its round caps
 fn dashed(at: f32, w: f32, reach: f32) -> f32 {
   let dash = line.dash;
   let period = dash.x + dash.y + dash.z + dash.w;

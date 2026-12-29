@@ -19,6 +19,7 @@
 use super::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes as DrawPasses, Resources, Span};
 use super::frame::Lists;
 use super::graph::Target;
+use super::refusal::Refusal;
 use super::view::{clip_matrix, matrix};
 use glam::{DMat4, DVec3};
 use isard_rhi::memory::{Buffer, Gpu, Group, Handle, Image, Object, TargetFormat};
@@ -108,8 +109,11 @@ pub struct Viewshed {
     /// The cube's six layers of depths in colors, and the depth each face is drawn with in turn; None when the GPU
     /// makes no such target: nothing drawn
     cube: Option<(Image, Image)>,
-    /// The accumulation and the canvas's size it was made at: red seen, green within reach (blue and alpha: the volume's)
+    /// The accumulation and the canvas's size it was made at: red seen, green within reach (blue and alpha: the
+    /// volume's)
     accumulation: Option<(Image, (u32, u32))>,
+    /// The cube and the accumulation the GPU refused
+    refused: [Refusal; 2],
     /// A slot of `SLOT` bytes per observer
     compare_uniforms: Buffer,
     tint_uniforms: Buffer,
@@ -128,6 +132,7 @@ impl Viewshed {
         Self {
             cube: None,
             accumulation: None,
+            refused: Default::default(),
             compare_uniforms: gpu.uniforms(SLOT * observers as u64),
             tint_uniforms: gpu.uniforms(size_of::<TintUniforms>() as u64),
             camera_depth: None,
@@ -182,19 +187,27 @@ impl Viewshed {
     /// The cube and the accumulation at the `canvas`'s size, made when they are not there; whether they are
     fn make_targets(&mut self, gpu: &dyn Gpu, canvas: (u32, u32)) -> bool {
         if self.cube.is_none() {
-            let colors = gpu.target_layers(TargetFormat::Packed, (CUBE, CUBE), 6, false);
-            let depth = gpu.target(TargetFormat::Depth, (CUBE, CUBE));
+            let side = (CUBE, CUBE);
 
-            self.cube = colors.ok().zip(depth.ok());
+            self.cube = self.refused[0].make(side, || {
+                Ok((
+                    gpu.target_layers(TargetFormat::Packed, side, 6, false)?,
+                    gpu.target(TargetFormat::Depth, side)?,
+                ))
+            });
         }
         if self.accumulation.as_ref().is_none_or(|(_, size)| *size != canvas) {
-            self.accumulation = gpu
-                .target(TargetFormat::Colors, canvas)
-                .ok()
-                .map(|image| (image, canvas));
+            self.accumulation = None;
+            self.accumulation =
+                self.refused[1].make(canvas, || Ok((gpu.target(TargetFormat::Colors, canvas)?, canvas)));
         }
 
         self.cube.is_some() && self.accumulation.is_some()
+    }
+
+    /// Why its targets could not be made, given once: nothing is then drawn
+    pub fn refusal(&mut self) -> Option<String> {
+        self.refused.iter_mut().find_map(Refusal::take)
     }
 
     /// The targets the frame's walk draws the observers' depths into (`SceneAnalyses::observer_depths`, its caller

@@ -3,6 +3,7 @@
 //! Read by the SDK's `style/values.ts`. Exported by the engine, which holds the evaluator for the vector tiles' styles:
 //! in a module of the page's script it would be downloaded a second time, before the first image.
 
+use isard_layers::feature_layers::identities::Identities;
 use isard_layers::feature_layers::values::{self, Column, Values};
 use isard_layers::maplibre_style::expression::{NumberFormat, plain_number};
 use isard_layers::maplibre_style::json::Json;
@@ -147,13 +148,19 @@ impl FeatureExpressions {
         Ok(())
     }
 
-    /// The properties forgotten, for another list of features
+    /// The features' geometry types and ids (`Identities::new`), for the expressions that read them
+    #[wasm_bindgen(js_name = setIdentities)]
+    pub fn set_identities(&mut self, types: &[u8], ids: Vec<f64>) {
+        self.0.set_identities(Identities::new(types, ids));
+    }
+
+    /// The properties and the identities forgotten, for another list of features
     pub fn clear(&mut self) {
         self.0.clear();
     }
 
     /// The values of the expression number `k` for `count` features, one each, or a single one if it reads nothing of
-    /// them: numbers, or else the text of a JSON list
+    /// them: numbers (NaN for a feature without a value), or else the text of a JSON list
     #[wasm_bindgen(unchecked_return_type = "Float64Array | string")]
     #[must_use]
     pub fn values(&self, k: usize, count: usize) -> JsValue {

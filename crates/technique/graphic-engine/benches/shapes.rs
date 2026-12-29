@@ -1,8 +1,9 @@
 //! Benchmarks of what the feature and network layers' shapes are made of: a network cut in pieces, the triangulation of
-//! fills. `cargo bench -p isard-graphic-engine --bench shapes` (add a filter: `-- pieces`)
+//! fills, a street's pieces joined for its labels. `cargo bench -p isard-graphic-engine --bench shapes` (add a filter: `-- pieces`)
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use glam::DVec2;
+use isard_graphic_engine::scene::lines;
 use isard_graphic_engine::scene::pieces::{self, Lines};
 use isard_graphic_engine::scene::shapes::{self, Polygons};
 use std::hint::black_box;
@@ -150,5 +151,28 @@ fn fill_memory(c: &mut Criterion) {
     group.finish();
 }
 
-criterion_group!(benches, pieces_build, fill_triangulation, fill_memory);
+/// A street of a thousand pieces of ten points, given from its start (each piece put after the others) and from its end
+/// (each put before them, the line joined so far copied)
+fn street_joined(c: &mut Criterion) {
+    let pieces = |last_first: bool| -> Vec<lines::Piece<()>> {
+        (0..1000)
+            .map(|k| if last_first { 999 - k } else { k })
+            .map(|k| lines::Piece {
+                text: "Rue".to_owned(),
+                line: (0..=10).map(|i| DVec2::new(f64::from(k * 10 + i), 0.0)).collect(),
+                label: (),
+            })
+            .collect()
+    };
+    let mut group = c.benchmark_group("street of 1000 pieces");
+
+    for (name, last_first) in [("first to last", false), ("last to first", true)] {
+        group.bench_function(name, |b| {
+            b.iter_batched(|| pieces(last_first), lines::merge, criterion::BatchSize::SmallInput);
+        });
+    }
+    group.finish();
+}
+
+criterion_group!(benches, street_joined, pieces_build, fill_triangulation, fill_memory);
 criterion_main!(benches);

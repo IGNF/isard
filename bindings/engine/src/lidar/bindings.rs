@@ -1,6 +1,5 @@
 //! The API of the point clouds: the cloud added, styled and measured through the map's layer
-//! (`isard_layers::lidar::layer`), its CRS, its own files and its tasks
-//! JavaScript functions
+//! (`isard_layers::lidar::layer`), its CRS, its own files and its tasks, as JavaScript functions
 
 #[cfg(target_arch = "wasm32")]
 use super::Cloud;
@@ -175,9 +174,10 @@ fn page_resolve(resolve: js_sys::Function) -> isard_layers::lidar::layer::Resolv
 }
 
 /// The page's own files of a cell: its function `files(bbox, { signal })` gives a promise of `{ url, bbox }[]`, stopped
-/// by the signal
+/// by the signal; what is not such a list is the cell's error
 #[cfg(target_arch = "wasm32")]
 fn page_files(files: js_sys::Function) -> isard_layers::lidar::layer::OwnFiles {
+    use crate::js::{get, list, numbers};
     use isard_layers::lidar::files::PointCloudFile;
     use wasm_bindgen::JsCast;
 
@@ -205,19 +205,18 @@ fn page_files(files: js_sys::Function) -> isard_layers::lidar::layer::OwnFiles {
                     .await
                     .map_err(|e| format!("{e:?}"))?;
 
-                Ok(js_sys::Array::from(&found)
+                list(&found, "a point cloud's `files`")?
                     .iter()
-                    .filter_map(|file| {
-                        let url = js_sys::Reflect::get(&file, &"url".into()).ok()?.as_string()?;
-                        let bbox = js_sys::Array::from(&js_sys::Reflect::get(&file, &"bbox".into()).ok()?);
-                        let at = |i: u32| bbox.get(i).as_f64();
+                    .enumerate()
+                    .map(|(i, file)| {
+                        let url = get(&file, "url").as_string();
 
-                        Some(PointCloudFile {
-                            url,
-                            bbox: [at(0)?, at(1)?, at(2)?, at(3)?],
+                        Ok(PointCloudFile {
+                            url: url.ok_or_else(|| format!("a point cloud's `files`[{i}].url: a text expected"))?,
+                            bbox: numbers(&get(&file, "bbox"), &format!("a point cloud's `files`[{i}].bbox"))?,
                         })
                     })
-                    .collect())
+                    .collect()
             };
 
             given(found.await);

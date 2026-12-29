@@ -34,7 +34,10 @@ export const typedCoordinates = (text: string, crs: CrsLike = 'EPSG:2154'): Geoc
     }
   }
 
-  const parts = text
+  // A comma alone separates two numbers that have their decimal point (`2.35,48.85`), or two of 5 digits or more, a
+  // CRS's metres (`652000,6862000`); else it is a decimal comma
+  const apart = /^\s*(-?\d+\.\d+|-?\d{5,}),(-?\d+\.\d+|-?\d{5,})\s*$/.exec(text);
+  const parts = (apart ? `${apart[1]} ${apart[2]}` : text)
     .trim()
     .split(/\s*[;\s]\s*|,\s+/)
     .filter(Boolean)
@@ -50,8 +53,11 @@ export const typedCoordinates = (text: string, crs: CrsLike = 'EPSG:2154'): Geoc
 
   if (!Number.isFinite(lon) || !Number.isFinite(lat) || Math.abs(lat) > 90) return undefined;
 
+  // A CRS of the application's own has no name to say
+  const name = typeof crs !== 'string' ? '' : ` (${crs === 'EPSG:2154' ? 'Lambert-93' : crs})`;
+
   return {
-    label: `${a} ${b} (${crs === 'EPSG:2154' ? 'Lambert-93' : String(crs)})`,
+    label: `${a} ${b}${name}`,
     lonLat: [lon, lat],
     kind: 'coordinates',
   };
@@ -97,6 +103,7 @@ export class SearchControl implements Control {
     input.setAttribute('aria-expanded', 'false');
     list.id = listId;
     list.setAttribute('role', 'listbox');
+    list.setAttribute('aria-label', placeholder);
     list.hidden = true;
     element.append(input, list);
 
@@ -124,6 +131,9 @@ export class SearchControl implements Control {
       else input.removeAttribute('aria-activedescendant');
     };
     const close = () => {
+      // Nothing opens the list again: neither the text still to look up nor the answer awaited
+      clearTimeout(state.timer);
+      state.query?.abort();
       state.places = [];
       state.active = -1;
       show();
@@ -144,16 +154,24 @@ export class SearchControl implements Control {
       state.query = query;
       // Coordinates typed: the place they name first, then what the geocoding finds
       const typed = typedCoordinates(input.value, this.options.crs);
+      const suggest = (places: GeocodedPlace[]) => {
+        state.places = [...(typed ? [typed] : []), ...places].slice(0, maxResults);
+        state.active = -1;
+        show();
+      };
 
+      // Its place needs no service: shown at once, and kept if the lookup fails
+      if (typed) suggest([]);
       lookUp(input.value, query.signal).then(
         (places) => {
           if (query.signal.aborted) return;
-          state.places = [...(typed ? [typed] : []), ...places].slice(0, maxResults);
-          state.active = -1;
-          show();
+          suggest(places);
         },
         (error: unknown) => {
-          if (!query.signal.aborted) console.warn('isard: search', error);
+          if (query.signal.aborted) return;
+          console.warn('isard: search', error);
+          // The places of the text before: no longer what is typed
+          suggest([]);
         },
       );
     };
@@ -162,7 +180,10 @@ export class SearchControl implements Control {
     // at idle once the map has drawn, or as the box is focused if that comes first. A failed load fails the first
     // lookup too, reported there (`search`'s warning)
     if (!geocode) {
-      map.whenIdle().then(prepareServices, () => undefined);
+      map.whenIdle().then(() => {
+        // Taken off the map, or the map destroyed, meanwhile
+        if (this.stop) prepareServices();
+      });
       input.addEventListener('focus', prepareServices, { once: true });
     }
     input.addEventListener('input', () => {
@@ -173,8 +194,10 @@ export class SearchControl implements Control {
       const count = state.places.length;
 
       if (e.key === 'ArrowDown' && count > 0) state.active = (state.active + 1) % count;
-      else if (e.key === 'ArrowUp' && count > 0) state.active = (state.active - 1 + count) % count;
-      else if (e.key === 'Enter') pick(Math.max(0, state.active));
+      else if (e.key === 'ArrowUp' && count > 0) {
+        // From none, to the last
+        state.active = state.active <= 0 ? count - 1 : state.active - 1;
+      } else if (e.key === 'Enter') pick(Math.max(0, state.active));
       else if (e.key === 'Escape') close();
       else return;
       e.preventDefault();

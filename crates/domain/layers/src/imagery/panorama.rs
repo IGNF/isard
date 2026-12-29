@@ -13,6 +13,7 @@ use isard_rhi::memory::Object;
 pub use isard_graphic_engine::renderer::projections::panorama::CAMERAS;
 /// Metres around the panorama its images color, seen from above (the street it was taken in)
 pub const REACH_FROM_ABOVE: f64 = 40.0;
+
 /// A camera of the panorama, as given
 #[derive(Clone, Copy, Debug)]
 pub struct Camera {

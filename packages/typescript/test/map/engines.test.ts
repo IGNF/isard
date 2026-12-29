@@ -1,9 +1,11 @@
 /** The pool the tasks of a map's tiles run on (src/map/engines.ts, `MapEngines.tileTasks`): the map's own, shared by
  * its vector tiles, or one of another count of workers */
+
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
 import { keptShare, type TaskRequest } from '../../src/decoding/tasks.ts';
 import { defaultWorkerCount, type EngineClass } from '../../src/engine-loader.ts';
 import { MapEngines } from '../../src/map/engines.ts';
+import { REQUEST_CHANNEL } from '../../src/util/request-timing.ts';
 import { setGlobals } from '../shared/fakes.ts';
 
 /** A worker stand-in that keeps the messages it gets */
@@ -55,6 +57,7 @@ describe("the pool of a map's tiles' tasks", () => {
     expect(FakeWorker.all[0]?.messages[0]).toMatchObject({
       type: 'modules',
       keptBytes: keptShare(SHARED, QUALITY.cachedMegabytes),
+      requestChannel: REQUEST_CHANNEL,
     });
   });
 

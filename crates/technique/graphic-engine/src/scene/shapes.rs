@@ -16,8 +16,8 @@
 //! the world (a veil with a hole) keeps its edges to the centimetre at any zoom, the GPU subtracting the camera center
 //! part by part.
 //!
-//! Submodules: `triangulation` (the fill meshes: earcut, the cut along the grid, the prism, the chunks by square), `pick`
-//! (the polygons as the picking tests them on the CPU, the prisms' range of altitudes).
+//! Submodules: `triangulation` (the fill meshes: earcut, the cut along the grid, the prism, the chunks by square),
+//! `pick` (the polygons as the picking tests them on the CPU, the prisms' range of altitudes).
 //! Buildings extruded from the same polygons: `isard_layers::city::extrusion`.
 
 mod pick;
@@ -31,7 +31,7 @@ pub use triangulation::{
 use glam::DVec2;
 
 /// Side of the grid squares, Mercator (about 300 km at the equator): on the globe a chord that long sags less than
-/// 2 km under the sphere
+/// 2 km under the sphere, their diagonal some 4 km
 pub const SQUARE: f64 = 1.0 / 128.0;
 
 /// Polygons in Mercator: polygon `p` has rings `polygon_start[p] .. polygon_start[p + 1]` (the first is the outer one,

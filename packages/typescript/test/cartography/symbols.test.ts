@@ -9,8 +9,13 @@ import { fakeAtlases } from './fake-atlases.ts';
 
 type P = { text: string; icon?: string; runs?: unknown };
 
-/** What the engine was asked to label: the features' labels and the images' index, parsed */
-type Asked = { features: Record<string, unknown>[]; images: Record<string, Record<string, unknown>> };
+/** What the engine was asked to label: the features' labels and the images' index, parsed, and the polygons' rings */
+type Asked = {
+  features: Record<string, unknown>[];
+  ringStart: number[];
+  positions: number[];
+  images: Record<string, Record<string, unknown>>;
+};
 
 /**
  * A layer on an engine that records what it is asked to label and gives a label per feature (an anchor, no quad);
@@ -24,10 +29,19 @@ const layer = async (
 ) => {
   const asked: Asked[] = [];
   const loads: [readonly string[], number[]][] = [];
+  /** The map between a GPU lost and the next: its engine makes no label */
+  const gpu = { lost: false };
   let lacking = missing;
   let resolve: (anchors: Float64Array) => void = () => {};
-  const labels = (features: string, images: string) => {
-    const parsed = { features: JSON.parse(features), images: JSON.parse(images) } as Asked;
+  const labels = (features: string, ringStart: Uint32Array, positions: Float64Array, images: string) => {
+    if (gpu.lost) return undefined;
+
+    const parsed: Asked = {
+      features: JSON.parse(features),
+      ringStart: [...ringStart],
+      positions: [...positions],
+      images: JSON.parse(images),
+    };
 
     asked.push(parsed);
 
@@ -75,7 +89,7 @@ const layer = async (
   symbols.attach(engine as never);
   await new Promise((r) => setTimeout(r, 0));
 
-  return { symbols, asked, loads, labelled };
+  return { symbols, asked, loads, labelled, gpu, engine: engine as never };
 };
 
 /** What `act` sends, `sent` asked for before it */
@@ -163,7 +177,6 @@ describe('labels asked of the engine', () => {
     expect(asked[0]?.features.length).toBe(3);
     expect(first).toMatchObject({
       points: [[1, 0]],
-      lines: [],
       parts: [
         { text: 'a', font: 'Noto Sans Regular' },
         { text: 'b', scale: 0.5, font: 'Noto Sans Bold' },
@@ -172,9 +185,13 @@ describe('labels asked of the engine', () => {
       alongLine: false,
     });
     expect(first?.icon).toBeUndefined();
-    expect(square).toMatchObject({ points: [[1, 1]], lines: [] });
+    // Its outer ring, flat beside the labels
+    const outline = polygon.geometry?.type === 'Polygon' ? (polygon.geometry.coordinates[0] ?? []) : [];
+
+    expect(square).toMatchObject({ rings: [0, 1] });
+    expect(asked[0]?.ringStart).toEqual([0, outline.length]);
+    expect(asked[0]?.positions).toEqual(outline.flat());
     expect(road).toMatchObject({
-      points: [],
       lines: [
         [
           [0, 0],
@@ -247,6 +264,15 @@ describe('labels asked of the engine', () => {
     expect(Object.keys(asked[0]?.images ?? {})).toEqual(['pin']);
   });
 
+  test('an expression without a value for one label: null, for the default of the engine', async () => {
+    const ranked = { ...point('b', 2), properties: { text: 'b', rank: 3 } };
+    const { symbols, asked, labelled } = await layer({ text: ['get', 'text'], size: ['*', ['get', 'rank'], 10] });
+
+    await after(labelled(), () => symbols.setData([point('a', 1), ranked]));
+
+    expect(asked[0]?.features.map((l) => l.size)).toEqual([null, 30]);
+  });
+
   test("a label's runs in a property or in a literal, a run that is not one left out", async () => {
     const runs = [{ text: 'A6' }, null, { text: 'north', scale: 0.5 }];
     const parts = [
@@ -293,5 +319,44 @@ describe('labels asked of the engine', () => {
     expect(labels.map((l) => [(l.parts as { text: string }[])[0]?.text, l.height])).toEqual(
       Array.from({ length: 300 }, (_, i) => [`n${i}`, i]),
     );
+  });
+});
+
+describe('labels made again', () => {
+  test('data given while the GPU is lost is labelled in the next engine', async () => {
+    const { symbols, asked, labelled, gpu, engine } = await layer();
+
+    gpu.lost = true;
+    symbols.setData([point('Paris', 2)]);
+    await new Promise((r) => setTimeout(r, 0));
+    gpu.lost = false;
+
+    // The old labels first, then those of the data
+    const sent = labelled().then(() => labelled());
+
+    symbols.attach(engine);
+    expect(await sent).toHaveLength(2);
+    expect(asked.at(-1)?.features).toHaveLength(1);
+  });
+
+  test('an image added after the labels that name it: labelled again, once; another image does nothing', async () => {
+    const icons = new Icons(() => fakeAtlases() as never);
+    const { symbols, asked, labelled } = await layer({ icon: (p: P) => p.icon ?? '' }, icons);
+
+    await after(labelled(), () => symbols.setData([point('Paris', 2, 'town')]));
+
+    const before = asked.length;
+
+    symbols.imageChanged('river');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(asked).toHaveLength(before);
+    icons.add('town', image(4, 4));
+    await after(labelled(), () => {
+      symbols.imageChanged('town');
+      symbols.imageChanged('town');
+    });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(asked).toHaveLength(before + 1);
+    expect(Object.keys(asked.at(-1)?.images ?? {})).toEqual(['town']);
   });
 });

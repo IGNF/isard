@@ -17,6 +17,7 @@ fn outer_corners_are_those_gdal_reads() {
     for case in cases.iter().filter(|case| !case["corners"].is_null()) {
         let file = case["file"].as_str().expect("a file's name");
         let image = &File::parse(&read(file)).expect("a NITF file").images[0];
+        let image = image.as_ref().expect("a compression read");
         let corners = Corners::of_image(image).expect("an image with corners").0;
 
         for (i, corner) in corners.iter().enumerate() {

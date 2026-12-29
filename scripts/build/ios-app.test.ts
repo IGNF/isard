@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { IDENTIFIER, iosPlist, MINIMUM_IOS, SCENE_DELEGATE } from './ios-app.ts';
+import { chosenSimulator, IDENTIFIER, iosPlist, MINIMUM_IOS, SCENE_DELEGATE } from './ios-app.ts';
 
 describe('ios app', () => {
   test('writes the version, the executable, the minimum iOS and a launch screen in the plist', () => {
@@ -22,5 +22,14 @@ describe('ios app', () => {
     expect(plist).toContain('<key>UIApplicationSceneManifest</key>');
     expect(plist).toContain(`<key>UISceneDelegateClassName</key>\n          <string>${SCENE_DELEGATE}</string>`);
     expect(scene).toContain(`c"${SCENE_DELEGATE}"`);
+  });
+
+  test('runs on the simulator asked for, never on another in its place', () => {
+    const booted = { udid: 'a', name: 'iPhone 17', state: 'Booted' };
+    const other = { udid: 'b', name: 'iPhone 16', state: 'Shutdown' };
+
+    expect(chosenSimulator([other, booted], 'iPhone 16')).toBe(other);
+    expect(chosenSimulator([other, booted], 'iPhone 99')).toBeUndefined();
+    expect(chosenSimulator([other, booted], undefined)).toBe(booted);
   });
 });

@@ -8,7 +8,7 @@
 //! it gives isard's own symbols (`symbols::DrawnSymbols`, feature `military-symbols`) or a provider of its own. Here
 //! is what the layer chooses: the image's name, the size asked, the icon's offset.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -43,7 +43,8 @@ pub trait SymbolImageProvider {
 /// A feature's symbol: its code and its fields beside it
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 pub struct Symbol {
-    /// Its code: 15 letters (MIL-STD-2525C) or 20 digits (2525D, APP-6D)
+    /// Its code: 15 letters (MIL-STD-2525C) or 20 digits (2525D, APP-6D); empty for a feature without one, which has
+    /// no icon
     pub sidc: String,
     /// The provider's fields of the symbol, the text of a JSON object (`{}`: none), passed on as it is
     pub fields: String,
@@ -102,16 +103,18 @@ pub fn image_key(symbol: &Symbol, size: f64) -> String {
 }
 
 impl SymbolImages {
-    /// What to ask the provider for `symbols` drawn `size` CSS pixels across: the images not asked yet, each once
+    /// What to ask the provider for `symbols` drawn `size` CSS pixels across: the images not asked yet, each once,
+    /// nothing for a symbol without a code
     #[must_use]
     pub fn missing(&self, symbols: &[Symbol], size: Option<f64>) -> Vec<Request> {
         let size = asked_size(size);
         let mut requests: Vec<Request> = Vec::new();
+        let mut asked = HashSet::new();
 
-        for symbol in symbols {
+        for symbol in symbols.iter().filter(|symbol| !symbol.sidc.is_empty()) {
             let key = image_key(symbol, size);
 
-            if self.kept.contains_key(&key) || requests.iter().any(|r| r.key == key) {
+            if self.kept.contains_key(&key) || !asked.insert(key.clone()) {
                 continue;
             }
             requests.push(Request {
@@ -267,6 +270,19 @@ mod tests {
 
         assert_eq!(icons, [Icon::default()]);
         assert_eq!(provider.asked, ["unknown 40 {}"]);
+    }
+
+    #[test]
+    fn a_symbol_without_a_code_has_no_icon_and_is_not_asked() {
+        let mut images = SymbolImages::default();
+        let mut provider = Squares { asked: Vec::new() };
+        let symbols = [symbol("", Some("A")), symbol("SFGPUCI----D---", None)];
+
+        let icons = images.resolve(&symbols, None, Some(&mut provider), &mut |_, _| {});
+
+        assert_eq!(icons[0], Icon::default());
+        assert_ne!(icons[1].image, "");
+        assert_eq!(provider.asked, ["SFGPUCI----D--- 60 {}"]);
     }
 
     #[test]

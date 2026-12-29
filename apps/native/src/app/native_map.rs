@@ -105,9 +105,8 @@ pub struct NativeMap<B: NativeBackend> {
     projector_depth: Option<isard_rhi::memory::Image>,
     /// The frame's size (device pixels)
     size: (u32, u32),
-    /// The frame's time (ms, the host's clock), and whether the application's layers wait for tiles in it
+    /// The frame's time (ms, the host's clock)
     now: f64,
-    waiting: bool,
     /// When the map was opened (ms, the host's clock): its videos start then
     opened: f64,
     /// When a frame is asked for though nothing moves (a retry due)
@@ -165,7 +164,6 @@ impl<B: NativeBackend> NativeMap<B> {
             projector_depth: None,
             size,
             now: 0.0,
-            waiting: false,
             opened: isard_system::platform::now(),
             wake_at: None,
             picks: Requests::default(),
@@ -204,7 +202,7 @@ impl<B: NativeBackend> NativeMap<B> {
     ///
     /// When the backend refuses the frame
     pub fn draw_frame(&mut self, surface: Option<&B::Surface>) -> Result<bool, String> {
-        let next = frame(&mut ViewFrame(self), surface)?;
+        let next = frame(&mut ViewFrame::new(self), surface)?;
 
         if let Some(due) = next.wake_at {
             ViewHost::wake_at(self, due);
@@ -234,8 +232,8 @@ impl<B: NativeBackend> NativeMap<B> {
     pub fn camera_as_moved(&self) -> Camera {
         let mut camera = self.map_view.layered.map.nav.camera.clone();
 
-        if let Some((pitch, zoom)) = self.map_view.layered.map.nav.held() {
-            (camera.pitch, camera.zoom) = (pitch, zoom);
+        if let Some(asked) = self.map_view.layered.map.nav.asked() {
+            (camera.pitch, camera.zoom) = (asked.pitch, asked.zoom);
         }
 
         camera
@@ -309,12 +307,15 @@ impl<B: NativeBackend> NativeMap<B> {
                 (&view, &copies),
                 ((x, y), radius, only.as_deref()),
                 (self.size, self.map_view.pixel_ratio),
+                self.map_view.swipe.as_ref(),
                 &(),
             )
             .inspect_err(|e| isard_system::platform::warn(&format!("isard: the picking pass: {e}")))
             .ok()
             .flatten();
         let ground = self.ground_mercator(x, y);
+        // The fills tested on the ground: those shown at the point
+        let only = self.map_view.shown_at(x, only);
 
         self.picks.push(Pick { drawn, ground, only })
     }
@@ -332,6 +333,11 @@ impl<B: NativeBackend> NativeMap<B> {
 
             return None;
         };
+        let pixels = pixels.unwrap_or_else(|error| {
+            isard_system::platform::warn(&format!("isard: a pick not read back: {error}"));
+
+            Vec::new()
+        });
         let drawn = pick.drawn.as_ref().map(|drawn| (drawn, pixels.as_slice()));
 
         Some(PickAnswer {
@@ -401,8 +407,9 @@ impl<B: NativeBackend> ViewHost for NativeMap<B> {
         // Taken out while they are given the map they feed
         let (mut buildings, mut labels, mut placed) = (self.buildings.take(), self.labels.take(), self.placed.take());
 
-        self.waiting = buildings.as_mut().is_some_and(|b| b.update(self));
-        self.waiting |= labels.as_mut().is_some_and(|l| l.update(self));
+        for layer in [&mut buildings, &mut labels].into_iter().flatten() {
+            layer.update(self);
+        }
         if let Some(placed) = &mut placed {
             placed.update(self);
         }
@@ -417,21 +424,27 @@ impl<B: NativeBackend> ViewHost for NativeMap<B> {
     }
 
     fn place_things(&mut self) {
-        for (id, instances) in self.map_view.layered.choose_placed() {
+        let (chosen, wake_at) = self
+            .map_view
+            .layered
+            .choose_placed(isard_system::platform::now(), &isard_system::platform::warn);
+
+        if let Some(at) = wake_at {
+            ViewHost::wake_at(self, at);
+        }
+        for (id, instances) in chosen {
             if let Some(models) = self.layer_mut::<HeldModels>(id) {
                 models.models.set_instances(instances);
             }
         }
     }
 
-    fn before_draw(&mut self) -> Result<(), String> {
+    fn show_next_images(&mut self) {
         self.play_videos();
         // Told once: it was taken out to be shown
         if let Err(error) = self.show_panorama() {
             eprintln!("isard-native: panorama: {error}");
         }
-
-        Ok(())
     }
 
     /// The size was given before the frame (`resize`)
@@ -456,9 +469,20 @@ impl<B: NativeBackend> ViewHost for NativeMap<B> {
         self.wake_at = Some(self.wake_at.map_or(at, |sooner| sooner.min(at)));
     }
 
-    /// Whether the buildings, the labels or a model's file are still on their way
+    /// Whether a model's file is still on its way
     fn receive(&mut self) -> bool {
-        self.receive_models() || self.waiting
+        self.receive_models()
+    }
+
+    /// Whether the buildings or the labels are still on their way: their style, or their tiles
+    fn still_loads(&self) -> bool {
+        let layered = &self.map_view.layered;
+        let tiles_load = layered.vector_tiles.loading(&layered.map.layers);
+
+        [&self.buildings, &self.labels]
+            .into_iter()
+            .flatten()
+            .any(|layer| layer.waits_for_its_style() || tiles_load)
     }
 
     fn waits_for_labels(&self) -> bool {
@@ -487,22 +511,30 @@ impl<B: NativeBackend> ViewHost for NativeMap<B> {
         let [r, g, b] = BACKGROUND.map(f64::from);
         let mut renderer = self.map_view.renderer.borrow_mut();
 
-        self.backend
+        let drawn = self
+            .backend
             .draw_into(surface, self.map_view.pixel_ratio, |backend, output| {
                 renderer
                     .draw(backend, (frame.nodes, &effects), [r, g, b, 1.0], output)
                     .map(|_| ())
-            })
+            })?;
+
+        // Skipped: asked for again, unless the window has no size (it asks for a frame once it has one)
+        if !drawn && self.size.0 > 0 && self.size.1 > 0 {
+            (self.map_view.redraw)();
+        }
+
+        Ok(())
     }
 }
 
-/// The light of the application's map (`map::sun`) by day; at `night` the sun is under the horizon: no shadows, the
+/// The light of the application's map over `center` (`map::sun`) by day; at `night` the sun is under the horizon: no shadows, the
 /// night's tint, the lights
-pub(super) fn light(night: bool) -> Option<Sun> {
+pub(super) fn light(night: bool, center: [f64; 2]) -> Option<Sun> {
     let (azimuth, altitude, opacity, dusk) = if night {
         (f64::NAN, f64::NAN, 0.0, 1.0)
     } else {
-        super::map::sun()
+        super::map::sun(center)
     };
 
     sunlight::sunlight(azimuth, altitude, opacity, dusk)

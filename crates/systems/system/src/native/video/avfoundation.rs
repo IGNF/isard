@@ -36,6 +36,8 @@ pub struct Video {
     reading: Option<(Retained<AVAssetReader>, Retained<AVAssetReaderTrackOutput>)>,
     /// The frame after the one shown, decoded ahead: shown once the time asked for reaches its own
     next: Option<Retained<CMSampleBuffer>>,
+    /// The time the reader was opened from (seconds)
+    opened_at: f64,
     /// The time of the frame shown, and its pixels (RGBA8) and size; none since the reader was opened
     shown: Option<f64>,
     rgba: Vec<u8>,
@@ -76,6 +78,7 @@ impl Video {
             duration,
             reading: None,
             next: None,
+            opened_at: 0.0,
             shown: None,
             rgba: Vec::new(),
             size: (0, 0),
@@ -92,6 +95,7 @@ impl Video {
         }
         self.next = None;
         self.shown = None;
+        self.opened_at = time;
 
         // SAFETY: the asset opened by `open`
         let reader = unsafe { AVAssetReader::assetReaderWithAsset_error(&self.asset) }
@@ -174,8 +178,10 @@ impl Video {
         let stride = CVPixelBufferGetBytesPerRow(&pixels);
         let base = CVPixelBufferGetBaseAddress(&pixels).cast::<u8>().cast_const();
 
-        self.rgba.resize(width * height * 4, 255);
-        if !base.is_null() && stride >= width * 4 {
+        let readable = !base.is_null() && stride >= width * 4;
+
+        if readable {
+            self.rgba.resize(width * height * 4, 255);
             // SAFETY: a locked BGRA buffer holds `height` rows of `stride` bytes from its base address
             let bgra = unsafe { std::slice::from_raw_parts(base, stride * height) };
 
@@ -189,7 +195,11 @@ impl Video {
         // SAFETY: the buffer locked above, with the same flags
         unsafe { CVPixelBufferUnlockBaseAddress(&pixels, CVPixelBufferLockFlags::ReadOnly) };
 
-        Ok(())
+        if readable {
+            Ok(())
+        } else {
+            Err(VideoError::Unreadable("a frame's pixels could not be read".to_owned()))
+        }
     }
 }
 
@@ -200,7 +210,9 @@ impl VideoDecode for Video {
 
     fn frame_at(&mut self, time: f64) -> Result<Option<VideoFrame<'_>>, VideoError> {
         let time = time.clamp(0.0, self.duration);
-        let sought = self.shown.is_some_and(|shown| time < shown || time > shown + SEEK_PAST);
+        // A reader opened past the last frame (a sound longer than the picture) shows none: sought from its own time
+        let at = self.shown.unwrap_or(self.opened_at);
+        let sought = time < at || time > at + SEEK_PAST;
 
         if self.reading.is_none() || sought {
             self.read_from(time)?;

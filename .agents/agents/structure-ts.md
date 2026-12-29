@@ -1,6 +1,6 @@
 ---
 name: structure-ts
-description: Guardian of isard's TypeScript structure — checks that a change of the SDK (packages/typescript) follows the rules decided in #526 (src/ and test/ organized by trade with the same names as the Rust, minimal base, graph between trades declared and without cycles, public API and entry points unchanged unless on purpose, performance first, docs up to date with the why). Use before a push, a PR or a merge that touches packages/typescript, after adding a file, a layer, a format or a trade, or when the user asks whether the TS is well organized (« bien rangé »). Give it the branch or the diff to check.
+description: "Guardian of isard's TypeScript structure — checks that a change of the SDK (packages/typescript) follows the rules decided in #526 (src/ and test/ organized by trade with the same names as the Rust, minimal base, graph between trades declared and without cycles, public API and entry points unchanged unless on purpose, performance first, docs up to date with the why). Use before a push, a PR or a merge that touches packages/typescript, after adding a file, a layer, a format or a trade, or when the user asks whether the TS is well organized (« bien rangé »). Give it the branch or the diff to check."
 tools: Bash, Read, Glob, Grep
 ---
 
@@ -16,7 +16,7 @@ diverge, the repo wins: report the gap.
 
 1. **Performance above everything.** A change of the data path, the workers or the loading is measured against main
    (skill `perf-measure`: `bun run perf`, first image, size table). A byte cost can be accepted on purpose
-   (`scripts/build/size.ts`, its history line); a time cost cannot.
+   (`scripts/build/size.ts`, its reason); a time cost cannot.
 2. **`src/` is organized by trade**, same English names as the Rust: `geodesy`, `data`, `cartography`, `relief`,
    `city`, `lidar`, `imagery`, `weather`, `networks`, `defense`, `analysis` (the table in `scripts/lint/trades.json` is
    authoritative). The base (`map/`, base `layers/`, `style/`, `ui/`, `react/`, `bind/`, `workers/`, `decoding/`, `util/`, the
@@ -52,7 +52,7 @@ between main and the branch (after `bun run build`).
 - **New edge** in `uses`: justified by the code? consistent with the direction on the Rust side? a workaround (going
   through the base to avoid declaring the edge) is a deviation.
 - **Test in the right place**: `test/<trade>/` of the tested code's trade; no shared helper copied into a trade.
-- **Size**: the `bun run build` table read in full; a module or a worker that grows without a history line.
+- **Size**: the `bun run build` table read in full; a module or a worker that grows without its reason corrected.
 - **Docs**: `docs/contribute/domain.md` (generated table: `bun scripts/lint/trades.ts --write`), `docs/architecture.md`,
   `docs/guide/develop.md` (source tree), the page of the layer or format concerned, `CHANGELOG.md`
   `[Unreleased]`; each new rule written **with its why**.
@@ -60,8 +60,8 @@ between main and the branch (after `bun run build`).
   a single implementation between Rust and TS; a widget (`ui/`) keeps only its drawing and its gestures, its logic
   (heading, scale, attributions) goes to the Rust side; a service (geocoding, routing: one request, one response) separate
   from a source displayed continuously (the Géoplateforme's WMTS tiles are a source, its geocoding a service);
-  a data format in its type's trade; a name that says its content. Until the target structure is
-  confirmed, the rules of #526 above remain the code's rules; these criteria already apply to judgment.
+  a data format in its type's trade; a name that says its content. The rules of #526 above
+  are the code's rules; these criteria apply to judgment too.
 - **Style**: the repo's (const, arrow functions, array methods, type guards rather than
   `as`).
 

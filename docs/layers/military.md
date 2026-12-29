@@ -9,7 +9,7 @@ either form:
 
 ## Symbols
 
-isard draws no symbol itself: a layer asks the application's **provider** for the image of each symbol it shows, once,
+In a page, isard draws no symbol itself: a layer asks the application's **provider** for the image of each symbol it shows, once,
 and keeps it among the map's images (as MapLibre asks for a style's missing image, `styleimagemissing`). The contract
 is one function, `MilitarySymbolProvider`:
 
@@ -53,8 +53,8 @@ Natively the contract is the same, a trait: `isard_layers::defense::symbol_image
 size and the fields in, `SymbolImage` out), given by the application; `SymbolImages::resolve` asks it for a layer's
 missing images and gives each point's icon. Without a provider nothing is asked and nothing is reported: the symbols
 are simply absent. isard's own symbols are such a provider (`isard_layers::defense::symbols::DrawnSymbols`, feature
-`military-symbols`: the symbol from its code, its fields written around it as milsymbol writes them). The native application (`apps/native`) gives
-none yet and draws no military symbols.
+`military-symbols`: the symbol from its code, its fields written around it as milsymbol writes them). The native application (`apps/native`)
+gives it, and draws the symbols of `--military` with it.
 
 ## Tactical graphics
 
@@ -81,7 +81,7 @@ addTacticalGraphics(map, plan, { width: 2.5 }); // and fillOpacity (0.35), textS
 | Axis of advance, supporting attack | `OLAGS-` | `151404` | the same, outlined |
 | Assembly area | `GAA---` | `150200`, `150300` | the area, `AA name` in its middle |
 | Objective | `OAO---` | `151700` | the area, `OBJ name` |
-| General area, area of operations | `GAG---` | `120100` | the area, its name |
+| General area, area of operations | `GAG---`, `SAO---` | `120100` | the area, its name |
 
 - **Color**: by the identity, friend in blue, hostile in red, neutral in green, unknown in yellow. In letters, the
   second one (`F`, `H`, `N`, `U`…); in digits, the fourth (3 friend, 6 hostile…).

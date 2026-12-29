@@ -12,11 +12,8 @@ uses; **performance above everything**.
 
 ## 0. Rust or TypeScript?
 
-The code is moving to a target architecture (`docs/contribute/target.md`), and the transition rule there decides
-where new work goes (decided 26 November 2026): a fix goes where the bug is; a new feature goes
-to the target when its crate and module exist in `crates/`, otherwise to the TypeScript package, by the steps below, with one line in its pull request saying which slice will port it (for
-example: "a new raster format: ported with the `isard-layers::xyz` slice"). The target's place for each data type is
-in `docs/contribute/target.md` (`isard-layers`, one module per type); the steps below are those of today's code.
+A new feature goes to its crate and module in `crates/`. The place of each data type is
+in `docs/contribute/domain.md` (`isard-layers`, one module per type); the steps below are the way there.
 
 ## 1. Which trade?
 

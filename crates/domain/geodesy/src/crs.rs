@@ -1,13 +1,15 @@
 //! The coordinate reference systems built in, by EPSG code or name, as the SDK knows them (`getCrs`): longitudes
-//! and latitudes (EPSG:4326, and the geographic ETRS89 and RGF93: 4258, 4171), Web Mercator (3857) and the projections
-//! of `projection`. WGS 84, ETRS89 and RGF93 are taken as one datum: they differ by less than a metre.
+//! and latitudes (EPSG:4326, and the geographic ETRS89 and RGF93: 4258, 4171, 9777, 9782), Web Mercator (3857) and the
+//! projections of `projection`. WGS 84, ETRS89 and RGF93 are taken as one datum: they
+//! differ by less than a metre (about 0.95 m in 2026; ETRS89 follows the Eurasian plate, some 2.5 cm a year, so they
+//! will be a metre apart around 2029).
 
 use crate::projection::{Conic, Ellipsoid, Projection, Transverse};
 use glam::{DVec2, DVec3};
 use std::f64::consts::PI;
 
 /// The sphere of Web Mercator (EPSG:3857): WGS 84's semi-major axis (metres)
-pub const WEB_MERCATOR_RADIUS: f64 = 6_378_137.0;
+pub const WEB_MERCATOR_RADIUS: f64 = Ellipsoid::WGS84.a;
 
 /// The Web Mercator world's width (metres): its sphere's equator, 2π × `WEB_MERCATOR_RADIUS`
 pub const WEB_MERCATOR_WORLD: f64 = 2.0 * PI * WEB_MERCATOR_RADIUS;
@@ -23,6 +25,17 @@ pub fn web_mercator_metres_at(y: f64) -> f64 {
 /// at the antimeridian; past it the poles do not project
 pub const WEB_MERCATOR_MAX_LATITUDE: f64 = 85.051_128_779_806_59;
 
+/// An angle (degrees) brought between -180 and 180, one already there unchanged: of a longitude less another, the short
+/// way from one to the other, across the antimeridian where it is shorter
+#[must_use]
+pub fn wrap_degrees(angle: f64) -> f64 {
+    if angle.abs() <= 180.0 {
+        angle
+    } else {
+        (angle + 180.0).rem_euclid(360.0) - 180.0
+    }
+}
+
 /// Longitude and latitude (degrees) to Mercator coordinates in [0, 1], y towards the south
 #[must_use]
 pub fn mercator(lon: f64, lat: f64) -> DVec2 {
@@ -34,6 +47,13 @@ pub fn mercator(lon: f64, lat: f64) -> DVec2 {
         (lon + 180.0) / 360.0,
         0.5 - (PI / 4.0 + lat / 2.0).tan().ln() / (2.0 * PI),
     )
+}
+
+/// A longitude's copy nearest another, within half a turn of it (degrees): past ±180° beside the antimeridian, so that
+/// a line, a box or a mean of places on both sides of it does not go round the world
+#[must_use]
+pub fn longitude_near(lon: f64, near: f64) -> f64 {
+    lon - 360.0 * ((lon - near) / 360.0).round()
 }
 
 /// Mercator coordinates in [0, 1] to longitude and latitude (degrees)
@@ -121,7 +141,7 @@ pub fn epsg_code(name: &str) -> Option<u32> {
 #[must_use]
 pub fn area_of_use(code: u32) -> Option<[f64; 4]> {
     match code {
-        2154 => Some([-9.86, 41.15, 10.38, 51.56]),
+        2154 | 9793 | 9794 => Some([-9.86, 41.15, 10.38, 51.56]),
         _ => None,
     }
 }
@@ -130,7 +150,14 @@ pub fn area_of_use(code: u32) -> Option<[f64; 4]> {
 /// makes `Crs::Geographic`, without building the projections (a module that needs no projection carries none)
 #[must_use]
 pub const fn is_geographic_epsg(code: u32) -> bool {
-    matches!(code, 4326 | 4258 | 4171)
+    matches!(code, 4326 | 4258 | 4171 | 9777 | 9782)
+}
+
+/// Whether EPSG gives the latitude or the northing before the longitude or the easting: its geographic CRSs, and the
+/// two UPS zones of WGS 84 (the other CRSs built in are easting first)
+#[must_use]
+pub const fn is_north_first_epsg(code: u32) -> bool {
+    is_geographic_epsg(code) || matches!(code, 32_661 | 32_761)
 }
 
 impl Crs {
@@ -241,7 +268,7 @@ impl Crs {
 }
 
 /// WGS 84's first eccentricity squared
-const WGS84_E2: f64 = 0.006_694_379_990_141_317;
+const WGS84_E2: f64 = Ellipsoid::WGS84.f * (2.0 - Ellipsoid::WGS84.f);
 
 /// The bearing (degrees, clockwise from true north) at which the grid north of a CRS known only by its conversions
 /// (an application's, proj4js) points up at a longitude and latitude: ten metres of its grid's north either side of
@@ -253,9 +280,40 @@ pub fn grid_north_of(forward: impl Fn(DVec2) -> DVec2, inverse: impl Fn(DVec2) -
     let south = inverse(at - DVec2::new(0.0, 10.0));
     let north = inverse(at + DVec2::new(0.0, 10.0));
     let (sin, cos) = lat.to_radians().sin_cos();
-    let east = (north.x - south.x) * cos * (1.0 - WGS84_E2 * sin * sin) / (1.0 - WGS84_E2);
+    // Within half a turn: either side of the antimeridian, one longitude near -180° and the other near 180°
+    let east = (longitude_near(north.x, south.x) - south.x) * cos * (1.0 - WGS84_E2 * sin * sin) / (1.0 - WGS84_E2);
 
     east.atan2(north.y - south.y).to_degrees()
+}
+
+/// Where the scale of a polar stereographic projection is given
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PolarScale {
+    /// True on this standard parallel (degrees; EPSG's variant B)
+    TrueAt(f64),
+    /// This much at the pole (variant A)
+    AtPole(f64),
+}
+
+impl PolarScale {
+    /// From the two numbers a caller without this type gives: the standard parallel, NaN without one, then the scale at
+    /// the pole, read only without a standard parallel
+    #[must_use]
+    pub fn of_numbers(lat_ts: f64, k0: f64) -> Self {
+        if lat_ts.is_nan() {
+            Self::AtPole(k0)
+        } else {
+            Self::TrueAt(lat_ts)
+        }
+    }
+
+    /// The two numbers `of_numbers` reads, NaN for the one it does not have
+    fn numbers(self) -> [f64; 2] {
+        match self {
+            Self::TrueAt(lat_ts) => [lat_ts, f64::NAN],
+            Self::AtPole(k0) => [f64::NAN, k0],
+        }
+    }
 }
 
 /// A CRS as the parameters it is made from: what a proj4 definition says (`proj4::parameters`), the same families and
@@ -287,10 +345,8 @@ pub enum CrsParameters {
         ellipsoid: Ellipsoid,
         /// North or south pole
         north: bool,
-        /// The standard parallel (variant B); NaN for variant A
-        lat_ts: f64,
-        /// The scale at the pole (variant A); NaN for variant B
-        k0: f64,
+        /// Where its scale is given
+        scale: PolarScale,
         /// The longitude of origin
         lon0: f64,
         /// The false easting and northing
@@ -329,19 +385,13 @@ impl CrsParameters {
             Self::Polar {
                 ellipsoid,
                 north,
-                lat_ts,
-                k0,
+                scale,
                 lon0,
                 false_origin,
-            } if lat_ts.is_nan() => Projection::Conic(Conic::polar_at_pole(ellipsoid, north, k0, lon0, false_origin)),
-            Self::Polar {
-                ellipsoid,
-                north,
-                lat_ts,
-                lon0,
-                false_origin,
-                ..
-            } => Projection::Conic(Conic::polar(ellipsoid, north, lat_ts, lon0, false_origin)),
+            } => Projection::Conic(match scale {
+                PolarScale::TrueAt(lat_ts) => Conic::polar(ellipsoid, north, lat_ts, lon0, false_origin),
+                PolarScale::AtPole(k0) => Conic::polar_at_pole(ellipsoid, north, k0, lon0, false_origin),
+            }),
             Self::Transverse {
                 ellipsoid,
                 lon0,
@@ -384,8 +434,7 @@ impl CrsParameters {
             Self::Polar {
                 ellipsoid: e,
                 north,
-                lat_ts,
-                k0,
+                scale,
                 lon0,
                 false_origin,
             } => (
@@ -394,8 +443,8 @@ impl CrsParameters {
                     e.a,
                     e.f,
                     f64::from(u8::from(north)),
-                    lat_ts,
-                    k0,
+                    scale.numbers()[0],
+                    scale.numbers()[1],
                     lon0,
                     false_origin.0,
                     false_origin.1,
@@ -438,8 +487,7 @@ impl CrsParameters {
             4 => Self::Polar {
                 ellipsoid,
                 north: n(3) > 0.5,
-                lat_ts: n(4),
-                k0: n(5),
+                scale: PolarScale::of_numbers(n(4), n(5)),
                 lon0: n(6),
                 false_origin: (n(7), n(8)),
             },
@@ -589,6 +637,18 @@ mod tests {
     }
 
     #[test]
+    fn a_longitude_s_copy_is_within_half_a_turn() {
+        for (lon, near, copy) in [
+            (2.0, 3.0, 2.0),
+            (-179.0, 179.0, 181.0),
+            (179.0, -179.0, -181.0),
+            (-541.0, 0.0, 179.0),
+        ] {
+            assert_eq!(longitude_near(lon, near), copy, "{lon} near {near}");
+        }
+    }
+
+    #[test]
     fn names_to_codes() {
         for (name, code) in [
             ("EPSG:2154", Some(2154)),
@@ -661,6 +721,9 @@ mod tests {
             (2154, 7.75, 48.58),
             (32631, 0.5, 45.0),
             (3031, 60.0, -75.0),
+            // Its grid's north crosses the antimeridian
+            (3413, 179.999_99, 75.0),
+            (3413, -179.999_99, 75.0),
         ] {
             let crs = Crs::from_epsg(code).unwrap();
             let numeric = grid_north_of(|p| crs.forward(p.x, p.y), |p| crs.inverse(p), lon, lat);
@@ -680,5 +743,29 @@ mod tests {
             assert!(west < lon && lon < east && south < lat && lat < north, "{lon} {lat}");
         }
         assert_eq!(area_of_use(3857), None);
+    }
+
+    #[test]
+    fn the_conic_zones_on_rgf93s_v2_and_v2b() {
+        for zone in 0..9 {
+            let [v1, v2, v2b] =
+                [3942, 9822, 9842].map(|first| Crs::from_epsg(first + zone).unwrap().forward(4.0, 46.0));
+
+            assert_eq!((v1, v1), (v2, v2b));
+        }
+        assert!(Crs::from_epsg(9831).is_none() && Crs::from_epsg(9841).is_none());
+    }
+
+    #[test]
+    fn lambert_93_on_rgf93s_v2_and_v2b() {
+        for code in [9793, 9794] {
+            let at = Crs::from_epsg(code).unwrap().forward(2.3461, 48.8462);
+
+            // `cs2cs OGC:CRS84 EPSG:9794`
+            assert!(
+                (at - DVec2::new(652_011.881_7, 6_860_882.565_5)).length() < 1e-3,
+                "{code}: {at}"
+            );
+        }
     }
 }

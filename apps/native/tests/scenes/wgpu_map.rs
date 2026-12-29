@@ -9,8 +9,8 @@
 use glam::{DVec2, DVec3};
 use isard_analysis::visibility::clip::PlacedVolume;
 use isard_graphic_engine::renderer::custom::CustomMaterial;
-use isard_graphic_engine::renderer::draping::{AltitudeRange, Cut};
 use isard_graphic_engine::renderer::ground::Look;
+use isard_graphic_engine::renderer::ground_pages::{AltitudeRange, Cut};
 use isard_graphic_engine::renderer::overlay::DrapeStyle;
 use isard_graphic_engine::renderer::picking::Hit;
 use isard_graphic_engine::scene::polylines::Polylines;
@@ -50,6 +50,7 @@ use isard_layers::xyz::layer::{RasterLayer, RasterOptions, UNCLIPPED, raster_mut
 use isard_layers::xyz::mask::{DataMask, Mask};
 use isard_layers::xyz::native::{Image, Native, TileLoader};
 use isard_map::camera::sunlight;
+use isard_map::time::feature_time::FeatureTime;
 use isard_native::{NativeBackend as _, NativeMap, PickAnswer};
 use isard_rhi::encode::Backend as _;
 use isard_rhi::memory::{Gpu, ImageSource};
@@ -141,8 +142,9 @@ impl WgpuMap {
 
         let relief = isard_map::ground::relief_ground(&map.map_view.layered.map.terrain);
         let probe = map.map_view.probe.get_or_insert_with(Default::default);
+        let ground = map.map_view.layered.probed_ground(&relief);
 
-        probe.surface_at((lon, lat), &relief, now).0
+        probe.surface_at((lon, lat), ground, now).0
     }
 
     /// An effect over the frame: its WGSL, its order, whether it reads the scene's depth and the features' ids
@@ -324,16 +326,11 @@ impl WgpuMap {
         feature: &[u32],
         feature_count: usize,
         heights: Option<Vec<f64>>,
-        sea: Option<bool>,
+        reference: isard_map::ground::AltitudeReference,
     ) -> Result<u32, String> {
         let geometry = Polylines { points, start, feature };
         let heights = heights.unwrap_or_default();
-        let scene = LineLayer::new(
-            self.backend.memory(),
-            &geometry,
-            (&heights, sea.unwrap_or(false)),
-            feature_count,
-        )?;
+        let scene = LineLayer::new(self.backend.memory(), &geometry, (&heights, reference), feature_count)?;
         Ok(self.add_layer(scene))
     }
 
@@ -360,19 +357,22 @@ impl WgpuMap {
     ) -> Result<u32, String> {
         let pairs =
             |numbers: &[f64]| -> Vec<DVec2> { numbers.as_chunks::<2>().0.iter().map(|&p| DVec2::from(p)).collect() };
-        let shapes = Shapes::of(&VolumeFeatures {
-            polygon_points: &pairs(polygon_points),
-            ring_start,
-            polygon_start,
-            polygon_feature,
-            points: &pairs(points),
-            point_feature,
-            line_points: &pairs(line_points),
-            line_start,
-            line_feature,
-            radius,
-            width,
-        });
+        let shapes = Shapes::of(
+            &isard_geodesy::body::Body::EARTH,
+            &VolumeFeatures {
+                polygon_points: &pairs(polygon_points),
+                ring_start,
+                polygon_start,
+                polygon_feature,
+                points: &pairs(points),
+                point_feature,
+                line_points: &pairs(line_points),
+                line_start,
+                line_feature,
+                radius,
+                width,
+            },
+        );
         let none = Polygons {
             points: &[],
             ring_start: &[0],
@@ -406,7 +406,7 @@ impl WgpuMap {
 
     pub fn set_network_values(&mut self, id: u32, values: Option<&[f32]>) {
         self.with_layer(id, |layer: &mut NetworkLayer, gpu| {
-            layer.set_values(gpu, values);
+            layer.set_values(gpu, values).expect("a value a node");
         });
     }
 
@@ -535,8 +535,8 @@ impl WgpuMap {
         Ok(taken)
     }
 
-    pub fn set_vector_tile_loading(&mut self, id: u32, first_level: u8, max_zoom: u8, reach: f64) {
-        let source = VectorTileSource::new(first_level, max_zoom);
+    pub fn set_vector_tile_loading(&mut self, id: u32, max_zoom: u8, reach: f64) {
+        let source = VectorTileSource::new(max_zoom);
 
         let (vector_tiles, layers) = self.vector_tiles();
 
@@ -598,7 +598,7 @@ impl WgpuMap {
         splats: Option<String>,
     ) -> Result<u32, String> {
         let splats = splats
-            .map(|json| isard_layers::city::splats::Placement::from_json(&json).map_err(|e| e.to_string()))
+            .map(|json| isard_layers::city::splats::Placement::from_json(&json))
             .transpose()?;
         let options = Tiles3dOptions {
             url,
@@ -620,6 +620,18 @@ impl WgpuMap {
         if let Some(layer) = self.layer_mut::<Tiles3dLayer>(id) {
             layer.set_feature_colors(colors);
         }
+    }
+
+    pub fn set_tiles3d_feature_time(&mut self, id: u32, time: Option<FeatureTime>) {
+        if let Some(layer) = self.layer_mut::<Tiles3dLayer>(id) {
+            layer.set_feature_time(time);
+        }
+    }
+
+    /// Whether other features of the 3D Tiles layer stand at `now` than those drawn
+    pub fn set_tiles3d_time(&mut self, id: u32, now: f64) -> bool {
+        self.layer_mut::<Tiles3dLayer>(id)
+            .is_some_and(|layer| layer.set_time(now))
     }
 
     pub fn tiles3d_stats(&self, id: u32) -> Option<Tiles3dStats> {

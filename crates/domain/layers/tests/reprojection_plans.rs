@@ -1,6 +1,6 @@
 //! The plans of Web Mercator tiles and polar caps from sources in other grids (`xyz::reprojection`), against the
-//! former planner's, recorded in `tests/fixtures/reprojection-plans.json` (`cartography/grid.ts`, in TypeScript, by
-//! `scripts/test/reprojection-fixture.ts`, both as they were in the commit that added the fixture): the same source
+//! former planner's, recorded in `tests/fixtures/reprojection-plans.json` (a
+//! TypeScript one: it and the script that recorded it are gone, in git's history of the fixture): the same source
 //! tiles at the same places of the same mosaic, each point of
 //! the mesh within a thousandth of a pixel, the same zooms. Both project through `isard_geodesy` (the page's geodesy
 //! module then), itself checked against PROJ (`tests/fixtures/crs.json`).

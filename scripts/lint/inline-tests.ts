@@ -18,10 +18,7 @@ import { existsSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync
 import { basename, dirname, join, relative, resolve } from 'node:path';
 
 type LexState =
-  | { kind: 'code' }
-  | { kind: 'block'; depth: number }
-  | { kind: 'string' }
-  | { kind: 'raw'; hashes: number };
+  { kind: 'code' } | { kind: 'block'; depth: number } | { kind: 'string' } | { kind: 'raw'; hashes: number };
 
 /** A line of a file as the lexer leaves it: in a literal or a comment where it starts, the braces' depth there */
 type Line = { text: string; inLiteral: boolean; depth: number };
@@ -163,18 +160,31 @@ const inline = (file: string, declaration: Declaration, target: string) => {
   return [...outer, ...docs, ...attributes, `${declaration.visibility}mod ${declaration.name} {`, ...body, '}'];
 };
 
-/** Where the crates are: the architecture's and the WebAssembly modules' */
-const RUST_SOURCES = ['crates/*.rs', 'bindings/*.rs'];
+/** Where the crates are: the architecture's, the WebAssembly modules' and the applications' */
+const RUST_SOURCES = ['crates/*.rs', 'bindings/*.rs', 'apps/*.rs'];
 
-const rustFiles = () =>
-  new TextDecoder()
-    .decode(Bun.spawnSync(['git', 'ls-files', '-co', '--exclude-standard', ...RUST_SOURCES]).stdout)
-    .split('\n')
-    // A crate of a level of `crates/` (`crates/domain/map`), or a WebAssembly module's crate of `bindings/`
-    .filter((file) => /^(crates\/([^/]+\/)?|bindings\/)[^/]+\/src\//.test(file) && existsSync(file))
-    .sort();
+// The files are named from the repository's root, wherever the script is run from
+process.chdir(join(import.meta.dir, '../..'));
+
+const rustFiles = () => {
+  const listed = Bun.spawnSync(['git', 'ls-files', '-co', '--exclude-standard', ...RUST_SOURCES]);
+
+  if (!listed.success) throw new Error(`git ls-files: ${new TextDecoder().decode(listed.stderr)}`);
+
+  return (
+    new TextDecoder()
+      .decode(listed.stdout)
+      .split('\n')
+      // A crate of a level of `crates/` (`crates/domain/map`), a WebAssembly module's (`bindings/`) or an application's
+      .filter((file) => /^(crates\/([^/]+\/)?|bindings\/|apps\/)[^/]+\/src\//.test(file) && existsSync(file))
+      .sort()
+  );
+};
 
 const files = rustFiles();
+
+if (files.length === 0) throw new Error('no Rust source found: nothing checked');
+
 const found = files.flatMap((file) => {
   const lines = lex(readFileSync(file, 'utf8'));
   const declared = declarations(lines);
@@ -197,7 +207,7 @@ if (process.argv.includes('--check')) {
     );
     process.exit(1);
   }
-
+  console.log(`inline tests: ${files.length} Rust sources keep their unit tests in them`);
   process.exit(0);
 }
 

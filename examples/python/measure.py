@@ -1,7 +1,7 @@
 """Measure: lengths, areas and heights in space on what is drawn, the roofs of Bâtiments 3D (3D Tiles) as the IGN
 relief, around the Tour Montparnasse. A click picks the point the scene shows there (`pick_surface`: its position and
-its height above the relief, whatever the layer); its altitude is the relief's (`elevation_at`) and that height. By
-mode, the points make a line (each segment's length in space and rise), a polygon (its area on the ground and in
+its height above the relief, whatever the layer); its altitude is the relief's (`altitude_above_sea`) and that height.
+By mode, the points make a line (each segment's length in space and rise), a polygon (its area on the ground and in
 space: a sloping roof's own surface, its perimeter) or each one a height (its line down to the ground). What is
 measured is drawn in space (`add_lines` with `altitude_reference="ground"`), hidden by the buildings in front of it,
 and its figures printed. Built on the map's API alone: an application's tool, not a layer of the engine."""
@@ -141,9 +141,9 @@ def measured(hit, ground):
 
 
 def picked(hit):
-    """The relief's altitude under the point picked, if any"""
+    """The relief's altitude above the sea under the point picked, if any"""
     if hit:
-        m.elevation_at(hit["lonLat"], then=lambda ground: measured(hit, ground))
+        m.altitude_above_sea(hit["lonLat"], then=lambda ground: measured(hit, ground))
 
 
 # A click picks what the scene shows under it: a roof, a wall, the relief (nothing over the sky)

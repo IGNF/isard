@@ -1,4 +1,4 @@
-# Written by scripts/test/ifc-fixture.ts from web-ifc 0.0.78 (ifc-schema.d.ts): not to edit
+# Written by scripts/dev/ifc-products.ts from web-ifc 0.0.78 (ifc-schema.d.ts): not to edit
 [IFC2X3]
 IfcProduct ReferencedBy
 IfcProxy ProxyType Tag

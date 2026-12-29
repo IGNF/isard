@@ -4,6 +4,8 @@
 
 #[cfg(target_vendor = "apple")]
 use super::window::{fit_layer, metal_layer, window_size};
+#[cfg(target_vendor = "apple")]
+use isard_graphic_engine::renderer::graph::timed::WHOLE_FRAME;
 use isard_rhi::encode::Backend;
 #[cfg(target_vendor = "apple")]
 use isard_rhi::metal::frame::{Metal, Output as MetalOutput};
@@ -50,17 +52,18 @@ pub trait NativeBackend: Backend + Sized + 'static {
     fn resize(&mut self, size: (u32, u32));
 
     /// Runs `draw` with where the next frame goes: the window's `surface` at `ratio` device pixels per CSS pixel, or
-    /// the backend's own target without a window
+    /// the backend's own target without a window. Whether it ran: a window may have nothing to draw into for a while
+    /// (its images all in use, the window hidden), the frame then skipped
     ///
     /// # Errors
     ///
-    /// `draw`'s, or nothing of the window to draw into
+    /// `draw`'s
     fn draw_into(
         &self,
         surface: Option<&Self::Surface>,
         ratio: f64,
         draw: impl for<'o> FnOnce(&'o Self, Self::Output<'o>) -> Result<(), String>,
-    ) -> Result<(), String>;
+    ) -> Result<bool, String>;
 
     /// Takes in what the GPU has finished, without waiting: once a frame
     ///
@@ -126,8 +129,8 @@ impl NativeBackend for Wgpu {
         _surface: Option<&()>,
         _ratio: f64,
         draw: impl for<'o> FnOnce(&'o Self, WgpuOutput<'o>) -> Result<(), String>,
-    ) -> Result<(), String> {
-        draw(self, WgpuOutput::Target)
+    ) -> Result<bool, String> {
+        draw(self, WgpuOutput::Target).map(|()| true)
     }
 
     fn poll(&self) -> Result<(), String> {
@@ -159,10 +162,6 @@ impl NativeBackend for Wgpu {
         std::iter::once(frame as f64).chain(parts).collect()
     }
 }
-
-/// The code of the frame's whole among the parts measured: Metal times its command buffers, not their parts
-#[cfg(target_vendor = "apple")]
-const WHOLE_FRAME: f64 = 8.0;
 
 #[cfg(target_vendor = "apple")]
 impl NativeBackend for Metal {
@@ -201,21 +200,25 @@ impl NativeBackend for Metal {
         layer: Option<&Self::Surface>,
         ratio: f64,
         draw: impl for<'o> FnOnce(&'o Self, MetalOutput<'o>) -> Result<(), String>,
-    ) -> Result<(), String> {
+    ) -> Result<bool, String> {
         let Some(layer) = layer else {
-            return draw(self, MetalOutput::Target);
+            return draw(self, MetalOutput::Target).map(|()| true);
         };
         let size = self.size();
 
         fit_layer(layer, size, ratio);
         layer.setDrawableSize(objc2_core_foundation::CGSize::new(f64::from(size.0), f64::from(size.1)));
 
-        let drawable = layer.nextDrawable().ok_or("no drawable from the window's layer")?;
+        // None after a second without a free drawable (`CAMetalLayer.allowsNextDrawableTimeout`): not an error
+        let Some(drawable) = layer.nextDrawable() else {
+            return Ok(false);
+        };
 
         draw(
             self,
             MetalOutput::Drawable(&drawable.texture(), ProtocolObject::from_ref(&*drawable)),
         )
+        .map(|()| true)
     }
 
     /// Metal's command buffers are looked at as they are read: nothing to take in
@@ -239,7 +242,7 @@ impl NativeBackend for Metal {
 
     fn measured(&self) -> Vec<f64> {
         self.time()
-            .map(|(frame, ms)| vec![frame as f64, WHOLE_FRAME, -1.0, ms])
+            .map(|(frame, ms)| vec![frame as f64, f64::from(WHOLE_FRAME), -1.0, ms])
             .unwrap_or_default()
     }
 }

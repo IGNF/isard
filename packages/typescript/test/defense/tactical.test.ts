@@ -82,6 +82,10 @@ describe('tactical graphics', () => {
     expect(tacticalGraphic('GFGPGLB--------', [[5, 45]])).toBeUndefined();
   });
 
+  test('a control point without its latitude is refused', () => {
+    expect(() => tacticalGraphic('GFGPGLB--------', [[5, 45], [6] as never])).toThrow('isard: a control point');
+  });
+
   test('the numeric SIDC (2525D and E, APP-6D and E): its symbol set 25, its entity, identity, status, echelon', () => {
     // Friend (3), present (0), division (21), boundary (110100)
     const boundary = tacticalGraphic('10032500211101000000', LINE);
@@ -135,10 +139,9 @@ describe('tactical graphics', () => {
     // As wide as asked at its start: 1 km either side of the first point
     const [lon = 0, lat = 0] = points[0] ?? [];
 
-    expect(Math.abs(lat - 45) * 111_195).toBeGreaterThan(400);
-    expect(Math.abs(lon - 5) * 111_195 * Math.cos((45 * Math.PI) / 180) + Math.abs(lat - 45) * 111_195).toBeLessThan(
-      1500,
-    );
+    expect(
+      Math.abs(Math.hypot((lon - 5) * 111_195 * Math.cos((45 * Math.PI) / 180), (lat - 45) * 111_195) - 1000),
+    ).toBeLessThan(1);
     expect(main?.areas.features).toHaveLength(1);
     expect(supporting?.areas.features).toHaveLength(0);
     expect(main?.labels.features[0]?.properties.text).toBe('AXIS A');

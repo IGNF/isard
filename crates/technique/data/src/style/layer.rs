@@ -4,8 +4,8 @@
 //! (`LayerRule::at`), so that a value following the zoom moves with the camera and not by steps.
 //!
 //! A feature layer's (lines, circles, fills, volumes, extrusions) layer-wide style is simpler (`LayerStyle`): an
-//! opacity as four zoom stops (`stops`), a zoom range, a toggle. Two ways to say a layer's opacity at a zoom until the
-//! feature layers' style is read in Rust (slice 17.4) and takes `ZoomCurve`.
+//! opacity as four zoom stops (`stops`), a zoom range, a toggle. A layer's opacity at a zoom is
+//! said in two ways: the feature layers' four stops here, and the vector layers' `ZoomCurve`.
 
 /// A value that follows the zoom: its values at some zooms, in order of zoom, linear between them, the first before
 /// them and the last past them
@@ -197,7 +197,9 @@ impl LayerRule {
     }
 }
 
-/// Value of four zoom stops (zooms, then values) at a zoom, as the shaders' `stops`
+/// Value of four zoom stops (zooms, then values) at a zoom, as the shaders' `stops`. Two stops at the same
+/// zoom are a step, whose first value holds at that very zoom (a style's steps never meet it: `Expression::zoom_stops`
+/// puts the former value just before)
 #[must_use]
 pub fn stops([z, v]: &[[f32; 4]; 2], zoom: f64) -> f64 {
     let zoom = zoom as f32;

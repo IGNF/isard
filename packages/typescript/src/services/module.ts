@@ -21,13 +21,16 @@ export const setServicesUrl = (url: string | URL): void => {
   state.url = url;
 };
 
+/** @internal Where the module is loaded from now */
+export const servicesModuleUrl = (): string | URL => state.url ?? servicesUrl({});
+
 /** The module if it is ready, without waiting: a service's call then pays no promise to reach it */
 export const servicesReady = (): typeof Services | undefined => state.ready;
 
 /** The module ready: fetched and compiled the first time, again after a failure (a network error, a wrong URL) */
 export const servicesModule = (): Promise<typeof Services> => {
   state.loading ??= Promise.all([
-    compileModule(state.url ?? servicesUrl({}), 'the services module'),
+    compileModule(servicesModuleUrl(), 'the services module'),
     import('../wasm/isard_services.js'),
   ]).then(
     ([module, services]) => {

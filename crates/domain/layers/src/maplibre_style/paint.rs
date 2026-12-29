@@ -1,6 +1,6 @@
 //! A style layer's paint values for one of its features, as the engine's style of its primitive
-//! (`isard_data::style::FeatureStyle`): its colors at the ends of the zooms its tile is drawn over, its sizes at the
-//! tile's four zooms, its pattern, as MapLibre would paint it at those zooms.
+//! (`isard_data::style::FeatureStyle`): its two colors at the second and third of its tile's four zooms, its sizes at the
+//! four, its pattern, as MapLibre would paint it at those zooms.
 //!
 //! A layer's opacity that follows the zoom only is the layer's, evaluated by the page at the camera's zoom; one that
 //! varies per feature is folded into the feature's color.
@@ -84,10 +84,39 @@ impl Paint {
     /// Whether one of its values reads the feature (else every feature of a tile has the same style)
     #[must_use]
     pub fn reads_feature(&self) -> bool {
+        self.expressions().any(Expression::reads_feature)
+    }
+
+    /// The last zoom at which its colors change (`color_values`), then the last at which another of its values does: 0
+    /// when none reads the zoom, infinite when one reads it without stops (one mixing both, which MapLibre refuses, is
+    /// taken at its stops)
+    pub(super) fn last_stops(&self) -> [f64; 2] {
+        let last = |values: &[&Option<Expression>]| {
+            values
+                .iter()
+                .filter_map(|value| value.as_ref())
+                .filter(|expression| expression.reads_zoom())
+                .filter_map(|expression| expression.zoom_stops().last().copied())
+                .map(|stop| if stop > 0.0 { stop } else { f64::INFINITY })
+                .fold(0.0, f64::max)
+        };
+
+        [last(&self.color_values()), last(&self.other_values())]
+    }
+
+    /// The values it is made of
+    fn expressions(&self) -> impl Iterator<Item = &Expression> {
+        self.color_values().into_iter().chain(self.other_values()).flatten()
+    }
+
+    /// The values making the two colors the engine mixes over the zooms
+    fn color_values(&self) -> [&Option<Expression>; 3] {
+        [&self.color, &self.feature_opacity, &self.outline_color]
+    }
+
+    /// Its values other than `color_values`
+    fn other_values(&self) -> [&Option<Expression>; 11] {
         [
-            &self.color,
-            &self.feature_opacity,
-            &self.outline_color,
             &self.pattern,
             &self.width,
             &self.gap_width,
@@ -100,9 +129,6 @@ impl Paint {
             &self.height,
             &self.base,
         ]
-        .into_iter()
-        .flatten()
-        .any(Expression::reads_feature)
     }
 
     /// The style of a feature's `part` (its context's zoom unread), over a tile styled at `zooms`, shown over
@@ -144,18 +170,20 @@ impl Paint {
 
             [r, g, b, a * opacity].map(|c| c as f32)
         };
-        // The colors at the tile's own level and the next (its second and third zooms, whole levels): the engine mixes
-        // the two between them, the zooms its pages are mostly drawn at, and holds them past (a color's stops past them,
-        // over the four zooms, read as a line between the first and the last left a path a third lighter at zoom 16)
+        // The colors at the tile's own level and the next, or two past it for the deepest of a style still changing (its
+        // second and third zooms, whole levels): the engine mixes the two between them, the zooms its pages are mostly
+        // drawn at, and holds them past. Taken at the first and the last of the four zooms instead, a color's stops
+        // between them would be read as one line (a path came out a third lighter at zoom 16)
         let (color_start, color_end) = (zooms[1], zooms[2]);
-        let middle = color_start;
-        // Its pattern at the tile's level: its name's index in the tile's list
+        // What the engine holds one value of (a pattern, a blur, a circle's colors) is taken at the tile's own level
+        let level = color_start;
+        // Its pattern: its name's index in the tile's list
         let mut pattern = || {
             if outline {
                 return None;
             }
 
-            let Some(Value::String(name)) = at(&self.pattern, middle) else {
+            let Some(Value::String(name)) = at(&self.pattern, level) else {
                 return None;
             };
 
@@ -190,26 +218,27 @@ impl Paint {
             Drawn::Line => Primitive::Line(Line {
                 color: paint_at(color_start),
                 end_color: paint_at(color_end),
-                // A casing: its gap and a width each side
+                // A casing: one line as wide as the gap and a width each side. Its middle is filled, where MapLibre
+                // leaves the gap empty: the road drawn over it hides it
                 width: each(&|z| {
                     let (width, gap) = (number(&self.width, z, 1.0), number(&self.gap_width, z, 0.0));
 
                     (if gap > 0.0 { gap + 2.0 * width } else { width }).max(0.0)
                 }),
                 offset: each(&|z| number(&self.offset, z, 0.0)),
-                blur: number(&self.blur, middle, 0.0).max(0.0) as f32,
+                blur: number(&self.blur, level, 0.0).max(0.0) as f32,
                 pattern: pattern(),
             }),
             Drawn::Circle => {
-                let [r, g, b, a] = rgba(&self.stroke_color, middle);
+                let [r, g, b, a] = rgba(&self.stroke_color, level);
 
                 Primitive::Circle(Circle {
-                    color: paint_at(middle),
-                    stroke_color: [r, g, b, a * number(&self.stroke_opacity, middle, 1.0)].map(|c| c as f32),
+                    color: paint_at(level),
+                    stroke_color: [r, g, b, a * number(&self.stroke_opacity, level, 1.0)].map(|c| c as f32),
                     radius: positive(&self.radius, 5.0),
                     stroke_width: positive(&self.stroke_width, 0.0),
                     // Negative, sharp: MapLibre fades over the larger of its blur and a pixel
-                    blur: number(&self.blur, middle, 0.0).max(0.0) as f32,
+                    blur: number(&self.blur, level, 0.0).max(0.0) as f32,
                 })
             }
             Drawn::Extrusion => Primitive::Extrusion(Extrusion {

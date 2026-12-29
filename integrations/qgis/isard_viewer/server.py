@@ -22,6 +22,7 @@ import secrets
 import sqlite3
 import threading
 from collections import OrderedDict
+from contextlib import closing
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote, unquote, urlsplit
@@ -183,7 +184,8 @@ class MBTiles:
     def __init__(self, path):
         self.path = path
         self.metadata = {}
-        with self._connect() as db:
+        # Closed at the end: sqlite3's own `with` commits, and leaves the file open
+        with closing(self._connect()) as db:
             try:
                 for name, value in db.execute('SELECT name, value FROM metadata'):
                     self.metadata[name] = value
@@ -217,13 +219,10 @@ class MBTiles:
     def tile(self, z, x, y):
         """The bytes of tile z/x/y (XYZ rows), None when missing."""
         row = (1 << z) - 1 - y
-        db = self._connect()
-        try:
+        with closing(self._connect()) as db:
             found = db.execute(
                 'SELECT tile_data FROM tiles WHERE zoom_level = ? AND tile_column = ? AND tile_row = ?', (z, x, row)
             ).fetchone()
-        finally:
-            db.close()
         return bytes(found[0]) if found and found[0] is not None else None
 
 

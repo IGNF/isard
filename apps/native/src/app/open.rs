@@ -3,11 +3,11 @@
 
 use super::Options;
 use super::backend::NativeBackend;
-use super::map::{Basemap, EARTH, HALO, RELIEF, SOURCE_TILES, TERRAIN};
+use super::map::{Basemap, SOURCE_TILES, TERRAIN};
 use super::native_map::{NativeMap, light};
 use super::network::{self, Shared, Wake};
 use super::placed::{PlacedThings, Things};
-use super::vectors::{BUILDINGS, LABELS, SharedStyle, VectorLayer};
+use super::vectors::{BASEMAP, BUILDINGS, LABELS, SharedStyle, VectorLayer};
 use super::{imagery, military, tactical};
 use isard_graphic_engine::renderer::ground::Look;
 use isard_layers::backdrop;
@@ -15,22 +15,22 @@ use isard_layers::city::models::Instance;
 use isard_layers::city::models::file::ModelFormat;
 use isard_layers::city::native::decode_images;
 use isard_layers::city::tiles3d::layer::{Tiles3dHost, Tiles3dLayer, Tiles3dOptions};
-use isard_layers::fields::layer::FlowLayer;
+use isard_layers::fields::layer::{FlowLayer, PARTICLES, TRAIL};
 use isard_layers::fields::street_wind::StreetWindLayer;
 use isard_layers::layered_map::host::LayersHost;
 use isard_layers::lidar::layer::{PointCloudCrs, PointCloudLayer, own_or_built_in};
+use isard_layers::vector_tiles::known_styles::basemap_style;
 use isard_layers::xyz::grid::Grid;
 use isard_layers::xyz::layer::{RasterOptions, UNCLIPPED};
 use isard_layers::xyz::native::{Images, Native, set_images, set_network};
 use isard_system::native::threads::Threads;
 use isard_system::native::{Network, block_on, cache_folder};
+use std::io::{Read as _, Seek as _, SeekFrom};
 use std::rc::Rc;
 use std::sync::Arc;
 
 /// The screen-space error (CSS pixels) above which a 3D tile is refined, as the page's default
 const TILES3D_ERROR: f64 = 16.0;
-/// The particles of a flow layer and the points of each one's trail, as the page's defaults
-const FLOW: (usize, usize) = (16384, 24);
 
 /// Opens the map of `options` on `map`; `wake` is what the threads call once something is in
 ///
@@ -96,13 +96,8 @@ pub fn add_vectors(
 fn look(map: &mut NativeMap<impl NativeBackend>, options: &Options) {
     let view = &options.view;
     let camera = &mut map.map_view.layered.map.nav.camera;
-    let (radius, flattening) = EARTH;
 
-    camera.body = isard_geodesy::body::Body {
-        radius,
-        flattening,
-        relief: RELIEF,
-    };
+    camera.body = isard_geodesy::body::Body::EARTH;
     camera.globe = true;
     camera.set_zoom_range(0.0, 22.0);
     camera.set_max_pitch(70.0);
@@ -111,9 +106,9 @@ fn look(map: &mut NativeMap<impl NativeBackend>, options: &Options) {
     let sky = &mut map.map_view.backdrop;
 
     sky.enabled = true;
-    sky.halo = backdrop::halo(Some(&HALO));
+    sky.halo = backdrop::HALO;
     sky.color = options.basemap.sea();
-    map.set_sun(light(options.night));
+    map.set_sun(light(options.night, view.center));
 }
 
 /// The IGN's relief under everything
@@ -203,10 +198,14 @@ fn add_tiles3d(
 /// (`isard_layers::xyz::nitf`), as the SDK's `addNitf` adds them. The file is read whole here, once; its tiles are then
 /// made from it
 fn add_nitf(map: &mut NativeMap<impl NativeBackend>, files: &DiskOrNetwork, url: &str) -> Result<(), String> {
-    let layers =
-        block_on(isard_layers::xyz::nitf::layers(files, url)).map_err(|error| format!("--nitf {url}: {error}"))?;
+    let found = block_on(isard_layers::xyz::nitf::layers(files, url, None))
+        .map_err(|error| format!("--nitf {url}: {error}"))?;
 
-    for layer in layers.into_iter().flatten() {
+    if let Some(unread) = found.unread {
+        eprintln!("--nitf {url}: {unread}");
+    }
+
+    for layer in found.layers {
         let corners = isard_layers::xyz::nitf::Corners::from(layer.corners);
         let grid = Grid::new(
             layer.grid.matrices.iter().map(Into::into).collect(),
@@ -250,7 +249,7 @@ fn add_point_clouds(
 
 /// The wind of a model's file (`--wind`), its particles moving
 fn add_wind(map: &mut NativeMap<impl NativeBackend>, path: &str) -> Result<(), String> {
-    let mut layer = FlowLayer::new(map.gpu(), FLOW.0, FLOW.1)?;
+    let mut layer = FlowLayer::new(map.gpu(), PARTICLES, TRAIL)?;
 
     layer.set_fields(wind_fields(path)?);
     layer.set_playing(true);
@@ -268,13 +267,13 @@ fn add_street_wind(
     wake: &Wake,
 ) -> Result<(), String> {
     let threads = street_wind_threads(http.clone(), wake)?;
-    let mut layer = StreetWindLayer::new(FlowLayer::new(map.gpu(), FLOW.0, FLOW.1)?);
+    let mut layer = StreetWindLayer::new(FlowLayer::new(map.gpu(), PARTICLES, TRAIL)?);
     let tasks = &mut map.map_view.layered.street_wind_tasks;
 
     tasks.set_host(Box::new(threads));
     layer.set_streets(street_wind_streets(), tasks);
     layer.set_wind(u, v);
-    layer.flow.set_style(&street_wind_style());
+    layer.flow.set_style(&street_wind_style())?;
     layer.flow.set_playing(true);
     map.add_layer(layer);
 
@@ -298,7 +297,7 @@ fn add_models(
 
     map.map_view.layered.model_files.set_host(Box::new(threads));
     for url in &options.models {
-        let format = if url.to_ascii_lowercase().ends_with(".dae") {
+        let format = if is_collada(url) {
             ModelFormat::Collada
         } else {
             ModelFormat::Glb
@@ -307,11 +306,21 @@ fn add_models(
         map.add_model_file(
             url,
             format,
-            (Instance::parse(&[lon, lat, 0.0, 0.0, 0.0, 0.0, 1.0]), true),
+            (
+                Instance::parse(&[lon, lat, 0.0, 0.0, 0.0, 0.0, 1.0]),
+                isard_map::ground::AltitudeReference::Ground,
+            ),
         );
     }
 
     Ok(())
+}
+
+/// Whether the file at `url` is a COLLADA document: its path's extension, the query (a token) and the fragment left out
+fn is_collada(url: &str) -> bool {
+    let path = url.split(['?', '#']).next().unwrap_or(url);
+
+    path.to_ascii_lowercase().ends_with(".dae")
 }
 
 /// The images in the scene asked for, their photos read now
@@ -411,7 +420,7 @@ fn street_wind_threads(http: Network, wake: &Wake) -> Result<Threads<()>, String
 /// The streets of `--street-wind`: the buildings of OpenFreeMap's Liberty style, as the web's example reads them
 fn street_wind_streets() -> isard_layers::fields::street_wind::Streets {
     isard_layers::fields::street_wind::Streets {
-        style: "https://tiles.openfreemap.org/styles/liberty".to_owned(),
+        style: basemap_style(BASEMAP).expect("the basemap's style is known"),
         ..Default::default()
     }
 }
@@ -442,19 +451,41 @@ fn street_wind_style() -> isard_layers::fields::layer::FlowStyle {
 ///
 /// # Errors
 ///
-/// The file cannot be read, or is neither GRIB2 nor classic NetCDF
+/// The file cannot be read, is neither GRIB2 nor classic NetCDF, or holds no wind
 fn wind_fields(path: &str) -> Result<Vec<isard_layers::fields::wind::TimedField>, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("--wind {path}: {e}"))?;
-    let grids = isard_layers::fields::read(&bytes)?;
+    let grids = isard_layers::fields::read(&bytes).map_err(|e| format!("--wind {path}: {e}"))?;
 
-    Ok(isard_layers::fields::wind::wind_fields(
-        &grids,
-        &isard_layers::fields::wind::WindComponents::default(),
-    ))
+    let fields =
+        isard_layers::fields::wind::wind_fields(&grids, &isard_layers::fields::wind::WindComponents::default())?;
+
+    if fields.is_empty() {
+        return Err(format!(
+            "--wind {path}: no wind in it (an east and a north component at the same time)"
+        ));
+    }
+
+    Ok(fields)
 }
 
-/// The model files' and 3D Tiles contents' `Fetch`: a `file://` URL (a `--model` path) read from the disk by the
-/// application, the crates opening no files; any other URL through the network
+/// The bytes of the file at `path`, those of `range` alone when one is asked for (a point cloud's node in its file),
+/// cut at the file's end as an HTTP server cuts them
+fn read_file(path: &str, range: Option<&std::ops::Range<u64>>) -> std::io::Result<Vec<u8>> {
+    let Some(range) = range else {
+        return std::fs::read(path);
+    };
+    let mut file = std::fs::File::open(path)?;
+    let mut bytes = Vec::new();
+
+    file.seek(SeekFrom::Start(range.start))?;
+    file.take(range.end.saturating_sub(range.start))
+        .read_to_end(&mut bytes)?;
+
+    Ok(bytes)
+}
+
+/// The `Fetch` of the layers whose files can be on the disk (models, 3D Tiles, point clouds, NITF images). The
+/// application reads the `file://` URLs, since the crates open no files; the network answers the others
 struct DiskOrNetwork(Network);
 
 impl isard_system::Fetch for DiskOrNetwork {
@@ -465,7 +496,7 @@ impl isard_system::Fetch for DiskOrNetwork {
         request: &isard_system::Request,
     ) -> impl Future<Output = Result<Option<Vec<u8>>, isard_system::FetchError>> {
         let answer = match request.url.strip_prefix("file://") {
-            Some(path) => match std::fs::read(path) {
+            Some(path) => match read_file(path, request.range.as_ref()) {
                 Ok(bytes) => Ok(Some(bytes)),
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
                 Err(error) => Err(isard_system::FetchError::Network(format!("{path}: {error}"))),
@@ -474,5 +505,45 @@ impl isard_system::Fetch for DiskOrNetwork {
         };
 
         std::future::ready(answer)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use isard_system::{Fetch as _, Request};
+
+    #[test]
+    fn a_range_of_a_file_is_its_bytes_alone() {
+        let path = std::env::temp_dir().join(format!("isard-range-{}", std::process::id()));
+        let files = DiskOrNetwork(Network::new(network::USER_AGENT, None));
+        let read = |range| {
+            let request = Request {
+                range,
+                ..Request::new(format!("file://{}", path.display()))
+            };
+
+            block_on(files.fetch(&request)).expect("read").expect("a file")
+        };
+
+        std::fs::write(&path, b"0123456789").expect("a file written");
+
+        let (whole, part, end) = (read(None), read(Some(2..5)), read(Some(8..20)));
+
+        std::fs::remove_file(&path).expect("the file removed");
+        assert_eq!(whole, b"0123456789");
+        assert_eq!(part, b"234");
+        assert_eq!(end, b"89");
+    }
+
+    #[test]
+    fn a_file_without_wind_is_an_error() {
+        assert!(wind_fields("/nowhere.grib2").is_err_and(|e| e.starts_with("--wind /nowhere.grib2")));
+    }
+
+    #[test]
+    fn a_collada_file_behind_a_token() {
+        assert!(is_collada("https://a.fr/house.DAE?token=x.glb"));
+        assert!(!is_collada("https://a.fr/house.glb?from=house.dae"));
     }
 }

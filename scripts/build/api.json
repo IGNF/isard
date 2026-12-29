@@ -65,7 +65,7 @@
       ]
     },
     "addFlow": {
-      "doc": "A flow layer of `particles` particles (default 16384, rounded up to a multiple of 4096) with trails of `trail`\npositions (default 24), still and without fields (`setFlowFields`)\n\n# Errors\n\nThrows (to JavaScript) when the trails need a table past the GPU's largest texture",
+      "doc": "A flow layer of `particles` particles (default `PARTICLES`, rounded up to a multiple of 4096) with trails of `trail`\npositions (default `TRAIL`), still and without fields (`setFlowFields`)\n\n# Errors\n\nThrows (to JavaScript) when the trails need a table past the GPU's largest texture",
       "params": [
         {
           "name": "particles",
@@ -142,13 +142,13 @@
           "type": "Option<Vec<f64>>"
         },
         {
-          "name": "sea",
-          "type": "Option<bool>"
+          "name": "reference",
+          "type": "Option<String>"
         }
       ]
     },
     "addModels": {
-      "doc": "A layer of a model file at `url` (resolved against the page, or a `blob:` URL of the page's bytes): a glTF\nbinary, or a COLLADA document (`format` `\"collada\"`, its textures next to it), loaded by the map's model tasks\n(`setTasks`), its instances to come (`setModelInstances`), placed at the map's time (`setMapTime`);\n`altitude_reference` `\"sea\"`: their altitudes above the ellipsoid, else above the relief. `built_in`: a model\nisard makes in place of a file (`placed::models::BuiltInModel::of`: a tree, a street lamp, street furniture), a\ntree's `colors` its trunk's then its crown's (linear RGBA; not numbers: its own). A model that fails to load or decode, or a format or\na built-in model not known, leaves the layer empty. This export and `TaskHost.start`, with their\n`format` as a string, leave this binding with slice 8 (the engine and the map, `docs/contribute/target.md`)",
+      "doc": "A layer of a model file at `url` (resolved against the page, or a `blob:` URL of the page's bytes): a glTF\nbinary, or a COLLADA document (`format` `\"collada\"`, its textures next to it), loaded by the map's model tasks\n(`setTasks`), its instances to come (`setModelInstances`), placed at the map's time (`setMapTime`);\n`altitude_reference`: what their altitudes are above (an `AltitudeReference`'s name; the relief without). `built_in`: a model\nisard makes in place of a file (`placed::models::BuiltInModel::of`: a tree, a street lamp, street furniture), a\ntree's `colors` its trunk's then its crown's (sRGB-encoded RGBA; not numbers: its own). A model that fails to\nload or decode, or a format or a built-in model not known, leaves the layer empty. The `format` is a string, as\nin `TaskHost.start`",
       "params": [
         {
           "name": "url",
@@ -341,7 +341,7 @@
       ]
     },
     "addStreetWind": {
-      "doc": "A street wind layer of `particles` particles (default 16384) with trails of `trail` positions (default 24),\nwithout streets yet (`setStreetWindStreets`)\n\n# Errors\n\nThrows (to JavaScript) when the trails need a table past the GPU's largest texture",
+      "doc": "A street wind layer of `particles` particles (default `PARTICLES`) with trails of `trail` positions (default `TRAIL`),\nwithout streets yet (`setStreetWindStreets`)\n\n# Errors\n\nThrows (to JavaScript) when the trails need a table past the GPU's largest texture",
       "params": [
         {
           "name": "particles",
@@ -354,7 +354,7 @@
       ]
     },
     "addTiles3d": {
-      "doc": "3D Tiles (b3dm / glb textured meshes, external tilesets) from the URL of a `tileset.json`. `max_error`:\nscreen-space error (CSS pixels) above which a tile is refined; 16 is the usual value, lower is finer.\n`geoid`: its heights are altitudes (NGF-IGN69), each tile raised by the French geoid onto the relief.\n`compress_textures` (default true): its opaque images compressed for the GPU in the workers (BC1 or ETC1, an\neighth of RGBA8's memory). `splats` (`map.addSplats`): the URL is a file of Gaussian splats, not a tileset, placed\nby this JSON of `SplatsOptions`' placing fields (`city::splats::Placement`).\n\nThe tileset is read later: a bad one leaves the layer empty\n\n# Errors\n\n`splats` is not a placement",
+      "doc": "3D Tiles (b3dm / glb textured meshes, external tilesets) from the URL of a `tileset.json`. `max_error`:\nscreen-space error (CSS pixels) above which a tile is refined; 16 is the usual value, lower is finer.\n`geoid`: its heights are altitudes (NGF-IGN69; IGN78 in Corsica), each tile raised by the French geoid onto the relief.\n`compress_textures` (default true): its opaque images compressed for the GPU in the workers (BC1 or ETC1, an\neighth of RGBA8's memory). `splats` (`map.addSplats`): the URL is a file of Gaussian splats, not a tileset, placed\nby this JSON of `SplatsOptions`' placing fields (`city::splats::Placement`).\n\nThe tileset is read later: a bad one leaves the layer empty\n\n# Errors\n\n`splats` is not a placement",
       "params": [
         {
           "name": "url",
@@ -388,11 +388,11 @@
       ]
     },
     "setAtmosphere": {
-      "doc": "Sky over the plane (`MapLibre`'s `setSky`): colors of the sky, the horizon and the fog (RGB 0-1, 9 numbers),\nthen the sky-horizon, horizon-fog and fog-ground blends; `undefined` for none (the background color shows)",
+      "doc": "Sky over the plane (`MapLibre`'s `setSky`, `AtmosphereOptions`); undefined or null for none (the background\ncolor shows)\n\n# Errors\n\nThrows (to JavaScript) when `options` is not an atmosphere",
       "params": [
         {
-          "name": "settings",
-          "type": "Option<Box<[f32]>>"
+          "name": "options",
+          "type": "&JsValue"
         }
       ]
     },
@@ -427,7 +427,7 @@
       ]
     },
     "setCircleBlur": {
-      "doc": "The share of a circle layer's circles, their stroke included, their edge fades over (`MapLibre`'s\n`circle-blur`): 0 sharp, 1 opaque at their center only; negative, 0",
+      "doc": "How much a circle layer's circles fade towards their edge, stroke included (`MapLibre`'s `circle-blur`): 0 is a\nsharp edge, 1 is opaque at the center only; a negative value counts as 0",
       "params": [
         {
           "name": "id",
@@ -548,8 +548,8 @@
           "type": "Option<Vec<f64>>"
         },
         {
-          "name": "sea",
-          "type": "Option<bool>"
+          "name": "reference",
+          "type": "Option<String>"
         }
       ]
     },
@@ -612,17 +612,21 @@
       "api": {
         "rename_all": "lowercase"
       },
-      "doc": "Where the lines' points stand when they have a third coordinate",
+      "doc": "What an altitude is above: `'ground'`, `'sea'` or `'ellipsoid'`",
       "kind": "enum",
       "name": "AltitudeReference",
       "variants": [
         {
-          "doc": "Metres above the ground",
+          "doc": "Metres above the ground: the relief, as drawn",
           "name": "Ground"
         },
         {
-          "doc": "Metres above the sea",
+          "doc": "Metres above the sea: the geoid, where the relief draws it",
           "name": "Sea"
+        },
+        {
+          "doc": "Metres above the ellipsoid (a GNSS height, the heights of 3D Tiles)",
+          "name": "Ellipsoid"
         }
       ]
     },
@@ -643,7 +647,7 @@
             "python": false,
             "ts": "(t: number) => number"
           },
-          "doc": "Progress over time, both 0 to 1: a page's function, not Python's (sampled at once by the engine)",
+          "doc": "Progress over time, both 0 to 1: a page's function, not Python's (sampled at once by the\nengine; what it throws the move throws, and a progress that is no number is an error)",
           "name": "easing",
           "type": "Option<Page>"
         }
@@ -743,7 +747,7 @@
     {
       "api": {
         "interface": true,
-        "types": "types.ts: Placement; style/style.ts: Style"
+        "types": "style/style.ts: Style"
       },
       "doc": "What `map.addPmtiles` and `map.addMbtiles` take",
       "fields": [
@@ -805,41 +809,41 @@
       "api": {
         "interface": true
       },
-      "doc": "Sky, horizon and fog over the plane, with the names and meanings of `MapLibre`'s `setSky`",
+      "doc": "Sky, horizon and fog over the plane, with the names and meanings of `MapLibre`'s `setSky`. The defaults are isard's\nown, paler and with less fog than `MapLibre`'s, given beside them",
       "fields": [
         {
           "api": {},
-          "doc": "A CSS color (default `#9cc7ec`)",
+          "doc": "A CSS color (default `#9cc7ec`; `MapLibre`'s: `#88C6FC`)",
           "name": "sky_color",
           "type": "Option<String>"
         },
         {
           "api": {},
-          "doc": "(default `#e8f1f8`)",
+          "doc": "(default `#e8f1f8`; `MapLibre`'s: `#ffffff`)",
           "name": "horizon_color",
           "type": "Option<String>"
         },
         {
           "api": {},
-          "doc": "(default `#f2f5f8`)",
+          "doc": "(default `#f2f5f8`; `MapLibre`'s: `#ffffff`)",
           "name": "fog_color",
           "type": "Option<String>"
         },
         {
           "api": {},
-          "doc": "Blend from the horizon to the sky color, share of the field of view above the horizon, 0-1 (default 0.6)",
+          "doc": "Blend from the horizon to the sky color, share of the field of view above the horizon, 0-1 (default 0.6;\n`MapLibre`'s: 0.8)",
           "name": "sky_horizon_blend",
           "type": "Option<f64>"
         },
         {
           "api": {},
-          "doc": "Blend from the horizon to the fog color below the horizon, 0-1 (default 0.7)",
+          "doc": "Blend from the horizon to the fog color below the horizon, 0-1: the higher, the slower (default 0.7). isard's\nown meaning: `MapLibre`'s mixes the two colors",
           "name": "horizon_fog_blend",
           "type": "Option<f64>"
         },
         {
           "api": {},
-          "doc": "Share of the distance to the far plane over which the ground fades into the fog, 0-1 (default 0.4)",
+          "doc": "Where the ground's fog starts, from the eye (0) to the far plane (1: no fog), the way\n`MapLibre`'s goes, whose 0 is the map's center (default 0.6)",
           "name": "fog_ground_blend",
           "type": "Option<f64>"
         }
@@ -1035,7 +1039,7 @@
       "api": {
         "interface": true
       },
-      "doc": "A built-in tree's colors in place of its own: linear RGBA, as glTF's `baseColorFactor`",
+      "doc": "A built-in tree's colors in place of its own: RGBA from 0 to 1 as the screen shows them (sRGB)",
       "fields": [
         {
           "api": {
@@ -1384,7 +1388,7 @@
             "returns": "[west: number, south: number, east: number, north: number]"
           },
           "async": false,
-          "doc": "Longitudes and latitudes the view covers on the ground: `[west, south, east, north]`",
+          "doc": "Longitudes and latitudes the view covers on the ground: `[west, south, east, north]`. Across the antimeridian\nthey go past ±180° (`[170, -10, 190, 10]`), so that west stays less than east; every longitude (-180 to 180) for a\nview of more than the world or with a pole in it",
           "export": "get_bounds",
           "flags": [],
           "name": "get_bounds",
@@ -1873,13 +1877,13 @@
       "fields": [
         {
           "api": {},
-          "doc": "Metres of its foot above the ground (or above the ellipsoid, `altitudeReference: 'sea'`); 0 by default",
+          "doc": "Metres of its foot above the ground (or above the sea, `altitudeReference: 'sea'`); 0 by default",
           "name": "altitude",
           "type": "Option<f64>"
         },
         {
           "api": {},
-          "doc": "What the altitude is above: `'ground'` (the relief, the default) or `'sea'` (the ellipsoid), as the models'",
+          "doc": "What the altitude is above: `'ground'` (the relief, the default), `'sea'` (the geoid, as the relief's\naltitudes) or `'ellipsoid'` (a GNSS height)",
           "name": "altitude_reference",
           "type": "Option<AltitudeReference>"
         },
@@ -1921,7 +1925,7 @@
       "fields": [
         {
           "api": {},
-          "doc": "The map's milliseconds a millisecond of the page: 3600 an hour a second (default 1, or the one set before)",
+          "doc": "The map's milliseconds a millisecond of the page: 3600 an hour a second (default 1, or the one set before);\nbelow 0 the time runs backwards",
           "name": "speed",
           "type": "Option<f64>"
         },
@@ -1969,7 +1973,7 @@
       "fields": [
         {
           "api": {},
-          "doc": "The eye kept above the relief (default true): tilted towards a hill or zoomed in close on a slope, the camera\ntilts up, the point it looks at kept, rather than go under it (as Cesium and Google Earth do). Without relief,\nthe plane at sea level is never crossed anyway",
+          "doc": "The eye kept above the relief (default true): tilted towards a hill or zoomed in close on a slope, the\ncamera's pitch is lowered, towards looking straight down, the point it looks at kept, rather than go under it\n(as Cesium does for a camera locked on a target). Without relief,\nthe plane at sea level is never crossed anyway",
           "name": "ground",
           "type": "Option<bool>"
         },
@@ -2107,6 +2111,94 @@
     {
       "api": {
         "class": true,
+        "map_methods": true
+      },
+      "doc": "The coordinate grids drawn over the map",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "from": "cartography/coordinate-grids.ts",
+            "function": "addCrsGrid",
+            "python": false,
+            "returns": "CrsGrid"
+          },
+          "async": false,
+          "doc": "The grid of a projected CRS over the map (see `CrsGridOptions`): Lambert-93's kilometric grid by default, its lines\nevery round step fitted to the zoom, labelled with their coordinate along the view's west and south edges, made\nagain as the camera stops, kept to the CRS's area of use (`extent`), that area's rectangle shaded under them on\nrequest (`footprint`). `grid.remove()` takes it away",
+          "export": "add_crs_grid",
+          "flags": [],
+          "name": "add_crs_grid",
+          "params": [
+            {
+              "api": {
+                "default": "{}"
+              },
+              "name": "options",
+              "type": "CrsGridOptions"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "from": "cartography/coordinate-grids.ts",
+            "function": "addMgrsGrid",
+            "python": false,
+            "returns": "MgrsGrid"
+          },
+          "async": false,
+          "doc": "The MGRS grid (#263): the UTM zones and latitude bands far out, then the 100 km squares named, then their 10 km\nand 1 km lines labelled with their kilometres; made again as the camera stops",
+          "export": "add_mgrs_grid",
+          "flags": [],
+          "name": "add_mgrs_grid",
+          "params": [
+            {
+              "api": {
+                "default": "{}"
+              },
+              "name": "options",
+              "type": "MgrsGridOptions"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "from": "cartography/coordinate-grids.ts",
+            "function": "gridNorthOf",
+            "python": false,
+            "returns": "number"
+          },
+          "async": false,
+          "doc": "The bearing (degrees) at which a projected CRS's grid north points up at a position (default the view's\ncenter): `map.easeTo({ bearing: map.gridNorth('EPSG:2154') })` faces Lambert-93's north",
+          "export": "grid_north",
+          "flags": [],
+          "name": "grid_north",
+          "params": [
+            {
+              "api": {
+                "ts": "CrsLike"
+              },
+              "name": "crs",
+              "type": "Page"
+            },
+            {
+              "api": {
+                "optional": true,
+                "ts": "LonLat"
+              },
+              "name": "lon_lat",
+              "type": "Option<LonLat>"
+            }
+          ],
+          "returns": null
+        }
+      ],
+      "name": "CoordinateGridMethods"
+    },
+    {
+      "api": {
+        "class": true,
         "entry": "projections",
         "js_class": "GeodesyCrs",
         "like": "ApplicationCrs",
@@ -2238,6 +2330,94 @@
     },
     {
       "api": {
+        "interface": true
+      },
+      "doc": "A CRS grid label's text and where it stands of its point",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Its text",
+          "name": "text",
+          "type": "String"
+        },
+        {
+          "api": {
+            "ts": "'bottom-left' | 'left'"
+          },
+          "doc": "The corner or the side of it at its point",
+          "name": "anchor",
+          "type": "String"
+        }
+      ],
+      "kind": "struct",
+      "name": "CrsGridLabel"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "The options of `GeoMap.addCrsGrid`",
+      "fields": [
+        {
+          "api": {
+            "ts": "CrsLike"
+          },
+          "doc": "The CRS (default `'EPSG:2154'`, Lambert-93)",
+          "name": "crs",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {},
+          "doc": "The step between two lines, in the CRS's units (default: fitted to the zoom, some 150 CSS pixels)",
+          "name": "spacing",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Default `'#3b4a6b'`",
+          "name": "color",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "CSS pixels (default 1)",
+          "name": "width",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "0 to 1 (default 0.7)",
+          "name": "opacity",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "The lines' coordinates written along the view's west and south edges (default true)",
+          "name": "labels",
+          "type": "Option<bool>"
+        },
+        {
+          "api": {
+            "ts": "[west: number, south: number, east: number, north: number]"
+          },
+          "doc": "The area the lines stay in, `[west, south, east, north]` in degrees (default: the CRS's area of use, Lambert-93's\nfor Lambert-93; none for another CRS, the lines then over the whole view)",
+          "name": "extent",
+          "type": "Option<[f64;4]>"
+        },
+        {
+          "api": {
+            "ts": "boolean | { color?: string; opacity?: number }"
+          },
+          "doc": "That area's rectangle in the CRS shaded and edged under the lines, bent as the map draws it: `true`, or its color\n(default the grid's) and the shade's opacity (default 0.1). Nothing without an area",
+          "name": "footprint",
+          "type": "Option<Page>"
+        }
+      ],
+      "kind": "struct",
+      "name": "CrsGridOptions"
+    },
+    {
+      "api": {
         "rename_all": "lowercase"
       },
       "doc": "What a clipping volume cuts",
@@ -2258,7 +2438,7 @@
       "api": {
         "description": true
       },
-      "doc": "The keys of a map's description (`map.toSpec`, `map.setSpec`), in the order of the SDK's `MapDescription`, whose\nJSON Schema is made from it: the scene's settings, the camera, the layers, the controls. A declaration only: what\nchanges from one description to the next is found by the page (`map/description-state.ts`) until the layers' and\nthe scene's options are held in Rust",
+      "doc": "The keys of a map's description (`map.toSpec`, `map.setSpec`), in the order of the SDK's `MapDescription`, whose\nJSON Schema is made from it: the scene's settings, the camera, the layers, the controls. A declaration only: what\nchanges from one description to the next is found by the page (`map/description-state.ts`), which\nholds the layers' options",
       "kind": "enum",
       "name": "DescriptionKey",
       "variants": [
@@ -2923,7 +3103,7 @@
         {
           "api": {
             "optional": true,
-            "ts": "FeatureData<P>"
+            "ts": "FeatureData<P> | undefined"
           },
           "doc": "Polygon and MultiPolygon features, as one set (tiles come with `setTile`)",
           "name": "data",
@@ -3121,6 +3301,53 @@
           "name": "Shapefile"
         }
       ]
+    },
+    {
+      "api": {
+        "interface": true,
+        "types": "layers/layers.ts: Layer"
+      },
+      "doc": "A picked feature: its layer handle, its index there (in its tile or node, `node`, for vector tiles and point\nclouds) and, for line, circle, fill, extrusion, point cloud and 3D\nTiles layers, the feature itself (a building of 3D Tiles with its properties); for a custom layer that picks, what\nits `pick` answers there (`isard/three`: three's nearest `Intersection`)",
+      "fields": [
+        {
+          "api": {
+            "ts": "Layer"
+          },
+          "doc": "Its layer",
+          "name": "layer",
+          "type": "Page"
+        },
+        {
+          "api": {},
+          "doc": "Its index in the layer, or in its tile or node",
+          "name": "index",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Its tile or node, for vector tiles and point clouds",
+          "name": "node",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {
+            "ts": "Feature | undefined"
+          },
+          "doc": "The feature itself, where the layer has it",
+          "name": "feature",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "ts": "unknown"
+          },
+          "doc": "What a custom layer's `pick` answers there",
+          "name": "object",
+          "type": "Option<Page>"
+        }
+      ],
+      "kind": "struct",
+      "name": "FeatureHit"
     },
     {
       "api": {
@@ -3428,7 +3655,7 @@
             "returns": "Promise<Grid[]>"
           },
           "async": false,
-          "doc": "The grids of a GRIB2 or classic NetCDF file (its URL, or its bytes): a weather or ocean model's fields on grids\nof longitudes and latitudes, read on a decoding worker by the grid module (loaded with the first file). GRIB2 on\na regular latitude/longitude grid, packed simply, in groups or in groups of spatial differences (NOAA's GFS);\nNetCDF-3 with the CF conventions. `windFields` pairs a wind's components into the fields of `addFlow`;\n`options.signal` aborts the reading",
+          "doc": "The grids of a GRIB2 or classic NetCDF file (its URL, or its bytes): a weather or ocean model's fields on grids\nof longitudes and latitudes, read on a decoding worker by the grid module (loaded with the first file). GRIB2 on\na regular latitude/longitude grid, packed simply, in groups, in groups of spatial differences (NOAA's GFS) or\nwith CCSDS (Météo-France's AROME, ECMWF's open data);\nNetCDF-3 with the CF conventions. `windFields` pairs a wind's components into the fields of `addFlow`;\n`options.signal` aborts the reading",
           "export": "read_grids",
           "flags": [],
           "name": "read_grids",
@@ -3457,7 +3684,7 @@
             "returns": "TimedField[]"
           },
           "async": false,
-          "doc": "The fields of a flow layer from grids: their east and north components (by their standard names\n`eastward_wind`… or names `UGRD`, `u10`…; `which` names them) paired by time and level, at a level (by default\nthe first found: a model's 10 m wind), sorted by time",
+          "doc": "The fields of a flow layer from grids: their east and north components (by their standard names\n`eastward_wind`… or names `UGRD`, `u10`…; `which` names them) paired by time, level, ensemble member and place,\nsorted by time. One component at one level, of one member and over one region: those of the first found that\n`which` allows (a model's 10 m wind). Throws when an east component has several north ones, none with its name",
           "export": "wind_fields",
           "flags": [],
           "name": "wind_fields",
@@ -3511,6 +3738,44 @@
               },
               "name": "lon_lat",
               "type": "Page"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "from": "weather/image-fields.ts",
+            "function": "flowFieldsFromImage",
+            "python": false,
+            "returns": "Promise<FlowField[]>"
+          },
+          "async": false,
+          "doc": "The fields of an image (PNG, as wind maps ship them), a flow layer's `fields`: the east component in red, the north\nin green, each scaled from 0-255 to its range (`u`, `v`, m/s), none where the image is less than half opaque,\nits pixels the grid's points over `bounds`; `count` fields one under the other (a model's hours, the first at\nthe top; default 1)",
+          "export": "flow_fields_from_image",
+          "flags": [],
+          "name": "flow_fields_from_image",
+          "params": [
+            {
+              "api": {
+                "ts": "string | URL"
+              },
+              "name": "url",
+              "type": "Page"
+            },
+            {
+              "api": {
+                "ts": "ImageFields"
+              },
+              "name": "fields",
+              "type": "Page"
+            },
+            {
+              "api": {
+                "optional": true,
+                "ts": "RequestInit"
+              },
+              "name": "init",
+              "type": "Option<Page>"
             }
           ],
           "returns": null
@@ -3648,7 +3913,7 @@
             "py": "float | dict[str, float]",
             "ts": "number | { top?: number; right?: number; bottom?: number; left?: number }"
           },
-          "doc": "Room left around the box, CSS pixels: one for all sides, or each (`top`, `right`, `bottom`, `left`; default 40)",
+          "doc": "Room left around the box, CSS pixels: one for all sides, or each (`top`, `right`, `bottom`, `left`, none on\na side left out); default 40",
           "name": "padding",
           "type": "Option<f64>"
         },
@@ -4112,7 +4377,7 @@
         },
         {
           "api": {},
-          "doc": "Average speed in screens per second when `duration` is not given (default 1.2)",
+          "doc": "Average speed when `duration` is not given, as `MapLibre`'s `speed`: `speed` × `curve` screens per second\n(default 1.2, about 1.7 screens per second)",
           "name": "speed",
           "type": "Option<f64>"
         }
@@ -4269,6 +4534,48 @@
     },
     {
       "api": {
+        "interface": true
+      },
+      "doc": "The options of `VectorTiles.furniture`",
+      "fields": [
+        {
+          "api": {
+            "flatten": true
+          },
+          "doc": "",
+          "name": "placement",
+          "type": "Placement"
+        },
+        {
+          "api": {},
+          "doc": "From this zoom on (default 16.5)",
+          "name": "min_zoom",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Tiles around the view at most",
+          "name": "max_tiles",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Pieces in a tile at most (default 20000)",
+          "name": "max_objects",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Pieces drawn at most (default 12000)",
+          "name": "max_instances",
+          "type": "Option<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "FurnitureOptions"
+    },
+    {
+      "api": {
         "interface": true,
         "types": "map/layer-spec.ts: DescribedLayer; ui/control-spec.ts: ControlSpec; ui/controls.ts: AttributionOptions"
       },
@@ -4376,7 +4683,7 @@
           "api": {
             "ts": "string | URL"
           },
-          "doc": "The folder isard's files are served from (its engine, `isard_webgpu_bg.wasm`, its modules, `isard_points_bg.wasm`,\n`isard_potree_bg.wasm`, `isard_tiles3d_bg.wasm`, `isard_sog_bg.wasm`, `isard_draco_bg.wasm`, `isard_ktx2_bg.wasm`,\n`isard_collada_bg.wasm`, `isard_ifc_bg.wasm`, `isard_vector_tiles_bg.wasm`, `isard_archives_bg.wasm`, `isard_nitf_bg.wasm`, `isard_regrid_bg.wasm`, `isard_grid_bg.wasm`, and its worker, `decoder.worker.js`): one option for a bundler that moves them, the `…Url` options\nbelow for each one. `isard/vite` sets it for the whole page; default next to the module",
+          "doc": "The folder isard's files are served from: every `isard_*_bg.wasm` of the package's `dist/wasm`, and its worker,\n`decoder.worker.js`. One option for a bundler that moves them, the `…Url` options below for each one. `isard/vite` sets it for the whole page; default next to the module",
           "name": "assets_url",
           "type": "Option<Page>"
         },
@@ -4430,7 +4737,7 @@
           "api": {
             "ts": "number | false"
           },
-          "doc": "Workers decoding 3D Tiles and the model layers' files off the main thread: a count, or false to decode on the main\nthread (default: cores - 1, 1 to 4; without workers a model's file is decoded by the same jobs in the page, loaded\nwith the first model). False (or 0) also decodes the PNG relief and reprojects the equirectangular rasters on the main thread,\nelse done by the vector tiles' workers",
+          "doc": "Workers decoding 3D Tiles and the model layers' files off the main thread: a count, or false to decode on the main\nthread (default: cores - 1, 1 to 4; without workers a model's file is decoded by the same jobs in the page, loaded\nwith the first model). False (or 0) also decodes the PNG relief and reprojects the equirectangular rasters on the\nmain thread, else done by the vector tiles' workers. Vector tiles are read by a worker whatever is given here: a\npage whose security policy forbids workers shows none",
           "name": "workers",
           "type": "Option<Page>"
         },
@@ -4472,8 +4779,47 @@
     },
     {
       "api": {
-        "interface": true,
-        "types": "types.ts: Placement"
+        "interface": true
+      },
+      "doc": "A table of a GeoPackage, as `gpkg_contents` lists it",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Its name",
+          "name": "table",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "`'tiles'`, `'features'`, `'2d-gridded-coverage'` (elevations) or another extension's",
+          "name": "data_type",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "Its identifier",
+          "name": "identifier",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "Its description",
+          "name": "description",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "The CRS of its coordinates, an id of the file (`GeoPackage.crs`)",
+          "name": "srs_id",
+          "type": "f64"
+        }
+      ],
+      "kind": "struct",
+      "name": "GeoPackageContent"
+    },
+    {
+      "api": {
+        "interface": true
       },
       "doc": "What `map.addGeoPackage` takes",
       "fields": [
@@ -4654,6 +5000,14 @@
           "doc": "The level: its kind (`height above ground`, `isobaric`…) and value (metres, pascals…), when the file gives one",
           "name": "level",
           "type": "Option<(String, f64)>"
+        },
+        {
+          "api": {
+            "ts": "number"
+          },
+          "doc": "The member of an ensemble it is of (a GRIB2 perturbation number, negative for a negative perturbation; a CF\n`realization`), when the file gives one",
+          "name": "member",
+          "type": "Option<i32>"
         },
         {
           "api": {},
@@ -4892,7 +5246,7 @@
           "api": {
             "required": true
           },
-          "doc": "WGSL defining `fn ground(offset: vec2f) -> vec4f`: the color of the ground (premultiplied alpha, 0 for nothing) at\n`offset`, the Mercator offset of the pixel from `anchor` (times `ISARD_CIRCUMFERENCE`: metres of EPSG:3857), exact\nto the millimetre at any zoom. Its uniforms (`uniforms`) are read as `u.<name>`, its textures (`textures`) by their\nnames; also there: `isard.zoom`, `isard.pixel_ratio`. Derivatives (`fwidth`, `textureSample`) before any branch\nthat depends on the pixel (WGSL's uniformity)",
+          "doc": "WGSL defining `fn ground(offset: vec2f) -> vec4f`: the color of the ground (premultiplied alpha, 0 for nothing)\nat `offset`, the Mercator offset of the pixel from `anchor` (times `ISARD_CIRCUMFERENCE`: metres of EPSG:3857),\nin 32 bits: exact to the millimetre within some 15 km of the anchor, to 3 cm at 500 km. Its uniforms\n(`uniforms`) are read as `u.<name>`, its textures (`textures`) by their names; also there: `isard.zoom`,\n`isard.pixel_ratio`. Derivatives (`fwidth`, `textureSample`) before any branch that depends on the pixel (WGSL's\nuniformity)",
           "name": "code",
           "type": "String"
         },
@@ -5243,6 +5597,52 @@
     },
     {
       "api": {
+        "interface": true
+      },
+      "doc": "How an image of the application is drawn (`map.addImage`): `SpriteIcon` without its place",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Image pixels per CSS pixel (default 1; 2 in an `@2x` sheet)",
+          "name": "pixel_ratio",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "A signed distance field in alpha, drawn in the icon color",
+          "name": "sdf",
+          "type": "Option<bool>"
+        },
+        {
+          "api": {
+            "ts": "[number, number][]"
+          },
+          "doc": "Columns that stretch when the icon is fitted to its text (image pixels): the others keep their size",
+          "name": "stretch_x",
+          "type": "Option<Vec<[f64;2]>>"
+        },
+        {
+          "api": {
+            "ts": "[number, number][]"
+          },
+          "doc": "Rows that stretch when the icon is fitted to its text (image pixels): the others keep their size",
+          "name": "stretch_y",
+          "type": "Option<Vec<[f64;2]>>"
+        },
+        {
+          "api": {
+            "ts": "[number, number, number, number]"
+          },
+          "doc": "Where the text goes when the icon is fitted to it: left, top, right, bottom (image pixels)",
+          "name": "content",
+          "type": "Option<[f64;4]>"
+        }
+      ],
+      "kind": "struct",
+      "name": "ImageOptions"
+    },
+    {
+      "api": {
         "entry": "geoplateforme",
         "module": "services",
         "record": true
@@ -5352,6 +5752,31 @@
     },
     {
       "api": {
+        "interface": true,
+        "types": "style/style.ts: StyleLayer"
+      },
+      "doc": "The options of `VectorTiles.labels`",
+      "fields": [
+        {
+          "api": {
+            "ts": "(layer: StyleLayer) => boolean"
+          },
+          "doc": "The style's symbol layers shown (default: all)",
+          "name": "layers",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {},
+          "doc": "Hidden by the solids before them (the buildings, the trees, the models) and lifted onto the roofs (default: when\nthese tiles raise buildings; `true` for buildings raised by others, a `<VectorGeometry>` of the same style)",
+          "name": "occluded",
+          "type": "Option<bool>"
+        }
+      ],
+      "kind": "struct",
+      "name": "LabelsOptions"
+    },
+    {
+      "api": {
         "entry": "projections",
         "input": true,
         "module": "geodesy",
@@ -5410,6 +5835,69 @@
       ],
       "kind": "struct",
       "name": "LambertConformalConicParameters"
+    },
+    {
+      "api": {
+        "interface": true,
+        "types": "style/style.ts: StyleLayer"
+      },
+      "doc": "The options of `VectorTiles.lamps`",
+      "fields": [
+        {
+          "api": {
+            "flatten": true
+          },
+          "doc": "",
+          "name": "placement",
+          "type": "Placement"
+        },
+        {
+          "api": {
+            "ts": "(layer: StyleLayer) => boolean"
+          },
+          "doc": "The line layers of the streets lit (default: the roads, as the streets glowing at night)",
+          "name": "layers",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {},
+          "doc": "Metres between two lamps along a street (default 30, every other one on its other side)",
+          "name": "spacing",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "From this zoom on (default 16)",
+          "name": "min_zoom",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Tiles around the view at most",
+          "name": "max_tiles",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Lamps in a tile at most (default 20000)",
+          "name": "max_lamps",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Lamps drawn at most (default 15000)",
+          "name": "max_instances",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "The color of their light at night (CSS; default a warm white)",
+          "name": "light",
+          "type": "Option<String>"
+        }
+      ],
+      "kind": "struct",
+      "name": "LampsOptions"
     },
     {
       "api": {
@@ -5596,7 +6084,7 @@
           "api": {
             "option": true
           },
-          "doc": "Lines in space: each point at its third coordinate, metres above the ground (`'ground'`) or above the sea\n(`'sea'`; a point without one at 0), hidden by what stands in front of it (a measure from a roof to the street, a\nflight path, a cable). Without it, the lines lie on the ground (their third coordinates left out)",
+          "doc": "Lines in space: each point at its third coordinate, metres above the ground (`'ground'`), the sea (`'sea'`) or\nthe ellipsoid (`'ellipsoid'`), 0 for a point without one; hidden by what stands in front of them (a measure from\na roof to the street, a flight path, a cable). Without it, the lines lie on the ground (their third coordinates\nleft out)",
           "name": "altitude_reference",
           "type": "Option<AltitudeReference>"
         }
@@ -5821,7 +6309,37 @@
     {
       "api": {
         "interface": true,
-        "types": "types.ts: FeatureHit"
+        "types": "layers/layers.ts: Layer"
+      },
+      "doc": "The GPU time of a frame (`GeoMap.gpuTimings`), in all and by part (ms)",
+      "fields": [
+        {
+          "api": {},
+          "doc": "The frame's number",
+          "name": "frame",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "The whole frame's",
+          "name": "ms",
+          "type": "f64"
+        },
+        {
+          "api": {
+            "ts": "{ part: 'backdrop' | 'ground' | 'layer' | 'shadows' | 'panorama' | 'viewshed' | 'projectors' | 'effects'; layer?: Layer; ms: number }[]"
+          },
+          "doc": "The backdrop (sky, globe), the ground (the raster layers over the relief), each layer (with its handle), the\nshadows, the panorama, the viewshed",
+          "name": "parts",
+          "type": "Page"
+        }
+      ],
+      "kind": "struct",
+      "name": "MapGpuTimings"
+    },
+    {
+      "api": {
+        "interface": true
       },
       "doc": "What 'hoverfeature' found under the pointer",
       "fields": [
@@ -5848,6 +6366,37 @@
     },
     {
       "api": {
+        "interface": true,
+        "types": "layers/layers.ts: Layer"
+      },
+      "doc": "The GPU memory of a map's layers (`GeoMap.memory`), bytes",
+      "fields": [
+        {
+          "api": {},
+          "doc": "What they may hold (`GeoMapOptions.memory`)",
+          "name": "budget",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "What they hold: the tiles of the 3D Tiles, point clouds and vector tiles, the pools of the rasters' tiles (the\nrelief's included), each one's full from its creation",
+          "name": "held",
+          "type": "f64"
+        },
+        {
+          "api": {
+            "ts": "{ layer: Layer; bytes: number }[]"
+          },
+          "doc": "Each layer's, bottom first",
+          "name": "layers",
+          "type": "Page"
+        }
+      ],
+      "kind": "struct",
+      "name": "MapMemory"
+    },
+    {
+      "api": {
         "interface": true
       },
       "doc": "Where the pointer is on the map",
@@ -5870,6 +6419,343 @@
       ],
       "kind": "struct",
       "name": "MapPointerEvent"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "Where a map spent its time while `GeoMap.report` recorded: its frames (their intervals while drawn one after the\nother, the engine's time on the main thread, those drawn while nothing changed), its GPU time by part (WebGPU with\n`timestamp-query`, the last third of the recording), the main thread's long tasks (Chromium), the requests of the\npage and its workers by server, its layers, its GPU memory, and the causes found with what to do. `JSON.stringify`\ngives it whole, its layers by id and kind, for an issue.",
+      "fields": [
+        {
+          "api": {},
+          "doc": "How long it recorded",
+          "name": "seconds",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Its frames",
+          "name": "frames",
+          "type": "MapReportFrames"
+        },
+        {
+          "api": {
+            "ts": "{ frames: number; ms: number; parts: MapGpuTimings['parts'] }"
+          },
+          "doc": "The parts' mean a frame: on a GPU drawing by tiles (Apple's), more than the frame",
+          "name": "gpu",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {
+            "ts": "{ count: number; ms: number; worst: number }"
+          },
+          "doc": "The main thread's tasks over 50 ms",
+          "name": "long_tasks",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {
+            "ts": "{ count: number; bytes: number; failed: number; hosts: MapReportHost[] }"
+          },
+          "doc": "The requests, the servers the most asked first",
+          "name": "requests",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "required": true
+          },
+          "doc": "Its layers at the end",
+          "name": "layers",
+          "type": "Vec<MapReportLayer>"
+        },
+        {
+          "api": {
+            "ts": "{ budget: number; held: number }"
+          },
+          "doc": "The GPU memory its layers may hold, and hold",
+          "name": "memory",
+          "type": "Page"
+        },
+        {
+          "api": {},
+          "doc": "What holds the map back, in a word and a sentence with its numbers",
+          "name": "limit",
+          "type": "MapReportLimit"
+        },
+        {
+          "api": {
+            "required": true
+          },
+          "doc": "What slows it down, the most severe first",
+          "name": "causes",
+          "type": "Vec<MapReportCause>"
+        },
+        {
+          "api": {
+            "name": "toJSON",
+            "ts": "() => unknown"
+          },
+          "doc": "It whole, its layers by id and kind: what `JSON.stringify` takes",
+          "name": "to_json",
+          "type": "Page"
+        }
+      ],
+      "kind": "struct",
+      "name": "MapReport"
+    },
+    {
+      "api": {
+        "interface": true,
+        "types": "layers/layers.ts: Layer"
+      },
+      "doc": "A cause of slowness the report found (`isard_map::report`): what it is, how bad, what to do about it, and its layer\nif it has one",
+      "fields": [
+        {
+          "api": {
+            "ts": "'slow-frames' | 'gpu-bound' | 'cpu-bound' | 'gpu-layer' | 'long-tasks' | 'still-frames' | 'slow-server' | 'wms' | 'failed-requests' | 'heavy-requests' | 'many-tiles' | 'rasters-waiting' | 'memory-full'"
+          },
+          "doc": "What it is",
+          "name": "code",
+          "type": "String"
+        },
+        {
+          "api": {
+            "ts": "'high' | 'medium' | 'low'"
+          },
+          "doc": "How bad it is",
+          "name": "severity",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "It in a sentence, with its numbers",
+          "name": "message",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "What to do about it",
+          "name": "remedy",
+          "type": "String"
+        },
+        {
+          "api": {
+            "ts": "Layer"
+          },
+          "doc": "The layer it comes from",
+          "name": "layer",
+          "type": "Option<Page>"
+        }
+      ],
+      "kind": "struct",
+      "name": "MapReportCause"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "The frames a report recorded",
+      "fields": [
+        {
+          "api": {},
+          "doc": "How many were drawn",
+          "name": "count",
+          "type": "u32"
+        },
+        {
+          "api": {},
+          "doc": "Frames a second while drawn one after the other (from their mean interval: frames alternating between one and\ntwo refreshes count both), 0 if the map stood still",
+          "name": "fps",
+          "type": "u32"
+        },
+        {
+          "api": {},
+          "doc": "Between two frames drawn one after the other",
+          "name": "interval",
+          "type": "MapReportSpread"
+        },
+        {
+          "api": {},
+          "doc": "The engine's work on the main thread a frame",
+          "name": "cpu_ms",
+          "type": "MapReportSpread"
+        },
+        {
+          "api": {},
+          "doc": "Frames drawn with the camera still and nothing loading",
+          "name": "still",
+          "type": "u32"
+        }
+      ],
+      "kind": "struct",
+      "name": "MapReportFrames"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "A server the map fetched from while it recorded: its requests, bytes (0 where it hides them: no\n`Timing-Allow-Origin`), failures, durations (ms); `wms`: some were WMS `GetMap`",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Its name, with its port if it has one",
+          "name": "host",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "How many requests it was sent",
+          "name": "requests",
+          "type": "u32"
+        },
+        {
+          "api": {},
+          "doc": "Their bytes over the network",
+          "name": "bytes",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Those that failed",
+          "name": "failed",
+          "type": "u32"
+        },
+        {
+          "api": {},
+          "doc": "Their durations",
+          "name": "ms",
+          "type": "MapReportSpread"
+        },
+        {
+          "api": {},
+          "doc": "Some were WMS `GetMap`",
+          "name": "wms",
+          "type": "bool"
+        }
+      ],
+      "kind": "struct",
+      "name": "MapReportHost"
+    },
+    {
+      "api": {
+        "interface": true,
+        "types": "layers/layers.ts: Layer; wasm/isard_webgpu.js: NetworkStats, PointCloudStats, RasterLayerStats, Tiles3dStats"
+      },
+      "doc": "A layer as it was at the end of the report: its kind, its mean GPU time a frame (ms, where measured), the GPU\nmemory it holds (bytes) and its counters (its `stats()`, the raster layers' `GeoMap.stats`)",
+      "fields": [
+        {
+          "api": {
+            "ts": "Layer"
+          },
+          "doc": "Its handle",
+          "name": "layer",
+          "type": "Page"
+        },
+        {
+          "api": {},
+          "doc": "What it draws, in a word or two (`'3d tiles'`)",
+          "name": "kind",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "Its mean GPU time a frame, milliseconds",
+          "name": "gpu_ms",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "The GPU memory it holds",
+          "name": "bytes",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {
+            "ts": "RasterLayerStats | Tiles3dStats | PointCloudStats | NetworkStats"
+          },
+          "doc": "Its counters",
+          "name": "stats",
+          "type": "Option<Page>"
+        }
+      ],
+      "kind": "struct",
+      "name": "MapReportLayer"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "What holds a map back (`MapReport.limit`): `'gpu'`, the frames wait on the GPU; `'main-thread'`, on the engine's\nwork or the page's long tasks; `'network'`, the frames are fine but the data waits on its servers; `'other'`, the\nframes are slow with neither the GPU nor the main thread busy: the page's own work between frames, the browser\nslowing the tab down, the machine busy with something else; `'none'`, nothing",
+      "fields": [
+        {
+          "api": {
+            "ts": "'gpu' | 'main-thread' | 'network' | 'other' | 'none'"
+          },
+          "doc": "What it waits on",
+          "name": "by",
+          "type": "&'staticstr"
+        },
+        {
+          "api": {},
+          "doc": "It in a sentence, with its numbers",
+          "name": "message",
+          "type": "String"
+        }
+      ],
+      "kind": "struct",
+      "name": "MapReportLimit"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "How long `GeoMap.report` records: `seconds` (default 5), the map moved meanwhile to measure its frames",
+      "fields": [
+        {
+          "api": {},
+          "doc": "How long it records (default 5)",
+          "name": "seconds",
+          "type": "Option<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "MapReportOptions"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "Milliseconds: the mean, the median, the 95th percentile, the worst",
+      "fields": [
+        {
+          "api": {},
+          "doc": "The mean",
+          "name": "mean",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "The median",
+          "name": "median",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "The 95th percentile",
+          "name": "p95",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "The worst",
+          "name": "worst",
+          "type": "f64"
+        }
+      ],
+      "kind": "struct",
+      "name": "MapReportSpread"
     },
     {
       "api": {
@@ -5913,7 +6799,6 @@
         {
           "api": {
             "attribute": false,
-            "convert": "atmosphereSettings",
             "engine": "setAtmosphere",
             "py": "dict[str, Any] | None",
             "store": "atmosphere",
@@ -5992,6 +6877,62 @@
       ],
       "kind": "struct",
       "name": "MatrixSetLevels"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "A label of the MGRS grid: its text, larger for a zone's or a square's name than for a line's kilometres",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Its text",
+          "name": "text",
+          "type": "String"
+        },
+        {
+          "api": {},
+          "doc": "A zone's or a square's name",
+          "name": "name",
+          "type": "bool"
+        }
+      ],
+      "kind": "struct",
+      "name": "MgrsGridLabel"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "The options of `GeoMap.addMgrsGrid`",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Default `'#7a2f2f'`",
+          "name": "color",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "CSS pixels (default 1)",
+          "name": "width",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "0 to 1 (default 0.8)",
+          "name": "opacity",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "The zones', squares' and lines' names (default true)",
+          "name": "labels",
+          "type": "Option<bool>"
+        }
+      ],
+      "kind": "struct",
+      "name": "MgrsGridOptions"
     },
     {
       "api": {
@@ -6341,7 +7282,7 @@
         },
         {
           "api": {},
-          "doc": "Metres above the ground (or above the ellipsoid, `altitudeReference: 'sea'`); 0 by default",
+          "doc": "Metres above the ground (or the sea, or the ellipsoid: the layer's `altitudeReference`); 0 by default",
           "name": "altitude",
           "type": "Option<f64>"
         },
@@ -6419,7 +7360,7 @@
         },
         {
           "api": {
-            "convert": "sendStoreys",
+            "engine": "setModelStoreys",
             "setting": "storeys"
           },
           "async": false,
@@ -6606,7 +7547,7 @@
             "option": true,
             "ts": "BuiltInColors | undefined"
           },
-          "doc": "A built-in tree's colors in place of its own (linear RGBA): its trunk's, its crown's",
+          "doc": "A built-in tree's colors in place of its own (sRGB, RGBA from 0 to 1): its trunk's, its crown's",
           "name": "colors",
           "type": "Option<BuiltInColors>"
         },
@@ -6647,18 +7588,17 @@
         },
         {
           "api": {
-            "option": true,
-            "ts": "'ground' | 'sea'"
+            "option": true
           },
-          "doc": "What the altitudes are above: `'ground'` (the relief, the default) or `'sea'` (the ellipsoid)",
+          "doc": "What the altitudes are above: `'ground'` (the relief, the default), `'sea'` (the geoid, where the relief draws the\nsea level) or `'ellipsoid'`",
           "name": "altitude_reference",
-          "type": "Option<String>"
+          "type": "Option<AltitudeReference>"
         },
         {
           "api": {
             "ts": "readonly ModelInstance[] | Float64Array | undefined"
           },
-          "doc": "Where and how each instance stands (`setInstances`): or their numbers packed, seven each (longitude, latitude,\naltitude, heading, pitch, roll, scale), as the layers placing thousands of trees send them. None: one where the\nfile places it (an IFC file's place: its heading, its elevation above the sea with `altitudeReference: 'sea'`,\nelse on the ground)",
+          "doc": "Where and how each instance stands (`setInstances`): or their numbers packed, seven each (longitude, latitude,\naltitude, heading, pitch, roll, scale), as the layers placing thousands of trees send them. None: one where the\nfile places it (an IFC file's place: its heading, its elevation above the sea, or on the ground with\n`altitudeReference: 'ground'`)",
           "name": "instances",
           "type": "Option<Page>"
         },
@@ -6746,7 +7686,7 @@
         },
         {
           "api": {},
-          "doc": "Metres above the ellipsoid, or above the relief (the layer's `altitudeReference`)",
+          "doc": "Metres above the relief, the sea or the ellipsoid (the layer's `altitudeReference`)",
           "name": "altitude",
           "type": "f64"
         },
@@ -7014,8 +7954,7 @@
     },
     {
       "api": {
-        "interface": true,
-        "types": "types.ts: Placement"
+        "interface": true
       },
       "doc": "What `map.addNitf` takes",
       "fields": [
@@ -7334,7 +8273,7 @@
         },
         {
           "api": {},
-          "doc": "Altitudes above the geoid (NGF-IGN69), raised by the RAF20 geoid onto the IGN relief (default true in\nLambert-93)",
+          "doc": "Altitudes above the geoid (NGF-IGN69; IGN78 in Corsica), raised by the French geoid onto the IGN relief (default true in\nLambert-93)",
           "name": "geoid",
           "type": "Option<bool>"
         },
@@ -7514,7 +8453,7 @@
           },
           "doc": "A flat photo, or a 360° one",
           "name": "projection",
-          "type": "String"
+          "type": "Projection"
         },
         {
           "api": {},
@@ -7528,8 +8467,39 @@
     },
     {
       "api": {
+        "class": true,
+        "map_methods": true
+      },
+      "doc": "A photo in the scene",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "from": "imagery/photo.ts",
+            "function": "addPhoto",
+            "python": false,
+            "returns": "Promise<ModelLayer>"
+          },
+          "async": false,
+          "doc": "A photo standing where it was taken, facing its way (see `PhotoOptions`): flat on a frame across its field of\nview, a 360° one on a band round its camera; resolves once its image is read",
+          "export": "add_photo",
+          "flags": [],
+          "name": "add_photo",
+          "params": [
+            {
+              "name": "options",
+              "type": "PhotoOptions"
+            }
+          ],
+          "returns": null
+        }
+      ],
+      "name": "PhotoMethods"
+    },
+    {
+      "api": {
         "interface": true,
-        "types": "types.ts: Placement; imagery/module.api.ts: PhotoShape"
+        "types": "imagery/module.api.ts: PhotoShape"
       },
       "doc": "The options of `GeoMap.addPhoto`: a photo standing where it was taken, facing its way, its surface's shape\n(`PhotoShape`: flat or 360°, field of view, height, distance) made by isard's Rust (`isard-layers::imagery::photo`)",
       "fields": [
@@ -7630,6 +8600,31 @@
     },
     {
       "api": {
+        "interface": true,
+        "types": "layers/layers.ts: Layer"
+      },
+      "doc": "What a pick looks at: within `radius` CSS pixels of the point (default 0), among `layers` (default every layer;\nthe others hide nothing)",
+      "fields": [
+        {
+          "api": {},
+          "doc": "CSS pixels around the point",
+          "name": "radius",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {
+            "ts": "readonly Layer[]"
+          },
+          "doc": "The layers looked at",
+          "name": "layers",
+          "type": "Option<Page>"
+        }
+      ],
+      "kind": "struct",
+      "name": "PickOptions"
+    },
+    {
+      "api": {
         "json": true,
         "module": "panoramax",
         "name": "PanoramaxPicture",
@@ -7675,7 +8670,7 @@
           },
           "doc": "A flat photo, or a 360° one (equirectangular)",
           "name": "projection",
-          "type": "String"
+          "type": "Projection"
         },
         {
           "api": {},
@@ -7748,6 +8743,25 @@
           "name": "Coordinates"
         }
       ]
+    },
+    {
+      "api": {
+        "interface": true,
+        "types": "layers/layers.ts: Layer"
+      },
+      "doc": "Where a new layer goes: under `before`, or on top of the others (under the labels kept on top)",
+      "fields": [
+        {
+          "api": {
+            "ts": "Layer"
+          },
+          "doc": "The layer it goes under",
+          "name": "before",
+          "type": "Option<Page>"
+        }
+      ],
+      "kind": "struct",
+      "name": "Placement"
     },
     {
       "api": {
@@ -8016,7 +9030,7 @@
           "api": {
             "option": true
           },
-          "doc": "Its altitudes are above the geoid (NGF-IGN69), raised by the RAF20 geoid height; default for Lambert-93 and the\nCC zones",
+          "doc": "Its altitudes are above the geoid (NGF-IGN69; IGN78 in Corsica), raised by the French geoid's height; default for Lambert-93 and the\nCC zones",
           "name": "geoid",
           "type": "Option<bool>"
         },
@@ -8276,6 +9290,30 @@
       ],
       "kind": "struct",
       "name": "PolarStereographicParameters"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "A raster layer shown within GeoJSON polygons (`RasterMask`)",
+      "fields": [
+        {
+          "api": {
+            "ts": "Geometry | FeatureData"
+          },
+          "doc": "Polygons in longitudes and latitudes, their holes left out, those that overlap joined: a geometry or features,\nother geometries ignored",
+          "name": "polygons",
+          "type": "Page"
+        },
+        {
+          "api": {},
+          "doc": "Shown outside them (default false)",
+          "name": "outside",
+          "type": "Option<bool>"
+        }
+      ],
+      "kind": "struct",
+      "name": "PolygonsMask"
     },
     {
       "api": {
@@ -8737,7 +9775,7 @@
         "map_layer": true,
         "method": "addRaster",
         "options": "RasterOptions",
-        "types": "types.ts: RasterMask; util/color.ts: Ramp; geodesy/geodesy.api.ts: CrsLike; cartography/raster.ts: EngineSource",
+        "types": "util/color.ts: Ramp; geodesy/geodesy.api.ts: CrsLike; cartography/raster.ts: EngineSource",
         "values": "engineValues"
       },
       "deps": [
@@ -8815,6 +9853,77 @@
         }
       ],
       "name": "RasterLayer"
+    },
+    {
+      "api": {
+        "union": true
+      },
+      "doc": "Where a raster layer shows (`RasterOptions.mask`): within polygons, or outside them with `outside` (a nautical chart\nat sea, the polygons the land). GeoJSON polygons (`polygons`), cut by the engine in each tile as it arrives; the\npolygons of a vector tiles' source layer (`vectorTiles`, `layer`, a `MapLibre` `filter`: a coastline, a municipality),\nor another raster layer's tiles (`raster`: their alpha, or their altitudes), read by the engine where it draws the layer,\non the ground and on the 3D layers it is draped on. With polygons, the tiles the mask leaves wholly out are not fetched",
+      "kind": "enum",
+      "name": "RasterMask",
+      "variants": [
+        {
+          "doc": "GeoJSON polygons",
+          "fields": [
+            {
+              "api": {},
+              "doc": "",
+              "name": "0",
+              "type": "PolygonsMask"
+            }
+          ],
+          "name": "Polygons"
+        },
+        {
+          "doc": "The polygons of a vector tiles' source layer",
+          "fields": [
+            {
+              "api": {},
+              "doc": "",
+              "name": "0",
+              "type": "VectorTilesMask"
+            }
+          ],
+          "name": "VectorTiles"
+        },
+        {
+          "doc": "Another raster layer's tiles",
+          "fields": [
+            {
+              "api": {},
+              "doc": "",
+              "name": "0",
+              "type": "RasterTilesMask"
+            }
+          ],
+          "name": "Raster"
+        }
+      ]
+    },
+    {
+      "api": {
+        "class": true,
+        "map_methods": true
+      },
+      "doc": "The raster layers' counters",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "engine": "stats",
+            "python": false,
+            "returns": "RasterLayerStats[]"
+          },
+          "async": false,
+          "doc": "Tile counters of the raster layers, for diagnostics",
+          "export": "stats",
+          "flags": [],
+          "name": "stats",
+          "params": [],
+          "returns": null
+        }
+      ],
+      "name": "RasterMethods"
     },
     {
       "api": {
@@ -8962,6 +10071,45 @@
     },
     {
       "api": {
+        "interface": true,
+        "types": "cartography/raster.api.ts: RasterLayer"
+      },
+      "doc": "A raster layer shown where another one's tiles are (`RasterMask`)",
+      "fields": [
+        {
+          "api": {
+            "ts": "RasterLayer"
+          },
+          "doc": "Another raster layer of the map: shown where its tiles are opaque; or, with `range`, by its altitudes. Read at\nthe other layer's own levels, its own mask counted; nothing is shown where the other layer has no tile loaded",
+          "name": "raster",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "ts": "[min: number, max: number]"
+          },
+          "doc": "Shown where the other raster's altitudes lie in this range (metres, inclusive): its tiles a relief's PNG in\n`encoding` (land and sea from an elevation: `[0, 9000]`)",
+          "name": "range",
+          "type": "Option<[f64;2]>"
+        },
+        {
+          "api": {},
+          "doc": "The other raster's encoding of its altitudes (default 'terrarium')",
+          "name": "encoding",
+          "type": "Option<PngEncoding>"
+        },
+        {
+          "api": {},
+          "doc": "Shown outside them (default false)",
+          "name": "outside",
+          "type": "Option<bool>"
+        }
+      ],
+      "kind": "struct",
+      "name": "RasterTilesMask"
+    },
+    {
+      "api": {
         "interface": true
       },
       "doc": "A raster of a series in time (`RasterOptions.time`): the orthophotos of several years, a model's hours",
@@ -8996,6 +10144,29 @@
       "methods": [
         {
           "api": {
+            "from": "relief/geoid.ts",
+            "function": "geoidHeight",
+            "python": false,
+            "returns": "number"
+          },
+          "async": false,
+          "doc": "Height of the French geoid above the ellipsoid at a position (metres; 0 away from France): what turns an\naltitude (NGF-IGN69, IGN78 in Corsica: the BD TOPO's, the RGE ALTI's) into a height above the ellipsoid\n(`fitBounds`, `refine`)",
+          "export": "geoid_height",
+          "flags": [],
+          "name": "geoid_height",
+          "params": [
+            {
+              "api": {
+                "ts": "LonLat"
+              },
+              "name": "lon_lat",
+              "type": "LonLat"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
             "option": "terrain",
             "send": "sendTerrain"
           },
@@ -9023,10 +10194,33 @@
             "returns": "number | undefined"
           },
           "async": false,
-          "doc": "Altitude of the relief at a position, in metres (exaggeration included): from the copy of its tiles the map\nkeeps, as fine as the tiles loaded there; undefined without relief or where none is loaded yet",
+          "doc": "Height of the relief at a position as the map draws it, in metres (exaggeration included): from the copy of its\ntiles the map keeps, as fine as the tiles loaded there; undefined without relief or where none is loaded yet.\nMeasured from the ellipsoid where the geoid raises the relief (the `geoid` option of `TerrainOptions`, on by\ndefault for the IGN's model: some 44 m more than the altitude above the sea in Paris), else from the zero of its\nsource. For an altitude above the sea, as maps and signposts give it: `altitudeAboveSea`",
           "export": "elevation_at",
           "flags": [],
           "name": "elevation_at",
+          "params": [
+            {
+              "api": {
+                "py": "Sequence[float]",
+                "spread": true,
+                "ts": "LonLat"
+              },
+              "name": "lon_lat",
+              "type": "LonLat"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "engine": "altitudeAboveSea",
+            "returns": "number | undefined"
+          },
+          "async": false,
+          "doc": "Altitude of the relief above the sea at a position, in metres (exaggeration included): `elevationAt` less the\ngeoid's height where the geoid raises the relief (NGF-IGN69 with the IGN's model in mainland France), the same\nvalue elsewhere; undefined where `elevationAt` is",
+          "export": "altitude_above_sea",
+          "flags": [],
+          "name": "altitude_above_sea",
           "params": [
             {
               "api": {
@@ -9680,6 +10874,34 @@
     },
     {
       "api": {
+        "alias": "[lon: number, lat: number, height?: number]"
+      },
+      "doc": "A point of a line of sight: where it stands, and metres above what is drawn there (the relief, a roof, a mesh)",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Degrees",
+          "name": "lon",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Degrees",
+          "name": "lat",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Metres above what is drawn there",
+          "name": "height",
+          "type": "Option<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "SightPoint"
+    },
+    {
+      "api": {
         "interface": true
       },
       "doc": "A point of the relief's profile under a line",
@@ -9734,7 +10956,7 @@
           "api": {
             "required": true
           },
-          "doc": "URL of the file: SOG (`.sog`, version 2)",
+          "doc": "URL of the file: SOG (`.sog`, versions 2 and 3)",
           "name": "url",
           "type": "String"
         },
@@ -9782,6 +11004,48 @@
       ],
       "kind": "struct",
       "name": "SplatsOptions"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "An image of a sprite's index: its place in the sheet (pixels) and how it is drawn",
+      "fields": [
+        {
+          "api": {
+            "flatten": true
+          },
+          "doc": "How it is drawn",
+          "name": "image",
+          "type": "ImageOptions"
+        },
+        {
+          "api": {},
+          "doc": "Its left edge in the sheet",
+          "name": "x",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Its top edge in the sheet",
+          "name": "y",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Its width",
+          "name": "width",
+          "type": "f64"
+        },
+        {
+          "api": {},
+          "doc": "Its height",
+          "name": "height",
+          "type": "f64"
+        }
+      ],
+      "kind": "struct",
+      "name": "SpriteIcon"
     },
     {
       "api": {
@@ -10464,7 +11728,7 @@
           "api": {
             "default": "false"
           },
-          "doc": "Shown without its icon where the icon does not fit (default false)",
+          "doc": "Its icon shown without it where the text does not fit (default false)",
           "name": "text_optional",
           "type": "Styled<bool>"
         },
@@ -10531,7 +11795,7 @@
           "api": {
             "default": "false"
           },
-          "doc": "Shown without its text where the text does not fit (default false)",
+          "doc": "The text shown without it where the icon does not fit (default false)",
           "name": "icon_optional",
           "type": "Styled<bool>"
         },
@@ -10782,7 +12046,7 @@
           "name": "Objective"
         },
         {
-          "doc": "An area of operations",
+          "doc": "An area of operations, or a general area (the letters' `GAG---`)",
           "name": "Area"
         }
       ]
@@ -10905,13 +12169,13 @@
       "fields": [
         {
           "api": {},
-          "doc": "Its name: a phase line's (`PL BLUE`), an area's, an objective's",
+          "doc": "Its name: a phase line's (`BLUE`, written `PL BLUE`), an area's, an objective's",
           "name": "name",
           "type": "Option<String>"
         },
         {
           "api": {},
-          "doc": "A boundary's echelon, as written on it (`XX` for divisions, `III` for regiments; default the numeric SIDC's)",
+          "doc": "A boundary's echelon, as written on it (`XX` for divisions, `III` for regiments; default the SIDC's)",
           "name": "echelon",
           "type": "Option<String>"
         },
@@ -11089,7 +12353,7 @@
         "rename_all": "kebab-case",
         "union": true
       },
-      "doc": "The Earth's named terrain models. `'terrain-tiles'`: worldwide, the Terrain Tiles of AWS's open data registry\n(SRTM, EU-DEM, GMTED… merged by Mapzen, 30 m in most places), the sea floor flattened at sea level. `'ign'`: France,\nthe IGN's RGE ALTI from the Géoplateforme (1 to 5 m), raised by the French geoid to heights above the ellipsoid.",
+      "doc": "The Earth's named terrain models. `'terrain-tiles'`: worldwide, the Terrain Tiles of AWS's open data registry\n(SRTM, EU-DEM, GMTED… merged by Mapzen, 30 m in most places), what is below sea level raised to 0: the sea floor,\nbut also the land there (the Dead Sea's shore, polders). `'ign'`: France,\nthe IGN's RGE ALTI from the Géoplateforme (1 to 5 m), raised by the French geoid to heights above the ellipsoid.",
       "kind": "enum",
       "name": "TerrainModel",
       "variants": [
@@ -11145,7 +12409,7 @@
       "api": {
         "interface": true
       },
-      "doc": "A source of relief: a model, the altitudes of a `url`, or in a composed relief (`TerrainOptions.sources`) a\nconstant `height`, where it applies (`bounds`, `mask`) and how (`mode`)",
+      "doc": "A source of relief: a model, the altitudes of a `url`, or a constant `height`, where it applies (`bounds`, `mask`) and how (`mode`)",
       "fields": [
         {
           "api": {},
@@ -11653,7 +12917,7 @@
         },
         {
           "api": {},
-          "doc": "Its heights are altitudes above the geoid (NGF-IGN69), as the IGN's Bâtiments 3D, rather than above the\nellipsoid (3D Tiles as specified): each tile raised by the French geoid, onto the IGN relief (default false)",
+          "doc": "Its heights are altitudes above the geoid (NGF-IGN69; IGN78 in Corsica), as the IGN's Bâtiments 3D, rather than above the\nellipsoid (3D Tiles as specified): each tile raised by the French geoid, onto the IGN relief (default false)",
           "name": "geoid",
           "type": "Option<bool>"
         },
@@ -12068,6 +13332,226 @@
     },
     {
       "api": {
+        "interface": true
+      },
+      "doc": "Colors of the trees' trunk, of the broadleaved crown and of the conifers' (RGBA from 0 to 1 as the screen shows\nthem, sRGB); each one not given the model's own",
+      "fields": [
+        {
+          "api": {
+            "ts": "[number, number, number, number]"
+          },
+          "doc": "The trunk's",
+          "name": "trunk",
+          "type": "[f64;4]"
+        },
+        {
+          "api": {
+            "ts": "[number, number, number, number]"
+          },
+          "doc": "The broadleaved crown's",
+          "name": "crown",
+          "type": "[f64;4]"
+        },
+        {
+          "api": {
+            "ts": "[number, number, number, number]"
+          },
+          "doc": "The conifers' crown's",
+          "name": "conifer",
+          "type": "[f64;4]"
+        }
+      ],
+      "kind": "struct",
+      "name": "TreeColors"
+    },
+    {
+      "api": {
+        "rename_all": "lowercase",
+        "union": true
+      },
+      "doc": "The kind of a tree",
+      "kind": "enum",
+      "name": "TreeKind",
+      "variants": [
+        {
+          "doc": "With leaves",
+          "name": "Broadleaved"
+        },
+        {
+          "doc": "With needles",
+          "name": "Conifer"
+        }
+      ]
+    },
+    {
+      "api": {
+        "class": true,
+        "map_methods": true
+      },
+      "doc": "Trees at the points of the application's data",
+      "kind": "class",
+      "methods": [
+        {
+          "api": {
+            "from": "city/trees.ts",
+            "function": "addTrees",
+            "generics": "P = Record<string, unknown>",
+            "python": false,
+            "returns": "ModelLayer"
+          },
+          "async": false,
+          "doc": "Trees at the points of a source that has them (a city's street trees), broadleaved or conifers by their data,\nscaled to their height (see `TreeOptions`); the conifers on a layer that goes with the one returned",
+          "export": "add_trees",
+          "flags": [],
+          "name": "add_trees",
+          "params": [
+            {
+              "api": {
+                "ts": "TreeOptions<P>"
+              },
+              "name": "options",
+              "type": "TreeOptions"
+            }
+          ],
+          "returns": null
+        }
+      ],
+      "name": "TreeMethods"
+    },
+    {
+      "api": {
+        "generics": "P = Properties",
+        "interface": true
+      },
+      "doc": "The options of `GeoMap.addTrees`",
+      "fields": [
+        {
+          "api": {
+            "flatten": true
+          },
+          "doc": "",
+          "name": "placement",
+          "type": "Placement"
+        },
+        {
+          "api": {
+            "ts": "FeatureData<P>"
+          },
+          "doc": "Points (and multipoints): a tree at each",
+          "name": "data",
+          "type": "Page"
+        },
+        {
+          "api": {
+            "ts": "(properties: P) => TreeKind"
+          },
+          "doc": "A tree's kind (default: its `leaf_type`, else a conifer if its genus is one: `genre`, `genus` or `species`\nstarting with Pinus, Abies, Picea, Cedrus…)",
+          "name": "kind",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {
+            "ts": "(properties: P) => number"
+          },
+          "doc": "A tree's height, metres (default: its `height`, `hauteur` or `hauteurenm`, else 10)",
+          "name": "height",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {
+            "ts": "Partial<TreeColors>"
+          },
+          "doc": "The models' colors",
+          "name": "colors",
+          "type": "Option<TreeColors>"
+        }
+      ],
+      "kind": "struct",
+      "name": "TreeOptions"
+    },
+    {
+      "api": {
+        "interface": true,
+        "types": "style/style.ts: StyleLayer"
+      },
+      "doc": "The options of `VectorTiles.trees`",
+      "fields": [
+        {
+          "api": {
+            "flatten": true
+          },
+          "doc": "",
+          "name": "placement",
+          "type": "Placement"
+        },
+        {
+          "api": {
+            "ts": "(layer: StyleLayer) => boolean"
+          },
+          "doc": "The style layers whose areas and lines trees stand on",
+          "name": "layers",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {
+            "ts": "number | ((layer: StyleLayer) => number)"
+          },
+          "doc": "Metres between two trees, a layer's own if a function (default 9 in woods, 25 on grass)",
+          "name": "spacing",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {},
+          "doc": "From this zoom on (default 15)",
+          "name": "min_zoom",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Tiles around the view at most (default 9)",
+          "name": "max_tiles",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Trees in a tile at most (default 30000)",
+          "name": "max_trees",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Trees drawn at most",
+          "name": "max_instances",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {
+            "ts": "Partial<TreeColors>"
+          },
+          "doc": "The built-in models' colors",
+          "name": "colors",
+          "type": "Option<TreeColors>"
+        },
+        {
+          "api": {},
+          "doc": "Another model than the built-in ones: a glTF binary's URL",
+          "name": "url",
+          "type": "Option<String>"
+        },
+        {
+          "api": {
+            "ts": "ArrayBuffer | ArrayBufferView<ArrayBuffer>"
+          },
+          "doc": "Another model than the built-in ones: a glTF binary's bytes",
+          "name": "data",
+          "type": "Option<Page>"
+        }
+      ],
+      "kind": "struct",
+      "name": "TreesOptions"
+    },
+    {
+      "api": {
         "module": "geodesy-texts",
         "record": true
       },
@@ -12187,7 +13671,6 @@
         },
         {
           "api": {
-            "companion": "restyled",
             "engine": "setVectorPaintProperty",
             "keyed": "paint"
           },
@@ -12217,7 +13700,6 @@
         },
         {
           "api": {
-            "companion": "restyled",
             "engine": "setVectorLayoutProperty",
             "keyed": "layout"
           },
@@ -12252,7 +13734,7 @@
       "api": {
         "host": "VectorLayerCompanions"
       },
-      "doc": "What a vector layer's companions do, written by hand in TypeScript until their slices take them (draping, 3D\nTiles, labels): its 3D buildings, its patterns' places in the icon atlas, the page's side of its tiles' tasks",
+      "doc": "What a vector layer's companions do, written by hand in TypeScript: its 3D buildings, its patterns' places in the\nicon atlas, the page's side of its tiles' tasks",
       "kind": "host",
       "methods": [
         {
@@ -12262,16 +13744,6 @@
           "export": "styled",
           "flags": [],
           "name": "styled",
-          "params": [],
-          "returns": null
-        },
-        {
-          "api": {},
-          "async": false,
-          "doc": "A style layer's property changed",
-          "export": "restyled",
-          "flags": [],
-          "name": "restyled",
           "params": [],
           "returns": null
         },
@@ -12332,6 +13804,45 @@
         }
       ],
       "name": "VectorLayerCompanionsHost"
+    },
+    {
+      "api": {
+        "interface": true,
+        "types": "cartography/vectortiles.ts: VectorTiles; style/style.ts: Json"
+      },
+      "doc": "A raster layer shown within the polygons of vector tiles (`RasterMask`)",
+      "fields": [
+        {
+          "api": {
+            "ts": "VectorTiles"
+          },
+          "doc": "Shown where these tiles' polygons are, drawn as sharp as the ground at each zoom; nothing is shown until they\nare loaded",
+          "name": "vector_tiles",
+          "type": "Page"
+        },
+        {
+          "api": {},
+          "doc": "The source layer of its polygons (`water`, `landuse`…)",
+          "name": "layer",
+          "type": "String"
+        },
+        {
+          "api": {
+            "ts": "Json"
+          },
+          "doc": "A `MapLibre` filter of its features (`['==', ['get', 'class'], 'ocean']`)",
+          "name": "filter",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {},
+          "doc": "Shown outside them (default false)",
+          "name": "outside",
+          "type": "Option<bool>"
+        }
+      ],
+      "kind": "struct",
+      "name": "VectorTilesMask"
     },
     {
       "api": {
@@ -12664,7 +14175,7 @@
         },
         {
           "api": {},
-          "doc": "A coverage at this altitude (metres above sea level) in place of the scene's tint: the plane at that altitude\n(the shell round the globe) tinted where an observer sees it and where one reaches it hidden by the relief, the\nbuildings or the 3D Tiles (a radar's coverage of an aircraft flying there; the elevation limits by `tilt` and\n`verticalFov`, the azimuth's by `direction` and `fov`), left out under the relief",
+          "doc": "A coverage at this altitude (metres above the sea, as the relief's altitudes) in place of the scene's tint: the\nplane at that altitude (the shell round the globe) tinted where an observer sees it and where one reaches it\nhidden by the relief, the buildings or the 3D Tiles (a radar's coverage of an aircraft flying there; the\nelevation limits by `tilt` and `verticalFov`, the azimuth's by `direction` and `fov`), left out under the relief",
           "name": "altitude",
           "type": "Option<f64>"
         },
@@ -12748,7 +14259,7 @@
             "kept": "viewshed"
           },
           "async": false,
-          "doc": "Tints what can be seen from a point and what is hidden from it, within a range, all around or within a cone\n(`direction`): the relief, extrusions, 3D Tiles and models hide what lies behind them. The relief within the\nobservers' ranges is loaded for them, finer near them, wherever the view is (an observer off screen); the\nextrusions, 3D Tiles and models only as the map loaded them for its view. On a map without any of them (no\n`terrain`, no buildings) nothing hides anything: the whole range is seen. Several observers (16 at most): what\nany of them sees is seen, what is hidden from all those that reach it is hidden, in the colors and opacity of\nthe first. Undefined or none removes it; an observer without a `position` as `[longitude, latitude]` or a\ncolor that is not a CSS color throws, the viewshed left as it was",
+          "doc": "Tints what can be seen from a point and what is hidden from it, within a range, all around or within a cone\n(`direction`): the relief, extrusions, 3D Tiles and models hide what lies behind them. The relief within the\nobservers' ranges is loaded for them, finer near them, wherever the view is (an observer off screen); the\nextrusions, 3D Tiles and models only as the map loaded them for its view. On a map without any of them (no\n`terrain`, no buildings) nothing hides anything: the whole range is seen. Off\nthe globe (a flat map, or from zoom 7 looking straight down, up to 10 tilted), neither the Earth's curvature nor\nthe air's refraction is counted: 10 km away the ground is taken 8 m too high, 50 km away 196 m. Several observers\n(16 at most): what any of them sees is seen, what is hidden from all those that reach it is hidden, in the colors\nand opacity of the first. Undefined or none removes it; an observer without a `position` as `[longitude, latitude]` or a\ncolor that is not a CSS color throws, the viewshed left as it was",
           "export": "set_viewshed",
           "flags": [],
           "name": "set_viewshed",
@@ -12759,6 +14270,54 @@
               },
               "name": "observers",
               "type": "ViewshedOptions"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "from": "analysis/sight.ts",
+            "function": "lineOfSight",
+            "python": false,
+            "returns": "Promise<LineOfSightResult>"
+          },
+          "async": false,
+          "doc": "Whether a point sees another: the solid scene's depth drawn from the one looking at the other (the relief, the 3D\nTiles, the extrusions, the models; what the map has loaded for its view only: `addLineOfSight` loads the relief\nalong its line), the first surface in the way placed along the line, the relief's profile under it. As for\n`setViewshed`, neither the Earth's curvature nor the air's refraction is counted off the globe. Resolves once\nthe map has loaded what it was loading, and a frame or two later; nothing drawn (`addLineOfSight` draws one). An\nend where no relief is loaded then stands at its height over the altitude 0, or over what a layer draws there,\nand the profile has no `ground` there. Rejected after `timeout` milliseconds (default 5000)",
+          "export": "line_of_sight",
+          "flags": [],
+          "name": "line_of_sight",
+          "params": [
+            {
+              "name": "ends",
+              "type": "LineOfSightEnds"
+            },
+            {
+              "api": {
+                "optional": true,
+                "ts": "{ timeout?: number | undefined }"
+              },
+              "name": "options",
+              "type": "Option<Page>"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "from": "analysis/sight.ts",
+            "function": "addLineOfSight",
+            "python": false,
+            "returns": "LineOfSight"
+          },
+          "async": false,
+          "doc": "A line of sight drawn in the scene: in one color up to the first surface in the way, in another past it, faint\nbehind what hides it; the relief along it loaded for it, wherever the view is, and measured again as the tiles\narrive (`measure()` gives what it measured once the map has loaded them)",
+          "export": "add_line_of_sight",
+          "flags": [],
+          "name": "add_line_of_sight",
+          "params": [
+            {
+              "name": "options",
+              "type": "LineOfSightOptions"
             }
           ],
           "returns": null
@@ -12785,7 +14344,7 @@
           "type": "GeoMap"
         }
       ],
-      "doc": "Volumes between a floor and a ceiling (airspace and safety areas, corridors, range rings): polygons as they are,\npoints as circles of a `radius`, lines as corridors of a `width`, each between its feature's floor and ceiling\n(metres above the ground or the sea; flight levels through `flightLevel`), drawn translucent, hidden by the relief\nwhere it stands before them, picked; a point or a track tested against them (`at`, `along`)",
+      "doc": "Volumes between a floor and a ceiling (airspace and safety areas, corridors, range rings): polygons as they are,\npoints as circles of a `radius`, lines as corridors of a `width`, each between its feature's floor and ceiling\n(metres above the ground, the sea or the ellipsoid; flight levels through `flightLevel`), drawn translucent, hidden by the relief\nwhere it stands before them, picked; a point or a track tested against them (`at`, `along`)",
       "kind": "class",
       "methods": [
         {
@@ -13003,6 +14562,14 @@
           "doc": "The level: its kind (`height above ground`, `isobaric`…) and value (metres, pascals…)",
           "name": "level",
           "type": "Option<(String, f64)>"
+        },
+        {
+          "api": {
+            "ts": "number"
+          },
+          "doc": "The member of an ensemble (default the first found)",
+          "name": "member",
+          "type": "Option<i32>"
         }
       ],
       "kind": "struct",
@@ -13283,7 +14850,7 @@
         },
         {
           "api": {},
-          "doc": "Its matrices, the coarsest first",
+          "doc": "Its matrices, in the document's order",
           "name": "matrices",
           "type": "Vec<WmtsMatrix>"
         }
@@ -13354,6 +14921,26 @@
         }
       ],
       "returns": "Vec<f64>"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
+        "module": "map"
+      },
+      "async": false,
+      "doc": "Throws unless `name` is a basemap's (`ign-plan`), a former name with the one it has now\n\n# Errors\n\nWhen no basemap has this name",
+      "export": "checkBasemap",
+      "flags": [],
+      "kind": "function",
+      "name": "check_basemap",
+      "params": [
+        {
+          "name": "name",
+          "type": "&str"
+        }
+      ],
+      "returns": "Result<(), JsError>"
     },
     {
       "api": {
@@ -13508,6 +15095,26 @@
         }
       ],
       "returns": "Result<JsValue, JsError>"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
+        "module": "geodesy"
+      },
+      "async": false,
+      "doc": "Whether altitudes given with positions in the CRS named are above the geoid (NGF-IGN69) unless the page says:\nLambert-93 and the CC zones (`isard_geodesy::file_crs`, the rule of a point cloud's files too)",
+      "export": "geoidByDefault",
+      "flags": [],
+      "kind": "function",
+      "name": "geoid_by_default",
+      "params": [
+        {
+          "name": "name",
+          "type": "&str"
+        }
+      ],
+      "returns": "bool"
     },
     {
       "api": {
@@ -13808,14 +15415,14 @@
         "module": "map"
       },
       "async": false,
-      "doc": "Whether a style layer of type `kind` is drawn as vectors (`vectors()`): a fill, a background, a line, a circle, a\nbuilding; not a symbol nor a raster",
-      "export": "isDrawnAsVectors",
+      "doc": "Whether a URL is a `GeoTIFF`'s (`.tif`, `.tiff`, before its query): read as a Cloud-Optimized one",
+      "export": "isCog",
       "flags": [],
       "kind": "function",
-      "name": "is_drawn_as_vectors",
+      "name": "is_cog",
       "params": [
         {
-          "name": "kind",
+          "name": "url",
           "type": "&str"
         }
       ],
@@ -14230,7 +15837,7 @@
         "module": "services"
       },
       "async": false,
-      "doc": "The first request of a collection's features of an OGC API - Features service: its first page",
+      "doc": "The first request of a collection's features of an OGC API - Features service: its first page\n\n# Errors\n\nThe box is not four numbers",
       "export": "ogcFeaturesUrls",
       "flags": [],
       "kind": "function",
@@ -14299,7 +15906,7 @@
           "type": "u32"
         }
       ],
-      "returns": "String"
+      "returns": "Result<String, JsError>"
     },
     {
       "api": {
@@ -15312,26 +16919,6 @@
     {
       "api": {
         "function": true,
-        "internal": true,
-        "module": "map"
-      },
-      "async": false,
-      "doc": "The name now of a Géoplateforme basemap named as before isard 0.5 (`plan` is `ign-plan`); none for another name",
-      "export": "renamedBasemap",
-      "flags": [],
-      "kind": "function",
-      "name": "renamed_basemap",
-      "params": [
-        {
-          "name": "name",
-          "type": "&str"
-        }
-      ],
-      "returns": "Option<String>"
-    },
-    {
-      "api": {
-        "function": true,
         "module": "map"
       },
       "async": false,
@@ -15372,34 +16959,6 @@
         }
       ],
       "returns": "Vec<f64>"
-    },
-    {
-      "api": {
-        "function": true,
-        "internal": true,
-        "module": "map"
-      },
-      "async": false,
-      "doc": "The URL of a sprite's index or sheet: `json` or `png` after `url`, `@2x` before it for a high-density screen, before\nthe query of the URL if it has one",
-      "export": "spriteFile",
-      "flags": [],
-      "kind": "function",
-      "name": "sprite_file",
-      "params": [
-        {
-          "name": "url",
-          "type": "&str"
-        },
-        {
-          "name": "extension",
-          "type": "&str"
-        },
-        {
-          "name": "high_density",
-          "type": "bool"
-        }
-      ],
-      "returns": "String"
     },
     {
       "api": {
@@ -15649,7 +17208,7 @@
         "takes": "TransverseMercatorParameters"
       },
       "async": false,
-      "doc": "Transverse Mercator (EPSG method 9807) by Krüger's series to the sixth order (Karney, 2011), angles in degrees, on\nan ellipsoid of semi-major axis `a` and flattening `f` (default GRS80): exact to the tenth of a millimetre within\n4000 km of the central meridian. The projection of the UTM zones",
+      "doc": "Transverse Mercator (EPSG method 9807) by Krüger's series to the sixth order (Karney, 2011), angles in degrees, on\nan ellipsoid of semi-major axis `a` and flattening `f` (default GRS80): under 5 nm of error within\n3900 km of the central meridian (Karney's figure). The projection of the UTM zones",
       "export": "transverseMercator",
       "flags": [],
       "kind": "function",

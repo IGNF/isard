@@ -10,11 +10,11 @@
 
 use super::sources::wfs::GetFeature;
 use glam::DVec3;
-use isard_graphic_engine::streaming::Streaming;
+use isard_graphic_engine::streaming::{Motion, Streaming};
 use isard_map::camera::View;
 use isard_map::camera::tiles::key_tile;
 use isard_map::camera::tiles::{ReliefTops, StreamedTiles, TileMeasure};
-use isard_map::ground::pyramid::{RASTER_PIXELS, XyzSource};
+use isard_map::ground::pyramid::{MAX_LEVEL, RASTER_PIXELS, XyzSource};
 use std::f64::consts::PI;
 
 /// How far the tiles are asked for, in distances from the camera to the view's center: the same whatever the map's
@@ -105,14 +105,17 @@ pub struct FollowWork {
 }
 
 impl Follow {
-    /// Follows the features `request` asks for, by tiles of level `zoom`, keeping `kept` tiles out of view
+    /// Follows the features `request` asks for, by tiles of level `zoom` (`MAX_LEVEL` at most, the deepest a tile's key
+    /// holds), keeping `kept` tiles out of view
     #[must_use]
     pub fn new(request: GetFeature, zoom: u8, kept: usize) -> Self {
+        let zoom = zoom.min(MAX_LEVEL);
         // Every tile weighs 1: the streaming's budget of bytes kept counts tiles
         let mut streaming = Streaming::new(DVec3::ZERO, 1.0, kept);
 
         streaming.max_requests = MAX_TILES;
-        streaming.policy.max_contents = kept.max(MAX_TILES);
+        // Those in view are counted with them
+        streaming.policy.max_contents = kept.saturating_add(MAX_TILES);
 
         Self {
             request,
@@ -138,7 +141,7 @@ impl Follow {
             refine_pixels: FOLLOW_PIXELS,
             first_level: self.source.first_level,
         };
-        let wake = self.streaming.update(&self.source, &tiles, (true, false), now);
+        let wake = self.streaming.update(&self.source, &tiles, Motion::ARRIVED, now);
         let work = self.streaming.take_work();
 
         self.changed |= !work.unload.is_empty();
@@ -168,7 +171,7 @@ impl Follow {
     }
 
     /// The tiles the view shows, loaded: those whose features the layer draws, the `MAX_TILES` most wanted (the
-    /// streaming draws them in that order) so that a grazing view shows no more than the SDK's 48 nearest did
+    /// streaming draws them in that order) so that a grazing view shows no more than those
     #[must_use]
     pub fn shown(&self) -> &[u32] {
         let drawn = self.streaming.drawn();
@@ -194,7 +197,8 @@ impl Follow {
     fn tile_url(&self, (z, x, y): (u8, u32, u32)) -> String {
         let n = f64::from(1u32 << z);
         let longitude = |x: f64| x * 360.0 - 180.0;
-        // As the SDK computed it, to the last bit: the same requests (the visual tests answer them from recordings)
+        // Not `isard_geodesy`'s, whose last digits differ: the visual tests answer a request from their recordings by
+        // its URL
         let latitude = |y: f64| (PI * (1.0 - 2.0 * y)).sinh().atan() * 180.0 / PI;
         let (x, y) = (f64::from(x), f64::from(y));
 
@@ -264,6 +268,16 @@ mod tests {
         assert!(tiles[..4].contains(&(16, 33193, 22545)));
         assert!(work.load[0].1.starts_with(GEOPLATEFORME));
         assert!(work.load[0].1.contains("&COUNT=5000"));
+    }
+
+    #[test]
+    fn a_level_deeper_than_the_tiles_go_is_the_deepest() {
+        let mut follow = buildings(200, 64);
+        let work = follow.update(&paris(2.3376), &ReliefTops::default(), 0.0);
+        let asked: Vec<u32> = work.load.iter().map(|(node, _)| *node).collect();
+
+        assert!(tiles(&follow, &asked).iter().all(|&(z, _, _)| z == MAX_LEVEL));
+        assert!(follow.tile_url((MAX_LEVEL, 0, 0)).contains("&BBOX="));
     }
 
     #[test]

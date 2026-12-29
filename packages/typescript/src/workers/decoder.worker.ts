@@ -6,10 +6,9 @@ import { handleMessage } from '../decoding/task-runner.ts';
 import type { TaskRequest, WorkerMessage } from '../decoding/tasks.ts';
 import { postRequestTimings } from '../util/request-timing.ts';
 
-// Its requests, while a page's report records
-postRequestTimings();
-
 addEventListener('message', (event: MessageEvent<TaskRequest>) => {
+  // Its requests, while its page's report records
+  if (event.data.type === 'modules') postRequestTimings(event.data.requestChannel);
   handleMessage(event.data, (message, transfer = []) => postMessage(message, transfer));
 });
 postMessage({ type: 'started' } satisfies WorkerMessage);

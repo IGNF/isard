@@ -1,5 +1,5 @@
-//! What is drawn into a raster layer's pool's slot once its tile arrived, without the CPU touching its pixels: a tile of
-//! another grid drawn from the mosaic of its source images (`isard_layers::xyz::reprojection`), and the layer's mask
+//! What is drawn into a raster layer's pool's slot once its tile arrived, without the CPU touching its pixels: a tile
+//! of another grid drawn from the mosaic of its source images (`isard_layers::xyz::reprojection`), and the layer's mask
 //! (`isard_layers::xyz::mask`).
 //!
 //! A reprojected tile: the mesh of its plan, each point at its place in the slot and in the mosaic, drawn into the slot
@@ -11,8 +11,8 @@
 //! where the low one is set, and clears the low one: the polygons joined in the high bit. A triangle over the slot then
 //! clears where the high bit leaves out (`Material::RasterMask`).
 //!
-//! Done once a tile, before the frame's passes read the pool: a list a slot (`MaskJobs::stages`), each into its slot
-//! (`Masking`), in the order queued (a tile reprojected, then cut).
+//! Done once a tile, before the frame's passes read the pool: a list a slot (`SlotJobs::stages`), each into its slot
+//! (`SlotDrawing`), in the order queued (a tile reprojected, then cut).
 
 use crate::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Resources, Span};
 use crate::renderer::graph::Target;
@@ -89,10 +89,10 @@ struct Stage {
     reprojection: Option<(Buffer, Buffer, Image)>,
 }
 
-/// A layer's masking of the frame: the jobs queued since the last, made into lists a slot, their points and the
-/// stencil of a slot's side in the GPU's memory
+/// What a layer draws into its pool's slots in a frame: the jobs queued since the last one, made into lists a slot,
+/// their points and the stencil of a slot's side in the GPU's memory
 #[derive(Default)]
-pub struct MaskJobs {
+pub struct SlotJobs {
     queued: Vec<Job>,
     stages: Vec<Stage>,
     /// The frame's points and their indices (in order: the rings drawn as indexed triangles)
@@ -100,7 +100,7 @@ pub struct MaskJobs {
     stencil: Option<(u32, Image)>,
 }
 
-impl MaskJobs {
+impl SlotJobs {
     /// Queues a slot's job, for the next frame
     pub fn push(&mut self, job: Job) {
         self.queued.push(job);
@@ -216,15 +216,15 @@ impl MaskJobs {
     }
 }
 
-/// A layer's masking as the backend draws it into its pool (`pool`): what its lists' handles name, the slot of each
-pub struct Masking<'a> {
+/// A layer's `SlotJobs` as the backend draws them into its pool: what its lists' handles name, the slot of each
+pub struct SlotDrawing<'a> {
     /// The layer's jobs
-    pub jobs: &'a MaskJobs,
+    pub jobs: &'a SlotJobs,
     /// Its pool's image, its slots its layers
     pub pool: &'a Image,
 }
 
-impl Resources for Masking<'_> {
+impl Resources for SlotDrawing<'_> {
     fn mesh(&self, draw: &Draw) -> Option<Mesh<'_>> {
         if draw.material == Material::RasterReprojection {
             let (vertices, indices, _) = self.jobs.stages.get(draw.mesh.0 as usize)?.reprojection.as_ref()?;

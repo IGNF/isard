@@ -135,6 +135,7 @@ send({
   },
   formats: { astc: false, bptc: false, etc: false, s3tc: false },
   keptBytes: keptShare(2),
+  requestChannel: 'requests',
 });
 const requestsAfterModules = server.mock.calls.length;
 
@@ -308,7 +309,7 @@ describe('module traps', () => {
     expect(failed).toMatchObject({ type: 'error', aborted: false, error: expect.stringContaining('trapped') });
     warn.mockRestore();
 
-    // Asked again (the page's backoff, `TileRequests`): its style compiled again in the new instance, the tile there
+    // Asked again (the engine's pause after a failure): its style compiled again in the new instance, the tile there
     const again = await ask(vectorWork(key, [2, 3, 2]));
 
     expect(Array.from(tileOf(again).features)).toEqual([0, 0]);
@@ -1063,6 +1064,12 @@ describe("the map's other layers", () => {
     expect(await ask({ task: 'nitfTile', url: 'nitf://https://f/none.ntf/0/0/0/0', priority: 'auto' })).toMatchObject({
       error: expect.stringContaining('none.ntf'),
     });
+
+    // Credentials refused: the word the module's Rust writes (`web::failures`) reaches the page
+    tiles.set('https://f/refused.ntf', 403);
+    expect(
+      await ask({ task: 'nitfTile', url: 'nitf://https://f/refused.ntf/0/0/0/0', priority: 'auto' }),
+    ).toMatchObject({ type: 'error', askAgain: 'refused' });
   });
 });
 

@@ -123,9 +123,9 @@ pub fn piece_heights(geometry: &Polylines, points: &[DVec2], built: &[Piece], he
 }
 
 /// A line layer's pieces (`pieces`), the table of their lines (feature and length of each), their origin, and the
-/// heights of the pieces' ends if the points have some (`heights`, one per point; empty: on the ground). Each line is an
-/// edge from its first point to its last, along its points; `start` and `feature` as they come from the page, whatever
-/// their lengths and values
+/// heights of the pieces' ends if the points have some (`heights`, one per point; empty: on the ground). Each line is
+/// an edge from its first point to its last, along its points; `start` and `feature` as they come from the page,
+/// whatever their lengths and values
 #[must_use]
 pub fn line_layer(geometry: &Polylines, heights: &[f64]) -> (pieces::Pieces, Vec<f32>, DVec2, Option<Vec<[f32; 2]>>) {
     let points = points(geometry.points);
@@ -209,6 +209,7 @@ mod tests {
         let (built, _) = build_lines(&geometry, &mercator, DVec2::new(0.5001, 0.33));
         let heights = piece_heights(&geometry, &mercator, &built.pieces, &[60.0, 0.0, 0.0]);
 
+        assert!(heights.len() >= 2, "a piece at least on each side of the middle point");
         assert_eq!(heights.len(), built.pieces.len());
         for (p, [h0, h1]) in built.pieces.iter().zip(&heights) {
             let expected = |f: f32| if f < 0.5 { 60.0 * (1.0 - 2.0 * f) } else { 0.0 };

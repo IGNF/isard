@@ -3,21 +3,14 @@
  * (camera moves, finer relief arriving), with a CSS transform from `map.project`: the browser only composites them,
  * nothing is laid out again.
  */
+import { MapListeners } from '../map/events.ts';
 import type { GeoMap } from '../map.ts';
 import type { LonLat, Point } from '../types.ts';
 import { RAD } from '../util/geo.ts';
 
 /** Which part of the element sits on the position */
 export type Anchor =
-  | 'center'
-  | 'top'
-  | 'bottom'
-  | 'left'
-  | 'right'
-  | 'top-left'
-  | 'top-right'
-  | 'bottom-left'
-  | 'bottom-right';
+  'center' | 'top' | 'bottom' | 'left' | 'right' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 
 const ANCHOR_TRANSLATE: Record<Anchor, string> = {
   center: 'translate(-50%, -50%)',
@@ -56,25 +49,8 @@ export interface Positioned {
   position(size: Point): void;
 }
 
-/** Typed listeners of an overlay */
-class Emitter<E> {
-  private readonly listeners: { [K in keyof E]?: Set<(event: E[K]) => void> } = {};
-
-  on<K extends keyof E>(type: K, listener: (event: E[K]) => void): () => void {
-    const set = this.listeners[type] ?? new Set();
-
-    this.listeners[type] = set;
-    set.add(listener);
-
-    return () => set.delete(listener);
-  }
-
-  emit<K extends keyof E>(type: K, event: E[K]): void {
-    this.listeners[type]?.forEach((listener) => {
-      listener(event);
-    });
-  }
-}
+/** The `display` of its own of each element hidden out of the view, given back when it is seen again */
+const ownDisplay = new WeakMap<HTMLElement, string>();
 
 /** Moves `element` so that its anchor sits on `lonLat`, `height` metres above the ground, or hides it when the
  * position is out of sight; returns the screen point */
@@ -95,12 +71,18 @@ const place = (
     point[1] > -MARGIN &&
     point[1] < size[1] + MARGIN;
 
+  const own = ownDisplay.get(element);
+
   if (!visible) {
+    if (own === undefined) ownDisplay.set(element, element.style.display);
     element.style.display = 'none';
 
     return undefined;
   }
-  element.style.display = '';
+  if (own !== undefined) {
+    element.style.display = own;
+    ownDisplay.delete(element);
+  }
 
   // Whole pixels: a fractional translation blurs text and icons
   const x = Math.round(point[0] + offset[0]);
@@ -154,7 +136,7 @@ export interface MarkerEvents {
 export class Marker {
   private readonly element: HTMLElement;
   private readonly anchor: Anchor;
-  private readonly events = new Emitter<MarkerEvents>();
+  private readonly events = new MapListeners<MarkerEvents>();
   private offset: Point;
   private draggable: boolean;
   private lonLat: LonLat = [0, 0];
@@ -189,6 +171,7 @@ export class Marker {
     this.element.addEventListener('pointerup', (e) => this.up(e));
     this.element.addEventListener('pointercancel', (e) => this.up(e));
     this.element.addEventListener('click', (e) => this.click(e), { capture: true });
+    this.element.addEventListener('keydown', (e) => this.key(e));
   }
 
   getElement(): HTMLElement {
@@ -247,6 +230,12 @@ export class Marker {
     this.popup?.remove();
     this.popup = popup;
     popup?.setHeight(this.height);
+    // Reached with Tab and opened with Enter or Space, as MapLibre's
+    if (popup) {
+      if (!this.element.hasAttribute('tabindex')) this.element.tabIndex = 0;
+      if (!this.element.hasAttribute('role')) this.element.setAttribute('role', 'button');
+      if (!this.element.hasAttribute('aria-label')) this.element.setAttribute('aria-label', 'Map marker');
+    }
 
     return this;
   }
@@ -370,6 +359,13 @@ export class Marker {
     this.events.emit('dragend', { target: this, lonLat: this.getLonLat() });
   }
 
+  /** Enter and Space on the marker itself (not on a button inside it, which has its own click) */
+  private key(e: KeyboardEvent): void {
+    if (!this.popup || e.target !== this.element || (e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault();
+    this.togglePopup();
+  }
+
   private click(e: MouseEvent): void {
     if (this.swallowClick) {
       this.swallowClick = false;
@@ -409,7 +405,7 @@ export class Popup {
   private readonly closeButton: HTMLButtonElement | undefined;
   private readonly anchor: Anchor;
   private readonly closeOnClick: boolean;
-  private readonly events = new Emitter<PopupEvents>();
+  private readonly events = new MapListeners<PopupEvents>();
   private offset: Point;
   private lonLat: LonLat = [0, 0];
   private height = 0;
@@ -513,7 +509,7 @@ export class Popup {
     this.map = map;
     map.attachOverlay(this, this.container);
     if (this.closeOnClick) {
-      // From the next task on: a popup opened by a map click must not be closed by that same click
+      // Once the click's listeners are done: a popup opened by a map click must not be closed by that same click
       queueMicrotask(() => {
         if (this.map === map && !this.stopListening) this.stopListening = map.on('click', () => this.remove());
       });
@@ -565,7 +561,7 @@ const multiply = (a: ArrayLike<number>, b: ArrayLike<number>): number[] =>
 
 /**
  * An element standing in 3D at a position: a video, a web page, a sign, `width` metres wide on the ground, facing
- * `heading`. Placed after each frame by a CSS 3D transform (the element is not drawn by WebGL: the scene does not
+ * `heading`. Placed after each frame by a CSS 3D transform (the element is not drawn by the engine: the scene does not
  * hide it); hidden when its position is behind the camera
  */
 export class Panel {
@@ -625,7 +621,7 @@ export class Panel {
 
   addTo(map: GeoMap): this {
     if (this.map === map) return this;
-    // From another map: off it first (its popup with it); a popup opened before the marker is added stays open
+    // From another map: off it first
     if (this.map) this.remove();
     this.map = map;
     map.attachOverlay(this, this.element);

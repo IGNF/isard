@@ -5,7 +5,7 @@
  * byte lengths, then the arrays, each a whole number of 8-byte words) and breaks with it if the layout changes.
  */
 
-/** The tile's arrays as the former worker answer named them */
+/** The tile's arrays, by name */
 export interface Unpacked {
   styles: Float32Array;
   features: Uint32Array;

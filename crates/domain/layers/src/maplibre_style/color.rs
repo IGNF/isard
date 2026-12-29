@@ -179,7 +179,8 @@ sienna a0522d silver c0c0c0 skyblue 87ceeb slateblue 6a5acd slategray 708090 sla
 springgreen 00ff7f steelblue 4682b4 tan d2b48c teal 008080 thistle d8bfd8 tomato ff6347 turquoise 40e0d0 \
 violet ee82ee wheat f5deb3 white ffffff whitesmoke f5f5f5 yellow ffff00 yellowgreen 9acd32";
 
-/// A CSS color; None if the text is not one
+/// A CSS color, in the forms of MapLibre's `parseCssColor`: a name, `#`, `rgb()` and `hsl()`; None if the text is not
+/// one. `oklch()`, `oklab()` and `color(display-p3 …)`, which it reads too, are not read here
 #[must_use]
 pub fn parse_css_color(text: &str) -> Option<Color> {
     let c = text.trim().to_ascii_lowercase();
@@ -194,12 +195,28 @@ pub fn parse_css_color(text: &str) -> Option<Color> {
     let Some((function, inside)) = c.strip_suffix(')').and_then(|c| c.split_once('(')) else {
         return named(&c).and_then(hex);
     };
-    let parts: Vec<&str> = inside
-        .split(|ch: char| ch.is_whitespace() || ch == ',' || ch == '/')
-        .filter(|p| !p.is_empty())
-        .collect();
+    let parts = color_parts(inside)?;
+    // MapLibre reads a hue in degrees only: in turns, radians or gradians, the text is not a color
+    let is_hsl = function.starts_with("hsl");
+    let is_number = |(i, part): (usize, &&str)| {
+        let number = part.strip_suffix(if is_hsl && i == 0 { "deg" } else { "%" });
 
-    if parts.len() < 3 || parts[..3].iter().any(|p| leading_number(p).is_nan()) {
+        !leading_number(part).is_nan() && number_and_rest(number.unwrap_or(part)).1.is_empty()
+    };
+
+    if !parts.iter().enumerate().all(is_number) {
+        return None;
+    }
+
+    // The channels are all percentages or all numbers; a saturation and a lightness are percentages
+    let percentages = parts[..3].iter().filter(|part| part.ends_with('%')).count();
+    let is_consistent = if is_hsl {
+        percentages == 2
+    } else {
+        percentages == 0 || percentages == 3
+    };
+
+    if !is_consistent {
         return None;
     }
 
@@ -223,6 +240,27 @@ pub fn parse_css_color(text: &str) -> Option<Color> {
         }
         _ => None,
     }
+}
+
+/// The three channels of a color function, then its alpha if any, from what is between its parentheses: commas between
+/// all of them, or spaces between the channels and a slash before the alpha; None for a mix of the two
+fn color_parts(inside: &str) -> Option<Vec<&str>> {
+    let parts: Vec<&str> = if inside.contains(',') {
+        inside.split(',').map(str::trim).collect()
+    } else {
+        let (channels, alpha) = inside
+            .split_once('/')
+            .map_or((inside, None), |(channels, alpha)| (channels, Some(alpha.trim())));
+        let channels: Vec<&str> = channels.split_whitespace().collect();
+
+        if channels.len() != 3 {
+            return None;
+        }
+
+        channels.into_iter().chain(alpha).collect()
+    };
+
+    (3..=4).contains(&parts.len()).then_some(parts)
 }
 
 /// The `rrggbb` of a named color
@@ -269,30 +307,39 @@ fn fraction(p: &str, whole: f64) -> f64 {
     }
 }
 
-/// The number a text starts with, as JavaScript's `parseFloat` reads it (`12%` is 12), exact to 15 digits; NaN without
-/// one. Not the standard library's `parse`: its tables add 14 KB to the map module, which every page downloads before
-/// its first image
+/// The number a text starts with (`12%` is 12); NaN without one
 fn leading_number(text: &str) -> f64 {
+    number_and_rest(text).0
+}
+
+/// The number a text starts with, as JavaScript's `parseFloat` reads it, exact to 15 digits (NaN without one), and what
+/// follows it. Not the standard library's `parse`: its tables add 14 KB to the map module, which every page downloads
+/// before its first image
+fn number_and_rest(text: &str) -> (f64, &str) {
     let (sign, text) = signed(text);
     let (whole, whole_digits, text) = digits(text);
     let (decimals, decimal_digits, text) = text.strip_prefix('.').map_or((0.0, 0, text), digits);
 
     if whole_digits + decimal_digits == 0 {
-        return f64::NAN;
+        return (f64::NAN, text);
     }
 
     let (exponent_sign, exponent) = text.strip_prefix('e').map_or((1.0, ""), signed);
+    let (exponent, exponent_digits, after) = digits(exponent);
+    let rest = if exponent_digits > 0 { after } else { text };
     // Past 400, more than any f64 has
-    let exponent = (exponent_sign * digits(exponent).0).clamp(-400.0, 400.0) as i32;
+    let exponent = (exponent_sign * exponent).clamp(-400.0, 400.0) as i32;
     let power = exponent - decimal_digits;
     let number = whole * 10f64.powi(decimal_digits) + decimals;
 
     // Divided by a whole power of ten, which is exact, rather than multiplied by a tenth, which is not
-    sign * if power < 0 {
+    let number = if power < 0 {
         number / 10f64.powi(-power)
     } else {
         number * 10f64.powi(power)
-    }
+    };
+
+    (sign * number, rest)
 }
 
 /// The sign a text starts with, 1 or -1, and what follows it
@@ -365,6 +412,60 @@ mod tests {
         assert_eq!(parse_css_color("not a color"), None);
         assert_eq!(parse_css_color("#12345"), None);
         assert_eq!(parse_css_color("rgb(1, 2)"), None);
+    }
+
+    #[test]
+    fn a_color_with_a_part_that_is_not_one_is_none() {
+        // As MapLibre's `parseCssColor`: a hue in degrees only, an alpha that is a number or a percentage
+        for text in [
+            "hsl(0.5turn 100% 50%)",
+            "hsl(3.14rad, 100%, 50%)",
+            "hsl(200grad 100% 50%)",
+            "rgb(255 0 0 / half)",
+            "rgba(255, 0, 0, 0.5x)",
+            "rgb(1, 2, 3, 4, 5)",
+            "rgb(1.2.3, 2, 3)",
+        ] {
+            assert_eq!(parse_css_color(text), None, "{text}");
+        }
+        for text in ["hsla(120deg, 100%, 50%, .5)", "hsl(12e1 100% 50% / 50%)"] {
+            let Color(green) = parse_css_color(text).expect(text);
+
+            assert!(
+                green
+                    .iter()
+                    .zip([0.0, 1.0, 0.0, 0.5])
+                    .all(|(a, b)| (a - b).abs() < 1e-12),
+                "{text}: {green:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_color_mixing_two_ways_of_writing_is_none() {
+        // The forms `parseCssColor` refuses: commas and spaces together, a percentage beside a number, a saturation
+        // and a lightness that are no percentages, an alpha after a space or after the other form's separator
+        for text in [
+            "rgb(1, 2 3)",
+            "rgb(1 2, 3)",
+            "rgb(10%, 20, 30)",
+            "hsl(120, 100, 50)",
+            "hsl(120%, 100%, 50%)",
+            "rgb(1 2 3 0.5)",
+            "rgb(1 2 3, 0.5)",
+            "rgb(1, 2, 3 / 0.5)",
+            "rgb(1,, 2, 3)",
+        ] {
+            assert_eq!(parse_css_color(text), None, "{text}");
+        }
+        for text in [
+            "rgb(255,0,0)",
+            "rgb( 100% 0% 0% )",
+            "rgba(255 0 0/1)",
+            "rgba(255, 0, 0, 100%)",
+        ] {
+            assert_eq!(parse_css_color(text), Some(Color([1.0, 0.0, 0.0, 1.0])), "{text}");
+        }
     }
 
     #[test]

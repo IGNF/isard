@@ -8,7 +8,7 @@
  *   bun run perf vector-3d globe        only these
  *   bun run perf --headed               in a window (the machine's GPU as a page has it)
  *   bun run perf moves                  the benchmark's camera moves (issue #138), isard then MapLibre: each phase's
- *                                       frames and WebGL calls (`bun run build:bench` first)
+ *                                       frames and GPU calls (`bun run build:bench` first)
  *   bun run perf --angle=vulkan         headless on the GPU through ANGLE's Vulkan (Linux)
  *   bun run perf --report               a report (`map.report()`) recorded during the drag: what it costs, the drag's
  *                                       last third (GPU timed) apart
@@ -24,7 +24,7 @@
  *
  * Reading the output, per example (or features' page):
  *
- *   vector-3d    58 fps  p95  20.1 ms  max  48 ms  long tasks   2 (130 ms)  heap 85 MB  draws/frame 40  main thread 6.2 ms/frame
+ *   vector-3d    58 fps  p95  20.1 ms  max  48 ms  long tasks   2 (130 ms)  heap 85 MB  buffers 64 MB  draws/frame 40  main thread 6.2 ms/frame
  *                left alone 3 s: frames drawn 0
  *
  * - During the drag: the frames a second, the 95th percentile and the longest interval between frames, the main
@@ -33,8 +33,8 @@
  * - Left alone: the frames the map drew while nothing moved. A still map draws 0; a playing flow draws each frame
  *   (the streets' wind is also zoomed out below street level, where its particles stop and the map should idle).
  * - Features' pages first print their layer's creation time, its first frame and its memory.
- * - `moves` prints a line per phase of the benchmark (fps, frame p50/p95/max, frames over 50 ms, long tasks, its WebGL
- *   calls), isard then MapLibre.
+ * - `moves` prints a line per phase of the benchmark (fps, frame p50/p95/max, frames over 50 ms, long tasks, its draws
+ *   and uploads), isard then MapLibre.
  *
  * Chrome: CHROME_PATH, else the installed one (`chrome.ts`). Behind a proxy, `https_proxy`.
  */
@@ -43,6 +43,7 @@ import { join } from 'node:path';
 import puppeteer, { type Browser, type Page } from 'puppeteer-core';
 import { readArgs } from '../shared/args.ts';
 import { gpuFlags, proxyFlags, systemChrome, uncappedFlags } from '../shared/chrome.ts';
+import { takeMeasureLock } from '../shared/measure-lock.ts';
 import { serveFiles } from '../shared/server.ts';
 import { gaps, percentile, sum } from '../shared/stats.ts';
 import { PERF_EXAMPLES } from './examples.ts';
@@ -119,6 +120,8 @@ if (notBuilt.length) {
   process.exit(1);
 }
 
+await takeMeasureLock();
+
 /**
  * Run in the page before its scripts: the times of its frames, its long tasks and its draw calls, WebGL2's or a WebGPU
  * render pass's (in all, and the frames that drew any), from `window.__perf.start`
@@ -175,7 +178,7 @@ interface PhaseLike {
   over50?: number;
   longTaskMs?: number;
   groundAfterMs?: number;
-  gl?: { draws: number; bindTexture: number; texUploads: number; uploadMb: number; getParameter: number };
+  gpu?: { draws: number; textureUploads: number; bufferUploads: number; uploadMb: number };
 }
 
 const isBenchResult = (value: unknown): value is { engine: string; heapMb?: number; phases: PhaseLike[] } =>
@@ -195,7 +198,9 @@ const idleFrames = async (page: Page): Promise<number> => {
 
   const measure: unknown = await page.evaluate(MEASURE);
 
-  return isMeasure(measure) ? measure.drawn : -1;
+  if (!isMeasure(measure)) throw new Error('the page gave no measure of its frames left alone');
+
+  return measure.drawn;
 };
 
 /**
@@ -294,6 +299,11 @@ const idleLine = async (page: Page, label: string) => {
 const measureTarget = async (browser: Browser, origin: string, { label, path, features: pushed }: Target) => {
   const page = await browser.newPage();
 
+  // A page that threw may show no map at 60 fps: its numbers are printed, and the run fails
+  page.on('pageerror', (error) => {
+    console.error(`${label}: page error: ${error}`);
+    process.exitCode = 1;
+  });
   await page.evaluateOnNewDocument(PROBE);
   // A report: the profiling hook keeps the page's maps (`window.__isardMaps`)
   if (reporting) await page.evaluateOnNewDocument(() => Reflect.set(globalThis, '__isardProfile', true));
@@ -315,7 +325,10 @@ const measureTarget = async (browser: Browser, origin: string, { label, path, fe
 
   const busyMs = (await busy()) - busyBefore;
   const measure: unknown = await page.evaluate(MEASURE);
-  const { frames, long, draws } = isMeasure(measure) ? measure : { frames: [], long: [], draws: 0 };
+
+  if (!isMeasure(measure) || measure.frames.length < 2) throw new Error(`${label}: no frame measured during the drag`);
+
+  const { frames, long, draws } = measure;
   const heap = await liveHeap(page);
   const intervals = gaps(frames);
   const seconds = ((frames.at(-1) ?? 0) - (frames[0] ?? 0)) / 1000;
@@ -347,8 +360,8 @@ const phaseLine = (p: PhaseLike): string =>
     `max ${String(p.frameMax ?? '').padStart(4)} ms`,
     `>50 ms ${String(p.over50 ?? '').padStart(3)}`,
     `long ${String(p.longTaskMs ?? '').padStart(4)} ms`,
-    p.gl
-      ? `draws ${p.gl.draws} bindTexture ${p.gl.bindTexture} tex up ${p.gl.texUploads} (${p.gl.uploadMb} MB) getParameter ${p.gl.getParameter}`
+    p.gpu
+      ? `draws ${p.gpu.draws} uploads ${p.gpu.textureUploads} textures ${p.gpu.bufferUploads} buffers (${p.gpu.uploadMb} MB)`
       : `basemap ${p.groundAfterMs ?? 'never'} ms`,
   ].join('  ');
 
@@ -361,12 +374,11 @@ const measureMoves = async (browser: Browser, origin: string, engine: string) =>
 
   const result: unknown = await page.evaluate('window.benchResult');
 
-  if (isBenchResult(result)) {
-    console.log(`${result.engine}${result.heapMb === undefined ? '' : `, heap ${result.heapMb} MB`}`);
-    result.phases.forEach((p) => {
-      console.log(`  ${phaseLine(p)}`);
-    });
-  }
+  if (!isBenchResult(result)) throw new Error(`${engine}: the benchmark's page gave no result`);
+  console.log(`${result.engine}${result.heapMb === undefined ? '' : `, heap ${result.heapMb} MB`}`);
+  result.phases.forEach((p) => {
+    console.log(`  ${phaseLine(p)}`);
+  });
   await page.close();
 };
 

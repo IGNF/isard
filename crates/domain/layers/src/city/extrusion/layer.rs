@@ -54,7 +54,7 @@ pub struct BlockUniforms {
 }
 
 /// A batch of blocks: its feature tables, its anchor, its blocks sorted by square. What it keeps on the GPU is by
-/// handle (`isard_rhi::memory`), but its overlay (on the relief's and the rasters' pools until #529's step 4)
+/// handle (`isard_rhi::memory`), but its overlay (on the relief's and the rasters' pools)
 struct Batch {
     features: FeatureTables,
     overlay: Overlay,
@@ -244,7 +244,12 @@ impl ExtrusionLayer {
             high + MAX_HEIGHT * frame.view.vertical * f64::from(exaggeration.unwrap_or(1.0)),
         );
 
-        (heights, world_shift(batch.origin, frame.view.center), batch.reach, true)
+        Look {
+            heights,
+            world_shift: world_shift(batch.origin, frame.view.center),
+            margin: batch.reach,
+            inside_far_plane: true,
+        }
     }
 
     /// Removes the batch `key` (nothing if there is none)

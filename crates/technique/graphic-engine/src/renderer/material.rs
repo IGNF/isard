@@ -1,1272 +1,73 @@
-//! Each material by its interface, as every backend draws it (#538): its vertices' layout, and in each pass the steps
-//! it is drawn in (the module's entry points, the depth test and write, the stencil, the colors written and how they
-//! blend), said in the GPU interface's terms (`isard_rhi::pipeline`). Its groups are `draw::Bindings`, its WGSL
-//! `shaders::Shader`. A backend makes its pipelines from this alone; one bringing its own shaders keeps the same
-//! interface.
+//! Technique · materials: each material by its interface, as every backend draws it (#538). It says the layout of the
+//! vertices and, in each pass, the steps it is drawn in. A step gives the module's entry points, the depth test and
+//! write, the stencil, the colors written and how they blend, in the terms of the GPU interface
+//! (`isard_rhi::pipeline`). The groups of a material are `draw::Bindings`, and its WGSL is `shaders::Shader`. A
+//! backend makes its pipelines from this alone, and one that brings its own shaders keeps the same interface.
 //!
-//! Technique level: the materials of the layers the renderer draws, by the geometry they take; it knows neither the
-//! layers' data formats nor the backend.
+//! This file goes from a `Material` to its module, targets, vertices and steps. The modules hold the vertices and
+//! steps by the geometry they draw. None knows the layers' data formats, nor the backend.
+
+mod blocks;
+mod circles;
+mod fills;
+mod ground;
+mod immersive;
+mod lines;
+mod models;
+mod network;
+mod points;
+mod raster;
+mod screen;
+mod splats;
+mod step;
+mod symbols;
+mod tiles3d;
+
+pub use circles::POINT_BYTES;
+pub use fills::VOLUME_BYTES;
+pub use ground::INSTANCE;
+pub use immersive::{EyeLayer, RAY_VERTEX_BYTES};
+pub use lines::PIECE_BYTES;
+pub use models::{MODEL_INSTANCE_BYTES, ModelPart, ModelVertices};
+pub use raster::MaskPart;
 
 use super::draw::{Blocks, Material, Pass};
-use crate::scene::shapes::Vertex;
-use crate::scene::sorted_points::Point;
 use crate::shaders::Shader;
+use blocks::{BLOCK_BUFFER, DEPTH, LIGHTS, PICK, SOLID, TRANSLUCENT};
+use circles::{CIRCLES, PICK_CIRCLES, POINT_BUFFER};
+use fills::{FILL_BUFFER, FILL_IDS, FLAT_FILLS, PICK_VOLUMES, UNDER_FILLS, VOLUME_BUFFER, VOLUMES};
+use ground::{CAPS, FLAT_GROUND, GLOBE, GLOBE_BUFFERS, GROUND_BUFFERS, GROUND_DEPTH, GROUND_PICK, LIFTED_GROUND};
+use immersive::{EYE, EYE_RAYS, RAY_BUFFER};
 use isard_rhi::encode::ColorFormat;
 use isard_rhi::memory::TargetFormat;
-use isard_rhi::pipeline::{
-    Attribute, Blend, Compare, Format, Rate, Stencil, Step, Topology, VertexBuffer, Vertices, Winding,
+use isard_rhi::pipeline::{Step, Topology, Vertices, Winding};
+use lines::{FLOW, GLOW, LINE_BUFFERS, LINES, PICK_LINES, PIECE_BUFFER, TRANSLUCENT_LINES, line_steps};
+use models::{MODEL_FEATURED, MODEL_PLAIN, MODEL_SKINNED, model_steps};
+use network::{HEAT_BLUR, HEAT_LAY, NETWORK, NETWORK_HALO, NETWORK_HEAT, PICK_NETWORK};
+use points::{EDL, PICK_POINT_CLOUD, POINT_CLOUD, POINTS, POINTS_INTO_EDL};
+use raster::{COMPOSE_PAGE, MASK_BOX, MASK_BUFFER, MASK_COVER, MASK_RINGS, REPROJECTION, REPROJECTION_BUFFER};
+use screen::{
+    ATMOSPHERE, DEPTH_COPY, OUTLINE, OUTLINE_BEHIND, OUTLINE_BUFFER, PANORAMA, PROJECTOR, QUAD, SHADE, SPACE,
+    VIEWSHED_COMPARE, VIEWSHED_TINT, VIEWSHED_VOLUME,
 };
+use splats::{SPLAT_STEPS, SPLATS, SPLATS_ALONE, SPLATS_LAID};
+use step::one;
+use symbols::{QUAD_BUFFER, SYMBOLS, TESTED_SYMBOLS};
+use tiles3d::{TILE_FEATURED, TILE_PLAIN, TILE_POINT_STEPS, tile_steps};
 
-/// A model's vertex buffers (`Material::Models`): its vertices and instances, and its vertices' features, or their skin
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum ModelVertices {
-    /// Neither
-    Plain,
-    /// Their features
-    Featured,
-    /// Their skin, which holds their feature (a model with animations)
-    Skinned,
-}
-
-/// The part of a model's draws a draw is (`Material::Models`): what the camera can show in the frame, the same lit at
-/// night, all of them in the picking pass, what the camera or the sun can show in a scene's depth
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum ModelPart {
-    /// In the frame
-    Seen,
-    /// Their glow at night
-    Lit,
-    /// Picked: every instance, its index the instance's
-    All,
-    /// In a scene's depth
-    Shadow,
-}
-
-/// Floats of an instance of the ground (a tile): its rect on the plane (4) and in Mercator (4), then the page it reads
-/// (11: `pages::Sample::write`, a layer's own or a group's composed), then its heights: offset (2), scale (1) and slot
-/// (1) in the elevation pool
-pub const INSTANCE: usize = 8 + 11 + 4;
-
-/// The blocks' vertex (`isard_layers::city::extrusion::Block`): offset,
-/// centroid, feature, level, shade, along, roof
-const BLOCK_ATTRIBUTES: [Attribute; 7] = [
-    Attribute {
-        location: 0,
-        format: Format::Float32x2,
-        offset: 0,
-    },
-    Attribute {
-        location: 1,
-        format: Format::Float32x2,
-        offset: 8,
-    },
-    Attribute {
-        location: 2,
-        format: Format::Uint32,
-        offset: 16,
-    },
-    Attribute {
-        location: 3,
-        format: Format::Float32,
-        offset: 20,
-    },
-    Attribute {
-        location: 4,
-        format: Format::Float32,
-        offset: 24,
-    },
-    Attribute {
-        location: 5,
-        format: Format::Float32,
-        offset: 28,
-    },
-    Attribute {
-        location: 6,
-        format: Format::Float32x2,
-        offset: 32,
-    },
-];
-
-/// A step of the blocks' (`vertex`, then `fragment`)
-const fn block(fragment: &'static str, depth_write: bool, compare: Compare, colors: bool, blend: Blend) -> Step {
-    Step {
-        vertex: "vertex",
-        fragment,
-        depth_write,
-        compare,
-        stencil: Stencil::None,
-        colors,
-        blend,
-    }
-}
-
-const SOLID: [Step; 1] = [block("fragment", true, Compare::LessEqual, true, Blend::Alpha)];
-/// Their depth, colors not written, then their colors only where that depth is: each pixel its nearest face only
-const TRANSLUCENT: [Step; 2] = [
-    block("fragment", true, Compare::LessEqual, false, Blend::Alpha),
-    block("fragment", false, Compare::Equal, true, Blend::Alpha),
-];
-const PICK: [Step; 1] = [block("fragment_pick", true, Compare::LessEqual, true, Blend::Replace)];
-/// Their depth packed in a color, into a scene's depth (the sun's map, the camera's)
-const DEPTH: [Step; 1] = [block(
-    "fragment_clip_depth",
-    true,
-    Compare::LessEqual,
-    true,
-    Blend::Replace,
-)];
-/// The lit windows, added on the faces drawn
-const LIGHTS: [Step; 1] = [block("fragment_lights", false, Compare::Equal, true, Blend::Add)];
-
-/// A vector tile's fill vertex (`scene::shapes::Vertex`): position, what it leaves, feature, level
-const FILL_ATTRIBUTES: [Attribute; 4] = [
-    Attribute {
-        location: 0,
-        format: Format::Float32x2,
-        offset: 0,
-    },
-    Attribute {
-        location: 1,
-        format: Format::Float32x2,
-        offset: 8,
-    },
-    Attribute {
-        location: 2,
-        format: Format::Uint32,
-        offset: 16,
-    },
-    Attribute {
-        location: 3,
-        format: Format::Float32,
-        offset: 20,
-    },
-];
-
-/// A vector tile's line piece's bytes (`cartography::vector_tiles::TilePiece`, its size checked where both are known:
-/// the vector layer's)
-pub const PIECE_BYTES: u32 = 36;
-
-/// A vector tile's line piece: its ends, its widths, its feature, its bends
-const PIECE_ATTRIBUTES: [Attribute; 4] = [
-    Attribute {
-        location: 0,
-        format: Format::Float32x4,
-        offset: 0,
-    },
-    Attribute {
-        location: 1,
-        format: Format::Float32x2,
-        offset: 16,
-    },
-    Attribute {
-        location: 2,
-        format: Format::Uint32,
-        offset: 24,
-    },
-    Attribute {
-        location: 3,
-        format: Format::Float32x2,
-        offset: 28,
-    },
-];
-
-/// A circle's bytes (`Point`): its offset, what the offset leaves, its feature
-pub const POINT_BYTES: u32 = size_of::<Point>() as u32;
-
-/// A circle (`Point`, `POINT_BYTES`): its offset, what the offset leaves, its feature
-const POINT_ATTRIBUTES: [Attribute; 3] = [
-    Attribute {
-        location: 0,
-        format: Format::Float32x2,
-        offset: 0,
-    },
-    Attribute {
-        location: 2,
-        format: Format::Float32x2,
-        offset: 8,
-    },
-    Attribute {
-        location: 1,
-        format: Format::Uint32,
-        offset: 16,
-    },
-];
-
-/// A step over the frame's colors, its depth not written (`fragment` after `vertex`)
-const fn over(
-    (vertex, fragment): (&'static str, &'static str),
-    compare: Compare,
-    stencil: Stencil,
-    blend: Blend,
-) -> Step {
-    Step {
-        vertex,
-        fragment,
-        depth_write: false,
-        compare,
-        stencil,
-        colors: true,
-        blend,
-    }
-}
-
-/// On flat ground: the triangles as they are, over everything drawn
-const FLAT_FILLS: [Step; 1] = [over(
-    ("vertex", "fragment"),
-    Compare::Always,
-    Stencil::None,
-    Blend::Alpha,
-)];
-/// In a page of the ground, under what it holds already (its raster layers, composed first): a style's background
-/// before its raster layers
-const UNDER_FILLS: [Step; 1] = [over(
-    ("vertex", "fragment"),
-    Compare::Always,
-    Stencil::None,
-    Blend::Under,
-)];
-/// A fill layer's features' ids, the effects read (the picking's pass)
-const FILL_IDS: [Step; 1] = [over(
-    ("vertex", "fragment_ids"),
-    Compare::Always,
-    Stencil::None,
-    Blend::Replace,
-)];
-/// A volume layer's prisms, translucent, hidden by what stands before them and hiding nothing; picked the same
-const VOLUMES: [Step; 1] = [over(
-    ("vertex", "fragment"),
-    Compare::LessEqual,
-    Stencil::None,
-    Blend::Alpha,
-)];
-const PICK_VOLUMES: [Step; 1] = [over(
-    ("vertex", "fragment_pick"),
-    Compare::LessEqual,
-    Stencil::None,
-    Blend::Replace,
-)];
-/// A network's pieces: its lines, hidden by the hills, picked the same; its halo drawn directly, wide, before them
-const NETWORK: [Step; 1] = [over(
-    ("vertex", "fragment"),
-    Compare::LessEqual,
-    Stencil::None,
-    Blend::Alpha,
-)];
-const PICK_NETWORK: [Step; 1] = [over(
-    ("vertex", "fragment_pick"),
-    Compare::LessEqual,
-    Stencil::None,
-    Blend::Replace,
-)];
-const NETWORK_HALO: [Step; 1] = [over(
-    ("vertex", "fragment_halo"),
-    Compare::LessEqual,
-    Stencil::None,
-    Blend::Alpha,
-)];
-/// A symbol layer's quad (`isard-layers`' `labels::placement::Quad`): its label, its rect, its atlas rect, its scale, its angle
-const QUAD_ATTRIBUTES: [Attribute; 5] = [
-    Attribute {
-        location: 0,
-        format: Format::Uint32,
-        offset: 0,
-    },
-    Attribute {
-        location: 1,
-        format: Format::Float32x4,
-        offset: 4,
-    },
-    Attribute {
-        location: 2,
-        format: Format::Float32x4,
-        offset: 20,
-    },
-    Attribute {
-        location: 3,
-        format: Format::Float32,
-        offset: 36,
-    },
-    Attribute {
-        location: 4,
-        format: Format::Float32,
-        offset: 40,
-    },
-];
-
-/// A symbol layer's quads, an instance each
-const QUAD_BUFFER: [VertexBuffer; 1] = [VertexBuffer {
-    stride: 44,
-    attributes: &QUAD_ATTRIBUTES,
-    rate: Rate::Instance,
-}];
-
-/// A symbol layer's glyphs and icons, facing the screen: over everything, or tested against the depth (the hills,
-/// the buildings in front)
-const SYMBOLS: [Step; 1] = [over(
-    ("vertex", "fragment"),
-    Compare::Always,
-    Stencil::None,
-    Blend::Alpha,
-)];
-const TESTED_SYMBOLS: [Step; 1] = [over(
-    ("vertex", "fragment"),
-    Compare::LessEqual,
-    Stencil::None,
-    Blend::Alpha,
-)];
-/// A model's vertex (`meshes::vertices`: x, y, z, u, v)
-const MODEL_VERTEX: [Attribute; 2] = [
-    Attribute {
-        location: 0,
-        format: Format::Float32x3,
-        offset: 0,
-    },
-    Attribute {
-        location: 1,
-        format: Format::Float32x2,
-        offset: 12,
-    },
-];
-
-/// Bytes of a model's instance (`MODEL_INSTANCE`; `models::INSTANCE_FLOATS` floats, written by `models::pack_instance`)
-pub const MODEL_INSTANCE_BYTES: u32 = 88;
-
-/// A model's instance: its offset and altitude, the columns of its model matrix, its offset's low part, its latitude's
-/// and longitude's cosine and sine, its index among the layer's instances
-const MODEL_INSTANCE: [Attribute; 8] = [
-    Attribute {
-        location: 3,
-        format: Format::Float32x3,
-        offset: 0,
-    },
-    Attribute {
-        location: 4,
-        format: Format::Float32x3,
-        offset: 12,
-    },
-    Attribute {
-        location: 5,
-        format: Format::Float32x3,
-        offset: 24,
-    },
-    Attribute {
-        location: 6,
-        format: Format::Float32x3,
-        offset: 36,
-    },
-    Attribute {
-        location: 7,
-        format: Format::Float32x3,
-        offset: 48,
-    },
-    Attribute {
-        location: 8,
-        format: Format::Float32x2,
-        offset: 60,
-    },
-    Attribute {
-        location: 9,
-        format: Format::Float32x4,
-        offset: 68,
-    },
-    Attribute {
-        location: 12,
-        format: Format::Float32,
-        offset: 84,
-    },
-];
-
-/// A model's vertices, then its instances; and its vertices' features, or their skin (`meshes::vertices::skin`: their
-/// palette entries, weights, feature)
-const MODEL_PLAIN: [VertexBuffer; 2] = [
-    VertexBuffer {
-        stride: 20,
-        attributes: &MODEL_VERTEX,
-        rate: Rate::Vertex,
-    },
-    VertexBuffer {
-        stride: MODEL_INSTANCE_BYTES,
-        attributes: &MODEL_INSTANCE,
-        rate: Rate::Instance,
-    },
-];
-const MODEL_FEATURED: [VertexBuffer; 3] = [
-    MODEL_PLAIN[0],
-    MODEL_PLAIN[1],
-    VertexBuffer {
-        stride: 4,
-        attributes: &[Attribute {
-            location: 2,
-            format: Format::Float32,
-            offset: 0,
-        }],
-        rate: Rate::Vertex,
-    },
-];
-const MODEL_SKINNED: [VertexBuffer; 3] = [
-    MODEL_PLAIN[0],
-    MODEL_PLAIN[1],
-    VertexBuffer {
-        stride: 20,
-        attributes: &[
-            Attribute {
-                location: 10,
-                format: Format::Uint16x4,
-                offset: 0,
-            },
-            Attribute {
-                location: 11,
-                format: Format::Unorm16x4,
-                offset: 8,
-            },
-            Attribute {
-                location: 2,
-                format: Format::Float32,
-                offset: 16,
-            },
-        ],
-        rate: Rate::Vertex,
-    },
-];
-
-/// A model's steps from its vertex entry point: opaque (its depth written), glass (tested only: it hides nothing
-/// behind it nor fights between its two faces), its glow at night (added on the faces drawn), the picking pass's, its
-/// depth in a scene's depth
-struct ModelSteps {
-    opaque: [Step; 1],
-    glass: [Step; 1],
-    lights: [Step; 1],
-    pick: [Step; 1],
-    depth: [Step; 1],
-}
-
-impl ModelSteps {
-    const fn of(vertex: &'static str) -> Self {
-        Self {
-            opaque: [model_step((vertex, "fragment"), true, Compare::LessEqual, Blend::Alpha)],
-            glass: [model_step(
-                (vertex, "fragment"),
-                false,
-                Compare::LessEqual,
-                Blend::Alpha,
-            )],
-            lights: [model_step(
-                (vertex, "fragment_lights"),
-                false,
-                Compare::Equal,
-                Blend::Add,
-            )],
-            pick: [model_step(
-                (vertex, "fragment_pick"),
-                true,
-                Compare::LessEqual,
-                Blend::Replace,
-            )],
-            depth: [model_step(
-                (vertex, "fragment_clip_depth"),
-                true,
-                Compare::LessEqual,
-                Blend::Replace,
-            )],
-        }
-    }
-}
-
-/// A model's step: `vertex` then `fragment`, its depth written or not, tested by `compare`, its colors blended so
-const fn model_step(
-    (vertex, fragment): (&'static str, &'static str),
-    depth_write: bool,
-    compare: Compare,
-    blend: Blend,
-) -> Step {
-    Step {
-        vertex,
-        fragment,
-        depth_write,
-        compare,
-        stencil: Stencil::None,
-        colors: true,
-        blend,
-    }
-}
-
-const PLAIN_MODEL: ModelSteps = ModelSteps::of("vertex_plain");
-const FEATURED_MODEL: ModelSteps = ModelSteps::of("vertex");
-const SKINNED_MODEL: ModelSteps = ModelSteps::of("vertex_skinned");
-
-/// A 3D tile's quantized vertex (`meshes::vertices::QUANTIZED_STRIDE`): its position in the tile's box, its texture
-/// coordinates in their range
-const TILE_VERTEX: [Attribute; 2] = [
-    Attribute {
-        location: 0,
-        format: Format::Uint32x2,
-        offset: 0,
-    },
-    Attribute {
-        location: 1,
-        format: Format::Unorm16x2,
-        offset: 8,
-    },
-];
-
-/// A 3D tile's vertices, and their features
-const TILE_PLAIN: [VertexBuffer; 1] = [VertexBuffer {
-    stride: 12,
-    attributes: &TILE_VERTEX,
-    rate: Rate::Vertex,
-}];
-const TILE_FEATURED: [VertexBuffer; 2] = [
-    TILE_PLAIN[0],
-    VertexBuffer {
-        stride: 4,
-        attributes: &[Attribute {
-            location: 2,
-            format: Format::Float32,
-            offset: 0,
-        }],
-        rate: Rate::Vertex,
-    },
-];
-
-/// A point of a point cloud or of a 3D tile (`meshes::vertices::points::STRIDE`): its position, its color and class, its intensity
-/// and returns (a 3D tile's: its normal, and whether it has one), an instance each
-const POINTS: [VertexBuffer; 1] = [VertexBuffer {
-    stride: 20,
-    attributes: &[
-        Attribute {
-            location: 0,
-            format: Format::Float32x3,
-            offset: 0,
-        },
-        Attribute {
-            location: 1,
-            format: Format::Unorm8x4,
-            offset: 12,
-        },
-        Attribute {
-            location: 2,
-            format: Format::Uint16x2,
-            offset: 16,
-        },
-    ],
-    rate: Rate::Instance,
-}];
-
-/// A 3D tile's splats projected for the frame (`splats.wgsl`'s `project`: 32 bytes a splat, back to front): its
-/// center (clip), its axes (device pixels, two half floats each), its color and opacity, its extent; an instance each
-const SPLATS: [VertexBuffer; 1] = [VertexBuffer {
-    stride: 32,
-    attributes: &[
-        Attribute {
-            location: 0,
-            format: Format::Float32x4,
-            offset: 0,
-        },
-        Attribute {
-            location: 1,
-            format: Format::Float16x2,
-            offset: 16,
-        },
-        Attribute {
-            location: 2,
-            format: Format::Float16x2,
-            offset: 20,
-        },
-        Attribute {
-            location: 3,
-            format: Format::Unorm8x4,
-            offset: 24,
-        },
-        Attribute {
-            location: 4,
-            format: Format::Float32,
-            offset: 28,
-        },
-    ],
-    rate: Rate::Instance,
-}];
-
-/// A 3D tile's splats over the finest level drawn (`Stencil::Leveled`): blended back to front (premultiplied), the
-/// depth tested, not written
-const SPLAT_STEPS: [Step; 1] = [Step {
-    vertex: "vertex_projected",
-    fragment: "fragment_splat",
-    depth_write: false,
-    compare: Compare::LessEqual,
-    stencil: Stencil::Leveled,
-    colors: true,
-    blend: Blend::Premultiplied,
-}];
-
-/// A network's lines added into its heat map (`Material::NetworkHeat`), thin, as weights
-const NETWORK_HEAT: [Step; 1] = [Step {
-    vertex: "vertex",
-    fragment: "fragment_heat",
-    depth_write: false,
-    compare: Compare::Always,
-    stencil: Stencil::None,
-    colors: true,
-    blend: Blend::Sum,
-}];
-/// Its heat map blurred into its other target (`Material::HeatBlur`), over the screen
-const HEAT_BLUR: [Step; 1] = [Step {
-    vertex: "vertex",
-    fragment: "fragment_blur",
-    depth_write: false,
-    compare: Compare::Always,
-    stencil: Stencil::None,
-    colors: true,
-    blend: Blend::Replace,
-}];
-/// The camera's depth copied (`Material::DepthCopy`): its pixels as they are
-const DEPTH_COPY: [Step; 1] = [Step {
-    vertex: "vertex",
-    fragment: "fragment",
-    depth_write: false,
-    compare: Compare::Always,
-    stencil: Stencil::None,
-    colors: true,
-    blend: Blend::Replace,
-}];
-/// A viewshed's observer compared (`Material::ViewshedCompare`): into the accumulation, the larger of it and of the
-/// other observers' kept
-const VIEWSHED_COMPARE: [Step; 1] = [Step {
-    vertex: "vertex_screen",
-    fragment: "fragment_compare",
-    depth_write: false,
-    compare: Compare::Always,
-    stencil: Stencil::None,
-    colors: true,
-    blend: Blend::Max,
-}];
-/// A viewshed's tint (`Material::ViewshedTint`): multiplied into the frame, its depth neither tested nor written
-const VIEWSHED_TINT: [Step; 1] = [over(
-    ("vertex_screen", "fragment_filter"),
-    Compare::Always,
-    Stencil::None,
-    Blend::Multiply,
-)];
-/// A viewshed's coverage volume (`Material::ViewshedVolume`): a haze over the frame
-const VIEWSHED_VOLUME: [Step; 1] = [over(
-    ("vertex_screen", "fragment_filter"),
-    Compare::Always,
-    Stencil::None,
-    Blend::Alpha,
-)];
-/// Its heat map laid over the frame (`Material::HeatLay`), premultiplied, the frame's depth neither tested nor written
-const HEAT_LAY: [Step; 1] = [Step {
-    vertex: "vertex",
-    fragment: "fragment_lay",
-    depth_write: false,
-    compare: Compare::Always,
-    stencil: Stencil::None,
-    colors: true,
-    blend: Blend::Premultiplied,
-}];
-
-/// The part of a raster mask cutting a tile of a pool (`Material::RasterMask`)
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum MaskPart {
-    /// A polygon's rings (triangles of its points), counted in the stencil's low bit
-    Rings,
-    /// Its box, joining it into the high bit
-    Box,
-    /// A triangle over the slot, clearing the texels the mask leaves out
-    Cover,
-}
-
-/// A raster mask's polygon's points (`MaskPart::Rings`, `Box`): a vec2 each, clip space over the slot
-const MASK_BUFFER: [VertexBuffer; 1] = [VertexBuffer {
-    stride: 8,
-    attributes: &[Attribute {
-        location: 0,
-        format: Format::Float32x2,
-        offset: 0,
-    }],
-    rate: Rate::Vertex,
-}];
-/// A polygon's rings counted, its box joining it, nothing written but the stencil
-const MASK_RINGS: [Step; 1] = [Step {
-    vertex: "ring",
-    fragment: "transparent",
-    depth_write: false,
-    compare: Compare::Always,
-    stencil: Stencil::MaskCount,
-    colors: false,
-    blend: Blend::Replace,
-}];
-const MASK_BOX: [Step; 1] = [Step {
-    stencil: Stencil::MaskJoin,
-    ..MASK_RINGS[0]
-}];
-/// The slot's texels the mask leaves out cleared: their alpha alone
-const MASK_COVER: [Step; 1] = [Step {
-    vertex: "cover",
-    fragment: "transparent",
-    depth_write: false,
-    compare: Compare::Always,
-    stencil: Stencil::MaskCleared,
-    colors: true,
-    blend: Blend::Transparent,
-}];
-
-/// A point of a reprojected tile's mesh: its place in the slot (clip space), then in the mosaic (pixels)
-const REPROJECTION_BUFFER: [VertexBuffer; 1] = [VertexBuffer {
-    stride: 16,
-    attributes: &[
-        Attribute {
-            location: 0,
-            format: Format::Float32x2,
-            offset: 0,
-        },
-        Attribute {
-            location: 1,
-            format: Format::Float32x2,
-            offset: 8,
-        },
-    ],
-    rate: Rate::Vertex,
-}];
-/// A reprojected tile's pixels written into its slot, cleared before
-const REPROJECTION: [Step; 1] = [Step {
-    vertex: "vertex",
-    fragment: "fragment",
-    depth_write: false,
-    compare: Compare::Always,
-    stencil: Stencil::None,
-    colors: true,
-    blend: Blend::Replace,
-}];
-
-/// A raster layer drawn into a composed page (`Material::ComposePage`), over the page: premultiplied, over the layers
-/// drawn into it before
-const COMPOSE_PAGE: [Step; 1] = [Step {
-    vertex: "vertex",
-    fragment: "fragment",
-    depth_write: false,
-    compare: Compare::Always,
-    stencil: Stencil::None,
-    colors: true,
-    blend: Blend::Premultiplied,
-}];
-
-/// The format of an immersive session's layer, as the headset gives it (`Material::Eye`)
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum EyeLayer {
-    /// Four channels of 8 bits, normalized
-    Rgba8,
-    /// The same, blue first
-    Bgra8,
-    /// Four half floats
-    Rgba16Float,
-}
-
-/// Bytes of a vertex of a controller's ray (`Material::EyeRays`)
-pub const RAY_VERTEX_BYTES: u32 = 32;
-
-/// A vertex of a controller's ray: its position in clip space, its color
-const RAY_BUFFER: [VertexBuffer; 1] = [VertexBuffer {
-    stride: RAY_VERTEX_BYTES,
-    attributes: &[
-        Attribute {
-            location: 0,
-            format: Format::Float32x4,
-            offset: 0,
-        },
-        Attribute {
-            location: 1,
-            format: Format::Float32x4,
-            offset: 16,
-        },
-    ],
-    rate: Rate::Vertex,
-}];
-/// An immersive session's eye laid into its layer (`Material::Eye`): its pixels as they are
-const EYE: [Step; 1] = [Step {
-    vertex: "vertex",
-    fragment: "fragment",
-    depth_write: false,
-    compare: Compare::Always,
-    stencil: Stencil::None,
-    colors: true,
-    blend: Blend::Replace,
-}];
-/// The controllers' rays over it (`Material::EyeRays`)
-const EYE_RAYS: [Step; 1] = [Step {
-    vertex: "ray_vertex",
-    fragment: "ray_fragment",
-    ..EYE[0]
-}];
-
-/// A layer's own targets off the frame (`Material::offscreen`): its colors' formats, and whether it has a depth
+/// The targets of a layer drawn off the frame (`Material::offscreen`)
 #[derive(Clone, Copy, Debug)]
 pub struct Offscreen {
     /// The formats of its colors, in order
     pub colors: &'static [ColorFormat],
-    /// The format of the depth tested there, if any: `TargetFormat::DepthAlone`, or `TargetFormat::Depth` with its
-    /// stencil
+    /// The format of the depth tested there, if any. It is `TargetFormat::DepthAlone`, or `TargetFormat::Depth` when there
+    /// is a stencil too
     pub depth: Option<TargetFormat>,
 }
 
-/// Off the frame into the layer's target (`Material::SplatsAlone`): blended back to front (premultiplied), no depth
-/// (the scene's read and tested in the fragment)
-const SPLATS_ALONE: [Step; 1] = [Step {
-    vertex: "vertex_projected",
-    fragment: "fragment_splat_alone",
-    depth_write: false,
-    compare: Compare::Always,
-    stencil: Stencil::None,
-    colors: true,
-    blend: Blend::Premultiplied,
-}];
-/// Laid over the frame (`Material::SplatsCompose`): their premultiplied colors where they stand, over everything
-const SPLATS_LAID: [Step; 1] = [Step {
-    vertex: "vertex",
-    fragment: "fragment",
-    depth_write: false,
-    compare: Compare::Always,
-    stencil: Stencil::None,
-    colors: true,
-    blend: Blend::Premultiplied,
-}];
-
-/// A 3D tile's steps from its vertex entry point: in the frame, the picking pass and a scene's depth over the finest
-/// level drawn at each pixel (`Stencil::Level`); its lit windows at night, added on the faces drawn
-struct TileSteps {
-    color: [Step; 1],
-    pick: [Step; 1],
-    depth: [Step; 1],
-    lights: [Step; 1],
-}
-
-impl TileSteps {
-    const fn of(vertex: &'static str) -> Self {
-        Self {
-            color: [level_step((vertex, "fragment"), Blend::Alpha)],
-            pick: [level_step((vertex, "fragment_pick"), Blend::Replace)],
-            depth: [level_step((vertex, "fragment_clip_depth"), Blend::Replace)],
-            lights: [model_step(
-                (vertex, "fragment_lights"),
-                false,
-                Compare::Equal,
-                Blend::Add,
-            )],
-        }
-    }
-}
-
-/// A 3D tile's step over the finest level drawn at each pixel: `vertex` then `fragment`, its depth tested and written
-const fn level_step((vertex, fragment): (&'static str, &'static str), blend: Blend) -> Step {
-    Step {
-        vertex,
-        fragment,
-        depth_write: true,
-        compare: Compare::LessEqual,
-        stencil: Stencil::Level,
-        colors: true,
-        blend,
-    }
-}
-
-const PLAIN_TILE: TileSteps = TileSteps::of("vertex_plain");
-const FEATURED_TILE: TileSteps = TileSteps::of("vertex");
-/// A 3D tile's points, facing the screen, over the finest level: their depth tested, not written, nor the stencil
-const TILE_POINT_STEPS: [Step; 1] = [Step {
-    vertex: "vertex_point",
-    fragment: "fragment_point",
-    depth_write: false,
-    compare: Compare::LessEqual,
-    stencil: Stencil::Leveled,
-    colors: true,
-    blend: Blend::Alpha,
-}];
-
-/// A point cloud's points: opaque, their depth written (the clipping volume tested by each point moves out those it
-/// cuts); each its handle in the picking pass
-const POINT_CLOUD: [Step; 1] = [Step {
-    vertex: "vertex",
-    fragment: "fragment",
-    depth_write: true,
-    compare: Compare::LessEqual,
-    stencil: Stencil::None,
-    colors: true,
-    blend: Blend::Replace,
-}];
-const PICK_POINT_CLOUD: [Step; 1] = [Step {
-    fragment: "fragment_pick",
-    ..POINT_CLOUD[0]
-}];
-/// Lit: their colors and depth packed into the layer's targets (`draw::OFFSCREEN`)
-const POINTS_INTO_EDL: [Step; 1] = [Step {
-    fragment: "fragment_into_edl",
-    ..POINT_CLOUD[0]
-}];
-/// Laid over the frame, opaque where a point is, its depth tested and written
-const EDL: [Step; 1] = [Step {
-    vertex: "vertex_screen",
-    fragment: "fragment_edl",
-    depth_write: true,
-    compare: Compare::LessEqual,
-    stencil: Stencil::None,
-    colors: true,
-    blend: Blend::Replace,
-}];
-
-/// A flow's trails, hidden by the relief and by the buildings in front of them
-const FLOW: [Step; 1] = [over(
-    ("vertex", "fragment"),
-    Compare::LessEqual,
-    Stencil::None,
-    Blend::Alpha,
-)];
-/// Bent along the relief, hidden by what is nearer
-const LINES: [Step; 1] = [over(
-    ("vertex_bent", "fragment_bent"),
-    Compare::LessEqual,
-    Stencil::None,
-    Blend::Alpha,
-)];
-/// The same, each pixel blended once
-const TRANSLUCENT_LINES: [Step; 1] = [over(
-    ("vertex_bent", "fragment_bent"),
-    Compare::LessEqual,
-    Stencil::Once,
-    Blend::Alpha,
-)];
-const PICK_LINES: [Step; 1] = [over(
-    ("vertex_bent", "fragment_pick_bent"),
-    Compare::LessEqual,
-    Stencil::None,
-    Blend::Replace,
-)];
-/// A lit street's glow at night, added
-const GLOW: [Step; 1] = [over(
-    ("vertex_bent", "fragment_glow_bent"),
-    Compare::LessEqual,
-    Stencil::None,
-    Blend::Add,
-)];
-const CIRCLES: [Step; 1] = [over(
-    ("vertex", "fragment"),
-    Compare::LessEqual,
-    Stencil::None,
-    Blend::Alpha,
-)];
-const PICK_CIRCLES: [Step; 1] = [over(
-    ("vertex", "fragment_pick"),
-    Compare::LessEqual,
-    Stencil::None,
-    Blend::Replace,
-)];
-
-/// The ground's grid (`scene::tile_grid`): a vec2 a vertex
-const GRID_ATTRIBUTES: [Attribute; 1] = [Attribute {
-    location: 0,
-    format: Format::Float32x2,
-    offset: 0,
-}];
-
-/// A tile of the ground (`INSTANCE` floats): its rects (locations 1, 2), the uv of its page, of its page's stand-in and
-/// their slots (3, 4, 5), then the heights (6)
-const TILE_ATTRIBUTES: [Attribute; 6] = [
-    Attribute {
-        location: 1,
-        format: Format::Float32x4,
-        offset: 0,
-    },
-    Attribute {
-        location: 2,
-        format: Format::Float32x4,
-        offset: 16,
-    },
-    Attribute {
-        location: 3,
-        format: Format::Float32x4,
-        offset: 32,
-    },
-    Attribute {
-        location: 4,
-        format: Format::Float32x4,
-        offset: 48,
-    },
-    Attribute {
-        location: 5,
-        format: Format::Float32x3,
-        offset: 64,
-    },
-    Attribute {
-        location: 6,
-        format: Format::Float32x4,
-        offset: 76,
-    },
-];
-
-/// A line layer's piece (`scene::pieces::Piece`): its ends, their fractions, its line
-const LINE_PIECE_ATTRIBUTES: [Attribute; 3] = [
-    Attribute {
-        location: 0,
-        format: Format::Float32x4,
-        offset: 0,
-    },
-    Attribute {
-        location: 1,
-        format: Format::Float32x2,
-        offset: 16,
-    },
-    Attribute {
-        location: 2,
-        format: Format::Uint32,
-        offset: 24,
-    },
-];
-
-/// A line layer's pieces, on the ground; in space, the heights of their ends after them (an instance each too)
-const LINE_BUFFERS: [VertexBuffer; 2] = [
-    VertexBuffer {
-        stride: 28,
-        attributes: &LINE_PIECE_ATTRIBUTES,
-        rate: Rate::Instance,
-    },
-    VertexBuffer {
-        stride: 8,
-        attributes: &[Attribute {
-            location: 3,
-            format: Format::Float32x2,
-            offset: 0,
-        }],
-        rate: Rate::Instance,
-    },
-];
-
-/// A line layer's step: `vertex` (`vertex_lifted` in space), then `fragment`, over the frame, hidden by the hills
-const fn line(lifted: bool, fragment: &'static str, stencil: Stencil, blend: Blend) -> Step {
-    over(
-        (if lifted { "vertex_lifted" } else { "vertex" }, fragment),
-        Compare::LessEqual,
-        stencil,
-        blend,
-    )
-}
-
-/// On the ground and in space; translucent, each pixel blended once (its joins overlap)
-const FEATURE_LINES: [Step; 1] = [line(false, "fragment", Stencil::None, Blend::Alpha)];
-const FEATURE_LINES_ONCE: [Step; 1] = [line(false, "fragment", Stencil::Once, Blend::Alpha)];
-const LIFTED_LINES: [Step; 1] = [line(true, "fragment", Stencil::None, Blend::Alpha)];
-const LIFTED_LINES_ONCE: [Step; 1] = [line(true, "fragment", Stencil::Once, Blend::Alpha)];
-const PICK_FEATURE_LINES: [Step; 1] = [line(false, "fragment_pick", Stencil::None, Blend::Replace)];
-const PICK_LIFTED_LINES: [Step; 1] = [line(true, "fragment_pick", Stencil::None, Blend::Replace)];
-
-/// A model's steps in `pass`, by its vertices, whether it is glass and the part of its draws it is
-const fn model_steps((vertices, glass, part): (ModelVertices, bool, ModelPart), pass: Pass) -> &'static [Step] {
-    let steps = match vertices {
-        ModelVertices::Plain => &PLAIN_MODEL,
-        ModelVertices::Featured => &FEATURED_MODEL,
-        ModelVertices::Skinned => &SKINNED_MODEL,
-    };
-
-    match (part, pass, glass) {
-        (ModelPart::Seen, Pass::Color, false) => &steps.opaque,
-        (ModelPart::Seen, Pass::Color, true) => &steps.glass,
-        (ModelPart::Lit, Pass::Lights, _) => &steps.lights,
-        (ModelPart::All, Pass::Pick, _) => &steps.pick,
-        // The glass casts no shadow
-        (ModelPart::Shadow, Pass::Depth, false) => &steps.depth,
-        _ => &[],
-    }
-}
-
-/// A 3D tile's steps in `pass`, by whether its vertices have features and the part of its draws it is
-const fn tile_steps((featured, part): (bool, ModelPart), pass: Pass) -> &'static [Step] {
-    let steps = if featured { &FEATURED_TILE } else { &PLAIN_TILE };
-
-    match (part, pass) {
-        (ModelPart::Seen, Pass::Color) => &steps.color,
-        (ModelPart::Lit, Pass::Lights) => &steps.lights,
-        (ModelPart::All, Pass::Pick) => &steps.pick,
-        (ModelPart::Shadow, Pass::Depth) => &steps.depth,
-        _ => &[],
-    }
-}
-
-/// A line layer's steps in `pass`: on the ground or in space (`lifted`), translucent ones each pixel blended once
-const fn line_steps((translucent, lifted): (bool, bool), pass: Pass) -> &'static [Step] {
-    match (pass, lifted, translucent) {
-        // On the ground: into the frame, and into a composed page of the ground over the relief (`draping`)
-        (Pass::Color | Pass::Offscreen, false, false) => &FEATURE_LINES,
-        (Pass::Color | Pass::Offscreen, false, true) => &FEATURE_LINES_ONCE,
-        (Pass::Color, true, false) => &LIFTED_LINES,
-        (Pass::Color, true, true) => &LIFTED_LINES_ONCE,
-        (Pass::Pick, false, _) => &PICK_FEATURE_LINES,
-        (Pass::Pick, true, _) => &PICK_LIFTED_LINES,
-        (Pass::Depth | Pass::Lights | Pass::Offscreen, ..) => &[],
-    }
-}
-
-/// The ground's buffers: its grid a vertex, its tiles an instance
-const GROUND_BUFFERS: [VertexBuffer; 2] = [
-    VertexBuffer {
-        stride: 8,
-        attributes: &GRID_ATTRIBUTES,
-        rate: Rate::Vertex,
-    },
-    VertexBuffer {
-        stride: (INSTANCE * 4) as u32,
-        attributes: &TILE_ATTRIBUTES,
-        rate: Rate::Instance,
-    },
-];
-
-/// A step of the ground's (`vertex`, then `fragment`), the stack composited premultiplied
-const fn ground(fragment: &'static str, depth_write: bool, compare: Compare, colors: bool, blend: Blend) -> Step {
-    Step {
-        vertex: "vertex",
-        fragment,
-        depth_write,
-        compare,
-        stencil: Stencil::None,
-        colors,
-        blend,
-    }
-}
-
-/// Over the plane or the sphere: drawn first, under all the rest
-const FLAT_GROUND: [Step; 1] = [ground("fragment", false, Compare::Always, true, Blend::Premultiplied)];
-/// In relief: its hills hide one another and what is drawn after
-const LIFTED_GROUND: [Step; 1] = [ground("fragment", true, Compare::LessEqual, true, Blend::Premultiplied)];
-/// The relief's depth into a scene's (the sun's map, the camera's)
-const GROUND_DEPTH: [Step; 1] = [ground("fragment_depth", true, Compare::LessEqual, true, Blend::Replace)];
-/// Its depth alone into the picking pass, its color left: the hills hide what lies behind them
-const GROUND_PICK: [Step; 1] = [ground(
-    "fragment_depth",
-    true,
-    Compare::LessEqual,
-    false,
-    Blend::Replace,
-)];
-
-/// The patches of the globe's base: its grid a vertex, a patch's bounds (longitudes, latitudes) an instance
-const GLOBE_BUFFERS: [VertexBuffer; 2] = [
-    GROUND_BUFFERS[0],
-    VertexBuffer {
-        stride: 16,
-        attributes: &[Attribute {
-            location: 1,
-            format: Format::Float32x4,
-            offset: 0,
-        }],
-        rate: Rate::Instance,
-    },
-];
-
-/// A step of the backdrop's: over what is drawn, the depth neither tested nor written
-const fn backdrop((vertex, fragment): (&'static str, &'static str)) -> Step {
-    Step {
-        vertex,
-        fragment,
-        depth_write: false,
-        compare: Compare::Always,
-        stencil: Stencil::None,
-        colors: true,
-        blend: Blend::Alpha,
-    }
-}
-
-/// Space behind the globe, the sky over the plane: a triangle over the screen each
-const SPACE: [Step; 1] = [backdrop(("screen", "space_color"))];
-const ATMOSPHERE: [Step; 1] = [backdrop(("screen", "atmosphere_color"))];
-/// The globe's base under the tiles
-const GLOBE: [Step; 1] = [backdrop(("vertex", "fragment"))];
-/// The poles' images over it
-const CAPS: [Step; 1] = [backdrop(("vertex_cap", "fragment_cap"))];
-
-/// The sun's shadows and the night, multiplied into the frame from the camera's depth and the sun's map
-const SHADE: [Step; 1] = [Step {
-    blend: Blend::Multiply,
-    ..backdrop(("vertex", "fragment"))
-}];
-
-/// A panorama's images and a projector's, laid over the frame by their alpha
-const PANORAMA: [Step; 1] = [backdrop(("vertex", "fragment"))];
-const PROJECTOR: [Step; 1] = [backdrop(("vertex_screen", "fragment_project"))];
-/// A quad's image, hidden by what stands before it
-const QUAD: [Step; 1] = [over(
-    ("vertex_quad", "fragment_quad"),
-    Compare::LessEqual,
-    Stencil::None,
-    Blend::Alpha,
-)];
-
-/// An outline's band where the scene hides it, faint; then where nothing does, solid
-const OUTLINE_BEHIND: [Step; 1] = [over(
-    ("vertex_outline", "fragment_outline_faint"),
-    Compare::Greater,
-    Stencil::None,
-    Blend::Alpha,
-)];
-const OUTLINE: [Step; 1] = [over(
-    ("vertex_outline", "fragment_outline"),
-    Compare::LessEqual,
-    Stencil::None,
-    Blend::Alpha,
-)];
-
-/// A vertex of an outline's band (`outlines::BAND_VERTEX`): its segment's two ends, then its corner (along, across)
-const OUTLINE_BUFFER: [VertexBuffer; 1] = [VertexBuffer {
-    stride: 32,
-    attributes: &[
-        Attribute {
-            location: 0,
-            format: Format::Float32x3,
-            offset: 0,
-        },
-        Attribute {
-            location: 1,
-            format: Format::Float32x3,
-            offset: 12,
-        },
-        Attribute {
-            location: 2,
-            format: Format::Float32x2,
-            offset: 24,
-        },
-    ],
-    rate: Rate::Vertex,
-}];
-
-/// The one buffer of the materials of a single one
-const fn one(buffer: &'static [VertexBuffer; 1], topology: Topology) -> Vertices {
-    Vertices {
-        buffers: buffer,
-        topology,
-        front: Winding::Counterclockwise,
-        cull: false,
-    }
-}
-
-const BLOCK_BUFFER: [VertexBuffer; 1] = [VertexBuffer {
-    stride: 40,
-    attributes: &BLOCK_ATTRIBUTES,
-    rate: Rate::Vertex,
-}];
-const FILL_BUFFER: [VertexBuffer; 1] = [VertexBuffer {
-    stride: size_of::<Vertex>() as u32,
-    attributes: &FILL_ATTRIBUTES,
-    rate: Rate::Vertex,
-}];
-const PIECE_BUFFER: [VertexBuffer; 1] = [VertexBuffer {
-    stride: PIECE_BYTES,
-    attributes: &PIECE_ATTRIBUTES,
-    rate: Rate::Instance,
-}];
-const POINT_BUFFER: [VertexBuffer; 1] = [VertexBuffer {
-    stride: POINT_BYTES,
-    attributes: &POINT_ATTRIBUTES,
-    rate: Rate::Instance,
-}];
-
 impl Material {
-    /// What its module declares (`isard_rhi::reflect`): isard's own read when the code was written
-    /// (`shaders::reflected`), a custom material's from its description (`custom::reflected`)
+    /// What its module declares (`isard_rhi::reflect`). For isard's own modules, it was read when the code was written
+    /// (`shaders::reflected`). For a custom material, it comes from its description (`custom::reflected`)
     #[must_use]
     pub fn reflected(self) -> isard_rhi::reflect::Reflected {
         match self {
@@ -1323,19 +124,20 @@ impl Material {
             Self::Models { .. } => Shader::Models,
             Self::Points { .. } => Shader::Points,
             Self::Edl => Shader::Edl,
-            // The splats' material in the module of their compute too
+            // The splats are drawn by the module that also holds their compute pass
             Self::Splats | Self::SplatsAlone => Shader::Tiles3d { projected: true },
             Self::SplatsCompose => Shader::SplatsCompose,
             Self::Tiles3d { .. } | Self::TilePoints => Shader::Tiles3d {
-                // Its meshes and points: the module without the splats' projection (`Splats`' above)
+                // The meshes and points use the module without the splats' projection, unlike `Splats` above
                 projected: false,
             },
         }
     }
 
-    /// Whether its module reads the clipping volume (`analysis::clip`, its `CLIPPED` override): the 3D layers' (the
-    /// blocks, the models, the 3D Tiles' meshes and points, the point clouds' points; the splats' by their projection's
-    /// kernel, `compute::Kernel::clipped`); its pipelines then made plain and cut
+    /// Whether its module reads the clipping volume (`analysis::clip`), through its `CLIPPED` override. A backend then
+    /// makes its pipelines twice, plain and cut. The 3D layers do, namely the blocks, the models, the meshes and points
+    /// of the 3D Tiles, and the point clouds. The splats are cut by the kernel that projects them
+    /// (`compute::Kernel::clipped`)
     #[must_use]
     pub const fn clipped(self) -> bool {
         matches!(
@@ -1344,14 +146,13 @@ impl Material {
         )
     }
 
-    /// Its layer's own targets off the frame (`Pass::Offscreen`): their colors' formats in order, and whether a depth
-    /// is tested there. A point cloud's lit points: their colors and their depth packed, a depth (`draw::OFFSCREEN`);
-    /// the splats: their premultiplied colors alone; a fill layer's features: a number a pixel; a network's heat map;
-    /// a vector layer's ground points and pixels' colors over the relief, a depth with its stencil
+    /// The targets of its layer off the frame (`Pass::Offscreen`), with the formats of their colors in order and the depth
+    /// tested there, if any. By default, they are those of a point cloud's lit points, which pack their colors and their
+    /// depth in two colors, and test a depth
     #[must_use]
     pub const fn offscreen(self) -> Offscreen {
         match self {
-            // Their colors packed, the depth packed as the camera's (the depth copied)
+            // The splats' premultiplied colors, or the camera's depth copied, packed in a color
             Self::SplatsAlone | Self::DepthCopy => Offscreen {
                 colors: &[ColorFormat::Target(TargetFormat::Packed)],
                 depth: None,
@@ -1360,9 +161,8 @@ impl Material {
                 colors: &[ColorFormat::Target(TargetFormat::Heat)],
                 depth: None,
             },
-            // A pool's slot, its stencil
-            // A composed page's slot too, for a vector style's fills and lines and a fill or line layer's drawn into
-            // it (the stencil: a translucent line's pixels blended once)
+            // A pool's slot, which a mask cuts by its stencil, or a composed page, for the fills and lines of a vector
+            // style or of a layer. There the stencil has each pixel of a translucent line blended once
             Self::RasterMask { .. }
             | Self::TileFills { .. }
             | Self::TileLines { .. }
@@ -1371,8 +171,8 @@ impl Material {
                 colors: &[ColorFormat::Target(TargetFormat::Colors)],
                 depth: Some(TargetFormat::Depth),
             },
-            // A pool's slot alone, a composed page's slot
-            // Colors; a viewshed's accumulation: seen and within reach
+            // A pool's slot or a composed page, without a stencil, or the accumulation of a viewshed, which holds what is
+            // seen and what is within reach
             Self::RasterReprojection | Self::ComposePage | Self::ViewshedCompare => Offscreen {
                 colors: &[ColorFormat::Target(TargetFormat::Colors)],
                 depth: None,
@@ -1395,8 +195,9 @@ impl Material {
         }
     }
 
-    /// Whether its module reads the view at group 0 (`ViewUniforms`, as the caller fills it), its bindings' groups after
-    /// it; else its bindings are its groups from 0 (the backdrop's own uniforms, the view's inverse among them)
+    /// Whether its module reads the view at group 0 (`ViewUniforms`, as the caller fills it), the groups of its bindings
+    /// coming after. Otherwise its bindings are its groups from 0, as for the backdrop, whose own uniforms hold the
+    /// inverse of the view
     #[must_use]
     pub const fn view(self) -> bool {
         !matches!(
@@ -1431,8 +232,9 @@ impl Material {
         match self {
             Self::Custom(id) => super::custom::get(id).vertices,
             Self::Blocks { .. } => one(&BLOCK_BUFFER, Topology::Triangles),
-            // A volume's vertex as a fill's (the city volumes' `VolumeVertex`): seen from inside as from outside
-            Self::TileFills { .. } | Self::Fills | Self::Volumes => one(&FILL_BUFFER, Topology::Triangles),
+            Self::TileFills { .. } | Self::Fills => one(&FILL_BUFFER, Topology::Triangles),
+            // Drawn seen from inside as from outside
+            Self::Volumes => one(&VOLUME_BUFFER, Topology::Triangles),
             Self::TileLines { .. } | Self::TilePickedLines | Self::TileGlow => one(&PIECE_BUFFER, Topology::Strip),
             Self::TileCircles | Self::Circles => one(&POINT_BUFFER, Topology::Strip),
             Self::Symbols { .. } => one(&QUAD_BUFFER, Topology::Strip),
@@ -1454,8 +256,8 @@ impl Material {
                 front: Winding::Counterclockwise,
                 cull: false,
             },
-            // Each segment of a trail a strip, its ends read from the ring of trails by its instance; a quad's four corners,
-            // from their number alone
+            // Each segment of a trail is a strip, whose ends are read from the ring of trails by its instance. The four
+            // corners of a quad come from their number alone
             Self::Flow | Self::Quad => Vertices {
                 buffers: &[],
                 topology: Topology::Strip,
@@ -1464,20 +266,20 @@ impl Material {
             },
             Self::Outline { .. } => one(&OUTLINE_BUFFER, Topology::Triangles),
             Self::EyeRays { .. } => one(&RAY_BUFFER, Topology::Triangles),
-            // A raster mask's rings and boxes: their points, indexed in order
+            // The points of a mask's rings and boxes, indexed in order
             Self::RasterMask {
                 part: MaskPart::Rings | MaskPart::Box,
             } => one(&MASK_BUFFER, Topology::Triangles),
-            // A reprojected tile's mesh, its cells' triangles indexed
+            // The mesh of a reprojected tile, the triangles of its cells indexed
             Self::RasterReprojection => one(&REPROJECTION_BUFFER, Topology::Triangles),
-            // Each piece a strip built on screen, as a line layer's
+            // Each piece is a strip built on screen, as for a line layer
             Self::Network { .. } | Self::NetworkHeat => Vertices {
                 buffers: LINE_BUFFERS.split_at(1).0,
                 topology: Topology::Strip,
                 front: Winding::Counterclockwise,
                 cull: false,
             },
-            // Each piece a strip built on screen
+            // Each piece is a strip built on screen
             Self::Lines { lifted, .. } => Vertices {
                 buffers: if lifted {
                     &LINE_BUFFERS
@@ -1488,14 +290,14 @@ impl Material {
                 front: Winding::Counterclockwise,
                 cull: false,
             },
-            // Flat, the far side of the globe culled; in relief both faces (the skirts hang under the edges)
+            // Flat, the far side of the globe is culled. In relief both faces are drawn, for the skirts under the edges
             Self::Ground { lifted } => Vertices {
                 buffers: &GROUND_BUFFERS,
                 topology: Topology::Triangles,
                 front: Winding::Clockwise,
                 cull: !lifted,
             },
-            // A triangle over the screen, its corners from their number alone
+            // A triangle over the screen, whose corners come from their number alone
             Self::Space
             | Self::Atmosphere
             | Self::Shade
@@ -1517,7 +319,7 @@ impl Material {
                 front: Winding::Counterclockwise,
                 cull: false,
             },
-            // Its far side culled
+            // The far side is culled
             Self::Globe | Self::Caps => Vertices {
                 buffers: &GLOBE_BUFFERS,
                 topology: Topology::Triangles,
@@ -1527,7 +329,7 @@ impl Material {
         }
     }
 
-    /// The steps it is drawn in, in turn, in `pass` (each over all the run's draws)
+    /// The steps it is drawn in, in turn, in `pass`. Each goes over all the draws of the run
     #[must_use]
     pub fn steps(self, pass: Pass) -> &'static [Step] {
         match (self, pass) {
@@ -1537,11 +339,11 @@ impl Material {
             (Self::Blocks { .. }, Pass::Pick) => &PICK,
             (Self::Blocks { .. }, Pass::Depth) => &DEPTH,
             (Self::Blocks { .. }, Pass::Lights) => &LIGHTS,
-            // A vector style's fills and a fill layer's into the frame, and into a composed page of the ground
-            // (`draping`: the same step from the page's view)
+            // The fills of a vector style and of a fill layer, into the frame, and by the same step from the page's view
+            // into a composed page of the ground (`draping`)
             (Self::TileFills { under: true }, Pass::Offscreen) => &UNDER_FILLS,
             (Self::TileFills { .. } | Self::Fills, Pass::Color | Pass::Offscreen) => &FLAT_FILLS,
-            // Its lines the same
+            // The lines of a vector style, likewise
             (Self::TileLines { translucent: false }, Pass::Color | Pass::Offscreen) => &LINES,
             (Self::TileLines { translucent: true }, Pass::Color | Pass::Offscreen) => &TRANSLUCENT_LINES,
             (Self::TileLines { .. } | Self::TilePickedLines, Pass::Pick) => &PICK_LINES,
@@ -1618,14 +420,14 @@ impl Material {
                 | Self::Points { .. },
                 _,
             )
-            // Only lit points are drawn off the frame
+            // In the passes it takes no part in, nothing
             | (_, Pass::Offscreen) => &[],
         }
     }
 }
 
-/// The steps of the backdrop, of the materials over the screen and of those a layer draws off the frame or lays over it
-/// (`Material::steps`)
+/// The steps of the materials over the screen, of the backdrop, and of what a layer draws off the frame or lays over
+/// it (`Material::steps`)
 const fn screen_steps(material: Material, pass: Pass) -> &'static [Step] {
     match (material, pass) {
         (Material::Space, Pass::Color) => &SPACE,
@@ -1663,6 +465,7 @@ const fn screen_steps(material: Material, pass: Pass) -> &'static [Step] {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use isard_rhi::pipeline::{Attribute, Format};
 
     #[test]
     fn each_materials_attributes_tile_its_vertex() {
@@ -1714,6 +517,163 @@ mod tests {
                 });
 
                 assert_eq!(end, buffer.stride, "{material:?}");
+            }
+        }
+    }
+
+    /// What a vertex entry point reads according to the WGSL, as the location of each attribute, whether it is an integer
+    /// and how many numbers it has
+    fn read_by(module: &naga::Module, entry: &str) -> Vec<(u32, bool, u32)> {
+        let entry = module
+            .entry_points
+            .iter()
+            .find(|e| e.name == entry && e.stage == naga::ShaderStage::Vertex)
+            .expect("the step's vertex entry point");
+        let kind = |ty: naga::Handle<naga::Type>| match module.types[ty].inner {
+            naga::TypeInner::Scalar(scalar) => (scalar.kind != naga::ScalarKind::Float, 1),
+            naga::TypeInner::Vector { size, scalar } => (scalar.kind != naga::ScalarKind::Float, size as u32),
+            ref other => panic!("an attribute of type {other:?}"),
+        };
+        let mut read = Vec::new();
+        let mut take = |binding: Option<&naga::Binding>, ty| {
+            if let Some(naga::Binding::Location { location, .. }) = binding {
+                let (integer, numbers) = kind(ty);
+
+                read.push((*location, integer, numbers));
+            }
+        };
+
+        for argument in &entry.function.arguments {
+            if let naga::TypeInner::Struct { members, .. } = &module.types[argument.ty].inner {
+                for member in members {
+                    take(member.binding.as_ref(), member.ty);
+                }
+            } else {
+                take(argument.binding.as_ref(), argument.ty);
+            }
+        }
+
+        read
+    }
+
+    #[test]
+    #[expect(clippy::too_many_lines, reason = "every material listed, a line or a few each")]
+    fn each_attribute_a_module_reads_is_given_by_its_materials_buffers() {
+        let models = [ModelVertices::Plain, ModelVertices::Featured, ModelVertices::Skinned].map(|vertices| {
+            [false, true].map(|textured| Material::Models {
+                vertices,
+                textured,
+                glass: false,
+                part: ModelPart::Seen,
+            })
+        });
+        let parts = [ModelPart::Seen, ModelPart::Lit, ModelPart::Picked, ModelPart::Shadow];
+        let tiles = parts.map(|part| {
+            [(false, false), (true, false), (false, true), (true, true)].map(|(featured, textured)| Material::Tiles3d {
+                featured,
+                textured,
+                part,
+            })
+        });
+        let blocks = [Blocks::Batches, Blocks::Tiles].map(|source| Material::Blocks {
+            translucent: false,
+            source,
+        });
+        let lines = [false, true].map(|lifted| Material::Lines {
+            translucent: false,
+            lifted,
+        });
+        let masks = [MaskPart::Rings, MaskPart::Box, MaskPart::Cover].map(|part| Material::RasterMask { part });
+        let others = [
+            Material::TileFills { under: false },
+            Material::TileLines { translucent: false },
+            Material::TilePickedLines,
+            Material::TileGlow,
+            Material::TileCircles,
+            Material::Ground { lifted: false },
+            Material::Ground { lifted: true },
+            Material::Space,
+            Material::Atmosphere,
+            Material::Globe,
+            Material::Caps,
+            Material::Shade,
+            Material::Circles,
+            Material::TilePoints,
+            Material::Points { lit: false },
+            Material::Points { lit: true },
+            Material::Edl,
+            Material::Splats,
+            Material::SplatsAlone,
+            Material::SplatsCompose,
+            Material::NetworkHeat,
+            Material::HeatBlur,
+            Material::HeatLay,
+            Material::DepthCopy,
+            Material::ViewshedCompare,
+            Material::ViewshedTint,
+            Material::ViewshedVolume,
+            Material::Panorama,
+            Material::Projector,
+            Material::Quad,
+            Material::Outline { faint: false },
+            Material::RasterReprojection,
+            Material::ComposePage,
+            Material::Symbols { tested: true },
+            Material::Flow,
+            Material::Network { halo: false },
+            Material::Network { halo: true },
+            Material::Volumes,
+            Material::Fills,
+        ];
+        let materials = models
+            .into_iter()
+            .flatten()
+            .chain(tiles.into_iter().flatten())
+            .chain(blocks)
+            .chain(lines)
+            .chain(masks)
+            .chain(others);
+
+        for material in materials {
+            let source = material.shader().source();
+            let module = naga::front::wgsl::parse_str(&source).unwrap_or_else(|e| panic!("{material:?}: {e}"));
+            let given: Vec<Attribute> = material
+                .vertices()
+                .buffers
+                .iter()
+                .flat_map(|buffer| buffer.attributes.iter().copied())
+                .collect();
+
+            for pass in [Pass::Color, Pass::Depth, Pass::Lights, Pass::Pick, Pass::Offscreen] {
+                for step in material.steps(pass) {
+                    for (location, integer, numbers) in read_by(&module, step.vertex) {
+                        let attribute = given
+                            .iter()
+                            .find(|a| a.location == location)
+                            .unwrap_or_else(|| panic!("{material:?}, {}: nothing at location {location}", step.vertex));
+                        let (is_integer, held) = match attribute.format {
+                            Format::Float32 => (false, 1),
+                            Format::Float32x2 | Format::Unorm16x2 | Format::Float16x2 => (false, 2),
+                            Format::Float32x3 => (false, 3),
+                            Format::Float32x4 | Format::Unorm16x4 | Format::Unorm8x4 => (false, 4),
+                            Format::Uint32 => (true, 1),
+                            Format::Uint32x2 | Format::Uint16x2 => (true, 2),
+                            Format::Uint16x4 => (true, 4),
+                        };
+
+                        // Fewer numbers read than given is allowed, more would read the format's defaults
+                        assert_eq!(
+                            is_integer, integer,
+                            "{material:?}, {}: location {location}",
+                            step.vertex
+                        );
+                        assert!(
+                            numbers <= held,
+                            "{material:?}, {}: location {location} reads {numbers} numbers of {held}",
+                            step.vertex
+                        );
+                    }
+                }
             }
         }
     }
@@ -1774,7 +734,7 @@ mod tests {
             Material::Tiles3d {
                 featured: true,
                 textured: false,
-                part: ModelPart::All,
+                part: ModelPart::Picked,
             },
             Material::Tiles3d {
                 featured: false,
@@ -1803,7 +763,7 @@ mod tests {
                 vertices: ModelVertices::Plain,
                 textured: false,
                 glass: false,
-                part: ModelPart::All,
+                part: ModelPart::Picked,
             },
             Material::Models {
                 vertices: ModelVertices::Plain,

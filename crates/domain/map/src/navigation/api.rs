@@ -47,7 +47,9 @@ impl CameraMethods {
     ) {
     }
 
-    /// Longitudes and latitudes the view covers on the ground: `[west, south, east, north]`
+    /// Longitudes and latitudes the view covers on the ground: `[west, south, east, north]`. Across the antimeridian
+    /// they go past ±180° (`[170, -10, 190, 10]`), so that west stays less than east; every longitude (-180 to 180) for a
+    /// view of more than the world or with a pole in it
     #[api(
         engine = "bounds",
         returns = "[west: number, south: number, east: number, north: number]"
@@ -125,7 +127,8 @@ pub struct Camera {
 pub struct AnimationOptions {
     /// Milliseconds
     pub duration: Option<f64>,
-    /// Progress over time, both 0 to 1: a page's function, not Python's (sampled at once by the engine)
+    /// Progress over time, both 0 to 1: a page's function, not Python's (sampled at once by the
+    /// engine; what it throws the move throws, and a progress that is no number is an error)
     #[api(python = false, ts = "(t: number) => number")]
     pub easing: Option<Page>,
 }
@@ -149,7 +152,8 @@ pub struct FlyToOptions {
     pub animation: AnimationOptions,
     /// How far the flight zooms out on its way, as `MapLibre`'s `curve` (default 1.42)
     pub curve: Option<f64>,
-    /// Average speed in screens per second when `duration` is not given (default 1.2)
+    /// Average speed when `duration` is not given, as `MapLibre`'s `speed`: `speed` × `curve` screens per second
+    /// (default 1.2, about 1.7 screens per second)
     pub speed: Option<f64>,
 }
 
@@ -158,7 +162,8 @@ pub struct FlyToOptions {
 pub struct FitBoundsOptions {
     #[api(flatten)]
     pub flight: FlyToOptions,
-    /// Room left around the box, CSS pixels: one for all sides, or each (`top`, `right`, `bottom`, `left`; default 40)
+    /// Room left around the box, CSS pixels: one for all sides, or each (`top`, `right`, `bottom`, `left`, none on
+    /// a side left out); default 40
     #[api(
         py = "float | dict[str, float]",
         ts = "number | { top?: number; right?: number; bottom?: number; left?: number }"
@@ -220,8 +225,9 @@ pub struct CameraLimits {
 /// What the camera does not go through (`GeoMapOptions.collisions`)
 #[api(interface)]
 pub struct Collisions {
-    /// The eye kept above the relief (default true): tilted towards a hill or zoomed in close on a slope, the camera
-    /// tilts up, the point it looks at kept, rather than go under it (as Cesium and Google Earth do). Without relief,
+    /// The eye kept above the relief (default true): tilted towards a hill or zoomed in close on a slope, the
+    /// camera's pitch is lowered, towards looking straight down, the point it looks at kept, rather than go under it
+    /// (as Cesium does for a camera locked on a target). Without relief,
     /// the plane at sea level is never crossed anyway
     pub ground: Option<bool>,
     /// The eye kept before the buildings (default false): 3D Tiles, extrusions, models, whatever stands between it

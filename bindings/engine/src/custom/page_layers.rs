@@ -15,9 +15,12 @@
 use crate::engine::Engine;
 use crate::js;
 use crate::layer::{Frame, OwnLayer};
+use isard_graphic_engine::renderer::graph::Layering;
 use isard_graphic_engine::shaders::Shader;
 use isard_map::camera::Pose;
 use isard_map::camera::View;
+use isard_map::map::layer::FrameScene;
+use isard_map::map::update::FrameLoading;
 use std::cell::{Cell, RefCell};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
@@ -370,6 +373,13 @@ fn frame_size(frame: &Frame) -> (u32, u32) {
 }
 
 impl isard_map::map::layer::Layer for CustomLayer {
+    // Prepared and drawn by the engine, on the device itself (`OwnLayer`)
+    fn update(&mut self, _frame: &isard_layers::Frame<'_>, _loading: &FrameLoading<'_>) -> bool {
+        false
+    }
+
+    fn lists<'a>(&'a self, _scene: &mut FrameScene<'a>, _layering: Layering) {}
+
     fn pickable(&self) -> bool {
         self.pick.is_some()
     }
@@ -378,11 +388,11 @@ impl isard_map::map::layer::Layer for CustomLayer {
         self.depth
     }
 
-    fn repeats(&self) -> bool {
+    fn repeats_on_world_copies(&self) -> bool {
         false
     }
 
-    fn draws_page(&self) -> bool {
+    fn drawn_by_application(&self) -> bool {
         true
     }
 
@@ -497,6 +507,8 @@ pub struct CanvasLayer {
     drawn: RefCell<Option<Drawn>>,
     /// The camera of the frame being drawn, given to the page with its size
     camera: Pose,
+    /// Said that its canvas passes the GPU's largest texture
+    told_too_large: Cell<bool>,
 }
 
 impl CanvasLayer {
@@ -529,6 +541,7 @@ impl CanvasLayer {
             scene: None,
             drawn: RefCell::new(None),
             camera: Pose::of(&engine.map_view.layered.map.nav.camera),
+            told_too_large: Cell::new(false),
         }
     }
 
@@ -549,16 +562,27 @@ impl CanvasLayer {
         } else {
             return;
         };
-        let max = device.limits().max_texture_dimension_2d;
-        let size = wgpu::Extent3d {
-            width: width.min(max),
-            height: height.min(max),
-            depth_or_array_layers: 1,
-        };
+        let most = device.limits().max_texture_dimension_2d;
 
-        if size.width == 0 || size.height == 0 {
+        // Not cut to it: in `'3d'` mode the depth is the canvas's right half
+        if width.max(height) > most {
+            if !self.told_too_large.replace(true) {
+                isard_system::platform::error(&format!(
+                    "a custom layer's canvas of {width} × {height} pixels passes this GPU's largest texture ({most}): not drawn"
+                ));
+            }
+            *self.drawn.borrow_mut() = None;
             return;
         }
+        if width == 0 || height == 0 {
+            return;
+        }
+
+        let size = wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        };
 
         let mut drawn = self.drawn.borrow_mut();
 
@@ -635,6 +659,13 @@ impl CanvasLayer {
 }
 
 impl isard_map::map::layer::Layer for CanvasLayer {
+    // Prepared and drawn by the engine, on the device itself (`OwnLayer`)
+    fn update(&mut self, _frame: &isard_layers::Frame<'_>, _loading: &FrameLoading<'_>) -> bool {
+        false
+    }
+
+    fn lists<'a>(&'a self, _scene: &mut FrameScene<'a>, _layering: Layering) {}
+
     fn pickable(&self) -> bool {
         self.pick.is_some()
     }
@@ -643,11 +674,11 @@ impl isard_map::map::layer::Layer for CanvasLayer {
         self.depth
     }
 
-    fn repeats(&self) -> bool {
+    fn repeats_on_world_copies(&self) -> bool {
         false
     }
 
-    fn draws_page(&self) -> bool {
+    fn drawn_by_application(&self) -> bool {
         true
     }
 

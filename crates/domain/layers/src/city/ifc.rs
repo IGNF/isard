@@ -10,7 +10,7 @@
 //!   latitude and longitude turned by its true north;
 //! - `mesh`: the triangles of its elements, a primitive per storey and color, each vertex its element's number.
 //!
-//! Its geometry has no reader here (decision D1 of slice 19): natively an IFC model is refused, said by the layer.
+//! Its geometry has no reader here (web-ifc meshes it on the web): natively an IFC model is refused, said by the layer.
 
 mod step;
 
@@ -25,7 +25,7 @@ use step::{Entity, File, Value};
 
 /// The classes of products of each IFC schema and their attributes after the seven every product has (`GlobalId`,
 /// `OwnerHistory`, `Name`, `Description`, `ObjectType`, `ObjectPlacement`, `Representation`), as web-ifc 0.0.78's
-/// schema names them (written by `scripts/test/ifc-fixture.ts`)
+/// schema names them (written by `scripts/dev/ifc-products.ts`)
 const PRODUCTS: &str = include_str!("../../data/ifc/products.txt");
 
 /// The attributes every product starts with
@@ -40,10 +40,22 @@ const PRODUCT_ATTRIBUTES: [&str; 7] = [
 ];
 
 /// The containers of the spatial structure, and the products no element draws: none of them is an element
-const SPATIAL: [&str; 5] = [
+const SPATIAL: [&str; 16] = [
     "IFCPROJECT",
     "IFCBUILDING",
     "IFCBUILDINGSTOREY",
+    // IFC4X3's works and their parts
+    "IFCFACILITY",
+    "IFCBRIDGE",
+    "IFCMARINEFACILITY",
+    "IFCRAILWAY",
+    "IFCROAD",
+    "IFCFACILITYPART",
+    "IFCFACILITYPARTCOMMON",
+    "IFCBRIDGEPART",
+    "IFCMARINEPART",
+    "IFCRAILWAYPART",
+    "IFCROADPART",
     "IFCSPACE",
     "IFCOPENINGELEMENT",
 ];
@@ -86,7 +98,8 @@ pub struct Placing {
     pub shift: [f64; 3],
     /// Metres per length unit of the project
     pub unit: f64,
-    /// Its map conversion: eastings, northings, orthogonal height, x axis' abscissa and ordinate, scale
+    /// Its map conversion: eastings, northings, orthogonal height, x axis' abscissa and ordinate, scale (the map's
+    /// metres in a length unit of the project)
     pub map: Option<[f64; 6]>,
     /// The name of its map conversion's CRS (`EPSG:32760`)
     pub crs: Option<String>,
@@ -137,6 +150,8 @@ pub struct Document {
     products: HashMap<String, (&'static str, Vec<&'static str>)>,
     /// By instance: the property and quantity sets defining it, in the file's order
     sets: HashMap<u32, Vec<u32>>,
+    /// By instance: its type (`IfcRelDefinesByType`), whose sets are its own but for what it says otherwise
+    types: HashMap<u32, u32>,
 }
 
 impl Document {
@@ -178,7 +193,28 @@ impl Document {
             }
         }
 
-        Ok(Self { file, products, sets })
+        let mut types = HashMap::new();
+
+        for rel in file.ids("IFCRELDEFINESBYTYPE").filter_map(|id| file.entity(id)) {
+            let Some(of_type) = rel.get(5).reference() else {
+                continue;
+            };
+
+            types.extend(
+                rel.get(4)
+                    .items()
+                    .iter()
+                    .filter_map(Value::reference)
+                    .map(|o| (o, of_type)),
+            );
+        }
+
+        Ok(Self {
+            file,
+            products,
+            sets,
+            types,
+        })
     }
 
     /// Its model: its storeys, its elements, what places it
@@ -208,20 +244,26 @@ impl Document {
             if unit.get(1) != &Value::Enum("LENGTHUNIT".to_owned()) {
                 continue;
             }
-            if unit.class == "IFCSIUNIT" {
-                return prefix(unit.get(2));
-            }
-
-            // A conversion-based unit: its factor, in metres when its unit is
-            let factor = file.follow(unit.get(3));
-            let value = factor.as_ref().and_then(|f| f.get(0).number());
-
-            if let (Some(factor), Some(value)) = (factor, value) {
-                return value * file.follow(factor.get(1)).map_or(1.0, |unit| prefix(unit.get(2)));
+            if let Some(metres) = self.metres_of(&unit) {
+                return metres;
             }
         }
 
         1.0
+    }
+
+    /// Metres of a length unit; none for a conversion-based one without a size
+    fn metres_of(&self, unit: &Entity) -> Option<f64> {
+        if unit.class == "IFCSIUNIT" {
+            return Some(prefix(unit.get(2)));
+        }
+
+        // A conversion-based unit: its factor, in metres when its unit is
+        let factor = self.file.follow(unit.get(3))?;
+        // One that is no size (0, negative) is not taken: what is placed by it would stand nowhere
+        let value = factor.get(0).number().filter(|v| v.is_finite() && *v > 0.0)?;
+
+        Some(value * self.file.follow(factor.get(1)).map_or(1.0, |unit| prefix(unit.get(2))))
     }
 
     /// Its storeys and elements: the products of its spatial structure, walked from its project through what each
@@ -332,8 +374,9 @@ impl Document {
     }
 
     /// The properties of the element numbered `id` in the file: its attributes that are values (not references, nor
-    /// lists), then each property set's single values and each quantity set's quantities, by name (a set's name again
-    /// replacing its values); none for a number the file does not have
+    /// lists), then each property set's single values and each quantity set's quantities, by name: its type's
+    /// (`IfcRelDefinesByType`), then its own, which replace those of the same names. A property of another kind (bounded,
+    /// enumerated, a list, a table) is there without its value (null); none for a number the file does not have
     #[must_use]
     pub fn properties(&self, id: u32) -> Properties {
         let file = &self.file;
@@ -353,7 +396,13 @@ impl Document {
             .collect();
         let mut properties: Properties = vec![("Attributes".to_owned(), attributes)];
 
-        for &set_id in self.sets.get(&id).into_iter().flatten() {
+        let of_type = self.types.get(&id).and_then(|&id| file.entity(id));
+        let type_sets = of_type
+            .iter()
+            .flat_map(|of_type| of_type.get(5).items())
+            .filter_map(Value::reference);
+
+        for set_id in type_sets.chain(self.sets.get(&id).into_iter().flatten().copied()) {
             let Some(set) = file.entity(set_id) else {
                 continue;
             };
@@ -362,7 +411,16 @@ impl Document {
                 "IFCELEMENTQUANTITY" => set.get(5).items(),
                 _ => &[],
             };
-            let mut values: Vec<(String, PropertyValue)> = Vec::new();
+            let name = set.get(2).text().map_or_else(|| format!("Set {set_id}"), str::to_owned);
+            let at = properties
+                .iter()
+                .position(|(known, _)| *known == name)
+                .unwrap_or_else(|| {
+                    properties.push((name, Vec::new()));
+
+                    properties.len() - 1
+                });
+            let values = &mut properties[at].1;
 
             for member in members.iter().filter_map(|m| file.follow(m)) {
                 let Some(name) = member.get(0).text().filter(|n| !n.is_empty()) else {
@@ -371,16 +429,12 @@ impl Document {
                 let value = match member.class.as_str() {
                     "IFCPROPERTYSINGLEVALUE" => scalar(member.get(2)),
                     "IFCQUANTITYLENGTH" | "IFCQUANTITYAREA" | "IFCQUANTITYVOLUME" | "IFCQUANTITYCOUNT"
-                    | "IFCQUANTITYWEIGHT" => scalar(member.get(3)),
+                    | "IFCQUANTITYWEIGHT" | "IFCQUANTITYTIME" | "IFCQUANTITYNUMBER" => scalar(member.get(3)),
                     _ => None,
                 };
 
-                insert(&mut values, name.to_owned(), value.unwrap_or(PropertyValue::Null));
+                insert(values, name.to_owned(), value.unwrap_or(PropertyValue::Null));
             }
-
-            let name = set.get(2).text().map_or_else(|| format!("Set {set_id}"), str::to_owned);
-
-            insert(&mut properties, name, values);
         }
 
         properties
@@ -392,22 +446,28 @@ impl Document {
         let file = &self.file;
         let first = |class| file.ids(class).next().and_then(|id| file.entity(id));
         let conversion = first("IFCMAPCONVERSION");
+        let projected_crs = conversion.as_ref().and_then(|c| file.follow(c.get(1)));
+        let map_unit = projected_crs
+            .as_ref()
+            .and_then(|crs| file.follow(crs.get(6)))
+            .and_then(|unit| self.metres_of(&unit));
         let map = conversion.as_ref().map(|c| {
-            // Eastings, northings, height, x axis' abscissa and ordinate, scale; the axis and the scale 1 without
+            // Eastings, northings, height, x axis' abscissa and ordinate, scale
             let [e, n, h, ax, ay, scale] = [2, 3, 4, 5, 6, 7].map(|i| c.get(i).number());
+            let [e, n, h] = [e, n, h].map(|length| length.unwrap_or(0.0));
+            let metres = map_unit.unwrap_or_else(|| default_map_unit(unit, [e, n]));
 
             [
-                e.unwrap_or(0.0),
-                n.unwrap_or(0.0),
-                h.unwrap_or(0.0),
+                e * metres,
+                n * metres,
+                h * metres,
                 ax.unwrap_or(1.0),
                 ay.unwrap_or(0.0),
-                scale.unwrap_or(1.0),
+                // Without one, a length of the project is the same length on the map
+                scale.map_or(unit, |scale| scale * metres),
             ]
         });
-        let crs = conversion
-            .and_then(|c| file.follow(c.get(1)))
-            .and_then(|crs| crs.get(0).text().map(str::to_owned));
+        let crs = projected_crs.and_then(|crs| crs.get(0).text().map(str::to_owned));
         let site = first("IFCSITE").and_then(|site| {
             let [lat, lon] = [9, 10].map(|i| degrees(site.get(i)));
 
@@ -434,6 +494,19 @@ impl Document {
             site,
             north,
         }
+    }
+}
+
+/// Metres of the unit of a map conversion's `eastings` and `northings` whose CRS names none: the project's (IFC 4.3,
+/// `IfcProjectedCRS.MapUnit`). isard departs from it for the files in millimetres or centimetres that give metres
+/// without saying so: metres where that is a place on the Earth, whose way round is 4·10⁷ m
+fn default_map_unit(project: f64, [eastings, northings]: [f64; 2]) -> f64 {
+    let is_on_earth_in_metres = eastings.abs().max(northings.abs()) < 4e7;
+
+    if project < 0.1 && is_on_earth_in_metres {
+        1.0
+    } else {
+        project
     }
 }
 
@@ -530,7 +603,7 @@ pub fn place(placing: &Placing) -> Option<Place> {
     let (sin, cos) = heading.to_radians().sin_cos();
     // The origin's offset from the site's, in metres, the plan turned to the north
     let (east, north) = (x * cos + y * sin, -x * sin + y * cos);
-    let metres_per_degree = Body::EARTH.circumference() / 360.0;
+    let metres_per_degree = Body::EARTH.metres_per_degree();
 
     Some(Place {
         lon_lat: DVec2::new(
@@ -549,7 +622,7 @@ pub fn place(placing: &Placing) -> Option<Place> {
 pub struct Part {
     /// Its element's index in `Model::elements`
     pub feature: u32,
-    /// Linear RGBA
+    /// RGBA from 0 to 1, as the file gives it and the screen shows it
     pub color: [f32; 4],
     /// x, y, z per vertex
     pub positions: Vec<f32>,
@@ -561,7 +634,7 @@ pub struct Part {
 /// moved to their vertices
 #[derive(Clone, Debug, PartialEq)]
 pub struct ColorGroup {
-    /// Linear RGBA
+    /// RGBA from 0 to 1, as the file gives it and the screen shows it
     pub color: [f32; 4],
     /// x, y, z per vertex
     pub positions: Vec<f32>,
@@ -746,6 +819,81 @@ mod tests {
         );
         assert!((model.placing.unit - 0.001).abs() < 1e-15);
         assert_eq!(model.placing.site, None);
+    }
+
+    #[test]
+    fn an_element_has_its_type_s_properties_but_for_those_it_says_otherwise() {
+        let file = FILE.replace(
+            "ENDSEC;\nEND-ISO",
+            "#40=IFCWALLTYPE('t',$,'Thick',$,$,(#41,#42),$,$,$,.SOLIDWALL.);\n#43=IFCRELDEFINESBYTYPE('rt',$,$,$,(#7),#40);\n\
+             #41=IFCPROPERTYSET('p1',$,'Pset_WallCommon',$,(#44,#45));\n#42=IFCELEMENTQUANTITY('q',$,'Times',$,$,(#46));\n\
+             #44=IFCPROPERTYSINGLEVALUE('IsExternal',$,IFCBOOLEAN(.F.),$);\n\
+             #45=IFCPROPERTYSINGLEVALUE('FireRating',$,IFCLABEL('REI 90'),$);\n\
+             #46=IFCQUANTITYTIME('Setting',$,$,3600.);\nENDSEC;\nEND-ISO",
+        );
+        let properties = Document::read(file.as_bytes()).unwrap().properties(7);
+        let of = |set: &str, name: &str| {
+            let (_, values) = properties.iter().find(|(n, _)| n == set)?;
+
+            values.iter().find(|(n, _)| n == name).map(|(_, v)| v.clone())
+        };
+
+        assert_eq!(
+            of("Pset_WallCommon", "FireRating"),
+            Some(PropertyValue::Text("REI 90".into()))
+        );
+        assert_eq!(
+            of("Pset_WallCommon", "IsExternal"),
+            Some(PropertyValue::Bool(true)),
+            "its own"
+        );
+        assert_eq!(of("Times", "Setting"), Some(PropertyValue::Number(3600.0)));
+    }
+
+    #[test]
+    fn a_map_conversion_without_a_scale_keeps_metres() {
+        // In millimetres, along the map's axes; the geometry brought 100 m west
+        let file = FILE.replace(
+            "ENDSEC;\nEND-ISO",
+            "#30=IFCMAPCONVERSION(#31,#32,650000.,6860000.,35.,1.,0.,$);\n#32=IFCPROJECTEDCRS('EPSG:2154',$,$,$,$,$,$);\n\
+             ENDSEC;\nEND-ISO",
+        );
+        let mut placing = Document::read(file.as_bytes()).unwrap().model().unwrap().placing;
+
+        placing.shift = [-100.0, 0.0, 0.0];
+
+        let placed = place(&placing).unwrap();
+        let there = Crs::from_epsg(2154)
+            .unwrap()
+            .forward(placed.lon_lat.x, placed.lon_lat.y);
+
+        assert!((there - DVec2::new(650_100.0, 6_860_000.0)).length() < 1e-3, "{there}");
+    }
+
+    #[test]
+    fn a_map_conversion_is_in_its_crs_s_unit_or_the_project_s() {
+        let placed_at = |conversion: &str, map_unit: &str| {
+            let file = FILE.replace(
+                "ENDSEC;\nEND-ISO",
+                &format!(
+                    "#30=IFCMAPCONVERSION(#31,#32,{conversion});\n\
+                     #32=IFCPROJECTEDCRS('EPSG:2154',$,$,$,$,$,{map_unit});\n#33=IFCSIUNIT(*,.LENGTHUNIT.,$,.METRE.);\n\
+                     ENDSEC;\nEND-ISO"
+                ),
+            );
+            let placed = place(&Document::read(file.as_bytes()).unwrap().model().unwrap().placing).unwrap();
+
+            (placed.lon_lat, placed.elevation)
+        };
+        let expected = placed_at("650000.,6860000.,35.,1.,0.,0.001", "#33");
+        // A project in millimetres whose CRS names no unit
+        let in_millimetres = placed_at("650000000.,6860000000.,35000.,1.,0.,1.", "$");
+
+        assert!(
+            (in_millimetres.0 - expected.0).length() < 1e-9,
+            "{in_millimetres:?} {expected:?}"
+        );
+        assert!((in_millimetres.1 - expected.1).abs() < 1e-9);
     }
 
     #[test]

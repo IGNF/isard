@@ -3,11 +3,17 @@
 
 use super::RasterLayer;
 use crate::engine::Engine;
-use isard_graphic_engine::renderer::draping::{AltitudeRange, Cut};
+use isard_graphic_engine::renderer::ground_pages::{AltitudeRange, Cut};
 use isard_layers::relief::encodings::Encoding;
 use isard_layers::xyz::layer::RasterOptions;
 use isard_layers::xyz::mask::{DataMask, Mask};
 use wasm_bindgen::prelude::*;
+
+/// The fewest pixels a side a raster source may give its tiles: a size of 0 or of a few pixels is a mistake that would
+/// ask for thousands of tiles a view
+const TILE_PIXELS_MIN: i32 = 16;
+/// The most pixels a side a raster source may give its tiles (the usual ones are 256 and 512)
+const TILE_PIXELS_MAX: i32 = 1024;
 
 #[wasm_bindgen(typescript_custom_section)]
 const TYPES: &str = r#"
@@ -31,6 +37,26 @@ export interface RasterLayerStats {
 }
 "#;
 
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen(typescript_custom_section)]
+const TYPES: &str = r#"
+/** What the engine asks of the page's decoding workers for the raster tiles (`Engine.setTileLoader`) */
+export interface TileLoaderLike {
+  abort(id: number): void;
+  /**
+   * A raster tile's image decoded at `size` × `size`, with its four edges' pixels (`size` RGBA8 pixels each: the top
+   * and bottom rows from the left, the left and right columns from the top), which the engine reads for the
+   * orthophotos padded with white (`raster::blank`); null when the pool cannot (no worker left): the engine decodes it
+   * then. Rejects when decoding fails or `signal` aborts
+   */
+  decodeImage?(
+    blob: Blob,
+    size: number,
+    signal: AbortSignal,
+  ): Promise<{ bitmap: ImageBitmap; edges: Uint8Array<ArrayBuffer> } | null>;
+}
+"#;
+
 #[wasm_bindgen]
 impl Engine {
     /// Opacity and saturation (0-1) of a raster layer; nothing for another id
@@ -51,9 +77,12 @@ impl Engine {
         }
     }
 
-    /// A raster layer shown where another raster layer's tiles keep it (`raster`; none: everywhere), or a vector
-    /// tile layer's polygons (its id as `raster`, that layer then drawn nowhere else), or `outside` them: where they are opaque, or with `range` where the altitudes their colors encode (`mapbox`: Terrain-RGB,
-    /// else Terrarium) lie between its two numbers (metres, both kept). Cut as it is drawn into the ground's pages
+    /// Shows a raster layer only where another layer keeps it, or everywhere but there (`outside`).
+    ///
+    /// `raster` is the id of that layer: a raster layer, or a vector tile layer, then drawn only as this mask; none,
+    /// the raster layer is shown everywhere again. A raster layer keeps it where its pixels are opaque or, with
+    /// `range`, where the altitude its colors encode is between the two numbers (metres, both included; `mapbox`:
+    /// Terrain-RGB, else Terrarium)
     #[wasm_bindgen(js_name = setRasterDataMask)]
     pub fn set_raster_data_mask(
         &mut self,
@@ -195,7 +224,7 @@ impl Engine {
                 ground: ground.unwrap_or(true),
                 relief: None,
                 body: self.map_view.layered.map.nav.camera.body,
-                size: size.unwrap_or(256).clamp(16, 1024),
+                size: size.unwrap_or(256).clamp(TILE_PIXELS_MIN, TILE_PIXELS_MAX),
                 loader,
                 grid,
                 cog,

@@ -1,15 +1,16 @@
 //! The camera's state, without a GPU: where it stands and who placed it last, what its eye does not go through, the
 //! user's grab and pivot, the camera held off what is in the way, its last frames, a flight's destination preloaded,
 //! the relief it follows. The map holds it (`Navigation`) and moves the camera through it; it asks the relief's
-//! altitude of the map (`Ground`) and what was drawn of the renderer (`Probes`).
+//! altitude of the map (`ReliefAltitude`) and what was drawn of the renderer (`Probes`).
 
 use crate::camera::Pose;
+use crate::camera::scale::ground_distance;
 use crate::camera::tiles::{ReliefTops, TileId};
-use crate::camera::{Camera, FirstPerson, View};
+use crate::camera::{Camera, FirstPerson, MAX_LAT, View};
 use crate::camera::{FitBox, Padding};
-use crate::ground::Ground;
+use crate::ground::ReliefAltitude;
 use flight::{Easing, Flight, FlyOptions};
-use glam::DVec2;
+use glam::{DVec2, DVec3};
 use std::collections::HashMap;
 
 #[cfg(isard_api)]
@@ -77,6 +78,15 @@ impl Default for Collisions {
     }
 }
 
+/// The pitch and zoom the application asked for, while the collisions draw the frame with others
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AskedPose {
+    /// Degrees from straight down
+    pub pitch: f64,
+    /// Zoom level
+    pub zoom: f64,
+}
+
 /// The camera's state: what places it and what it remembers of the frames before
 #[derive(Debug)]
 pub struct Navigation {
@@ -91,7 +101,7 @@ pub struct Navigation {
     pub drawn: Option<View>,
     /// Last drag or zoom point (CSS pixels) and the altitude of the ground grabbed there (metres, exaggeration
     /// included): the next move from that point keeps the same ground point under the cursor
-    grab: Option<(DVec2, f64)>,
+    grabbed_ground: Option<(DVec2, f64)>,
     /// The point a drag turns the camera around (`setPivot`): Mercator, and its altitude (metres, exaggeration
     /// included); the center without one
     pivot: Option<(DVec2, f64)>,
@@ -99,10 +109,10 @@ pub struct Navigation {
     control: Control,
     /// What the camera's eye does not go through (`setCollisions`)
     pub collisions: Collisions,
-    /// The camera's elevation and pitch as asked, while it is held off what is in the way (its arm hitting a surface):
-    /// given back at the next frame and read by `camera`, so that a camera set at each frame (`follow`) is the same
-    /// again once nothing is in the way
-    held: Option<(f64, f64)>,
+    /// The pitch and zoom the application asked for, while the collisions draw the frame with others (the camera held
+    /// off what is in the way): given back at the next frame and read by `pose`, so that a camera set at each frame
+    /// (`follow`) is the same again once nothing is in the way
+    asked: Option<AskedPose>,
     /// Camera of the last frame (None before the first): the first one seen is where the camera starts, not a move
     last_camera: Option<[u64; 5]>,
     /// When it last moved (ms): still until it first moves
@@ -117,10 +127,11 @@ pub struct Navigation {
     preload_generation: u64,
     /// The highest ground of the relief loaded per tile, what the tiles' traversal lifts them to
     pub relief_tops: ReliefTops,
-    /// The relief's generation the camera last followed (`follow_relief`): finer relief arrived since asks a frame
-    relief_followed: u64,
-    /// The camera the host last told its moves of (`camera_moved`), None before the first time
-    told_camera: Option<[u64; 5]>,
+    /// The relief's generation the camera last followed (`follow`), None without relief: finer relief arrived since
+    /// asks a frame
+    relief_followed: Option<u64>,
+    /// The camera of the last `move` event of the host (`camera_moved`), None before the first one
+    notified_camera: Option<[u64; 5]>,
 }
 
 /// What the hosts read and ask of the navigation's bookkeeping
@@ -143,16 +154,16 @@ impl Navigation {
         self.controls.going()
     }
 
-    /// The camera's pitch and zoom as asked while it is held off what is in the way (`held`'s pitch and zoom)
+    /// The pitch and the zoom the application asked for, while the camera is held off what is in the way
     #[must_use]
-    pub fn held(&self) -> Option<(f64, f64)> {
-        self.held
+    pub fn asked(&self) -> Option<AskedPose> {
+        self.asked
     }
 
     /// Whether the relief changed (its `generation`) since the camera last followed it: a frame to ask for
     #[must_use]
     pub fn relief_changed(&self, generation: u64) -> bool {
-        generation != self.relief_followed
+        generation != self.relief_followed.unwrap_or(0)
     }
 
     /// The turns go around the screen center again (`set_pivot`)
@@ -160,9 +171,9 @@ impl Navigation {
         self.pivot = None;
     }
 
-    /// The map grabbed (a press): what moved by itself stops, a new gesture told again (`Controls::grab`)
-    pub fn grab(&mut self) {
-        self.controls.grab();
+    /// A press starts a gesture: what moved by itself stops (`Controls::start_gesture`)
+    pub fn start_gesture(&mut self) {
+        self.controls.start_gesture();
     }
 
     /// The drag released at `at` (CSS pixels) at `now` (ms): the pan kept going (`Controls::release`); whether it goes
@@ -171,9 +182,12 @@ impl Navigation {
         self.controls.release(now, at)
     }
 
-    /// Zooms by `levels` around `at` (CSS pixels), eased over the next frames (a wheel's notch, a double click)
+    /// Zooms by `levels` around `at` (CSS pixels), eased over the next frames (a wheel's notch, a double click);
+    /// nothing at street level, whose eye has no zoom
     pub fn zoom_by(&mut self, levels: f64, at: DVec2) {
-        self.controls.wheel(levels, at);
+        if self.camera.first_person.is_none() {
+            self.controls.wheel(levels, at);
+        }
     }
 
     /// The flight's keys all released (the map lost the focus)
@@ -193,19 +207,19 @@ impl Default for Navigation {
             camera,
             preload_view: None,
             drawn: None,
-            grab: None,
+            grabbed_ground: None,
             pivot: None,
             control: Control::App,
             collisions: Collisions::default(),
-            held: None,
+            asked: None,
             last_camera: None,
-            told_camera: None,
+            notified_camera: None,
             moved_at: f64::NEG_INFINITY,
             flight: None,
             preload: None,
             preload_generation: 0,
             relief_tops: ReliefTops::default(),
-            relief_followed: 0,
+            relief_followed: None,
         }
     }
 }
@@ -235,34 +249,27 @@ impl Navigation {
             bearing,
         }: Pose,
     ) {
-        self.held = None;
+        self.asked = None;
         self.camera.first_person = None;
         self.camera.set_view(lon, lat, zoom, pitch, bearing);
         self.control = Control::App;
     }
 
     /// The camera's pose as the application set it or the user moved it: longitude and latitude, zoom, pitch,
-    /// bearing; its pitch and zoom those asked for while it is held off what is in the way (`held`)
+    /// bearing; its pitch and zoom those asked for while it is held off what is in the way (`asked`)
     #[must_use]
     pub fn pose(&self) -> Pose {
-        let (pitch, zoom) = self.held.unwrap_or((self.camera.pitch, self.camera.zoom));
+        let drawn = Pose::of(&self.camera);
 
-        Pose {
-            zoom,
-            pitch,
-            ..Pose::of(&self.camera)
-        }
+        self.asked
+            .map_or(drawn, |AskedPose { pitch, zoom }| Pose { zoom, pitch, ..drawn })
     }
 
     /// The street-level eye, if the camera is one: where it stands and looks (`Pose`'s center, bearing and pitch), its
     /// height above the ground and its field of view (degrees)
     #[must_use]
     pub fn first_person(&self) -> Option<(Pose, FirstPerson)> {
-        self.camera.first_person.map(|eye| {
-            let fov = eye.fov.to_degrees();
-
-            (Pose::of(&self.camera), FirstPerson { fov, ..eye })
-        })
+        self.camera.first_person.map(|eye| (Pose::of(&self.camera), eye))
     }
 
     /// Puts the camera at street level: an eye `eye.height` metres above the ground (at `elevation`) at `at`'s center,
@@ -272,7 +279,9 @@ impl Navigation {
         let finite = |v: f64, default: f64| if v.is_finite() { v } else { default };
 
         self.stop_flight();
-        self.camera.center = isard_geodesy::crs::mercator(finite(at.lon, 0.0), finite(at.lat, 0.0).clamp(-85.0, 85.0));
+        self.camera.center =
+            isard_geodesy::crs::mercator(finite(at.lon, 0.0), finite(at.lat, 0.0).clamp(-MAX_LAT, MAX_LAT));
+        self.camera.center.x = self.camera.center.x.rem_euclid(1.0);
         // Fine enough a local frame for an eye a few metres up
         self.camera.zoom = 20.0_f64.min(self.camera.max_zoom);
         self.camera.bearing = finite(at.bearing, 0.0).rem_euclid(360.0);
@@ -280,10 +289,10 @@ impl Navigation {
         self.camera.elevation = elevation;
         self.camera.first_person = Some(FirstPerson {
             height: finite(eye.height, 1.7).max(0.0),
-            fov: finite(eye.fov, 75.0).clamp(10.0, 140.0).to_radians(),
+            fov: finite(eye.fov, 75.0).clamp(10.0, 140.0),
         });
         self.control = Control::App;
-        self.held = None;
+        self.asked = None;
     }
 
     /// Leaves the street-level view: the camera turning around a point again, above where the eye stood, facing the
@@ -309,6 +318,7 @@ impl Navigation {
         } = flight.destination();
         let mut destination = self.camera.clone();
 
+        destination.first_person = None;
         destination.set_view(lon, lat, zoom, pitch, bearing);
         self.preload_generation += 1;
         self.preload = Some((self.preload_generation, destination));
@@ -329,7 +339,7 @@ impl Navigation {
     #[must_use]
     pub fn framing(
         &self,
-        ground: &dyn Ground,
+        ground: &dyn ReliefAltitude,
         fit: FitBox,
         padding: Padding,
         (pitch, bearing): (f64, f64),
@@ -407,7 +417,7 @@ impl Navigation {
     /// Altitude (metres, exaggeration included) of the relief under a screen point from the copy kept on the CPU,
     /// without the GPU: the ground point under the ray at an altitude, the altitude there, and again. None without
     /// relief tiles there
-    pub fn cpu_altitude(&self, ground: &dyn Ground, x: f64, y: f64) -> Option<f64> {
+    pub fn cpu_altitude(&self, ground: &dyn ReliefAltitude, x: f64, y: f64) -> Option<f64> {
         let view = self.camera.view();
 
         (0..3).try_fold(self.camera.elevation, |altitude, _| {
@@ -417,8 +427,8 @@ impl Navigation {
 
     /// Altitude of the ground grabbed at a screen point: the one grabbed by the last move if it ended there, else
     /// what is drawn under the point, else the center's
-    pub fn grabbed(&self, surfaces: Surfaces, at: DVec2) -> f64 {
-        match self.grab {
+    pub fn grabbed_altitude(&self, surfaces: Surfaces, at: DVec2) -> f64 {
+        match self.grabbed_ground {
             Some((point, altitude)) if point == at => altitude,
             _ => self
                 .surface_point(surfaces, at.x, at.y)
@@ -428,19 +438,38 @@ impl Navigation {
 
     /// The Mercator position on the ground (the relief) under a screen point (CSS pixels), None above the horizon
     pub fn ground_mercator(&self, surfaces: Surfaces, x: f64, y: f64) -> Option<DVec2> {
-        let altitude = self
-            .cpu_altitude(surfaces.0, x, y)
-            .or_else(|| self.surface_point(surfaces, x, y).map(|(_, altitude, _)| altitude))
-            .unwrap_or(self.camera.elevation);
+        let altitude = self.altitude_under(surfaces, x, y);
 
         self.camera.ground_at(&self.camera.view(), x, y, altitude)
+    }
+
+    /// Altitude (metres, exaggeration included) of the ground under a screen point (CSS pixels), the center's where
+    /// nothing tells
+    fn altitude_under(&self, surfaces: Surfaces, x: f64, y: f64) -> f64 {
+        self.cpu_altitude(surfaces.0, x, y)
+            .or_else(|| self.surface_point(surfaces, x, y).map(|(_, altitude, _)| altitude))
+            .unwrap_or(self.camera.elevation)
+    }
+
+    /// Metres a CSS pixel covers across the screen at a screen point, at the altitude of the ground there: two pixels
+    /// side by side on a slope see points far from each other, which is no scale of the map. None above the horizon
+    pub fn metres_per_pixel(&self, surfaces: Surfaces, x: f64, y: f64) -> Option<f64> {
+        let altitude = self.altitude_under(surfaces, x, y);
+        let view = self.camera.view();
+        let at = |x| {
+            Some(isard_geodesy::crs::lon_lat(
+                self.camera.ground_at(&view, x, y, altitude)?,
+            ))
+        };
+
+        Some(ground_distance(at(x - 0.5)?, at(x + 0.5)?, self.camera.body.radius))
     }
 
     /// The camera moved by the user: finer relief keeps its eye in place, and what the collisions made of the camera
     /// as drawn is the user's now
     fn moved_by_user(&mut self) {
         self.control = Control::User { base: None };
-        self.held = None;
+        self.asked = None;
     }
 
     /// Drags the ground from one screen point to another (CSS pixels); in relief, the ground point grabbed stays
@@ -451,10 +480,10 @@ impl Navigation {
         }
         self.stop_flight();
 
-        let altitude = self.grabbed(surfaces, from);
+        let altitude = self.grabbed_altitude(surfaces, from);
 
         self.camera.pan_at(from, to, altitude);
-        self.grab = Some((to, altitude));
+        self.grabbed_ground = Some((to, altitude));
         self.moved_by_user();
     }
 
@@ -466,15 +495,15 @@ impl Navigation {
         self.stop_flight();
 
         // The relief kept on the CPU first: a wheel notch never waits for the GPU (a read back stalls it)
-        let altitude = match self.grab {
+        let altitude = match self.grabbed_ground {
             Some((point, altitude)) if point == at => altitude,
             _ => self
                 .cpu_altitude(surfaces.0, at.x, at.y)
-                .unwrap_or_else(|| self.grabbed(surfaces, at)),
+                .unwrap_or_else(|| self.grabbed_altitude(surfaces, at)),
         };
 
         self.camera.zoom_at_altitude(delta, at, altitude);
-        self.grab = Some((at, altitude));
+        self.grabbed_ground = Some((at, altitude));
         self.moved_by_user();
     }
 
@@ -502,13 +531,13 @@ impl Navigation {
         self.pivot.is_some()
     }
 
-    /// The altitude where the view axis of `camera` (its eye kept) meets the relief, looked for from `start`. Settled on
-    /// an altitude (`Camera::settle_elevation`), the center slides along the axis, to where the relief differs on a
-    /// slope: the altitude is taken again there, until it holds. On a steep slope this goes back and forth between
-    /// two altitudes (a frame each when it was done once a frame: the camera shaking, the tiles in view with it); the
-    /// axis meets the relief between them, and that point is bisected
+    /// The altitude where the view axis of `camera` (its eye kept) meets the relief, looked for from `start`. Settled
+    /// on an altitude (`Camera::settle_elevation`), the center slides along the axis, to where the relief differs on a
+    /// slope: the altitude is taken again there, until it holds. On a steep slope this goes back and forth between two
+    /// altitudes (a frame each when it was done once a frame: the camera shaking, the tiles in view with it); the axis
+    /// meets the relief between them, and that point is bisected
     #[must_use]
-    pub fn relief_on_axis(ground: &dyn Ground, camera: &Camera, start: f64) -> f64 {
+    pub fn relief_on_axis(ground: &dyn ReliefAltitude, camera: &Camera, start: f64) -> f64 {
         let at = |h: f64| {
             let mut settled = camera.clone();
 
@@ -570,16 +599,25 @@ const EYE_REACH: f64 = 3.0;
 /// An eye less than this much of its arm over the tops round it is among them, its view filled with their roofs
 const AMONG: f64 = 0.25;
 
-/// The camera's arm measured: its ends (longitudes, latitudes, altitudes in metres), its length (metres) and the
-/// fraction of it before the first layer's surface (None: none)
+/// The two ends of the camera's arm: longitude, latitude (degrees) and altitude (metres) of each
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ArmEnds {
+    /// The point the camera orbits
+    pub orbited: DVec3,
+    /// Its eye
+    pub eye: DVec3,
+}
+
+/// The camera's arm measured: its ends, its length (metres) and the fraction of it before the first layer's surface
+/// (None: none)
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Arm {
-    /// The point it orbits and its eye: longitude, latitude (degrees) and altitude (metres) of each
-    pub ends: [f64; 6],
+    /// The point it orbits and its eye
+    pub ends: ArmEnds,
     /// Its length (metres)
     pub metres: f64,
     /// The fraction of it before the first layer's surface; None: none on it
-    pub before: Option<f64>,
+    pub first_surface_fraction: Option<f64>,
 }
 
 /// The top round the camera's eye measured: the altitude of the highest layer's surface within its reach (metres,
@@ -603,17 +641,16 @@ pub trait Probes {
     /// None without a layer carrying its own ground (3D Tiles) or before a first answer
     fn under_center(&mut self, center: DVec2) -> Option<f64>;
 
-    /// The first layer's surface on the camera's arm from `ends` (longitudes, latitudes, altitudes in metres: the
-    /// point it orbits, its eye); None before a first answer
-    fn arm(&mut self, ends: [f64; 6]) -> Option<Arm>;
+    /// The first layer's surface on the camera's arm between `ends`; None before a first answer
+    fn arm(&mut self, ends: ArmEnds) -> Option<Arm>;
 
     /// The highest layer's surface within `reach` metres of the camera's eye at `at` (degrees); None before a first
     /// answer
     fn top_round_eye(&mut self, at: DVec2, reach: f64) -> Option<EyeTop>;
 }
 
-/// What a gesture reads under a screen point: the relief's altitude (`Ground`) and the depth drawn (`Probes`)
-pub type Surfaces<'a> = (&'a dyn Ground, &'a dyn Probes);
+/// What a gesture reads under a screen point: the relief's altitude (`ReliefAltitude`) and the depth drawn (`Probes`)
+pub type Surfaces<'a> = (&'a dyn ReliefAltitude, &'a dyn Probes);
 
 /// The relief a frame follows (`Navigation::follow`): its generation (a new one as finer tiles come in) and its
 /// highest ground per tile, asked for only when the generation changed
@@ -630,9 +667,9 @@ impl Navigation {
     /// camera drawn, a flight's step included); true the first time
     pub fn camera_moved(&mut self) -> bool {
         let key = Some(key_of(&self.camera));
-        let moved = key != self.told_camera;
+        let moved = key != self.notified_camera;
 
-        self.told_camera = key;
+        self.notified_camera = key;
         moved
     }
 
@@ -670,15 +707,17 @@ impl Navigation {
     }
 
     /// The camera before a frame, once the probes' answers are in: the pitch and zoom the application set given back
-    /// (`release_held`), the relief's tops made again if the relief changed (`relief`: its generation and its tops
+    /// (`restore_asked`), the relief's tops made again if the relief changed (`relief`: its generation and its tops
     /// per tile; None without relief), the center down to the ground (`follow_relief`), the eye kept clear
     /// (`keep_eye_clear`)
-    pub fn follow(&mut self, ground: &dyn Ground, probes: &mut dyn Probes, relief: Option<FollowedRelief>) {
-        self.release_held();
+    pub fn follow(&mut self, ground: &dyn ReliefAltitude, probes: &mut dyn Probes, relief: Option<FollowedRelief>) {
+        self.restore_asked();
 
-        let generation = relief.map_or(0, |(generation, _)| generation);
+        let generation = relief.map(|(generation, _)| generation);
 
-        if generation != self.relief_followed || relief.is_none() != self.relief_tops.is_empty() {
+        // Tops made again are another value to the traversals that keep theirs for the same ones: not while the first
+        // tiles of the relief are waited for, its tops still empty
+        if generation != self.relief_followed {
             self.relief_tops = ReliefTops::new(relief.map(|(_, tops)| tops()).unwrap_or_default());
         }
         self.relief_followed = generation;
@@ -686,9 +725,9 @@ impl Navigation {
         self.keep_eye_clear(ground, probes, relief.is_some());
     }
 
-    /// The pitch and zoom the application set given back before a frame (`held`), the collisions applied again
-    pub fn release_held(&mut self) {
-        if let Some((pitch, zoom)) = self.held.take() {
+    /// The pitch and zoom the application set given back before a frame (`asked`), the collisions applied again
+    pub fn restore_asked(&mut self) {
+        if let Some(AskedPose { pitch, zoom }) = self.asked.take() {
             (self.camera.pitch, self.camera.zoom) = (pitch, zoom);
         }
     }
@@ -696,7 +735,7 @@ impl Navigation {
     /// The camera's center down to the ground under it, before a frame: the relief (`relief`: there is some), else the
     /// meshes' floor the probes measured. Moved by the user, the eye stays and nothing moves on screen; set by the
     /// application, its center holds and the camera rises and sinks with the ground
-    pub fn follow_relief(&mut self, ground: &dyn Ground, probes: &mut dyn Probes, relief: bool) {
+    pub fn follow_relief(&mut self, ground: &dyn ReliefAltitude, probes: &mut dyn Probes, relief: bool) {
         let under = if relief {
             ground.relief_at(self.camera.center)
         } else {
@@ -739,9 +778,9 @@ impl Navigation {
     }
 
     /// The eye kept out of the relief and of the buildings (`collisions`), once the center has followed the relief:
-    /// above the relief under it if there is some (`relief`; `Camera::keep_eye_above`, the camera tilted up), then before the first layer's
-    /// surface on its arm from the point it orbits (`hold_arm`)
-    pub fn keep_eye_clear(&mut self, ground: &dyn Ground, probes: &mut dyn Probes, relief: bool) {
+    /// above the relief under it if there is some (`relief`; `Camera::keep_eye_above`: its pitch is lowered, towards
+    /// looking straight down), then before the first layer's surface on its arm from the point it orbits (`hold_arm`)
+    pub fn keep_eye_clear(&mut self, ground: &dyn ReliefAltitude, probes: &mut dyn Probes, relief: bool) {
         let Collisions {
             ground: above_ground,
             buildings,
@@ -752,7 +791,10 @@ impl Navigation {
             return;
         }
 
-        let set = (self.camera.pitch, self.camera.zoom);
+        let asked = AskedPose {
+            pitch: self.camera.pitch,
+            zoom: self.camera.zoom,
+        };
 
         if above_ground && relief {
             self.camera.keep_eye_above(clearance, |m| ground.relief_at(m));
@@ -760,8 +802,10 @@ impl Navigation {
         if buildings {
             self.hold_arm(probes, clearance);
         }
-        if matches!(self.control, Control::App) && (self.camera.pitch, self.camera.zoom) != set {
-            self.held = Some(set);
+        let moved = (self.camera.pitch, self.camera.zoom) != (asked.pitch, asked.zoom);
+
+        if moved && matches!(self.control, Control::App) {
+            self.asked = Some(asked);
         }
     }
 
@@ -772,49 +816,51 @@ impl Navigation {
     /// measured from
     fn hold_arm(&mut self, probes: &mut dyn Probes, clearance: f64) {
         let view = self.camera.view();
-        let center = glam::DVec3::new(0.0, 0.0, view.lift);
+        let center = DVec3::new(0.0, 0.0, view.lift);
         let metres = (view.eye - center).length() / view.vertical;
         // From a little off the point orbited, on a facade or a roof itself when zoomed in on one
         let start = ARM_START.min(metres / 2.0);
         let from = center + (view.eye - center) * (start / metres);
-        let end = |p: glam::DVec3| {
+        let end = |p: DVec3| {
             let (m, altitude) = Camera::stand(&view, p);
             let at = isard_geodesy::crs::lon_lat(m);
 
-            [at.x, at.y, altitude]
+            DVec3::new(at.x, at.y, altitude)
         };
-        let ([a, b, c], [d, e, f]) = (end(from), end(view.eye));
+        let ends = ArmEnds {
+            orbited: end(from),
+            eye: end(view.eye),
+        };
         let margin = clearance.max(view.near / view.vertical);
         // Only an eye among the buildings, under what stands round it or just over its roofs: one high in the air
         // over them stays, whatever hides the point it orbits (a vault over it, a roof)
-        let top = probes.top_round_eye(DVec2::new(d, e), margin + EYE_REACH);
+        let top = probes.top_round_eye(ends.eye.truncate(), margin + EYE_REACH);
 
         if top
             .and_then(|t| t.top)
-            .is_none_or(|top| f >= top + margin.max(metres * AMONG))
+            .is_none_or(|top| ends.eye.z >= top + margin.max(metres * AMONG))
         {
             return;
         }
 
-        let Some(arm) = probes.arm([a, b, c, d, e, f]) else {
+        let Some(arm) = probes.arm(ends) else {
             return;
         };
-        let Some(before) = arm.before else {
+        let Some(before) = arm.first_surface_fraction else {
             return;
         };
         // The answer measured from an eye near this one only (a few frames of a move at most)
-        let [.., lon, lat, altitude] = arm.ends;
-        let measured = view.geodetic(glam::DVec3::new(lon, lat, altitude));
+        let measured = view.geodetic(arm.ends.eye);
 
         if (measured - view.eye).length() / view.vertical > metres * ARM_DRIFT {
             return;
         }
 
         let hit = start + before * arm.metres;
-        let held = (hit - margin).max(start);
+        let kept = (hit - margin).max(start);
 
-        if held < metres {
-            self.camera.zoom += (metres / held).log2();
+        if kept < metres {
+            self.camera.zoom += (metres / kept).log2();
             self.camera.clamp();
         }
     }
@@ -827,7 +873,7 @@ mod tests {
     /// Relief flat at 100 m, nothing drawn
     struct Flat;
 
-    impl Ground for Flat {
+    impl ReliefAltitude for Flat {
         fn relief_at(&self, _: DVec2) -> Option<f64> {
             Some(100.0)
         }
@@ -845,7 +891,7 @@ mod tests {
             Some(30.0)
         }
 
-        fn arm(&mut self, _: [f64; 6]) -> Option<Arm> {
+        fn arm(&mut self, _: ArmEnds) -> Option<Arm> {
             None
         }
 
@@ -864,6 +910,29 @@ mod tests {
             nav.camera.elevation,
         ) = (800.0, 600.0, 50.0, 100.0);
         nav
+    }
+
+    #[test]
+    fn a_pixel_covers_the_same_length_whatever_the_slope_it_shows() {
+        /// Ridges running north, 40 pixels apart at the camera's zoom, some 200 m high
+        struct Ridges(f64);
+
+        impl ReliefAltitude for Ridges {
+            fn relief_at(&self, m: DVec2) -> Option<f64> {
+                Some(100.0 + 200.0 * (m.x * self.0 / 40.0).fract())
+            }
+        }
+
+        let nav = navigation();
+        let ridges = Ridges(nav.camera.world_size());
+        let flat = nav.metres_per_pixel((&Flat, &Floor), 400.0, 300.0).unwrap();
+
+        for x in 380..420 {
+            let there = nav.metres_per_pixel((&ridges, &Floor), f64::from(x), 300.0).unwrap();
+
+            // Nearer the camera on a ridge, not stretched by it
+            assert!(there <= flat * 1.01 && there > flat * 0.5, "{x}: {there} for {flat}");
+        }
     }
 
     #[test]
@@ -909,6 +978,87 @@ mod tests {
 
         nav.follow_relief(&Flat, &mut Floor, false);
         assert!((nav.camera.elevation - 30.0).abs() < 1e-12);
+    }
+
+    const STREET: Pose = Pose {
+        lon: 2.35,
+        lat: 48.85,
+        zoom: 0.0,
+        pitch: 90.0,
+        bearing: 0.0,
+    };
+    const EYE: FirstPerson = FirstPerson { height: 1.7, fov: 75.0 };
+
+    #[test]
+    fn a_flight_from_street_level_loads_the_view_from_above() {
+        let mut nav = navigation();
+        let above = Pose {
+            zoom: 14.0,
+            pitch: 0.0,
+            ..STREET
+        };
+
+        nav.set_first_person(STREET, EYE, 0.0);
+        nav.move_to(
+            above,
+            Movement::Ease {
+                duration: 500.0,
+                easing: flight::Easing::EaseOut,
+            },
+            0.0,
+        );
+        nav.update_views();
+
+        let loaded = nav.preload_view.as_ref().map(|(_, view)| view.eye);
+
+        nav.set_camera(above);
+        // Looking straight down from its distance, not from an eye 1.7 m up; the elevation is the camera's own
+        nav.camera.elevation = 0.0;
+        assert_eq!(loaded, Some(nav.camera.view().eye));
+    }
+
+    #[test]
+    fn a_street_level_eye_stands_as_far_north_as_the_map_and_on_the_world() {
+        let mut nav = navigation();
+
+        nav.set_first_person(Pose { lat: 89.0, ..STREET }, EYE, 0.0);
+        assert!((nav.pose().lat - MAX_LAT).abs() < 1e-9, "{}", nav.pose().lat);
+
+        nav.set_first_person(Pose { lon: 182.35, ..STREET }, EYE, 0.0);
+        assert!((nav.pose().lon + 177.65).abs() < 1e-9, "{}", nav.pose().lon);
+        assert_eq!(nav.first_person().map(|(_, eye)| eye), Some(EYE));
+    }
+
+    #[test]
+    fn a_double_click_at_street_level_zooms_nothing() {
+        let mut nav = navigation();
+
+        nav.zoom_by(1.0, DVec2::ZERO);
+        assert!(nav.controls_going());
+
+        nav.start_gesture();
+        nav.set_first_person(STREET, EYE, 0.0);
+        nav.zoom_by(1.0, DVec2::ZERO);
+        assert!(!nav.controls_going());
+    }
+
+    #[test]
+    fn the_tops_are_not_made_again_while_the_first_relief_is_waited_for() {
+        let mut nav = navigation();
+        let made = std::cell::Cell::new(0);
+        let tops = || {
+            made.set(made.get() + 1);
+            std::collections::HashMap::new()
+        };
+
+        for _ in 0..3 {
+            nav.follow(&Flat, &mut Floor, Some((0, &tops)));
+        }
+        assert_eq!(made.get(), 1);
+        assert!(!nav.relief_changed(0) && nav.relief_changed(1));
+
+        nav.follow(&Flat, &mut Floor, Some((1, &tops)));
+        assert_eq!(made.get(), 2);
     }
 
     #[test]

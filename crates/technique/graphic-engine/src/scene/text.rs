@@ -4,8 +4,8 @@
 //! the anchor by `text-anchor` and moved by `text-offset`; one quad per glyph, as the labels' layer uploads them, its ink
 //! box and its layout box (what an icon fitted to the text frames); an icon laid out around the same anchor, or stretched
 //! to its text (`layout_icon`, `MapLibre`'s `icon-text-fit`). The glyphs' metrics are the caller's (`isard-layers`'
-//! `labels::glyphs` reads them from their ranges); this knows no file. Checked against the page's shaping it replaced
-//! (`data/text-shaping.json`, `tests/text_shaping.rs`) and its icon layout (`data/icon-layout.json`,
+//! `labels::glyphs` reads them from their ranges); this knows no file. Checked against recorded shapings
+//! (`data/text-shaping.json`, `tests/text_shaping.rs`) and icon layouts (`data/icon-layout.json`,
 //! `tests/icon_layout.rs`).
 
 use glam::DVec2;
@@ -37,6 +37,7 @@ pub struct Placed {
 }
 
 /// Where a text stands around its anchor (`MapLibre`'s `text-anchor`): the side or corner of its ink box at the anchor
+/// (isard's own choice: `MapLibre` places the layout box)
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Anchor {
     /// The box's middle
@@ -94,8 +95,8 @@ impl Anchor {
     }
 }
 
-/// How a label's text is laid out (`MapLibre`'s `text-size`, `text-max-width`, `text-line-height`, `text-anchor`,
-/// `text-offset`)
+/// How a label's text is laid out (`MapLibre`'s `text-size`, `text-max-width`, `text-line-height`,
+/// `text-letter-spacing`, `text-anchor`, `text-offset`)
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TextLayout {
     /// The text's size (CSS pixels)
@@ -104,6 +105,8 @@ pub struct TextLayout {
     pub max_width: f64,
     /// From one baseline to the next (ems)
     pub line_height: f64,
+    /// Added to each character's advance (ems)
+    pub letter_spacing: f64,
     /// Where the text stands around its anchor
     pub anchor: Anchor,
     /// How far it is moved from there (ems, right and down)
@@ -139,28 +142,33 @@ pub struct Shaped {
 struct Char {
     glyph: Option<Placed>,
     scale: f64,
+    /// Added to its advance, whatever its scale (pixels at `EM`)
+    spacing: f64,
     space: bool,
 }
 
 impl Char {
-    /// How far the pen moves past it (pixels at `EM`): its glyph's advance, a quarter of an em for a space without one
+    /// How far the pen moves past it (pixels at `EM`): its glyph's advance, a quarter of an em for a space without one,
+    /// then the letter spacing
     fn advance(&self) -> f64 {
         let advance = self
             .glyph
             .map_or(if self.space { EM / 4.0 } else { 0.0 }, |g| f64::from(g.advance));
 
-        advance * self.scale
+        advance * self.scale + self.spacing
     }
 }
 
-/// A line's characters cut into the lines that fit `limit` (pixels at `EM`), greedily at their last space before it;
-/// a word longer than the limit stays whole
+/// A line's characters cut into the lines that fit `limit` (pixels at `EM`), greedily at their last space before it
+/// (isard's own choice: `MapLibre` balances the lines' lengths), the spaces round each line left out; a word longer
+/// than the limit stays whole
 fn wrap(line: Vec<Char>, limit: f64, wrapped: &mut Vec<Vec<Char>>) {
+    let first = wrapped.len();
     let mut current = Vec::new();
     let mut width = 0.0;
     let mut last_space = None;
 
-    for c in line {
+    for c in without_outer_spaces(line) {
         current.push(c);
         width += c.advance();
         if c.space {
@@ -178,6 +186,36 @@ fn wrap(line: Vec<Char>, limit: f64, wrapped: &mut Vec<Vec<Char>>) {
         }
     }
     wrapped.push(current);
+    for line in &mut wrapped[first..] {
+        *line = without_outer_spaces(std::mem::take(line));
+    }
+}
+
+fn without_outer_spaces(mut line: Vec<Char>) -> Vec<Char> {
+    while line.last().is_some_and(|c| c.space) {
+        line.pop();
+    }
+
+    let start = line.iter().position(|c| !c.space).unwrap_or(0);
+
+    line.drain(..start);
+    line
+}
+
+/// Whether a text's letters can be spaced: not in Arabic, whose letters join. `MapLibre`'s
+/// `allowsLetterSpacing` asks it of every cursive script; isard knows Arabic's blocks alone
+#[must_use]
+pub fn allows_letter_spacing(text: &str) -> bool {
+    !text.chars().any(|c| {
+        matches!(
+            c,
+            '\u{600}'..='\u{6ff}'
+                | '\u{750}'..='\u{77f}'
+                | '\u{8a0}'..='\u{8ff}'
+                | '\u{fb50}'..='\u{fdff}'
+                | '\u{fe70}'..='\u{feff}'
+        )
+    })
 }
 
 /// A text's glyphs on their lines, placed around the anchor by their ink's box. `glyph` gives a character's glyph in a
@@ -205,6 +243,7 @@ pub fn shape<Font: Copy>(
                 line.push(Char {
                     glyph: glyph(part.font, c),
                     scale: part.scale,
+                    spacing: layout.letter_spacing * EM,
                     space: c.is_whitespace(),
                 });
             }
@@ -231,7 +270,8 @@ pub fn shape<Font: Copy>(
         }
         height += layout.line_height * EM * scale;
 
-        let width: f64 = line.iter().map(Char::advance).sum();
+        // Without the spacing after its last letter
+        let width = line.iter().map(Char::advance).sum::<f64>() - line.last().map_or(0.0, |c| c.spacing);
         let mut pen = -width / 2.0;
 
         widest = widest.max(width);
@@ -458,11 +498,12 @@ pub fn layout_icon(icon: &IconImage, layout: &IconLayout) -> Option<LaidIcon> {
     let (xs, ys): (Pieces, Pieces) = match layout.text {
         Some(text) if layout.fit != IconFit::None => {
             let [top, right, bottom, left] = layout.padding;
+            let [right_by, down_by] = layout.offset.map(|offset| offset * layout.size);
             let [x0, y0, x1, y1] = [
-                f64::from(text[0]) - left,
-                f64::from(text[1]) - top,
-                f64::from(text[2]) + right,
-                f64::from(text[3]) + bottom,
+                f64::from(text[0]) - left + right_by,
+                f64::from(text[1]) - top + down_by,
+                f64::from(text[2]) + right + right_by,
+                f64::from(text[3]) + bottom + down_by,
             ];
             // The fixed parts at the image's own size; an axis not stretched at the icon's size, centered on the text
             let own = 1.0 / icon.pixel_ratio;
@@ -560,6 +601,7 @@ mod tests {
         size: EM,
         max_width: 1.0,
         line_height: 1.2,
+        letter_spacing: 0.0,
         anchor: Anchor::Center,
         offset: [0.0, 0.0],
     };
@@ -624,6 +666,32 @@ mod tests {
 
         assert_eq!(double.bounds, [-10.0, -10.0, 10.0, 10.0]);
         assert_eq!(&double.quads[0][5..10], &[0.0, 0.0, 16.0, 16.0, 2.0]);
+    }
+
+    #[test]
+    fn the_spaces_round_a_line_take_no_room() {
+        let layout = |text: &str| shape(&one(text), any, &LAYOUT).expect("ink").layout;
+
+        assert_eq!(layout("ab \ncd"), layout("ab\ncd"));
+        assert_eq!(layout("ab  cd"), layout("ab cd"));
+    }
+
+    #[test]
+    fn letters_are_spaced_between_them_only() {
+        let layout = |letter_spacing| TextLayout {
+            letter_spacing,
+            max_width: 10.0,
+            ..LAYOUT
+        };
+        let width = |letter_spacing| {
+            let shaped = shape(&one("abc"), any, &layout(letter_spacing)).expect("ink");
+
+            shaped.layout[2] - shaped.layout[0]
+        };
+
+        assert!((width(0.5) - width(0.0) - EM as f32).abs() < 1e-4);
+        assert!(allows_letter_spacing("Océan Atlantique"));
+        assert!(!allows_letter_spacing("المغرب"));
     }
 
     #[test]

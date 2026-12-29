@@ -1,7 +1,6 @@
 //! The services' contract (`tests/fixtures/services.json`): each request made to the Géoplateforme and to an OGC API
 //! service, answered from the servers' recorded answers, and what is read of them. The SDK's test
-//! (`packages/typescript/test/services/services.test.ts`) reads the same cases; `geocode` was written by main's
-//! TypeScript before the port.
+//! (`packages/typescript/test/services/services.test.ts`) reads the same cases.
 
 use isard_services::catalog::{ogc_api, wmts};
 use isard_services::elevation::Elevation;

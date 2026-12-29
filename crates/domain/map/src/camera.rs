@@ -1,7 +1,8 @@
 //! Perspective camera, with the same conventions as `MapLibre` (center, zoom, pitch, bearing), so camera settings move
 //! from one engine to the other unchanged.
 //!
-//! Two projections: Web Mercator (a plane) and the globe. The globe is a sphere at low zoom that blends into the
+//! Three families of views: Web Mercator (a plane), a projection's plane (`Camera::plane`: a country's conic grid, a
+//! UTM zone, a polar grid) and the globe. The globe is a sphere at low zoom that blends into the
 //! Mercator plane between zooms 5 and 7 (`GLOBE_FULL`, `GLOBE_NONE`), later under a tilted camera, which sees much
 //! farther than its center (`globe_tilt`, up to `GLOBE_TILT_LEVELS`); above, the globe and Mercator views are the
 //! same. The sphere radius makes one zoom level mean the same scale at the center in both projections.
@@ -22,6 +23,7 @@
 //!
 //! Submodules, one subject each:
 //! - `frames`: Mercator and body coordinates, `View` and its frames of reference (local frame, ECEF, ENU).
+//! - `plane`: the plane of a projected view (`PlaneFrame`), `conic` or `transverse` as its projection is.
 //! - `globe`: the sphere of a view, its blend into the plane and how a tilt puts it off.
 //! - `first_person`: the view from an eye standing above the center (a street-level view).
 //! - `ground`: rays through screen points and where they meet the surface; the ground a point stands over.
@@ -34,6 +36,10 @@
 //! - `tiles`: how a view sees the Web Mercator tiles (`TileMeasure`), what the tiles' streaming traverses with.
 //! - `volumes`: how a view sees the bounding volumes of a 3D Tiles tileset (`StreamedVolumes`), what its streaming
 //!   traverses with.
+//! - `pose`: where the camera is and looks, as the application gives it (`Pose`).
+//! - `cube`: the six faces of a cube around a point, what an eye sees all around it.
+//! - `observer`: an observer placed in the scene (`Observer`), what a viewshed sees from.
+//! - `uniforms`: what the shaders read of a view.
 //! - `visible`: what a layer over the ground reads of the view: its squares in view (`Visible`), its look, the horizon.
 
 mod clearance;
@@ -60,7 +66,7 @@ pub mod volumes;
 pub use conic::ConicFrame;
 pub use first_person::FirstPerson;
 pub use fit::{FitBox, Padding};
-pub use frames::{METRES_PER_DEGREE, View};
+pub use frames::View;
 pub use globe::Globe;
 pub use plane::{PlaneFrame, reaches};
 pub use pose::Pose;
@@ -75,26 +81,30 @@ use std::f64::consts::PI;
 
 /// Size of the world in CSS pixels at zoom 0 (`MapLibre` convention)
 pub const TILE_SIZE: f64 = 512.0;
-/// Default pitch limit; `Camera::max_pitch` can raise it up to `PITCH_LIMIT`
+/// How much further the far plane goes over relief, whose valleys lie below the center and are seen further than the
+/// plane at its altitude: further would cost depth precision, nearer would cut deep valleys off at the horizon. isard's
+/// own
+const VALLEY_MARGIN: f64 = 1.25;
+/// Default pitch limit; `Camera::max_pitch` can raise it up to `PITCH_LIMIT`. isard's own
 pub const MAX_PITCH: f64 = 70.0;
 /// Highest pitch a camera accepts: above, the view is almost all horizon
 pub const PITCH_LIMIT: f64 = 85.0;
 /// Under a camera tilted past the horizon, the ground is drawn up to this many center distances away (where the
-/// fog of `Atmosphere` hides the edge)
+/// fog of `Atmosphere` hides the edge). isard's own
 pub const FAR_LIMIT: f64 = 100.0;
 
 /// Default lower zoom bound (`Camera::min_zoom`); on the globe the floor is lowered with the latitude (`clamp`)
 pub const MIN_ZOOM: f64 = 0.0;
 /// Default upper zoom bound (`Camera::max_zoom`)
 pub const MAX_ZOOM: f64 = 22.0;
-/// Globe projection: full sphere up to this zoom…
+/// Globe projection: full sphere up to this zoom… (both zooms isard's own)
 pub const GLOBE_FULL: f64 = 5.0;
 /// …blending into the Mercator plane up to this one
 pub const GLOBE_NONE: f64 = 7.0;
 /// Levels the blend into the plane is put off by, at most, under a tilted camera: the sphere stays up to zoom 10 for a
 /// view along the horizon (the f32 positions of the sphere are still exact to a tenth of a pixel there)
 pub const GLOBE_TILT_LEVELS: f64 = 3.0;
-/// Mercator latitude limit: Web Mercator's, `isard-geodesy`'s (the camera moves to `isard-map` with slice 7)
+/// Mercator latitude limit: Web Mercator's, `isard-geodesy`'s
 pub const MAX_LAT: f64 = isard_geodesy::crs::WEB_MERCATOR_MAX_LATITUDE;
 
 /// The map camera as the page sets it (`MapLibre` conventions): where it looks, how close and how tilted, the
@@ -216,7 +226,8 @@ impl Camera {
         }
 
         // On the globe, the zoom follows the latitude to keep the globe's size (`shift_center`): the floor is the
-        // equator's, lowered by the same amount, so the whole globe can be seen from any latitude
+        // equator's, lowered by the same amount (`MapLibre`'s `getZoomAdjustment` from the equator), so the whole globe
+        // can be seen from any latitude
         let floor = if let Some(plane) = &self.plane {
             self.min_zoom.max(plane::min_zoom(plane))
         } else if self.globe {
@@ -257,7 +268,9 @@ impl Camera {
         let pitch = self.pitch.to_radians();
         let center_distance = 0.5 * self.height / (FOV / 2.0).tan();
         let globe = self.globe();
-        // Far plane: just past the furthest ground point visible at the top of the screen…
+        // `MapLibre`'s near and far planes (`MercatorTransform`, `_calculateNearFarZ`), without its terms for the
+        // horizon and for a center below sea level. Far plane: just past the furthest ground point visible at the top
+        // of the screen, by the law of sines…
         let top_angle = (PI / 2.0 - pitch - FOV / 2.0).max(0.01);
         let top_half = (FOV / 2.0).sin() * center_distance / top_angle.sin();
         // (past the horizon, at `FAR_LIMIT` center distances)
@@ -269,7 +282,7 @@ impl Camera {
         }
         // Valleys of the relief lie below the center: some margin
         if self.elevation != 0.0 {
-            far *= 1.25;
+            far *= VALLEY_MARGIN;
         }
 
         let near = self.height / 50.0;
@@ -362,10 +375,7 @@ mod tests {
 
         c.width = 1000.0;
         c.height = 650.0;
-        c.first_person = Some(FirstPerson {
-            height: 2.5,
-            fov: 75f64.to_radians(),
-        });
+        c.first_person = Some(FirstPerson { height: 2.5, fov: 75.0 });
         c.pitch = 120.0;
 
         let center = c.center;
@@ -455,13 +465,9 @@ mod tests {
             c.zoom_at(0.3, at);
 
             let after = c.ground(&c.view(), at.x, at.y).unwrap();
+            let pixels = (before - after).length() * c.view().world_size;
 
-            assert!(
-                (before - after).length() < 1e-4,
-                "globe {}: {}",
-                c.globe,
-                (before - after).length()
-            );
+            assert!(pixels < 0.01, "globe {}: {pixels} pixels", c.globe);
         }
     }
 
@@ -869,6 +875,27 @@ mod tests {
     }
 
     #[test]
+    fn a_model_in_a_polar_grid_is_as_large_as_the_ground_under_it() {
+        // `proj -S EPSG:3413` at 45° W 60° N: a scale factor of 1.03943 both ways, 2 349 829 m from the pole on each
+        // axis at 0° E
+        for lon in [-45.0, 0.0] {
+            let mut c = Camera::new(lon, 60.0, 12.0);
+
+            (c.width, c.height) = (1200.0, 800.0);
+            c.plane = Projection::from_epsg(3413);
+
+            let view = c.view();
+            let frame = view.enu_matrix(DVec3::new(lon, 60.0, 0.0));
+
+            for axis in [frame.x_axis, frame.y_axis] {
+                let stretch = axis.truncate().length() / view.pixels_per_metre(60.0);
+
+                assert!((stretch - 1.039_43).abs() < 1e-5, "{stretch}");
+            }
+        }
+    }
+
+    #[test]
     fn enu_frames_on_the_plane() {
         // At the center, on the ground: the origin of the local frame, east right, north up the screen (y south), the
         // scale of Web Mercator at that latitude
@@ -913,8 +940,8 @@ mod tests {
             let m = v.enu_matrix(DVec3::new(lon, lat, 500.0));
             let (e, n, u) = (m.x_axis.truncate(), m.y_axis.truncate(), m.z_axis.truncate());
 
-            // A rigid frame scaled to the sphere: orthogonal axes of k pixels per metre, east × north = up once the local
-            // frame's y (south) is flipped back, as the view does
+            // A rigid frame scaled to the sphere: orthogonal axes of k pixels per metre, east × north = up once the
+            // local frame's y (south) is flipped back, as the view does
             for axis in [e, n, u] {
                 assert!((axis.length() / k - 1.0).abs() < 1e-9);
             }
@@ -1203,7 +1230,17 @@ mod tests {
         assert!(tall.zoom < flat.zoom - 0.5, "{} {}", tall.zoom, flat.zoom);
         // Turned around the ground under it, as it will be once set
         assert!(tall.elevation.abs() < 1e-9);
-        assert!(corners_on_screen(&tall, tower).iter().all(Option::is_some));
+
+        // Its eight corners inside the viewport less the padding, one of them against it (as close as it fits)
+        let margins: Vec<f64> = corners_on_screen(&tall, tower)
+            .into_iter()
+            .map(|p| p.expect("in sight"))
+            .map(|p| p.x.min(p.y).min(c.width - p.x).min(c.height - p.y))
+            .collect();
+        let nearest = margins.iter().copied().fold(f64::INFINITY, f64::min);
+
+        assert_eq!(margins.len(), 8);
+        assert!((nearest - 20.0).abs() < 0.1, "{margins:?}");
     }
 
     #[test]
@@ -1254,8 +1291,8 @@ mod tests {
         // On the globe, none
         assert_eq!(globe(0.5).view().copies(), Vec::<f64>::new());
 
-        // Tilted to the horizon a few levels in, none: the ground past a quarter of a world is a few rows of pixels there,
-        // and each copy draws the ground and the layers again
+        // Tilted to the horizon a few levels in, none: the ground past a quarter of a world is a few rows of pixels
+        // there, and each copy draws the ground and the layers again
         let mut tilted = Camera::new(2.35, 48.85, 6.0);
 
         tilted.width = 1280.0;
@@ -1460,8 +1497,25 @@ mod tests {
     fn a_street_level_eye_is_not_moved() {
         let mut c = camera();
 
-        c.first_person = Some(FirstPerson { height: 1.7, fov: 1.2 });
+        c.first_person = Some(FirstPerson { height: 1.7, fov: 70.0 });
 
         assert!(!c.keep_eye_above(2.0, |_| Some(1000.0)));
+    }
+
+    #[test]
+    fn a_height_on_the_globe_is_shown_above_its_own_ground_not_along_the_view_s_vertical() {
+        let mut camera = Camera::new(0.0, 0.0, 2.0);
+
+        (camera.width, camera.height) = (800.0, 800.0);
+
+        let view = camera.view();
+        // A satellite 420 km up, 40° to the east
+        let (at, _) = view
+            .screen_point(mercator(40.0, 0.0), 420_000.0, 0.0, (800.0, 800.0))
+            .expect("in front of the horizon");
+        let clip = view.view_proj * view.geodetic(DVec3::new(40.0, 0.0, 420_000.0)).extend(1.0);
+        let expected = f64::midpoint(clip.x / clip.w, 1.0) * 800.0;
+
+        assert!((at.x - expected).abs() < 0.1, "{} {expected}", at.x);
     }
 }

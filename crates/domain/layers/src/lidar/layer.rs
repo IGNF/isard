@@ -36,7 +36,7 @@ use isard_graphic_engine::renderer::meshes::vertices::points::STRIDE;
 use isard_graphic_engine::renderer::picking::{Hit, Nodes};
 use isard_graphic_engine::renderer::points::PointDraws;
 use isard_graphic_engine::spatial::HAS_CONTENT;
-use isard_graphic_engine::streaming::{NextUpdate, Streaming};
+use isard_graphic_engine::streaming::{Motion, NextUpdate, Streaming};
 use isard_map::camera::volumes::StreamedVolumes;
 use isard_map::map::host::LayerHost;
 use isard_map::map::layer::FrameScene;
@@ -142,10 +142,10 @@ impl Opened {
 /// `verticalOffset`): each, when said, over what a file says
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct PointCloudCrs {
-    /// Its altitudes are above the geoid (NGF-IGN69), raised by the RAF20 geoid height; else as the file's CRS says
+    /// Its altitudes are above the geoid (NGF-IGN69), raised by the geoid's height; else as the file's CRS says
     /// (Lambert 93 and the CC zones, a WKT naming IGN69 or NGF: `isard_geodesy::file_crs::geoid_by_default`)
     pub geoid: Option<bool>,
-    /// Metres of a unit of z; else the WKT's vertical unit, else 1
+    /// Metres of a unit of z; else the WKT's vertical unit (its projected one when it names no vertical), else 1
     pub vertical_scale: Option<f64>,
     /// Metres added to its altitudes where it stands (after the scale and the geoid); else 0
     pub vertical_offset: Option<f64>,
@@ -215,14 +215,14 @@ impl Loading {
 }
 
 /// The points of a node on the GPU, and where they are
-struct NodePoints {
+struct DrawnNode {
     points: UploadedPoints,
     anchor: Anchor,
     /// The frame that last drew them
     used: u64,
 }
 
-impl NodePoints {
+impl DrawnNode {
     /// Bytes of their vertices on the GPU
     fn bytes(&self) -> usize {
         self.points.count as usize * STRIDE
@@ -260,7 +260,7 @@ pub struct PointCloudLayer {
     /// The application's own files, asked for each cell (`Files::Asked`)
     own: Option<OwnFiles>,
     /// Which nodes the view wants, draws and asks for; each one's points on the GPU, held by its node
-    streaming: Streaming<NodePoints>,
+    streaming: Streaming<DrawnNode>,
     /// Its files once their head is read, by their number in the source
     clouds: Vec<Option<Cloud>>,
     /// The requests in flight, by node
@@ -284,7 +284,7 @@ pub struct PointCloudLayer {
     /// only if one changed
     seen: Option<(DMat4, DVec2, f64, f64, u64)>,
     /// Contents let go, freed at the next frame (the last one may still list them)
-    released: Vec<NodePoints>,
+    released: Vec<DrawnNode>,
     /// The next update the streaming needs, and the frame asked for it
     next_update: NextUpdate,
     /// Counters of the last frame
@@ -293,7 +293,7 @@ pub struct PointCloudLayer {
 }
 
 /// A streaming without a tree yet; the nodes kept besides the view's left to the map's GPU memory budget (`unloadable_nodes`)
-fn new_streaming() -> Streaming<NodePoints> {
+fn new_streaming() -> Streaming<DrawnNode> {
     Streaming::new(DVec3::ZERO, PointStyle::default().max_error, usize::MAX)
 }
 
@@ -378,6 +378,7 @@ impl PointCloudLayer {
         self.queue.clear();
         self.clouds.clear();
         self.drawn.clear();
+        self.auto_intensity = None;
         self.seen = None;
     }
 
@@ -422,8 +423,8 @@ impl PointCloudLayer {
         self.host.redraw();
     }
 
-    /// Requests a second at most from now on (a server limiting them: `lidar::files::requests_per_second`); infinite
-    /// for none
+    /// Requests a second at most from now on (a server limiting them: `Opened::requests_per_second`); infinite
+    /// for no limit, as what is not a rate (0, a negative number)
     pub fn set_requests_per_second(&mut self, per_second: f64) {
         self.requests_per_second = if per_second > 0.0 { per_second } else { f64::INFINITY };
     }
@@ -470,7 +471,11 @@ impl PointCloudLayer {
         let changed = self.seen != Some(seen);
         let volumes = StreamedVolumes::new(view, None, |key| source.volume(key)).foveal();
 
-        let due = streaming.update(source, &volumes, (changed, loading.moving), self.host.now());
+        let motion = Motion {
+            changed,
+            moving: loading.moving,
+        };
+        let due = streaming.update(source, &volumes, motion, self.host.now());
 
         // A frame when the streaming needs one though nothing moves (a request waiting for its turn, a retry after a
         // failure)
@@ -506,8 +511,8 @@ impl PointCloudLayer {
     }
 
     /// Whether nodes the view wants wait for their request (wanted for too short a while as the camera moves, or held
-    /// back by the rate): still loading. Not past the budget (nothing is asked then), nor after a failure (asked again
-    /// after a pause, the layer does not hold the map back meanwhile)
+    /// back by the rate): still loading. Neither what is not there (a 404), nor what the budget has no room for (it is
+    /// not asked), nor what failed (asked again after a pause, the layer does not hold the map back meanwhile)
     fn waiting(&self) -> bool {
         let streaming = &self.streaming;
         let tree = streaming.tree();
@@ -515,7 +520,7 @@ impl PointCloudLayer {
         streaming.max_requests > 0
             && streaming.wanted().iter().any(|&node| {
                 tree.has(node, HAS_CONTENT)
-                    && !streaming.holds(node)
+                    && streaming.may_come(node)
                     && !streaming.awaits(node)
                     && !streaming.failed_before(node)
             })
@@ -576,7 +581,7 @@ impl PointCloudLayer {
 
     /// GPU memory of its nodes (bytes): what the map's budget counts
     #[must_use]
-    pub fn held(&self) -> usize {
+    pub fn gpu_bytes(&self) -> usize {
         self.streaming.held_bytes()
     }
 
@@ -622,16 +627,18 @@ impl PointCloudLayer {
         let node_points = self.streaming.content(node)?;
         let cloud = self.cloud_of(node)?;
 
-        super::pick::point(vertex, &node_points.anchor, cloud.colors)
+        super::pick::point(vertex, &node_points.anchor, &cloud.crs.units, cloud.colors)
     }
 }
 
 impl isard_map::map::layer::Layer for PointCloudLayer {
-    // What its tasks gave taken in, its nodes uploaded within the frame's upload time (one at least), then its frame
-    fn update(&mut self, frame: &crate::Frame<'_>, loading: &isard_map::map::update::FrameLoading<'_>) -> bool {
+    fn take_results(&mut self, _now: f64) {
         self.receive();
-        while self.upload_next(frame.gpu, loading.number) && self.host.now() < loading.uploads_until {}
+    }
 
+    // Its nodes uploaded already, one after the other with the vector tiles and the other clouds' (`upload_next_node`):
+    // no `upload` of its own. They are selected here, as the 3D Tiles (`Tiles3dLayer::prepare`)
+    fn update(&mut self, frame: &crate::Frame<'_>, loading: &isard_map::map::update::FrameLoading<'_>) -> bool {
         Self::prepare(self, frame, &Loading::of(loading))
     }
 
@@ -645,12 +652,12 @@ impl isard_map::map::layer::Layer for PointCloudLayer {
     }
 
     // Its lit points laid over the frame once
-    fn repeats(&self) -> bool {
+    fn repeats_on_world_copies(&self) -> bool {
         false
     }
 
-    fn held(&self) -> usize {
-        Self::held(self)
+    fn gpu_bytes(&self) -> usize {
+        Self::gpu_bytes(self)
     }
 
     fn unloadable(
@@ -714,13 +721,6 @@ impl Drop for PointCloudLayer {
         for request in requests {
             self.stop(request);
         }
-    }
-}
-
-/// What the tasks of the point clouds among `layers` gave, taken in by each (the frame's first step)
-pub fn receive_all<T: Layer>(layers: &mut Layers<T>) {
-    for cloud in point_clouds_mut(layers) {
-        cloud.receive();
     }
 }
 

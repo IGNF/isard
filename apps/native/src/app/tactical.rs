@@ -12,15 +12,14 @@ use isard_graphic_engine::scene::polylines::Polylines;
 use isard_layers::defense::tactical::{self, FeatureCollection, TacticalGraphic, TacticalOptions};
 use isard_layers::feature_layers::read;
 use isard_layers::labels::candidates::DEFAULT_FONT;
+use isard_layers::labels::glyphs::GLYPHS_URL;
 use isard_layers::labels::placement::SymbolStyle;
 use isard_layers::maplibre_style::color::parse_css_color;
-use isard_system::Request;
-use isard_system::native::Network;
+use isard_layers::xyz::download::{ATTEMPTS, RETRY_PAUSE};
+use isard_system::native::{Network, Thread, block_on};
+use isard_system::{Fetch as _, Request, Retried};
 use serde::Deserialize;
 use serde_json::{Value as JsonValue, json};
-
-/// The glyph files the labels' texts are shaped with: `OpenFreeMap`'s, the SDK's by default (`GLYPHS_URL`)
-const GLYPHS_URL: &str = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf";
 
 /// Code points per glyph file
 const RANGE: u32 = 256;
@@ -94,14 +93,31 @@ pub fn add_tactical_graphics(
 }
 
 /// The glyph ranges read through `http` from `OpenFreeMap`'s fonts, as the page's `Glyphs` fetches them: none for a
-/// range not found, its characters then blank
+/// range not found, its characters then blank. A request that fails is asked again (`Retried`, as often as a tile); one
+/// that still fails is said, once for all the ranges
 pub fn glyphs_from(http: &Network) -> impl FnMut(&str, u32) -> Option<Vec<u8>> {
+    let mut told = false;
+
     move |font, start| {
         let url = GLYPHS_URL
             .replace("{fontstack}", &font.replace(' ', "%20"))
             .replace("{range}", &format!("{start}-{}", start + RANGE - 1));
 
-        http.get_blocking(&Request::new(url)).ok().flatten()
+        let requests = Retried {
+            fetch: http,
+            clock: Thread,
+            attempts: ATTEMPTS,
+            pause: RETRY_PAUSE,
+        };
+
+        block_on(requests.fetch(&Request::new(&*url)))
+            .inspect_err(|error| {
+                if !std::mem::replace(&mut told, true) {
+                    isard_system::platform::warn(&format!("--tactical: labels incomplete, {url}: {error}"));
+                }
+            })
+            .ok()
+            .flatten()
     }
 }
 

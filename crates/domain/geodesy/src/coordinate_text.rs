@@ -6,11 +6,15 @@
 //! use it.
 
 /// A finite coordinate rounded to `decimals`: its sign, then its digits as one integer (`-12.345` to 2 decimals:
-/// negative, 1235). Exact while that integer is under 2⁶⁴ (a coordinate of 10⁷ metres, up to 12 decimals)
+/// negative, 1235). The product is a float: a value halfway between two decimals may go either way, and the digits
+/// past the sixteenth mean nothing
 fn rounded(value: f64, decimals: u32) -> (bool, u64) {
     let scale = 10f64.powi(decimals as i32);
 
-    (value.is_sign_negative(), (value.abs() * scale).round() as u64)
+    let digits = (value.abs() * scale).round() as u64;
+
+    // Nothing left of a value rounded to zero, its sign neither
+    (value < 0.0 && digits > 0, digits)
 }
 
 /// The decimal digits of `number`, most significant first
@@ -63,17 +67,14 @@ fn write(value: f64, decimals: u32, thousands: Option<char>, decimal_mark: char)
 }
 
 /// A coordinate as French writes it, with exactly `decimals` decimals: its thousands apart by a narrow no-break space
-/// (U+202F), a decimal comma (`1 234 567`, `-2 000,50`). The same text as JavaScript's
-/// `toLocaleString('fr-FR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })` for a finite value,
-/// except at an exact tie of its shortest decimal writing (`1.005` to 2 decimals: `1,00` here, as the binary value is
-/// just under; `1,01` there)
+/// (U+202F), a decimal comma (`1 234 567`, `-2 000,50`), a tie rounded away from zero
 #[must_use]
 pub fn french(value: f64, decimals: u32) -> String {
     write(value, decimals, Some('\u{202f}'), ',')
 }
 
-/// A coordinate with exactly `decimals` decimals, a decimal point and nothing between its thousands (`1234567.50`): the
-/// same text as JavaScript's `toFixed(decimals)` for a finite value
+/// A coordinate with exactly `decimals` decimals, a decimal point and nothing between its thousands (`1234567.50`), a
+/// tie rounded away from zero
 #[must_use]
 pub fn plain(value: f64, decimals: u32) -> String {
     write(value, decimals, None, '.')
@@ -91,14 +92,16 @@ mod tests {
         assert_eq!(french(1234.0, 0), "1\u{202f}234");
         assert_eq!(french(0.05, 2), "0,05");
         assert_eq!(french(2.352_221_9, 6), "2,352222");
-        assert_eq!(french(-0.0001, 0), "-0");
+        assert_eq!(french(-0.0001, 0), "0");
     }
 
     #[test]
-    fn plain_writes_as_to_fixed() {
+    fn plain_writes_digits_and_a_point() {
         assert_eq!(plain(652_000.4, 0), "652000");
         assert_eq!(plain(48.856_614, 6), "48.856614");
         assert_eq!(plain(-1234.5, 1), "-1234.5");
         assert_eq!(plain(0.5, 0), "1");
+        assert_eq!(plain(-0.0, 0), "0");
+        assert_eq!(plain(-0.001, 2), "0.00");
     }
 }

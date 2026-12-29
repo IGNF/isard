@@ -4,16 +4,9 @@
  * these stay synchronous and a page without a plan compiles none of it.
  */
 
-import { bytesOfBase64 } from '../util/base64.ts';
+import { embeddedModule } from '../util/embedded-module.ts';
 import { initSync } from '../wasm/isard_defense.js';
-import defenseBytes from '../wasm/isard_defense_wasm.js';
+import embedded from '../wasm/isard_defense_wasm.js';
 
-let ready = false;
-
-/** The defense module ready: compiled from the package's bytes the first time, on the page */
-export const defenseModule = (): void => {
-  if (ready) return;
-  if (defenseBytes === undefined) throw new Error("isard: the defense module is the page's, not a worker's");
-  initSync({ module: new WebAssembly.Module(bytesOfBase64(defenseBytes)) });
-  ready = true;
-};
+/** The defense module ready */
+export const defenseModule = /* @__PURE__ */ embeddedModule('defense', embedded, initSync);

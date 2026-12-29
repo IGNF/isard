@@ -440,7 +440,7 @@ impl Labels {
         };
 
         if !same && !follow {
-            return self.place_anew(scene, grid, key);
+            return self.place_anew(scene, grid, &key);
         }
         for &r in self.placed.iter().flat_map(|(_, boxes)| boxes) {
             grid.insert(r);
@@ -454,7 +454,7 @@ impl Labels {
 
     /// A placement worked out anew, `key` its key: each label tested against the grid in its order, a label no longer
     /// placed fading out; waits for nothing
-    fn place_anew(&mut self, scene: &Scene, grid: &mut collisions::BoxGrid, key: PlaceKey) -> bool {
+    fn place_anew(&mut self, scene: &Scene, grid: &mut collisions::BoxGrid, key: &PlaceKey) -> bool {
         self.begin(key);
         self.go_on(scene, grid, &mut || false);
         self.commit();
@@ -494,7 +494,7 @@ impl Labels {
 
                 return true;
             }
-            self.begin(key);
+            self.begin(&key);
         }
 
         self.go_on(scene, grid, stop)
@@ -550,8 +550,8 @@ impl Labels {
     }
 
     /// Starts a placement worked out anew of key `key`: its states from nothing, the curved glyphs' from the last
-    fn begin(&mut self, key: PlaceKey) {
-        let moved = self.anew.replace(key).is_some_and(|last| !last.same_camera(&key));
+    fn begin(&mut self, key: &PlaceKey) {
+        let moved = self.anew.replace(*key).is_some_and(|last| !last.same_camera(key));
         // The buffer of the placement before the last reused for the new states
         let mut visible = std::mem::take(&mut self.previous);
 
@@ -559,7 +559,7 @@ impl Labels {
         visible.clear();
         visible.resize(self.visible.len(), 0.0);
         self.pending = Some(Pending {
-            key,
+            key: *key,
             next: Some(0),
             visible,
             glyph_state: self.glyph_state.clone(),
@@ -749,6 +749,49 @@ mod tests {
 
         // The camera still, another box as far over it: placed at its size, hidden
         assert!(!place(&camera, Some([310.0, 280.0, 500.0, 298.0])));
+    }
+
+    #[test]
+    fn a_camera_turned_orthographic_where_it_stands_places_the_labels_again() {
+        let mut camera = Camera::new(2.35, 48.85, 16.0);
+
+        camera.width = 800.0;
+        camera.height = 600.0;
+        camera.pitch = 60.0;
+
+        // A label some 200 pixels north of the center: elsewhere on the screen through parallel rays
+        let north = Label {
+            merc: camera.center - DVec2::new(0.0, 200.0 / camera.world_size()),
+            ..label(0.0, 40.0, false)
+        };
+        let boxes = |labels: &mut Labels, camera: &Camera| {
+            let view = camera.view();
+            let scene = Scene {
+                camera,
+                view: &view,
+                relief: None,
+                copies: &[],
+            };
+
+            labels.place(&scene, &mut collisions::BoxGrid::new(800.0, 600.0), true);
+
+            labels.placed.as_ref().map(|(_, boxes)| boxes.clone())
+        };
+        let mut labels = Labels::default();
+
+        labels.set(vec![north], 1, 0);
+
+        let perspective = boxes(&mut labels, &camera);
+
+        camera.orthographic = true;
+
+        let again = boxes(&mut labels, &camera);
+
+        assert_ne!(again, perspective);
+
+        // As if it had always been so
+        labels.placed = None;
+        assert_eq!(again, boxes(&mut labels, &camera));
     }
 
     #[test]

@@ -19,39 +19,30 @@ import type { TaskAsked } from '../decoding/tasks.ts';
 import type { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
 import type { Style, StyleLayer } from '../style/style.ts';
-import { GLYPHS_URL } from './glyphs.ts';
-import { type LoadedSprite, loadSprites, spriteSources } from './icons.ts';
+import type { FurnitureOptions, LabelsOptions, LampsOptions, TreesOptions } from '../types.api.ts';
+import { decodeSheet } from './icons.ts';
 import type { SymbolLayer } from './symbols.api.ts';
 import { VectorLayer, type VectorsOptions } from './vectors.api.ts';
 import { VectorLayerBase } from './vectors.ts';
 import { VectorLayerCompanions } from './vectortiles/companions.ts';
 import type { PlacementLayers, VectorTilesContext } from './vectortiles/context.ts';
-import {
-  type FurnitureOptions,
-  furniture,
-  type LampsOptions,
-  lamps,
-  type TreesOptions,
-  trees,
-} from './vectortiles/models.ts';
-import type { TileRequests } from './vectortiles/requests.ts';
-import { flatExtrusion, type LoadedStyle, loadVectorStyle } from './vectortiles/style.ts';
+import { furniture, lamps, trees } from './vectortiles/models.ts';
+import { keptLayers, type LoadedStyle, loadVectorStyle } from './vectortiles/style.ts';
 import { OPENFREEMAP_STYLES, PLAN_STYLES, styleAttribution, VECTOR_BASEMAPS } from './vectortiles/styles.api.ts';
 
-/** Milliseconds between two updates of the tiles of a layer while the camera moves */
-const VECTOR_MOVE_REFRESH_MS = 250;
+/** Which of the style's symbol layers `layers`, the application's function, keeps (`keptLayers`). Its failure is
+ * reported here */
+const labelsKept = (all: readonly StyleLayer[], layers: (layer: StyleLayer) => boolean): Uint8Array => {
+  try {
+    return keptLayers(all, (l) => l.type === 'symbol' && layers(l));
+  } catch (error) {
+    console.warn("isard: a symbol layer's style", error);
+    throw error;
+  }
+};
 
 // The names the package and its tests import from here, now made in `vectortiles/`
 export { OPENFREEMAP_STYLES, PLAN_STYLES, styleAttribution, VECTOR_BASEMAPS };
-
-/** The options of `VectorTiles.labels` */
-export interface LabelsOptions {
-  /** The style's symbol layers shown (default: all) */
-  layers?: (layer: StyleLayer) => boolean;
-  /** Hidden by the solids before them (the buildings, the trees, the models) and lifted onto the roofs (default: when
-   * these tiles raise buildings; `true` for buildings raised by others, a `<VectorGeometry>` of the same style) */
-  occluded?: boolean;
-}
 
 /** Whether a layer of the basemap raises its buildings: its extrusions, or a style layer `fill-extrusion` of its
  * vectors shown */
@@ -69,7 +60,7 @@ export interface VectorTilesOptions {
   /** Credits of the tiles, shown while its vector layers are on the map (default: OpenFreeMap's for its styles, the
    * IGN's for PLAN.IGN's) */
   attribution?: string;
-  /** @internal The style's `fill-extrusion` layers drawn as flat fills in their color (`flatExtrusion`): the map's
+  /** @internal The style's `fill-extrusion` layers drawn as flat fills in their color: the map's
    * basemap, a backdrop */
   flatBuildings?: boolean;
 }
@@ -97,12 +88,11 @@ export class VectorTiles {
   /**
    * Its workers are the map's (shared by every `VectorTiles` of the map, a source tile kept once for all of them),
    * unless `workers` asks for another count than the map's: then it has workers of its own. Its style is
-   * loaded by the engine (`loadStyle`, given by the SDK's tests, which have no engine)
+   * loaded by the engine
    */
   constructor(
     private readonly map: GeoMap,
     options: VectorTilesOptions = {},
-    loadStyle: (style: string | Style) => Promise<LoadedStyle> = loadVectorStyle,
   ) {
     const { pool, own } = map.vectorTasks(options.workers);
 
@@ -114,19 +104,17 @@ export class VectorTiles {
     const style = options.style ?? OPENFREEMAP_STYLES.positron;
 
     this.attribution = options.attribution ?? styleAttribution(style);
-    this.ready = options.flatBuildings
-      ? loadStyle(style).then((loaded) => ({
-          ...loaded,
-          style: { ...loaded.style, layers: loaded.style.layers.map(flatExtrusion) },
-        }))
-      : loadStyle(style);
+
+    const loaded = loadVectorStyle(style, options.flatBuildings ?? false);
+
+    this.ready = loaded.then(({ engineStyle: _, ...said }) => said);
     // Reported once here; `ready`, the raster tiles and the labels fail with it
     this.ready.catch((error: unknown) => {
       if (!this.destroyed) console.warn('isard: vector tiles', error);
     });
     this.context = {
       map,
-      ready: this.ready,
+      ready: loaded,
       layers: this.layers,
       cleanup: this.cleanup,
       iconPrefix: this.iconPrefix,
@@ -143,57 +131,43 @@ export class VectorTiles {
       },
       runTileTask: (asked, signal, affinity) => this.runTileTask(asked, signal, affinity),
       broadcastPlacementLayers: (select) => this.broadcastPlacementLayers(select),
-      loadSprites: (sprite) => this.loadSprites(sprite),
       addSprites: () => this.addSprites(),
-      followView: (layer, update, requests, moving) => {
-        this.followView(layer, update, requests, moving);
-      },
       stopWith: (layer, stop) => {
         this.stopWith(layer, stop);
       },
     };
   }
 
-  /** The style's sprites (their JSON and their images), loaded once, for the fill patterns and the icons */
-  private sprites: Promise<LoadedSprite[]> | undefined;
+  /** The style's sprites loaded, for the fill patterns and the icons, and given to the map's icons */
+  private sprites: Promise<void> | undefined;
+  /** One of the sprites failed: they are asked for again by the next layer */
+  private spritesMissing = false;
 
-  /** The style's sprites, kept once all of them came: one that failed is asked for again by the next layer */
-  private loadSprites(sprite: Style['sprite']): Promise<LoadedSprite[]> {
-    if (this.sprites) return this.sprites;
+  /** Loads the style's sprites and gives them to the map's icons (under `iconPrefix`), once: the engine cuts the
+   * labels' icons and the fills' patterns from them */
+  private addSprites(): Promise<void> {
+    if (!this.sprites || this.spritesMissing) {
+      this.spritesMissing = false;
+      this.sprites = this.loadSprites();
+    }
 
-    const wanted = spriteSources(sprite).length;
-    const loading: Promise<LoadedSprite[]> = loadSprites(sprite)
-      .catch(() => [])
-      .then((loaded) => {
-        if (loaded.length < wanted && this.sprites === loading) {
-          console.warn(
-            `isard: ${wanted - loaded.length} of the style's sprites not loaded, its icons and patterns missing`,
-          );
-          this.sprites = undefined;
-        }
-
-        return loaded;
-      });
-
-    this.sprites = loading;
-
-    return loading;
+    return this.sprites;
   }
 
-  /** The style's sprites added to the map's icons, once */
-  private spritesAdded: Promise<void> | undefined;
+  private async loadSprites(): Promise<void> {
+    const { engineStyle } = await this.context.ready;
 
-  /** The style's sprites given to the map's icons (under `iconPrefix`), once: the engine cuts the labels' icons and
-   * the fills' patterns from them */
-  private addSprites(): Promise<void> {
-    this.spritesAdded ??= this.ready.then(async ({ style }) => {
-      if (!style.sprite) return;
-      (await this.loadSprites(style.sprite)).forEach((sprite) => {
-        if (!this.destroyed) this.map.icons.addSprite(this.iconPrefix, sprite);
-      });
-    });
+    if (this.destroyed) return;
 
-    return this.spritesAdded;
+    const highDensity = typeof devicePixelRatio === 'number' && devicePixelRatio > 1;
+    const missing = await engineStyle.loadSprites(highDensity, decodeSheet);
+
+    if (this.destroyed) return;
+    if (missing > 0) {
+      console.warn(`isard: ${missing} of the style's sprites not loaded, its icons and patterns missing`);
+      this.spritesMissing = true;
+    }
+    this.map.icons.addSprites(this.iconPrefix, engineStyle);
   }
 
   /** Prefix of the names of its sprites' images among the map's icons */
@@ -210,7 +184,7 @@ export class VectorTiles {
 
   /** Tells the workers the style layers `select` keeps and their source, for the tasks placing things on them */
   private async broadcastPlacementLayers(select: (layer: StyleLayer) => boolean): Promise<PlacementLayers> {
-    const { style, tiles, maxzoom } = await this.ready;
+    const { style, tiles, maxzoom } = await this.context.ready;
     const layers = style.layers.filter(select);
 
     if (this.destroyed) throw new DOMException('isard: vector tiles destroyed', 'AbortError');
@@ -280,7 +254,7 @@ export class VectorTiles {
     return this.map.placeLayer(new VectorLayer(this.map, this, options), options.before, this.attribution);
   }
 
-  /** @internal What it does for vector layer `layer` until the slices of 3D Tiles and labels */
+  /** @internal What it does for vector layer `layer`: its tasks, its 3D buildings, its sprites */
   vectorCompanions(layer: VectorLayerBase, options: VectorsOptions): VectorLayerCompanions {
     return new VectorLayerCompanions(this.context, layer, options);
   }
@@ -303,20 +277,15 @@ export class VectorTiles {
 
     // Its icons from its sprites, given to the engine before its labels; with the buildings: a label in one
     // stands on its roof
-    const ready = context.ready.then(async ({ style }) => {
-      const icons = style.layers.some((l) => l.type === 'symbol' && l.layout?.['icon-image'] !== undefined);
-      const sprites = icons ? await context.loadSprites(style.sprite) : [];
+    const ready = context.ready.then(async ({ style, engineStyle }) => {
+      const kept = labelsKept(style.layers, layers);
 
-      if (icons) await context.addSprites();
+      if (!context.destroyed() && engineStyle.showsIcons()) await context.addSprites();
 
-      return {
-        glyphs: style.glyphs ?? GLYPHS_URL,
-        layers: style.layers.filter((l) => (l.type === 'symbol' && layers(l)) || l.type === 'fill-extrusion'),
-        sprites: sprites.map(({ id, index }) => ({ id, index })),
-      };
+      return { kept, engineStyle };
     });
 
-    // Reported by the style's `ready`
+    // Reported by the style's `ready`, or by `labelsKept`
     ready.catch(() => undefined);
 
     /** A vector layer of these tiles already on the map, drawing their fills and lines: its tiles bring the labels too,
@@ -340,7 +309,7 @@ export class VectorTiles {
     /** The labels' style sent to the engine, again when the basemap's buildings are raised or no longer (its tiles then
      * labelled again, on the roofs or on the ground) */
     const follow = async () => {
-      const style = await ready;
+      const { kept, engineStyle } = await ready;
       const others = context.layers.filter((l) => l !== symbols && l.worksFor !== symbols);
 
       // Its vectors' style layers known first
@@ -357,7 +326,7 @@ export class VectorTiles {
         tiles = this.vectors({ layers: () => false });
         tiles.worksFor = symbols;
       }
-      tiles.setLabels(JSON.stringify({ ...style, roofs: raised }), symbols, context.iconPrefix);
+      tiles.setLabels(engineStyle.labels(kept, raised), symbols, context.iconPrefix);
     };
     // The map not idle before its labels are given to its tiles (as MapLibre's waits for the style's sprite)
     const refresh = () => {
@@ -387,41 +356,6 @@ export class VectorTiles {
     return symbols;
   }
 
-  /**
-   * Makes a layer's tiles follow the view: `update` now and where the camera stops (`moveend`), `moving` every
-   * `VECTOR_MOVE_REFRESH_MS` while it moves, and again after a pause when tiles failed; the `requests` aborted when
-   * destroyed or the layer removed
-   */
-  private followView(
-    layer: Layer,
-    update: () => Promise<unknown>,
-    requests: TileRequests,
-    moving: () => unknown,
-  ): void {
-    const refresh = () => {
-      update().catch(() => undefined);
-    };
-    const pace = { timer: 0 };
-    const follow = () => {
-      if (pace.timer) return;
-      pace.timer = window.setTimeout(() => {
-        pace.timer = 0;
-        Promise.resolve(moving()).catch(() => undefined);
-      }, VECTOR_MOVE_REFRESH_MS);
-    };
-    const [offMove, offEnd] = [this.map.on('move', follow), this.map.on('moveend', refresh)];
-
-    requests.retryWith(refresh);
-
-    this.stopWith(layer, () => {
-      offMove();
-      offEnd();
-      clearTimeout(pace.timer);
-      requests.abortAll();
-    });
-    refresh();
-  }
-
   /** Calls `stop` when destroyed or once `layer` is removed, whichever comes first */
   private stopWith(layer: Layer, stop: () => void): void {
     const once = { done: false };
@@ -433,6 +367,16 @@ export class VectorTiles {
 
     this.cleanup.push(stopOnce);
     layer.whenRemoved.push(stopOnce);
+  }
+
+  /** @internal Whether it was removed (`remove`) */
+  get removed(): boolean {
+    return this.destroyed;
+  }
+
+  /** @internal Its vector layers on the map, but those that only bring labels: what a description puts in its order */
+  get vectorLayers(): Layer[] {
+    return this.layers.filter((l) => l instanceof VectorLayerBase && !l.worksFor && this.map.hasLayer(l));
   }
 
   /** Removes its layers from the map (those still there) and stops its workers' work */
@@ -448,15 +392,9 @@ export class VectorTiles {
     });
     this.layers.length = 0;
     this.map.dropVectorTiles(this);
-    // The page's copy of the sprites (the workers have theirs), and their icons
-    this.sprites
-      ?.then((sprites) => {
-        sprites.forEach((sprite) => {
-          sprite.image.close();
-        });
-        this.map.icons.removeSprites(this.iconPrefix);
-      })
-      .catch(() => undefined);
+    if (this.sprites) this.map.icons.removeSprites(this.iconPrefix);
+    // The engine's copy of the style, its sprites with it; a style that did not load is reported by the constructor
+    this.context.ready.then(({ engineStyle }) => engineStyle.free()).catch(() => undefined);
     this.layerStates.forEach(({ task, key }) => {
       this.pool.forgetLayerState(task, key);
     });

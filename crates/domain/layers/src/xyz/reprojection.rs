@@ -10,7 +10,7 @@
 
 use super::template::grid_tile_url;
 use glam::DVec2;
-use isard_geodesy::crs::{Crs, lon_lat, mercator};
+use isard_geodesy::crs::{Crs, WEB_MERCATOR_MAX_LATITUDE, lon_lat, longitude_near, mercator};
 use isard_graphic_engine::renderer::pages::slots::CELLS;
 
 /// Points of the mesh along each side of a tile
@@ -21,7 +21,7 @@ const MAX_BOOST: f64 = 8.0;
 /// Pixels of a mosaic at most: a coarser level beyond, nothing if even the coarsest is larger
 const MAX_MOSAIC: f64 = 2048.0 * 2048.0;
 /// The latitude past which Web Mercator's tiles stop and a polar cap begins (degrees)
-pub const CAP_LATITUDE: f64 = 85.051_128_779_806_6;
+pub const CAP_LATITUDE: f64 = WEB_MERCATOR_MAX_LATITUDE;
 
 /// The source's CRS as the planning takes it: points converted in place, two numbers each, NaN where it has none.
 /// `isard_geodesy`'s CRSs natively; in a browser, the page's geodesy module, which holds the CRSs the application
@@ -68,6 +68,51 @@ pub struct Matrix {
     pub limits: Option<[f64; 4]>,
 }
 
+/// The numbers a matrix crosses the page's boundary as, its name apart: resolution, its height, origin x and y, tile
+/// width and height, matrix width and height (infinite: unbounded), limits (first column, first row, last column, last
+/// row; NaN: none)
+pub const MATRIX_NUMBERS: usize = 12;
+
+impl Matrix {
+    /// Its numbers, in the order of `MATRIX_NUMBERS`
+    #[must_use]
+    pub fn to_numbers(&self) -> [f64; MATRIX_NUMBERS] {
+        let [x, y] = self.origin;
+        let [left, top, right, bottom] = self.limits.unwrap_or([f64::NAN; 4]);
+
+        [
+            self.resolution,
+            self.resolution_y,
+            x,
+            y,
+            self.tile_width,
+            self.tile_height,
+            self.matrix_width,
+            self.matrix_height,
+            left,
+            top,
+            right,
+            bottom,
+        ]
+    }
+
+    /// The matrix `id` of its numbers
+    #[must_use]
+    pub fn from_numbers(id: String, n: &[f64; MATRIX_NUMBERS]) -> Self {
+        Self {
+            id,
+            resolution: n[0],
+            resolution_y: n[1],
+            origin: [n[2], n[3]],
+            tile_width: n[4],
+            tile_height: n[5],
+            matrix_width: n[6],
+            matrix_height: n[7],
+            limits: (!n[8].is_nan()).then(|| [n[8], n[9], n[10], n[11]]),
+        }
+    }
+}
+
 impl From<&super::tile_matrix_set::TileMatrix> for Matrix {
     /// A level of a tile matrix set completed: its pixels square unless it says, its matrix unbounded unless it says
     fn from(m: &super::tile_matrix_set::TileMatrix) -> Self {
@@ -90,10 +135,12 @@ impl From<&super::tile_matrix_set::TileMatrix> for Matrix {
 pub struct Reprojection {
     /// Its levels, the coarsest first; none for a WMS (one image of each tile's box)
     pub matrices: Vec<Matrix>,
-    /// Longitudes and latitudes the source covers (west, south, east, north): nothing asked outside
+    /// Longitudes and latitudes the source covers (west, south, east, north; `eastward`): nothing asked outside
     pub bounds: Option<[f64; 4]>,
     /// The bounds in its CRS (minimum x, minimum y, maximum x, maximum y), a little larger for curved edges
     pub extent: Option<[f64; 4]>,
+    /// The middle longitude of an image that goes on past ±180° in its CRS (`of_image`); None for any other source
+    middle_past_antimeridian: Option<f64>,
 }
 
 /// A source tile in a plan: its URL and where it goes in the mosaic (pixels)
@@ -163,6 +210,13 @@ impl Bounds {
     fn get(self) -> Option<[f64; 4]> {
         (self.0[0] <= self.0[2]).then_some(self.0)
     }
+}
+
+/// A box of longitudes and latitudes (west, south, east, north) with its east past 180° when it is given smaller than
+/// its west: a box across the antimeridian, as RFC 7946 (5.2) and the OGC's extents write it
+#[must_use]
+pub fn eastward([west, south, east, north]: [f64; 4]) -> [f64; 4] {
+    [west, south, if east < west { east + 360.0 } else { east }, north]
 }
 
 /// The levels of tiles in longitudes and latitudes, two 256-pixel tiles side by side at level 0, rows from the north
@@ -308,33 +362,74 @@ fn one_image(template: &str, key: (i64, i64, i64), size: f64, points: &[f64], b:
     }
 }
 
+/// The box in `crs` of points at `longitudes`, from the latitude `south` to `north`, a little larger (curved edges);
+/// None where the CRS has none of them
+fn extent_of(
+    longitudes: impl Iterator<Item = f64>,
+    (south, north): (f64, f64),
+    crs: &mut dyn SourceCrs,
+) -> Option<[f64; 4]> {
+    let mut points: Vec<f64> = longitudes
+        .flat_map(|lon| (0..=8).flat_map(move |j| [lon, south + (north - south) * f64::from(j) / 8.0]))
+        .collect();
+
+    crs.forward_points(&mut points);
+
+    let b = Bounds::of(&points)?;
+    let margin = 0.01 * (b[2] - b[0]).max(b[3] - b[1]);
+
+    Some([b[0] - margin, b[1] - margin, b[2] + margin, b[3] + margin])
+}
+
 impl Reprojection {
     /// The grid of `matrices` (in any order) over `bounds` (longitudes and latitudes) in `crs`
     pub fn new(mut matrices: Vec<Matrix>, bounds: Option<[f64; 4]>, crs: &mut dyn SourceCrs) -> Self {
         matrices.sort_by(|a, b| b.resolution.total_cmp(&a.resolution));
 
+        let bounds = bounds.map(eastward);
         // The bounds' outline and inside projected: the box of the CRS around them, a little larger (curved edges)
         let extent = bounds.and_then(|[w, s, e, n]| {
-            let mut points = Vec::with_capacity(2 * 81);
+            // Across the antimeridian, both its sides: a CRS in longitudes has nothing past 180°
+            let sides: &[f64] = if e > 180.0 { &[180.0, -180.0] } else { &[] };
+            let longitudes = (0..=8)
+                .map(|i| w + (e - w) * f64::from(i) / 8.0)
+                .map(|lon| if lon > 180.0 { lon - 360.0 } else { lon })
+                .chain(sides.iter().copied());
 
-            for i in 0..=8 {
-                for j in 0..=8 {
-                    points.extend([w + (e - w) * f64::from(i) / 8.0, s + (n - s) * f64::from(j) / 8.0]);
-                }
-            }
-            crs.forward_points(&mut points);
-
-            let b = Bounds::of(&points)?;
-            let margin = 0.01 * (b[2] - b[0]).max(b[3] - b[1]);
-
-            Some([b[0] - margin, b[1] - margin, b[2] + margin, b[3] + margin])
+            extent_of(longitudes, (s, n), crs)
         });
 
         Self {
             matrices,
             bounds,
             extent,
+            middle_past_antimeridian: None,
         }
+    }
+
+    /// The grid of one image, a file's, over `bounds` (the longitudes and latitudes of its box in `crs`). An image
+    /// across the antimeridian, or in longitudes from 0° to 360°, goes on past ±180° in its CRS: a tile there is
+    /// planned a whole turn away, where the image has it (`beside_image`)
+    pub fn of_image(matrices: Vec<Matrix>, bounds: Option<[f64; 4]>, crs: &mut dyn SourceCrs) -> Self {
+        let mut grid = Self::new(matrices, bounds, crs);
+
+        if let Some([west, south, east, north]) = bounds
+            && (west < -180.0 || east > 180.0)
+        {
+            let longitudes = (0..=8).map(|i| west + (east - west) * f64::from(i) / 8.0);
+
+            grid.extent = extent_of(longitudes, (south, north), crs);
+            grid.middle_past_antimeridian = Some(f64::midpoint(west, east));
+        }
+
+        grid
+    }
+
+    /// A longitude as the source's CRS takes it: for an image that goes on past ±180°, its copy nearest the image's
+    /// middle; for any other source, as it is
+    fn beside_image(&self, lon: f64) -> f64 {
+        self.middle_past_antimeridian
+            .map_or(lon, |middle| longitude_near(lon, middle))
     }
 
     /// Whether Mercator tile `z/x/y` lies outside the longitudes and latitudes the source covers (never, for a source
@@ -349,7 +444,12 @@ impl Reprojection {
         let north_west = lon_lat(DVec2::new(x / tiles, y / tiles));
         let south_east = lon_lat(DVec2::new((x + 1.0) / tiles, (y + 1.0) / tiles));
 
-        south_east.x <= west || north_west.x >= east || north_west.y <= south || south_east.y >= north
+        // The tile, then its copies a turn east and a turn west, for a source that goes on past 180° or -180°
+        let beside = [0.0, 360.0, -360.0]
+            .iter()
+            .all(|turn| south_east.x + turn <= west || north_west.x + turn >= east);
+
+        beside || north_west.y <= south || south_east.y >= north
     }
 
     /// The level whose size (`size_of`: a pixel's, a tile's) is the nearest to `target` in ratio, the coarsest of two
@@ -386,9 +486,14 @@ impl Reprojection {
 
         let key = (i64::from(z), x as i64, y as i64);
         let step = 1.0 / CELLS as f64;
+        // The whole tile moves by the same turn, chosen at its middle
+        let middle = lon_lat_at(x + 0.5, y).x;
+        let turn = self.beside_image(middle) - middle;
 
         self.plan_mesh(template, key, size, None, crs, |i, j| {
-            lon_lat_at(x + i as f64 * step, y + j as f64 * step).to_array()
+            let at = lon_lat_at(x + i as f64 * step, y + j as f64 * step);
+
+            [at.x + turn, at.y]
         })
     }
 
@@ -420,8 +525,9 @@ impl Reprojection {
 
         self.plan_mesh(template, key, size, pixel, crs, |i, j| {
             let at = |k: usize| 2.0 * k as f64 / CELLS as f64 - 1.0;
+            let [lon, lat] = cap_lon_lat(north, at(i), at(j));
 
-            cap_lon_lat(north, at(i), at(j))
+            [self.beside_image(lon), lat]
         })
     }
 
@@ -569,21 +675,20 @@ impl Reprojection {
         let [lon, lat] = if let Some([w, s, e, n]) = self.bounds {
             [f64::midpoint(w, e), f64::midpoint(s, n)]
         } else {
-            {
-                let [l0, r0, l1, r1] =
-                    coarse
-                        .limits
-                        .unwrap_or([0.0, 0.0, coarse.matrix_width - 1.0, coarse.matrix_height - 1.0]);
-                let span = coarse.resolution * coarse.tile_width;
-                let (cx, cy) = ((l0 + l1 + 1.0) / 2.0, (r0 + r1 + 1.0) / 2.0);
-                let mut middle = [coarse.origin[0] + cx * span, coarse.origin[1] - cy * span];
+            let [l0, r0, l1, r1] =
+                coarse
+                    .limits
+                    .unwrap_or([0.0, 0.0, coarse.matrix_width - 1.0, coarse.matrix_height - 1.0]);
+            let across = coarse.resolution * coarse.tile_width;
+            let down = coarse.resolution_y * coarse.tile_height;
+            let (cx, cy) = ((l0 + l1 + 1.0) / 2.0, (r0 + r1 + 1.0) / 2.0);
+            let mut middle = [coarse.origin[0] + cx * across, coarse.origin[1] - cy * down];
 
-                if (cx + cy).is_finite() {
-                    crs.inverse_points(&mut middle);
-                    middle
-                } else {
-                    [0.0, 0.0]
-                }
+            if (cx + cy).is_finite() {
+                crs.inverse_points(&mut middle);
+                middle
+            } else {
+                [0.0, 0.0]
             }
         };
         // CRS units per pixel of a 256-pixel tile at zoom 0 there
@@ -613,6 +718,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_matrix_comes_back_from_its_numbers() {
+        let numbers = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0];
+        let matrix = Matrix::from_numbers("3".into(), &numbers);
+
+        assert_eq!((matrix.origin, matrix.tile_height), ([3.0, 4.0], 6.0));
+        assert_eq!(matrix.limits, Some([9.0, 10.0, 11.0, 12.0]));
+        assert_eq!(matrix.to_numbers(), numbers);
+
+        let unbounded = Matrix { limits: None, ..matrix };
+
+        assert_eq!(Matrix::from_numbers("3".into(), &unbounded.to_numbers()).limits, None);
+    }
+
+    #[test]
     fn a_tile_outside_the_bounds_has_no_plan() {
         let mut crs = Crs::from_epsg(2154).expect("Lambert-93 is built in");
         let grid = Reprojection::new(equirectangular(0, 3), Some([-5.5, 41.0, 10.0, 51.5]), &mut crs);
@@ -632,5 +751,113 @@ mod tests {
         );
 
         assert_eq!(url, "L:3/4/5?0,1.5,600000,0.30000000000000004&256x512");
+    }
+
+    #[test]
+    fn a_box_across_the_antimeridian_is_covered_on_both_its_sides() {
+        let mut crs = Crs::from_epsg(4326).expect("longitudes and latitudes are built in");
+        // Fiji: Suva at 178.4° east, Vanua Balavu at 178.9° west
+        let grid = Reprojection::new(equirectangular(0, 8), Some([176.8, -21.0, -178.2, -12.4]), &mut crs);
+        let mut plan = |lon: f64, lat: f64| {
+            let m = mercator(lon, lat) * 128.0;
+
+            grid.plan_tile("{z}/{x}/{y}", (7, m.x as u32, m.y as u32), 256.0, &mut crs)
+        };
+
+        assert!(plan(178.4, -18.1).is_some());
+        assert!(plan(-178.9, -17.2).is_some());
+        assert!(plan(2.35, -18.0).is_none());
+        assert!(plan(170.0, -18.0).is_none() && plan(-170.0, -18.0).is_none());
+    }
+
+    /// The grid of an image of one level, tiles of 256 pixels, over a box of its CRS (minimum x, minimum y, maximum x,
+    /// maximum y), `resolution` a pixel
+    fn image([x0, y0, x1, y1]: [f64; 4], resolution: f64, crs: &mut Crs) -> Reprojection {
+        let tiles = |length: f64| (length / resolution / 256.0).ceil();
+        let matrix = Matrix {
+            id: "0".into(),
+            resolution,
+            resolution_y: resolution,
+            origin: [x0, y1],
+            tile_width: 256.0,
+            tile_height: 256.0,
+            matrix_width: tiles(x1 - x0),
+            matrix_height: tiles(y1 - y0),
+            limits: None,
+        };
+        let bounds = crate::xyz::cog::lon_lat_bounds([x0, y0, x1, y1], crs);
+
+        Reprojection::of_image(vec![matrix], bounds, crs)
+    }
+
+    #[test]
+    fn an_image_from_180_west_to_180_east_is_planned_as_any_grid() {
+        for mut crs in [Crs::Geographic, Crs::WebMercator] {
+            let edge = crs.forward(180.0, 0.0).x;
+            let grid = image([-edge, -edge / 2.0, edge, edge / 2.0], edge / 36_000.0, &mut crs);
+            let any = Reprojection::new(grid.matrices.clone(), grid.bounds, &mut crs);
+
+            for tile in [(6, 0, 32), (6, 63, 32), (8, 0, 128), (8, 131, 90), (8, 255, 128)] {
+                let plan = grid.plan_tile("{z}/{x}/{y}", tile, 256.0, &mut crs);
+
+                assert!(plan.is_some(), "{tile:?}");
+                assert_eq!(plan, any.plan_tile("{z}/{x}/{y}", tile, 256.0, &mut crs), "{tile:?}");
+            }
+        }
+    }
+
+    /// The column of the image, in pixels, that the plan of the tile of level 8 at `lon`, on the equator, gives its
+    /// western edge; None without a plan. A tile of level 8 is 1.40625° across, its edges multiples of it from -180°
+    fn column_at(grid: &Reprojection, lon: f64, crs: &mut Crs) -> Option<f64> {
+        let x = ((lon + 180.0) / 1.40625) as u32;
+        let plan = grid.plan_tile("{z}/{x}/{y}", (8, x, 128), 256.0, crs)?;
+
+        Some(plan.sources[0].col as f64 * 256.0 + f64::from(plan.mesh[0]))
+    }
+
+    /// Whether a column is the one expected, within a hundredth of a pixel
+    fn is_column(column: Option<f64>, expected: f64) -> bool {
+        column.is_some_and(|column| (column - expected).abs() < 1e-2)
+    }
+
+    #[test]
+    fn an_image_past_180_degrees_is_shown_on_both_sides_of_the_antimeridian() {
+        let mut crs = Crs::Geographic;
+
+        // The same image written east of 180°, and west of -180°
+        for (west, east) in [(178.15, 181.85), (-181.85, -178.15)] {
+            let grid = image([west, -5.0, east, 5.0], 0.005, &mut crs);
+
+            // The tiles from 178.59375° and from -180°: 0.44375° and 1.85° from the image's western edge
+            assert!(is_column(column_at(&grid, 179.0, &mut crs), 0.44375 / 0.005), "{west}");
+            assert!(is_column(column_at(&grid, -179.0, &mut crs), 1.85 / 0.005), "{west}");
+            assert_eq!(column_at(&grid, -170.0, &mut crs), None);
+            assert_eq!(column_at(&grid, 0.0, &mut crs), None);
+        }
+    }
+
+    #[test]
+    fn an_image_in_longitudes_from_0_to_360_covers_the_western_half_too() {
+        let mut crs = Crs::Geographic;
+        let grid = image([0.0, -90.0, 360.0, 90.0], 0.005, &mut crs);
+
+        // The tiles from 2.8125° and from -90°, which is 270° in the image
+        assert!(is_column(column_at(&grid, 3.0, &mut crs), 2.8125 / 0.005));
+        assert!(is_column(column_at(&grid, -89.5, &mut crs), 270.0 / 0.005));
+    }
+
+    #[test]
+    fn a_web_mercator_image_past_the_world_s_edge_is_shown_on_both_its_sides() {
+        let mut crs = Crs::WebMercator;
+        // Metres a degree of longitude spans: the radius, 6 378 137 m, by π / 180
+        let degree = 6_378_137.0 * std::f64::consts::PI / 180.0;
+        let grid = image(
+            [178.15 * degree, -500_000.0, 181.85 * degree, 500_000.0],
+            500.0,
+            &mut crs,
+        );
+
+        assert!(is_column(column_at(&grid, 179.0, &mut crs), 0.44375 * degree / 500.0));
+        assert!(is_column(column_at(&grid, -179.0, &mut crs), 1.85 * degree / 500.0));
     }
 }

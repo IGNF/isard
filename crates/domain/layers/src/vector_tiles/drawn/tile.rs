@@ -33,6 +33,9 @@ pub struct Tile {
     pub polygons: OwnedPolygons,
     /// Each polygon's bounds and rings, for the picking on the CPU (`VectorLayer::pick_fill`)
     pub picks: Vec<isard_graphic_engine::scene::shapes::Pick>,
+    /// Per feature: the zooms it is drawn at (its style's `zoom_range`: from included to excluded, every zoom when the
+    /// second is not past the first), for the picking on the CPU; empty until its styles are set
+    pub zoom_ranges: Vec<[f32; 2]>,
     /// Per sublayer: its polygons
     pub(crate) fill_parts: Vec<Range<usize>>,
     /// The ground's lowest and highest altitudes over the tile, and the relief's generation they were read at
@@ -44,7 +47,7 @@ pub struct Tile {
     /// Tells this tile from one cut again in its place: a page of the ground it is drawn into is drawn again
     pub serial: u64,
     /// What tells its features apart for the picking: its source tile's bytes, its source layers, each feature's
-    /// layer and index there (`setVectorTileFeatures`); None until given
+    /// layer and index there (`VectorTileLoading`, as it installs the tile); None until given
     pub features_read: Option<crate::vector_tiles::pick::TileFeatures>,
     /// The last frame that drew it: the map's memory budget lets go of the tiles drawn the least recently first
     pub drawn_in: u64,
@@ -75,6 +78,7 @@ impl Tile {
             uploaded,
             polygons: OwnedPolygons::new(&fills.polygons),
             picks: shapes::picks_of(&fills.polygons, fills.feature),
+            zoom_ranges: Vec::new(),
             fill_parts: vector_tiles::parts(fills.start, polygon_count),
             ground: None,
             heights: (0.0, 0.0),
@@ -83,6 +87,14 @@ impl Tile {
             features_read: None,
             drawn_in: 0,
         })
+    }
+
+    /// Whether feature `feature` is drawn at `zoom`, by its own zooms (as the shaders test them)
+    #[must_use]
+    pub fn draws_at(&self, feature: u32, zoom: f64) -> bool {
+        self.zoom_ranges
+            .get(feature as usize)
+            .is_none_or(|&range| in_zooms(range, zoom))
     }
 
     /// GPU memory of its buffers and tables (bytes): what the map's budget counts
@@ -131,9 +143,28 @@ impl Tile {
     }
 }
 
+/// Whether `zoom` is in a feature's zooms (`Tile::zoom_ranges`)
+fn in_zooms([from, to]: [f32; 2], zoom: f64) -> bool {
+    to <= from || (f64::from(from) <= zoom && zoom < f64::from(to))
+}
+
 /// A serial for a new tile (`Tile::serial`)
 pub(crate) fn next_serial() -> u64 {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
     NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_feature_is_picked_at_the_zooms_it_is_drawn_at() {
+        // From zoom 16 on, then at every zoom (the ranges `TileStyles` documents)
+        assert!(!in_zooms([16.0, 99.0], 14.0));
+        assert!(in_zooms([16.0, 99.0], 16.0));
+        assert!(!in_zooms([0.0, 12.0], 12.0));
+        assert!(in_zooms([0.0, 0.0], 3.0));
+    }
 }

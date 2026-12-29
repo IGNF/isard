@@ -17,7 +17,7 @@ export interface XRPlacement {
   /** Metres of the map a metre of the room: 1 the city round you (the default in VR), 1000 a kilometre on a table (the
    * default in AR) */
   scale?: number;
-  /** Degrees clockwise from the room's forward to the map's north (default 0) */
+  /** The bearing the room's forward faces on the map, degrees clockwise from north (default 0) */
   heading?: number;
   /** Metres of the room above its floor the map's point stands at: 0 standing in the city (the default in VR), a
    * table's height (0.8, the default in AR) */
@@ -170,6 +170,8 @@ interface RenderXrTexture {
     placement: Float64Array,
     rays: Float64Array,
   ): boolean;
+  /** Lets go of the session's textures, once it is over */
+  endXr(): void;
   gpuDevice(): GPUDevice | undefined;
 }
 
@@ -177,6 +179,7 @@ const hasRenderXrTexture = (engine: unknown): engine is RenderXrTexture =>
   typeof engine === 'object' &&
   engine !== null &&
   typeof Reflect.get(engine, 'renderXrTexture') === 'function' &&
+  typeof Reflect.get(engine, 'endXr') === 'function' &&
   typeof Reflect.get(engine, 'gpuDevice') === 'function';
 
 /** WebXR's binding of WebGPU, where the browser has it */
@@ -196,12 +199,29 @@ const gpuBindingClass = (): (new (session: XRSessionLike, device: GPUDevice) => 
 export const openGlDepth = (projection: ArrayLike<number>): number[] =>
   Array.from(projection, (value, k) => (k % 4 === 2 ? 2 * value - (projection[k + 1] ?? 0) : value));
 
+/** The engines being made with `requestAdapter` replaced (`withXrAdapters`), and what puts the browser's own back */
+const asking = { makes: 0, restore: () => {} };
+
+/** `make`, counted among those `requestAdapter` stays replaced for */
+const counted = async <T>(make: () => Promise<T>): Promise<T> => {
+  asking.makes += 1;
+  try {
+    return await make();
+  } finally {
+    asking.makes -= 1;
+    if (asking.makes === 0) asking.restore();
+  }
+};
+
 /**
  * Runs `make` (a WebGPU engine's creation) with the adapters WebGPU gives fit for an immersive session
  * (`xrCompatible`) where the browser binds WebXR to WebGPU: `XRGPUBinding` refuses a device of any other adapter, and
  * no device can be made fit afterwards. An adapter the browser cannot give so (no XR device) is asked again as usual.
  */
 export const withXrAdapters = async <T>(make: () => Promise<T>): Promise<T> => {
+  // Two maps made together: one replacement for both, taken off by the last
+  if (asking.makes > 0) return counted(make);
+
   const gpu: unknown = typeof navigator === 'undefined' ? undefined : Reflect.get(navigator, 'gpu');
   const request: unknown = gpu && typeof gpu === 'object' ? Reflect.get(gpu, 'requestAdapter') : undefined;
 
@@ -215,12 +235,12 @@ export const withXrAdapters = async <T>(make: () => Promise<T>): Promise<T> => {
 
     return fit ?? ask(options);
   });
-  try {
-    return await make();
-  } finally {
+  asking.restore = () => {
     if (own) Reflect.set(gpu, 'requestAdapter', request);
     else Reflect.deleteProperty(gpu, 'requestAdapter');
-  }
+  };
+
+  return counted(make);
 };
 
 /** What a session needs of its map */
@@ -254,6 +274,17 @@ interface Presenter {
 /** The depths the sessions' projections clip at, metres of the room */
 const DEPTHS = { depthNear: 0.05, depthFar: 100_000 };
 
+/** What `step` of a session's start gives; the session ended if it fails, so that the headset is not left in one nobody
+ * draws */
+const orEnd = async <T>(session: XRSessionLike, step: () => T | Promise<T>): Promise<T> => {
+  try {
+    return await step();
+  } catch (error) {
+    await session.end().catch(() => undefined);
+    throw error;
+  }
+};
+
 /** A session drawn through WebGPU: a projection layer of an `XRGPUBinding` of the map's own device (its adapter asked
  * fit for it, `withXrAdapters`), each eye into its layer of the layer's texture */
 const webGpuPresenter = async (
@@ -271,19 +302,19 @@ const webGpuPresenter = async (
   }
 
   const session = await xr.requestSession(mode, { requiredFeatures: ['webgpu'], optionalFeatures });
-  let binding: XRGPUBindingLike;
+  const { binding, format, layer } = await orEnd(session, () => {
+    try {
+      const made = new Binding(session, device);
+      const colorFormat = made.getPreferredColorFormat();
+      const projection = made.createProjectionLayer({ colorFormat });
 
-  try {
-    binding = new Binding(session, device);
-  } catch (error) {
-    await session.end().catch(() => undefined);
-    throw new Error(`isard: the map's GPU device cannot draw the session (${String(error)})`);
-  }
+      session.updateRenderState({ layers: [projection], ...DEPTHS });
 
-  const format = binding.getPreferredColorFormat();
-  const layer = binding.createProjectionLayer({ colorFormat: format });
-
-  session.updateRenderState({ layers: [layer], ...DEPTHS });
+      return { binding: made, format: colorFormat, layer: projection };
+    } catch (error) {
+      throw new Error(`isard: the map's GPU device cannot draw the session (${String(error)})`);
+    }
+  });
 
   return {
     session,
@@ -335,10 +366,23 @@ export const startXR = async (
   const ar = mode === 'immersive-ar';
   const optionalFeatures = ar ? ['local-floor', 'hit-test'] : ['local-floor'];
   const { session, draw } = await webGpuPresenter(xr, host, mode, optionalFeatures);
+  // Listened to at once: the user may leave the session before it is drawn
+  let running = true;
+  /** The map's own state when the session ends, once it has one to give back */
+  let giveBack: () => void = () => undefined;
+  const ended = new Promise<void>((resolve) => {
+    session.addEventListener('end', () => {
+      running = false;
+      giveBack();
+      resolve();
+    });
+  });
 
-  const space = await session
-    .requestReferenceSpace(options.referenceSpace ?? 'local-floor')
-    .catch(() => session.requestReferenceSpace('local'));
+  const space = await orEnd(session, () =>
+    session
+      .requestReferenceSpace(options.referenceSpace ?? 'local-floor')
+      .catch(() => session.requestReferenceSpace('local')),
+  );
   const place = (p: XRPlacement): Placed => {
     const center = p.center ?? host.center();
 
@@ -413,7 +457,6 @@ export const startXR = async (
       }
     }
   };
-  let running = true;
   const frame = (_time: number, xrFrame: XRFrameLike) => {
     if (!running) return;
     session.requestAnimationFrame(frame);
@@ -495,15 +538,14 @@ export const startXR = async (
     hands.release(placed, inputSource, handsAt(xrFrame));
   });
 
-  const ended = new Promise<void>((resolve) => {
-    session.addEventListener('end', () => {
-      lay();
-      running = false;
-      host.pause(false);
-      resolve();
-    });
-  });
+  if (!running) throw new Error('isard: the immersive session ended before it was drawn');
+  giveBack = () => {
+    lay();
+    const engine = host.engine();
 
+    if (hasRenderXrTexture(engine)) engine.endXr();
+    host.pause(false);
+  };
   host.pause(true);
   session.requestAnimationFrame(frame);
 

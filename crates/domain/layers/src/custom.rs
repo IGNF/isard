@@ -21,7 +21,8 @@ use std::any::Any;
 pub struct CustomLayer {
     /// What it draws: its attributes, indices, textures and uniforms set there
     pub draws: CustomDraws,
-    /// Longitude, latitude (degrees), altitude (metres above the ellipsoid)
+    /// Longitude, latitude (degrees), altitude (metres above the ellipsoid, as the relief is drawn: times its
+    /// exaggeration)
     pub anchor: DVec3,
 }
 
@@ -61,7 +62,7 @@ impl Layer for CustomLayer {
     }
 
     // Its frame is at the anchor's copy of the world nearest the view's center
-    fn repeats(&self) -> bool {
+    fn repeats_on_world_copies(&self) -> bool {
         false
     }
 

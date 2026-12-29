@@ -15,7 +15,7 @@ pub enum Encoding {
 impl Encoding {
     /// What a pixel's red, green and blue bytes are multiplied by, and the constant added: its altitude (metres). The
     /// one statement of each encoding, read here and by what cuts a raster layer by another's altitudes on the GPU
-    /// (`isard_graphic_engine::renderer::draping::AltitudeRange`)
+    /// (`isard_graphic_engine::renderer::ground_pages::AltitudeRange`)
     #[must_use]
     pub const fn weights(self) -> [f64; 4] {
         match self {
@@ -25,8 +25,8 @@ impl Encoding {
     }
 }
 
-/// The altitudes (metres, rows from the north) of RGBA pixels in `encoding`; those below `floor` raised to it (the sea
-/// floor of a worldwide model flattened at sea level)
+/// The altitudes (metres, rows from the north) of RGBA pixels in `encoding`; those below `floor` raised to it (a
+/// worldwide model's, under the sea)
 #[must_use]
 pub fn altitudes(rgba: &[u8], encoding: Encoding, floor: Option<f32>) -> Vec<f32> {
     let floor = floor.map_or(f64::NEG_INFINITY, f64::from);

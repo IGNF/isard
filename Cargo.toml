@@ -1,5 +1,5 @@
 [workspace]
-members = ["apps/native", "apps/tools", "bindings/archives", "bindings/collada", "bindings/coordinate-grids", "bindings/defense", "bindings/draco", "bindings/engine", "bindings/fields", "bindings/features", "bindings/geodesy", "bindings/geodesy-texts", "bindings/imagery", "bindings/ifc", "bindings/ktx2", "bindings/map", "bindings/military-symbols", "bindings/nitf", "bindings/panoramax", "bindings/points", "bindings/potree", "bindings/regrid", "bindings/services", "bindings/sog", "bindings/tiles3d", "bindings/vector-tiles", "crates/domain/analysis", "crates/domain/geodesy", "crates/domain/layers", "crates/domain/map", "crates/domain/services", "crates/domain/widgets", "crates/systems/rhi", "crates/systems/system", "crates/technique/data", "crates/technique/graphic-engine"]
+members = ["apps/native", "apps/tools", "bindings/archives", "bindings/collada", "bindings/coordinate-grids", "bindings/defense", "bindings/draco", "bindings/engine", "bindings/fields", "bindings/features", "bindings/geodesy", "bindings/geodesy-texts", "bindings/imagery", "bindings/ifc", "bindings/ktx2", "bindings/map", "bindings/military-symbols", "bindings/nitf", "bindings/panoramax", "bindings/points", "bindings/potree", "bindings/regrid", "bindings/report", "bindings/services", "bindings/sog", "bindings/tiles3d", "bindings/vector-tiles", "crates/domain/analysis", "crates/domain/geodesy", "crates/domain/layers", "crates/domain/map", "crates/domain/services", "crates/domain/widgets", "crates/systems/rhi", "crates/systems/system", "crates/technique/data", "crates/technique/graphic-engine"]
 # The fuzz targets (cargo-fuzz, nightly) are a workspace of their own
 exclude = ["fuzz", "vendor/basisu"]
 resolver = "2"
@@ -48,7 +48,8 @@ many_single_char_names = "allow"
 opt-level = 3
 lto = true
 codegen-units = 1
-panic = "abort"
+# A panic unwinds natively, where a thread's is answered as an error (`isard_system::native`); the wasm target aborts
+# whatever is said here
 
 # basisu with ruzstd 0.9.1 and its optional targets behind features: see vendor/README.md
 [patch.crates-io]

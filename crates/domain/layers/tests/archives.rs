@@ -146,6 +146,11 @@ fn a_pmtiles_description_as_protomaps_reads_it() {
 
         assert_eq!(metadata, archive["metadata"], "{path}");
         assert_eq!(
+            description.bounds,
+            serde_json::from_value(header["bounds"].clone()).expect("bounds"),
+            "{path}"
+        );
+        assert_eq!(
             (description.tile_type.as_str(), description.zooms),
             (
                 types[usize::from(number("tileType"))],
@@ -178,6 +183,63 @@ fn mbtiles_files_read_as_sqlite_answers() {
         );
     }
     check_tiles("mbtiles.json", "files", "mbtiles");
+}
+
+#[test]
+fn an_mbtiles_file_without_its_deepest_level_has_its_tiles_deepest() {
+    let (fixtures, fixture) = fixture("mbtiles.json");
+
+    for file in fixture["files"].as_array().expect("files") {
+        let path = file["file"].as_str().expect("file");
+        let mut bytes = std::fs::read(format!("{fixtures}/{path}")).expect("the file");
+
+        // Its metadata's row `maxzoom` under another name
+        let rows: Vec<usize> = (0..bytes.len() - 7)
+            .filter(|&at| &bytes[at..at + 7] == b"maxzoom")
+            .collect();
+
+        assert!(!rows.is_empty(), "{path}");
+        for at in rows {
+            bytes[at..at + 7].copy_from_slice(b"unnamed");
+        }
+
+        let served = Served {
+            bytes,
+            ranges: true,
+            requests: Cell::new(0),
+        };
+        let description = now(archive::describe(&served, &format!("mbtiles://https://bare/{path}"))).expect("read");
+
+        assert_eq!(description.zooms, (0, 3), "{path}");
+    }
+}
+
+#[test]
+fn an_mbtiles_file_without_an_index_on_its_levels_has_its_rows_deepest() {
+    let (fixtures, _) = fixture("mbtiles.json");
+    let mut bytes = std::fs::read(format!("{fixtures}/archives/tiles.mbtiles")).expect("the file");
+
+    // No `maxzoom`, and an index on another column
+    for (from, to) in [
+        (&b"maxzoom"[..], &b"unnamed"[..]),
+        (b"ON tiles (zoom", b"ON tiles (some"),
+    ] {
+        let at = bytes
+            .windows(from.len())
+            .position(|window| window == from)
+            .expect("in the file");
+
+        bytes[at..at + from.len()].copy_from_slice(to);
+    }
+
+    let served = Served {
+        bytes,
+        ranges: true,
+        requests: Cell::new(0),
+    };
+    let description = now(archive::describe(&served, "mbtiles://https://bare/unindexed.mbtiles")).expect("read");
+
+    assert_eq!(description.zooms, (0, 3));
 }
 
 #[test]

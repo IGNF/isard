@@ -7,7 +7,16 @@ needed.
 
 Each is also written in React, with components, in [`react/`](react/) (the same folder names); those the notebook
 widget can draw (its layers, no overlays of the page) in Python, in [`python/`](python/) (`isard-map`, run by the
-package's tests); and as a web component in [`element/`](element/) (`<isard-map>`, its simple options as attributes).
+package's tests); and as a web component in [`element/`](element/) (`<isard-map>`, its simple options as attributes). Some of these
+versions do less than the TypeScript one (fewer switches, one file instead of two, no form): start from `main.ts` to
+see all an example does.
+
+In Python, `m.add_raster(…)`, `m.add_lines(…)`… and `m.add("raster", …)`, which takes the kind by its name, add a layer
+kept by its id (`set_data`, replaced when added again); `m.js.add_…(…)` calls the map's own method in the page, for the
+layer as an object to pass on or to call (`set_style`, a swipe), in the order of the other calls.
+
+[Diagnostics](diagnostics/main.ts) is a tool, not an example to start from: a page that reports what a browser gives
+isard and how the map draws there, to join to an issue.
 
 ## Getting started
 

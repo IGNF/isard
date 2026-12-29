@@ -7,7 +7,7 @@
 //! `MapLibre` does with geojson-vt: its labels are those of its features (a point each, the middle of a line), the
 //! same at every zoom, so tiles would only shape them again at each level and cut the lines that cross a tile's edge.
 
-use super::candidates::{Candidate, CandidateIcon, CandidatePart, Overlap, Size};
+use super::candidates::{Candidate, CandidateIcon, CandidatePart, Overlap, Size, largest_center};
 use super::tile::{Fonts, GlyphRange, label_candidates};
 use crate::maplibre_style::color::{Color, parse_css_color};
 use crate::maplibre_style::json::Json;
@@ -33,6 +33,27 @@ pub struct FeatureLabels {
     pub paths: Vec<f64>,
 }
 
+/// The outer rings of the polygons labelled, flat: they are the features' whole outlines, long to read as text
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Rings<'a> {
+    /// Where each ring starts (in positions), and the end
+    pub start: &'a [u32],
+    /// Longitudes and latitudes, interleaved
+    pub positions: &'a [f64],
+}
+
+impl Rings<'_> {
+    /// The positions of a ring, none for one past them
+    fn ring(&self, k: usize) -> Vec<DVec2> {
+        let end = |k: usize| self.start.get(k).map(|&start| 2 * start as usize);
+        let ring = end(k)
+            .zip(end(k + 1))
+            .and_then(|(from, to)| self.positions.get(from..to));
+
+        ring.map_or_else(Vec::new, isard_graphic_engine::scene::points)
+    }
+}
+
 /// What labelling a layer's features gives
 #[derive(Debug, PartialEq)]
 pub enum Labelling {
@@ -44,15 +65,24 @@ pub enum Labelling {
 }
 
 /// The labels of `features`, a list of the labels of a layer's features as the page evaluated them, in data order:
-/// each with its `points`, `lines` (labelled at the middle of the longest), text `parts` (`text`, `scale`, `font`),
-/// `font`, `size`, `alongLine`, `color`, `haloColor`, `haloWidth`, `anchor`, `offset`, `maxWidth`, `lineHeight`,
-/// `overlap`, `textOptional`, `height` and `icon`. `images`: the map's images the icons name, as a sprite's index
-/// (`x`, `y` their places in the icon atlas). The new glyphs the texts use are packed into `atlas`
-pub fn label_features(features: &Json, images: &Json, fonts: &Fonts, atlas: &mut GlyphAtlas) -> Labelling {
+/// each with its `points`, `lines` (labelled at the middle of the longest), the outer `rings` of its polygons (from
+/// which to which, excluded, of `rings`; labelled at the center of the largest), text `parts` (`text`, `scale`,
+/// `font`), `font`, `size`, `alongLine`, `color`, `haloColor`, `haloWidth`, `anchor`, `offset`, `maxWidth`,
+/// `lineHeight`, `overlap`, `textOptional`, `height` and `icon`. `images`: the map's images the icons name, as a
+/// sprite's index (`x`, `y` their places in the icon atlas). The new glyphs the texts use are packed into `atlas`;
+/// `now`: the time (ms) the glyph ranges that failed are asked for again by (`Fonts::failed`)
+pub fn label_features(
+    (features, rings): (&Json, &Rings),
+    images: &Json,
+    fonts: &Fonts,
+    atlas: &mut GlyphAtlas,
+    now: f64,
+) -> Labelling {
+    let labels = features.as_array().into_iter().flatten();
     let found: Vec<(u32, Candidate)> = (0..)
-        .zip(features.as_array().into_iter().flatten().flat_map(candidates_of))
+        .zip(labels.flat_map(|label| candidates_of(label, rings)))
         .collect();
-    let (mut labels, missing) = label_candidates(fonts, &found, &sprite_images(images));
+    let (mut labels, missing) = label_candidates((fonts, now), &found, &sprite_images(images));
 
     if !missing.is_empty() {
         return Labelling::GlyphsMissing(missing);
@@ -90,8 +120,9 @@ pub fn label_features(features: &Json, images: &Json, fonts: &Fonts, atlas: &mut
     })
 }
 
-/// A feature's candidates: one at each of its points, one at the middle of its longest line
-fn candidates_of(label: &Json) -> Vec<Candidate> {
+/// A feature's candidates: one at each of its points, one at the center of its largest polygon, one at the middle of
+/// its longest line
+fn candidates_of(label: &Json, rings: &Rings) -> Vec<Candidate> {
     let base = style_of(label);
     let positions = |value: Option<&Json>| -> Vec<DVec2> {
         value
@@ -111,8 +142,13 @@ fn candidates_of(label: &Json) -> Vec<Candidate> {
         .flatten()
         .map(|line| positions(Some(line)))
         .collect();
+    let outlines: Vec<Vec<DVec2>> = match numbers(label, "rings").as_slice() {
+        &[from, to] => (from as usize..to as usize).map(|k| rings.ring(k)).collect(),
+        _ => Vec::new(),
+    };
     let at_points = positions(label.get("points"))
         .into_iter()
+        .chain(largest_center(&outlines))
         .map(|at| Candidate { at, ..base.clone() });
     let at_line = longest(&lines).map(|line| Candidate {
         path: Some(line.to_vec()),
@@ -167,13 +203,14 @@ fn style_of(label: &Json) -> Candidate {
         height: Some(number(label, "height", 0.0)),
         font,
         size: size(label, "size", 12.0),
-        color: color(label, "color"),
-        halo_color: color(label, "haloColor"),
+        color: color(label, "color", BLACK),
+        halo_color: color(label, "haloColor", WHITE),
         halo_width: number(label, "haloWidth", 0.0),
         anchor: text(label, "anchor", "center"),
         offset: pair(label, "offset"),
         max_width: number(label, "maxWidth", 10.0),
         line_height: number(label, "lineHeight", 1.2),
+        letter_spacing: 0.0,
         overlap: overlap(label),
     }
 }
@@ -194,7 +231,7 @@ fn icon_of(icon: &Json) -> CandidateIcon {
             &[top, right, bottom, left] => [top, right, bottom, left],
             _ => [0.0; 4],
         },
-        color: color(icon, "color"),
+        color: color(icon, "color", BLACK),
         opacity: number(icon, "opacity", 1.0),
     }
 }
@@ -223,17 +260,23 @@ fn pair(json: &Json, key: &str) -> [f64; 2] {
     }
 }
 
-/// A CSS color, or its red, green, blue and alpha from 0 to 1; transparent if absent, black for what is not a color
-fn color(json: &Json, key: &str) -> Color {
-    let Some(value) = json.get(key) else {
-        return Color([0.0; 4]);
+const BLACK: Color = Color([0.0, 0.0, 0.0, 1.0]);
+const WHITE: Color = Color([1.0; 4]);
+
+/// A CSS color, or its red, green, blue and alpha from 0 to 1; transparent if absent, `fallback` for null (an
+/// expression without a value), black for what is not a color
+fn color(json: &Json, key: &str, fallback: Color) -> Color {
+    let value = match json.get(key) {
+        None => return Color([0.0; 4]),
+        Some(Json::Null) => return fallback,
+        Some(value) => value,
     };
     let known = match numbers(json, key).as_slice() {
         &[r, g, b, a] => Some(Color([r, g, b, a])),
         _ => value.as_str().and_then(parse_css_color),
     };
 
-    known.unwrap_or(Color([0.0, 0.0, 0.0, 1.0]))
+    known.unwrap_or(BLACK)
 }
 
 /// A number, or zoom stops (`[[zoom, value], …]`)
@@ -289,7 +332,23 @@ mod tests {
     fn labelled(features: &str, fonts: &Fonts, atlas: &mut GlyphAtlas) -> Labelling {
         let features = Json::parse(features).expect("JSON");
 
-        label_features(&features, &Json::Object(Vec::new()), fonts, atlas)
+        label_features(
+            (&features, &Rings::default()),
+            &Json::Object(Vec::new()),
+            fonts,
+            atlas,
+            0.0,
+        )
+    }
+
+    #[test]
+    fn a_color_without_a_value_is_its_field_s_default() {
+        let label = Json::parse(r#"{"color": null, "haloColor": null, "icon": {"color": null}}"#).expect("JSON");
+        let candidate = style_of(&label);
+
+        assert_eq!(candidate.halo_color, WHITE);
+        assert_eq!(candidate.color, BLACK);
+        assert_eq!(candidate.icon.expect("an icon").color, BLACK);
     }
 
     #[test]
@@ -347,29 +406,62 @@ mod tests {
 
     /// The labels of `features` with the map's `images`, every glyph read
     fn labels(features: &str, images: &str) -> FeatureLabels {
+        labels_with(features, &Rings::default(), images)
+    }
+
+    fn labels_with(features: &str, rings: &Rings, images: &str) -> FeatureLabels {
         let (features, images) = (Json::parse(features).expect("JSON"), Json::parse(images).expect("JSON"));
 
-        match label_features(&features, &images, &ascii(), &mut GlyphAtlas::default()) {
+        match label_features((&features, rings), &images, &ascii(), &mut GlyphAtlas::default(), 0.0) {
             Labelling::Labelled(labels) => labels,
             Labelling::GlyphsMissing(missing) => panic!("glyphs missing: {missing:?}"),
         }
     }
 
+    #[test]
+    fn a_small_polygon_is_labelled_at_its_center() {
+        // Two metres of a side near Paris, then a square a tenth its size: the center is the mean of the corners
+        let square = |x: f64, y: f64, w: f64, h: f64| [x, y, x + w, y, x + w, y + h, x, y + h, x, y];
+        let positions = [square(2.35, 48.85, 3e-5, 2e-5), square(3.0, 48.0, 3e-6, 2e-6)].concat();
+        let rings = Rings {
+            start: &[0, 5, 10],
+            positions: &positions,
+        };
+        let labels = labels_with(r#"[{"rings": [0, 2], "parts": [{"text": "a"}]}]"#, &rings, "{}");
+        let center = mercator(2.350_015, 48.85001);
+
+        assert_eq!(labels.anchors.len(), 2);
+        // A thousandth of a millimetre of the Earth's turn
+        assert!(
+            (labels.anchors[0] - center.x).abs() < 1e-14,
+            "{:?} {center}",
+            labels.anchors
+        );
+        assert!(
+            (labels.anchors[1] - center.y).abs() < 1e-14,
+            "{:?} {center}",
+            labels.anchors
+        );
+    }
+
     const LABEL: usize = crate::labels::placement::LABEL_FLOATS;
 
     #[test]
-    fn a_color_is_css_or_its_numbers_black_for_anything_else_transparent_if_absent() {
+    fn a_color_is_css_or_its_numbers_its_default_for_null_black_for_anything_else_transparent_if_absent() {
         let label = Json::parse(
             r##"{"css": "#f00", "numbers": [1, 0, 0, 1], "text": "no color", "null": null, "number": 5, "boolean": true,
                  "three numbers": [1, 0, 0]}"##,
         )
         .expect("JSON");
 
-        assert_eq!(color(&label, "css"), color(&label, "numbers"));
-        for other in ["text", "null", "number", "boolean", "three numbers"] {
-            assert_eq!(color(&label, other), Color([0.0, 0.0, 0.0, 1.0]), "{other}");
+        for red in ["css", "numbers"] {
+            assert_eq!(color(&label, red, WHITE), Color([1.0, 0.0, 0.0, 1.0]), "{red}");
         }
-        assert_eq!(color(&label, "absent"), Color([0.0; 4]));
+        assert_eq!(color(&label, "null", WHITE), WHITE);
+        for other in ["text", "number", "boolean", "three numbers"] {
+            assert_eq!(color(&label, other, WHITE), Color([0.0, 0.0, 0.0, 1.0]), "{other}");
+        }
+        assert_eq!(color(&label, "absent", WHITE), Color([0.0; 4]));
     }
 
     #[test]

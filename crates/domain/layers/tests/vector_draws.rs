@@ -5,6 +5,9 @@
 //! lines are drawn into the ground's pages by the same list, off the frame).
 //! The fixture stays at the root of `tests/fixtures` as `vector-tiles-in-view.json` does.
 
+mod common;
+
+use common::{gunzipped, root};
 use isard_data::style::layer::{Kind, LayerAtZoom, LayerRule};
 use isard_graphic_engine::renderer::draw::DrawList;
 use isard_graphic_engine::renderer::tiles::{self, UploadedTile};
@@ -20,23 +23,6 @@ use isard_layers::vector_tiles::rules::rules;
 use isard_layers::vector_tiles::styles::TileAt;
 use isard_rhi::memory::{Gpu, Numbers};
 use serde_json::{Value as Json, json};
-use std::io::Read as _;
-
-fn root() -> String {
-    format!("{}/../../..", env!("CARGO_MANIFEST_DIR"))
-}
-
-/// A recording of the visual tests (`tests/visual/fixtures/*.gz`), ungzipped
-fn gunzipped(file: &str) -> Vec<u8> {
-    let raw = std::fs::read(format!("{}/{file}", root())).expect("a recording");
-    let mut out = Vec::new();
-
-    flate2::read::GzDecoder::new(raw.as_slice())
-        .read_to_end(&mut out)
-        .expect("gzipped");
-
-    out
-}
 
 /// The style layers of `style` drawn as geometry
 fn drawn_layers(style: &str) -> Vec<Json> {

@@ -14,6 +14,7 @@ use crate::maplibre_style::expression::{Context, Name, Properties};
 use crate::maplibre_style::value::Value;
 use crate::mvt::{GeometryType, TileFeature, TileLayer};
 use glam::DVec2;
+use isard_geodesy::body::Body;
 use isard_map::camera::tiles::TileId;
 use std::f64::consts::PI;
 
@@ -34,16 +35,14 @@ pub struct Placed {
     pub kind: u8,
 }
 
-/// The Earth's circumference at the equator (metres), as Web Mercator's sphere has it
-const EARTH_METRES: f64 = 40_075_016.686;
-
-/// Metres across tile `tile` at its middle row: the tile's units of distance in metres
+/// Metres across tile `tile` at its middle row: the tile's units of distance in metres. On the Earth: the things placed
+/// are those of `OpenStreetMap`'s tiles
 #[must_use]
 pub fn tile_metres(tile: TileId) -> f64 {
     let n = f64::from(tile.z).exp2();
     let y = (f64::from(tile.y) + 0.5) / n;
 
-    EARTH_METRES * (PI * (1.0 - 2.0 * y)).sinh().atan().cos() / n
+    Body::EARTH.circumference() * (PI * (1.0 - 2.0 * y)).sinh().atan().cos() / n
 }
 
 /// Longitude and latitude (degrees) of a point of tile `tile`, in its units (`extent` across)
@@ -59,7 +58,8 @@ pub fn lon_lat(tile: TileId, extent: f64, [px, py]: [f64; 2]) -> [f64; 2] {
 }
 
 /// A number in [0, 1) from four integers, the same for the same ones: where a tree stands in its cell, its size, a
-/// thing's rank. The integers wrap to 32 bits
+/// thing's rank. The integers wrap to 32 bits. The constants are mixers' (`MurmurHash3`'s and `xxHash`'s among them),
+/// put together here: any good mix would do
 #[must_use]
 pub fn hash(a: i64, b: i64, c: i64, d: i64) -> f64 {
     let [a, b, c, d] = [a, b, c, d].map(|v| v as u32);
@@ -185,14 +185,14 @@ fn kept(style: &Style, layer: usize, feature: TileFeature<'_>, z: u8) -> bool {
     let ctx = Context {
         zoom: f64::from(z),
         geometry_type: feature.geometry_type(),
-        id: feature.id(),
+        id: feature.id().map(|id| id as f64),
         properties: &properties,
     };
 
     style.layers[layer].filter.holds(&ctx)
 }
 
-/// A feature's property as text, as the page's `String()` writes it ("undefined" without)
+/// A feature's property as text, "undefined" without
 fn text_of(feature: TileFeature<'_>, key: &str) -> String {
     use crate::mvt::Value as V;
 

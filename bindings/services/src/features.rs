@@ -3,7 +3,7 @@
 //! keeps the features of each page and gathers them at the end (`services/module.ts`, `featureCollection`), so that
 //! no feature crosses into the module and back.
 
-use crate::json;
+use crate::{json, unreadable};
 use isard_layers::feature_layers::sources::{ogc_features, wfs};
 use wasm_bindgen::prelude::*;
 
@@ -37,11 +37,6 @@ pub struct Gathered {
     /// The CRS of their coordinates, where asked in another than longitudes and latitudes
     #[serde(skip_serializing_if = "Option::is_none")]
     pub crs: Option<String>,
-}
-
-/// A failure of a read, as JavaScript sees it
-fn unreadable(service: &str, why: &str) -> JsError {
-    JsError::new(&format!("isard: {service}: {why}"))
 }
 
 /// What the WFS's reads carry: the request of the box, the features asked for at most, and whether the pages after the
@@ -81,6 +76,11 @@ impl WfsAsked {
     }
 }
 
+/// The error of a box that is not one
+fn not_a_box() -> JsError {
+    JsError::new("isard: a box is [west, south, east, north]")
+}
+
 /// The first request of the Géoplateforme's WFS features of a box: its first page
 ///
 /// # Errors
@@ -95,7 +95,7 @@ pub fn geoplateforme_wfs_urls(
     #[cfg_attr(isard_api, api(option))] srs_name: Option<String>,
 ) -> Result<String, JsError> {
     let &[west, south, east, north] = bbox else {
-        return Err(JsError::new("isard: a box is [west, south, east, north]"));
+        return Err(not_a_box());
     };
     let asked = WfsAsked {
         type_name: type_name.to_owned(),
@@ -168,6 +168,10 @@ struct OgcAsked {
 }
 
 /// The first request of a collection's features of an OGC API - Features service: its first page
+///
+/// # Errors
+///
+/// The box is not four numbers
 #[cfg_attr(isard_api, api(asks, module = "services"))]
 #[wasm_bindgen(js_name = ogcFeaturesUrls)]
 #[expect(
@@ -190,11 +194,14 @@ pub fn ogc_features_urls(
     #[cfg_attr(isard_api, api(option))] properties: Option<Vec<String>>,
     #[cfg_attr(isard_api, api(option, default = "10_000"))] count: u32,
     #[cfg_attr(isard_api, api(option, default = "1000"))] page_size: u32,
-) -> String {
+) -> Result<String, JsError> {
+    let bbox = bbox
+        .map(|bbox| <[f64; 4]>::try_from(bbox).map_err(|_| not_a_box()))
+        .transpose()?;
     let items = ogc_features::Items {
         url: url.to_owned(),
         collection: collection.to_owned(),
-        bbox: bbox.and_then(|b| <[f64; 4]>::try_from(b).ok()),
+        bbox,
         filter,
         filter_lang,
         crs: crs.clone(),
@@ -203,10 +210,10 @@ pub fn ogc_features_urls(
         page_size,
     };
 
-    json(&Pages::Ask {
+    Ok(json(&Pages::Ask {
         ask: vec![items.url()],
         carry: json(&OgcAsked { count, read: 0, crs }),
-    })
+    }))
 }
 
 /// Features of a collection of an OGC API - Features service as GeoJSON: `await ogcFeatures(url, 'buildings', { bbox,

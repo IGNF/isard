@@ -1,15 +1,18 @@
 /** The map's options as the engine gets them: defaults, quality, terrain, bodies, basemaps and their credits, zoom range */
 import { describe, expect, spyOn, test } from 'bun:test';
-import { FakeElement, type FakeEngine, TERRAIN_CREDITS } from '../shared/fakes.ts';
+import type { AtmosphereOptions, ClipVolume } from '../../src/types.ts';
+import type { ControlSpec } from '../../src/ui/control-spec.ts';
+import { FakeElement, FakeEngine, TERRAIN_CREDITS } from '../shared/fakes.ts';
 import { mapHarness } from '../shared/map-harness.ts';
 
-const { GeoMap, create, canvasOf, maps } = await mapHarness();
+const { GeoMap, create, canvasOf, maps, loseDevice, restoreDevice, reported } = await mapHarness();
 const { memoryBudget, reportingFirstFailure } = await import('../../src/settings.ts');
+const { errorAskingAgain } = await import('../../src/util/fetch.ts');
 const { geoplateformeWms, geoplateformeWmts } = await import('../../src/cartography/geoplateforme.ts');
 const { IGN_ATTRIBUTION, OPENFREEMAP_ATTRIBUTION } = await import('../../src/cartography/basemaps.ts');
 
 describe('options', () => {
-  test('GPU timing: none on a device without timestamp-query; its flat timings read as parts, the layers as handles, a part of several passes summed', async () => {
+  test('GPU timing: none on a device without timestamp-query; its flat timings read as parts, the layers as handles', async () => {
     const { map, engine } = await create();
 
     expect(map.setGpuTiming(true)).toBe(false);
@@ -28,18 +31,6 @@ describe('options', () => {
       parts: [
         { part: 'ground', ms: 1.5 },
         { part: 'layer', ms: 2.5, layer: lines },
-      ],
-    });
-
-    // A part timed in several passes (a layer's passes off the frame, its draws in the frame's): their sum, where it
-    // came first
-    fake.gpuTimings = () => Float64Array.of(8, 2, lines.id, 3, 1, -1, 1.5, 2, lines.id, 0.5);
-    expect(map.gpuTimings()).toEqual({
-      frame: 8,
-      ms: 5,
-      parts: [
-        { part: 'layer', ms: 3.5, layer: lines },
-        { part: 'ground', ms: 1.5 },
       ],
     });
   });
@@ -85,10 +76,7 @@ describe('options', () => {
     const { engine, map } = await create();
 
     // The Earth, WGS 84, first: the layers' shaders may take its size
-    expect(engine.calls[0]).toEqual([
-      'setBody',
-      [6378137, 1 / 298.257223563, Float32Array.of(0.42, 0.66, 1, 1), -450, 8900],
-    ]);
+    expect(engine.calls[0]).toEqual(['setBody', [undefined]]);
     expect(engine.last('setZoomRange')).toEqual([0, 22]);
     expect(engine.last('setMaxPitch')).toEqual([70]);
     expect(engine.last('setProjection')?.[0]).toBe(true);
@@ -210,18 +198,121 @@ describe('options', () => {
     expect(map.attributions()).toContain(TERRAIN_CREDITS);
   });
 
-  test('atmosphere: colors as RGB 0-1, then the three blends', async () => {
-    const { engine, map } = await create({ atmosphere: { skyColor: '#ff0000', fogGroundBlend: 0.25 } });
-    const sky = engine.last('setAtmosphere')?.[0] as Float32Array;
+  test('atmosphere: given to the engine as it is; taken off', async () => {
+    const atmosphere = { skyColor: '#ff0000', fogGroundBlend: 0.25 };
+    const { engine, map } = await create({ atmosphere });
 
-    expect(sky).toBeInstanceOf(Float32Array);
-    expect(sky.length).toBe(12);
-    expect([...sky.slice(0, 3)]).toEqual([1, 0, 0]);
-    expect(sky[9]).toBeCloseTo(0.6, 6);
-    expect(sky[10]).toBeCloseTo(0.7, 6);
-    expect(sky[11]).toBeCloseTo(0.25, 6);
+    expect(engine.last('setAtmosphere')).toEqual([atmosphere]);
     map.setAtmosphere(undefined);
     expect(engine.last('setAtmosphere')).toEqual([undefined]);
+  });
+
+  /** What a page in plain JavaScript may give for an atmosphere, and the engine refuses */
+  const wrongAtmosphere = { skyColor: 5 } as unknown as AtmosphereOptions;
+
+  test('a setting the engine refuses throws and is not kept: an engine made after a device loss has the one before', async () => {
+    const { engine, map } = await create({ atmosphere: { skyColor: '#ff0000' } });
+
+    expect(() => map.setAtmosphere(wrongAtmosphere)).toThrow('isard: atmosphere');
+    await loseDevice(map);
+    await restoreDevice();
+
+    const fresh = map.engine as unknown as FakeEngine;
+
+    expect(fresh).not.toBe(engine);
+    expect(fresh.last('setAtmosphere')).toEqual([{ skyColor: '#ff0000' }]);
+  });
+
+  test('what the page does later with the body and the atmosphere it gave changes nothing of the next engine', async () => {
+    const body = { radius: 1000 };
+    const atmosphere = { skyColor: '#ff0000' };
+    const { map } = await create({ body, atmosphere });
+
+    atmosphere.skyColor = '#00ff00';
+    map.setAtmosphere(atmosphere);
+    body.radius = 1;
+    atmosphere.skyColor = '#0000ff';
+    await loseDevice(map);
+    await restoreDevice();
+
+    const fresh = map.engine as unknown as FakeEngine;
+
+    expect(fresh.last('setBody')).toEqual([{ radius: 1000 }]);
+    expect(fresh.last('setAtmosphere')).toEqual([{ skyColor: '#00ff00' }]);
+  });
+
+  test('a wrong atmosphere set while the device is lost is reported, the map restored without it', async () => {
+    const { map } = await create({ background: '#ff0000' });
+
+    await loseDevice(map);
+    map.setAtmosphere(wrongAtmosphere);
+    await restoreDevice();
+
+    const fresh = map.engine as unknown as FakeEngine;
+
+    expect(reported.map(String)).toEqual(['Error: isard: atmosphere: invalid type']);
+    expect(fresh.last('setAtmosphere')).toEqual([undefined]);
+    // The settings after it given too, the map drawn again
+    expect(fresh.last('setProjection')).toBeDefined();
+    expect(fresh.last('setCamera')).toBeDefined();
+  });
+
+  test('a wrong clip volume set while the device is lost is reported, the map restored with the rest', async () => {
+    const { map } = await create();
+
+    await loseDevice(map);
+    // Its handles are over the map already: they go with it
+    map.setClipVolume({ handles: true } as unknown as ClipVolume);
+    FakeEngine.failNext.add('setClipVolume');
+    await restoreDevice();
+
+    const fresh = map.engine as unknown as FakeEngine;
+
+    expect(reported.map(String)).toEqual(['Error: engine: setClipVolume failed']);
+    expect(fresh.last('setViewshed')).toBeDefined();
+    expect(fresh.last('setSun')).toBeDefined();
+    expect(map.getClipVolume()).toBeUndefined();
+    // Told once: not given to the engine after
+    await loseDevice(map);
+    await restoreDevice();
+    expect(reported).toHaveLength(1);
+  });
+
+  test('a relief the engine refuses, set while the device is lost, is reported, the map restored without it', async () => {
+    const { map } = await create();
+
+    await loseDevice(map);
+    map.setTerrain(true);
+    FakeEngine.failNext.add('setTerrain');
+    await restoreDevice();
+
+    expect(reported.map(String)).toEqual(['Error: engine: setTerrain failed']);
+    expect((map.engine as unknown as FakeEngine).last('setCamera')).toBeDefined();
+    expect(map.attributions()).not.toContain(TERRAIN_CREDITS);
+  });
+
+  test('a map refused at its creation leaves nothing in the page: its engine freed, its canvas gone', async () => {
+    const container = new FakeElement('div');
+    const made = FakeEngine.instances.length;
+
+    await expect(GeoMap.create(container as unknown as HTMLElement, { atmosphere: wrongAtmosphere })).rejects.toThrow(
+      'isard: atmosphere',
+    );
+    FakeEngine.failNext.add('setBody');
+    await expect(GeoMap.create(container as unknown as HTMLElement)).rejects.toThrow('setBody');
+
+    // Refused before any engine is asked for
+    const unknownControl = { type: 'compass' } as unknown as ControlSpec;
+
+    await expect(
+      GeoMap.create(container as unknown as HTMLElement, { controls: [{ type: 'scale' }, unknownControl] }),
+    ).rejects.toThrow('no control of type "compass"');
+
+    const engines = FakeEngine.instances.slice(made);
+
+    expect(engines).toHaveLength(2);
+    expect(engines.every((engine) => engine.freed)).toBe(true);
+    expect(container.children).toHaveLength(0);
   });
 
   test('an unknown background color is black', async () => {
@@ -231,7 +322,7 @@ describe('options', () => {
     expect(engine.last('setBackground')).toEqual([0, 0, 0]);
   });
 
-  test('credits follow the basemap, hillshade and relief; former basemap names still work', async () => {
+  test('credits follow the basemap, hillshade and relief; a name basemaps no longer have throws, naming the new one', async () => {
     const container = new FakeElement('div');
     const map = await GeoMap.create(container as unknown as HTMLElement, {
       basemap: 'ign-plan',
@@ -333,10 +424,11 @@ describe('options', () => {
 
     const engine = map.engine as unknown as FakeEngine;
 
-    expect(engine.last('setBody')).toEqual([1737400, 0, undefined, -9200, 10800]);
+    // Its size, its halo and its globe's color are the engine's to read
+    expect(engine.last('setBody')).toEqual(['moon']);
+    expect(engine.args('setGlobeColor')).toEqual([]);
     expect(engine.args('addRaster')).toEqual([]);
     expect(engine.last('setBackground')).toEqual([0, 0, 0]);
-    expect((engine.last('setGlobeColor') as number[]).map((v) => Math.round(v * 255))).toEqual([0x77, 0x75, 0x6f]);
     expect(map.getCamera()).toEqual({ center: [0, 0], zoom: 2, pitch: 0, bearing: 0 });
 
     // The credits of the page only
@@ -355,34 +447,15 @@ describe('options', () => {
     ]);
   });
 
-  test('another body: its radius and flattening, its atmosphere and color', async () => {
-    const { engine } = await create({
-      body: { radius: 3396190, flattening: 0.00589, atmosphere: true, color: '#c1440e' },
-    });
+  test('another body: given to the engine as it is', async () => {
+    const body = { radius: 3396190, flattening: 0.00589, atmosphere: true, color: '#c1440e' };
+    const { engine } = await create({ body });
 
-    // The Earth's halo
-    expect(engine.last('setBody')).toEqual([3396190, 0.00589, Float32Array.of(0.42, 0.66, 1, 1), -33961.9, 33961.9]);
-    expect(engine.last('setGlobeColor')).toEqual([0xc1 / 255, 0x44 / 255, 0x0e / 255]);
-
-    const { engine: sphere } = await create({ body: { radius: 1000 } });
-
-    expect(sphere.last('setBody')).toEqual([1000, 0, undefined, -10, 10]);
-
-    const { engine: rough } = await create({ body: { radius: 1000, relief: [-50, 120] } });
-
-    expect(rough.last('setBody')?.slice(3)).toEqual([-50, 120]);
-
-    // A halo of its own color, its alpha the strength; none for what is not a color
-    const { engine: tinted } = await create({ body: { radius: 1000, atmosphere: 'rgb(255 102 0 / 50%)' } });
-
-    expect(tinted.last('setBody')).toEqual([1000, 0, Float32Array.of(1, 0.4, 0, 0.5), -10, 10]);
-
-    const { engine: wrong } = await create({ body: { radius: 1000, atmosphere: 'dusty' } });
-
-    expect(wrong.last('setBody')).toEqual([1000, 0, undefined, -10, 10]);
+    expect(engine.last('setBody')).toEqual([body]);
+    expect(engine.args('setGlobeColor')).toEqual([]);
   });
 
-  test("Mars: the sphere of its equatorial radius, a thin dusty halo, none of the Earth's defaults", async () => {
+  test("Mars: none of the Earth's defaults", async () => {
     const container = new FakeElement('div');
     const map = await GeoMap.create(container as unknown as HTMLElement, { body: 'mars', workers: false });
 
@@ -390,20 +463,9 @@ describe('options', () => {
 
     const engine = map.engine as unknown as FakeEngine;
 
-    expect(engine.calls[0]).toEqual([
-      'setBody',
-      [3396190, 0, Float32Array.of(232 / 255, 168 / 255, 120 / 255, 0.6), -8300, 21300],
-    ]);
-
-    // Butterscotch, warmer and fainter than the Earth's blue
-    const [r = 0, g = 0, b = 0, strength = 0] = (engine.last('setBody')?.[2] ?? []) as Float32Array;
-
-    expect(r).toBeGreaterThan(g);
-    expect(g).toBeGreaterThan(b);
-    expect(strength).toBeLessThan(1);
+    expect(engine.calls[0]).toEqual(['setBody', ['mars']]);
     expect(engine.args('addRaster')).toEqual([]);
     expect(engine.last('setBackground')).toEqual([0, 0, 0]);
-    expect((engine.last('setGlobeColor') as number[]).map((v) => Math.round(v * 255))).toEqual([0xb5, 0x71, 0x4a]);
     expect(map.getCamera()).toEqual({ center: [0, 0], zoom: 2, pitch: 0, bearing: 0 });
     map.setTerrain({ exaggeration: 2 });
     expect(engine.last('setTerrain')).toEqual(['{"exaggeration":2}', [], []]);
@@ -494,6 +556,42 @@ describe("the tiles of files' failures", () => {
     // Another file: said too
     await expect(read('cog://https://h/b.tif/2/0/0', 'auto')).rejects.toBe(failure);
     expect(warn).toHaveBeenCalledTimes(2);
+
+    // One never asked again, one whose credentials are refused: their layer says them
+    for (const askAgain of ['never', 'refused'] as const) {
+      const failure = errorAskingAgain(`isard: cog://https://h/${askAgain}.tif/0/0/0: it failed`, askAgain);
+      const failing = reportingFirstFailure(async (_url: string) => {
+        throw failure;
+      });
+
+      await expect(failing(`cog://https://h/${askAgain}.tif/0/0/0`)).rejects.toBe(failure);
+    }
+    expect(warn).toHaveBeenCalledTimes(2);
     warn.mockRestore();
+  });
+});
+
+describe("where a map's files are served from", () => {
+  test("a map without `assetsUrl` leaves the services' module where another map set it; a minimap takes its map's", async () => {
+    const { servicesModuleUrl } = await import('../../src/services/module.ts');
+    const { MinimapControl } = await import('../../src/ui/minimap.ts');
+    const { map } = await create({ assetsUrl: 'https://cdn.test/isard/' });
+
+    expect(String(servicesModuleUrl())).toStartWith('https://cdn.test/isard/');
+    await create();
+    expect(String(servicesModuleUrl())).toStartWith('https://cdn.test/isard/');
+
+    const made = spyOn(GeoMap, 'create').mockImplementation(() => new Promise(() => undefined));
+
+    new MinimapControl().onAdd(map);
+    expect(made.mock.calls[0]?.[1]?.assetsUrl).toBe('https://cdn.test/isard/');
+    made.mockRestore();
+  });
+
+  test("a raster's `loader` with the equirectangular grid is refused: it would never be called", async () => {
+    const { map } = await create();
+    const loader = async () => new Uint8Array();
+
+    expect(() => map.addRaster({ loader, grid: 'equirectangular', maxZoom: 5 } as never)).toThrow('loader');
   });
 });

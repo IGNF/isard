@@ -12,13 +12,13 @@ import type { ApplicationCrs, Crs, CrsLike } from '../geodesy/geodesy.api.ts';
 import { prepareGeodesy } from '../geodesy/module.ts';
 import { crsOfWkt } from '../geodesy/wkt.ts';
 import { Layer } from '../layers/layers.ts';
-import { report } from '../map/checks.ts';
 import type { Json } from '../style/style.ts';
 import type { FeatureLayerData } from '../types.api.ts';
 import type { LayerHost } from '../types.ts';
 import { parseColor, type Ramp } from '../util/color.ts';
 import type { Feature, FeatureCollection, FeatureData, Geometry, Position, Properties } from '../util/geojson.ts';
 import { isRecord } from '../util/guards.ts';
+import { report } from '../util/report.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import {
   circleArrays,
@@ -48,8 +48,6 @@ export type { Feature, FeatureCollection, FeatureData, GeoArrowTable, Geometry, 
 export type Stops = [zoom: number, value: number][];
 /** A size: CSS pixels, or zoom stops */
 export type Size = number | Stops;
-/** A value for all features, or a function of each feature (its properties and its index in the data) */
-// Where they were, for the layers and the API
 export { parseColor, type Ramp };
 
 /** A MapLibre expression of a feature's properties, as a JSON description holds it: `["get", "color"]`,
@@ -61,6 +59,7 @@ export type Expression = Json[];
  * (`["==", ["get", "kind"], "river"]`) */
 export type Filter<P = Properties> = ((properties: P, index: number) => boolean) | Expression;
 
+/** A value for all features, a function of each feature (its properties and its index in the data), or an expression */
 export type Styled<T, P = Properties> = T | ((properties: P, index: number) => T) | Expression;
 
 // ── Geometry ──
@@ -149,8 +148,7 @@ export const readColumns = <P>(read: FeatureFileRead, kind: GeometryKind, crs?: 
 /** How the lines, circles and fills keep their data: a table in columns, GeoJSON as it is */
 export type FeatureLayerRows<P> = FeatureColumns<P> | GeoJsonRows<P>;
 
-/** A layer's data as it keeps it, a table's geometry read in the layer's kind */
-/** @internal */
+/** @internal A layer's data as it keeps it, a table's geometry read in the layer's kind */
 export const rowsOf = <P>(data: FeatureLayerData<P>, kind: GeometryKind): FeatureLayerRows<P> => {
   if (isGeoArrowTable(data)) return geoArrowColumns<P>(data, kind);
   if (isFeatureFile(data))
@@ -244,6 +242,8 @@ export abstract class FeatureLayerBase<
 
   /** The rows whose properties the engine has, for the style that reads them */
   #propertiesSent: R | undefined;
+  /** The rows whose geometry types and ids the engine has, for the style that reads them */
+  #identitiesSent: R | undefined;
 
   /** The map's time changed: the features standing then, if others */
   private timeChanged(): void {
@@ -295,6 +295,8 @@ export abstract class FeatureLayerBase<
     const before = this.rows.length;
 
     this.rows = rows;
+    // Data that came after its removal: not drawn again
+    if (this.removed) return;
     if (this.rows.length !== before) this.values = undefined;
     // A new feature count needs new textures: the layer is created again at its place
     if (this.rows.length !== before) this.recreate();
@@ -324,6 +326,7 @@ export abstract class FeatureLayerBase<
     const id = this.add(engine);
 
     this.#propertiesSent = undefined;
+    this.#identitiesSent = undefined;
     this.sendStyle(engine, id, this.style);
     if (this.values) this.sendValues(engine, id, this.values);
 
@@ -349,6 +352,13 @@ export abstract class FeatureLayerBase<
       engine.setFeatureProperties(id, propertiesJson(properties, rows.length));
       this.#propertiesSent = rows;
     }
+    // A table's features have no id, and their geometry is the layer's kind, which the engine knows
+    if (isGeoJsonRows(rows) && this.#identitiesSent !== rows && readsIdentities(Object.values(style))) {
+      const { types, ids } = identitiesOf((i) => rows.features[i], rows.length);
+
+      engine.setFeatureIdentities(id, types, ids);
+      this.#identitiesSent = rows;
+    }
     engine.styleFeatures(id, this.kind, styleJson(style, properties, rows.length), this.map.clock.time);
     this.applyExtra(engine, id);
   }
@@ -362,9 +372,49 @@ export const isExpression = (value: unknown): value is Expression =>
 export const readsProperties = (style: object): boolean =>
   ('time' in style && style.time !== undefined) || Object.values(style).some(isExpression);
 
+/** @internal Whether some value of a style reads its features' geometry type or id (`["geometry-type"]`, `["id"]`, a
+ * filter's `$type`): they are given to the engine for such a style alone */
+export const readsIdentities = (value: unknown): boolean =>
+  Array.isArray(value) &&
+  (value[0] === 'id' || value[0] === 'geometry-type' || value[1] === '$type' || value.some(readsIdentities));
+
+/** What a style may read of a feature beside its properties */
+export type Identified = Pick<Feature<unknown>, 'geometry' | 'id'>;
+
+/** The number of each geometry type (`isard_layers::feature_layers::identities`); 0 for the others */
+const TYPE_NUMBERS: Readonly<Partial<Record<Geometry['type'], number>>> = {
+  Point: 1,
+  MultiPoint: 1,
+  LineString: 2,
+  MultiLineString: 2,
+  Polygon: 3,
+  MultiPolygon: 3,
+};
+
+/** @internal The geometry types and ids of `count` features as the engine reads them (`setFeatureIdentities`). An id as
+ * MapLibre keeps a GeoJSON feature's: a whole number, or the one a text writes; not a number for any other */
+export const identitiesOf = (
+  feature: (index: number) => Identified | undefined,
+  count: number,
+): { types: Uint8Array; ids: Float64Array } => ({
+  types: Uint8Array.from(
+    { length: count },
+    (_, i) => TYPE_NUMBERS[feature(i)?.geometry?.type ?? 'GeometryCollection'] ?? 0,
+  ),
+  ids: Float64Array.from({ length: count }, (_, i) => {
+    const id = feature(i)?.id;
+
+    return Number.isNaN(Number(id ?? Number.NaN)) ? Number.NaN : Number.parseInt(String(id), 10);
+  }),
+});
+
 /** @internal The features' properties as the engine reads them (`setFeatureProperties`): a JSON list in their order */
 export const propertiesJson = <P>(properties: (index: number) => P, count: number): string =>
-  JSON.stringify(Array.from({ length: count }, (_, i) => properties(i)));
+  JSON.stringify(
+    Array.from({ length: count }, (_, i) => properties(i)),
+    // An Arrow column's 64-bit integers, which JSON has not
+    (_, value: unknown) => (typeof value === 'bigint' ? Number(value) : value),
+  );
 
 /** @internal A feature layer's style as the engine takes it (`styleFeatures`): JSON, each function of the feature
  * called here for each one and its values sent (`{ "values": [...] }`) */
@@ -382,11 +432,11 @@ export const styleJson = <P>(style: object, properties: (index: number) => P, co
 export const engineArrays = {
   points: <P>(rows: FeatureLayerRows<P>) => circleArrays(rowsGeometry(rows, 'points')),
   polygons: <P>(rows: FeatureLayerRows<P>) => fillArrays(rowsGeometry(rows, 'polygons')),
-  /** The lines, and in space (`altitudeReference`) their points' heights (0 for those without) and whether they are
-   * above the sea; none for lines on the ground */
+  /** The lines, and in space (`altitudeReference`) their points' heights (0 for those without) and what they are
+   * above; none for lines on the ground */
   lines: <P>(
     rows: FeatureLayerRows<P>,
-    { altitudeReference }: { altitudeReference?: 'ground' | 'sea' | undefined },
+    { altitudeReference }: { altitudeReference?: 'ground' | 'sea' | 'ellipsoid' | undefined },
   ) => {
     const geometry = rowsGeometry(rows, 'lines');
     const { heights, positions } = geometry;
@@ -394,7 +444,7 @@ export const engineArrays = {
     return {
       ...lineArrays(geometry),
       heights: altitudeReference ? (heights ?? new Float64Array(positions.length / 2)) : undefined,
-      sea: altitudeReference === 'sea',
+      reference: altitudeReference,
     };
   },
 };

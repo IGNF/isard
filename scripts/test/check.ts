@@ -1,14 +1,16 @@
 /**
  * The checks of the CI (.github/workflows/checks.yml) in their order, at once: each step run whatever the last gave,
  * its own output shown under a `── <step>` heading, then a summary of what passed. The Python step is left out without
- * uv, the visual tests unless asked (they take minutes).
+ * uv, the visual tests unless asked (they take minutes). Not here, and in the CI alone: the fuzz targets
+ * compiled, cargo-deny and the bill of materials.
  *
  *   bun run check              build, lint, typecheck, test, test:tools, test:qgis, test:python, docs:check, docs:site
  *   bun run check --visual     and test:visual, test:pick (the browser's steps)
  *   bun run check lint test    only these steps
  *
  * Reading the summary: a line per step, `✓` passed, `✗` failed, `–` left out (and why), with its time; then the
- * commands to run the failed ones again on their own. Exits 1 when a step failed.
+ * commands to run the failed ones again on their own. Exits 1 when a step failed or a name is
+ * not a step.
  */
 import { readArgs } from '../shared/args.ts';
 import { duration } from '../shared/stats.ts';
@@ -44,7 +46,10 @@ const steps = STEPS.filter((step) =>
 const hasUv = Bun.which('uv') !== null;
 const unknown = args.named.filter((name) => !STEPS.includes(name));
 
-if (unknown.length) console.warn(`Not a step, ignored: ${unknown.join(', ')} (the steps: ${STEPS.join(', ')})`);
+if (unknown.length) {
+  console.error(`Not a step: ${unknown.join(', ')} (the steps: ${STEPS.join(', ')})`);
+  process.exit(1);
+}
 
 const run = (step: string): Outcome => {
   if (step === 'test:python' && !hasUv) return { step, status: 'left out', note: 'no uv' };

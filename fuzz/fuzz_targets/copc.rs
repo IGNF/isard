@@ -1,13 +1,14 @@
 //! The bytes of a COPC file as downloaded: its head (header and VLRs) read by `Copc::parse`, and as hierarchy pages of
 //! the Paris tile's octree read into a point cloud's tree (`isard_layers::lidar::source`), then the tree streamed for a
-//! view (`graphic-engine::streaming`). Any input must give a head, nodes or an error, never a panic, a hang or a huge
-//! allocation.
+//! view (`graphic-engine::streaming`). The same bytes are read as the hierarchy files of an EPT and of the two Potree
+//! formats too. Any input must give a head, nodes or an error, never a panic, a hang or a huge allocation.
 #![no_main]
 
 use glam::DVec3;
-use isard_graphic_engine::streaming::Streaming;
-use isard_layers::lidar::copc::{Copc, Head, Info, Page, parse_page};
+use isard_graphic_engine::streaming::{Motion, Streaming};
+use isard_layers::lidar::copc::{Copc, Head, Info, Key, Page, parse_page};
 use isard_layers::lidar::frame::Units;
+use isard_layers::lidar::{ept, potree, potree1};
 use isard_layers::lidar::source::{Content, Files, PointCloudSource};
 use isard_map::camera::Camera;
 use isard_map::camera::volumes::StreamedVolumes;
@@ -15,9 +16,6 @@ use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {
     let _ = Copc::parse(data).map(|head| matches!(head, Head::Ready(_)));
-    let Ok(entries) = parse_page(data) else {
-        return;
-    };
     let info = Info {
         center: [652_500.0, 6_861_500.0, 522.21],
         halfsize: 500.0,
@@ -37,6 +35,22 @@ fuzz_target!(|data: &[u8]| {
             .flat_map(|p| [2.3434 + (p[0] - 652_000.0) / 1000.0 * 0.0137, 48.8487 + (p[1] - 6_861_000.0) / 1000.0 * 0.009])
             .collect())
     };
+    // The other formats' hierarchies, read into the same octree
+    let others = [
+        ept::parse_hierarchy(data),
+        potree::parse_hierarchy(data, Key::ROOT),
+        potree1::parse_hierarchy(data, Key::ROOT, 5),
+    ];
+
+    for entries in others.into_iter().flatten() {
+        let mut source = PointCloudSource::new(Files::One("cloud".to_owned()));
+        let page = source.read_head(0, info, units, inverse).expect("a head")[0].key;
+        let _ = source.read_page(page, &entries, inverse);
+    }
+
+    let Ok(entries) = parse_page(data) else {
+        return;
+    };
     let mut camera = Camera::new(2.35, 48.853, 18.0);
 
     camera.width = 640.0;
@@ -51,7 +65,12 @@ fuzz_target!(|data: &[u8]| {
     for update in 0..8u32 {
         let volumes = StreamedVolumes::new(&view, None, |key| source.volume(key)).foveal();
 
-        streaming.update(&source, &volumes, (update == 0, false), f64::from(update) * 1000.0);
+        let motion = Motion {
+            changed: update == 0,
+            moving: false,
+        };
+
+        streaming.update(&source, &volumes, motion, f64::from(update) * 1000.0);
         for (k, load) in streaming.take_work().load.into_iter().enumerate() {
             let children = match source.content(load.key) {
                 Some(Content::Head { .. }) => source.read_head(load.key, info, units, inverse),

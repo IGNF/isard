@@ -19,14 +19,15 @@ import {
 } from '../../shared/flood.ts';
 import { element } from '../../shared/page.ts';
 
-/** PLAN IGN's buildings (bati_surf, which the style draws flat) at their height (BD TOPO's `hauteur`), 8 metres
- * without; the style's own layers left out */
+/** PLAN IGN's buildings (bati_surf, which the style draws flat) at their height (BD TOPO's `hauteur`), their
+ * surfaces without one (cemeteries, sports grounds) and the style's own layers left out */
 const BUILDINGS: StyleLayer[] = [
   {
     id: 'buildings',
     type: 'fill-extrusion',
     'source-layer': 'bati_surf',
-    paint: { 'fill-extrusion-color': '#e4e1d8', 'fill-extrusion-height': ['coalesce', ['get', 'hauteur'], 8] },
+    filter: ['>', ['coalesce', ['get', 'hauteur'], 0], 0],
+    paint: { 'fill-extrusion-color': '#e4e1d8', 'fill-extrusion-height': ['get', 'hauteur'] },
   },
 ];
 const NONE = () => false;
@@ -46,6 +47,9 @@ const Water = ({ terrain, level, onDepth }: { terrain: Terrain; level: number; o
   return <Layer type="ground" {...base} uniforms={uniforms} />;
 };
 
+/** The IGN's relief, made once: the map takes its options again when their object changes */
+const TERRAIN = { model: 'ign' } as const;
+
 const App = () => {
   // The river's terrain grid, loaded once
   const terrain = useLoaded('terrain', loadTerrain);
@@ -63,7 +67,7 @@ const App = () => {
         pitch={55}
         bearing={-25}
         basemap="ign-plan-grey-vector"
-        terrain={{ model: 'ign' }}
+        terrain={TERRAIN}
       >
         <VectorTiles style={PLAN_STYLES.grey}>
           <Geometry layers={NONE} extraLayers={BUILDINGS} />

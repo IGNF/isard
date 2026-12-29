@@ -1,6 +1,6 @@
 // The ground's colors: the page of each tile (a raster layer's own tile fading in over its stand-in, its saturation and
-// opacity; or a group's page, composed and premultiplied: `renderer::draping`), in the columns of the canvas it shows
-// in, then the fog; premultiplied out. After `vertex.wgsl`
+// opacity; or a group's page, composed and premultiplied: `renderer::ground_pages`), in the columns of the canvas it shows
+// in, then the fog; premultiplied out. After `vertex.wgsl` and `shown.wgsl`
 
 @group(1) @binding(1) var tiles_sampler: sampler;
 @group(1) @binding(2) var tiles: texture_2d_array<f32>;
@@ -23,22 +23,18 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
     return vec4<f32>(0.0);
   }
 
-  var c = select(vec4<f32>(0.0), front, in.slot.x >= 0.0);
+  let own = select(vec4<f32>(0.0), front, in.slot.x >= 0.0);
 
   // A composed page: premultiplied already, shown as it is, at the opacity of the layers drawn into it as a whole
   // (1 over raster layers: theirs is in the page)
   if (ground_draw.range.w > 0.0) {
-    return fog(c * ground_draw.look.x, in.distance);
+    return fog(own * ground_draw.look.x, in.distance);
   }
 
-  if (in.slot.z < 1.0) {
-    c = select(vec4<f32>(c.rgb, c.a * in.slot.z), mix(back, c, in.slot.z), in.slot.y >= 0.0);
-  }
-
-  let grey = dot(c.rgb, vec3<f32>(0.299, 0.587, 0.114));
+  let c = fading_in(own, back, in.slot.z, in.slot.y);
   let a = c.a * ground_draw.look.x;
 
-  return fog(vec4<f32>(mix(vec3<f32>(grey), c.rgb, ground_draw.look.y) * a, a), in.distance);
+  return fog(vec4<f32>(saturated(c.rgb, ground_draw.look.y) * a, a), in.distance);
 }
 
 // The fog of the atmosphere over `c` (premultiplied) at `distance` from the eye

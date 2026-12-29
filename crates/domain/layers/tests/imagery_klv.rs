@@ -3,7 +3,8 @@
 //! cameras at times as the SDK's TypeScript computed them before the port.
 
 use isard_layers::imagery::klv::{self, KlvFrame};
-use isard_layers::imagery::projector::{AltitudeReference, ProjectorCamera};
+use isard_layers::imagery::projector::ProjectorCamera;
+use isard_map::ground::AltitudeReference;
 use serde_json::Value;
 use std::sync::LazyLock;
 

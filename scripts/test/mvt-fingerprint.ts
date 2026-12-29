@@ -1,15 +1,14 @@
 /**
  * What the MVT contract test compares (`tests/fixtures/mvt.json`): per layer its name, extent, counts, the fingerprints
- * of its geometry and properties, and its first small feature in full. Computed the same way from the reference
- * (`@mapbox/vector-tile`, by `scripts/test/mvt-fixture.ts`) and from isard's reader (`mvt.test.ts`); the Rust test
- * (`crates/domain/layers/tests/mvt.rs`) computes them the same way again.
+ * of its geometry and properties, and its first small feature in full. Computed from the reference
+ * (`@mapbox/vector-tile`, by `scripts/test/mvt-fixture.ts`); the Rust test (`crates/domain/layers/tests/mvt.rs`)
+ * computes them the same way from isard's reader.
  *
  * - `geometry`: FNV-1a (32 bits) over 32-bit words, little-endian: per feature its kind and number of point lists,
  *   per list its number of points then each point's x and y.
  * - `properties`: FNV-1a over the UTF-8 text, per feature, of its properties sorted by key, `key=value;` each (a value
  *   `s:` and its text, `n:` and the 16 hexadecimal digits of its float64 bits, or `b:true`, `b:false`), then `\n`.
- * - `ids`: FNV-1a over 32-bit words: per feature 0 without an id, else 1 then the id's low and high 32 bits. Only the
- *   readers that give the ids compare it (not the SDK's, which has no use for them yet).
+ * - `ids`: FNV-1a over 32-bit words: per feature 0 without an id, else 1 then the id's low and high 32 bits.
  */
 
 export type Value = string | number | boolean;

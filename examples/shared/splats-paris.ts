@@ -4,7 +4,5 @@
  * coarse levels' splats merged, compressed in SPZ */
 export const TILESET = 'https://cdn.jsdelivr.net/gh/graffkevin/isard-data@v2/splats/martyrs/tileset.json';
 
-export const ATTRIBUTION = 'Splats: © their authors, CC BY 4.0';
-
 /** The square from above, as the drone saw it (the scene is not georeferenced: no basemap under it) */
 export const CAMERA = { center: [2.3488, 48.8534] as [number, number], zoom: 17.5, pitch: 35, bearing: 30 };

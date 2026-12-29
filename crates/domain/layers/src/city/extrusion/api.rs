@@ -116,7 +116,7 @@ impl ExtrusionLayer {
 #[api(options)]
 pub struct ExtrusionOptions {
     /// Polygon and MultiPolygon features, as one set (tiles come with `setTile`)
-    #[api(ts = "FeatureData<P>", optional)]
+    #[api(ts = "FeatureData<P> | undefined", optional)]
     pub data: Page,
     /// A raster layer draped on the roofs (`setDrape`): an ortho or a solar potential
     #[api(ts = "Drape | undefined", option)]

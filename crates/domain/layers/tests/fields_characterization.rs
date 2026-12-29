@@ -1,5 +1,4 @@
-//! What the legacy weather crate gave before slice 22 moved its readers here, recorded in
-//! `data/fields/characterization.txt`: every grid of the crate's files and of the Wind example's (size, bounds, time,
+//! What the fields' readers and the flow give, recorded in `data/fields/characterization.txt`: every grid of the crate's files and of the Wind example's (size, bounds, time,
 //! how many values are missing, their sum), and a flow's particles stepped for half a second in a view (the ring, the
 //! trails drawn, the rows written). With `ISARD_RECORD=1`, the file is written again.
 
@@ -110,7 +109,7 @@ fn particles(lines: &mut String) {
 }
 
 #[test]
-fn every_grid_is_read_as_the_legacy_crate_read_it() {
+fn every_grid_is_read_as_recorded() {
     let mut lines = String::new();
 
     grids(&mut lines);

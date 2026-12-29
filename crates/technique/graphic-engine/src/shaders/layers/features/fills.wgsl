@@ -32,7 +32,7 @@ fn vertex(v: Vertex) -> FillOut {
   out.color.a *= layer_opacity();
 
   if (!feature_visible(f)) {
-    out.position = vec4<f32>(2.0, 2.0, 2.0, 1.0);
+    out.position = HIDDEN;
 
     return out;
   }
@@ -50,7 +50,7 @@ fn fragment(in: FillOut) -> @location(0) vec4<f32> {
   return in.color;
 }
 
-// Into the features' ids the effects read (`Layer::encode_ids`): the feature's number, the layer's ordinal
+// Into the features' ids the effects read (`FILL_IDS`): the feature's number, the layer's ordinal
 @fragment
 fn fragment_ids(in: FillOut) -> @location(0) vec4<f32> {
   return pick_color(in.feature);

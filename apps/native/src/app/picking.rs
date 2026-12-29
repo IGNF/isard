@@ -7,20 +7,37 @@ use super::backend::NativeBackend;
 use super::native_map::{NativeMap, PickAnswer};
 use isard_data::features::PropertyValue;
 use isard_graphic_engine::renderer::picking::Hit;
+use isard_layers::lidar::layer::PointCloudLayer;
 use isard_layers::vector_tiles::drawn::VectorLayer;
 
 /// Polls a picking waits for its answer at most (usually one or two), as the page's frames
 const MAX_POLLS: u32 = 30;
 /// How soon an awaited answer is looked for again: a frame at 60 Hz, as the page polls once a frame
 pub const POLL: std::time::Duration = std::time::Duration::from_millis(16);
-/// CSS pixels the pointer may move between press and release for a click (the page's `CLICK_TOLERANCE`)
-const CLICK_TOLERANCE: f64 = 4.0;
+/// CSS pixels the pointer may move away from its press for a click (the page's `CLICK_TOLERANCE`)
+pub const CLICK_TOLERANCE: f64 = 4.0;
 
 /// A picking request awaited: its number and the frames it was polled
 #[derive(Clone, Copy)]
 struct Awaited {
     id: u32,
     polls: u32,
+}
+
+/// The left button or a finger held down
+#[derive(Clone, Copy)]
+struct Press {
+    /// Where it went down (CSS pixels)
+    from: (f64, f64),
+    /// It went too far from there, or another finger joined it: no click any more, even if it comes back
+    moved: bool,
+}
+
+impl Press {
+    /// The pointer is at `at`
+    fn follow(&mut self, at: (f64, f64)) {
+        self.moved |= !is_near(self.from, at, CLICK_TOLERANCE);
+    }
 }
 
 /// The hover's and the clicks' picking of the map
@@ -31,31 +48,47 @@ pub struct Picking {
     hovered: Option<Hit>,
     /// The click's request
     click: Option<Awaited>,
-    /// The pointer (CSS pixels), and where the left button was pressed while it is held
-    cursor: (f64, f64),
-    pressed: Option<(f64, f64)>,
+    pressed: Option<Press>,
 }
 
 impl Picking {
-    /// The pointer moved to `at` (CSS pixels): what is under it asked, unless the map is dragged
-    pub fn moved(&mut self, map: &mut NativeMap<impl NativeBackend>, at: (f64, f64)) {
-        self.cursor = at;
-        if self.pressed.is_none() {
-            self.hover = Some(ask(map, at));
+    /// The pointer hovers `at` (CSS pixels), nothing held: what is under it is asked
+    pub fn hover(&mut self, map: &mut NativeMap<impl NativeBackend>, at: (f64, f64)) {
+        self.hover = Some(ask(map, at));
+    }
+
+    /// The left button or a finger went down at `at` (CSS pixels); `alone`: no other finger is on the map
+    pub fn press(&mut self, at: (f64, f64), alone: bool) {
+        self.pressed = Some(Press {
+            from: at,
+            moved: !alone,
+        });
+    }
+
+    /// What is held moved to `at` (CSS pixels)
+    pub fn follow(&mut self, at: (f64, f64)) {
+        if let Some(press) = &mut self.pressed {
+            press.follow(at);
         }
     }
 
-    /// The left button pressed or released: released where it was pressed, a click
-    pub fn button(&mut self, map: &mut NativeMap<impl NativeBackend>, pressed: bool) {
-        let at = self.cursor;
+    /// The left button or the last finger went up at `at` (CSS pixels): what is under it is asked if it is a click.
+    /// Whether it is
+    pub fn release(&mut self, map: &mut NativeMap<impl NativeBackend>, at: (f64, f64)) -> bool {
+        self.follow(at);
 
-        if pressed {
-            self.pressed = Some(at);
-        } else if let Some(from) = self.pressed.take()
-            && is_click(from, at)
-        {
+        let is_click = self.pressed.take().is_some_and(|press| !press.moved);
+
+        if is_click {
             self.click = Some(ask(map, at));
         }
+
+        is_click
+    }
+
+    /// The system took the gesture back: no click
+    pub fn cancel(&mut self) {
+        self.pressed = None;
     }
 
     /// The answers come in taken and printed; whether one is still awaited (to be looked for again after `POLL`)
@@ -79,9 +112,9 @@ impl Picking {
     }
 }
 
-/// Whether a press at `from` and a release at `to` (CSS pixels) are a click, not a drag
-fn is_click(from: (f64, f64), to: (f64, f64)) -> bool {
-    (to.0 - from.0).hypot(to.1 - from.1) <= CLICK_TOLERANCE
+/// Whether two places are within `tolerance` of each other (CSS pixels)
+pub fn is_near(a: (f64, f64), b: (f64, f64), tolerance: f64) -> bool {
+    (b.0 - a.0).hypot(b.1 - a.1) <= tolerance
 }
 
 /// What is under `at` (CSS pixels) on `map`, as printed, the answer awaited after a frame drawn by `frame` each time
@@ -132,7 +165,8 @@ fn answer(map: &mut NativeMap<impl NativeBackend>, awaited: &mut Option<Awaited>
     }))
 }
 
-/// A feature picked, as printed: its layer, its index; a vector tile's, its style layer, source layer and properties
+/// A feature picked, as printed: its layer, its index and its node (a tile, a cloud's node); a vector tile's, its style
+/// layer, source layer and properties
 fn describe(map: &mut NativeMap<impl NativeBackend>, hit: Hit) -> String {
     let Hit { layer, node, index } = hit;
     let Some(node) = node else {
@@ -140,11 +174,16 @@ fn describe(map: &mut NativeMap<impl NativeBackend>, hit: Hit) -> String {
     };
 
     let (_, layers) = map.vector_tiles();
-    let feature = layers
-        .layer_of::<VectorLayer>(layer)
-        .map_or(Ok(None), |vectors| vectors.feature(node, index));
 
-    match feature {
+    if layers.layer_of::<PointCloudLayer>(layer).is_some() {
+        return format!("layer {layer}, point {index} of node {node}");
+    }
+
+    let Some(vectors) = layers.layer_of::<VectorLayer>(layer) else {
+        return format!("layer {layer}, feature {index} of node {node}");
+    };
+
+    match vectors.feature(node, index) {
         Ok(Some((sublayer, feature))) => {
             let properties: Vec<String> = feature
                 .properties
@@ -172,10 +211,47 @@ fn describe(map: &mut NativeMap<impl NativeBackend>, hit: Hit) -> String {
 mod tests {
     use super::*;
 
+    /// Whether a press at (10, 10) that goes through `path` is still a click
+    fn is_click(path: &[(f64, f64)]) -> bool {
+        let mut press = Press {
+            from: (10.0, 10.0),
+            moved: false,
+        };
+
+        for &at in path {
+            press.follow(at);
+        }
+
+        !press.moved
+    }
+
     #[test]
-    fn a_release_within_four_pixels_of_the_press_is_a_click() {
-        assert!(is_click((10.0, 10.0), (10.0, 10.0)));
-        assert!(is_click((10.0, 10.0), (12.0, 13.0)));
-        assert!(!is_click((10.0, 10.0), (13.0, 13.0)));
+    fn a_press_that_stays_within_four_pixels_is_a_click() {
+        assert!(is_click(&[]));
+        assert!(is_click(&[(12.0, 13.0), (10.0, 10.0)]));
+        assert!(!is_click(&[(13.0, 13.0)]));
+        // A drag that comes back
+        assert!(!is_click(&[(60.0, 10.0), (10.0, 10.0)]));
+    }
+
+    #[test]
+    fn a_finger_s_tap_picks_and_two_fingers_do_not() {
+        let mut map = match NativeMap::<isard_rhi::wgpu::frame::Wgpu>::headless((800, 600), 1.0) {
+            Ok(map) => map,
+            Err(error) => return crate::app::adapter::no_adapter(&error),
+        };
+        let mut picking = Picking::default();
+
+        picking.press((400.0, 300.0), true);
+        assert!(picking.release(&mut map, (401.0, 300.0)));
+        assert!(picking.click.is_some());
+
+        picking.press((400.0, 300.0), true);
+        picking.press((500.0, 300.0), false);
+        assert!(!picking.release(&mut map, (500.0, 300.0)));
+
+        picking.press((400.0, 300.0), true);
+        picking.cancel();
+        assert!(!picking.release(&mut map, (400.0, 300.0)));
     }
 }

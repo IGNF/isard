@@ -154,13 +154,19 @@ const mapsIdle = async (frame: Frame, frozen: boolean) => {
 };
 
 /**
- * Waits until the map of `frame` is done: no request for QUIET_MS, no worker job unanswered, unless frozen no frame
- * asked for during the last second nor one still to be drawn, then its maps made and idle (`mapsIdle`). A poll held
+ * Waits until the map of `frame` is done: no request for QUIET_MS, no worker job unanswered, no frame asked for during
+ * the last second nor one still to be drawn (unless frozen, or its page has a loop of its own), then its maps made and
+ * idle (`mapsIdle`). A poll held
  * up by the page's main thread (a long task: thousands of buildings extruded), or a tile still in a worker, is no
  * quiet time: what the page does next (the basemap's label tiles) has not been asked for yet. Gives up TIMEOUT_MS
  * after `start`: the picture is then taken as it is
  */
-export const waitUntilDone = async (frame: Frame, traffic: Traffic, frozen: boolean, start: number) => {
+export const waitUntilDone = async (
+  frame: Frame,
+  traffic: Traffic,
+  { frozen, ownLoop }: Pick<Case, 'frozen' | 'ownLoop'>,
+  start: number,
+) => {
   let frames: unknown = -1;
   let still = 0;
 
@@ -176,7 +182,11 @@ export const waitUntilDone = async (frame: Frame, traffic: Traffic, frozen: bool
     if (busy) traffic.lastActivity = Date.now();
     still = now === frames && waiting === 0 && !busy ? still + POLL_MS : 0;
     frames = now;
-    if (traffic.pending === 0 && Date.now() - traffic.lastActivity >= QUIET_MS && (frozen || still >= 1000)) {
+    if (
+      traffic.pending === 0 &&
+      Date.now() - traffic.lastActivity >= QUIET_MS &&
+      (frozen || ownLoop || still >= 1000)
+    ) {
       if (await mapsIdle(frame, frozen)) break;
       // Waited on, or not made yet: quiet again from now on (whenIdle drew a frame)
       frames = await frame.evaluate('window.__frames');
@@ -202,7 +212,7 @@ const capture = async (
 
   await frame.waitForSelector('#map canvas', { timeout: TIMEOUT_MS });
   // One step in the report, however many polls it takes
-  await playwright.step('wait until the map is done', () => waitUntilDone(frame, traffic, test.frozen, start));
+  await playwright.step('wait until the map is done', () => waitUntilDone(frame, traffic, test, start));
 
   const refused: unknown = await frame.evaluate('window.__csp');
   const shot = await frame.locator('#map canvas').first().screenshot({ type: 'png', animations: 'allow' });

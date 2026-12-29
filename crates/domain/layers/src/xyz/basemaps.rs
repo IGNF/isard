@@ -1,5 +1,5 @@
 //! The map's basemaps by name, whatever their tiles (the Géoplateforme's rasters, `geoplateforme::basemap`; the vector
-//! styles, `vector_tiles::known_styles`): the sea's color under each and the names they had before. The SDK's
+//! styles, `vector_tiles::known_styles`): the sea's color under each and the names isard 0.5 replaced. The SDK's
 //! `setBasemap` and the native app read them.
 
 use super::geoplateforme;
@@ -21,7 +21,7 @@ pub fn sea(name: &str) -> Option<[f64; 3]> {
     }
 }
 
-/// The name now of a Géoplateforme basemap named as before isard 0.5 (`plan` is `ign-plan`); none for another name
+/// The name now of a Géoplateforme basemap by the name isard 0.5 replaced (`plan` is `ign-plan`); none for another name
 #[must_use]
 pub fn renamed(name: &str) -> Option<&'static str> {
     match name {
@@ -32,6 +32,22 @@ pub fn renamed(name: &str) -> Option<&'static str> {
         "plan-grey-vector" => Some("ign-plan-grey-vector"),
         _ => None,
     }
+}
+
+/// Whether `name` is a basemap's
+///
+/// # Errors
+///
+/// A name isard 0.5 replaced, with the one it has now; a name no basemap has
+pub fn check(name: &str) -> Result<(), String> {
+    if let Some(now) = renamed(name) {
+        return Err(format!("the basemap '{name}' is now named '{now}'"));
+    }
+    if sea(name).is_none() {
+        return Err(format!("unknown basemap '{name}'"));
+    }
+
+    Ok(())
 }
 
 #[cfg(test)]
@@ -46,6 +62,19 @@ mod tests {
         assert_eq!(sea("ortho"), None);
         assert_eq!(renamed("plan-grey"), Some("ign-plan-grey"));
         assert_eq!(renamed("ign-plan"), None);
+    }
+
+    #[test]
+    fn a_name_no_basemap_has_is_refused_a_former_one_with_the_new() {
+        assert_eq!(check("none"), Ok(()));
+        assert_eq!(check("ign-ortho"), Ok(()));
+        assert_eq!(
+            check("ortho").unwrap_err(),
+            "the basemap 'ortho' is now named 'ign-ortho'"
+        );
+        assert_eq!(check("nope").unwrap_err(), "unknown basemap 'nope'");
+        // The relief's shading, no basemap
+        assert_eq!(check("hillshade").unwrap_err(), "unknown basemap 'hillshade'");
     }
 
     #[test]
