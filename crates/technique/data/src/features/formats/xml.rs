@@ -52,10 +52,8 @@ impl Element {
 }
 
 /// A name without its namespace prefix
-fn local(name: &[u8]) -> String {
-    let local = name.rsplit(|&b| b == b':').next().unwrap_or(name);
-
-    String::from_utf8_lossy(local).into_owned()
+fn local(name: &str) -> String {
+    name.rsplit(':').next().unwrap_or(name).to_owned()
 }
 
 /// An element as it opens: its name and attributes
@@ -65,7 +63,7 @@ fn open(start: &BytesStart) -> Element {
         .flatten()
         .map(|a| {
             let value = a.normalized_value(quick_xml::XmlVersion::Implicit1_0).map_or_else(
-                |_| String::from_utf8_lossy(&a.value).into_owned(),
+                |_| a.value.clone().into_owned(),
                 std::borrow::Cow::into_owned,
             );
 
@@ -108,13 +106,13 @@ pub fn parse(text: &[u8]) -> Result<Element, String> {
 
                 open_elements[top - 1].children.push(element);
             }
-            Event::Text(t) => open_elements[top].text += &t.decode().map_err(|e| e.to_string())?,
-            Event::CData(t) => open_elements[top].text += &t.decode().map_err(|e| e.to_string())?,
+            Event::Text(t) => open_elements[top].text += t,
+            Event::CData(t) => open_elements[top].text += t,
             Event::GeneralRef(r) => {
                 if let Some(c) = r.resolve_char_ref().map_err(|e| e.to_string())? {
                     open_elements[top].text.push(c);
                 } else if let Some(entity) =
-                    quick_xml::escape::resolve_predefined_entity(&r.decode().map_err(|e| e.to_string())?)
+                    quick_xml::escape::resolve_predefined_entity(r)
                 {
                     open_elements[top].text += entity;
                 }

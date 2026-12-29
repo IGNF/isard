@@ -9,18 +9,17 @@ use std::borrow::Cow;
 ///
 /// # Errors
 ///
-/// A text not UTF-8, or a character reference that is not a number
+/// A character reference that is not a number
 pub fn text<'a>(event: &'a Event) -> Result<Option<Cow<'a, str>>, String> {
     match event {
-        Event::Text(t) => t.decode().map(Some).map_err(|e| e.to_string()),
-        Event::CData(t) => t.decode().map(Some).map_err(|e| e.to_string()),
+        Event::Text(t) => Ok(Some(Cow::Borrowed(t))),
+        Event::CData(t) => Ok(Some(Cow::Borrowed(t))),
         Event::GeneralRef(r) => {
             if let Some(c) = r.resolve_char_ref().map_err(|e| e.to_string())? {
                 return Ok(Some(Cow::Owned(c.to_string())));
             }
-            let name = r.decode().map_err(|e| e.to_string())?;
 
-            Ok(quick_xml::escape::resolve_predefined_entity(&name).map(Cow::Borrowed))
+            Ok(quick_xml::escape::resolve_predefined_entity(r).map(Cow::Borrowed))
         }
         _ => Ok(None),
     }
