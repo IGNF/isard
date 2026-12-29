@@ -106,6 +106,9 @@ pub trait Raster: GroundSource {
     /// Loads these tiles besides its view's (the tiles of the layer it cuts, the relief round an observer)
     fn set_around(&mut self, tiles: Vec<TileId>);
 
+    /// Shows it in these columns of the canvas only (device pixels: its side of a swipe)
+    fn set_columns(&mut self, columns: [f32; 2]);
+
     /// The mask of data that cuts it: the other layer's id, and where that layer's tiles keep this one
     fn data_mask(&self) -> Option<(u32, Cut)>;
 

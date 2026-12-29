@@ -16,7 +16,6 @@ use isard_layers::xyz::mask::DataMask;
 use isard_layers::xyz::native::Native;
 use isard_map::map::Map;
 use isard_map::map::layer::Layer;
-use isard_map::map::layers::Layers;
 use isard_map::map::update::{FrameHooks, FrameInputs, FrameLoading, Step};
 use isard_rhi::memory::Numbers;
 use std::rc::Rc;
@@ -30,8 +29,6 @@ struct Host(Vec<Vec<Tile>>);
 
 impl FrameHooks<dyn Layer, RasterLayer<Native>> for Host {
     fn redraw(&self) {}
-
-    fn place_labels(&mut self, _: &Map<dyn Layer, RasterLayer<Native>>, _: &mut Layers<Box<dyn Layer>>) {}
 
     fn prepare_layer(
         &mut self,
@@ -138,6 +135,10 @@ fn frame(
         }
     }
 
+    map.take_results(0.0);
+    map.stream(&view, 0.0, Vec::new());
+    map.upload(gpu, 0.0);
+
     let loading = FrameLoading {
         number: map.frame,
         loading: LoadingProfile::IMMEDIATE,
@@ -148,7 +149,7 @@ fn frame(
         frame: &LayerFrame::of_view(gpu, &view, 0.0),
         loading: &loading,
     };
-    let (steps, _) = map.update(&inputs, (&[], Vec::new()), &mut host);
+    let (steps, _) = map.update(&inputs, &[], &mut host);
     let Some(Step::Rasters(draw)) = steps.first() else {
         return (Vec::new(), host);
     };

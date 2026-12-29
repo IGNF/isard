@@ -6,9 +6,15 @@
 //! (the `'time'` event, the layers following the time, the sun's light to the engine): a call back into the page from
 //! here would find this object still borrowed.
 
+use isard_graphic_engine::renderer::frame::LayerFrame;
+use isard_graphic_engine::renderer::graph::Layering;
+use isard_map::camera::View;
+use isard_map::ground::kept::KeptAltitudes;
+use isard_map::map::layer::FrameScene;
 use isard_map::map::layer::Layer;
 use isard_map::map::layers::Rank;
 use isard_map::map::model::Model;
+use isard_map::map::update::FrameLoading;
 use isard_map::time::clock::ClockOptions;
 use isard_map::time::sun::{Sun, SunPosition};
 use isard_system::web::values;
@@ -25,7 +31,13 @@ extern "C" {
 /// A layer of the page's map: the page holds the layer itself, the map its place
 struct Placed;
 
-impl Layer for Placed {}
+impl Layer for Placed {
+    fn update(&mut self, _frame: &LayerFrame<'_, View, KeptAltitudes>, _loading: &FrameLoading<'_>) -> bool {
+        false
+    }
+
+    fn lists<'a>(&'a self, _scene: &mut FrameScene<'a>, _layering: Layering) {}
+}
 
 /// What a change of the map changed: the bits of the number its methods of time and sun return
 #[wasm_bindgen]

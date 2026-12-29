@@ -18,8 +18,7 @@ use isard_graphic_engine::renderer::immersive::LaidEye;
 use isard_graphic_engine::renderer::material::EyeLayer;
 use isard_graphic_engine::renderer::view::NO_CLIP;
 use isard_layers::labels::placing::Placing;
-use isard_layers::layered_map::frame::ViewFrame;
-use isard_layers::layered_map::host::LayersHost;
+use isard_layers::layered_map::frame::{ViewFrame, ViewHost};
 use isard_map::camera::View;
 use isard_map::camera::eyes::{eye_view, ray_vertices};
 use isard_rhi::encode::Backend;
@@ -143,14 +142,12 @@ impl Engine {
         );
         let mut loading = false;
 
-        // The vector tiles the native threads finished, uploaded by each eye's frame within its own budget
-        let host = LayersHost::<crate::host::Platform>::new(self.map_view.redraw.clone());
+        // The frame's steps (`renderer::frame::frame`), each run once: the first eye's view selects the tiles, which are
+        // then uploaded and the labels placed; the second selects the relief's and the raster layers' its own edge
+        // wants, among those there
+        let mut frame = ViewFrame::new(&mut *self);
 
-        self.map_view.layered.vector_tiles.take_results(
-            &mut self.map_view.layered.map.layers,
-            isard_system::platform::now(),
-            &host,
-        );
+        frame.receive_tiles();
         for (k, eye) in eyes.as_chunks::<EYE_NUMBERS>().0.iter().enumerate() {
             let Some(target) = target(k) else {
                 continue;
@@ -158,24 +155,33 @@ impl Engine {
             let [x, y, w, h] = [eye[0], eye[1], eye[2], eye[3]];
             let matrix = |at: usize| DMat4::from_cols_slice(&eye[at..at + 16]);
             let size = (w.max(1.0) as u32, h.max(1.0) as u32);
-            let eye_texture = xr.eye((&device, &self.shared), size, self.wgpu.device.config.format);
-            let view = eye_view(&base, (matrix(4), matrix(20)), placement, h / self.map_view.pixel_ratio);
+            let engine = &mut *frame.host;
+            let pixel_ratio = engine.map_view.pixel_ratio;
+            let eye_texture = xr.eye((&device, &engine.shared), size, engine.wgpu.device.config.format);
+            let view = eye_view(&base, (matrix(4), matrix(20)), placement, h / pixel_ratio);
             let rays = ray_vertices((matrix(4), matrix(20)), rays);
 
             // The eye's size as the camera's while it is drawn (the labels placed, the tiles sized on it)
-            (
-                self.map_view.layered.map.nav.camera.width,
-                self.map_view.layered.map.nav.camera.height,
-            ) = (w / self.map_view.pixel_ratio, h / self.map_view.pixel_ratio);
-            let mut frame = ViewFrame(&mut *self);
+            let camera = &mut engine.map_view.layered.map.nav.camera;
 
-            isard_graphic_engine::renderer::frame::upload(&mut frame);
-            match frame.draw_view(
-                &view,
-                size,
-                Some(&eye_texture),
-                if k == 0 { Placing::Eye } else { Placing::Kept },
-            ) {
+            (camera.width, camera.height) = (w / pixel_ratio, h / pixel_ratio);
+
+            let now = frame.host.now();
+
+            if k == 0
+                && let Some(at) = frame.stream_vector_tiles(&view, now)
+            {
+                frame.host.wake_at(at);
+            }
+            frame.stream_layers(&view, now);
+            if k == 0 {
+                isard_graphic_engine::renderer::frame::upload(&mut frame);
+                // The glyphs' atlas not taken: the eyes are drawn all the same
+                if let Err(error) = frame.place_labels_for(&view, Placing::Eye) {
+                    isard_system::platform::error(&format!("the labels not placed: {error}"));
+                }
+            }
+            match frame.draw_view(&view, size, Some(&eye_texture)) {
                 Ok(still) => loading |= still,
                 // A target the GPU does not make: this eye keeps what it showed, the session goes on
                 Err(error) => {
@@ -185,7 +191,7 @@ impl Engine {
             }
 
             let laid = xr.lay(
-                (&mut self.map_view.renderer.borrow_mut(), &self.wgpu),
+                (&mut frame.host.map_view.renderer.borrow_mut(), &frame.host.wgpu),
                 (layers, &target),
                 (&view, [x as f32, y as f32, w as f32, h as f32]),
                 &rays,
@@ -195,6 +201,7 @@ impl Engine {
                 isard_system::platform::error(&format!("an eye not laid into the session's layer: {error}"));
             }
         }
+        self.map_view.frame_drawn();
         (
             self.map_view.layered.map.nav.camera.width,
             self.map_view.layered.map.nav.camera.height,

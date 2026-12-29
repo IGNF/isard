@@ -632,11 +632,13 @@ impl PointCloudLayer {
 }
 
 impl isard_map::map::layer::Layer for PointCloudLayer {
-    // What its tasks gave taken in, its nodes uploaded within the frame's upload time (one at least), then its frame
-    fn update(&mut self, frame: &crate::Frame<'_>, loading: &isard_map::map::update::FrameLoading<'_>) -> bool {
+    fn take_results(&mut self, _now: f64) {
         self.receive();
-        while self.upload_next(frame.gpu, loading.number) && self.host.now() < loading.uploads_until {}
+    }
 
+    // Its nodes uploaded already, one after the other with the vector tiles and the other clouds' (`upload_next_node`):
+    // no `upload` of its own. They are selected here, as the 3D Tiles (`Tiles3dLayer::prepare`)
+    fn update(&mut self, frame: &crate::Frame<'_>, loading: &isard_map::map::update::FrameLoading<'_>) -> bool {
         Self::prepare(self, frame, &Loading::of(loading))
     }
 
@@ -719,13 +721,6 @@ impl Drop for PointCloudLayer {
         for request in requests {
             self.stop(request);
         }
-    }
-}
-
-/// What the tasks of the point clouds among `layers` gave, taken in by each (the frame's first step)
-pub fn receive_all<T: Layer>(layers: &mut Layers<T>) {
-    for cloud in point_clouds_mut(layers) {
-        cloud.receive();
     }
 }
 

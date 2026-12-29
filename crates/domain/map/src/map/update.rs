@@ -1,6 +1,8 @@
-//! The map's turn before and after a frame, whatever its layers: its loop (`Map::update`: the relief, the labels
-//! placed, the raster layers composed on the ground, the other layers in their order; the steps to draw), what it
-//! gives each layer updating itself besides the frame (`FrameLoading`: its budgets, the camera's motion), and after
+//! The map's part of each step of a frame (`isard_graphic_engine::renderer::frame::frame`), whatever its layers: what
+//! their tasks gave taken in (`Map::take_results`), their tiles selected (`Map::stream`) and uploaded (`Map::upload`),
+//! then, for each view drawn, their draws (`Map::update`: the raster layers composed on the ground, the other layers
+//! in their order; the steps to draw), what it gives each layer at these steps (`FrameLoading`: its budgets, the
+//! camera's motion), and after
 //! the frame the tiles it unloads past its memory budget, whichever layer holds them (`keep_to_budget`). The budgets'
 //! numbers and rules are the technique's (`isard_graphic_engine::streaming::budgets`); the map only shares them between
 //! its layers.
@@ -21,14 +23,17 @@ use isard_graphic_engine::renderer::frame::LayerFrame;
 use isard_graphic_engine::renderer::ground::{Look, tiles_drawn};
 use isard_graphic_engine::renderer::pages::{SourcePages, Tile};
 use isard_graphic_engine::streaming::budgets::{LoadingProfile, Memory, over_budget};
+use isard_rhi::memory::Gpu;
 
-/// What a layer loading its own tiles reads besides the frame (`Layer::update`): the frame's number, the camera's
+/// What a layer loading its own tiles reads at each step of a frame: the frame's number and time, the camera's
 /// motion and the destination of its flight, how tiles load, what the layers' tiles hold on the GPU and their budget,
 /// the relief's tops
 #[derive(Clone, Copy)]
 pub struct FrameLoading<'a> {
     /// The frame's number
     pub number: u64,
+    /// The frame's time (ms, the host's clock)
+    pub now: f64,
     /// The camera moved during the last frames
     pub moving: bool,
     /// The destination of a camera flight, from its start to its end, with its generation (another number for each
@@ -52,6 +57,7 @@ impl FrameLoading<'_> {
     pub fn alone(now: f64) -> Self {
         Self {
             number: 0,
+            now,
             moving: false,
             flight: None,
             loading: LoadingProfile::IMMEDIATE,
@@ -60,6 +66,18 @@ impl FrameLoading<'_> {
             relief_tops: ReliefTops::flat(),
         }
     }
+}
+
+/// Runs the steps of a frame on `layer` alone, in their order, without a map (a tool, a test): its results taken in, its
+/// tiles selected and uploaded, its draws listed (`Layer::update`'s answer)
+pub fn update_alone(layer: &mut impl Layer, frame: &LayerFrame<'_, View, KeptAltitudes>) -> bool {
+    let loading = FrameLoading::alone(frame.now);
+
+    layer.take_results(frame.now);
+    layer.stream(frame.view, &loading);
+    layer.upload(frame.gpu, &loading);
+
+    layer.update(frame, &loading)
 }
 
 /// Past their `budget` (bytes), unloads the tiles drawn least recently (never those of `frame`), whichever their
@@ -137,21 +155,18 @@ struct LayerWalk {
     paged: bool,
 }
 
-/// What a frame's update asks while it goes: the labels placed, a layer prepared, a raster layer's part besides its
-/// tiles (its polar caps), the canvas's columns of a layer of the swipe, the fog. Each is given the map as it stands
+/// What a frame's update asks while it goes: a layer prepared, a raster layer's part besides its tiles (its polar
+/// caps), the canvas's columns of a layer of the swipe, the fog. Each is given the map as it stands
 /// (its layers set aside while they are prepared)
 pub trait FrameHooks<L: ?Sized, R> {
     /// Asks the host for a frame: pages or masks left for the next one
     fn redraw(&self);
 
-    /// Places the labels before the layers are prepared, from the top layer down
-    fn place_labels(&mut self, map: &Map<L, R>, layers: &mut Layers<Box<L>>);
-
     /// Prepares layer `layer` for the frame, the pages of the raster draped on it given; whether its content still
     /// loads
     fn prepare_layer(&mut self, map: &Map<L, R>, layer: &mut L, drape: Option<SourcePages<'_>>) -> bool;
 
-    /// Prepares what raster layer `source` has besides its tiles (its polar caps), before them
+    /// Prepares what raster layer `source` has besides its tiles (its polar caps)
     fn prepare_source(&mut self, _source: &mut L) {}
 
     /// The canvas's columns raster layer `id` shows in (a side of the swipe); `NO_COLUMNS` for the whole canvas
@@ -166,25 +181,72 @@ pub trait FrameHooks<L: ?Sized, R> {
 }
 
 impl<L: Layer + ?Sized, R: Relief + 'static> Map<L, R> {
-    /// Prepares the frame of `inputs`: the relief (and round `around`'s tiles, a viewshed's observers and the
-    /// projectors, `heights` loaded off the view too), the labels placed, then the layers in their order, the
+    /// The frame's first step, at `now` (ms): what the tasks of the relief and of the layers gave, taken in
+    pub fn take_results(&mut self, now: f64) {
+        if let Some((terrain, _)) = &mut self.terrain {
+            terrain.take_results(now);
+        }
+        for (_, layer) in self.layers.iter_mut() {
+            layer.take_results(now);
+        }
+    }
+
+    /// The frame's selection step, at `now` (ms): the relief's tiles and the layers' that `view` wants, `heights` (the
+    /// relief's round a viewshed's observers and the projectors) and the masks of data loaded off the view too
+    pub fn stream(&mut self, view: &View, now: f64, heights: Vec<TileId>) {
+        if let Some((terrain, _)) = &mut self.terrain {
+            terrain.set_around(heights);
+        }
+        load_data_masks(&mut self.layers);
+        self.each_loading(now, |layer, loading| layer.stream(view, loading));
+    }
+
+    /// The frame's upload step, at `now` (ms), its time opened (`start_uploads`): the tiles come to the relief and to
+    /// the layers holding a queue of their own copied to the GPU, each until `uploads_until`, one at least
+    pub fn upload(&mut self, gpu: &dyn Gpu, now: f64) {
+        self.each_loading(now, |layer, loading| layer.upload(gpu, loading));
+    }
+
+    /// Runs `step` on the relief, then on each layer from the bottom up, with what they read of the frame
+    fn each_loading(&mut self, now: f64, mut step: impl FnMut(&mut dyn Layer, &FrameLoading<'_>)) {
+        let moving = self.nav.moving(now);
+        let loading = FrameLoading {
+            flight: self
+                .nav
+                .preload_view
+                .as_ref()
+                .map(|(generation, view)| (*generation, view)),
+            relief_tops: &self.nav.relief_tops,
+            ..self.frame_loading((now, moving), None, ReliefTops::flat())
+        };
+
+        if let Some((terrain, _)) = &mut self.terrain {
+            step(terrain, &loading);
+        }
+        for (_, layer) in self.layers.iter_mut() {
+            step(layer, &loading);
+        }
+    }
+
+    /// Lists the draws of the view of `inputs`, the frame's tiles selected and uploaded: the relief (and round
+    /// `around`'s tiles, a viewshed's observers and the projectors), then the layers in their order, the
     /// consecutive raster layers shown in the same columns of the canvas drawn over the relief in one draw of the
     /// ground (their pages composed: `renderer::draping`), the relief under everything even when no raster draws it
     /// first. The steps to draw, and whether tiles are still loading
     pub fn update(
         &mut self,
         inputs: &FrameInputs<'_>,
-        (around, heights): (&[TileId], Vec<TileId>),
+        around: &[TileId],
         hooks: &mut impl FrameHooks<L, R>,
     ) -> (Vec<Step>, bool) {
         self.ground.begin_frame();
 
-        let relief_loading = self.update_relief(inputs, heights);
+        let relief_loading = self
+            .terrain
+            .as_mut()
+            .is_some_and(|(terrain, _)| terrain.update(inputs.frame, inputs.loading));
         // Taken out while they prepare: the rasters get the relief to drape on
         let mut layers = std::mem::take(&mut self.layers);
-
-        hooks.place_labels(self, &mut layers);
-        load_data_masks(&mut layers);
 
         let sources_loading = prepare_sources(inputs, &mut layers, hooks);
 
@@ -239,17 +301,6 @@ impl<L: Layer + ?Sized, R: Relief + 'static> Map<L, R> {
         }
 
         (walk.steps, walk.loading)
-    }
-
-    /// Updates the relief, `heights` loaded off the view too: whether its tiles are still loading
-    fn update_relief(&mut self, inputs: &FrameInputs<'_>, heights: Vec<TileId>) -> bool {
-        let Some((terrain, _)) = &mut self.terrain else {
-            return false;
-        };
-
-        terrain.set_around(heights);
-
-        terrain.update(inputs.frame, inputs.loading)
     }
 
     /// Draws the ground under the layers from `first` on when no raster layer draws it first: the relief is under
@@ -663,8 +714,8 @@ fn overlaid_run<L: Layer + ?Sized>(
     run
 }
 
-/// Prepares the raster layers, on the ground or off it, before what draws them or reads their tiles: the tiles each
-/// draws in this frame are known from then on. Whether tiles are still loading
+/// Prepares the raster layers, on the ground or off it, before what draws them: their columns of the canvas, their polar
+/// caps. Whether tiles are still loading
 fn prepare_sources<L: Layer + ?Sized, R>(
     inputs: &FrameInputs<'_>,
     layers: &mut Layers<Box<L>>,
@@ -673,8 +724,8 @@ fn prepare_sources<L: Layer + ?Sized, R>(
     let mut loading = false;
 
     for (id, layer) in layers.iter_mut() {
-        if layer.ground_source().is_some() {
-            layer.set_columns(hooks.columns(id));
+        if let Some(source) = layer.ground_source_mut() {
+            source.set_columns(hooks.columns(id));
             hooks.prepare_source(layer);
             loading |= layer.update(inputs.frame, inputs.loading);
         }
@@ -705,12 +756,20 @@ fn layer_and_drape<L: Layer + ?Sized>(layers: &mut Layers<Box<L>>, index: usize)
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::map::layer::FrameScene;
+    use isard_graphic_engine::renderer::graph::Layering;
     use isard_graphic_engine::streaming::budgets::Unloadable;
 
     /// A layer holding tiles of 10 bytes each, drawn last at the frames given
     struct Tiles(Vec<u64>);
 
     impl Layer for Tiles {
+        fn update(&mut self, _frame: &LayerFrame<'_, View, KeptAltitudes>, _loading: &FrameLoading<'_>) -> bool {
+            false
+        }
+
+        fn lists<'a>(&'a self, _scene: &mut FrameScene<'a>, _layering: Layering) {}
+
         fn gpu_bytes(&self) -> usize {
             10 * self.0.iter().filter(|&&last| last != u64::MAX).count()
         }
@@ -780,6 +839,12 @@ mod tests {
     struct Linked(Vec<u32>);
 
     impl Layer for Linked {
+        fn update(&mut self, _frame: &LayerFrame<'_, View, KeptAltitudes>, _loading: &FrameLoading<'_>) -> bool {
+            false
+        }
+
+        fn lists<'a>(&'a self, _scene: &mut FrameScene<'a>, _layering: Layering) {}
+
         fn forget(&mut self, id: u32) {
             self.0.push(id);
         }
@@ -794,6 +859,12 @@ mod tests {
     }
 
     impl Layer for Paged {
+        fn update(&mut self, _frame: &LayerFrame<'_, View, KeptAltitudes>, _loading: &FrameLoading<'_>) -> bool {
+            false
+        }
+
+        fn lists<'a>(&'a self, _scene: &mut FrameScene<'a>, _layering: Layering) {}
+
         fn overlaid(&self, _zoom: f64, _bearing: f64, _relief: bool) -> Option<Overlaid> {
             self.paged.map(|opacity| Overlaid {
                 opacity,

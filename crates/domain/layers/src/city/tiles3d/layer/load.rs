@@ -15,9 +15,8 @@ use isard_map::map::update::FrameLoading;
 use isard_rhi::memory::Gpu;
 
 impl Tiles3dLayer {
-    /// Takes in what arrived (tilesets read into their tiles' children, tiles' contents queued), then uploads the
-    /// meshes queued within the frame's budget (at least one), the rest waiting for the next frames
-    pub(super) fn receive(&mut self, gpu: &dyn Gpu, loading: &FrameLoading<'_>) {
+    /// Takes in what arrived: tilesets read into their tiles' children, tiles' contents queued for their upload
+    pub(super) fn receive(&mut self) {
         let now = self.app.host.now();
 
         self.take_finished_tasks();
@@ -26,9 +25,6 @@ impl Tiles3dLayer {
 
         for (node, id, arrival) in arrivals {
             self.receive_tile(node, id, arrival, now);
-        }
-        if !self.queue.is_empty() {
-            self.upload_queued(gpu, loading);
         }
     }
 
@@ -93,7 +89,7 @@ impl Tiles3dLayer {
 
     /// Uploads the queued meshes in arrival order for the frame's budget at most (at least one), their images with them;
     /// those of tiles no longer loading are let go
-    fn upload_queued(&mut self, gpu: &dyn Gpu, loading: &FrameLoading<'_>) {
+    pub(super) fn upload_queued(&mut self, gpu: &dyn Gpu, loading: &FrameLoading<'_>) {
         let mut uploaded = 0;
 
         while uploaded == 0 || self.app.host.now() < loading.uploads_until {
@@ -292,7 +288,7 @@ pub(super) mod tests {
     use crate::city::tiles3d::layer::{Tiles3dHost, Tiles3dOptions};
     use isard_map::camera::Camera;
     use isard_map::map::host::LayerHost;
-    use isard_map::map::layer::Layer;
+    use isard_map::map::update::update_alone;
     use isard_rhi::memory::Numbers;
     use isard_system::{HostedTasks, Output, Task, Tasks};
     use std::cell::{Cell, RefCell};
@@ -393,7 +389,7 @@ pub(super) mod tests {
             let now = f64::from(frame) * 1_000.0;
 
             console.now.set(now);
-            layer.update(&crate::Frame::of_view(&gpu, &view, now), &FrameLoading::alone(now));
+            update_alone(&mut layer, &crate::Frame::of_view(&gpu, &view, now));
         }
         assert_eq!(asked.get(), 2, "the tileset, then the tile's content");
     }
@@ -423,7 +419,7 @@ pub(super) mod tests {
         let (gpu, view) = (Numbers::default(), Camera::new(2.35, 48.85, 12.0).view());
         let mut frame_at = |now: f64| {
             console.now.set(now);
-            layer.update(&crate::Frame::of_view(&gpu, &view, now), &FrameLoading::alone(now));
+            update_alone(&mut layer, &crate::Frame::of_view(&gpu, &view, now));
         };
 
         frame_at(0.0);

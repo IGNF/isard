@@ -255,14 +255,6 @@ impl isard_map::map::layer::Layer for SymbolLayer {
         self.labels.style.occluded
     }
 
-    fn commit_placement(&mut self) {
-        self.labels.commit();
-    }
-
-    fn forget_placement(&mut self) {
-        self.labels.forget_placement();
-    }
-
     fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
         Some(self)
     }
