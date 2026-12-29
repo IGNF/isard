@@ -705,6 +705,8 @@ mod tests {
             r#"["none",["has","name"],false]"#,
             r#"["match",["get","class"],["a","b"],true,false]"#,
             r#"["in",["get","class"],["literal",["a","b"]]]"#,
+            r#"["<",["get","x"],["*",3,["ln2"]]]"#,
+            r#"["has","name",["properties"]]"#,
             "true",
         ] {
             let json = Json::parse(filter).expect("JSON");

@@ -15,7 +15,7 @@ use super::value::{Value, number_text};
 use crate::mvt::GeometryType;
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
-use std::f64::consts::{E, PI};
+use std::f64::consts::{E, LN_2, PI};
 
 /// A property's name, as an expression reads it: its text, and its number among the names the style reads (the
 /// features of a tile find their value by it without comparing texts)
@@ -341,6 +341,7 @@ const OPERATORS: &[&str] = &[
     "ln",
     "log10",
     "log2",
+    "ln2",
     "pi",
     "e",
     "sin",
@@ -359,6 +360,11 @@ const OPERATORS: &[&str] = &[
 /// MapLibre's operators isard does not know: a list headed by one is an expression that gives no value (reported), not
 /// a literal
 const MAPLIBRE_ONLY: &[&str] = &[
+    "properties",
+    "semiliteral",
+    "pitch",
+    "bearing",
+    "distance-from-camera",
     "array",
     "object",
     "collator",
@@ -635,6 +641,7 @@ impl Compiler {
             "asin" => E::Math(f64::asin, self.boxed(arg(0))),
             "acos" => E::Math(f64::acos, self.boxed(arg(0))),
             "atan" => E::Math(f64::atan, self.boxed(arg(0))),
+            "ln2" => E::Literal(Constant::Number(LN_2)),
             "pi" => E::Literal(Constant::Number(PI)),
             "e" => E::Literal(Constant::Number(E)),
             "to-rgba" => E::ToRgba(self.boxed(arg(0))),
