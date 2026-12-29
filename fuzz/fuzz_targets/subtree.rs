@@ -4,7 +4,7 @@
 #![no_main]
 
 use isard_graphic_engine::spatial::CHILDREN_IN_CONTENT;
-use isard_graphic_engine::streaming::{Source, Streaming};
+use isard_graphic_engine::streaming::{Motion, Source, Streaming};
 use isard_layers::city::tiles3d::source::{ROOT, Tiles3dSource};
 use isard_layers::city::tiles3d::tileset::Content;
 use isard_map::camera::volumes::StreamedVolumes;
@@ -66,7 +66,12 @@ fuzz_target!(|data: &[u8]| {
     let mut streaming = Streaming::<()>::new(glam::DVec3::ZERO, 16.0, usize::MAX);
     for _ in 0..8 {
         let volumes = StreamedVolumes::new(&view, None, |key| source.volume(key));
-        streaming.update(&source, &volumes, (true, false), 0.0);
+        let motion = Motion {
+            changed: true,
+            moving: false,
+        };
+
+        streaming.update(&source, &volumes, motion, 0.0);
         for load in streaming.take_work().load {
             if streaming.tree().has(load.node, CHILDREN_IN_CONTENT) {
                 let children = source.read(load.key, &[], "").unwrap_or_default();
