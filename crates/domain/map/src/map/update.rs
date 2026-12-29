@@ -1,11 +1,14 @@
-//! The map's part of each step of a frame (`isard_graphic_engine::renderer::frame::frame`), whatever its layers: what
-//! their tasks gave taken in (`Map::take_results`), their tiles selected (`Map::stream`) and uploaded (`Map::upload`),
-//! then, for each view drawn, their draws (`Map::update`: the raster layers composed on the ground, the other layers
-//! in their order; the steps to draw), what it gives each layer at these steps (`FrameLoading`: its budgets, the
-//! camera's motion), and after
-//! the frame the tiles it unloads past its memory budget, whichever layer holds them (`keep_to_budget`). The budgets'
-//! numbers and rules are the technique's (`isard_graphic_engine::streaming::budgets`); the map only shares them between
-//! its layers.
+//! The map's part of each step of a frame (`isard_graphic_engine::renderer::frame::frame`), whatever its layers:
+//!
+//! 1. `Map::take_results`: what the layers' tasks gave is taken in;
+//! 2. `Map::stream`: their tiles are selected;
+//! 3. `Map::upload`: their tiles are uploaded;
+//! 4. `Map::update`, for each view drawn: the raster layers are composed on the ground, the other layers list their
+//!    draws in their order;
+//! 5. `keep_to_budget`, after the frame: the tiles past the memory budget are unloaded, whichever layer holds them.
+//!
+//! Each layer is given its budgets and the camera's motion (`FrameLoading`). The budgets' numbers and rules are the
+//! technique's (`isard_graphic_engine::streaming::budgets`); the map only shares them between its layers.
 
 use super::Map;
 use super::layer::Layer;
@@ -69,7 +72,8 @@ impl FrameLoading<'_> {
 }
 
 /// Runs the steps of a frame on `layer` alone, in their order, without a map (a tool, a test): its results taken in, its
-/// tiles selected and uploaded, its draws listed (`Layer::update`'s answer)
+/// tiles selected and uploaded, its draws listed (`Layer::update`'s answer). Not for
+/// a point cloud: its nodes are uploaded by the map's own upload step, never by the layer
 pub fn update_alone(layer: &mut impl Layer, frame: &LayerFrame<'_, View, KeptAltitudes>) -> bool {
     let loading = FrameLoading::alone(frame.now);
 

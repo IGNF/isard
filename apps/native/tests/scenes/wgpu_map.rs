@@ -142,11 +142,7 @@ impl WgpuMap {
 
         let relief = isard_map::ground::relief_ground(&map.map_view.layered.map.terrain);
         let probe = map.map_view.probe.get_or_insert_with(Default::default);
-        let ground = isard_analysis::visibility::probe::ProbedGround {
-            relief: &relief,
-            terrain: map.map_view.layered.map.terrain.is_some(),
-            tiles_loading: map.map_view.layered.map.tiles_loading,
-        };
+        let ground = map.map_view.layered.probed_ground(&relief);
 
         probe.surface_at((lon, lat), ground, now).0
     }

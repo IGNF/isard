@@ -12,6 +12,8 @@ pub mod view;
 
 use crate::relief::layer::ReliefLayer;
 use crate::xyz::host::RasterHost;
+use isard_analysis::visibility::probe::ProbedGround;
+use isard_map::ground::ReliefAltitude;
 use isard_map::map::Map;
 use isard_map::map::layer::Layer;
 
@@ -62,6 +64,18 @@ fn css_rgb(css: &str) -> Option<[f32; 3]> {
         crate::maplibre_style::color::parse_css_color(css)?;
 
     Some([red as f32, green as f32, blue as f32])
+}
+
+impl<L: ?Sized, H: RasterHost> LayeredMap<L, H> {
+    /// What a position or a line of sight is measured on: the map's `relief` (`relief_ground`), and whether its tiles
+    /// still load
+    pub fn probed_ground<'a>(&self, relief: &'a dyn ReliefAltitude) -> ProbedGround<'a> {
+        ProbedGround {
+            relief,
+            terrain: self.map.terrain.is_some(),
+            tiles_loading: self.map.tiles_loading,
+        }
+    }
 }
 
 impl<L: ?Sized, H: RasterHost> Default for LayeredMap<L, H> {

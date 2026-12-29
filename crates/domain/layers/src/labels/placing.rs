@@ -37,11 +37,9 @@ pub enum Placing {
     /// a frame), the labels shown following the camera meanwhile
     Camera,
     /// An immersive session's first eye: in full every `FADE_MS` at most, the head never quite still (its frames drawn
-    /// whether it moves or not), the labels shown following it in between
+    /// whether it moves or not), the labels shown following it in between. The second eye shows them as placed for the
+    /// first: two placements would fade them back and forth
     Eye,
-    /// An immersive session's second eye: as placed for the first, both eyes showing the same labels (two placements
-    /// would fade them back and forth)
-    Kept,
 }
 
 /// The labels' placement of a map, the same on every host: from the top layer down, a label shows only where none
@@ -95,7 +93,6 @@ impl Placement {
         let full = match placing {
             Placing::Camera => !moving || due,
             Placing::Eye => due,
-            Placing::Kept => return false,
         };
         let stepped = moving && placing == Placing::Camera;
         let mut wanted = false;

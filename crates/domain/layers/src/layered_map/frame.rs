@@ -368,9 +368,10 @@ impl<T: ViewHost> ViewFrame<'_, T> {
     }
 
     /// Draws `view` at `size` (device pixels) into `into`: the camera's view, or another's of the same frame (an eye of
-    /// an immersive session), the frame's tiles selected and uploaded and its labels placed. The frame's targets, the
-    /// copy of the camera's depth and the backdrop are prepared, the layers' draws listed, what reads the scene's depth prepared (the shadows, the
-    /// analyses, the images in the scene), the scene drawn, then the next probe. Whether the map still loads
+    /// an immersive session), the frame's tiles selected and uploaded and its labels placed. In order: the
+    /// frame's targets, the copy of the camera's depth and the backdrop are prepared; the layers' draws are listed;
+    /// what reads the scene's depth is prepared (the shadows, the analyses, the images in the scene); the scene is
+    /// drawn, then the next probe. Whether the map still loads
     ///
     /// # Errors
     ///

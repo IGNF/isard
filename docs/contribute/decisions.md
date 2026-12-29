@@ -110,15 +110,17 @@ The engine orders the work of a frame, and draws a frame only when something ask
 6. draw;
 7. after the draw, free the content let go and send the new requests.
 
-A layer takes part in the first six through the methods of its contract (`crates/domain/map/src/map/layer.rs`):
-`take_results`, `stream`, `upload`, then `update` and `lists` for its draws. The order is close to MapLibre's
+A layer takes part in steps 1, 3, 4 and 6 through the methods of its contract (`crates/domain/map/src/map/layer.rs`):
+`take_results`, `stream`, `upload`, then `update` and `lists` for its draws. The changes and the labels are the map's.
+The vector tiles and the point clouds are uploaded one at a time by the frame itself (`FrameSource::upload_next`). The order is close to MapLibre's
 `Map._render` (`src/ui/map.ts`): the style's changes, the sources' tiles (`Style._updateSources`), the relief's, the
 labels (`Style._updatePlacement`), then the draw (`Painter.render`). Requests sent after the draw are Cesium's:
 `Scene.render` ends with `postPassesUpdate`, which calls `RequestScheduler.update`.
 
 Two kinds of layers depart from it, on purpose:
 
-- **The 3D Tiles and the point clouds select their tiles at the start of their `update`**, after the uploads. A tile
+- **The 3D Tiles and the point clouds select their tiles, and ask for them, at the start of their `update`**, after the
+  uploads and before the draw. A tile
   just uploaded frees its place among the requests in flight: selected after, the next tile is asked for in the same
   frame, and no other frame is needed once the last tile is there. Selected before, each wave of requests would leave one
   frame later, and each loading would end with one more frame. Cesium orders them so too:

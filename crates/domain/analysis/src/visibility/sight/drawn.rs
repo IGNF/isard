@@ -36,8 +36,8 @@ impl SightLines {
     }
 
     /// The frame's outlines seen from `view` on a canvas of `canvas` device pixels (`pixel_ratio` of them a CSS
-    /// pixel): each line measured by `probe` on what the last frames drew (over `ground`, at `now`, ms), with the frames drawn anyway, none asked for the lines alone.
-    /// A line is drawn once measured
+    /// pixel). Each line is measured by `probe` on what the last frames drew, over `ground`, at `now` (ms). It is
+    /// measured with the frames drawn anyway: none is asked for the lines alone. A line is drawn once measured
     pub fn prepare(
         &mut self,
         gpu: &dyn Gpu,

@@ -3764,7 +3764,7 @@ fn probe_top() {
     renderer
         .draw_off_frame(&[node])
         .unwrap_or_else(|e| panic!("drawn on {}: {e}", renderer.name()));
-    probe.sent(look, view.clone(), read);
+    probe.sent(look, view.clone(), read, false);
 
     // Without waiting: answered once the GPU is done, within a second here
     let answered = (0..100).any(|_| {
