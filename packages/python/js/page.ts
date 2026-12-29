@@ -70,7 +70,10 @@ export const start = (link: Transport, container: HTMLElement): (() => void) => 
     if (!invoker || !state.replayed) return;
 
     // A call is an invoke of the map's method, its references (a date, a handle) resolved the same way
-    const invoke = message.kind === 'call' ? { ...message, target: 'map', answer: false } : { ...message, answer: message.answer ?? false };
+    const invoke =
+      message.kind === 'call'
+        ? { ...message, target: 'map', answer: false }
+        : { ...message, answer: message.answer ?? false };
     const { id } = invoke;
 
     invoker.run(invoke).then(

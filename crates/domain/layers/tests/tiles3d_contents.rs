@@ -360,7 +360,19 @@ fn a_draco_tile_decodes_like_the_original() {
 
     assert!(mesh.primitives[0].image.is_some());
 
-    // gltf-pipeline's 14 bits for the positions of a tile 8 km across: steps of about half a metre. Its 12 bits for
-    // texture coordinates that go to about 8: steps of 0.002
-    assert_same_triangles("draco", &mesh, &original, 0.6, 2e-3);
+    // gltf-pipeline's defaults: 11 bits for the positions, over the widest side of the tile (8451 m, steps of 4.13 m, by
+    // which it widened the bounds it wrote in the file's accessor), and 10 bits for the texture coordinates
+    let positions = triangles(&original, DVec3::ZERO)
+        .into_iter()
+        .flatten()
+        .map(|(at, _)| at);
+    let (lo, hi) = positions.fold((DVec3::INFINITY, DVec3::NEG_INFINITY), |(lo, hi), at| {
+        (lo.min(at), hi.max(at))
+    });
+    let step = (hi - lo).max_element() / f64::from((1 << 11) - 1);
+    // Each coordinate within half a step: a corner within half the diagonal of a cube of a step
+    let metres = step * 3f64.sqrt() / 2.0;
+
+    assert!((step - 4.13).abs() < 0.01, "{step}");
+    assert_same_triangles("draco", &mesh, &original, metres, 1.0 / 1023.0);
 }

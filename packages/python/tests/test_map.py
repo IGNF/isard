@@ -303,10 +303,10 @@ def test_a_layer_option_naming_an_object_of_the_page_makes_the_layer_there():
         "strokeRamp": {"$isard": "RAMPS.heat"},
     }
 
-    # The layer has no id of the notebook's, and its values are set on it
+    # It is not one of the notebook's own layers, which have an id and may have values
     with pytest.raises(ValueError, match="takes no id"):
         m.add_lines(data, id="mine", before=raster)
-    with pytest.raises(ValueError, match="set_values"):
+    with pytest.raises(ValueError, match="takes no values"):
         m.add_lines(data, values=[1, 2], before=raster)
 
 
@@ -321,7 +321,9 @@ def test_the_keys_of_nested_options_in_camel_case_those_of_names_kept():
     m = Map()
     mask = {"type": "Polygon", "coordinates": [[[2, 48], [3, 48], [3, 49], [2, 48]]]}
 
-    m.add("custom", clip_box={"min_height": 2, "polygons": mask}, uniforms={"u_level": 1}, classes={6: {"line_width": 2}})
+    m.add(
+        "custom", clip_box={"min_height": 2, "polygons": mask}, uniforms={"u_level": 1}, classes={6: {"line_width": 2}}
+    )
 
     [layer] = m.layers
     assert layer["clipBox"] == {"minHeight": 2, "polygons": mask}
@@ -331,7 +333,9 @@ def test_the_keys_of_nested_options_in_camel_case_those_of_names_kept():
 
 def test_a_missing_number_in_a_list_is_none():
     m = Map()
-    m.add_circles({"type": "FeatureCollection", "features": []}, radius=[1.0, float("nan")], style={"a": [float("nan")]})
+    m.add_circles(
+        {"type": "FeatureCollection", "features": []}, radius=[1.0, float("nan")], style={"a": [float("nan")]}
+    )
 
     assert m.layers[0]["radius"] == [1.0, None]
     assert m.layers[0]["style"] == {"a": [None]}

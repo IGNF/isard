@@ -121,17 +121,19 @@ const once = async (page: Engine): Promise<BenchResult> => {
   });
 };
 
-/** Detailed metrics per phase of the 3D Tiles scenario */
-const TILES3D_METRICS: Metric[] = [
+/** Detailed metrics per phase of a 3D scene, its 3D data and what is counted of it by their names in the lines */
+const sceneMetrics = (data: string, counted: string): Metric[] => [
   ['fps', true, (p) => p.fps],
   ['frame p95 ms', false, (p) => p.frameP95],
   ['% frames > 33 ms', false, (p) => p.slowFrames],
   ['long tasks ms', false, (p) => p.longTaskMs],
   ['basemap complete ms', false, (p) => p.groundAfterMs],
-  ['3D mesh complete ms', false, (p) => p.meshAfterMs],
-  ['3D mesh half shown ms', false, (p) => p.meshHalfMs],
-  ['3D mesh tiles shown', true, (p) => p.meshTilesEnd],
+  [`${data} complete ms`, false, (p) => p.meshAfterMs],
+  [`${data} half shown ms`, false, (p) => p.meshHalfMs],
+  [`${counted} shown`, true, (p) => p.meshTilesEnd],
 ];
+
+const TILES3D_METRICS = sceneMetrics('3D mesh', '3D mesh tiles');
 
 /** Shown for the calls to the GPU an engine could not be counted on, never scored as 0 (`gpu-calls.ts`) */
 const NOT_MEASURED = 'not measured';
@@ -384,7 +386,7 @@ const SCENARIOS: Record<Scenario, ScenarioSpec> = {
     engines: ['isard', 'itowns'],
     motion: SCENE_MOTION,
     summary: sceneSummary('lidar'),
-    metrics: TILES3D_METRICS,
+    metrics: sceneMetrics('points', 'points'),
     warmUp: async () => {},
   },
   relief: {

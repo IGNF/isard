@@ -100,12 +100,19 @@ fn geojson_read_in_rust_gives_the_engine_the_same_arrays() {
         };
         let bytes = serde_json::to_vec(&case["options"]["data"]).expect("GeoJSON");
         let features = read::geojson(&bytes, kind).expect(name);
-        let want = case["engine"][call].as_array().expect("the engine call");
+        // The arrays and the count alone: a line's heights and what they are over are null where it lies on the ground,
+        // and what they are over is a name ("sea")
+        let want: Vec<&Json> = case["engine"][call]
+            .as_array()
+            .expect("the engine call")
+            .iter()
+            .filter(|argument| argument.is_array() || argument.is_number())
+            .collect();
         let got = engine_arrays(&features, layer, &case["options"]);
 
         assert_eq!(got.len(), want.len(), "{name}: the arrays of {call}");
         for (k, array) in got.iter().enumerate() {
-            let expected = match &want[k] {
+            let expected = match want[k] {
                 Json::Number(n) => vec![n.as_f64().expect("a number")],
                 list => numbers(list),
             };

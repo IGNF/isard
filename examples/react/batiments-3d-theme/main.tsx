@@ -14,6 +14,9 @@ import { element } from '../../shared/page.ts';
 // Outside the component: the same options at each render
 const BUILDINGS = batiments3d();
 
+/** The IGN's relief, made once: the map takes its options again when their object changes */
+const TERRAIN = { model: 'ign' } as const;
+
 const App = () => {
   const [theme, setTheme] = useState<ThemeName>('use');
   const chosen = THEMES[theme];
@@ -27,7 +30,7 @@ const App = () => {
         pitch={55}
         bearing={-20}
         basemap="ign-plan-grey"
-        terrain={{ model: 'ign' }}
+        terrain={TERRAIN}
       >
         <Layer type="tiles3d" {...BUILDINGS} featureColor={chosen.color} />
       </IsardMap>

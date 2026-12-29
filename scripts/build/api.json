@@ -3103,7 +3103,7 @@
         {
           "api": {
             "optional": true,
-            "ts": "FeatureData<P>"
+            "ts": "FeatureData<P> | undefined"
           },
           "doc": "Polygon and MultiPolygon features, as one set (tiles come with `setTile`)",
           "name": "data",
@@ -13496,25 +13496,25 @@
           "api": {
             "ts": "number | ((layer: StyleLayer) => number)"
           },
-          "doc": "Metres between two trees, a layer's own if a function",
+          "doc": "Metres between two trees, a layer's own if a function (default 9 in woods, 25 on grass)",
           "name": "spacing",
           "type": "Option<Page>"
         },
         {
           "api": {},
-          "doc": "From this zoom on",
+          "doc": "From this zoom on (default 15)",
           "name": "min_zoom",
           "type": "Option<f64>"
         },
         {
           "api": {},
-          "doc": "Tiles around the view at most",
+          "doc": "Tiles around the view at most (default 9)",
           "name": "max_tiles",
           "type": "Option<f64>"
         },
         {
           "api": {},
-          "doc": "Trees in a tile at most",
+          "doc": "Trees in a tile at most (default 30000)",
           "name": "max_trees",
           "type": "Option<f64>"
         },

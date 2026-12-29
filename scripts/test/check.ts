@@ -1,8 +1,8 @@
 /**
  * The checks of the CI (.github/workflows/checks.yml) in their order, at once: each step run whatever the last gave,
  * its own output shown under a `── <step>` heading, then a summary of what passed. The Python step is left out without
- * uv, the visual tests unless asked (they take minutes). Not here, and in the CI alone: cargo-deny and the bill of
- * materials.
+ * uv, the visual tests unless asked (they take minutes). Not here, and in the CI alone: the fuzz targets
+ * compiled, cargo-deny and the bill of materials.
  *
  *   bun run check              build, lint, typecheck, test, test:tools, test:qgis, test:python, docs:check, docs:site
  *   bun run check --visual     and test:visual, test:pick (the browser's steps)

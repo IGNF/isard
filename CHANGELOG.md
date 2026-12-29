@@ -263,6 +263,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   vector feature's property may be `null`. `FeatureDataLayer`, `OgcTileset` and `OgcTilesOptions` are no longer
   exported.
 
+- Python: `set_data` and `remove` raise `KeyError` for an unknown id and `TypeError` for a handle, where they did
+  nothing. `ref(…)` to a name isard does not export is an error. A Python function as a layer's option is a `TypeError`
+  (`prop` or `js` instead), and `values` with data the page holds a `ValueError`: both were ignored.
+
 ### Added
 
 - The native application zooms in by a level on a double click or a double tap (out with Shift), and a finger's tap
@@ -461,6 +465,23 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   renderer.
 
 ### Fixed
+
+- React: a `<Layer>`, `<Geometry>` or `<CustomLayer>` whose `order` rises above the others goes over them, still under
+  the basemap's labels; a `<CustomLayer>` given another `layer` keeps its latest `order`; a `<Panel>`'s `heading`,
+  `pitch` or `height` taken away goes back to 0. Unmounting a map with a `<Photo>` or `<Panoramas>` no longer throws.
+
+- React: `<IsardMap>` listens only to the events whose prop is given: without `onHover` or `onHoverFeature`, a still map
+  no longer draws and picks at each move of the pointer.
+
+- Python: layers keep the notebook's order after one is made again or the list reordered; `values` taken away with new
+  data no longer color the new features; a geometry alone given as a dict or a JSON string is drawn; deep geometries in
+  an answer keep their positions.
+
+- Python: a layer option may hold a handle, a `ref`, a date or bytes (`before=layer`, `drape={"raster": layer}`): the
+  layer is then made in the page and its handle returned.
+
+- `addCrsGrid` with `EPSG:3857` over a view that holds a pole: its lines end at Web Mercator's square (its step grew to
+  50 000 km).
 
 - Models on the globe away from the view's center, and on conic planes (Lambert-93, polar grids): their size and their
   altitude, which were those of the center's latitude (a satellite over the equator drawn at 278 km for 400 seen from

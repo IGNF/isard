@@ -2,14 +2,15 @@
  * The thumbnails of the examples' gallery (`docs/public/thumbs/<slug>.webp`): each example's page opened in headless
  * Chrome over the network (its live data, no fixtures), its map captured once its requests have settled, at half its
  * size. Committed: `bun run docs:thumbs` makes the missing ones, `bun run docs:thumbs <slug>…` remakes those (an
- * example changed), `--all` remakes every one. Needs the examples built (`bun run build`).
+ * example changed), `--all` remakes every one. Needs the examples built (`bun run build`). Exits 1 when one failed, or
+ * when a name given is no example of the gallery or is not built. Behind a proxy, `https_proxy`.
  */
 import { existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import puppeteer from 'puppeteer-core';
 import { EXAMPLES } from '../../docs/examples/catalog.ts';
 import { readArgs } from '../shared/args.ts';
-import { systemChrome } from '../shared/chrome.ts';
+import { proxyFlags, systemChrome } from '../shared/chrome.ts';
 import { serveFiles } from '../shared/server.ts';
 
 const root = join(import.meta.dir, '../..');
@@ -23,6 +24,18 @@ const QUIET_MS = Number(process.env.QUIET_MS ?? 2500);
 const { named, has } = readArgs();
 const all = has('all');
 const built = new Set(readdirSync(join(root, 'examples/dist')));
+const unknown = named.filter((slug) => !EXAMPLES.some((e) => e.slug === slug));
+const notBuilt = named.filter((slug) => !unknown.includes(slug) && !built.has(slug));
+
+if (unknown.length) {
+  console.error(`Not in docs/examples/catalog.ts: ${unknown.join(', ')}`);
+  process.exit(1);
+}
+if (notBuilt.length) {
+  console.error(`Not built: ${notBuilt.join(', ')} (bun run build)`);
+  process.exit(1);
+}
+
 const wanted = EXAMPLES.map((e) => e.slug).filter(
   (slug) =>
     built.has(slug) && (named.length > 0 ? named.includes(slug) : all || !existsSync(join(out, `${slug}.webp`))),
@@ -35,7 +48,13 @@ const { origin, stop } = serveFiles(root);
 const browser = await puppeteer.launch({
   executablePath: systemChrome(),
   headless: true,
-  args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist', '--hide-scrollbars', `--window-size=${WIDTH},${HEIGHT}`],
+  args: [
+    '--enable-unsafe-webgpu',
+    '--ignore-gpu-blocklist',
+    '--hide-scrollbars',
+    `--window-size=${WIDTH},${HEIGHT}`,
+    ...proxyFlags(),
+  ],
   defaultViewport: { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1 },
 });
 
@@ -77,7 +96,8 @@ for (const slug of wanted) {
     });
     console.log(`${slug}: ${((Date.now() - start) / 1000).toFixed(1)} s`);
   } catch (error) {
-    console.log(`${slug}: failed (${error instanceof Error ? error.message : String(error)})`);
+    console.error(`${slug}: failed (${error instanceof Error ? error.message : String(error)})`);
+    process.exitCode = 1;
   } finally {
     await page.close();
   }

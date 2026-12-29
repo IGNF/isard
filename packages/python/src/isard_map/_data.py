@@ -7,25 +7,40 @@ import math
 import re
 from typing import Any
 
+#: GeoJSON's geometries
+GEOMETRIES = {
+    "Point",
+    "MultiPoint",
+    "LineString",
+    "MultiLineString",
+    "Polygon",
+    "MultiPolygon",
+    "GeometryCollection",
+}
+
+
+def _with_feature(data: Any) -> Any:
+    """GeoJSON as a layer takes it: a geometry alone made the geometry of a feature, anything else as it is"""
+    if isinstance(data, dict) and data.get("type") in GEOMETRIES:
+        return {"type": "Feature", "properties": {}, "geometry": data}
+    return data
+
 
 def to_geojson(data: Any) -> dict[str, Any]:
     """A layer's data as GeoJSON: a dict as it is, a JSON string read, anything with `__geo_interface__` (a
-    GeoDataFrame, a GeoSeries, a shapely geometry) taken through it, a frame with a CRS first brought to WGS 84."""
+    GeoDataFrame, a GeoSeries, a shapely geometry) taken through it, a frame with a CRS first brought to WGS 84. A
+    geometry alone is made a feature."""
     if isinstance(data, dict):
-        return data
+        return _with_feature(data)
     if isinstance(data, str):
-        return json.loads(data)
+        return _with_feature(json.loads(data))
     if getattr(data, "crs", None) is not None and hasattr(data, "to_crs"):
         data = data.to_crs(4326)
     interface = getattr(data, "__geo_interface__", None)
     if interface is None:
         raise TypeError(f"isard: no GeoJSON in a {type(data).__name__} (a dict, a JSON string or __geo_interface__)")
     # Through JSON: plain values only (numpy numbers, timestamps written as the frame's to_json writes them)
-    read = json.loads(json.dumps(interface, default=str))
-    if read.get("type") in ("Feature", "FeatureCollection"):
-        return read
-    # A geometry alone (shapely's): the feature of it
-    return {"type": "Feature", "properties": {}, "geometry": read}
+    return _with_feature(json.loads(json.dumps(interface, default=str)))
 
 
 def prop(name: str, default: Any = None) -> dict[str, Any]:

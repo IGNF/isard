@@ -53,7 +53,7 @@ export interface BenchEngine {
   idle(): { ground: boolean; mesh: boolean };
   /** Something of the ground drawn: the first image */
   shown(): boolean;
-  /** 3D mesh tiles drawn in the last frame */
+  /** 3D mesh tiles drawn in the last frame; of a point cloud, its points drawn */
   meshTiles(): number;
   /** Engine-specific counters, shown with the results */
   info(): string;
@@ -80,7 +80,8 @@ export interface PhaseResult {
   groundAfterMs?: number;
   meshAfterMs?: number;
   idleAfterMs?: number;
-  /** Mesh tiles drawn at the end of the phase, and the time when half of them were drawn */
+  /** Mesh tiles (or points) drawn at the end of the phase, and the time when half of them were drawn; undefined in a
+   * scenario without 3D data, as `meshAfterMs` */
   meshTilesEnd?: number;
   meshHalfMs?: number;
 }
@@ -107,9 +108,9 @@ declare global {
   }
 }
 
-/** Field of view shared by both engines (vertical, degrees) */
+/** Field of view shared by the engines (vertical, degrees) */
 export const FOV = 36.87;
-/** Screen-space error target of the 3D Tiles, the same for both engines */
+/** Screen-space error target of the 3D Tiles, the same for every engine */
 export const SSE = 8;
 export const LILLE_MESH = 'https://webimaging.lillemetropole.fr/externe/maillage/2020_mel_5cm/tileset.json';
 export const ORTHO = {
@@ -238,6 +239,9 @@ const move = async (engine: BenchEngine, phase: string, from: View, to: View, ms
   return { ...result, ...(gpu && { gpu }) };
 };
 
+/** The scenarios without a 3D mesh nor points: nothing of theirs to time, which is not 0 s */
+const WITHOUT_MESH: readonly Scenario[] = ['relief', 'moves'];
+
 /** Waits until the engine is idle (or `maxMs`), measuring the frames meanwhile; a part counts as complete from the
  * last time it was still busy */
 const settle = async (engine: BenchEngine, phase: string, maxMs: number): Promise<PhaseResult> => {
@@ -272,8 +276,9 @@ const settle = async (engine: BenchEngine, phase: string, maxMs: number): Promis
   const after = (busy: number) => Math.round(busy === start ? 0 : busy - start);
 
   if (done || end - groundBusy > 500) result.groundAfterMs = after(groundBusy);
-  if (done || end - meshBusy > 500) result.meshAfterMs = after(meshBusy);
   if (done) result.idleAfterMs = after(Math.max(groundBusy, meshBusy));
+  if (WITHOUT_MESH.includes(scenario())) return result;
+  if (done || end - meshBusy > 500) result.meshAfterMs = after(meshBusy);
 
   const final = counts.at(-1)?.[1] ?? 0;
 

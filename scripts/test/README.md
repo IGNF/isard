@@ -16,13 +16,13 @@
 | `visual-cog-data.py`, `visual-tiles3d-data.py` | their headers | the data the visual tests' local examples read |
 | `public-surface.ts` | its header | the package's public names, compared by `public-surface.test.ts` |
 | `vector-pick-fixture.ts` | `bun run test:pick` (after `bun run build`; `--write` records it again) | the vector tiles' picking contract (`tests/fixtures/vector-pick.json`): the feature `pickFeature` gives at fixed points of the `vector` and `vector-3d` examples; checks by default; run by `bun run check --visual` and the CI's first visual runner |
-| `check.ts` | `bun run check [steps] [--visual]` | the CI's checks in their order, each run whatever the last gave (cargo-deny and the bill of materials are the CI's alone) |
+| `check.ts` | `bun run check [steps] [--visual]` | the CI's checks in their order, each run whatever the last gave (the fuzz targets, cargo-deny and the bill of materials are the CI's alone) |
 
 Reading the output:
 
 - `test:visual`: Playwright's line per case (✓ or ✘), then a summary: the failures and why, the folder of their
   pictures (`tests/visual/out/`), the `--update` command, the warnings that do not fail, and the HTML report to open
   (`bunx playwright show-report tests/visual/report`). See [docs/contribute/visual-tests.md](../../docs/contribute/visual-tests.md).
-- `port`: a line per example (its screenshot, its errors), then a summary. Not a test: it exits 0, the pictures are to be looked at.
+- `port`: a line per example (its screenshot, its errors), then a summary. Not a test: the pictures are to be looked at.
 - `check`: each step's own output under `── <step>`, then a line per step (`✓`, `✗`, `–` left out) and the commands
   to run the failed ones again.

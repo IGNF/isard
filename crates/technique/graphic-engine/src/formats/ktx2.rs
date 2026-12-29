@@ -33,11 +33,15 @@ pub struct Transcoded {
     pub levels: Vec<Level>,
 }
 
-/// The format a GPU of `formats` best reads an image in (`alpha`: with transparent texels)
-const fn target(formats: Formats, alpha: bool) -> TargetFormat {
-    if formats.astc {
+/// The format a GPU of `formats` best reads an image in (`alpha`: with transparent texels).
+///
+/// An `etc1s` image never goes to ASTC or BC7: `basisu` 0.1.0 gives wrong colors there (`data/ktx2.json`'s image, up to
+/// 90 of 255 away from its uncompressed pixels, where the reference transcoder stays within 1). ETC1 holds such an image
+/// exactly, in half the memory, and a GPU that reads ASTC reads ETC2 too, as one that reads BC7 reads BC1
+const fn target(formats: Formats, alpha: bool, etc1s: bool) -> TargetFormat {
+    if formats.astc && !etc1s {
         TargetFormat::Astc4x4Rgba
-    } else if formats.bptc {
+    } else if formats.bptc && !etc1s {
         TargetFormat::Bc7Rgba
     } else if formats.etc {
         if alpha {
@@ -152,7 +156,10 @@ pub fn transcode(bytes: &[u8], formats: Formats) -> Result<Transcoded, String> {
     // WebGPU takes an image compressed by blocks of 4 × 4 only with sides that are multiples of 4
     // (`KHR_texture_basisu` asks for them too): another one uncompressed
     let format = if whole_blocks {
-        target(formats, file.has_alpha())
+        // Only ETC1S images are supercompressed by BasisLZ (KTX 2.0, `supercompressionScheme`)
+        let etc1s = u32_at(bytes, 44)? == BASIS_LZ;
+
+        target(formats, file.has_alpha(), etc1s)
     } else {
         TargetFormat::Rgba32
     };

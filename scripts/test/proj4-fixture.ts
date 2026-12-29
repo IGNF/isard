@@ -14,6 +14,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { projRelease } from './proj.ts';
 
 const root = join(import.meta.dir, '../..');
 
@@ -202,6 +203,15 @@ const caseOf = (what: string, definition: string, expected: { code: number | nul
   points: expected === null ? [] : placed(definition, points),
 });
 
+/** What `EXPECTED` says of a case: one missing or misspelled there is not a definition isard must refuse */
+const expectedOf = (what: string): { code: number | null } | null => {
+  const expected = EXPECTED[what];
+
+  if (expected === undefined) throw new Error(`"${what}" is not in EXPECTED`);
+
+  return expected;
+};
+
 const builtIn = Object.entries(crs.definitions).map(([code, definition]) =>
   caseOf(
     `EPSG:${code} as crs.json writes it`,
@@ -213,10 +223,10 @@ const builtIn = Object.entries(crs.definitions).map(([code, definition]) =>
 const others = OTHERS.map(([code, lon, lat]) => {
   const definition = run('projinfo', [`EPSG:${code}`, '-o', 'PROJ', '-q', '--single-line']).trim();
 
-  return caseOf(`EPSG:${code} as PROJ writes it`, definition, EXPECTED[`EPSG:${code}`] ?? null, [{ lon, lat }]);
+  return caseOf(`EPSG:${code} as PROJ writes it`, definition, expectedOf(`EPSG:${code}`), [{ lon, lat }]);
 });
 const written = WRITTEN.map(([what, definition, lon, lat]) =>
-  caseOf(what, definition, EXPECTED[what] ?? null, [{ lon, lat }]),
+  caseOf(what, definition, expectedOf(what), [{ lon, lat }]),
 );
 const cases = [...builtIn, ...others, ...written];
 
@@ -224,7 +234,7 @@ writeFileSync(
   join(root, 'tests/fixtures/proj4.json'),
   `${JSON.stringify(
     {
-      generator: `scripts/test/proj4-fixture.ts: proj4 definitions, \`read\` whether isard must read them and \`code\` the built-in EPSG code they are (the script's table), each point's \`x\`, \`y\`, \`convergence\` (degrees) and \`scale\` from ${run('proj', []).split('\n')[0]?.trim() ?? 'PROJ'} (\`proj\`, \`proj -V\`)`,
+      generator: `scripts/test/proj4-fixture.ts: proj4 definitions, \`read\` whether isard must read them and \`code\` the built-in EPSG code they are (the script's table), each point's \`x\`, \`y\`, \`convergence\` (degrees) and \`scale\` from ${projRelease()} (\`proj\`, \`proj -V\`)`,
       tolerance: { metres: 1e-3, convergence: 1e-6, scale: 1e-7 },
       cases,
     },

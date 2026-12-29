@@ -8,7 +8,7 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join } from 'node:path';
 import { events, type HostEvents, type Output, type Target } from 'wasm-facade';
 import {
   type Api,
@@ -25,6 +25,7 @@ import {
   lowerFirst,
   NONE,
   namedUnions,
+  relativeImport,
   text,
   tsDoc,
   tsType,
@@ -276,8 +277,8 @@ const layerClass = (api: Api, layer: FeatureLayer): string[] => {
 };
 
 /**
- * What every feature layer does once added (`feature_layers`): the abstract class the declared layers extend (and the
- * volumes, written by hand), over its hand-written base; its settings kept in the base's fields, sent by the base's
+ * What every feature layer does once added (`feature_layers`): the abstract class the declared layers extend, over its
+ * hand-written base; its settings kept in the base's fields, sent by the base's
  * methods (`send`); its methods setting one field of a setting (`part`), and those calling the base's method (`send`)
  */
 const featureLayerClass = (methods: FeatureLayerMethods): string[] => {
@@ -369,9 +370,7 @@ const dependencyImports = (
 
     if (!module) throw new Error(`api: the dependency type ${type} is not in wasm-facade.toml's [imports]`);
 
-    const path = relative(dirname(from), module);
-
-    return `import type { ${type} } from '${path.startsWith('.') ? path : `./${path}`}';`;
+    return `import type { ${type} } from '${relativeImport(from, module)}';`;
   });
 
 const featuresFile = (
@@ -422,9 +421,8 @@ const featureTablesFile = (layers: FeatureLayer[]): string => {
       .filter((l) => (l.file ?? 'data/features.api.ts') === module)
       .flatMap((l) => [l.layer, l.options.name])
       .sort();
-    const path = relative(dirname(FEATURE_TABLES), `${T}/${module}`);
 
-    return `import type { ${names.join(', ')} } from '${path.startsWith('.') ? path : `./${path}`}';`;
+    return `import type { ${names.join(', ')} } from '${importsFrom(FEATURE_TABLES)(module)}';`;
   });
 
   return joined([
@@ -653,9 +651,9 @@ const layerGroupFile = (api: Api, group: LayerGroup): string => {
     `// ${HEADER}`,
     `/** \`${group.function}\`, declared in Rust: its options, its layers added to the map together */`,
     '',
-    `import type { GeoMap } from '${importPath(path, 'map.ts')}';`,
-    ...(group.placement ? [`import type { Placement } from '${importPath(path, 'types.ts')}';`] : []),
-    ...group.types.map(({ module, names: types }) => typeImport(types, importPath(path, module))),
+    `import type { GeoMap } from '${importsFrom(path)('map.ts')}';`,
+    ...(group.placement ? [`import type { Placement } from '${importsFrom(path)('types.ts')}';`] : []),
+    ...group.types.map(({ module, names: types }) => typeImport(types, importsFrom(path)(module))),
     ...(group.prepare ? [`import { ${group.prepare} } from '${group.converters}';`] : []),
     '',
     ...groupOptions(api, group),
@@ -1280,8 +1278,8 @@ const sceneObjectFile = (api: Api, object: SceneObject): string => {
     ' * the engine, to each new one too */',
     '',
     ...(converters.length ? [`import { ${converters.join(', ')} } from '${object.converters}';`] : []),
-    `import type { Engine } from '${importPath(`${T}/${object.file}`, './wasm/isard_webgpu.js')}';`,
-    `import type { InScene, SceneHost } from '${importPath(`${T}/${object.file}`, './map/in-scene.ts')}';`,
+    `import type { Engine } from '${importsFrom(`${T}/${object.file}`)('./wasm/isard_webgpu.js')}';`,
+    `import type { InScene, SceneHost } from '${importsFrom(`${T}/${object.file}`)('./map/in-scene.ts')}';`,
     '',
     tsDoc(options.doc),
     `export interface ${options.name} {`,
@@ -1540,11 +1538,7 @@ const returnedImports = (model: Model, imports: Record<string, string>): string[
         new RegExp(`\\b${type}\\b`).test([m.returns ?? '', ...m.params.map((p) => p.type)].join(' ')),
       ),
     )
-    .map((type) => {
-      const path = relative(dirname(MAP), imports[type] ?? '');
-
-      return `import type { ${type} } from '${path.startsWith('.') ? path : `./${path}`}';`;
-    });
+    .map((type) => `import type { ${type} } from '${relativeImport(MAP, imports[type] ?? '')}';`);
 
 /** The map's own methods the kept map methods tell their value (`companion`), written in map.ts */
 const companionsOf = (methods: MapMethod[]): string[] =>
@@ -1783,7 +1777,7 @@ const interfaceImports = (from: string, interfaces: Interface[]): string[] => {
   });
 
   return [...byModule].map(
-    ([module, names]) => `import type { ${[...names].join(', ')} } from '${importPath(from, module)}';`,
+    ([module, names]) => `import type { ${[...names].join(', ')} } from '${importsFrom(from)(module)}';`,
   );
 };
 
@@ -1826,13 +1820,6 @@ const HAND_WRITTEN_TYPES: Record<string, string> = {
   TileMatrixSet: './services/services.api.ts',
 };
 
-/** A path under the SDK's sources (`./data/files.ts`) as a module at `from` (a generated file's path) imports it */
-const importPath = (from: string, path: string): string => {
-  const found = relative(dirname(from), join(T, path));
-
-  return found.startsWith('.') ? found : `./${found}`;
-};
-
 /** The imports, from the file `from`, of the hand-written types the objects' fields and the unions name, one line per
  * module */
 const handWrittenImports = (
@@ -1854,7 +1841,7 @@ const handWrittenImports = (
       byPath.set(path, [...(byPath.get(path) ?? []), name]);
     });
 
-  return [...byPath].map(([path, names]) => `import type { ${names.join(', ')} } from '${importPath(from, path)}';`);
+  return [...byPath].map(([path, names]) => `import type { ${names.join(', ')} } from '${importsFrom(from)(path)}';`);
 };
 
 /** The file a declared type is written in (`file`: one a worker reads without the map's types), else `types.api.ts` */
@@ -1950,11 +1937,9 @@ const otherFileImports = (from: string, declared: Declared[], body: string): str
       byFile.set(fileOf(d), [...(byFile.get(fileOf(d)) ?? []), typeName(d)]);
     });
 
-  return [...byFile].map(([file, names]) => {
-    const path = relative(dirname(from), file);
-
-    return `import type { ${names.join(', ')} } from '${path.startsWith('.') ? path : `./${path}`}';`;
-  });
+  return [...byFile].map(
+    ([file, names]) => `import type { ${names.join(', ')} } from '${relativeImport(from, file)}';`,
+  );
 };
 
 /** The types declared to be written in a file of their own (`file`), each such file: its unions, callbacks and

@@ -88,7 +88,15 @@ test('a parameter left undefined is not sent, the others as text', async () => {
 describe('map.followWfs', () => {
   const none = Uint32Array.of();
   /** What the engine asks of the page: tiles by their node, those to cancel, those to let go */
-  const asked = ({ load = [], cancel = [], unload = [] }: { load?: number[]; cancel?: number[]; unload?: number[] }) => ({
+  const asked = ({
+    load = [],
+    cancel = [],
+    unload = [],
+  }: {
+    load?: number[];
+    cancel?: number[];
+    unload?: number[];
+  }) => ({
     load: load.length ? Uint32Array.from(load) : none,
     urls: load.map((node) => `https://wfs.test/${node}`),
     cancel: Uint32Array.from(cancel),

@@ -138,7 +138,7 @@ const graphicOf = ({ sidc, points, options, written }: Case) => {
 
 const fixture = {
   generator:
-    "scripts/test/tactical-fixture.ts: what the SDK's TypeScript tactical graphics (defense/tactical.ts at 9aff1f79) gave before their port to isard-layers::defense::tactical: for each code, its kind (null when not drawn) and, from its control points and options, its lines, areas and labels as GeoJSON (null without a graphic); since then, the labels in the middle of a line stand at half its length on the ground (calculated with PROJ's cct: scripts/test/fixture-corrections.ts), and the echelon of a letter code (its twelfth character) is written",
+    "scripts/test/tactical-fixture.ts: what the SDK's TypeScript tactical graphics (defense/tactical.ts at d6c1e21e3) gave before their port to isard-layers::defense::tactical: for each code, its kind (null when not drawn) and, from its control points and options, its lines, areas and labels as GeoJSON (null without a graphic); since then, the labels in the middle of a line stand at half its length on the ground (calculated with PROJ's cct: scripts/test/fixture-corrections.ts), and the echelon of a letter code (its twelfth character) is written",
   tolerances: {
     // A tenth of a millimetre on the ground: the cosine and the square roots are the platform's
     degrees: 1e-9,

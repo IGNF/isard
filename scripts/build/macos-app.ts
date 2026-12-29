@@ -111,7 +111,9 @@ export const uploadRefusal = (tag: string, tagged: string, head: string, status:
     return `--upload: the checkout is at ${head.slice(0, 10)}, the release ${tag} at ${tagged.slice(0, 10)}: git checkout ${tag} first`;
   }
 
-  return status.trim() ? `--upload: the checkout has changes the release ${tag} does not:\n${status.trimEnd()}` : undefined;
+  return status.trim()
+    ? `--upload: the checkout has changes the release ${tag} does not:\n${status.trimEnd()}`
+    : undefined;
 };
 
 /** A folder's size on disk, its files summed */

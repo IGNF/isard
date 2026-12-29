@@ -25,20 +25,24 @@ test("the wind's grids need the map; the others load without it", async () => {
   expect(await source('mine', async () => 42).load(new AbortController().signal, undefined)).toBe(42);
 });
 
+/** A component using a source: what it had at each render goes into `had` */
+const Reader = ({ of, had, onError }: ReaderProps) => {
+  had.push(useSource(of, onError ? { onError } : {}));
+
+  return null;
+};
+
+type ReaderProps = { of: Source<string> | undefined; had: unknown[]; onError?: (error: unknown) => void };
+
 describe('useSource', () => {
-  /** A component using a source: what it had at each render, the last one now */
+  /** `Reader` on a page: what it had at its first render, and has now */
   const using = () => {
     const page = mounted();
     const had: unknown[] = [];
-    const Reader = ({ of, onError }: { of: Source<string> | undefined; onError?: (error: unknown) => void }) => {
-      had.push(useSource(of, onError ? { onError } : {}));
-
-      return null;
-    };
 
     return {
       give: (of: Source<string> | undefined, onError?: (error: unknown) => void) =>
-        page.render(createElement(Reader, { of, ...(onError ? { onError } : {}) })),
+        page.render(createElement(Reader, { of, had, ...(onError ? { onError } : {}) })),
       unmount: page.unmount,
       now: () => had.at(-1),
       first: () => had[0],

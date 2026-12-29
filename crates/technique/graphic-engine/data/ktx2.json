@@ -2,101 +2,7 @@
   "$comment": "Made by `bun scripts/test/ktx2-fixture.ts`; never edited by hand. For each format, the size of each mip level and the FNV-1a fingerprint of its bytes as the reference transcodes them",
   "reference": "Basis Universal's transcoder, as three 0.187.0 publishes it (examples/jsm/libs/basis)",
   "formats": {
-    "astc": [
-      {
-        "width": 256,
-        "height": 256,
-        "fingerprint": 1782824389
-      },
-      {
-        "width": 128,
-        "height": 128,
-        "fingerprint": 1683406453
-      },
-      {
-        "width": 64,
-        "height": 64,
-        "fingerprint": 2727138757
-      },
-      {
-        "width": 32,
-        "height": 32,
-        "fingerprint": 4192443333
-      },
-      {
-        "width": 16,
-        "height": 16,
-        "fingerprint": 3662783653
-      },
-      {
-        "width": 8,
-        "height": 8,
-        "fingerprint": 3974496229
-      },
-      {
-        "width": 4,
-        "height": 4,
-        "fingerprint": 2800059128
-      },
-      {
-        "width": 2,
-        "height": 2,
-        "fingerprint": 2800059128
-      },
-      {
-        "width": 1,
-        "height": 1,
-        "fingerprint": 2800059128
-      }
-    ],
-    "bptc": [
-      {
-        "width": 256,
-        "height": 256,
-        "fingerprint": 2698984901
-      },
-      {
-        "width": 128,
-        "height": 128,
-        "fingerprint": 1755398949
-      },
-      {
-        "width": 64,
-        "height": 64,
-        "fingerprint": 3404799109
-      },
-      {
-        "width": 32,
-        "height": 32,
-        "fingerprint": 2903059397
-      },
-      {
-        "width": 16,
-        "height": 16,
-        "fingerprint": 2964986213
-      },
-      {
-        "width": 8,
-        "height": 8,
-        "fingerprint": 3362297277
-      },
-      {
-        "width": 4,
-        "height": 4,
-        "fingerprint": 885064651
-      },
-      {
-        "width": 2,
-        "height": 2,
-        "fingerprint": 885064651
-      },
-      {
-        "width": 1,
-        "height": 1,
-        "fingerprint": 885064651
-      }
-    ],
-    "etc": [
+    "etc1": [
       {
         "width": 256,
         "height": 256,
@@ -143,7 +49,7 @@
         "fingerprint": 746589073
       }
     ],
-    "s3tc": [
+    "bc1": [
       {
         "width": 256,
         "height": 256,

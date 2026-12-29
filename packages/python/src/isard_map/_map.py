@@ -10,8 +10,8 @@ from typing import Any
 import anywidget
 import traitlets
 
-from ._data import camel, options, to_geojson
-from ._js import JsObject, to_js
+from ._data import camel, options, plain, to_geojson
+from ._js import JsObject, names_page_object, to_js
 from ._map_api import MapApi
 from ._replay import Replay
 
@@ -61,27 +61,46 @@ class Map(MapApi, anywidget.AnyWidget):
     def add(self, type: str, data: Any = None, id: str | None = None, **settings: Any) -> str | JsObject:
         """Adds a layer of a kind of `map.add` (`'circles'`, `'lines'`, `'fills'`, `'extrusions'`, `'tiles3d'`,
         `'models'`…) with its options; its id, given or made, is returned. A layer of the same id is replaced.
-        With `data` the page holds (a handle), the layer itself is returned, which has no id."""
-        if isinstance(data, JsObject):
+        With `data` the page holds (a handle), or an option that names one of its objects (`before=layer`,
+        `drape={"raster": layer}`, a `ref`), the layer itself is returned, which has no id."""
+        values = settings.pop("values", None)
+        given = {camel(k): to_js(self, v, camel(k)) for k, v in settings.items() if v is not None}
+        # (Every option looked at: a Python function is refused in any of them)
+        in_page = [names_page_object(option) for option in given.values()]
+        if isinstance(data, JsObject) or any(in_page):
             if id is not None:
-                raise ValueError("isard: a layer of data the page holds takes no id: keep the layer returned")
-            # Data the page holds (a handle: bytes read there, BD TOPO's buildings…): the layer made there
-            return self._invoke("map", "add", ({"type": type, "data": data, **settings},), {})
+                raise ValueError("isard: a layer of an object the page holds takes no id: keep the layer returned")
+            if values is not None:
+                raise ValueError("isard: a layer of an object the page holds takes no values")
+            # Bytes read there, BD TOPO's buildings, a raster draped…: the layer made there
+            source = {} if data is None else {"data": data}
+            return self._invoke("map", "add", ({"type": type, **source, **given},), {})
         self._ids += 1
         key = id or f"{type}-{self._ids}"
-        spec = {"id": key, "type": type, **options(settings)}
+        spec = {"id": key, "type": type, **given}
+        if values is not None:
+            spec["values"] = plain(values)
         if data is not None:
             spec["data"] = to_geojson(data)
         self.layers = [*(layer for layer in self.layers if layer["id"] != key), spec]
         return key
 
     def set_data(self, id: str, data: Any) -> None:
-        """A layer's data, given anew (the layer kept, its data set in place)"""
+        """A layer's data, given anew (the layer kept, its data set in place); a `KeyError` for an id not on the map"""
+        self._check_layer(id, "set_data(data)")
         self.layers = [{**layer, "data": to_geojson(data)} if layer["id"] == id else layer for layer in self.layers]
 
     def remove(self, id: str) -> None:
-        """Takes a layer away"""
+        """Takes a layer away; a `KeyError` for an id not on the map"""
+        self._check_layer(id, "remove()")
         self.layers = [layer for layer in self.layers if layer["id"] != id]
+
+    def _check_layer(self, id: str, method: str) -> None:
+        """An error when `id` names none of the notebook's layers; `method`: what a handle is asked instead"""
+        if isinstance(id, JsObject):
+            raise TypeError(f"isard: a layer the page holds has no id: call its own {method}")
+        if all(layer["id"] != id for layer in self.layers):
+            raise KeyError(f"isard: no layer {id!r} on the map")
 
     # isard's API
 

@@ -5,7 +5,7 @@
  */
 import { type Feature, type FeatureFile, type GeoMap, IGN_ATTRIBUTION } from 'isard';
 import { IsardMap, Layer, shapefile, useSource } from 'isard/react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';
 import { boundsOf, CAMERA, type Commune, RAMP, shapefilesOf } from '../../shared/shapefile.ts';
@@ -34,7 +34,7 @@ const App = () => {
   const map = useRef<GeoMap>(undefined);
   const [added, setAdded] = useState<FeatureFile[]>([]);
   const [status, setStatus] = useState('');
-  const add = (files: Iterable<File>): void => {
+  const add = useCallback((files: Iterable<File>): void => {
     shapefilesOf(files).forEach(async (read) => {
       try {
         const data = await read;
@@ -44,17 +44,14 @@ const App = () => {
         setStatus(error instanceof Error ? error.message : String(error));
       }
     });
-  };
+  }, []);
 
   // Files dropped anywhere on the page
-  const dropped = useRef(add);
-
-  dropped.current = add;
   useEffect(() => {
     const over = (event: DragEvent) => event.preventDefault();
     const drop = (event: DragEvent) => {
       event.preventDefault();
-      dropped.current(event.dataTransfer?.files ?? []);
+      add(event.dataTransfer?.files ?? []);
     };
 
     window.addEventListener('dragover', over);
@@ -64,7 +61,7 @@ const App = () => {
       window.removeEventListener('dragover', over);
       window.removeEventListener('drop', drop);
     };
-  }, []);
+  }, [add]);
 
   return (
     <>
@@ -99,22 +96,27 @@ const App = () => {
         )}
         {added.map((data, k) => (
           // Added one after the other, never reordered
-          <Layer
-            // biome-ignore lint/suspicious/noArrayIndexKey: their order is their identity
-            key={k}
-            type="fills"
-            data={data}
-            color="#2f7fc4"
-            opacity={0.35}
-            onLayer={(layer) =>
-              void layer.whenLoaded().then(() => {
-                const bounds = boundsOf(layer.features());
+          // biome-ignore lint/suspicious/noArrayIndexKey: their order is their identity
+          <Fragment key={k}>
+            <Layer
+              type="fills"
+              data={data}
+              color="#2f7fc4"
+              opacity={0.35}
+              onLayer={(layer) =>
+                void layer.whenLoaded().then(
+                  () => {
+                    const bounds = boundsOf(layer.features());
 
-                if (bounds) map.current?.fitBounds(bounds, { padding: 40 });
-                setStatus(`${layer.features().length} features added`);
-              })
-            }
-          />
+                    if (bounds) map.current?.fitBounds(bounds, { padding: 40 });
+                    setStatus(`${layer.features().length} features added`);
+                  },
+                  (error: unknown) => setStatus(error instanceof Error ? error.message : String(error)),
+                )
+              }
+            />
+            <Layer type="lines" data={data} color="#174f80" width={1.5} />
+          </Fragment>
         ))}
       </IsardMap>
       <div className="panel">

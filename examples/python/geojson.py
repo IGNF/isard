@@ -9,7 +9,7 @@ m = Map(
     center=(2.39, 48.84),
     zoom=10.6,
     projection="mercator",
-    attribution_control={"customAttribution": ref("IGN_ATTRIBUTION")},
+    attribution_control={"custom_attribution": ref("IGN_ATTRIBUTION")},
 )
 # One value per feature, colored by the ramp
 m.add_fills(

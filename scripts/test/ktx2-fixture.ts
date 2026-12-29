@@ -5,7 +5,7 @@
  *
  *   bun scripts/test/ktx2-fixture.ts
  *
- * The image is the one of the Lille tile (`lille_ktx2.glb`). For each format a GPU may read, each mip level's size and
+ * The image is the one of the Lille tile (`lille_ktx2.glb`). For each format isard transcodes it to, each mip level's size and
  * the fingerprint (FNV-1a, 32 bits) of the bytes the reference transcodes it to, uncompressed pixels included. Read by
  * the Rust test `crates/technique/graphic-engine/tests/ktx2.rs`.
  */
@@ -43,7 +43,7 @@ const three = join(root, 'packages/typescript/node_modules/three');
 const basis = join(three, 'examples/jsm/libs/basis');
 
 /** Basis Universal's number of each format (`transcoder_texture_format`) */
-const FORMATS = { astc: 10, bptc: 6, etc: 0, s3tc: 2, uncompressed: 13 };
+const FORMATS = { etc1: 0, bc1: 2, uncompressed: 13 };
 
 /** FNV-1a of `bytes`, 32 bits */
 const fingerprint = (bytes: Uint8Array): number =>

@@ -51,8 +51,13 @@ const Sequence = ({ onWalk }: { onWalk: (walk: Walk) => void }) => {
 };
 
 /** The photo walked in, as the wheel, the keys or a click change it (the view moves) */
-const Follow = ({ walk, onIndex }: { walk: Walk | undefined; onIndex: (index: number | undefined) => void }) => {
-  useMapEvent('move', () => onIndex(walk?.panoramas.current?.index));
+const Follow = ({ walk, onIndex }: { walk: Walk | undefined; onIndex: (index: number) => void }) => {
+  useMapEvent('move', () => {
+    const shown = walk?.panoramas.current;
+
+    // None for a moment as the street is left: the photo stays in the panel
+    if (shown) onIndex(shown.index);
+  });
 
   return null;
 };
@@ -68,8 +73,8 @@ const Panel = ({
   onIndex: (index: number) => void;
 }) => {
   const [walking, setWalking] = useState(true);
-  const pano = walk?.panoramas.current;
-  const picture = pano && walk.pictures.get(String(pano.id));
+  const pano = index === undefined ? undefined : walk?.panoramas.list[index];
+  const picture = pano && walk?.pictures.get(String(pano.id));
 
   const step = (by: number) => {
     if (!walk) return;
@@ -99,12 +104,12 @@ const Panel = ({
         A walk along the Seine and the Louvre in the 360° photos of Panoramax, each projected onto the city around. Drag
         to look around; the wheel, Z and S or the buttons to walk; <b>Leave</b> to see it from above.
       </p>
-      {picture && (
+      {walk && pano && picture && (
         <>
           <img src={picture.images.thumbnail} alt="" />
           <p className="credit">
             {[
-              `${(index ?? pano.index) + 1} of ${walk.panoramas.list.length}`,
+              `${pano.index + 1} of ${walk.panoramas.list.length}`,
               new Date(picture.date).toLocaleDateString('en-GB', { dateStyle: 'long' }),
               picture.producer,
               picture.license,

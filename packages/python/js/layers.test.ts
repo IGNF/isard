@@ -23,16 +23,25 @@ const mapOf = (known: string[]) => {
   return { layers, added, refused };
 };
 
+/** A layer of `orderedMap` */
+interface Placed {
+  name: string;
+  remove(): void;
+  moveBefore(other: Placed | undefined): void;
+  setData(data: unknown): void;
+  setValues(values: unknown): void;
+}
+
 /** A map that keeps the order of its layers as isard's does, the last on top, each named by its `name` option; what
  * each layer's `setData` and `setValues` were given is kept too */
 const orderedMap = () => {
-  const stack: { name: string }[] = [];
+  const stack: Placed[] = [];
   const sent: unknown[][] = [];
   const add = ({ name }: { name: string }) => {
-    const layer = {
+    const layer: Placed = {
       name,
       remove: () => stack.splice(stack.indexOf(layer), 1),
-      moveBefore: (other: typeof layer | undefined) => {
+      moveBefore: (other: Placed | undefined) => {
         stack.splice(stack.indexOf(layer), 1);
         stack.splice(other ? stack.indexOf(other) : stack.length, 0, layer);
       },

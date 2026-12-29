@@ -47,6 +47,9 @@ const Water = ({ terrain, level, onDepth }: { terrain: Terrain; level: number; o
   return <Layer type="ground" {...base} uniforms={uniforms} />;
 };
 
+/** The IGN's relief, made once: the map takes its options again when their object changes */
+const TERRAIN = { model: 'ign' } as const;
+
 const App = () => {
   // The river's terrain grid, loaded once
   const terrain = useLoaded('terrain', loadTerrain);
@@ -64,7 +67,7 @@ const App = () => {
         pitch={55}
         bearing={-25}
         basemap="ign-plan-grey-vector"
-        terrain={{ model: 'ign' }}
+        terrain={TERRAIN}
       >
         <VectorTiles style={PLAN_STYLES.grey}>
           <Geometry layers={NONE} extraLayers={BUILDINGS} />

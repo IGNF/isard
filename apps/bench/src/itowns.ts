@@ -3,6 +3,7 @@ import * as itowns from 'itowns';
 import { BufferAttribute, type Material, Mesh, type Object3D, PerspectiveCamera } from 'three';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { countGpuMemory } from './gpu-memory.ts';
+import { type PointNode, pointsComplete, pointsDrawn } from './point-nodes.ts';
 import { benchmark, FOV, LILLE_MESH, ORTHO, type Pose, SSE, START, scenario } from './scenario.ts';
 import { BUILDINGS, buildingColor, ELEVATION, LIDAR, POINTS } from './scenes.ts';
 
@@ -153,6 +154,16 @@ const points =
 
 if (points) void itowns.View.prototype.addLayer.call(view, points);
 
+/** The point cloud's nodes chosen for the last frame (`_visibleNodes`, not in iTowns' typings) */
+const pointNodes = (): Iterable<PointNode> => (points && Reflect.get(points, '_visibleNodes')) ?? [];
+
+/** Nothing of the scene's 3D data left to load: its tiles, or its points once the file's head is read */
+const meshComplete = (): boolean => {
+  if (tiles) return tiles.tilesRenderer.loadProgress === 1;
+
+  return !points || (points.ready && pointsComplete(pointNodes()));
+};
+
 const engine = {
   name: `iTowns ${itowns.REVISION}`,
   setPose(pose: Pose): void {
@@ -170,15 +181,15 @@ const engine = {
     const loop = view.mainLoop;
 
     return {
-      // RENDERING_PAUSED (0), not exported by iTowns; the point cloud's nodes load through the scheduler too
+      // RENDERING_PAUSED (0), not exported by iTowns
       ground: loop.scheduler.commandsWaitingExecutionCount() === 0 && loop.renderingState === 0,
-      mesh: tiles ? tiles.tilesRenderer.loadProgress === 1 : true,
+      mesh: meshComplete(),
     };
   },
   shown,
-  meshTiles: () => tiles?.tilesRenderer.visibleTiles.size ?? points?.displayedCount ?? 0,
+  meshTiles: () => tiles?.tilesRenderer.visibleTiles.size ?? pointsDrawn(pointNodes()),
   info(): string {
-    if (points) return `points: ${((points.displayedCount ?? 0) / 1e6).toFixed(2)} M drawn`;
+    if (points) return `points: ${(pointsDrawn(pointNodes()) / 1e6).toFixed(2)} M drawn`;
     if (!tiles) return '';
 
     const s = tiles.tilesRenderer.stats;

@@ -91,7 +91,7 @@
  *   each: `Enabled(bool)`, `Tuned(EdlStyle)`), a dictionary (`BTreeMap<u8, ClassStyle>`: `Record<number, ClassStyle>`)
  * - service: a `function` of the services module (`module = "services"`) reading an answer, the SDK's function `name`:
  *   the module's function writing its requests (`ask`) and its parameters (those marked `option` in its options at
- *   their `default`), how the answer crosses (`encoding`), the record it returns, whether it takes several requests in
+ *   their `default`), how the answer crosses (`flat`, `json`), the record it returns, whether it takes several requests in
  *   a row (`follows`), or of features page by page (`pages`); and the records and unions those name
  */
 

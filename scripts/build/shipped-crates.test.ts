@@ -4,11 +4,7 @@ import { join } from 'node:path';
 import { shippedCrates } from './shipped-crates.ts';
 
 test("the engine's crates are listed without the procedural macros nor what only they depend on", async () => {
-  const crates = await shippedCrates(
-    join(import.meta.dir, '../..'),
-    'isard-bindings-engine',
-    'wasm32-unknown-unknown',
-  );
+  const crates = await shippedCrates(join(import.meta.dir, '../..'), 'isard-bindings-engine', 'wasm32-unknown-unknown');
   const names = crates.map(({ name }) => name);
 
   expect(names).toContain('isard-bindings-engine');

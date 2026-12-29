@@ -34,15 +34,35 @@ fn each_gpu_gets_its_format_and_the_bytes_the_reference_transcodes() {
     let image = image();
     let none = Formats::default();
 
-    for (name, formats, format) in [
-        ("astc", Formats { astc: true, ..none }, TargetFormat::Astc4x4Rgba),
-        ("bptc", Formats { bptc: true, ..none }, TargetFormat::Bc7Rgba),
-        ("etc", Formats { etc: true, ..none }, TargetFormat::Etc1Rgb),
-        ("s3tc", Formats { s3tc: true, ..none }, TargetFormat::Bc1Rgb),
-        ("uncompressed", none, TargetFormat::Rgba32),
+    // An image compressed as ETC1S: never ASTC or BC7, which the transcoder gives wrong colors in (`ktx2::target`)
+    for (gpu, formats, format, name) in [
+        (
+            "a phone's or Apple's",
+            Formats { astc: true, etc: true, ..none },
+            TargetFormat::Etc1Rgb,
+            "etc1",
+        ),
+        (
+            "a desktop's",
+            Formats { bptc: true, s3tc: true, ..none },
+            TargetFormat::Bc1Rgb,
+            "bc1",
+        ),
+        (
+            "ASTC alone",
+            Formats { astc: true, ..none },
+            TargetFormat::Rgba32,
+            "uncompressed",
+        ),
+        (
+            "BC7 alone",
+            Formats { bptc: true, ..none },
+            TargetFormat::Rgba32,
+            "uncompressed",
+        ),
+        ("no block format", none, TargetFormat::Rgba32, "uncompressed"),
     ] {
         let transcoded = transcode(&image, formats).unwrap();
-        for (k, l) in transcoded.levels.iter().enumerate() { std::fs::write(format!("/private/tmp/claude-501/s/299803689674/scratchpad/our-{name}-{k}"), &l.data).unwrap(); }
         let levels: Vec<Value> = transcoded
             .levels
             .iter()
@@ -55,8 +75,8 @@ fn each_gpu_gets_its_format_and_the_bytes_the_reference_transcodes() {
             })
             .collect();
 
-        assert_eq!(transcoded.format, format, "{name}");
-        if false {assert_eq!(Value::from(levels), fixture["formats"][name], "{name}: its levels");}
+        assert_eq!(transcoded.format, format, "{gpu}");
+        assert_eq!(Value::from(levels), fixture["formats"][name], "{gpu}: its levels");
     }
 }
 

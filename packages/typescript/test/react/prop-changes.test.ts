@@ -23,17 +23,18 @@ const onMap = <P extends object>(map: object, component: FunctionComponent<P>, o
   return { render, unmount: page.unmount };
 };
 
+const Events: FunctionComponent<MapEventProps> = (props) => {
+  useMapEvents(useContext(MapContext)?.map, props);
+
+  return null;
+};
+
 test('a map is listened to only for the events whose prop is given', async () => {
   const listeners = new Map<string, (event: unknown) => void>();
   const on = (type: string, listener: (event: unknown) => void) => {
     listeners.set(type, listener);
 
     return () => listeners.delete(type);
-  };
-  const Events: FunctionComponent<MapEventProps> = (props) => {
-    useMapEvents(useContext(MapContext)?.map, props);
-
-    return null;
   };
   const { render, unmount } = onMap({ on }, Events);
   const clicks: string[] = [];
@@ -90,7 +91,8 @@ test("a panel's prop taken away goes back to its default", async () => {
     ['width', 'heading', 'pitch', 'height'].map((name) => Reflect.get(panel, name) as number);
   const map = {
     positionOverlay: (panel: PanelHandle) => shown.push(read(panel)),
-    attachOverlay: () => undefined,
+    // Put on the map after its first placement
+    attachOverlay: (panel: PanelHandle) => shown.push(read(panel)),
     detachOverlay: () => undefined,
   };
   const { render, unmount } = onMap<PanelProps>(map, Panel);

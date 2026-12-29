@@ -6,8 +6,9 @@
  *
  * A failure attaches `<name>-expected.png`, `<name>-actual.png` and `<name>-diff.png` (written in the test's folder
  * of tests/visual/out): the HTML report shows them as an image diff (side by side, slider). Each test carries its
- * network as annotations (requests and megabytes from the fixtures, the pixels apart) and its warnings, which do not
- * fail it (requests without fixture, page errors, a page not done in time).
+ * network as annotations (requests and megabytes from the fixtures, the pixels apart) and its warning, which does not
+ * fail it (requests without fixture: how many tiles are asked for past the screen's edge depends on timing). An error
+ * of the page or a page not done in time fails it, whatever its picture.
  *
  * Run by `bun run test:visual` (scripts/test/visual.ts), or directly by `bunx --bun playwright test` (Bun: the fixtures and
  * the server use its APIs).
@@ -19,7 +20,7 @@ import { testChrome, testChromeFlags } from '../../shared/chrome.ts';
 import { megabytes } from '../../shared/stats.ts';
 import { type Case, casesToRun, HEIGHT, WIDTH } from './cases.ts';
 import { compare, MAX_DIFF, percent } from './compare.ts';
-import { type Drawn, draw } from './draw.ts';
+import { draw } from './draw.ts';
 import { fixtures, intercept, type Traffic } from './fixtures.ts';
 import { baselines, fixturesDir, only, pythonStates, record, root, update } from './options.ts';
 import { serveTests } from './server.ts';
@@ -51,12 +52,10 @@ const test = base.extend<object, { visual: { browser: Browser; origin: string; t
 });
 
 /** What a case's run is worth knowing without failing it: in the report, and in the summary (summary.ts) */
-const annotate = (info: TestInfo, drawn: Drawn, traffic: Traffic) => {
+const annotate = (info: TestInfo, traffic: Traffic) => {
   const missing = [...traffic.missing];
   const warnings = [
-    drawn.timedOut ? 'not done in time: taken as it was' : '',
     missing.length ? `${missing.length} requests without fixture, answered 404 (${missing[0]?.slice(0, 120)})` : '',
-    drawn.errors.length ? `page error: ${drawn.errors[0]}` : '',
   ].filter(Boolean);
 
   info.annotations.push(
@@ -84,7 +83,7 @@ const run = async (c: Case, visual: { browser: Browser; origin: string; traffic:
   const drawn = await draw(visual.browser, visual.traffic, visual.origin, c);
   const baseline = join(baselines, `${c.base}.png`);
 
-  annotate(info, drawn, visual.traffic);
+  annotate(info, visual.traffic);
   // Only when asked (--update, --record); a version never writes its example's baseline
   if (update) {
     if (!c.variant) writeFileSync(baseline, drawn.shot);
@@ -106,6 +105,8 @@ const run = async (c: Case, visual: { browser: Browser; origin: string; traffic:
     await attach(info, `${c.name}-actual.png`, drawn.shot);
     if (diff) await attach(info, `${c.name}-diff.png`, diff);
   }
+  expect.soft(drawn.errors, 'uncaught errors of its page').toEqual([]);
+  expect.soft(drawn.timedOut, 'not done in time').toBe(false);
   expect.soft(drawn.leaked, 'requests off its closed network').toEqual([]);
   expect.soft(drawn.refused, 'refused by its Content Security Policy').toEqual([]);
   expect(

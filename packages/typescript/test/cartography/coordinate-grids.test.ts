@@ -154,9 +154,7 @@ describe('CRS grid', () => {
     });
   });
 
-  // Fails today: the north pole's northing (some 238 000 km) is taken for a side of the view, so the step grows to
-  // 50 000 km and the parallels stand within a tenth of a degree of the pole. To make a plain test once corrected
-  test.failing('Web Mercator on a view that holds the poles: its lines end where its square does', async () => {
+  test('Web Mercator on a view that holds the poles: its lines end where its square does', async () => {
     const { grid, lats } = await mercatorOver([-180, -90, 180, 90]);
 
     expect(grid.spacing).toBe(5_000_000);

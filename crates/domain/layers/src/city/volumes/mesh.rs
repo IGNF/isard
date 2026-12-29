@@ -145,6 +145,7 @@ pub fn volume_mesh(polygons: &Polygons, feature: &[u32]) -> VolumeMesh {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use glam::DVec3;
 
     /// A square of 0.01 Mercator (some 400 km), its feature 7
     fn square() -> VolumeMesh {
@@ -199,26 +200,31 @@ mod tests {
         let mesh = square();
 
         assert!((mesh.origin - DVec2::new(0.505, 0.305)).length() < 1e-12);
-        // Closed: each edge of a triangle is that of one other, the opposite way (vertices of a same place and level
-        // are one)
-        let corner = |i: u32| {
-            let v = mesh.vertices[i as usize];
-            let place = [0, 1].map(|k| ((f64::from(v.hi[k]) + f64::from(v.lo[k])) * 1e12).round() as i64);
-
-            (place, v.level.to_bits())
-        };
-        let mut edges = std::collections::HashMap::new();
-
         assert_eq!(mesh.indices.len() % 3, 0);
-        for &[a, b, c] in mesh.indices.as_chunks::<3>().0 {
-            for (from, to) in [(a, b), (b, c), (c, a)] {
-                *edges.entry((corner(from), corner(to))).or_insert(0) += 1;
-            }
-        }
-        for (&(from, to), &count) in &edges {
-            assert_eq!(edges.get(&(to, from)), Some(&count), "{from:?} to {to:?}");
-        }
 
+        // The volume its triangles enclose, turned outwards (the divergence theorem): a square of 0.01 a level high.
+        // Without the walls, or with some turned inwards, it is less
+        let volume: f64 = mesh
+            .indices
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .map(|corners| {
+                let [a, b, c] = corners.map(|i| {
+                    let v = mesh.vertices[i as usize];
+
+                    DVec3::new(
+                        f64::from(v.hi[0]) + f64::from(v.lo[0]),
+                        f64::from(v.hi[1]) + f64::from(v.lo[1]),
+                        f64::from(v.level),
+                    )
+                });
+
+                a.dot(b.cross(c)) / 6.0
+            })
+            .sum();
+
+        assert!((volume - 0.01 * 0.01).abs() < 1e-9, "{volume}");
         assert!(mesh.vertices.iter().all(|v| v.feature == 7));
         assert!(mesh.vertices.iter().any(|v| v.level == 0.0));
         assert!(mesh.vertices.iter().any(|v| v.level > 0.5));

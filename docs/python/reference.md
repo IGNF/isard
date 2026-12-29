@@ -119,15 +119,16 @@ controls: The controls put in the map's corners once it is made, each by its typ
 
 Adds a layer of a kind of `map.add` (`'circles'`, `'lines'`, `'fills'`, `'extrusions'`, `'tiles3d'`,
 `'models'`…) with its options; its id, given or made, is returned. A layer of the same id is replaced.
-With `data` the page holds (a handle), the layer itself is returned, which has no id.
+With `data` the page holds (a handle), or an option that names one of its objects (`before=layer`,
+`drape={"raster": layer}`, a `ref`), the layer itself is returned, which has no id.
 
 ### `set_data(id, data)`
 
-A layer's data, given anew (the layer kept, its data set in place)
+A layer's data, given anew (the layer kept, its data set in place); a `KeyError` for an id not on the map
 
 ### `remove(id)`
 
-Takes a layer away
+Takes a layer away; a `KeyError` for an id not on the map
 
 ### `m.js`
 
@@ -1015,7 +1016,8 @@ geopandas.
 ### `to_geojson(data)`
 
 A layer's data as GeoJSON: a dict as it is, a JSON string read, anything with `__geo_interface__` (a
-GeoDataFrame, a GeoSeries, a shapely geometry) taken through it, a frame with a CRS first brought to WGS 84.
+GeoDataFrame, a GeoSeries, a shapely geometry) taken through it, a frame with a CRS first brought to WGS 84. A
+geometry alone is made a feature.
 
 ## Handles
 

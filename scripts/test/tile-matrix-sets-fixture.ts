@@ -81,12 +81,17 @@ const expectedOf = (value: unknown): unknown => {
   return read;
 };
 
+/** What isard gives for a case, or its error; a grid the reference lacks is this script's error, and stops it */
 const outcome = async (reading: () => Promise<unknown> | unknown) => {
+  let value: unknown;
+
   try {
-    return { expected: expectedOf(await reading()) };
+    value = await reading();
   } catch (error) {
     return { error: (error as Error).message };
   }
+
+  return { expected: expectedOf(value) };
 };
 
 /** EPSG:4326's corners latitude first, and a layer without limits */

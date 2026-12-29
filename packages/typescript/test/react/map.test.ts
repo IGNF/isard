@@ -48,14 +48,19 @@ const mountedMap = async (props: Props = {}, child?: ReactNode) => {
   return { page, map, engine: map.engine as unknown as FakeEngine, made, give };
 };
 
+/** A child of the map: the map it is given at each render goes into `seen` */
+const Child = ({ seen }: { seen: Set<GeoMap | undefined> }) => {
+  seen.add(useMap());
+
+  return null;
+};
+
 test('made once with its options, its children given the map, destroyed when unmounted', async () => {
   const seen = new Set<GeoMap | undefined>();
-  const Child = () => {
-    seen.add(useMap());
-
-    return null;
-  };
-  const { page, map, engine, made, give } = await mountedMap({ center: [2, 48], zoom: 12 }, createElement(Child));
+  const { page, map, engine, made, give } = await mountedMap(
+    { center: [2, 48], zoom: 12 },
+    createElement(Child, { seen }),
+  );
 
   expect(map.getCamera()).toEqual({ center: [2, 48], zoom: 12, pitch: 0, bearing: 0 });
   await give({ center: [2, 48], zoom: 12 });
@@ -121,18 +126,19 @@ test('each event goes to its prop, the one of the last render; none once unmount
 
 test("the camera's moves: onMoveStart, onMove and onMoveEnd with the camera", async () => {
   const told: [string, number][] = [];
-  const { page, map, engine } = await mountedMap({
+  const { page, map } = await mountedMap({
     zoom: 3,
     onMoveStart: ({ zoom }) => told.push(['start', zoom]),
     onMove: ({ zoom }) => told.push(['move', zoom]),
     onMoveEnd: ({ zoom }) => told.push(['end', zoom]),
   });
 
-  console.log(frames.pending, engine.calls.length, engine === map.engine);frames.flush();
-  console.log(told, frames.pending);
+  frames.flush();
   told.length = 0;
   map.setCamera({ zoom: 5 });
-  console.log(frames.pending, engine.cam);frames.flush();console.log(engine.calls.slice(-12).map(c=>c[0]));
+  // The engine asks for this frame itself, its stand-in does not
+  map.requestRender();
+  frames.flush();
   expect(told).toEqual([
     ['start', 5],
     ['move', 5],

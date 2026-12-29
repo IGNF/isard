@@ -61,7 +61,19 @@ test('an export that does not exist is an error that names it, not an option lef
 });
 
 test('a geometry deep in an answer keeps its positions', () => {
-  const polygons = { type: 'MultiPolygon', coordinates: [[[[2, 48], [3, 48], [3, 49], [2, 48]]]] };
+  const polygons = {
+    type: 'MultiPolygon',
+    coordinates: [
+      [
+        [
+          [2, 48],
+          [3, 48],
+          [3, 49],
+          [2, 48],
+        ],
+      ],
+    ],
+  };
   const features = [{ type: 'Feature', geometry: { type: 'GeometryCollection', geometries: [polygons] } }];
   const answer = { hits: [{ type: 'FeatureCollection', features }] };
 
