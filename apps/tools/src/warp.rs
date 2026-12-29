@@ -6,7 +6,7 @@
 use crate::raster::{Alpha, Georef, Raster, Samples};
 use crate::{Heights, Named};
 use glam::DVec2;
-use isard_geodesy::crs::{Crs, WEB_MERCATOR_MAX_LATITUDE, wrap_degrees};
+use isard_geodesy::crs::{Crs, WEB_MERCATOR_MAX_LATITUDE, WEB_MERCATOR_WORLD, wrap_degrees};
 
 /// Steps of the grid of points (65 × 65, the sides included) taken over the source to find the target's bounds
 const GRID_STEPS: usize = 64;
@@ -166,6 +166,18 @@ fn bounds(source: &Georef, width: u32, height: u32, to: Named) -> Option<(DVec2,
     for pole in poles.into_iter().flatten() {
         min = min.min(to.crs.forward(-180.0, held(pole)));
         max = max.max(to.crs.forward(180.0, held(pole)));
+    }
+
+    // A source in longitudes from 0° to 360° lands past Web Mercator's world: back into it, unless it crosses its edge
+    if to.crs == Crs::WebMercator {
+        let turns = (f64::midpoint(min.x, max.x) / WEB_MERCATOR_WORLD).round();
+        let shift = DVec2::new(turns * WEB_MERCATOR_WORLD, 0.0);
+        // To a millimetre: a side on the edge itself does not cross it
+        let edge = WEB_MERCATOR_WORLD / 2.0 + 1e-3;
+
+        if min.x - shift.x >= -edge && max.x - shift.x <= edge {
+            (min, max) = (min - shift, max - shift);
+        }
     }
 
     // Wholly past Web Mercator's last latitude, the points are all on one line
@@ -1000,6 +1012,38 @@ mod tests {
         let at = warped.georef.pixel_of(DVec2::new(149_917.638, 6_842_605.302));
 
         assert_eq!(v[at.y as usize * warped.width as usize + at.x as usize], 505.0);
+    }
+
+    #[test]
+    fn longitudes_from_0_to_360_come_into_web_mercator_s_world() {
+        // Five degrees of longitude from `west`, each pixel its column plus a hundred times its row
+        let image = |west: f64| {
+            let georef = Georef {
+                crs: Named::WGS84,
+                origin: DVec2::new(west, 49.0),
+                pixel: DVec2::splat(0.1),
+            };
+
+            floats(georef, (50, 20), |column, row| f64::from(column + 100 * row))
+        };
+        let to_mercator = |west: f64| reproject(&image(west), Named::epsg(3857).unwrap(), Some(1000.0), true).unwrap();
+        let brittany = to_mercator(355.0);
+        let Samples::F64(v) = &brittany.samples else { panic!() };
+
+        // 5° W, 49° N, then 4.45° W, 48.45° N, the center of a pixel (cs2cs EPSG:4326 EPSG:3857)
+        assert!((brittany.georef.origin - DVec2::new(-556_597.453_966, 6_274_861.394_007)).length() < 1e-3);
+
+        let at = brittany
+            .georef
+            .pixel_of(DVec2::new(-495_371.734_030, 6_182_047.999_177));
+
+        assert_eq!(v[at.y as usize * brittany.width as usize + at.x as usize], 505.0);
+
+        // Across the world's edge, it goes on past it in one piece: 178° E by the closed formula, the radius times the
+        // longitude in radians
+        let across = to_mercator(178.0).georef.origin.x;
+
+        assert!((across - 6_378_137.0 * 178f64.to_radians()).abs() < 1e-3, "{across}");
     }
 
     #[test]
