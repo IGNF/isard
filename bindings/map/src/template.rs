@@ -21,3 +21,11 @@ pub fn url_at_time(template: &str, time: &str) -> String {
 pub fn is_cog(url: &str) -> bool {
     isard_layers::xyz::cog::is_cog(url)
 }
+
+/// Whether a URL is a `GeoPackage`'s (`.gpkg`, before its query): a relief reads its elevations
+#[cfg_attr(isard_api, api(function, module = "map", internal))]
+#[wasm_bindgen(js_name = isGeoPackage)]
+#[must_use]
+pub fn is_geopackage(url: &str) -> bool {
+    isard_layers::xyz::archive::geopackage::elevations::is_geopackage(url)
+}

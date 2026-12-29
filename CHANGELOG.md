@@ -273,6 +273,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   features a style layer draws, changed after its creation. Panoramax's photos and sequences are filtered with it by
   date or kind (360° or flat).
 
+- `terrain: { url: 'https://…/mnt.gpkg' }`: a GeoPackage's elevations (the tiled gridded coverage extension, OGC
+  17-066r1) as the relief or one of its `sources`, read by range requests in their own CRS; `format: 'geopackage'` for a
+  URL without the extension.
+
 - `addSplats` and `isard splat-tiles` read SOG version 3, which `splat-transform` writes by default, beside version 2,
   and files whose zip entries are deflated.
 

@@ -25,8 +25,8 @@ pub struct Relief<H: RasterHost> {
     pub geoid: bool,
     /// The application's loaders, by the index its options give them
     pub loaders: Vec<H::TileLoader>,
-    /// The grids of its COGs, each read with its first tile, by the index its options give them
-    pub cogs: Vec<Rc<FileGrid<H>>>,
+    /// The grids of its files (COGs, `GeoPackage`s), each read with its first tile, by the index its options give them
+    pub file_grids: Vec<Rc<FileGrid<H>>>,
     /// The credits of its models
     pub credits: Vec<String>,
 }
@@ -131,15 +131,17 @@ impl<H: RasterHost> Downloads for HostDownloads<'_, H> {
         .await
     }
 
-    async fn cog(&self, cog: usize, url: &str, tile: TileId) -> Result<Option<Vec<f32>>, FetchFailure> {
-        let Some(grid) = self.relief.cogs.get(cog) else {
+    async fn file(&self, grid: usize, file: (&str, &str), tile: TileId) -> Result<Option<Vec<f32>>, FetchFailure> {
+        let Some(file_grid) = self.relief.file_grids.get(grid) else {
             return Err(FetchFailure::Final(
-                format!("the relief: no COG {cog} given with it").into(),
+                format!("the relief: no grid {grid} given with it").into(),
             ));
         };
 
-        self.load(url, false, async |request| grid.heights(url, tile, request).await)
-            .await
+        self.load(file.0, false, async |request| {
+            file_grid.heights(file, tile, request).await
+        })
+        .await
     }
 }
 
@@ -170,7 +172,7 @@ mod tests {
             body: Body::EARTH,
             geoid: false,
             loaders: Vec::new(),
-            cogs: Vec::new(),
+            file_grids: Vec::new(),
             credits: Vec::new(),
         })
     }

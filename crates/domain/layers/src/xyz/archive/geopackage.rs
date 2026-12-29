@@ -3,20 +3,29 @@
 //! (`gpkg_tile_matrix_set`, `gpkg_tile_matrix`, `gpkg_spatial_ref_sys`), which the map reprojects as a WMTS's
 //! (`reprojection`); its tiles are found by level and position, rows from the north. A tile is named
 //! `gpkg://<file>/<table>/{z}/{x}/{y}`, the table's name percent-encoded. A feature
-//! table's rows are read each with its geometry of its own type, in the table's CRS.
+//! table's rows are read each with its geometry of its own type, in the table's CRS. Its elevations are tiles of values
+//! (`elevations`).
 
+pub mod elevations;
+
+use crate::xyz::kept::Once;
 use crate::xyz::tile_matrix_set::TileMatrix;
+use elevations::Elevations;
 use isard_data::features::formats::wkb;
 use isard_data::features::mixed_geometries::MixedGeometries;
 use isard_graphic_engine::formats::bytes::ReadBytes;
 use isard_graphic_engine::formats::sqlite::{SqlRow, SqlValue, SqliteFile, Table};
+use isard_system::FetchError;
 use serde::ser::{Serialize, Serializer};
 use std::collections::HashMap;
+use std::rc::Rc;
 
 /// A `GeoPackage`: what was read of it
 #[derive(Default)]
 pub(super) struct Geopackage {
     file: SqliteFile,
+    /// Its elevations, read once
+    pub(super) elevations: Once<Rc<Elevations>, FetchError>,
 }
 
 /// The CRS of a table, as `gpkg_spatial_ref_sys` holds it
@@ -160,13 +169,25 @@ impl Geopackage {
     ///
     /// The file could not be read, or is not `SQLite`'s
     pub async fn tile_tables(&self, bytes: &impl ReadBytes) -> Result<Vec<TileTable>, String> {
+        let tables = self.tables_in_grids(bytes, "tiles").await?;
+
+        Ok(tables.into_iter().map(|(table, _)| table).collect())
+    }
+
+    /// Its tables of `data_type` whose rows are tiles, in the order `gpkg_contents` lists them, each with the box of its
+    /// grid in its CRS (minimum x, minimum y, maximum x, maximum y)
+    async fn tables_in_grids(
+        &self,
+        bytes: &impl ReadBytes,
+        data_type: &str,
+    ) -> Result<Vec<(TileTable, [f64; 4])>, String> {
         let contents = self.records(bytes, "gpkg_contents").await?;
         let sets = self.records(bytes, "gpkg_tile_matrix_set").await?;
         let levels = self.records(bytes, "gpkg_tile_matrix").await?;
         let systems = self.records(bytes, "gpkg_spatial_ref_sys").await?;
         let tables = contents
             .iter()
-            .filter(|content| text(content, "data_type") == "tiles")
+            .filter(|content| text(content, "data_type") == data_type)
             .map(|content| text(content, "table_name"));
 
         Ok(tables
@@ -175,7 +196,8 @@ impl Geopackage {
                 let srs_id = number(set, "srs_id") as i64;
                 let srs = systems.iter().find(|srs| number(srs, "srs_id") as i64 == srs_id);
                 // The top-left corner of every level's tile (0, 0)
-                let origin = [number(set, "min_x"), number(set, "max_y")];
+                let extent = ["min_x", "min_y", "max_x", "max_y"].map(|column| number(set, column));
+                let origin = [extent[0], extent[3]];
                 let matrices = levels
                     .iter()
                     .filter(|level| text(level, "table_name") == table)
@@ -192,7 +214,7 @@ impl Geopackage {
                     })
                     .collect();
 
-                Some(TileTable {
+                let table = TileTable {
                     table,
                     // One the file does not describe: its id alone
                     srs: srs.map_or_else(
@@ -205,7 +227,9 @@ impl Geopackage {
                         srs_of,
                     ),
                     matrices,
-                })
+                };
+
+                Some((table, extent))
             })
             .collect())
     }

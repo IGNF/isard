@@ -241,6 +241,7 @@ GeoMap.create(container, { terrain: { model: 'ign', exaggeration: 1.6 } }); // F
 map.setTerrain({ url: 'https://…/{z}/{x}/{y}.png', encoding: 'mapbox' });
 map.setTerrain({ url: 'https://…/dem.tif' });                             // a Cloud-Optimized GeoTIFF
 map.setTerrain({ url: 'https://…/n45e006.dt1' });                         // a DTED cell
+map.setTerrain({ url: 'https://…/mnt.gpkg' });                            // a GeoPackage's elevations
 map.setTerrain({ sources: [{ model: 'terrain-tiles' }, { model: 'ign' }] }); // composed (below)
 ```
 
@@ -265,8 +266,8 @@ any CRS (its own from its GeoTIFF keys, or `crs`): its overview of each tile's p
 decoded in the workers and reprojected by the engine, as a [raster](../layers/rasters#cloud-optimized-geotiff) is; its no-data and
 the land around it take the lowest altitude of the tile. A DTED cell (`.dt0`, `.dt1`, `.dt2`: levels 0 to 2, posts
 some 1 km, 90 m and 30 m apart over one degree) is read whole on first use and each tile sampled from it, its voids
-and the land around its degree left to the sources before it; several cells are several `sources`. A file dropped on
-the page has no extension in its `blob:` URL: `format: 'cog'` or `'dted'` says what it is. `attribution` credits a
+and the land around its degree left to the sources before it; several cells are several `sources`. A
+[GeoPackage](../layers/rasters#geopackage) (`.gpkg`) gives its first table of elevations. A file dropped on the page has no extension in its `blob:` URL: `format: 'cog'`, `'dted'` or `'geopackage'` says what it is. `attribution` credits a
 relief given by its `url` (HTML, in the credits while it is on). On the Moon and Mars, `terrain: true` takes NASA's models (see
 [below](#relief-of-the-moon-and-mars)).
 
@@ -315,7 +316,7 @@ map.setTerrain({
 });
 ```
 
-Each source is a model, a `url` (as above: tiles, a WMS, an image service, a COG, a DTED cell) or a constant `height`. `bounds`
+Each source is a model, a `url` (as above: tiles, a WMS, an image service, a COG, a DTED cell, a GeoPackage) or a constant `height`. `bounds`
 (west, south, east, north in degrees) and `mask` (a GeoJSON polygon or multipolygon, its holes left out) keep it to an
 area; `mode` lays its altitudes (`'replace'`, the default) or adds or subtracts its values (`'add'`, `'subtract'`: a
 height, a depth). A source where it has no altitudes (no-data, outside its coverage) leaves those before it. Its

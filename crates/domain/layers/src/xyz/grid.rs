@@ -51,10 +51,10 @@ impl<H: RasterHost> Grid<H> {
         }
     }
 
-    /// The grid of a COG: its levels as `matrices` over the box of its image in `crs` (`extent`: minimum x, minimum
+    /// The grid of a file (a COG, a `GeoPackage`'s elevations): its levels as `matrices` over the box of its image in `crs` (`extent`: minimum x, minimum
     /// y, maximum x, maximum y), one sample colored by `colors`
     #[must_use]
-    pub fn of_cog(
+    pub fn of_file(
         matrices: Vec<Matrix>,
         extent: [f64; 4],
         mut crs: Box<dyn SourceCrs>,

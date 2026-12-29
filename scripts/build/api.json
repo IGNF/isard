@@ -12311,7 +12311,7 @@
         "rename_all": "lowercase",
         "union": true
       },
-      "doc": "A file of altitudes read whole or by ranges rather than as tiles: a Cloud-Optimized GeoTIFF, a DTED cell",
+      "doc": "A file of altitudes read whole or by ranges rather than as tiles: a Cloud-Optimized GeoTIFF, a DTED cell, a\n`GeoPackage`",
       "kind": "enum",
       "name": "TerrainFormat",
       "variants": [
@@ -12322,6 +12322,10 @@
         {
           "doc": "A DTED cell",
           "name": "Dted"
+        },
+        {
+          "doc": "A `GeoPackage`'s elevations: its first table of the tiled gridded coverage extension (OGC 17-066r1), in metres",
+          "name": "Geopackage"
         }
       ]
     },
@@ -12429,13 +12433,13 @@
           "api": {
             "internal": true
           },
-          "doc": "The index of a COG's grid, among those given with the options (what reads its file's head)",
-          "name": "cog",
+          "doc": "The index of the grid of a COG or a `GeoPackage`, among those given with the options (what reads its file's head)",
+          "name": "file_grid",
           "type": "Option<usize>"
         },
         {
           "api": {},
-          "doc": "Altitudes of 256 × 256 tiles in `encoding`: a WMS `GetMap` URL with {bbox} (EPSG:3857 on the Earth, the body's\nMercator metres elsewhere: the sphere of its radius), a tile URL with {z}, {x} and {y}, or an `ArcGIS` image\nservice (a URL ending in `/ImageServer`), asked for raw altitudes in the body's Mercator, or a Cloud-Optimized\nGeoTIFF (`.tif`, `.tiff`: its first sample, metres, read by range requests in any CRS), or a DTED cell (`.dt0`,\n`.dt1`, `.dt2`: levels 0 to 2, read whole; one degree, `sources` for several) (default: the `model`'s; on the\nMoon and Mars, NASA's Trek LOLA and MOLA models)",
+          "doc": "Altitudes of 256 × 256 tiles in `encoding`: a WMS `GetMap` URL with {bbox} (EPSG:3857 on the Earth, the body's\nMercator metres elsewhere: the sphere of its radius), a tile URL with {z}, {x} and {y}, or an `ArcGIS` image\nservice (a URL ending in `/ImageServer`), asked for raw altitudes in the body's Mercator, or a Cloud-Optimized\nGeoTIFF (`.tif`, `.tiff`: its first sample, metres, read by range requests in any CRS), or a DTED cell (`.dt0`,\n`.dt1`, `.dt2`: levels 0 to 2, read whole; one degree, `sources` for several), or a `GeoPackage` (`.gpkg`: its\nfirst table of elevations, metres, read by range requests in its own CRS) (default: the `model`'s; on the\nMoon and Mars, NASA's Trek LOLA and MOLA models)",
           "name": "url",
           "type": "Option<String>"
         },
@@ -12443,7 +12447,7 @@
           "api": {
             "ts": "CrsLike"
           },
-          "doc": "The CRS of a COG `url` whose CRS is not built in (`proj4('EPSG:2056')`, or a name registered); read by the page",
+          "doc": "The CRS of a COG or `GeoPackage` `url` whose CRS is not built in (`proj4('EPSG:2056')`, or a name registered); read by the page",
           "name": "crs",
           "type": "Option<String>"
         },
@@ -13722,6 +13726,31 @@
                 "ts": "Json"
               },
               "name": "value",
+              "type": "Json"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "engine": "setVectorFilter",
+            "keyed": "filter"
+          },
+          "async": false,
+          "doc": "Changes the filter of a style layer drawn, as MapLibre's `setFilter`: the features of its source layer it draws,\na filter of the style specification (`['==', ['get', 'type'], 'flat']`; `null`: all of them). Its tiles are cut\nagain, those drawn kept until then. An error if the style, once loaded, has no such layer",
+          "export": "set_filter",
+          "flags": [],
+          "name": "set_filter",
+          "params": [
+            {
+              "name": "layer",
+              "type": "String"
+            },
+            {
+              "api": {
+                "ts": "Json"
+              },
+              "name": "filter",
               "type": "Json"
             }
           ],
@@ -15443,6 +15472,26 @@
       "params": [
         {
           "name": "name",
+          "type": "&str"
+        }
+      ],
+      "returns": "bool"
+    },
+    {
+      "api": {
+        "function": true,
+        "internal": true,
+        "module": "map"
+      },
+      "async": false,
+      "doc": "Whether a URL is a `GeoPackage`'s (`.gpkg`, before its query): a relief reads its elevations",
+      "export": "isGeoPackage",
+      "flags": [],
+      "kind": "function",
+      "name": "is_geopackage",
+      "params": [
+        {
+          "name": "url",
           "type": "&str"
         }
       ],

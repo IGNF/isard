@@ -5,7 +5,8 @@
 //!
 //! - `pmtiles`: `PMTiles` v3 archives
 //! - `mbtiles`: `MBTiles` files, on `graphic_engine::formats::sqlite`
-//! - `geopackage`: a `GeoPackage`'s tile tables, each in its own grid, and its features, on the same reader
+//! - `geopackage`: a `GeoPackage`'s tile tables, each in its own grid, its features and its elevations, on the same
+//!   reader
 //! - `layer`: what a file is added to a map as (`map.addPmtiles`, `map.addMbtiles`), its credits as text
 //!
 //! A Cloud-Optimized `GeoTIFF` is kept open here too, its tiles read by `super::cog`.
@@ -15,8 +16,10 @@ pub mod layer;
 mod mbtiles;
 mod pmtiles;
 
+use super::cog::TileValues;
 use super::download::{ANSWER_TIMEOUT, BODY_TIMEOUT};
 use super::kept::Once;
+use geopackage::elevations::{ElevationTile, Elevations};
 use geopackage::{Content, FeatureTable, Geopackage, Srs, TileTable};
 use isard_data::bounds;
 use isard_graphic_engine::formats::bytes::ReadBytes;
@@ -329,6 +332,71 @@ pub async fn geopackage_contents<F: Fetch<Body: IntoBytes>>(fetch: &F, url: &str
 /// Not such a URL, or the file could not be read
 pub async fn geopackage_srs<F: Fetch<Body: IntoBytes>>(fetch: &F, url: &str, id: i64) -> Result<Option<Srs>, String> {
     of_geopackage(fetch, url, async |file, bytes| file.srs(bytes, id).await).await
+}
+
+/// The elevations of the `GeoPackage` at `file`, read once and kept with the thread's open files: their grid, their CRS
+/// and how their values are stored
+///
+/// # Errors
+///
+/// The request that failed, else the file has no elevations or is not `SQLite`'s (`FetchError::Unreadable`)
+pub async fn geopackage_elevations<F: Fetch<Body: IntoBytes>>(
+    fetch: &F,
+    file: &str,
+    priority: Priority,
+) -> Result<Rc<Elevations>, FetchError> {
+    let opened = opened(Kind::Geopackage, file);
+    let bytes = Ranges::new(fetch, file, priority, &opened);
+
+    elevations_of(&opened, &bytes).await
+}
+
+/// The altitudes of a tile of a `GeoPackage`'s elevations, NaN where there is no data, and its width and height; None
+/// where the file has none
+///
+/// # Errors
+///
+/// The request that failed, else the file or the tile cannot be read (`FetchError::Unreadable`)
+pub async fn geopackage_elevation_tile<F: Fetch<Body: IntoBytes>>(
+    fetch: &F,
+    tile: &ElevationTile<'_>,
+    priority: Priority,
+) -> Result<Option<TileValues>, FetchError> {
+    let opened = opened(Kind::Geopackage, tile.file);
+    let bytes = Ranges::new(fetch, tile.file, priority, &opened);
+    let elevations = elevations_of(&opened, &bytes).await?;
+
+    geopackage_of(&opened)?
+        .elevation_tile(&bytes, &elevations, tile.position)
+        .await
+        .map_err(|why| bytes.failure(why))
+}
+
+/// The elevations of `opened`, a `GeoPackage` read by `bytes`, once
+async fn elevations_of<F: Fetch<Body: IntoBytes>>(
+    opened: &Opened,
+    bytes: &Ranges<'_, F>,
+) -> Result<Rc<Elevations>, FetchError> {
+    let geopackage = geopackage_of(opened)?;
+
+    geopackage
+        .elevations
+        .get_or_load(async {
+            geopackage
+                .read_elevations(bytes)
+                .await
+                .map(Rc::new)
+                .map_err(|why| bytes.failure(why))
+        })
+        .await
+}
+
+/// A file opened as a `GeoPackage`
+fn geopackage_of(opened: &Opened) -> Result<&Geopackage, FetchError> {
+    match &opened.archive {
+        Archive::Geopackage(geopackage) => Ok(geopackage),
+        _ => Err(FetchError::Unreadable("not opened as a GeoPackage".to_owned())),
+    }
 }
 
 /// The features of the table `table` of the `GeoPackage` at `url` (`gpkg://<file>`)

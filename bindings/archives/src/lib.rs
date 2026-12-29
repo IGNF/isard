@@ -8,6 +8,7 @@
 use isard_layers::vector_tiles::basic_style::basic_style;
 use isard_layers::xyz::archive::{self, ArchivedTile};
 use isard_layers::xyz::cog::{self, CogTile, Colors};
+use isard_layers::xyz::file_grid::tile_values;
 use isard_layers::xyz::reprojection::Matrix;
 use isard_system::web::values::object;
 use isard_system::web::{Browser, FetchPriority, failures};
@@ -213,6 +214,34 @@ pub async fn describe_cog(url: String) -> Result<JsValue, JsValue> {
     ]))
 }
 
+/// The grid of the elevations of the `GeoPackage` at `url` (absolute; its first table of them): its levels as the
+/// matrices of a grid (`ids`, `numbers`, as `describeCog` gives them), its box in its CRS (`extent`) and that CRS as
+/// JSON (`srs`, as `geoPackageSrs` gives it)
+///
+/// # Errors
+///
+/// `isard: <url>: …`: the file could not be read, or has no elevations
+#[wasm_bindgen(
+    js_name = describeGeoPackageElevations,
+    unchecked_return_type = "{ ids: string[]; numbers: Float64Array; extent: Float64Array; srs: string }"
+)]
+pub async fn describe_geopackage_elevations(url: String) -> Result<JsValue, JsValue> {
+    let elevations = archive::geopackage_elevations(&Browser::new(None), &url, isard_system::Priority::High)
+        .await
+        .map_err(|error| failures::thrown(&url, &error))?;
+    let matrices: Vec<Matrix> = elevations.tiles.matrices.iter().map(Into::into).collect();
+    let numbers: Vec<f64> = matrices.iter().flat_map(Matrix::to_numbers).collect();
+    let ids: js_sys::Array = matrices.iter().map(|m| JsValue::from_str(&m.id)).collect();
+    let srs = serde_json::to_string(&elevations.tiles.srs).map_err(|error| JsError::new(&error.to_string()))?;
+
+    Ok(object(&[
+        ("ids", ids.into()),
+        ("numbers", js_sys::Float64Array::from(&numbers[..]).into()),
+        ("extent", js_sys::Float64Array::from(&elevations.extent[..]).into()),
+        ("srs", srs.into()),
+    ]))
+}
+
 /// The least and greatest values of the coarsest level of the COG at `url`, for the grey its one sample is colored
 /// with by default; undefined if it has no value
 ///
@@ -281,22 +310,23 @@ pub async fn read_cog_tile(
     ]))
 }
 
-/// The values of the same tile (its first sample, NaN where there is no data), `width` × `height` within the file's
-/// image: a relief's altitudes. Undefined where the file has no tile
+/// The values of a file's tile, a relief's altitudes (NaN where there is no data): of a COG (`cog://…`, its first
+/// sample, `width` × `height` within the file's image) or of a `GeoPackage`'s elevations
+/// (`gpkg-elevations://<file>/<level>/<column>/<row>`). Undefined where the file has no tile
 ///
 /// # Errors
 ///
 /// `isard: <url>: …`: not such a URL, the file or the tile could not be read, or its tiles are images
 #[wasm_bindgen(
-    js_name = readCogValues,
+    js_name = readFileValues,
     unchecked_return_type = "{ values: Float32Array<ArrayBuffer>; width: number; height: number } | undefined"
 )]
-pub async fn read_cog_values(
+pub async fn read_file_values(
     url: String,
     priority: FetchPriority,
     signal: web_sys::AbortSignal,
 ) -> Result<JsValue, JsValue> {
-    let values = cog::values(&Browser::new(Some(signal)), &cog_tile(&url)?, priority.into())
+    let values = tile_values(&Browser::new(Some(signal)), &url, priority.into())
         .await
         .map_err(|error| failures::thrown(&url, &error))?;
     let Some((values, (width, height))) = values else {

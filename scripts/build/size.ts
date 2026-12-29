@@ -72,8 +72,9 @@ export const BUDGETS = {
   /** The archives module (bindings/archives: the tiles of PMTiles archives, MBTiles files and GeoPackages read in
    * place by `isard-layers::xyz::archive`, a COG's head and tiles by `xyz::cog`), loaded by the page or a task
    * worker with the first of them */
-  // 220.5 KB measured, a GeoPackage's contents, CRSs and features included
-  'isard_archives_bg.wasm': 231.5,
+  // 270.8 KB measured, a GeoPackage's contents, CRSs, features and elevations included (these with the `png` crate,
+  // which reads their tiles of 16 bits)
+  'isard_archives_bg.wasm': 284.3,
   /** The NITF module (bindings/nitf: the images of a NITF file as raster layers and their tiles made from its blocks
    * by `isard-layers::xyz::nitf`), loaded by the page or a worker with the first NITF file */
   // 110.7 KB measured (`zune-jpeg` for the JPEG blocks): out of the archives module, so that a PMTiles or MBTiles
@@ -121,9 +122,9 @@ export const BUDGETS = {
   /** The map module (bindings/map on crates/domain/map: the layers' drawing order, the map's clock, its series of
    * steps, the sun's position), embedded in base64 in a module of the package and compiled with the first map, with
    * its bindings */
-  // 55.4 KB measured. Without the standard library's reading of numbers and its stable sort, 80.3 KB with them, which
+  // 58.5 KB measured. Without the standard library's reading of numbers and its stable sort, 80.3 KB with them, which
   // every page downloads
-  isard_map: 58.2,
+  isard_map: 61.4,
   /** The imagery module (bindings/imagery on crates/domain/layers' imagery: a drone video's KLV metadata read and its
    * cameras, the panoramas' walk), embedded in base64 in a module of the package and compiled at its first call, with
    * its bindings */
@@ -142,8 +143,8 @@ export const BUDGETS = {
   /** The package's modules (every .js under dist, its folders included, but the workers and the bindings in dist/wasm,
    * budgets of their own), all together; each gzipped on its own here, smaller minified in an application's bundle, and many in it
    * only when imported */
-  // 278.2 KB measured
-  modules: 292,
+  // 292.5 KB measured
+  modules: 307,
   /** The engine's JavaScript bindings through WebGPU and the point cloud module's (wasm-bindgen), their doc comments
    * included: wasm-bindgen copies them as JSDoc */
   // 55.5 KB measured

@@ -114,8 +114,8 @@ fonts and styles, a strict CSP is checked in CI and each release has its bill of
 
 **Next:**
 
-- <Badge type="warning" text="P2" /> **Formats, what is left** ([#267](https://github.com/IGNF/isard/issues/267)): a GeoPackage's
-  elevations (the 2D gridded coverage extension), a CADRG or CIB product's `A.TOC`, NITF's JPEG 2000 (`C8`).
+- <Badge type="warning" text="P2" /> **Formats, what is left** ([#267](https://github.com/IGNF/isard/issues/267)): a CADRG or CIB
+  product's `A.TOC`, NITF's JPEG 2000 (`C8`).
 
 **Standards.** NATO APP-6, MIL-STD-2525, MGRS, DTED, the DGIWG GeoPackage profile, NITF (STANAG 4545), MISB ST 0601
 (STANAG 4609).

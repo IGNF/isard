@@ -159,11 +159,11 @@ describe('options', () => {
 
   test('terrain COGs: their file by its URL, what reads its grid named by index', async () => {
     const { engine, map } = await create({ terrain: { url: 'https://dem.example/dem.tif' } });
-    const [options, loaders, cogs] = engine.last('setTerrain') ?? [];
+    const [options, loaders, fileGrids] = engine.last('setTerrain') ?? [];
 
-    expect(JSON.parse(options as string)).toEqual({ url: 'https://dem.example/dem.tif', format: 'cog', cog: 0 });
+    expect(JSON.parse(options as string)).toEqual({ url: 'https://dem.example/dem.tif', format: 'cog', fileGrid: 0 });
     expect(loaders).toEqual([]);
-    expect(cogs).toEqual([{ open: expect.any(Function) }]);
+    expect(fileGrids).toEqual([{ open: expect.any(Function) }]);
 
     // Only the exaggeration changed: the same source for the engine, which keeps its tiles
     map.setTerrain({ url: 'https://dem.example/dem.tif', exaggeration: 2 });
@@ -171,6 +171,23 @@ describe('options', () => {
     const [again] = engine.last('setTerrain') ?? [];
 
     expect(JSON.parse(again as string)).toEqual({ ...JSON.parse(options as string), exaggeration: 2 });
+  });
+
+  test('terrain GeoPackages: known by their extension or their format, what reads their grid named by index', async () => {
+    const sources = [
+      { url: 'https://dem.example/mnt.gpkg' },
+      { url: 'https://dem.example/file', format: 'geopackage' as const },
+      { url: 'https://dem.example/n45.dt2' },
+    ];
+    const { engine } = await create({ terrain: { sources } });
+    const [options, , fileGrids] = engine.last('setTerrain') ?? [];
+
+    expect(JSON.parse(options as string).sources).toEqual([
+      { url: 'https://dem.example/mnt.gpkg', format: 'geopackage', fileGrid: 0 },
+      { url: 'https://dem.example/file', format: 'geopackage', fileGrid: 1 },
+      { url: 'https://dem.example/n45.dt2' },
+    ]);
+    expect(fileGrids).toHaveLength(2);
   });
 
   test('terrain sources: each COG given the index of its grid, the others sent as they are', async () => {
@@ -181,18 +198,18 @@ describe('options', () => {
       { url: 'https://dem.example/b', format: 'cog' as const },
     ];
     const { engine, map } = await create({ terrain: { sources, exaggeration: 3 } });
-    const [options, , cogs] = engine.last('setTerrain') ?? [];
+    const [options, , fileGrids] = engine.last('setTerrain') ?? [];
 
     expect(JSON.parse(options as string)).toEqual({
       exaggeration: 3,
       sources: [
         { model: 'terrain-tiles' },
-        { url: 'https://dem.example/a.tif', bounds: [-5, 41, 10, 51], format: 'cog', cog: 0 },
+        { url: 'https://dem.example/a.tif', bounds: [-5, 41, 10, 51], format: 'cog', fileGrid: 0 },
         { height: 20, mode: 'subtract' },
-        { url: 'https://dem.example/b', format: 'cog', cog: 1 },
+        { url: 'https://dem.example/b', format: 'cog', fileGrid: 1 },
       ],
     });
-    expect(cogs).toHaveLength(2);
+    expect(fileGrids).toHaveLength(2);
 
     // The credits are the engine's, as it returned them
     expect(map.attributions()).toContain(TERRAIN_CREDITS);

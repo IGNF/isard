@@ -6,8 +6,8 @@
 
 use super::archive::{self, ArchivedTile};
 use super::blank::is_blank;
-use super::cog;
-use super::file_grid::FileGrid;
+use super::cog::{self, TileValues};
+use super::file_grid::{FileGrid, tile_values};
 use super::grid::{Grid, GridSource};
 use super::host::{Aborts, DecodedImage, DrawsTiles, FetchFailure, GivesGrid, RasterHost, TileRequest, status};
 use super::nitf::{self, NitfTile};
@@ -197,6 +197,44 @@ pub fn cog_grid(crs: Option<isard_geodesy::crs::Crs>, ramp: Option<Vec<(f64, [f6
     }))))
 }
 
+/// The grid of the elevations of a `GeoPackage`, for a relief, read from its file with its first tile
+/// (`super::archive::geopackage::elevations`): in `crs`, else in the CRS of the EPSG code the file gives
+#[must_use]
+pub fn geopackage_grid(crs: Option<isard_geodesy::crs::Crs>) -> GridSource<Native> {
+    GridSource::File(Rc::new(FileGrid::new(Box::new(move |url| {
+        let url = url.to_owned();
+
+        async move { open_geopackage(&url, crs).await }.boxed_local()
+    }))))
+}
+
+async fn open_geopackage(url: &str, crs: Option<isard_geodesy::crs::Crs>) -> Result<Rc<Grid<Native>>, FetchFailure> {
+    let abort = <Abort as Aborts>::start().ok_or(FetchFailure::Transient)?;
+    let fetch = LocalFetch {
+        network: NETWORK.with(|n| n.borrow().clone()).ok_or(FetchFailure::Missing)?,
+        abort: &abort,
+    };
+    let elevations = super::archive::geopackage_elevations(&fetch, url, isard_system::Priority::High)
+        .await
+        .map_err(|error| FetchFailure::of(url, &error))?;
+    let srs = &elevations.tiles.srs;
+    let epsg = srs.organization.eq_ignore_ascii_case("EPSG").then_some(srs.code);
+    let crs = crs
+        .or_else(|| epsg.and_then(|code| isard_geodesy::crs::Crs::from_epsg(code.try_into().ok()?)))
+        .ok_or_else(|| {
+            let why = "its CRS is not built in: give it".to_owned();
+
+            FetchFailure::of(url, &FetchError::Unreadable(why))
+        })?;
+
+    Ok(Rc::new(Grid::of_file(
+        elevations.tiles.matrices.iter().map(Into::into).collect(),
+        elevations.extent,
+        Box::new(crs),
+        None,
+    )))
+}
+
 async fn open_cog(
     url: &str,
     crs: Option<isard_geodesy::crs::Crs>,
@@ -231,7 +269,7 @@ async fn open_cog(
         cog::Colors::over(&values, isard_data::style::ramp_texels(&stops, 256))
     });
 
-    Ok(Rc::new(Grid::of_cog(
+    Ok(Rc::new(Grid::of_file(
         file.matrices(),
         file.extent(),
         Box::new(crs),
@@ -364,10 +402,9 @@ impl RasterHost for Native {
         }
     }
 
-    async fn cog_values(request: &TileRequest<'_, Abort>) -> Result<(Vec<f32>, (u32, u32)), FetchFailure> {
-        let tile = cog::CogTile::of_url(request.url).ok_or(FetchFailure::Missing)?;
+    async fn file_values(request: &TileRequest<'_, Abort>) -> Result<TileValues, FetchFailure> {
         let (fetch, priority) = file_fetch(request, request.abort)?;
-        let values = cog::values(&fetch, &tile, priority)
+        let values = tile_values(&fetch, request.url, priority)
             .await
             .map_err(|error| FetchFailure::of(request.url, &error))?;
 

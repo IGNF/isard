@@ -43,8 +43,8 @@ impl Engine {
 impl Engine {
     /// `map.setTerrain`: the relief under the raster layers from its JSON (`true`, a model's name, or the JSON of
     /// `isard_layers::relief::presets::TerrainOptions`, its exaggeration with it); `undefined` turns it off.
-    /// `loaders`: the application's loaders that read some of its sources, `cogs`: what reads the grid of each of its
-    /// COGs (`host::SourceGrid`), both by the index its options give them. Its
+    /// `loaders`: the application's loaders that read some of its sources, `file_grids`: what reads the grid of each of its
+    /// COGs and `GeoPackage`s (`host::SourceGrid`), both by the index its options give them. Its
     /// credits returned (`isard_layers::relief::layer::set_terrain`)
     ///
     /// # Errors
@@ -56,12 +56,12 @@ impl Engine {
         &mut self,
         terrain: Option<String>,
         loaders: Vec<crate::host::TileLoader>,
-        cogs: Vec<crate::host::SourceGrid>,
+        file_grids: Vec<crate::host::SourceGrid>,
     ) -> Result<Vec<String>, crate::host::Error> {
         use isard_layers::xyz::host::GivesGrid;
 
         // A COG's grid is its file's, read with its first tile
-        let cogs = cogs
+        let file_grids = file_grids
             .into_iter()
             .filter_map(|cog| match cog.grid() {
                 Some(isard_layers::xyz::grid::GridSource::File(file)) => Some(file),
@@ -73,7 +73,7 @@ impl Engine {
             &*self.shared.memory,
             terrain.as_deref(),
             loaders,
-            cogs,
+            file_grids,
             self.map_view.redraw.clone(),
         )?;
 
