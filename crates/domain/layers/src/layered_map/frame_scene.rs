@@ -6,7 +6,7 @@
 //! It lives beside `LayeredMap` and not in `isard-map`: it names the raster layers, the labels and the analyses, which
 //! the map, under them, cannot.
 
-use super::{LayeredMap, Layers};
+use super::LayeredMap;
 use crate::labels::placing::{Placement, Placing};
 use crate::relief::ground_layer::GroundLayer;
 use crate::relief::layer::ReliefLayer;
@@ -23,7 +23,7 @@ use isard_map::camera::View;
 use isard_map::ground::tiles::ground_view;
 use isard_map::map::Map;
 use isard_map::map::layer::{FrameScene, Layer};
-use isard_map::map::update::{FrameInputs, Step};
+use isard_map::map::update::Step;
 
 /// What a step of the frame (`isard_map::map::update::Step`) lists in the scene
 pub enum Listing<'a> {
@@ -186,26 +186,26 @@ pub fn page_nodes<'a>(slot_drawings: &'a [SlotDrawing<'a>], view: &'a View) -> V
         .collect()
 }
 
-/// Places the labels of `layers` (the map's, set aside while they are prepared) for the frame of `inputs`, before the
-/// layers are prepared, from the top layer down: a label shows only where none placed before it does. Whether a
-/// frame is wanted (a layer waits for what is placed, or the placement goes on over the next frames)
+/// Places the labels of `map`'s layers for `view` at `now` (ms), from the top layer down: a label shows only where none
+/// placed before it does. Whether a frame is wanted (a layer waits for what is placed, or the placement goes on over
+/// the next frames)
 pub fn place_labels<H: RasterHost>(
     placement: &mut Placement,
-    map: &Map<dyn Layer, ReliefLayer<H>>,
-    layers: &mut Layers<dyn Layer>,
-    inputs: &FrameInputs<'_>,
+    map: &mut Map<dyn Layer, ReliefLayer<H>>,
+    (view, now): (&View, f64),
     placing: Placing,
 ) -> bool {
+    let moving = map.nav.moving(now);
     let relief = map
         .terrain
         .as_ref()
         .and_then(|(source, exaggeration)| isard_map::ground::frame_relief(source, *exaggeration));
 
     placement.place(
-        &mut crate::labels::layer::symbol_layers_mut(layers),
-        (&map.nav.camera, inputs.frame.view),
+        &mut crate::labels::layer::symbol_layers_mut(&mut map.layers),
+        (&map.nav.camera, view),
         relief,
-        (inputs.frame.now, inputs.loading.moving),
+        (now, moving),
         placing,
         // The clock itself, not the frame's time: it bounds the time the placement takes
         &H::now,

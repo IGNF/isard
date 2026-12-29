@@ -262,7 +262,6 @@ mod tests {
     use crate::xyz::layer::tests::source;
     use crate::xyz::reprojection::Matrix;
     use isard_geodesy::crs::Crs;
-    use isard_map::map::layer::Layer;
     use isard_rhi::memory::Numbers;
 
     #[test]

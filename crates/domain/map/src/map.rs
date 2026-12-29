@@ -92,19 +92,21 @@ impl<L: ?Sized, R> Default for Map<L, R> {
 }
 
 impl<L: Layer + ?Sized, R: Relief> Map<L, R> {
-    /// What its layers loading their own tiles read besides the frame (`Layer::update`): its frame, the camera's
+    /// What its layers loading their own tiles read at the frame's steps (`Layer::stream`, `Layer::upload`,
+    /// `Layer::update`): its frame, the frame's time (`now`, ms), the camera's
     /// motion (`moving`), how its tiles load, its budgets; `flight` and `relief_tops` are its camera's
     /// (`Navigation::preload_view`, `Navigation::relief_tops`), lent by the caller so that the map stays free to
     /// change while its layers update
     #[must_use]
     pub fn frame_loading<'a>(
         &self,
-        moving: bool,
+        (now, moving): (f64, bool),
         flight: Option<(u64, &'a View)>,
         relief_tops: &'a ReliefTops,
     ) -> FrameLoading<'a> {
         FrameLoading {
             number: self.frame,
+            now,
             moving,
             flight,
             loading: self.loading,
@@ -236,7 +238,10 @@ mod tests {
     use crate::camera::tiles::TileId;
     use crate::ground::Raster;
     use crate::ground::kept::{KEPT_SIDE, KeptAltitudes};
+    use crate::map::layer::FrameScene;
     use isard_graphic_engine::renderer::draping::{Cut, MaskPages};
+    use isard_graphic_engine::renderer::frame::LayerFrame;
+    use isard_graphic_engine::renderer::graph::Layering;
     use isard_graphic_engine::renderer::ground::{GroundSource, Look};
     use isard_graphic_engine::renderer::pages::{Pool, Sample, SourcePages, Tile};
     use isard_rhi::memory::{ArrayFormat, Numbers};
@@ -262,7 +267,13 @@ mod tests {
         }
     }
 
-    impl Layer for Plateau {}
+    impl Layer for Plateau {
+        fn update(&mut self, _frame: &LayerFrame<'_, View, KeptAltitudes>, _loading: &FrameLoading<'_>) -> bool {
+            false
+        }
+
+        fn lists<'a>(&'a self, _scene: &mut FrameScene<'a>, _layering: Layering) {}
+    }
 
     impl GroundSource for Plateau {
         fn pool(&self) -> &Pool {
@@ -291,6 +302,8 @@ mod tests {
     }
 
     impl Raster for Plateau {
+        fn set_columns(&mut self, _columns: [f32; 2]) {}
+
         fn on_ground(&self) -> bool {
             false
         }

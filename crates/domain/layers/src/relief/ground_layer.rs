@@ -15,9 +15,15 @@
 use crate::Frame;
 use glam::DVec2;
 use isard_graphic_engine::renderer::custom::ground::{GroundLayerDraws, GroundLayerView};
+use isard_graphic_engine::renderer::frame::LayerFrame;
+use isard_graphic_engine::renderer::graph::Layering;
 use isard_graphic_engine::renderer::ground::Ground;
+use isard_map::camera::View;
+use isard_map::ground::kept::KeptAltitudes;
 use isard_map::ground::tiles::ground_view;
+use isard_map::map::layer::FrameScene;
 use isard_map::map::layer::Layer;
+use isard_map::map::update::FrameLoading;
 use isard_rhi::memory::Gpu;
 use std::any::Any;
 
@@ -95,6 +101,13 @@ fn meets((min, max): (DVec2, DVec2), (tile_min, tile_max): (DVec2, DVec2)) -> bo
 /// Its list is written by the frame's scene with the map's ground (`layered_map::frame_scene::Listing::OverGround`),
 /// not by `lists`: its draws are the ground's tiles
 impl Layer for GroundLayer {
+    // Prepared with the map's ground (`prepare`)
+    fn update(&mut self, _frame: &LayerFrame<'_, View, KeptAltitudes>, _loading: &FrameLoading<'_>) -> bool {
+        false
+    }
+
+    fn lists<'a>(&'a self, _scene: &mut FrameScene<'a>, _layering: Layering) {}
+
     fn draws_on_ground(&self) -> bool {
         true
     }

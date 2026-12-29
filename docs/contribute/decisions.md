@@ -99,8 +99,7 @@ call per node), modelled on cesium-native's
 ## The frame
 
 The engine orders the work of a frame, and draws a frame only when something asks for one. One frame function
-(`crates/technique/graphic-engine/src/renderer/frame.rs`) works in this order, as MapLibre's `Map._render`; the requests
-are sent after the draw, as Cesium sends them:
+(`frame` in `crates/technique/graphic-engine/src/renderer/frame.rs`) runs its steps in this order, on every host:
 
 1. take the results of the tasks that finished;
 2. apply the changes the map signalled;
@@ -110,16 +109,37 @@ are sent after the draw, as Cesium sends them:
 6. draw;
 7. after the draw, free the content let go and send the new requests.
 
-The vector tiles follow this order in full. For the other layers, two steps are still inside the draw: their tiles are
-uploaded, and the labels are placed, by the host's draw before it encodes the frame (`FrameSource` in the same file).
+A layer takes part in the first six through the methods of its contract (`crates/domain/map/src/map/layer.rs`):
+`take_results`, `stream`, `upload`, then `update` and `lists` for its draws. The order is close to MapLibre's
+`Map._render` (`src/ui/map.ts`): the style's changes, the sources' tiles (`Style._updateSources`), the relief's, the
+labels (`Style._updatePlacement`), then the draw (`Painter.render`). Requests sent after the draw are Cesium's:
+`Scene.render` ends with `postPassesUpdate`, which calls `RequestScheduler.update`.
+
+Two kinds of layers depart from it, on purpose:
+
+- **The 3D Tiles and the point clouds select their tiles at the start of their `update`**, after the uploads. A tile
+  just uploaded frees its place among the requests in flight: selected after, the next tile is asked for in the same
+  frame, and no other frame is needed once the last tile is there. Selected before, each wave of requests would leave one
+  frame later, and each loading would end with one more frame. Cesium orders them so too:
+  `Cesium3DTileset.prePassesUpdate` processes the tiles that came (`processTiles`), and the tiles are selected later, as
+  `Scene`'s `render` updates the primitives.
+- **The raster layers make their requests at step 3**, not after the draw: a request starts a download at once and does
+  not weigh on the frame.
+
+**An immersive session** draws two views in one frame (`bindings/engine/src/xr.rs`). The results, the uploads, the labels
+and what follows the draw run once. The first eye's view selects the tiles; the relief, the raster layers, the 3D Tiles
+and the point clouds select again for the second eye, whose outer edge the first does not see. Cesium updates its
+primitives once for both eyes (`executeWebVRCommands` in `Scene.js`): one selection here would need a view holding both,
+which isard does not make yet.
 
 A next frame is drawn only while something is left to do (uploads, a placement, a task pending, an animation).
 `isard-map` does not run the frame: it raises flags (the camera moved, a style or a layer changed).
 
 **Tile selection** runs in every frame where the view or the tree changed, and is skipped when the view is identical. No
 timer drives it. Requests are held back in two ways: a tile is asked for once it has been on screen long enough (200 ms
-while the view moves: isard's own rule, near Cesium's, which defers the tiles off the screen's center until 0.2 s after
-the camera stops, `foveatedTimeDelay`), and a request no longer wanted is cancelled. Each threshold is one
+while the view moves: isard's own rule, near Cesium's `foveatedTimeDelay`, which defers the tiles off the screen's center
+until 0.2 s after the camera stops, but only additive tiles, or all of them with its skipping of levels of detail on,
+off by default: `isPriorityDeferred` in `Cesium3DTile.js`), and a request no longer wanted is cancelled. Each threshold is one
 constant of `streaming`.
 
 ### Budgets

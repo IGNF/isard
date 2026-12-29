@@ -5,6 +5,7 @@
 use isard_analysis::visibility::viewshed::Reach;
 use isard_graphic_engine::renderer::draw::DrawList;
 use isard_graphic_engine::renderer::frame::{LayerFrame, SceneImages, frame};
+use isard_graphic_engine::renderer::graph::Layering;
 use isard_graphic_engine::renderer::ground::{Grid, Ground, Look};
 use isard_layers::backdrop::Backdrop;
 use isard_layers::city::models::layer::HeldModels;
@@ -19,6 +20,7 @@ use isard_map::camera::tiles::TileId;
 use isard_map::camera::{Pose, View};
 use isard_map::ground::kept::KeptAltitudes;
 use isard_map::map::Map;
+use isard_map::map::layer::FrameScene;
 use isard_map::map::layer::Layer;
 use isard_map::map::update::FrameLoading;
 use isard_map::navigation::flight::{Easing, Flight};
@@ -46,6 +48,8 @@ impl Tiles for Plateau {
 struct LoadsAtRest;
 
 impl Layer for LoadsAtRest {
+    fn lists<'a>(&'a self, _scene: &mut FrameScene<'a>, _layering: Layering) {}
+
     fn update(&mut self, _: &LayerFrame<'_, View, KeptAltitudes>, loading: &FrameLoading<'_>) -> bool {
         loading.moving
     }
@@ -254,7 +258,7 @@ impl TestHost {
         self.now = now;
         self.wakes.clear();
         self.redrawn.set(false);
-        frame(&mut ViewFrame(self), ()).expect("a frame");
+        frame(&mut ViewFrame::new(self), ()).expect("a frame");
 
         self.wakes.clone()
     }

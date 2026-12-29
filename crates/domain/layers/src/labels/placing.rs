@@ -8,7 +8,6 @@ use isard_graphic_engine::renderer::collisions;
 use isard_graphic_engine::renderer::frame::Relief as ReliefPages;
 use isard_map::camera::{Camera, View};
 use isard_map::ground::kept::KeptAltitudes;
-use isard_map::map::layer::Layer as _;
 
 /// Runs `place` on the placement's scene of `camera` and `view` over `relief` (its tiles and exaggeration, if any)
 fn with_scene<T>(
@@ -144,7 +143,7 @@ impl Placement {
             Some(stepping) if stepping.layers == ids => stepping,
             _ => {
                 for (_, symbols) in &mut *layers {
-                    symbols.forget_placement();
+                    symbols.labels.forget_placement();
                 }
                 self.placed_at = now;
 
@@ -179,7 +178,7 @@ impl Placement {
         });
         if finished {
             for (_, symbols) in &mut *layers {
-                symbols.commit_placement();
+                symbols.labels.commit();
             }
         } else {
             self.stepping = Some(stepping);

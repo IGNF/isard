@@ -204,7 +204,7 @@ impl<B: NativeBackend> NativeMap<B> {
     ///
     /// When the backend refuses the frame
     pub fn draw_frame(&mut self, surface: Option<&B::Surface>) -> Result<bool, String> {
-        let next = frame(&mut ViewFrame(self), surface)?;
+        let next = frame(&mut ViewFrame::new(self), surface)?;
 
         if let Some(due) = next.wake_at {
             ViewHost::wake_at(self, due);
@@ -440,14 +440,12 @@ impl<B: NativeBackend> ViewHost for NativeMap<B> {
         }
     }
 
-    fn before_draw(&mut self) -> Result<(), String> {
+    fn show_next_images(&mut self) {
         self.play_videos();
         // Told once: it was taken out to be shown
         if let Err(error) = self.show_panorama() {
             eprintln!("isard-native: panorama: {error}");
         }
-
-        Ok(())
     }
 
     /// The size was given before the frame (`resize`)
