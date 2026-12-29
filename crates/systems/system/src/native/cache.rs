@@ -148,7 +148,8 @@ impl Folder {
         self.path.join(format!("{hash:016x}{ENTRY_SUFFIX}"))
     }
 
-    /// Remembers that an entry was read, and has a thread note it on its file if its use was not since the last trimming
+    /// Remembers that an entry was read, and has a thread note it on its file if its use was not since the last
+    /// trimming
     fn note_use(folder: &Arc<Self>, hash: u64) {
         let mut uses = locked(&folder.uses);
 

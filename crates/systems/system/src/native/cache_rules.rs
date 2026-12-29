@@ -61,8 +61,8 @@ pub struct Record {
 
 impl Record {
     /// The record of an answer of the URL of hash `url_hash` whose headers are `headers`, asked at `asked_at` by
-    /// `user_agent` and received at `now` (seconds since 1970); None when it must not be kept. `confirmed`: the record this answer confirms (a 304), whose
-    /// headers stand where the new ones say nothing
+    /// `user_agent` and received at `now` (seconds since 1970); None when it must not be kept. `confirmed`: the record
+    /// this answer confirms (a 304), whose headers stand where the new ones say nothing
     pub fn new(
         headers: &HeaderMap,
         user_agent: &str,

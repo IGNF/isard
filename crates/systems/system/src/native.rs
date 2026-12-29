@@ -292,8 +292,8 @@ impl Client {
         })
     }
 
-    /// Whether the server last named another version of the file at `url` than the one of `record`, in this run or in an
-    /// earlier one, whose note is read from the cache once. Without a note, the first range read says the version
+    /// Whether the server last named another version of the file at `url` than the one of `record`, in this run or in
+    /// an earlier one, whose note is read from the cache once. Without a note, the first range read says the version
     fn is_of_another_version(&self, cache: &dyn Cache, url: &str, record: &Record) -> bool {
         let differs = |named: &Option<String>| named.is_some() && record.version() != named.as_deref();
         let hash = fnv1a(url.as_bytes());
