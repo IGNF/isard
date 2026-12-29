@@ -33,7 +33,7 @@ use isard_graphic_engine::renderer::feature_tables::FeatureTables;
 use isard_graphic_engine::renderer::tiles::UploadedTile;
 use isard_graphic_engine::renderer::{FEATURE_TEXELS, feature_texels_of_floats};
 use isard_graphic_engine::scene::shapes::Polygons;
-use isard_graphic_engine::streaming::{Motion, RETRY_FIRST_MS, Work};
+use isard_graphic_engine::streaming::{Motion, Work};
 use isard_map::camera::View;
 use isard_map::camera::tiles::key_tile;
 use isard_map::camera::tiles::{ReliefTops, StreamedTiles, TileMeasure};
@@ -419,7 +419,7 @@ impl VectorTileLoading {
     pub fn failed<T: Layer>(&mut self, layers: &mut Layers<T>, id: u32, node: u32, now: f64) {
         if node >= LABELS_TASKS {
             if let Some(labels) = self.labels.get_mut(&id) {
-                labels.task_failed(node, now + RETRY_FIRST_MS);
+                labels.task_failed(node, now);
             }
 
             return;
