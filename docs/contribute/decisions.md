@@ -196,8 +196,8 @@ twice the size of a tile so that they stay sharp on a dense screen. MapLibre (`R
 
 | Drawn on | Raster layers | Fills and vector styles | How many | Resolution |
 |---|---|---|---|---|
-| The ground, flat or in relief | yes | yes over the relief; fills on flat ground go straight into the frame | any number, one page a tile | the tile's; 512 pixels at least with vectors |
-| 3D Tiles (`drape`) | yes | no | one raster a layer | the raster's tiles over the mesh |
+| The ground, flat or in relief | yes | vector styles always; a fill layer (`addFills`) over the relief, on flat ground it goes straight into the frame | any number, one page a tile | the tile's; 512 pixels at least with vectors |
+| 3D Tiles, models, extrusions, a vector tiles layer's buildings (`drape`) | yes | no | one raster a layer | the raster's tiles over the mesh |
 | Point clouds | no | no | | |
 
 - **The detail follows the camera.** The tiles in view are loaded, finer ones as the camera comes near. Loads are not driven

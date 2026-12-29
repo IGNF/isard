@@ -138,8 +138,8 @@ pub struct VectorLayer {
     pub parts: Vec<[Range<usize>; 2]>,
     /// How the last frame numbered its features in the picking pass: per tile its first number
     pub pick_nodes: isard_graphic_engine::renderer::picking::Nodes,
-    /// Over the relief its fills and lines are drawn into the ground's pages (`overlaid`), not into the frame: this
-    /// frame's pages and its lists into them, the sublayers drawn there (as `at` and `shows`)
+    /// Its fills and lines are drawn into the ground's pages (`overlaid`), not into the frame: this frame's
+    /// pages and its lists into them, the sublayers drawn there (as `at` and `shows`)
     pages: OverlaidPages,
 }
 

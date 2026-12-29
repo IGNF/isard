@@ -9,7 +9,8 @@
 #[api(class, map_methods)]
 impl ReliefMethods {
     /// Height of the French geoid above the ellipsoid at a position (metres; 0 away from France): what turns an
-    /// altitude (NGF-IGN69, IGN78 in Corsica: the BD TOPO's, the RGE ALTI's) into a height above the ellipsoid (`fitBounds`, `refine`)
+    /// altitude (NGF-IGN69, IGN78 in Corsica: the BD TOPO's, the RGE ALTI's) into a height above the ellipsoid
+    /// (`fitBounds`, `refine`)
     #[api(
         function = "geoidHeight",
         from = "relief/geoid.ts",
@@ -134,11 +135,12 @@ pub enum GroundUniform {
 /// What `map.addGround` takes: the page's WGSL over the ground, what it reads
 #[api(options)]
 pub struct GroundOptions {
-    /// WGSL defining `fn ground(offset: vec2f) -> vec4f`: the color of the ground (premultiplied alpha, 0 for nothing) at
-    /// `offset`, the Mercator offset of the pixel from `anchor` (times `ISARD_CIRCUMFERENCE`: metres of EPSG:3857), in
-    /// 32 bits: exact to the millimetre within some 15 km of the anchor, to 3 cm at 500 km. Its uniforms (`uniforms`) are read as `u.<name>`, its textures (`textures`) by their
-    /// names; also there: `isard.zoom`, `isard.pixel_ratio`. Derivatives (`fwidth`, `textureSample`) before any branch
-    /// that depends on the pixel (WGSL's uniformity)
+    /// WGSL defining `fn ground(offset: vec2f) -> vec4f`: the color of the ground (premultiplied alpha, 0 for nothing)
+    /// at `offset`, the Mercator offset of the pixel from `anchor` (times `ISARD_CIRCUMFERENCE`: metres of EPSG:3857),
+    /// in 32 bits: exact to the millimetre within some 15 km of the anchor, to 3 cm at 500 km. Its uniforms
+    /// (`uniforms`) are read as `u.<name>`, its textures (`textures`) by their names; also there: `isard.zoom`,
+    /// `isard.pixel_ratio`. Derivatives (`fwidth`, `textureSample`) before any branch that depends on the pixel (WGSL's
+    /// uniformity)
     #[api(required)]
     pub code: String,
     /// Where the offsets are taken from

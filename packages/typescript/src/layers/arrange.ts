@@ -1,55 +1,55 @@
 /** The map's layers put in an order declared for some of them (a description's, a notebook's, React's components') */
 import type { Layer } from './layers.ts';
 
-/** The most of `places` that already rise from the first to the last: the indices to keep, the others to be moved */
-const rising = (places: readonly number[]): Set<number> => {
-  // For each index, how many can be kept from it on, and the one kept after it
-  const count = places.map(() => 1);
-  const after = places.map(() => -1);
+/** The map's layers, bottom first, moved on the map as in this copy */
+class Stack {
+  constructor(private readonly layers: Layer[]) {}
 
-  places.forEach((_, back) => {
-    const from = places.length - 1 - back;
+  has(layer: Layer): boolean {
+    return this.layers.includes(layer);
+  }
 
-    for (let to = places.length - 1; to > from; to--) {
-      if ((places[to] ?? 0) > (places[from] ?? 0) && (count[to] ?? 0) + 1 > (count[from] ?? 0)) {
-        count[from] = (count[to] ?? 0) + 1;
-        after[from] = to;
-      }
-    }
+  isOver(layer: Layer, other: Layer): boolean {
+    return this.layers.indexOf(layer) > this.layers.indexOf(other);
+  }
+
+  /** Puts a layer right over another: under it, then the other under the layer */
+  putOver(layer: Layer, other: Layer): void {
+    layer.moveBefore(other);
+    other.moveBefore(layer);
+    this.layers.splice(this.layers.indexOf(layer), 1);
+    this.layers.splice(this.layers.indexOf(other) + 1, 0, layer);
+  }
+}
+
+/**
+ * Puts `wanted` (bottom first) in that order among `current`, the map's layers, bottom first. From the bottom up, a layer
+ * already over the one declared before it stays where it is: under a vector basemap's labels, or over them (texts). One
+ * that is under it goes right over it
+ */
+export const arrange = (current: readonly Layer[], wanted: readonly Layer[]): void => {
+  const stack = new Stack([...current]);
+  const layers = [...new Set(wanted)].filter((layer) => stack.has(layer));
+
+  layers.forEach((layer, i) => {
+    const below = layers[i - 1];
+
+    if (below && !stack.isOver(layer, below)) stack.putOver(layer, below);
   });
-
-  const kept = new Set<number>();
-
-  for (let at = count.lastIndexOf(Math.max(...count)); at >= 0; at = after[at] ?? -1) kept.add(at);
-
-  return kept;
 };
 
 /**
- * Puts `wanted` (bottom first) in that order among `current`, the map's layers, bottom first. Those already in order
- * are not moved: a layer stays under a vector basemap's labels, or over them, where it was added. A layer out of its
- * place goes right over the one it follows, or under the next one if it is the first
+ * Puts one layer over `below` and under `above`, the layers declared around it, and moves no other: one the page moved
+ * by hand (`moveBefore`) stays where it was put
  */
-export const arrange = (current: readonly Layer[], wanted: readonly Layer[]): void => {
-  const placeOf = new Map(current.map((layer, place) => [layer, place]));
-  const layers = wanted.filter((layer) => placeOf.has(layer));
-  const places = layers.map((layer) => placeOf.get(layer) ?? 0);
+export const arrangeOne = (
+  current: readonly Layer[],
+  layer: Layer,
+  { below, above }: { below?: Layer | undefined; above?: Layer | undefined },
+): void => {
+  const stack = new Stack([...current]);
 
-  if (places.every((place, i) => i === 0 || place > (places[i - 1] ?? 0))) return;
-
-  const kept = rising(places);
-
-  layers.forEach((layer, i) => {
-    if (kept.has(i)) return;
-
-    const below = layers[i - 1];
-
-    if (below) {
-      // Right over it: under it, then it under the layer
-      layer.moveBefore(below);
-      below.moveBefore(layer);
-    } else {
-      layer.moveBefore(layers.find((_, k) => kept.has(k)));
-    }
-  });
+  if ((!below || stack.isOver(layer, below)) && (!above || stack.isOver(above, layer))) return;
+  if (below) stack.putOver(layer, below);
+  else layer.moveBefore(above);
 };

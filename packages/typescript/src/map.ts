@@ -35,7 +35,7 @@ import {
   vectorTilesUrl,
 } from './engine-loader.ts';
 import { type CrsLike, getCrs } from './geodesy/geodesy.api.ts';
-import { arrange } from './layers/arrange.ts';
+import { arrange, arrangeOne } from './layers/arrange.ts';
 import { CustomLayer, type CustomLayerInterface } from './layers/custom.ts';
 import type { Layer } from './layers/layers.ts';
 import { createCanvas, labelCanvas, watchPixelRatio } from './map/canvas.ts';
@@ -700,6 +700,13 @@ export class GeoMap extends GeoMapApi {
   arrangeLayers(wanted: readonly Layer[]): void {
     this.reorderLayers(() => {
       arrange(this.layers, wanted);
+    });
+  }
+
+  /** @internal Puts one layer between those declared around it, no other moved */
+  arrangeLayer(layer: Layer, around: { below?: Layer | undefined; above?: Layer | undefined }): void {
+    this.reorderLayers(() => {
+      arrangeOne(this.layers, layer, around);
     });
   }
 

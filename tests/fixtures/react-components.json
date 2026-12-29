@@ -13,7 +13,7 @@
           "color": "#f00"
         }
       ],
-      ["map", "arrangeLayers", ["layer#1"]]
+      ["map", "arrangeLayer", "layer#1", {}]
     ],
     [
       [
@@ -23,7 +23,7 @@
           "color": "#00f"
         }
       ],
-      ["map", "arrangeLayers", ["layer#1"]]
+      ["map", "arrangeLayer", "layer#1", {}]
     ],
     [
       [
@@ -39,7 +39,7 @@
           "color": "#00f"
         }
       ],
-      ["map", "arrangeLayers", ["layer#2"]]
+      ["map", "arrangeLayer", "layer#2", {}]
     ],
     [["map", "hasLayer", "layer#2"], ["layer#2", "remove"]]
   ],
@@ -57,7 +57,7 @@
           "type": "circles"
         }
       ],
-      ["map", "arrangeLayers", ["layer#1"]]
+      ["map", "arrangeLayer", "layer#1", {}]
     ],
     [
       ["layer#1", "setValues", [1]],
@@ -82,7 +82,7 @@
           "wind": [3, 1]
         }
       ],
-      ["map", "arrangeLayers", ["layer#1"]]
+      ["map", "arrangeLayer", "layer#1", {}]
     ],
     [
       ["layer#1", "setWind", [4, 1]],
@@ -105,7 +105,7 @@
           "wind": [4, 1]
         }
       ],
-      ["map", "arrangeLayers", ["layer#2"]]
+      ["map", "arrangeLayer", "layer#2", {}]
     ],
     [["map", "hasLayer", "layer#2"], ["layer#2", "remove"]]
   ],
@@ -237,10 +237,10 @@
           "render": "function"
         }
       ],
-      ["map", "arrangeLayers", ["custom#1"]],
-      ["map", "arrangeLayers", ["custom#1"]]
+      ["map", "arrangeLayer", "custom#1", {}],
+      ["map", "arrangeLayer", "custom#1", {}]
     ],
-    [["map", "arrangeLayers", ["custom#1"]]],
+    [["map", "arrangeLayer", "custom#1", {}]],
     [
       ["map", "hasLayer", "custom#1"],
       ["custom#1", "remove"],
@@ -252,8 +252,8 @@
           "render": "function"
         }
       ],
-      ["map", "arrangeLayers", ["custom#2"]],
-      ["map", "arrangeLayers", ["custom#2"]]
+      ["map", "arrangeLayer", "custom#2", {}],
+      ["map", "arrangeLayer", "custom#2", {}]
     ],
     [["map", "hasLayer", "custom#2"], ["custom#2", "remove"]]
   ]

@@ -77,6 +77,16 @@ def _numbers(value: Any) -> bool:
     )
 
 
+def _table(value: Any) -> Any:
+    """A literal's value as JSON takes it, its keys as they are"""
+    if isinstance(value, dict):
+        return {str(k): _table(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_table(v) for v in value]
+
+    return plain(value)
+
+
 def to_js(widget: Map, value: Any, key: str | None = None) -> Any:
     """A Python value as the page reads it: the map and its objects as handles, dates, functions as callbacks, frames
     as GeoJSON, columns as lists; the keys of options in camelCase (not those of data). A `datetime` without a time zone
@@ -110,7 +120,7 @@ def to_js(widget: Map, value: Any, key: str | None = None) -> Any:
     if isinstance(value, (list, tuple)):
         if len(value) == 2 and value[0] == "literal":
             # MapLibre's expression for a value taken as it is: a table's keys are data (`{"high_veg": "#0a0"}`)
-            return list(value)
+            return ["literal", _table(value[1])]
         if all(type(v) in (str, int, float, bool) for v in value):
             # A column of texts (a color per feature), without a call each
             return plain(list(value))

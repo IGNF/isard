@@ -3,6 +3,7 @@
 import json
 
 import geopandas as gpd
+import numpy as np
 import pytest
 from shapely.geometry import Point
 
@@ -371,6 +372,10 @@ def test_the_keys_of_a_literal_table_and_of_images_are_data():
 
     m.add_circles({"type": "Point", "coordinates": [2.35, 48.85]}, color=table)
     assert m.layers[-1]["color"] == table
+
+    numbers = to_js(m, ["literal", {"b": np.int64(3), "c_d": np.array([1, 2])}])
+
+    assert json.dumps(numbers) == '["literal", {"b": 3, "c_d": [1, 2]}]'
 
     kept = to_js(m, {"images": {"textures/wall_brick.jpg": b"\x01"}, "params": {"cql_filter": "a_b = 1"}})
 

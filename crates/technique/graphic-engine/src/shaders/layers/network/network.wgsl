@@ -230,8 +230,9 @@ fn fragment_heat(in: NetworkOut) -> @location(0) vec4<f32> {
 // The picking pass: the edge's color over its line
 @fragment
 fn fragment_pick(in: NetworkOut) -> @location(0) vec4<f32> {
-  // The strip is drawn a pixel wider than the line on each side
-  if (abs(in.across) > in.half_width - 1.0) {
+  // The strip is drawn a pixel wider than the line on each side; a line under a pixel wide keeps one, else it would
+  // pass between the pixels' centers
+  if (abs(in.across) > max(in.half_width - 1.0, 0.5)) {
     discard;
   }
 

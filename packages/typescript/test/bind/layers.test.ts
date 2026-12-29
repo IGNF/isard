@@ -1,9 +1,9 @@
 /** What the framework bindings do when a layer's description changes, and the order of their layers */
 import { describe, expect, test } from 'bun:test';
 import { applyLayerChange, LayerOrder, layerChange } from '../../src/bind/layers.ts';
-import { arrange } from '../../src/layers/arrange.ts';
+import { arrange, arrangeOne } from '../../src/layers/arrange.ts';
 import type { Layer } from '../../src/layers/layers.ts';
-import type { LayerSpec } from '../../src/map.ts';
+import type { GeoMap, LayerSpec } from '../../src/map.ts';
 
 const data = { type: 'FeatureCollection' as const, features: [] };
 
@@ -145,6 +145,8 @@ describe('applyLayerChange', () => {
 });
 
 describe('LayerOrder', () => {
+  type Around = Parameters<GeoMap['arrangeLayer']>;
+
   /** A map's layers, bottom first, moved as the map does (under another, or on top of all), a new one put under the
    * basemap's labels, or over them (`on top`: texts) */
   const stackOf = (...names: string[]) => {
@@ -169,7 +171,8 @@ describe('LayerOrder', () => {
     stack.push(...names.map(made), labels);
 
     return {
-      map: { arrangeLayers: (wanted: readonly Layer[]) => arrange(stack, wanted) },
+      map: { arrangeLayer: (...[layer, around]: Around) => arrangeOne(stack, layer, around) },
+      arrange: (wanted: readonly Layer[]) => arrange(stack, wanted),
       add: (name: string, place: 'under labels' | 'on top' = 'under labels') => {
         const layer = made(name);
 
@@ -254,5 +257,44 @@ describe('LayerOrder', () => {
     expect(names()).toEqual(['fills', 'lines', 'late', 'labels', 'texts']);
     order.place(replace(fills, 'fills2'), 0, { old: fills });
     expect(moves()).toBe(0);
+  });
+
+  test('a layer the page moved by hand stays there when another is mounted', () => {
+    const { map, add, names } = stackOf();
+    const order = new LayerOrder(map);
+    const a = add('a');
+
+    order.place(a, 0);
+    order.place(add('b'), 0);
+    a.moveBefore(undefined as never);
+    order.place(add('c'), 0);
+    expect(names()).toEqual(['b', 'c', 'labels', 'a']);
+  });
+
+  test('a layer made anew and raised at once goes to its new place', () => {
+    const { map, add, replace, names } = stackOf();
+    const order = new LayerOrder(map);
+    const a = add('a');
+
+    order.place(a, 0);
+    order.place(add('b'), 0);
+    order.place(replace(a, 'a2'), 1, { old: a });
+    expect(names()).toEqual(['b', 'a2', 'labels']);
+  });
+
+  test.each([
+    ['reversed', ['c', 'b', 'a'], ['c', 'b', 'a', 'labels', 't', 'u']],
+    ['a new first layer', ['c', 'a', 'b'], ['c', 'a', 'b', 'labels', 't', 'u']],
+    ['given twice', ['a', 'a', 'b'], ['a', 'b', 'c', 'labels', 't', 'u']],
+    ['in order, texts last', ['a', 'c', 't'], ['a', 'b', 'c', 'labels', 't', 'u']],
+    ['a fill over one text', ['t', 'a'], ['b', 'c', 'labels', 't', 'a', 'u']],
+    ['a fill over two texts', ['t', 'u', 'a'], ['b', 'c', 'labels', 't', 'u', 'a']],
+  ])('an order declared at once: %s', (_, wanted, expected) => {
+    const { add, arrange, names } = stackOf();
+    const layers = new Map(['a', 'b', 'c'].map((name) => [name, add(name)]));
+
+    for (const name of ['t', 'u']) layers.set(name, add(name, 'on top'));
+    arrange(wanted.flatMap((name) => layers.get(name) ?? []));
+    expect(names()).toEqual(expected);
   });
 });

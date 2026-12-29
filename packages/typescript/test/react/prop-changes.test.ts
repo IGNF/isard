@@ -17,7 +17,7 @@ import { mounted } from './react-page.ts';
 const onMap = <P extends object>(
   map: object,
   component: FunctionComponent<P>,
-  order = new LayerOrder({ arrangeLayers: () => undefined }),
+  order = new LayerOrder({ arrangeLayer: () => undefined }),
 ) => {
   const page = mounted();
   const binding = { map: map as GeoMap, order };
@@ -66,7 +66,7 @@ test('a map is listened to only for the events whose prop is given', async () =>
 
 test('a custom layer made anew keeps the order it was given last', async () => {
   const placed: number[] = [];
-  const order = new LayerOrder({ arrangeLayers: () => undefined });
+  const order = new LayerOrder({ arrangeLayer: () => undefined });
   const place = order.place.bind(order);
 
   order.place = (layer, at, options) => {

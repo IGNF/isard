@@ -5246,7 +5246,7 @@
           "api": {
             "required": true
           },
-          "doc": "WGSL defining `fn ground(offset: vec2f) -> vec4f`: the color of the ground (premultiplied alpha, 0 for nothing) at\n`offset`, the Mercator offset of the pixel from `anchor` (times `ISARD_CIRCUMFERENCE`: metres of EPSG:3857), in\n32 bits: exact to the millimetre within some 15 km of the anchor, to 3 cm at 500 km. Its uniforms (`uniforms`) are read as `u.<name>`, its textures (`textures`) by their\nnames; also there: `isard.zoom`, `isard.pixel_ratio`. Derivatives (`fwidth`, `textureSample`) before any branch\nthat depends on the pixel (WGSL's uniformity)",
+          "doc": "WGSL defining `fn ground(offset: vec2f) -> vec4f`: the color of the ground (premultiplied alpha, 0 for nothing)\nat `offset`, the Mercator offset of the pixel from `anchor` (times `ISARD_CIRCUMFERENCE`: metres of EPSG:3857),\nin 32 bits: exact to the millimetre within some 15 km of the anchor, to 3 cm at 500 km. Its uniforms\n(`uniforms`) are read as `u.<name>`, its textures (`textures`) by their names; also there: `isard.zoom`,\n`isard.pixel_ratio`. Derivatives (`fwidth`, `textureSample`) before any branch that depends on the pixel (WGSL's\nuniformity)",
           "name": "code",
           "type": "String"
         },
@@ -10150,7 +10150,7 @@
             "returns": "number"
           },
           "async": false,
-          "doc": "Height of the French geoid above the ellipsoid at a position (metres; 0 away from France): what turns an\naltitude (NGF-IGN69, IGN78 in Corsica: the BD TOPO's, the RGE ALTI's) into a height above the ellipsoid (`fitBounds`, `refine`)",
+          "doc": "Height of the French geoid above the ellipsoid at a position (metres; 0 away from France): what turns an\naltitude (NGF-IGN69, IGN78 in Corsica: the BD TOPO's, the RGE ALTI's) into a height above the ellipsoid\n(`fitBounds`, `refine`)",
           "export": "geoid_height",
           "flags": [],
           "name": "geoid_height",

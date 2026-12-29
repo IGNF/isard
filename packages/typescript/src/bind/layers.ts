@@ -121,14 +121,14 @@ export const rebuildBoundLayer = (map: GeoMap, old: Layer, { values, ...spec }: 
 /**
  * The layers of a binding in their declared order: `order` (default 0) from the bottom up, layers of the same order by
  * their `rank` (where they were declared: a component's taken when it first renders, before its layer may wait for
- * something, its tiles or its data), else by the time they came. The map moves those out of their place
- * (`arrangeLayers`)
+ * something, its tiles or its data), else by the time they came. Only the layer placed
+ * moves, and only if it is not between those around it (`arrangeLayer`)
  */
 export class LayerOrder {
   private readonly entries: { layer: Layer; order: number; seq: number }[] = [];
   private seq = 0;
 
-  constructor(private readonly map: Pick<GeoMap, 'arrangeLayers'>) {}
+  constructor(private readonly map: Pick<GeoMap, 'arrangeLayer'>) {}
 
   /** The next rank: a component's place among the others, taken as React renders them in their declared order */
   rank(): number {
@@ -150,7 +150,10 @@ export class LayerOrder {
       this.entries.push({ layer, order, seq: rank ?? this.rank() });
     }
     this.entries.sort((a, b) => a.order - b.order || a.seq - b.seq);
-    this.map.arrangeLayers(this.entries.map((e) => e.layer));
+
+    const at = this.entries.findIndex((e) => e.layer === layer);
+
+    this.map.arrangeLayer(layer, { below: this.entries[at - 1]?.layer, above: this.entries[at + 1]?.layer });
   }
 
   /** Forgets a layer removed */
