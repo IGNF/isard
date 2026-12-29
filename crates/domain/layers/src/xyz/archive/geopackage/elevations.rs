@@ -362,6 +362,7 @@ mod tests {
         };
         let (altitudes, _) = floats.altitudes(&stored, |value| value);
 
-        assert!(altitudes[0] == 12.5 && altitudes[1].is_nan());
+        assert_eq!(altitudes[..1], [12.5]);
+        assert!(altitudes[1].is_nan());
     }
 }
