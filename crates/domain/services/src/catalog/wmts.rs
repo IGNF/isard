@@ -157,33 +157,33 @@ enum Tag {
 }
 
 impl Tag {
-    fn of(local_name: &[u8]) -> Self {
+    fn of(local_name: &str) -> Self {
         match local_name {
-            b"Contents" => Self::Contents,
-            b"Layer" => Self::Layer,
-            b"Identifier" => Self::Identifier,
-            b"Title" => Self::Title,
-            b"Format" => Self::Format,
-            b"Style" => Self::Style,
-            b"WGS84BoundingBox" => Self::Wgs84BoundingBox,
-            b"LowerCorner" => Self::LowerCorner,
-            b"UpperCorner" => Self::UpperCorner,
-            b"TileMatrixSetLink" => Self::TileMatrixSetLink,
-            b"TileMatrixSet" => Self::TileMatrixSet,
-            b"TileMatrixSetLimits" => Self::TileMatrixSetLimits,
-            b"TileMatrixLimits" => Self::TileMatrixLimits,
-            b"TileMatrix" => Self::TileMatrix,
-            b"MinTileRow" => Self::MinTileRow,
-            b"MaxTileRow" => Self::MaxTileRow,
-            b"MinTileCol" => Self::MinTileCol,
-            b"MaxTileCol" => Self::MaxTileCol,
-            b"SupportedCRS" => Self::SupportedCrs,
-            b"ScaleDenominator" => Self::ScaleDenominator,
-            b"TopLeftCorner" => Self::TopLeftCorner,
-            b"TileWidth" => Self::TileWidth,
-            b"TileHeight" => Self::TileHeight,
-            b"MatrixWidth" => Self::MatrixWidth,
-            b"MatrixHeight" => Self::MatrixHeight,
+            "Contents" => Self::Contents,
+            "Layer" => Self::Layer,
+            "Identifier" => Self::Identifier,
+            "Title" => Self::Title,
+            "Format" => Self::Format,
+            "Style" => Self::Style,
+            "WGS84BoundingBox" => Self::Wgs84BoundingBox,
+            "LowerCorner" => Self::LowerCorner,
+            "UpperCorner" => Self::UpperCorner,
+            "TileMatrixSetLink" => Self::TileMatrixSetLink,
+            "TileMatrixSet" => Self::TileMatrixSet,
+            "TileMatrixSetLimits" => Self::TileMatrixSetLimits,
+            "TileMatrixLimits" => Self::TileMatrixLimits,
+            "TileMatrix" => Self::TileMatrix,
+            "MinTileRow" => Self::MinTileRow,
+            "MaxTileRow" => Self::MaxTileRow,
+            "MinTileCol" => Self::MinTileCol,
+            "MaxTileCol" => Self::MaxTileCol,
+            "SupportedCRS" => Self::SupportedCrs,
+            "ScaleDenominator" => Self::ScaleDenominator,
+            "TopLeftCorner" => Self::TopLeftCorner,
+            "TileWidth" => Self::TileWidth,
+            "TileHeight" => Self::TileHeight,
+            "MatrixWidth" => Self::MatrixWidth,
+            "MatrixHeight" => Self::MatrixHeight,
             _ => Self::Other,
         }
     }
@@ -197,7 +197,7 @@ impl Tag {
 fn capabilities_root(reader: &mut Reader<&[u8]>) -> Result<(), String> {
     let root = loop {
         match reader.read_event().map_err(|e| e.to_string())? {
-            Event::Start(e) | Event::Empty(e) => break String::from_utf8_lossy(e.local_name().as_ref()).into_owned(),
+            Event::Start(e) | Event::Empty(e) => break e.local_name().as_ref().to_owned(),
             Event::Eof => return Err("no XML element: not WMTS capabilities".to_owned()),
             _ => {}
         }

@@ -94,7 +94,7 @@ impl Tree {
 
 /// Adds the element a start tag opens under the innermost element open, and gives its place
 fn add(elements: &mut Vec<Element>, open: &[usize], tag: &BytesStart) -> Result<usize, String> {
-    let name = String::from_utf8_lossy(tag.local_name().as_ref()).into_owned();
+    let name = tag.local_name().as_ref().to_owned();
     let mut attributes = Vec::new();
 
     for attribute in tag.attributes().with_checks(false) {
@@ -104,10 +104,7 @@ fn add(elements: &mut Vec<Element>, open: &[usize], tag: &BytesStart) -> Result<
             .map_err(|e| e.to_string())?
             .into_owned();
 
-        attributes.push((
-            String::from_utf8_lossy(attribute.key.local_name().as_ref()).into_owned(),
-            value,
-        ));
+        attributes.push((attribute.key.local_name().as_ref().to_owned(), value));
     }
 
     let at = elements.len();

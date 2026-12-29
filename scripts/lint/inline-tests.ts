@@ -18,10 +18,7 @@ import { existsSync, readdirSync, readFileSync, rmdirSync, rmSync, writeFileSync
 import { basename, dirname, join, relative, resolve } from 'node:path';
 
 type LexState =
-  | { kind: 'code' }
-  | { kind: 'block'; depth: number }
-  | { kind: 'string' }
-  | { kind: 'raw'; hashes: number };
+  { kind: 'code' } | { kind: 'block'; depth: number } | { kind: 'string' } | { kind: 'raw'; hashes: number };
 
 /** A line of a file as the lexer leaves it: in a literal or a comment where it starts, the braces' depth there */
 type Line = { text: string; inLiteral: boolean; depth: number };
