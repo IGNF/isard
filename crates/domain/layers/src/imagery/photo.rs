@@ -597,7 +597,7 @@ mod tests {
     }
 
     #[test]
-    fn a_photo_stored_on_its_side_stands_upright() {
+    fn a_photo_stored_in_any_of_the_eight_orientations_stands_upright() {
         let shape = PhotoShape::default();
         let half = 15.0 * 35f64.to_radians().tan();
         // The positions, then the texture coordinates, of the frame's corners: top left, top right, bottom left…
@@ -612,25 +612,50 @@ mod tests {
                 .collect()
         };
 
-        for little in [true, false] {
-            // 6: the first row stored is the right side of the photo, its first column the top (EXIF 2.3, 4.6.4)
-            let image = turned(6, little);
-            let glb = model(&image, &shape);
-            let numbers = floats(&glb);
-            let top = f64::from(numbers[1]) - shape.height;
+        // The sides of the photo shown that the first row and the first column stored are (EXIF 2.3, 4.6.4, tag 274)
+        let sides = [
+            (1, "top", "left"),
+            (2, "top", "right"),
+            (3, "bottom", "right"),
+            (4, "bottom", "left"),
+            (5, "left", "top"),
+            (6, "right", "top"),
+            (7, "right", "bottom"),
+            (8, "left", "bottom"),
+        ];
 
-            // 300 across and 400 down
-            assert!((top - half * 4.0 / 3.0).abs() < 1e-4, "{top}");
-            // Its top left corner is at the bottom left of the picture stored, its top right at the top left
-            assert_eq!(numbers[12..16], [0.0, 1.0, 0.0, 0.0]);
-            // Its copy says upright, for a decoder that turns it
-            assert!(glb.windows(image.len()).any(|copy| *copy == *turned(1, little)));
+        for (orientation, first_row, first_column) in sides {
+            // The corners in the mesh's order, each by the two sides it is on
+            let corners = [
+                ["top", "left"],
+                ["top", "right"],
+                ["bottom", "left"],
+                ["bottom", "right"],
+            ];
+            // Texture coordinates from the first column and the first row stored: 0 on them, 1 on the opposite sides
+            let expected: Vec<f32> = corners
+                .iter()
+                .flat_map(|corner| [first_column, first_row].map(|side| if corner.contains(&side) { 0.0 } else { 1.0 }))
+                .collect();
+            // Stored on its side, 300 across and 400 down; else 400 across and 300 down
+            let is_on_its_side = ["left", "right"].contains(&first_row);
+            let height_over_width = if is_on_its_side { 4.0 / 3.0 } else { 3.0 / 4.0 };
+
+            for little in [true, false] {
+                let image = turned(orientation, little);
+                let glb = model(&image, &shape);
+                let numbers = floats(&glb);
+                let top = f64::from(numbers[1]) - shape.height;
+
+                assert!((top - half * height_over_width).abs() < 1e-4, "{orientation}: {top}");
+                assert_eq!(numbers[12..], expected, "{orientation}");
+                // Its copy says upright, for a decoder that turns it
+                assert!(
+                    glb.windows(image.len()).any(|copy| *copy == *turned(1, little)),
+                    "{orientation}"
+                );
+            }
         }
-
-        let numbers = floats(&model(&turned(1, true), &shape));
-
-        assert_eq!(numbers[12..16], [0.0, 0.0, 1.0, 0.0]);
-        assert!((f64::from(numbers[1]) - shape.height - half * 3.0 / 4.0).abs() < 1e-4);
     }
 
     #[test]

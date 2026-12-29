@@ -147,7 +147,7 @@ says, their joins as their `line-join` says (`miter` by default, bevelled past `
 and offset by `line-offset` (to the right of the line, each feature's own, following the zoom), and the colors and
 opacities follow the camera's zoom across the tiles of every level. The patterns come from the style's sprite, as
 MapLibre's: the fills' (`fill-pattern`, `background-pattern`) anchored to the world, over the relief too (the ground
-under each pixel, on the globe as on the plane), and fading from one zoom's to the next's; the lines' (`line-pattern`) as tall as the line,
+under each pixel, on the globe as on the plane), and fading into the next zoom's over the last fifth of each zoom; the lines' (`line-pattern`) as tall as the line,
 repeated along it; the buildings' (`fill-extrusion-pattern`) on their roofs as the fills' and along their walls. The
 circle layers' points are drawn as circles facing the screen (`circle-color`, `circle-radius`, `circle-stroke-width`
 and `circle-stroke-color`, their opacities, their edges fading over their `circle-blur`, each feature's own). The lines'

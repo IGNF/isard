@@ -25,10 +25,10 @@ impl VisibilityMethods {
     /// observers' ranges is loaded for them, finer near them, wherever the view is (an observer off screen); the
     /// extrusions, 3D Tiles and models only as the map loaded them for its view. On a map without any of them (no
     /// `terrain`, no buildings) nothing hides anything: the whole range is seen. Off
-    /// the globe (from zoom 7 on, or on a flat map), neither the Earth's curvature nor the air's refraction is counted:
-    /// 10 km away the ground is taken 8 m too high, 50 km away 196 m. Several observers (16 at most): what
-    /// any of them sees is seen, what is hidden from all those that reach it is hidden, in the colors and opacity of
-    /// the first. Undefined or none removes it; an observer without a `position` as `[longitude, latitude]` or a
+    /// the globe (a flat map, or from zoom 7 looking straight down, up to 10 tilted), neither the Earth's curvature nor
+    /// the air's refraction is counted: 10 km away the ground is taken 8 m too high, 50 km away 196 m. Several observers
+    /// (16 at most): what any of them sees is seen, what is hidden from all those that reach it is hidden, in the colors
+    /// and opacity of the first. Undefined or none removes it; an observer without a `position` as `[longitude, latitude]` or a
     /// color that is not a CSS color throws, the viewshed left as it was
     #[api(engine = "setViewshed", kept = "viewshed", component = "Viewshed", collected)]
     fn set_viewshed(

@@ -43,7 +43,8 @@ def plain(value: Any) -> Any:
     if hasattr(value, "tolist"):
         value = value.tolist()
     if isinstance(value, list):
-        return [plain(v) for v in value]
+        # Whole columns: the numbers and texts, most of them, without a call each
+        return [v if type(v) in (int, str, bool) or (type(v) is float and v == v) else plain(v) for v in value]
     return None if isinstance(value, float) and math.isnan(value) else value
 
 

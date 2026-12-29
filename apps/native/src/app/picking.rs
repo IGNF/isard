@@ -15,7 +15,7 @@ const MAX_POLLS: u32 = 30;
 /// How soon an awaited answer is looked for again: a frame at 60 Hz, as the page polls once a frame
 pub const POLL: std::time::Duration = std::time::Duration::from_millis(16);
 /// CSS pixels the pointer may move away from its press for a click (the page's `CLICK_TOLERANCE`)
-const CLICK_TOLERANCE: f64 = 4.0;
+pub const CLICK_TOLERANCE: f64 = 4.0;
 
 /// A picking request awaited: its number and the frames it was polled
 #[derive(Clone, Copy)]
@@ -36,7 +36,7 @@ struct Press {
 impl Press {
     /// The pointer is at `at`
     fn follow(&mut self, at: (f64, f64)) {
-        self.moved |= !is_near(self.from, at);
+        self.moved |= !is_near(self.from, at, CLICK_TOLERANCE);
     }
 }
 
@@ -112,9 +112,9 @@ impl Picking {
     }
 }
 
-/// Whether two places (CSS pixels) are as near as a click's press and release may be
-pub fn is_near(a: (f64, f64), b: (f64, f64)) -> bool {
-    (b.0 - a.0).hypot(b.1 - a.1) <= CLICK_TOLERANCE
+/// Whether two places are within `tolerance` of each other (CSS pixels)
+pub fn is_near(a: (f64, f64), b: (f64, f64), tolerance: f64) -> bool {
+    (b.0 - a.0).hypot(b.1 - a.1) <= tolerance
 }
 
 /// What is under `at` (CSS pixels) on `map`, as printed, the answer awaited after a frame drawn by `frame` each time

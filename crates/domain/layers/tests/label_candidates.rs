@@ -257,6 +257,7 @@ fn tiles_are_labelled_as_the_workers_labelled_them() {
             .unwrap();
     let recorded = Recorded::new();
     let template = fixture["tiles"].as_str().unwrap();
+    let mut counts = Vec::new();
 
     for case in fixture["cases"].as_array().unwrap() {
         let style_json = String::from_utf8(recorded.bytes(case["style"].as_str().unwrap()).unwrap()).unwrap();
@@ -332,23 +333,91 @@ fn tiles_are_labelled_as_the_workers_labelled_them() {
         // Along lines, the job also kept the anchors where the text does not fit on its line both sides (`MapLibre`'s
         // `resample` leaves them out, and labels such a line's middle instead): the others as the job's
         let along: Vec<&Candidate> = got.iter().filter(|g| g.along.is_some()).collect();
-        let mut kept = 0;
+        let expected_along: Vec<&Value> = expected.iter().filter(|e| e.get("along").is_some()).collect();
+        let is_at = |g: &Candidate, e: &Value| {
+            e["text"] == g.text.as_str()
+                && e["layer"].as_u64() == Some(g.layer as u64)
+                && close(g.at.x, e["lon"].as_f64().unwrap(), DEGREES)
+                && close(g.at.y, e["lat"].as_f64().unwrap(), DEGREES)
+        };
+        // How long a label of the job is, and the line it recorded around it, as much on both sides (CSS pixels, a tile
+        // 512 across at its level). The text at its size at zoom 18, as `MapLibre` places it, its letters spaced
+        let style: Value = serde_json::from_str(&style_json).unwrap();
+        let text_length = |e: &Value| {
+            let layout = &style["layers"][e["layer"].as_u64().unwrap() as usize]["layout"];
+            let spacing = layout["text-letter-spacing"].as_f64().unwrap_or(0.0);
+            let font = e["font"].as_str().unwrap();
+            let ems: f64 = e["text"]
+                .as_str()
+                .unwrap()
+                .chars()
+                .map(|c| advance(font, c).expect("a recorded glyph") / 24.0 + spacing)
+                .sum();
 
-        for (i, g) in along.iter().enumerate() {
-            let same = expected.iter().find(|e| {
-                e["text"] == g.text.as_str()
-                    && e["layer"].as_u64() == Some(g.layer as u64)
-                    && close(g.at.x, e["lon"].as_f64().unwrap(), DEGREES)
-                    && close(g.at.y, e["lat"].as_f64().unwrap(), DEGREES)
-            });
+            ems * size_at(&e["size"], 18.0)
+        };
+        let line_length = |e: &Value| {
+            let world = 512.0 * tile.zoom.exp2();
+            let points: Vec<DVec2> = numbers(&e["path"])
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|&[lon, lat]| isard_geodesy::crs::mercator(lon, lat) * world)
+                .collect();
 
-            if let Some(e) = same {
-                same_label(&format!("{what} along {i} {:?}", g.text), g, e, tile.zoom);
-                kept += 1;
+            points.windows(2).map(|p| (p[1] - p[0]).length()).sum::<f64>()
+        };
+        let mut missing: Vec<&Value> = Vec::new();
+
+        for (i, e) in expected_along.iter().enumerate() {
+            let text = e["text"].as_str().unwrap();
+            let found = along.iter().find(|g| is_at(g, e));
+
+            if let Some(g) = found {
+                same_label(&format!("{what} along {i} {text:?}"), g, e, tile.zoom);
+            } else {
+                missing.push(e);
+            }
+            // An icon alone is always kept; the line around a shield, drawn upright, was not recorded
+            if text.is_empty() {
+                assert!(found.is_some(), "{what} along {i}: an icon lost");
+            } else if e.get("path").is_some() {
+                let (text_length, line_length) = (text_length(e), line_length(e));
+
+                assert_eq!(
+                    found.is_some(),
+                    text_length <= line_length,
+                    "{what} along {i} {text:?}: {text_length} px on {line_length} px"
+                );
             }
         }
-        assert!(kept > 0, "{what}: {kept} of the job's labels along lines");
+
+        let extra: Vec<&&Candidate> = along
+            .iter()
+            .filter(|g| !expected_along.iter().any(|e| is_at(g, e)))
+            .collect();
+
+        // One of its own is the middle of a line whose anchors the text did not fit at
+        for g in &extra {
+            assert!(
+                missing
+                    .iter()
+                    .any(|e| e["text"] == g.text.as_str() && e["layer"].as_u64() == Some(g.layer as u64)),
+                "{what}: {:?} at {}, which the job had not",
+                g.text,
+                g.at
+            );
+        }
+
+        let kept = expected_along.len() - missing.len();
+
+        counts.push([kept, missing.len(), extra.len()]);
+        assert_eq!(along.len(), kept + extra.len(), "{what}: one label twice");
     }
+
+    // The job's labels along lines kept, those left out, and the middles of lines labelled instead: in the first two
+    // cases, 8 and 4 of those left out are shields, whose line is not recorded
+    assert_eq!(counts, [[813, 186, 44], [24, 28, 2], [7, 2, 0], [5, 8, 0]]);
 }
 
 #[test]
@@ -405,16 +474,18 @@ fn a_tile_task_labels_its_tile_with_the_glyph_ranges_it_fetches() {
             .and_then(|bytes| glyphs::read(&bytes).unwrap().into_iter().find(|g| g.id == u32::from(c)))
             .map(|g| f64::from(g.advance))
     };
+    let has_glyph = |l: &Candidate| {
+        l.text
+            .chars()
+            .any(|c| !c.is_whitespace() && advance(&l.font, c).is_some())
+    };
     let texts = candidates(&labels, &layers, &tile, advance)
         .iter()
-        .filter(|l| !l.text.is_empty())
+        .filter(|l| has_glyph(l))
         .count();
 
-    // Every text with ink shaped: as many labels as the candidates with a text, give or take the texts of no glyph
-    assert!(
-        count > texts * 9 / 10 && count <= texts,
-        "{count} labels of {texts} texts"
-    );
+    // Every text with a glyph shaped, none other
+    assert_eq!(count, texts);
     assert_eq!(got.anchors.len(), count * 2);
     assert_eq!(got.boxes.len(), count * 4);
     assert_eq!(got.styles.len(), count * LABEL_FLOATS);
@@ -557,6 +628,9 @@ fn a_tile_s_labels_carry_their_glyphs_bitmaps_and_their_icons_laid_out_from_the_
     let texels: u32 = got.glyphs.chunks(4).map(|g| g[2] * g[3]).sum();
 
     assert_eq!(texels as usize, got.bitmaps.len());
+    // Icons among the quads, and glyphs
+    assert!(got.quads.chunks(QUAD_FLOATS).any(|quad| quad[9] < 0.0));
+    assert!(got.quads.chunks(QUAD_FLOATS).any(|quad| quad[9] >= 0.0));
     for quad in got.quads.chunks(QUAD_FLOATS) {
         let label = quad[0] as usize;
 

@@ -357,4 +357,21 @@ mod tests {
         assert!((map.sea_level(lon, lat) - 2.0 * geoid).abs() < 1e-9);
         assert_eq!(map.elevation_at(lon, lat), Some(200.0));
     }
+
+    #[test]
+    fn the_altitude_above_the_sea_is_that_of_the_relief_less_the_geoid_which_raises_it() {
+        let (lon, lat) = (2.35, 48.85);
+        let geoid = isard_geodesy::geoid::height(lon, lat);
+        let mut map: Map<dyn Layer, Plateau> = Map::default();
+
+        assert_eq!(map.altitude_above_sea(lon, lat), None, "no relief");
+
+        map.terrain = Some((Plateau::at(100.0), 1.0));
+
+        let altitude = map.altitude_above_sea(lon, lat).expect("a tile there");
+
+        assert_eq!(map.elevation_at(lon, lat), Some(100.0));
+        assert!((altitude - (100.0 - geoid)).abs() < 1e-3, "{altitude}");
+        assert_eq!(map.altitude_above_sea(f64::NAN, lat), None);
+    }
 }

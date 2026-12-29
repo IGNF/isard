@@ -13,7 +13,7 @@ lidar.setStyle({ colorBy: 'elevation', classifications: { 66: { visible: false }
 lidar.getStyle(); // the current style, a PointCloudStyle
 lidar.stats(); // { points, nodes, loaded, inFlight, gpuMb, known, files }
 lidar.info(); // { points, format, wkt, center, altitudes } once the head of the file is read
-map.pickFeature(point, { layers: [lidar] }); // feature: a Point, properties { classification, intensity, altitude… }
+await map.pickFeature(point, { layers: [lidar] }); // feature: a Point, properties { classification, intensity, altitude… }
 ```
 
 ```python [Python]

@@ -1,7 +1,7 @@
 /** A coast within a mask: the coastal chart of the SHOM and the IGN at sea, the orthophotos on land, around Saint-Malo */
 import { geoplateformeWfs, geoplateformeWmts, type RasterOptions } from 'isard';
 
-/** The mouth of the Rance between Saint-Malo and Dinard, from the north */
+/** The mouth of the Rance between Saint-Malo and Dinard, seen from above, north up */
 export const CAMERA = { center: [-2.03, 48.63] as [number, number], zoom: 13.2, pitch: 0, bearing: 0 };
 
 /** The communes of the coast, west, south, east, north: their outlines follow it */

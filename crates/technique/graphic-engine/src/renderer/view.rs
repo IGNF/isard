@@ -17,9 +17,9 @@ pub struct ViewUniforms {
     pub matrix: [f32; 16],
     /// The eye in the local frame; w: its distance to the center, standing at its altitude (local units)
     pub eye: [f32; 4],
-    /// The local frame's east, its scale in w
+    /// The local frame's east; w: how far the globe is from the plane it blends into (0 the plane, 1 the globe)
     pub east: [f32; 4],
-    /// Its north, the body's radius in w
+    /// Its north; w: the globe's radius (local units)
     pub north: [f32; 4],
     /// Its up, the world's size in w
     pub up: [f32; 4],

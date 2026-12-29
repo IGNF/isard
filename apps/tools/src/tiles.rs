@@ -6,7 +6,7 @@
 //!
 //!   isard tiles --center 2.35,48.85 --zoom 15 --pitch 60 --bearing 30 [--size 1920x1080] [--globe]
 
-use crate::{Args, Report};
+use crate::{Args, Lines};
 use isard_geodesy::crs::lon_lat;
 use isard_graphic_engine::renderer::pages::Tile;
 use isard_map::camera::tiles::ReliefTops;
@@ -76,7 +76,7 @@ pub(crate) fn run(args: &Args) -> Result<String, String> {
     let view = camera.view();
     let selected = select(&view);
     let mut levels = BTreeMap::<u8, usize>::new();
-    let mut out = Report::default();
+    let mut out = Lines::default();
 
     for &(z, _, _) in &selected {
         *levels.entry(z).or_default() += 1;
@@ -106,8 +106,10 @@ pub(crate) fn run(args: &Args) -> Result<String, String> {
             "between the sphere and the plane"
         };
 
-        out.line(&format!("globe: blend {factor:.2} ({what}: the sphere up to zoom {GLOBE_FULL}, the plane from {GLOBE_NONE}, put off \
-             under a tilt)"));
+        out.line(&format!(
+            "globe: blend {factor:.2} ({what}: the sphere up to zoom {GLOBE_FULL}, the plane from {GLOBE_NONE}, \
+             put off under a tilt)"
+        ));
     }
     out.line(&format!(
         "{} tiles (isard_map::ground::tiles::GroundTiles::update)",

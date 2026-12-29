@@ -427,7 +427,7 @@
       ]
     },
     "setCircleBlur": {
-      "doc": "The share of a circle layer's circles, their stroke included, their edge fades over (`MapLibre`'s\n`circle-blur`): 0 sharp, 1 opaque at their center only; negative, 0",
+      "doc": "How much a circle layer's circles fade towards their edge, stroke included (`MapLibre`'s `circle-blur`): 0 is a\nsharp edge, 1 is opaque at the center only; a negative value counts as 0",
       "params": [
         {
           "name": "id",
@@ -843,7 +843,7 @@
         },
         {
           "api": {},
-          "doc": "Where the ground's fog starts, from the eye (0) to the far plane (1: no fog), as in `MapLibre` (default 0.6;\n`MapLibre`'s: 0.5)",
+          "doc": "Where the ground's fog starts, from the eye (0) to the far plane (1: no fog), the way\n`MapLibre`'s goes, whose 0 is the map's center (default 0.6)",
           "name": "fog_ground_blend",
           "type": "Option<f64>"
         }
@@ -3750,7 +3750,7 @@
             "returns": "Promise<FlowField[]>"
           },
           "async": false,
-          "doc": "The fields of an image (PNG, as wind maps ship them), a flow layer's `fields`: the east component in red, the north\nin green, each scaled from 0-255 to its range (`u`, `v`, m/s), none where the image is transparent, its pixels the\ngrid's points over `bounds`; `count` fields one under the other (a model's hours, the first at the top; default 1)",
+          "doc": "The fields of an image (PNG, as wind maps ship them), a flow layer's `fields`: the east component in red, the north\nin green, each scaled from 0-255 to its range (`u`, `v`, m/s), none where the image is less than half opaque,\nits pixels the grid's points over `bounds`; `count` fields one under the other (a model's hours, the first at\nthe top; default 1)",
           "export": "flow_fields_from_image",
           "flags": [],
           "name": "flow_fields_from_image",
@@ -7598,7 +7598,7 @@
           "api": {
             "ts": "readonly ModelInstance[] | Float64Array | undefined"
           },
-          "doc": "Where and how each instance stands (`setInstances`): or their numbers packed, seven each (longitude, latitude,\naltitude, heading, pitch, roll, scale), as the layers placing thousands of trees send them. None: one where the\nfile places it (an IFC file's place: its heading, its elevation above the sea with `altitudeReference: 'sea'`,\nelse on the ground)",
+          "doc": "Where and how each instance stands (`setInstances`): or their numbers packed, seven each (longitude, latitude,\naltitude, heading, pitch, roll, scale), as the layers placing thousands of trees send them. None: one where the\nfile places it (an IFC file's place: its heading, its elevation above the sea, or on the ground with\n`altitudeReference: 'ground'`)",
           "name": "instances",
           "type": "Option<Page>"
         },
@@ -10194,10 +10194,33 @@
             "returns": "number | undefined"
           },
           "async": false,
-          "doc": "Altitude of the relief at a position, in metres (exaggeration included): from the copy of its tiles the map\nkeeps, as fine as the tiles loaded there; undefined without relief or where none is loaded yet",
+          "doc": "Height of the relief at a position as the map draws it, in metres (exaggeration included): from the copy of its\ntiles the map keeps, as fine as the tiles loaded there; undefined without relief or where none is loaded yet.\nMeasured from the ellipsoid where the geoid raises the relief (the `geoid` option of `TerrainOptions`, on by\ndefault for the IGN's model: some 44 m more than the altitude above the sea in Paris), else from the zero of its\nsource. For an altitude above the sea, as maps and signposts give it: `altitudeAboveSea`",
           "export": "elevation_at",
           "flags": [],
           "name": "elevation_at",
+          "params": [
+            {
+              "api": {
+                "py": "Sequence[float]",
+                "spread": true,
+                "ts": "LonLat"
+              },
+              "name": "lon_lat",
+              "type": "LonLat"
+            }
+          ],
+          "returns": null
+        },
+        {
+          "api": {
+            "engine": "altitudeAboveSea",
+            "returns": "number | undefined"
+          },
+          "async": false,
+          "doc": "Altitude of the relief above the sea at a position, in metres (exaggeration included): `elevationAt` less the\ngeoid's height where the geoid raises the relief (NGF-IGN69 with the IGN's model in mainland France), the same\nvalue elsewhere; undefined where `elevationAt` is",
+          "export": "altitude_above_sea",
+          "flags": [],
+          "name": "altitude_above_sea",
           "params": [
             {
               "api": {
@@ -12330,7 +12353,7 @@
         "rename_all": "kebab-case",
         "union": true
       },
-      "doc": "The Earth's named terrain models. `'terrain-tiles'`: worldwide, the Terrain Tiles of AWS's open data registry\n(SRTM, EU-DEM, GMTED… merged by Mapzen, 30 m in most places), what is below sea level raised to 0: the sea floor, but also the land there (the\nDead Sea's shore, polders). `'ign'`: France,\nthe IGN's RGE ALTI from the Géoplateforme (1 to 5 m), raised by the French geoid to heights above the ellipsoid.",
+      "doc": "The Earth's named terrain models. `'terrain-tiles'`: worldwide, the Terrain Tiles of AWS's open data registry\n(SRTM, EU-DEM, GMTED… merged by Mapzen, 30 m in most places), what is below sea level raised to 0: the sea floor,\nbut also the land there (the Dead Sea's shore, polders). `'ign'`: France,\nthe IGN's RGE ALTI from the Géoplateforme (1 to 5 m), raised by the French geoid to heights above the ellipsoid.",
       "kind": "enum",
       "name": "TerrainModel",
       "variants": [
@@ -14236,7 +14259,7 @@
             "kept": "viewshed"
           },
           "async": false,
-          "doc": "Tints what can be seen from a point and what is hidden from it, within a range, all around or within a cone\n(`direction`): the relief, extrusions, 3D Tiles and models hide what lies behind them. The relief within the\nobservers' ranges is loaded for them, finer near them, wherever the view is (an observer off screen); the\nextrusions, 3D Tiles and models only as the map loaded them for its view. On a map without any of them (no\n`terrain`, no buildings) nothing hides anything: the whole range is seen. Off\nthe globe (from zoom 7 on, or on a flat map), neither the Earth's curvature nor the air's refraction is counted:\n10 km away the ground is taken 8 m too high, 50 km away 196 m. Several observers (16 at most): what\nany of them sees is seen, what is hidden from all those that reach it is hidden, in the colors and opacity of\nthe first. Undefined or none removes it; an observer without a `position` as `[longitude, latitude]` or a\ncolor that is not a CSS color throws, the viewshed left as it was",
+          "doc": "Tints what can be seen from a point and what is hidden from it, within a range, all around or within a cone\n(`direction`): the relief, extrusions, 3D Tiles and models hide what lies behind them. The relief within the\nobservers' ranges is loaded for them, finer near them, wherever the view is (an observer off screen); the\nextrusions, 3D Tiles and models only as the map loaded them for its view. On a map without any of them (no\n`terrain`, no buildings) nothing hides anything: the whole range is seen. Off\nthe globe (a flat map, or from zoom 7 looking straight down, up to 10 tilted), neither the Earth's curvature nor\nthe air's refraction is counted: 10 km away the ground is taken 8 m too high, 50 km away 196 m. Several observers\n(16 at most): what any of them sees is seen, what is hidden from all those that reach it is hidden, in the colors\nand opacity of the first. Undefined or none removes it; an observer without a `position` as `[longitude, latitude]` or a\ncolor that is not a CSS color throws, the viewshed left as it was",
           "export": "set_viewshed",
           "flags": [],
           "name": "set_viewshed",
@@ -17185,7 +17208,7 @@
         "takes": "TransverseMercatorParameters"
       },
       "async": false,
-      "doc": "Transverse Mercator (EPSG method 9807) by Krüger's series to the sixth order (Karney, 2011), angles in degrees, on\nan ellipsoid of semi-major axis `a` and flattening `f` (default GRS80): exact to the tenth of a millimetre within\n4000 km of the central meridian. The projection of the UTM zones",
+      "doc": "Transverse Mercator (EPSG method 9807) by Krüger's series to the sixth order (Karney, 2011), angles in degrees, on\nan ellipsoid of semi-major axis `a` and flattening `f` (default GRS80): under 5 nm of error within\n3900 km of the central meridian (Karney's figure). The projection of the UTM zones",
       "export": "transverseMercator",
       "flags": [],
       "kind": "function",

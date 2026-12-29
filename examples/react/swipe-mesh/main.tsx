@@ -63,6 +63,7 @@ const App = () => {
           Strasbourg around the cathedral in 3D: left of the line, the photomesh of 2018; right of it, the one of 2022.
           Drag the line, turn the map.
         </p>
+        <p className="credit">Photomeshes: Eurométropole de Strasbourg (open data).</p>
       </div>
     </>
   );

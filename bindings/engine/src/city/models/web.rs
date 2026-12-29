@@ -3,7 +3,6 @@
 
 use crate::city::prepared_image::PreparedImage;
 use isard_graphic_engine::renderer::images::MeshImage;
-use isard_map::ground::AltitudeReference;
 use isard_system::{DecodeSize, ImageDecode as _};
 use wasm_bindgen::JsValue;
 
@@ -45,11 +44,7 @@ pub(super) fn take_ifc(
         Some(isard_layers::city::models::Instance {
             lon,
             lat,
-            altitude: match held.models.reference() {
-                AltitudeReference::Ground => 0.0,
-                AltitudeReference::Sea => above_the_sea,
-                AltitudeReference::Ellipsoid => above_the_sea + isard_geodesy::geoid::height(lon, lat),
-            },
+            altitude: held.models.reference().of_sea_altitude(above_the_sea, (lon, lat)),
             heading: number(&place, "heading").unwrap_or(0.0),
             pitch: 0.0,
             roll: 0.0,

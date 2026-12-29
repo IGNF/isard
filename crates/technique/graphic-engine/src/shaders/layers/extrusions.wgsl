@@ -128,12 +128,12 @@ fn vertex(v: Block) -> BlockOut {
 
   out.along = v.along * metres;
   // The pattern: on the roof where the ground's would be (the offset from the camera center), on a wall along it and
-  // up from its foot, in the same pixels
+  // up from its foot, in the same pixels (the image's rows go down)
   let world = 512.0 * exp2(blocks.zoom.x);
   let d = plane_of(v.offset) / view.up.w;
 
   out.at = vec4<f32>(d * world, d * world * 2.0) + blocks.pattern;
-  let wall = vec2<f32>(v.along, (over - base) / metres) * world;
+  let wall = vec2<f32>(v.along, (base - over) / metres) * world;
 
   out.wall_at = vec4<f32>(wall, wall * 2.0);
   out.drape = raster_cells(v.offset);
@@ -157,7 +157,7 @@ fn fragment(in: BlockOut, @builtin(front_facing) front: bool) -> @location(0) ve
   var color = in.color;
 
   if (in.place.w > 0.0) {
-    // As MapLibre: the pattern of the whole zoom under the camera's fading into the next's, twice as fine
+    // The pattern of the whole zoom under the camera's, fading into the next's, twice as fine (`pattern_fade`)
     let at = select(in.wall_at, in.at, in.roof > 0.5);
     let p = mix(pattern_at(at.xy, in.pattern, in.place.w), pattern_at(at.zw, in.pattern, in.place.w), blocks.zoom.y);
 

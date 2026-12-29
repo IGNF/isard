@@ -8,7 +8,7 @@
  */
 import type { IfcPlace, LonLat, ModelLayer, ClipVolume as Volume } from 'isard';
 import { ClipVolume, IsardMap, Layer, useMap, useMapEvent } from 'isard/react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';
 
@@ -79,7 +79,9 @@ const Eye = ({
     map.setFirstPerson({ lonLat, height, bearing: map.getCamera().bearing });
     onStood();
   });
-  if (map?.getFirstPerson() && !standing) map.setFirstPerson(undefined);
+  useEffect(() => {
+    if (!standing && map?.getFirstPerson()) map.setFirstPerson(undefined);
+  }, [map, standing]);
 
   return null;
 };

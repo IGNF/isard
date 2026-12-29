@@ -124,7 +124,7 @@ fn vertex(p: Piece) -> NetworkOut {
     return out;
   }
 
-  // The picking pass as wide as the frame (`features/lines.wgsl`)
+  // The picking pass as wide as the strip, half a pixel wider than the line on each side
   let width = network.draw.x * textureLoad(edge_scales, table_texel(p.edge), 0).r;
   let segments = u32(network.draw.w);
   let k = p.index >> 1u;
@@ -187,7 +187,8 @@ fn fragment(in: NetworkOut) -> @location(0) vec4<f32> {
   let alpha = select(network.unreached.a, fade(v), reached);
   let contour = network.style.y;
 
-  if (reached && contour > 0.0) {
+  // A value the same all along crosses no contour
+  if (reached && contour > 0.0 && w > 0.0) {
     let d = abs(fract(v / contour + 0.5) - 0.5) * contour;
 
     rgb *= mix(0.45, 1.0, smoothstep(w * 0.5, w * 1.5, d));
@@ -211,8 +212,8 @@ fn fragment_halo(in: NetworkOut) -> @location(0) vec4<f32> {
   return vec4<f32>(ramp_rgb(v / max_value()), d * d * network.draw.y * fade(v));
 }
 
-// The halo as a heat map: the reached lines thin, summed into a target of `HEAT_SCALE` of the canvas (its texels
-// `HEAT_SCALE` device pixels), each its ramp's color times its weight (its coverage, faded before the maximum), and
+// The halo as a heat map: the reached lines thin, summed into a target of `HEAT_SCALE` of the canvas (a texel
+// 1 / `HEAT_SCALE` device pixels), each its ramp's color times its weight (its coverage, faded before the maximum), and
 // the weight; blurred then laid under the lines (`heat.wgsl`)
 @fragment
 fn fragment_heat(in: NetworkOut) -> @location(0) vec4<f32> {
@@ -230,9 +231,5 @@ fn fragment_heat(in: NetworkOut) -> @location(0) vec4<f32> {
 // The picking pass: the edge's color over its line
 @fragment
 fn fragment_pick(in: NetworkOut) -> @location(0) vec4<f32> {
-  if (abs(in.across) > in.half_width) {
-    discard;
-  }
-
   return pick_color(pick_base() + in.edge);
 }

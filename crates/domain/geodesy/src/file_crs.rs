@@ -486,14 +486,16 @@ mod tests {
     }
 
     #[test]
-    fn web_mercator_around_another_meridian_is_not_read_as_web_mercator() {
-        let crs = |meridian: &str| {
-            let meridian = format!(r#"PARAMETER["Central_Meridian",{meridian}],"#);
+    fn web_mercator_moved_is_not_read_as_web_mercator() {
+        let crs = |name: &str, value: &str| {
+            let parameter = format!(r#"PARAMETER["{name}",{value}],"#);
 
-            read_prj(&esri("Mercator_Auxiliary_Sphere", &meridian)).crs
+            read_prj(&esri("Mercator_Auxiliary_Sphere", &parameter)).crs
         };
 
-        assert_eq!((crs("0.0"), crs("150.0")), (Some(WktCrs::Epsg(3857)), None));
+        assert_eq!(crs("Central_Meridian", "0.0"), Some(WktCrs::Epsg(3857)));
+        assert_eq!(crs("Central_Meridian", "150.0"), None);
+        assert_eq!(crs("False_Easting", "1000.0"), None);
     }
 
     #[test]

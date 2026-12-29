@@ -2,7 +2,7 @@
 //! `grib::read`, `netcdf::read`): its grids of longitudes and latitudes, each one's name, level, time, size, corners and
 //! values, as the map's grid module hands them to a flow or a raster layer.
 
-use crate::Report;
+use crate::Lines;
 use isard_data::grids::Grid;
 
 /// Grids listed at most; the others counted
@@ -64,7 +64,7 @@ pub(crate) fn report(bytes: &[u8]) -> Result<String, String> {
     } else {
         "classic NetCDF (isard_layers::fields::netcdf::read)"
     };
-    let mut out = Report::default();
+    let mut out = Lines::default();
 
     out.line(&format!(
         "{reader}: {} grids, rows north to south, columns west to east",

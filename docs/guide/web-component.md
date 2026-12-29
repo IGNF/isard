@@ -27,6 +27,7 @@ not when it only moves within it.
 | `min-zoom`, `max-zoom`, `max-pitch` | `minZoom`, `maxZoom`, `maxPitch` | numbers |
 | `basemap`, `hillshade` | `basemap`, `hillshade` | a basemap's name, an opacity |
 | `terrain` | `terrain` | present or `"true"`: on; `"false"`: off; or a model's name (`"ign"`) |
+| `background` | `background` | a CSS color, behind the map |
 | `projection`, `quality` | `projection`, `quality` | |
 | `target-frame-rate` | `targetFrameRate` | a number; absent: the display's rate |
 | `preset` | `preset` | read at creation |

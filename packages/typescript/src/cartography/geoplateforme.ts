@@ -148,6 +148,10 @@ export const IGN_PRESETS = {
 /** A preset of `IGN_PRESETS` by name */
 export type IgnPreset = keyof typeof IGN_PRESETS;
 
+/** Options with their preset's under them */
+export const withPreset = <T extends Pick<GeoMapOptions, 'preset'>>(options: T): T =>
+  options.preset ? { ...IGN_PRESETS[options.preset], ...options } : options;
+
 /** What a building of the BD TOPO gives its extrusion: its height to the eaves (`hauteur`), the altitudes of its foot,
  * its eaves and its ridge (metres; the ridge's known in some places only) */
 export interface BdTopoBuilding {

@@ -7,7 +7,7 @@
 //! taken as one datum), then `proj -f %.6f` for the easting and northing (to the micrometre, easting first whatever
 //! the CRS's axes' order) and `proj -V` for the convergence (degrees, to 1e-8) and the scale (to 1e-8).
 
-use crate::Report;
+use crate::Lines;
 use glam::DVec2;
 use isard_geodesy::projection::{Ellipsoid, Projection};
 use serde_json::{Map, Value, json};
@@ -117,7 +117,7 @@ pub(crate) fn verbose_values(text: &str, label: &str) -> Vec<f64> {
 /// The points of one CRS computed by PROJ, as `points` places them
 fn with_proj(code: u32, points: &[Point], definition: &[String]) -> Result<Vec<Point>, String> {
     let args: Vec<&str> = definition.iter().map(String::as_str).collect();
-    let mut input = Report::default();
+    let mut input = Lines::default();
 
     for p in points {
         input.line(&format!("{} {}", p.lon, p.lat));
@@ -181,8 +181,8 @@ pub(crate) fn deviation(point: &Point) -> Option<[f64; 4]> {
 /// The tolerances of `deviation`'s four numbers
 const TOLERANCES: [f64; 4] = [1e-3, 1e-3, 1e-6, 1e-7];
 
-/// How far isard's projections are from the points at worst, and what of them fails: past a tolerance, or in a CRS isard
-/// does not project
+/// How far isard's projections are from the points at worst, and what of them fails: past a tolerance, or in a CRS
+/// isard does not project
 fn against_isard(points: &[Point]) -> ([f64; 4], Vec<String>) {
     let mut worst = [0.0f64; 4];
     let mut failures = Vec::new();
@@ -283,7 +283,7 @@ pub(crate) fn check(path: &Path, write: bool) -> Result<String, String> {
         .filter_map(|p| computed.get_mut(&p.code).and_then(Iterator::next))
         .collect();
 
-    let mut report = Report::default();
+    let mut report = Lines::default();
     // Past twice the last digit PROJ prints: 1e-6 m, 1e-8° and 1e-8 of scale
     let changed: Vec<&Point> = points
         .iter()
@@ -297,14 +297,17 @@ pub(crate) fn check(path: &Path, write: bool) -> Result<String, String> {
         .collect();
     let (worst, failures) = against_isard(&fresh);
 
-    report.line(&format!("{} points of {} CRSs, {}: isard within {:.2e} m forward, {:.2e} m back, {:.2e}° of convergence, {:.2e} of scale",
+    report.line(&format!(
+        "{} points of {} CRSs, {}: isard within {:.2e} m forward, {:.2e} m back, {:.2e}° of convergence, \
+         {:.2e} of scale",
         fresh.len(),
         codes.len(),
         version(),
         worst[0],
         worst[1],
         worst[2],
-        worst[3]));
+        worst[3]
+    ));
 
     if write {
         let file = json!({

@@ -12,9 +12,11 @@ const EYE_WITHOUT_GROUND: f64 = 2.5;
 const LOWEST_EYE: f64 = 0.5;
 
 /// The east and north offsets from `from` to `to` (longitude, latitude in degrees), in degrees of latitude: the
-/// longitudes shrunk by the cosine of `from`'s latitude
+/// longitudes, the short way round (across 180° in Fiji), shrunk by the cosine of `from`'s latitude
 fn offset(from: [f64; 2], to: [f64; 2]) -> (f64, f64) {
-    ((to[0] - from[0]) * from[1].to_radians().cos(), to[1] - from[1])
+    let longitudes = (to[0] - from[0] + 180.0).rem_euclid(360.0) - 180.0;
+
+    (longitudes * from[1].to_radians().cos(), to[1] - from[1])
 }
 
 /// The index of the panorama of `positions` (longitude, latitude each) nearest to `lon_lat`; none for none
@@ -78,6 +80,16 @@ mod tests {
         assert_eq!(nearest(&STREET, [2.000_2, 45.000_01]), Some(2));
         assert_eq!(nearest(&STREET, [1.999_9, 45.000_08]), Some(3));
         assert_eq!(nearest(&[], [2.0, 45.0]), None);
+    }
+
+    #[test]
+    fn a_street_goes_on_across_the_antimeridian() {
+        // Taveuni, in Fiji: 10 m apart on both sides of 180°, and one 100 m west
+        let street = [[179.999_95, -16.8], [-179.999_95, -16.8], [179.999, -16.8]];
+
+        assert_eq!(nearest(&street, [-179.999_99, -16.8]), Some(1));
+        assert_eq!(ahead(&street, 0, 90.0, true), Some(1));
+        assert_eq!(ahead(&street, 1, 270.0, true), Some(0));
     }
 
     #[test]

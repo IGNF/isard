@@ -51,7 +51,7 @@ cargo test -p isard-map     # the unit tests, and the references (tests/: PROJ, 
 | `camera::fit` | the camera framing a box on the ground or in space, with margins |
 | `camera::clearance` | the eye kept above the ground |
 | `camera::uniforms` | the view's uniforms the renderer reads (`isard_graphic_engine::renderer::view::ViewUniforms`): the renderer knows no camera |
-| `ground` | the `Ground` trait: the relief's altitude under a point, implemented by the relief's layer, asked by the camera and its navigation |
+| `ground` | the `ReliefAltitude` trait: the relief's altitude under a point, implemented by the relief's layer, asked by the camera and its navigation |
 | `ground::kept` | the copy of each elevation tile kept on the CPU (`KeptTile`: 32² means, 8² lowest and highest) and what the map reads of them (`KeptAltitudes`: `altitude`, `height_range`, `tops`, `ancestor_heights`) |
 | `ground::pyramid` | a raster's tiles as the quadtree `graphic-engine::streaming` traverses (`XyzSource`: four children a tile down to the deepest level, content from the first level, a level's error its size over 362 pixels, `RASTER_PIXELS`); a raster tile as a node (`tile_node`; its key in the tree, `camera::tiles::tile_key`, is shared with the vector tiles and the point clouds' index) |
 | `ground::tiles` | the tiles of the ground drawn alone, under the layers drawn on it (`GroundTiles`: streamed as a raster's, levels 0 to 20 at 362 pixels, with no content; checked against `tests/fixtures/ground-tiles-in-view.json`), how the renderer's ground places them in a view (`ground_view`), the relief round a viewshed's observers drawn where the frame's does not cover them (`draw_around`; the ground's draws checked against `ground-draws.json` in `isard-layers`) |
@@ -76,7 +76,7 @@ Mercator, the bodies, the projections of the flat views), `isard-graphic-engine`
 view, the frame's lists, the tiles' streaming), `isard-rhi` (the GPU's memory port the layers write through), and `serde`
 with `serde_json` for the report (`report`), read and answered as JSON. It is pure like the other domain crates
 (`scripts/lint/dependency-rule.ts`), so the same code runs in the page, in the native app and in the command line: it
-never asks the renderer or the page for anything but through the ports it declares (`map::host`, `Ground`, `Probes`).
+never asks the renderer or the page for anything but through the ports it declares (`map::host`, `ReliefAltitude`, `Probes`).
 
 ## Layout
 

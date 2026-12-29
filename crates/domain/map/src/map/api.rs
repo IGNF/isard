@@ -297,8 +297,8 @@ pub struct AtmosphereOptions {
     /// Blend from the horizon to the fog color below the horizon, 0-1: the higher, the slower (default 0.7). isard's
     /// own meaning: `MapLibre`'s mixes the two colors
     pub horizon_fog_blend: Option<f64>,
-    /// Where the ground's fog starts, from the eye (0) to the far plane (1: no fog), as in `MapLibre` (default 0.6;
-    /// `MapLibre`'s: 0.5)
+    /// Where the ground's fog starts, from the eye (0) to the far plane (1: no fog), the way
+    /// `MapLibre`'s goes, whose 0 is the map's center (default 0.6)
     pub fog_ground_blend: Option<f64>,
 }
 

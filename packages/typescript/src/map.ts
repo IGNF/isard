@@ -10,7 +10,7 @@ import { ClipVolumeHandles } from './analysis/clip-volume.ts';
 import { type LineOfSight, restoreSights } from './analysis/sight.ts';
 import { BasemapLayers } from './cartography/basemap-layers.ts';
 import { seaOf } from './cartography/basemaps.ts';
-import { IGN_PRESETS } from './cartography/geoplateforme.ts';
+import { withPreset } from './cartography/geoplateforme.ts';
 import { Glyphs } from './cartography/glyphs.ts';
 import { Icons, type Pixels, readPixels } from './cartography/icons.ts';
 import { SymbolLayer } from './cartography/symbols.api.ts';
@@ -188,8 +188,7 @@ export class GeoMap extends GeoMapApi {
 
   /** Loads the engine (once per page) and creates a map filling `container` */
   static async create(container: HTMLElement, given: GeoMapOptions = {}): Promise<GeoMap> {
-    // A preset under the options given
-    const options: GeoMapOptions = given.preset ? { ...IGN_PRESETS[given.preset], ...given } : given;
+    const options = withPreset(given);
     // Before anything is created
     if (options.basemap !== undefined) checkBasemap(options.basemap);
 
@@ -429,6 +428,7 @@ export class GeoMap extends GeoMapApi {
    * click)
    */
   async enterXR(mode: 'immersive-vr' | 'immersive-ar', options: XROptions = {}): Promise<MapXRSession> {
+    const drawnBy = this.engine;
     const session = await startXR(
       {
         engine: () => this.engine,
@@ -449,8 +449,8 @@ export class GeoMap extends GeoMapApi {
     void session.ended.then(() => {
       if (this.#xrSession === session) this.#xrSession = undefined;
     });
-    // The map destroyed while the session started
-    if (this.gone) this.endXR();
+    // The map destroyed, or its GPU lost, while the session started
+    if (this.gone || this.engine !== drawnBy) this.endXR();
 
     return session;
   }
@@ -630,8 +630,10 @@ export class GeoMap extends GeoMapApi {
     });
   }
 
-  /** @internal Forgets a removed layer */
+  /** @internal Forgets a removed layer; nothing to do once the map is destroyed, its layers and their order freed */
   detach(layer: Layer): void {
+    if (this.gone) return;
+
     const id = this.#layers.get(layer);
 
     if (id !== undefined) this.model.remove(id);

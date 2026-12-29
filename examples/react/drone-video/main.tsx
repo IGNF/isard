@@ -58,6 +58,7 @@ const App = () => {
           <input type="checkbox" checked={follow} onChange={(e) => setFollow(e.target.checked)} /> Follow the frame
         </label>
         <div id="frame" ref={frame} />
+        <p className="credit">Video: Esri's sample for Full Motion Video (ArcGIS Online).</p>
       </div>
     </>
   );

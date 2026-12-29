@@ -66,14 +66,17 @@ const line = element('line');
 const walk: { sequence?: string; set?: Panoramas } = {};
 
 /** The eye in a 360° photo, the photo projected onto the city around: its sequence read once around it, walked
- * along */
-const immerse = async (picture: PanoramaxPicture) => {
+ * along; nothing if another photo than the one of number `asked` was chosen while it was read */
+const immerse = async (picture: PanoramaxPicture, asked: number) => {
   if (walk.sequence !== picture.sequence || !walk.set) {
-    walk.set?.exit();
-    walk.set = map.addPanoramas({
-      photos: panoramaxPanoramas(await panoramaxSequence(picture.sequence, { around: picture.id })),
-      backgroundDistance: 300,
-    });
+    // The panoramas of the sequence before leave the map
+    walk.set?.remove();
+    walk.set = undefined;
+
+    const pictures = await panoramaxSequence(picture.sequence, { around: picture.id });
+
+    if (asked !== shown.asked) return;
+    walk.set = map.addPanoramas({ photos: panoramaxPanoramas(pictures), backgroundDistance: 300 });
     walk.sequence = picture.sequence;
   }
 
@@ -129,6 +132,8 @@ const show = async (id: string, there: boolean, known?: PanoramaxPicture) => {
   const asked = ++shown.asked;
   const picture = known ?? (await panoramaxPicture(id));
 
+  if (asked !== shown.asked) return;
+
   // A 360° photo from there: its sequence walked in
   if (there && picture.projection === 'equirectangular') {
     shown.layer?.remove();
@@ -136,7 +141,7 @@ const show = async (id: string, there: boolean, known?: PanoramaxPicture) => {
     map.setSwipe(undefined);
     line.hidden = true;
     describe(picture);
-    await immerse(picture);
+    await immerse(picture, asked);
 
     return;
   }
@@ -151,11 +156,8 @@ const show = async (id: string, there: boolean, known?: PanoramaxPicture) => {
   shown.layer?.remove();
   Object.assign(shown, { picture, layer, there });
   if (there) {
-    // Its field of view up and down: a flat photo's from its width's, a 360° photo's band of 80°
-    const fov =
-      picture.projection === 'flat'
-        ? (2 * Math.atan(Math.tan((picture.fov * Math.PI) / 360) / picture.aspect) * 180) / Math.PI
-        : 75;
+    // Its field of view up and down, from its width's (a flat photo: a 360° one is walked in, above)
+    const fov = (2 * Math.atan(Math.tan((picture.fov * Math.PI) / 360) / picture.aspect) * 180) / Math.PI;
 
     map.setFirstPerson({ lonLat: picture.lonLat, height: 2, bearing: picture.heading, fov });
     map.setSwipe({ position: curtain.x, layers: [layer] });

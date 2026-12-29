@@ -31,9 +31,6 @@ struct Look {
 @group(1) @binding(3) var ramp: texture_2d<f32>;
 @group(1) @binding(4) var linear: sampler;
 
-// The Earth's mean radius (metres)
-const EARTH_RADIUS = 6371000.0;
-
 struct Point {
   @builtin(vertex_index) index: u32,
   @builtin(instance_index) instance: u32,
@@ -76,9 +73,9 @@ fn vertex(p: Point) -> PointOut {
     rgb = shade.rgb;
   } else if (mode == 2u) {
     // Above the anchor's horizontal plane, then above the ground, which curves away from it (a point's distance to the
-    // vertical, squared, over twice the Earth's radius)
+    // vertical, squared, over twice the body's radius)
     let above = dot(p.position, node.up.xyz);
-    let h = node.up.w + above + (dot(p.position, p.position) - above * above) / (2.0 * EARTH_RADIUS);
+    let h = node.up.w + above + (dot(p.position, p.position) - above * above) / (2.0 * view.body.y);
     let t = clamp((h - look.range.x) / span, 0.0, 1.0);
 
     rgb = textureSampleLevel(ramp, linear, vec2<f32>((t * 255.0 + 0.5) / 256.0, 0.5), 0.0).rgb;

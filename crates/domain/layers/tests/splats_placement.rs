@@ -43,7 +43,10 @@ fn the_tilesets_are_the_ones_recorded() {
         ];
 
         for (made, recorded) in pairs {
-            for (m, r) in numbers(made).iter().zip(numbers(recorded)) {
+            let (made, recorded) = (numbers(made), numbers(recorded));
+
+            assert_eq!(made.len(), recorded.len(), "{url}: its numbers");
+            for (m, r) in made.iter().zip(&recorded) {
                 assert!((m - r).abs() < 1e-6, "{url}: {m} against {r}");
             }
         }

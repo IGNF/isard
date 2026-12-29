@@ -119,6 +119,7 @@ controls: The controls put in the map's corners once it is made, each by its typ
 
 Adds a layer of a kind of `map.add` (`'circles'`, `'lines'`, `'fills'`, `'extrusions'`, `'tiles3d'`,
 `'models'`…) with its options; its id, given or made, is returned. A layer of the same id is replaced.
+With `data` the page holds (a handle), the layer itself is returned, which has no id.
 
 ### `set_data(id, data)`
 
@@ -374,7 +375,7 @@ altitude_reference: What the altitudes are above: `'ground'` (the relief, the de
 instances: Where and how each instance stands (`set_instances`): or their numbers packed, seven each
     (longitude, latitude, altitude, heading, pitch, roll, scale), as the layers placing thousands of trees
     send them. None: one where the file places it (an IFC file's place: its heading, its elevation above the
-    sea with `altitudeReference: 'sea'`, else on the ground)
+    sea, or on the ground with `altitudeReference: 'ground'`)
 storeys: An IFC model's storeys shown from the lowest up to this one (`set_storeys`); none: all
 glow: Its glow at night (`set_glow`)
 highlight: A feature highlighted (`set_highlight`)
@@ -865,9 +866,19 @@ draped on it
 
 ### `elevation_at(lon_lat, then=None)`
 
-Altitude of the relief at a position, in metres (exaggeration included): from the copy of its tiles the map
-keeps, as fine as the tiles loaded there; undefined without relief or where none is loaded yet: as a
-handle (`then=` gives it as plain data)
+Height of the relief at a position as the map draws it, in metres (exaggeration included): from the copy of
+its tiles the map keeps, as fine as the tiles loaded there; undefined without relief or where none is
+loaded yet. Measured from the ellipsoid where the geoid raises the relief (the `geoid` option of
+`TerrainOptions`, on by default for the IGN's model: some 44 m more than the altitude above the sea in
+Paris), else from the zero of its source. For an altitude above the sea, as maps and signposts give
+it: `altitude_above_sea`: as a handle (`then=` gives it as plain data)
+
+### `altitude_above_sea(lon_lat, then=None)`
+
+Altitude of the relief above the sea at a position, in metres (exaggeration included): `elevation_at` less
+the geoid's height where the geoid raises the relief (NGF-IGN69 with the IGN's model in mainland
+France), the same value elsewhere; undefined where `elevation_at` is: as a handle (`then=` gives it as
+plain data)
 
 ### `set_time(time)`
 
@@ -957,11 +968,12 @@ Tints what can be seen from a point and what is hidden from it, within a range, 
 within the observers' ranges is loaded for them, finer near them, wherever the view is (an observer
 off screen); the extrusions, 3D Tiles and models only as the map loaded them for its view. On a map
 without any of them (no `terrain`, no buildings) nothing hides anything: the whole range is seen. Off
-the globe (from zoom 7 on, or on a flat map), neither the Earth's curvature nor the air's refraction
-is counted: 10 km away the ground is taken 8 m too high, 50 km away 196 m. Several observers (16 at
-most): what any of them sees is seen, what is hidden from all those that reach it is hidden, in the
-colors and opacity of the first. Undefined or none removes it; an observer without a `position` as
-`[longitude, latitude]` or a color that is not a CSS color throws, the viewshed left as it was
+the globe (a flat map, or from zoom 7 looking straight down, up to 10 tilted), neither the Earth's
+curvature nor the air's refraction is counted: 10 km away the ground is taken 8 m too high, 50 km away
+196 m. Several observers (16 at most): what any of them sees is seen, what is hidden from all those
+that reach it is hidden, in the colors and opacity of the first. Undefined or none removes it; an
+observer without a `position` as `[longitude, latitude]` or a color that is not a CSS color throws,
+the viewshed left as it was
 
 ### `m.<any_method>(*args, then=None, **options)`
 

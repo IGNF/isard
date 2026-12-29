@@ -19,14 +19,15 @@ import {
 } from '../../shared/flood.ts';
 import { element } from '../../shared/page.ts';
 
-/** PLAN IGN's buildings (bati_surf, which the style draws flat) at their height (BD TOPO's `hauteur`), 8 metres
- * without; the style's own layers left out */
+/** PLAN IGN's buildings (bati_surf, which the style draws flat) at their height (BD TOPO's `hauteur`), their
+ * surfaces without one (cemeteries, sports grounds) and the style's own layers left out */
 const BUILDINGS: StyleLayer[] = [
   {
     id: 'buildings',
     type: 'fill-extrusion',
     'source-layer': 'bati_surf',
-    paint: { 'fill-extrusion-color': '#e4e1d8', 'fill-extrusion-height': ['coalesce', ['get', 'hauteur'], 8] },
+    filter: ['>', ['coalesce', ['get', 'hauteur'], 0], 0],
+    paint: { 'fill-extrusion-color': '#e4e1d8', 'fill-extrusion-height': ['get', 'hauteur'] },
   },
 ];
 const NONE = () => false;

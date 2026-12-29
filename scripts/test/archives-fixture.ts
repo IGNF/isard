@@ -26,12 +26,11 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import { PMTiles, type Source, zxyToTileId } from 'pmtiles';
 import type { Geometry, Position } from '../../packages/typescript/src/util/geojson.ts';
 import { writePmtiles } from '../../packages/typescript/test/cartography/pmtiles-writer.ts';
+import { installedVersion } from './installed-version.ts';
 
 const root = join(import.meta.dir, '../..');
 const fixtures = join(root, 'tests/fixtures');
 const archives = join(fixtures, 'archives');
-const version = (name: string) =>
-  (JSON.parse(readFileSync(join(root, 'node_modules', name, 'package.json'), 'utf8')) as { version: string }).version;
 const base64 = (bytes: Uint8Array) => Buffer.from(bytes).toString('base64');
 
 mkdirSync(archives, { recursive: true });
@@ -137,7 +136,7 @@ writeFileSync(
   `${JSON.stringify({
     about:
       'PMTiles v3 archives read by the reference reader; tile bytes decompressed (base64), null where the archive has none; tileIds: [z, x, y, id]; written by scripts/test/archives-fixture.ts',
-    reference: `pmtiles ${version('pmtiles')} (Protomaps)`,
+    reference: `pmtiles ${installedVersion('pmtiles')} (Protomaps)`,
     archives: pmtilesCases,
     tileIds,
   })}\n`,

@@ -3,7 +3,7 @@
 // front of them left as it is; the depth written as the points'
 
 struct Edl {
-  // The distance (metres of the view's depth) of a depth d: (x + y d) / (z + w d) (`edl::distance_of_depth`)
+  // The distance (units of the local frame) of a depth d: (x + y d) / (z + w d) (`edl::distance_of_depth`)
   distance: vec4<f32>,
   // The strength, the radius (device pixels)
   params: vec4<f32>,

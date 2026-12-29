@@ -204,38 +204,36 @@ if (publish) {
   process.exit(0);
 }
 
-const isardNew = !(await npmView(`${isard.manifest.name}@${version}`, 'version'));
-
-if (!isardNew) fail(`nothing new to publish (isard@${version} is on npm): raise its version`);
+if (await npmView(`${isard.manifest.name}@${version}`, 'version'))
+  fail(`nothing new to publish (isard@${version} is on npm): raise its version`);
 // The build first: the types need the engine's bindings it generates
 await $`bun run build`;
 await $`bun run lint`;
 await $`bun run typecheck`;
 await $`bun run test`;
-if (isardNew) {
-  const kept = readFileSync(isard.path, 'utf8');
 
-  prepareIsard();
-  try {
-    await $`npx --yes npm@11 pack --dry-run`.cwd(isard.dir);
-  } finally {
-    // The repository's manifest back
-    writeFileSync(isard.path, kept);
-  }
+const kept = readFileSync(isard.path, 'utf8');
 
-  // The binary's package of this machine, its binary built here
-  const host = cli.find(({ os, cpu }) => os === process.platform && cpu === process.arch);
+prepareIsard();
+try {
+  await $`npx --yes npm@11 pack --dry-run`.cwd(isard.dir);
+} finally {
+  // The repository's manifest back
+  writeFileSync(isard.path, kept);
+}
 
-  if (host) {
-    await $`cargo build --release --locked -p isard-tools`;
-    layOutCliPackage(
-      cliDir(host.name),
-      host,
-      cliManifest(host, isard.manifest, version),
-      licence,
-      join(root, 'target/release', host.binary),
-    );
-    await $`npx --yes npm@11 pack --dry-run`.cwd(cliDir(host.name));
-  }
+// The binary's package of this machine, its binary built here
+const host = cli.find(({ os, cpu }) => os === process.platform && cpu === process.arch);
+
+if (host) {
+  await $`cargo build --release --locked -p isard-tools`;
+  layOutCliPackage(
+    cliDir(host.name),
+    host,
+    cliManifest(host, isard.manifest, version),
+    licence,
+    join(root, 'target/release', host.binary),
+  );
+  await $`npx --yes npm@11 pack --dry-run`.cwd(cliDir(host.name));
 }
 console.log(`isard@${version} ready: push to main, the Release workflow publishes once the checks pass`);

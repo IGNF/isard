@@ -3,11 +3,11 @@
 
 use super::Options;
 use super::backend::NativeBackend;
-use super::controls::Controls;
+use super::controls::{Controls, DOUBLE_TAP_TOLERANCE};
 use super::native_map::{NativeMap, light};
 use super::network::Wake;
 use super::open::open;
-use super::picking::{self, Picking};
+use super::picking::{self, CLICK_TOLERANCE, Picking};
 use super::profile::Profile;
 use isard_map::navigation::controls::Finger;
 use isard_system::native::local::run_tasks;
@@ -191,6 +191,12 @@ impl<B: NativeBackend> ApplicationHandler<Arrived> for App<B> {
         }
     }
 
+    /// The map let go here: on macOS, Cmd+Q ends the process once this returns, without dropping anything, and the
+    /// videos' temporary copies would stay
+    fn exiting(&mut self, _: &ActiveEventLoop) {
+        self.running = None;
+    }
+
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
         let Some(running) = &mut self.running else {
             return;
@@ -314,7 +320,8 @@ impl<B: NativeBackend> Running<B> {
             && holds_left(&self.controls)
             && self.picking.release(map, at)
         {
-            self.controls.click(map, at, isard_system::platform::now());
+            self.controls
+                .click(map, at, isard_system::platform::now(), CLICK_TOLERANCE);
 
             return;
         }
@@ -363,8 +370,12 @@ impl<B: NativeBackend> Running<B> {
                     self.picking.cancel();
                 }
                 if self.picking.release(&mut self.map, (at.x, at.y)) {
-                    self.controls
-                        .click(&mut self.map, (at.x, at.y), isard_system::platform::now());
+                    self.controls.click(
+                        &mut self.map,
+                        (at.x, at.y),
+                        isard_system::platform::now(),
+                        DOUBLE_TAP_TOLERANCE,
+                    );
                 } else if self.map.release(at.x, at.y) {
                     self.window.request_redraw();
                 }

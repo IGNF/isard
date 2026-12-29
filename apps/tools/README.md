@@ -37,7 +37,7 @@ bands of 8 or 16-bit unsigned samples, 1 or 3 of 32-bit floats, 1 of the other t
 the output file is touched.
 
 What `isard reproject` did not reach (the corners of a turned image) is marked as such: the source's no-data value; without
-one, NaN for floats, the alpha of a source of four bands or an alpha band added to three bands of integers (declared as such in
+one, NaN for floats, the alpha of a source that has one or an alpha band added to three bands of integers (declared as such in
 the file), for one band the end of its type that the image does
 not use, declared as its no-data value. A pixel is left out when all its bands are no-data, as in `gdalwarp`; beside it,
 the pixels with data weigh more.

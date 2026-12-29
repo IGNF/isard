@@ -95,7 +95,8 @@ Usage: isard-native [options]
                            around the view, as the SDK's `trees()`, `lamps()`, `furniture()`, on either backend
 
 Drag to pan, right-drag (or Ctrl or Shift and drag) to turn and tilt, scroll or pinch to zoom, double-click to zoom in
-(out with Shift), rotate two fingers to turn; the arrows pan, Shift and the arrows turn and tilt; N toggles the night; Escape quits.";
+(out with Shift), rotate two fingers to turn; the arrows pan, Shift and the arrows turn and tilt; N toggles
+the night; Escape quits.";
 
 /// What draws the map
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

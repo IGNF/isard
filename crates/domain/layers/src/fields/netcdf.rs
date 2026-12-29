@@ -646,9 +646,10 @@ mod tests {
     }
 
     #[test]
-    fn malformed_files_are_errors() {
+    fn a_file_cut_short_never_panics_and_one_of_another_version_or_without_axes_is_an_error() {
         let file = include_bytes!("../../data/fields/wind_cf.nc");
 
+        // Cut short anywhere: an error or fewer grids
         for cut in 0..file.len() {
             let _ = read(&file[..cut]);
         }
@@ -679,73 +680,117 @@ mod tests {
 
     /// A classic file (CDF-1) of a variable `u` of floats over `lat` and `lon`, with `attributes` (a name, a float)
     fn file(lat: &[f32], lon: &[f32], attributes: &[(&str, f32)], values: &[f32]) -> Vec<u8> {
-        let word = |x: usize| (x as u32).to_be_bytes();
+        file_of_version(1, lat, lon, attributes, values)
+    }
+
+    /// `file` in a version of the format ("The NetCDF Classic Format Specification"): in CDF-5, the counts, the sizes and
+    /// the dimensions' numbers take 8 octets instead of 4, and the offsets in CDF-2 too; tags and types always take 4
+    fn file_of_version(version: u8, lat: &[f32], lon: &[f32], attributes: &[(&str, f32)], values: &[f32]) -> Vec<u8> {
+        let word = |x: usize| (x as u32).to_be_bytes().to_vec();
+        let long = |x: usize| (x as u64).to_be_bytes().to_vec();
+        let count = |x: usize| if version == 5 { long(x) } else { word(x) };
+        let offset = |x: usize| if version == 1 { word(x) } else { long(x) };
         let name = |text: &str| {
             [
-                &word(text.len())[..],
-                text.as_bytes(),
-                &vec![0; (4 - text.len() % 4) % 4],
+                count(text.len()),
+                text.as_bytes().to_vec(),
+                vec![0; (4 - text.len() % 4) % 4],
             ]
             .concat()
         };
+        // A list's tag, 0 for one without elements, then their count
+        let list = |tag: usize, length: usize| [word(if length == 0 { 0 } else { tag }), count(length)].concat();
         let floats = |v: &[f32]| v.iter().flat_map(|x| x.to_be_bytes()).collect::<Vec<u8>>();
         let header = |begin: usize| {
-            let (listed, count) = (if attributes.is_empty() { 0 } else { 0x0C }, attributes.len());
-            let attributes: Vec<u8> = attributes
+            let attributes_written: Vec<u8> = attributes
                 .iter()
-                .flat_map(|&(text, value)| [&name(text)[..], &word(5), &word(1), &value.to_be_bytes()].concat())
+                .flat_map(|&(text, value)| [name(text), word(5), count(1), value.to_be_bytes().to_vec()].concat())
                 .collect();
+            let axis = |text: &str, dimension: usize, length: usize, begin: usize| {
+                [
+                    name(text),
+                    count(1),
+                    count(dimension),
+                    list(0x0C, 0),
+                    word(5),
+                    count(4 * length),
+                    offset(begin),
+                ]
+                .concat()
+            };
 
             [
-                &b"CDF\x01"[..],
-                &word(0),
-                &word(0x0A),
-                &word(2),
-                &name("lat"),
-                &word(lat.len()),
-                &name("lon"),
-                &word(lon.len()),
-                &[0; 8],
-                &word(0x0B),
-                &word(3),
-                &[
-                    &name("lat")[..],
-                    &word(1),
-                    &word(0),
-                    &[0; 8],
-                    &word(5),
-                    &word(4 * lat.len()),
-                    &word(begin),
-                ]
-                .concat(),
-                &[
-                    &name("lon")[..],
-                    &word(1),
-                    &word(1),
-                    &[0; 8],
-                    &word(5),
-                    &word(4 * lon.len()),
-                ]
-                .concat(),
-                &word(begin + 4 * lat.len()),
-                &[
-                    &name("u")[..],
-                    &word(2),
-                    &word(0),
-                    &word(1),
-                    &word(listed),
-                    &word(count),
-                ]
-                .concat(),
-                &attributes,
-                &word(5),
-                &word(4 * values.len()),
-                &word(begin + 4 * (lat.len() + lon.len())),
+                vec![b'C', b'D', b'F', version],
+                count(0),
+                list(0x0A, 2),
+                name("lat"),
+                count(lat.len()),
+                name("lon"),
+                count(lon.len()),
+                list(0x0C, 0),
+                list(0x0B, 3),
+                axis("lat", 0, lat.len(), begin),
+                axis("lon", 1, lon.len(), begin + 4 * lat.len()),
+                name("u"),
+                count(2),
+                count(0),
+                count(1),
+                list(0x0C, attributes.len()),
+                attributes_written,
+                word(5),
+                count(4 * values.len()),
+                offset(begin + 4 * (lat.len() + lon.len())),
             ]
             .concat()
         };
 
         [header(header(0).len()), floats(lat), floats(lon), floats(values)].concat()
+    }
+
+    #[test]
+    fn rows_from_the_south_and_columns_from_the_east_are_turned_north_first_west_first() {
+        let values = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0];
+        let grid = |lat: &[f32], lon: &[f32]| read(&file(lat, lon, &[], &values)).unwrap().remove(0);
+        let (north_first, south_first) = ([2.0, 1.0, 0.0], [0.0, 1.0, 2.0]);
+        let (west_first, east_first) = ([11.0, 12.0], [12.0, 11.0]);
+
+        // The file's values a row of latitude at a time: 1 and 2 on the first latitude written
+        for (lat, lon, expected) in [
+            (north_first, west_first, [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]),
+            (south_first, west_first, [5.0, 6.0, 3.0, 4.0, 1.0, 2.0]),
+            (north_first, east_first, [2.0, 1.0, 4.0, 3.0, 6.0, 5.0]),
+            (south_first, east_first, [6.0, 5.0, 4.0, 3.0, 2.0, 1.0]),
+        ] {
+            let grid = grid(&lat, &lon);
+
+            assert_eq!(grid.values, expected, "{lat:?} {lon:?}");
+            assert_eq!(grid.bounds, [11.0, 0.0, 12.0, 2.0], "{lat:?} {lon:?}");
+        }
+    }
+
+    #[test]
+    fn the_three_versions_of_the_format_hold_the_same_grid() {
+        for version in [1, 2, 5] {
+            let attributes = [("scale_factor", 2.0), ("add_offset", 1.0)];
+            let bytes = file_of_version(version, &[1.0, 0.0], &[10.0, 11.0], &attributes, &[1.0, 2.0, 3.0, 4.0]);
+            let grids = read(&bytes).unwrap_or_else(|error| panic!("CDF-{version}: {error}"));
+
+            assert_eq!(grids.len(), 1, "CDF-{version}");
+            assert_eq!(grids[0].name, "u", "CDF-{version}");
+            assert_eq!(grids[0].bounds, [10.0, 0.0, 11.0, 1.0], "CDF-{version}");
+            assert_eq!(grids[0].values, [3.0, 5.0, 7.0, 9.0], "CDF-{version}");
+        }
+    }
+
+    #[test]
+    fn the_types_cdf_5_adds_are_read() {
+        // Their numbers in the specification: 7 NC_UBYTE, 8 NC_USHORT, 9 NC_UINT, 10 NC_INT64, 11 NC_UINT64
+        assert_eq!(number(&[0xfe], 0, 7), 254.0);
+        assert_eq!(number(&[0xff, 0xfe], 0, 8), 65_534.0);
+        assert_eq!(number(&[0xff, 0xff, 0xff, 0xfe], 0, 9), 4_294_967_294.0);
+        assert_eq!(number(&(-2_i64).to_be_bytes(), 0, 10), -2.0);
+        assert_eq!(number(&(1_u64 << 63).to_be_bytes(), 0, 11), 9_223_372_036_854_775_808.0);
+        assert_eq!([7, 8, 9, 10, 11].map(type_size), [1, 2, 4, 8, 8].map(Some));
     }
 
     #[test]

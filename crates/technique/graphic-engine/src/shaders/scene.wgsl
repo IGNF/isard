@@ -100,9 +100,9 @@ fn sky_hidden(p: vec3<f32>, normal: vec3<f32>) -> f32 {
 // control flow, as `sky_hidden`'s (no branch around them: WGSL takes `textureSampleCompare` in uniform control flow
 // only)
 fn shadow(p: vec3<f32>, normal: vec3<f32>) -> f32 {
+  let facing = max(abs(dot(normal, shade.sun.xyz)), 0.05);
   // The point tested is moved off its surface by a texel and a half of the sun's map, so that the surface does not
   // shade itself where the sun grazes it
-  let facing = max(abs(dot(normal, shade.sun.xyz)), 0.05);
   let q = p + normal * 1.5 * shade.area.z;
   // A margin against the map's own texels: more on surfaces the sun grazes
   let slope = min(sqrt(max(1.0 - facing * facing, 0.0)) / facing, 20.0);

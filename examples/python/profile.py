@@ -1,7 +1,7 @@
 """Elevation profile: the relief along a line, from Chamonix (1,035 m) up to the Aiguille du Midi (3,842 m), over the
 IGN's orthophotos and relief. The line lies on the relief, its two ends are pins to drag; the relief is sampled along
-it (`elevation_at`, as fine as the relief tiles loaded there: sampled again when finer ones arrive), its length, its
-lowest and highest points, what it climbs and descends printed. `show_at(fraction)` puts a dot on the map at that
+it (`altitude_above_sea`, as fine as the relief tiles loaded there: sampled again when finer ones arrive), its length,
+its lowest and highest points, what it climbs and descends printed. `show_at(fraction)` puts a dot on the map at that
 point of the line, with its altitude."""
 
 import itertools
@@ -40,7 +40,8 @@ def line_of(a, b):
 line = m.add_lines(line_of(*ends), color="#ffcc33", width=4)
 cursor = m.add_circles(collection(), color="#ffcc33", radius=7, stroke_color="#1d2433", stroke_width=2)
 
-# The profile: (where, metres along the line, altitude), the points where the relief is loaded; the sampling under way
+# The profile: (where, metres along the line, altitude above the sea), the points where the relief is loaded; the
+# sampling under way
 profile = []
 sampling = {"round": 0, "at": [], "answers": {}}
 
@@ -84,7 +85,7 @@ def draw(_event=None):
     sampling["at"] = [[a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t] for t in steps]
     sampling["answers"] = {}
     for i, lon_lat in enumerate(sampling["at"]):
-        m.elevation_at(lon_lat, then=lambda e, r=sampling["round"], i=i: sampled(r, i, e))
+        m.altitude_above_sea(lon_lat, then=lambda e, r=sampling["round"], i=i: sampled(r, i, e))
 
 
 def show_at(fraction):

@@ -42,7 +42,7 @@ packages ([its packages](https://github.com/CesiumGS/cesium/tree/HEAD/packages))
 [four packages](https://github.com/iTowns/itowns/tree/HEAD/packages), `Main`, `Geographic`, `Widgets` and `Debug`.
 
 - **`isard-geodesy`** is a crate of its own because another team may maintain it, and because it is used without a map.
-- **`isard-map` defines what a layer is** (the traits `Layer` and `Ground`), the modules of `isard-layers` implement
+- **`isard-map` defines what a layer is** (the traits `Layer` and `ReliefAltitude`), the modules of `isard-layers` implement
   them, and the hosts (`bindings/engine`, `apps/native`) assemble them. `map` never imports `layers`, so there is no
   cycle, and the contract of a layer is in one place (`crates/domain/map/src/map/layer.rs`). deck.gl defines
   [`Layer`](https://github.com/visgl/deck.gl/blob/HEAD/modules/core/src/lib/layer.ts) in its engine and CesiumJS's

@@ -23,6 +23,32 @@ const mapOf = (known: string[]) => {
   return { layers, added, refused };
 };
 
+/** A map that keeps the order of its layers as isard's does, the last on top, each named by its `name` option; what
+ * each layer's `setData` and `setValues` were given is kept too */
+const orderedMap = () => {
+  const stack: { name: string }[] = [];
+  const sent: unknown[][] = [];
+  const add = ({ name }: { name: string }) => {
+    const layer = {
+      name,
+      remove: () => stack.splice(stack.indexOf(layer), 1),
+      moveBefore: (other: typeof layer | undefined) => {
+        stack.splice(stack.indexOf(layer), 1);
+        stack.splice(other ? stack.indexOf(other) : stack.length, 0, layer);
+      },
+      setData: (data: unknown) => sent.push(['data', data]),
+      setValues: (values: unknown) => sent.push(['values', values]),
+    };
+
+    stack.push(layer);
+
+    return layer;
+  };
+  const layers = new Layers({ map: { add: add as never }, evaluate: () => undefined, onRefused: () => undefined });
+
+  return { layers, sent, order: () => stack.map(({ name }) => name) };
+};
+
 const circles: MapLayer = { id: 'a', type: 'circles' };
 const wrong: MapLayer = { id: 'b', type: 'circle' };
 const lines: MapLayer = { id: 'c', type: 'lines' };
@@ -47,5 +73,47 @@ describe('layers', () => {
 
     layers.set([{ id: 'b', type: 'circles' }, lines]);
     expect(added).toEqual(['lines', 'circles']);
+  });
+
+  test("the layers in the app's order, bottom first, after one is built again or their list is reordered", () => {
+    const { layers, order } = orderedMap();
+    const [a, b, c] = ['a', 'b', 'c'].map((name): MapLayer => ({ id: name, type: 'lines', name })) as [
+      MapLayer,
+      MapLayer,
+      MapLayer,
+    ];
+
+    layers.set([a, b, c]);
+    expect(order()).toEqual(['a', 'b', 'c']);
+
+    // The middle one built again: it comes on top of the map, then back to its place
+    layers.set([a, { ...b, width: 4 }, c]);
+    expect(order()).toEqual(['a', 'b', 'c']);
+
+    layers.set([c, a, { ...b, width: 4 }]);
+    expect(order()).toEqual(['c', 'a', 'b']);
+
+    // The same id twice: its last place
+    layers.set([c, a, { ...b, width: 4 }, c]);
+    expect(order()).toEqual(['a', 'b', 'c']);
+  });
+
+  test('values taken away with new data: the layer goes back to its own color', () => {
+    const { layers, sent } = orderedMap();
+    const data = { type: 'FeatureCollection', features: [] };
+    const layer: MapLayer = { id: 'a', type: 'circles', data, values: [1, 2] };
+
+    layers.set([layer]);
+    expect(sent).toEqual([['values', Float32Array.of(1, 2)]]);
+
+    layers.set([{ id: 'a', type: 'circles', data }]);
+    expect(sent.slice(1)).toEqual([
+      ['data', data],
+      ['values', undefined],
+    ]);
+
+    // None before, none now: the data alone
+    layers.set([{ id: 'a', type: 'circles', data: { ...data, name: 'new' } }]);
+    expect(sent).toHaveLength(4);
   });
 });

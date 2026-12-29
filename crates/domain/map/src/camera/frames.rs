@@ -101,18 +101,21 @@ impl View {
         plane.lerp(self.sphere(m), self.globe.factor)
     }
 
-    /// A Mercator point's position on the ground (`position`), and the way up there: the plane's vertical and the
-    /// sphere's normal, blended as the layers draw them (`PROJECT`)
+    /// The way up at a place, given the unit vector of its vertical (ECEF axes, asked for on the globe alone): the
+    /// plane's vertical and the globe's, blended as the shaders do (`project_up`)
+    fn up(&self, vertical: impl FnOnce() -> DVec3) -> DVec3 {
+        if self.plane.is_some() || self.globe.factor <= 0.0 {
+            return DVec3::Z;
+        }
+
+        DVec3::Z.lerp(self.globe.local(vertical()), self.globe.factor)
+    }
+
+    /// A Mercator point's position on the ground (`position`), and the way up there (`up`)
     pub(super) fn ground_and_up(&self, m: DVec2, shift: f64) -> (DVec3, DVec3) {
         let ground = self.position(m, shift);
 
-        if self.plane.is_some() || self.globe.factor <= 0.0 {
-            return (ground, DVec3::Z);
-        }
-
-        let normal = self.sphere(m) / self.globe.radius + DVec3::Z;
-
-        (ground, DVec3::Z.lerp(normal, self.globe.factor))
+        (ground, self.up(|| unit(m)))
     }
 
     /// The Mercator point of a place on the local frame's plane (pixels): `position`'s inverse off the globe
@@ -186,7 +189,7 @@ impl View {
     }
 
     /// Position in the local frame of a Mercator point `h` pixels above the ground, on the world's copy nearest to
-    /// the center: up the plane's vertical and the sphere's normal, blended as the layers draw it (`PROJECT`)
+    /// the center: up the plane's vertical and the sphere's normal, blended as the shaders do (`project_up`)
     #[must_use]
     pub fn surface(&self, m: DVec2, h: f64) -> DVec3 {
         if let Some(plane) = &self.plane {
@@ -332,15 +335,9 @@ impl View {
         let m = mercator(g.x, g.y);
         let k = self.pixels_per_metre(g.y);
         let shift = -(m.x - self.center.x).round();
-        let mut u = DVec3::Z;
+        let up = self.up(|| geodesy::enu(g.x, g.y)[2]);
 
-        if self.globe.factor > 0.0 {
-            let up = geodesy::enu(g.x, g.y)[2];
-
-            u = u.lerp(self.globe.local(up), self.globe.factor);
-        }
-
-        self.position(m, shift) + u * (g.z * k)
+        self.position(m, shift) + up * (g.z * k)
     }
 
     /// Whether a sphere (local frame, radius in pixels) lies wholly behind the globe as the camera sees it: inside the

@@ -11,7 +11,7 @@ const turbines = map.addModels({
   ],
 });
 turbines.setInstances(moved); // instances moved, added, removed: the file stays on the GPU
-map.pickFeature(point, { layers: [turbines] }); // { layer: turbines, index, feature: undefined }
+await map.pickFeature(point, { layers: [turbines] }); // { layer: turbines, index, feature: undefined }
 ```
 
 ```python [Python]

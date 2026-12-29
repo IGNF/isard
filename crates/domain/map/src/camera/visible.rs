@@ -305,16 +305,14 @@ fn visit(grid: &Grid, view: &View, bounds: Bounds, block: (u32, u32, u32, u32), 
     let hi = grid.min + (DVec2::new(f64::from(x1), f64::from(y1)) + reach) * grid.size;
     let mut corners = [DVec3::ZERO; 18];
 
-    // Three by three points across the block, at the lowest then the highest altitude
-    for (k, corner) in corners.iter_mut().enumerate() {
-        let (i, j) = (k % 3, (k / 3) % 3);
-        let height = if k < 9 { lowest } else { highest };
-        let m = lo + (hi - lo) * DVec2::new(i as f64, j as f64) / 2.0;
-
+    // Three by three points across the block, each at the lowest and at the highest altitude
+    for (k, corner) in corners.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+        let m = lo + (hi - lo) * DVec2::new((k % 3) as f64, (k / 3) as f64) / 2.0;
         let (ground, up) = view.ground_and_up(m, world_shift);
 
-        *corner = ground + up * height;
+        *corner = [ground + up * lowest, ground + up * highest];
     }
+
     let (seen, whole) = Frustum::cover(&view.view_proj, &corners, planes);
 
     if !seen {

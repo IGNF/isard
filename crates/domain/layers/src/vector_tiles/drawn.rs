@@ -686,7 +686,7 @@ impl VectorLayer {
                     pattern: values.pattern,
                     zoom: [
                         whole as f32,
-                        (camera.zoom - whole) as f32,
+                        tiles::pattern_fade(camera.zoom),
                         values.atlas.0 as f32,
                         values.atlas.1 as f32,
                     ],

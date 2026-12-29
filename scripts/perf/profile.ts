@@ -20,7 +20,8 @@
  *   bun run profile --before='map.setSun(undefined)'   run on the page's map before the moves (what a part costs)
  *   bun run profile --wait=30000           left longer to load before the moves (default 15 s)
  *
- * Reading the output: per page, a line per phase of the moves, then the GPU's costliest parts.
+ * Reading the output: per page, a line per phase of the moves, then the GPU's costliest parts. Exits 1 when a page threw
+ * or gave no profile.
  *
  *   phase       fps  drawn   frame p50/p95 ms   draws  programs  textures  state   CPU p50/p95 ms  GPU p50/p95 ms  GPU ms/s
  *   pan          60     60         16.7/18.2       35         9        20     140         2.1/3.4         4.0/5.1       240
@@ -44,6 +45,7 @@ import { gpuFlags, proxyFlags, systemChrome, uncappedFlags } from '../shared/chr
 import { takeMeasureLock } from '../shared/measure-lock.ts';
 import { serveFiles } from '../shared/server.ts';
 import { mean, percentile, sum } from '../shared/stats.ts';
+import { eachTimingOnce } from './gpu-timings.ts';
 
 const args = readArgs();
 // The checkout measured: this one, or another's build (`--root`: `perf:main` measures main with the checkout's script)
@@ -99,7 +101,7 @@ const PROBE = `
 `;
 
 /** The moves and their measures, run in the page: per frame its time, its WebGL calls, the engine's CPU time ('render'),
- * the GPU time of the last frame measured and its parts */
+ * the GPU time of the last frame measured and its parts (each frame's once: `eachTimingOnce`) */
 const MOVES = `async () => {
   const map = window.__isardMaps[0];
   // A layer's kind by its methods, the first it has (a bundle minifies the classes' names): the vector tiles, the
@@ -130,6 +132,7 @@ const MOVES = `async () => {
   const off = map.on('render', ({ ms }) => cpu.push(ms));
   const phases = [];
   let camera = start;
+  const once = (${eachTimingOnce})();
   for (const [name, change, ms] of steps) {
     camera = { ...camera, ...change };
     const frames = [];
@@ -140,8 +143,7 @@ const MOVES = `async () => {
     const loop = (t) => {
       const calls = window.__profile.calls;
       window.__profile.calls = {};
-      const timings = gpu ? map.gpuTimings() : undefined;
-      frames.push({ gap: t - last, calls, gpu: timings && timings.frame !== frames.at(-1)?.gpu?.frame ? timings : undefined });
+      frames.push({ gap: t - last, calls, gpu: gpu ? once(map.gpuTimings()) : undefined });
       last = t;
       if (run) requestAnimationFrame(loop);
     };
@@ -202,6 +204,11 @@ const callsOf = (frames: Frame[]) => {
 for (const target of pages) {
   const page = await browser.newPage();
 
+  // As `perf.ts`: a page that threw may draw less, its numbers are printed and the run fails
+  page.on('pageerror', (error) => {
+    console.error(`${target}: page error: ${error}`);
+    process.exitCode = 1;
+  });
   await page.evaluateOnNewDocument(PROBE);
   await page.goto(target.startsWith('http') ? target : `${origin}/examples/${target}/`, {
     waitUntil: 'load',
@@ -216,7 +223,8 @@ for (const target of pages) {
   const result: unknown = await page.evaluate(`(${MOVES})()`);
 
   if (!isProfile(result)) {
-    console.log(`${target}: no profile`);
+    console.error(`${target}: no profile`);
+    process.exitCode = 1;
     await page.close();
     continue;
   }

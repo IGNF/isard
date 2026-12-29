@@ -65,6 +65,15 @@ impl Georef {
     }
 }
 
+/// How an image's colors stand with its alpha, the last of its bands
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Alpha {
+    /// The colors are as they were before the alpha (TIFF's unassociated alpha)
+    Straight,
+    /// The colors are already multiplied by it (TIFF's associated alpha)
+    Premultiplied,
+}
+
 /// A georeferenced image
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Raster {
@@ -75,8 +84,8 @@ pub(crate) struct Raster {
     pub georef: Georef,
     /// The samples that mean no data (GDAL's tag)
     pub nodata: Option<f64>,
-    /// Whether its colors are already multiplied by its alpha (TIFF's associated alpha)
-    pub premultiplied: bool,
+    /// None if its last band is no alpha: a fourth one can be the infrared
+    pub alpha: Option<Alpha>,
 }
 
 /// Its GeoKeys' CRS (a projected one, else a geographic one; an error for none or one not built in) and whether a pixel
@@ -151,11 +160,27 @@ impl Raster {
             .find_tag(Tag::GdalNodata)
             .map_err(at)?
             .and_then(|v| v.into_string().ok());
-        let premultiplied = decoder
+        // Four bands say nothing of the last one: only this tag declares an alpha, as GDAL reads it
+        let extra = decoder
             .find_tag(Tag::ExtraSamples)
             .map_err(at)?
             .and_then(|v| v.into_u16_vec().ok())
-            .is_some_and(|extra| extra.first() == Some(&ExtraSamples::AssociatedAlpha.to_u16()));
+            .unwrap_or_default();
+        let alpha = match extra.last().copied().and_then(ExtraSamples::from_u16) {
+            Some(ExtraSamples::AssociatedAlpha) => Some(Alpha::Premultiplied),
+            Some(ExtraSamples::UnassociatedAlpha) => Some(Alpha::Straight),
+            _ => None,
+        };
+        let stored = decoder
+            .find_tag_unsigned::<usize>(Tag::SamplesPerPixel)
+            .map_err(at)?
+            .unwrap_or(1);
+
+        if stored > bands {
+            // The `tiff` crate gives the colors alone of an image declared red, green, blue and other bands
+            eprintln!("{}: {bands} of its {stored} bands read", path.display());
+        }
+
         let ([sx, sy, ..], [i, j, _, x, y, ..]) = (scale.as_slice(), tie.as_slice()) else {
             return Err(format!("{}: no pixel scale or tie point", path.display()));
         };
@@ -180,7 +205,7 @@ impl Raster {
             nodata: nodata.and_then(|text| no_data(text.trim_matches('\0'), matches!(samples, Samples::F32(_)))),
             samples,
             georef: Georef { crs, origin, pixel },
-            premultiplied,
+            alpha: alpha.filter(|_| stored == bands),
         })
     }
 
@@ -234,11 +259,12 @@ impl Raster {
         ]
     }
 
-    /// Its image and tags through an encoder of the color type `C`; a fourth band after three colors is their alpha
+    /// Its image and tags through an encoder of the color type `C`, `extra` the bands past those of `C`
     fn encode<C: ColorType, W: Write + Seek, K: TiffKind>(
         &self,
         encoder: &mut TiffEncoder<W, K>,
         data: &[C::Inner],
+        extra: &[ExtraSamples],
     ) -> tiff::TiffResult<()>
     where
         [C::Inner]: TiffValue,
@@ -246,13 +272,8 @@ impl Raster {
         let mut image = encoder.new_image::<C>(self.width, self.height)?;
         let g = self.georef;
 
-        if self.bands == 4 {
-            // Undeclared, the fourth band has no meaning for GDAL, and the holes are black
-            image.extra_samples(&[if self.premultiplied {
-                ExtraSamples::AssociatedAlpha
-            } else {
-                ExtraSamples::UnassociatedAlpha
-            }])?;
+        if !extra.is_empty() {
+            image.extra_samples(extra)?;
         }
 
         image
@@ -276,16 +297,27 @@ impl Raster {
     /// Its samples through an encoder, by their type and bands
     fn encode_samples<W: Write + Seek, K: TiffKind>(&self, encoder: TiffEncoder<W, K>) -> Result<(), String> {
         let encoder = &mut encoder.with_compression(Compression::Deflate(DeflateLevel::Balanced));
+        // Undeclared, an alpha has no meaning for GDAL, and the holes are black
+        let alpha: &[ExtraSamples] = match self.alpha {
+            Some(Alpha::Straight) => &[ExtraSamples::UnassociatedAlpha],
+            Some(Alpha::Premultiplied) => &[ExtraSamples::AssociatedAlpha],
+            None => &[],
+        };
+        // Four bands without an alpha are a first one and three others: `read` would not get the fourth of an image
+        // declared as colors
+        let others = &[ExtraSamples::Unspecified; 3];
         let written = match (&self.samples, self.bands) {
-            (Samples::U8(v), 1) => self.encode::<colortype::Gray8, _, _>(encoder, v),
-            (Samples::U8(v), 3 | 4) => self.encode::<colortype::RGB8, _, _>(encoder, v),
-            (Samples::U16(v), 1) => self.encode::<colortype::Gray16, _, _>(encoder, v),
-            (Samples::U16(v), 3 | 4) => self.encode::<colortype::RGB16, _, _>(encoder, v),
-            (Samples::I16(v), 1) => self.encode::<colortype::GrayI16, _, _>(encoder, v),
-            (Samples::I32(v), 1) => self.encode::<colortype::GrayI32, _, _>(encoder, v),
-            (Samples::F32(v), 1) => self.encode::<colortype::Gray32Float, _, _>(encoder, v),
-            (Samples::F32(v), 3) => self.encode::<colortype::RGB32Float, _, _>(encoder, v),
-            (Samples::F64(v), 1) => self.encode::<colortype::Gray64Float, _, _>(encoder, v),
+            (Samples::U8(v), 4) if self.alpha.is_none() => self.encode::<colortype::Gray8, _, _>(encoder, v, others),
+            (Samples::U16(v), 4) if self.alpha.is_none() => self.encode::<colortype::Gray16, _, _>(encoder, v, others),
+            (Samples::U8(v), 1) => self.encode::<colortype::Gray8, _, _>(encoder, v, &[]),
+            (Samples::U8(v), 3 | 4) => self.encode::<colortype::RGB8, _, _>(encoder, v, alpha),
+            (Samples::U16(v), 1) => self.encode::<colortype::Gray16, _, _>(encoder, v, &[]),
+            (Samples::U16(v), 3 | 4) => self.encode::<colortype::RGB16, _, _>(encoder, v, alpha),
+            (Samples::I16(v), 1) => self.encode::<colortype::GrayI16, _, _>(encoder, v, &[]),
+            (Samples::I32(v), 1) => self.encode::<colortype::GrayI32, _, _>(encoder, v, &[]),
+            (Samples::F32(v), 1) => self.encode::<colortype::Gray32Float, _, _>(encoder, v, &[]),
+            (Samples::F32(v), 3) => self.encode::<colortype::RGB32Float, _, _>(encoder, v, &[]),
+            (Samples::F64(v), 1) => self.encode::<colortype::Gray64Float, _, _>(encoder, v, &[]),
             (_, bands) => return Err(format!("{bands} bands: not written")),
         };
 
@@ -347,7 +379,7 @@ pub(crate) mod tests {
                 pixel: DVec2::splat(5.0),
             },
             nodata: Some(-9999.0),
-            premultiplied: false,
+            alpha: None,
         }
     }
 
@@ -387,7 +419,7 @@ pub(crate) mod tests {
                 pixel: DVec2::splat(0.5),
             },
             nodata: None,
-            premultiplied: false,
+            alpha: None,
         };
 
         raster.write(&path).unwrap();
@@ -404,26 +436,52 @@ pub(crate) mod tests {
     fn an_alpha_is_declared_as_it_is() {
         let path = temporary("rgba.tif");
 
-        for premultiplied in [false, true] {
+        // TIFF 6: 1 for an associated alpha, 2 for an unassociated one
+        for (alpha, declared) in [(Alpha::Premultiplied, 1), (Alpha::Straight, 2)] {
             let raster = Raster {
                 width: 2,
                 height: 1,
                 bands: 4,
                 samples: Samples::U8(vec![255, 0, 0, 255, 0, 0, 0, 0]),
                 nodata: None,
-                premultiplied,
+                alpha: Some(alpha),
                 ..heights()
             };
 
             raster.write(&path).unwrap();
 
             let mut decoder = Decoder::new(BufReader::new(File::open(&path).unwrap())).unwrap();
-            // TIFF 6: 1 for an associated alpha, 2 for an unassociated one
             let extra = decoder.get_tag_u16_vec(Tag::ExtraSamples).unwrap();
             let read = Raster::read(&path, "--from", None).unwrap();
 
             std::fs::remove_file(&path).unwrap();
-            assert_eq!(extra, [if premultiplied { 1 } else { 2 }]);
+            assert_eq!(extra, [declared]);
+            assert_eq!(read, raster);
+        }
+    }
+
+    #[test]
+    fn an_infrared_band_is_no_alpha() {
+        let path = temporary("infrared.tif");
+
+        for samples in [
+            Samples::U8(vec![90, 80, 70, 200, 40, 50, 60, 0]),
+            Samples::U16(vec![900, 800, 700, 2000, 400, 500, 600, 0]),
+        ] {
+            let raster = Raster {
+                width: 2,
+                height: 1,
+                bands: 4,
+                samples,
+                nodata: Some(0.0),
+                ..heights()
+            };
+
+            raster.write(&path).unwrap();
+
+            let read = Raster::read(&path, "--from", None).unwrap();
+
+            std::fs::remove_file(&path).unwrap();
             assert_eq!(read, raster);
         }
     }

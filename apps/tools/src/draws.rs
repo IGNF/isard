@@ -10,7 +10,7 @@
 //!
 //!   isard draws [--center <lon,lat>] [--zoom <z>] [--pitch <deg>] [--bearing <deg>] [--size <w>x<h>] [--blocks <n>]
 
-use crate::{Args, Report};
+use crate::{Args, Lines};
 use glam::DVec2;
 use isard_geodesy::crs::lon_lat;
 use isard_geodesy::crs::web_mercator_metres_at;
@@ -328,7 +328,7 @@ fn passes(list: &DrawList) -> String {
 }
 
 /// A layer's draw list, as a backend reads it
-fn list(out: &mut Report, ledger: &Ledger, (name, list, resources): (&str, &DrawList, &dyn Resources)) {
+fn list(out: &mut Lines, ledger: &Ledger, (name, list, resources): (&str, &DrawList, &dyn Resources)) {
     out.line(&format!(
         "{name}: {} draws, in the passes {}",
         list.count(),
@@ -378,9 +378,12 @@ fn list(out: &mut Report, ledger: &Ledger, (name, list, resources): (&str, &Draw
 }
 
 /// The frame's passes, as the graph walks them: each one's view, target and parts
-fn frame(out: &mut Report, nodes: &[Drawn<View>], names: &[(&DrawList, &str)]) {
-    out.line(&format!("frame (isard_graphic_engine::renderer::frame::walk over isard_graphic_engine::renderer::graph::FRAME): {} passes",
-        nodes.len()));
+fn frame(out: &mut Lines, nodes: &[Drawn<View>], names: &[(&DrawList, &str)]) {
+    out.line(&format!(
+        "frame (isard_graphic_engine::renderer::frame::walk over isard_graphic_engine::renderer::graph::FRAME): \
+         {} passes",
+        nodes.len()
+    ));
 
     for (i, node) in nodes.iter().enumerate() {
         let target = node.target.as_ref().map_or("into the frame".to_owned(), |t| {
@@ -462,7 +465,7 @@ pub(crate) fn run(args: &Args) -> Result<String, String> {
     circles.prepare(&frame_state);
 
     let center = lon_lat(camera.center);
-    let mut out = Report::default();
+    let mut out = Lines::default();
 
     out.line(&format!(
         "{n} × {n} blocks and {} circles at {:.4}, {:.4}, zoom {:.1}, pitch {:.0}°, prepared for a frame of {} × {} \

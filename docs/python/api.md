@@ -69,7 +69,7 @@ Python with a few rules:
 | `(p) => p.hauteur ?? 6` | `prop("hauteur", 6)`; a longer function: `js("(p) => …")` |
 | `OPENFREEMAP_STYLES.liberty`, `isStreet` | `ref("OPENFREEMAP_STYLES.liberty")`, `ref("isStreet")` |
 | `new Marker({ draggable: true })` | `m.new("Marker", draggable=True)` |
-| `await map.elevationAt(…)`, a value back | `m.elevation_at(…, then=fn)`: `fn` gets it once the page has answered |
+| `const height = map.elevationAt(…)`, `await map.pick(…)`: a value back | `m.elevation_at(…, then=fn)`, `m.pick(…, then=fn)`: `fn` gets it once the page has answered |
 | `map.on('click', (e) => …)` | `m.on("click", fn)`: `fn` gets the event as plain data |
 | `new Date(…)` (local time) | `datetime(…)` (UTC without a `tzinfo`) |
 

@@ -105,7 +105,9 @@ impl CelestialBody {
 
 impl BodyOptions {
     fn body(&self) -> Result<CelestialBody, String> {
-        let relief = self.relief.unwrap_or((-0.01 * self.radius, 0.01 * self.radius));
+        // Of a radius that is none (refused by the caller, by its name), the sizes not its relief's fault
+        let radius = self.radius.max(0.0);
+        let relief = self.relief.unwrap_or((-0.01 * radius, 0.01 * radius));
         let (lowest, highest) = relief;
 
         if !(lowest <= 0.0 && highest >= 0.0) {

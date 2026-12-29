@@ -9,7 +9,7 @@ either form:
 
 ## Symbols
 
-isard draws no symbol itself: a layer asks the application's **provider** for the image of each symbol it shows, once,
+In a page, isard draws no symbol itself: a layer asks the application's **provider** for the image of each symbol it shows, once,
 and keeps it among the map's images (as MapLibre asks for a style's missing image, `styleimagemissing`). The contract
 is one function, `MilitarySymbolProvider`:
 

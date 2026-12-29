@@ -61,6 +61,7 @@ const App = () => {
           the map's time.
         </p>
         <p>{followed === undefined ? 'Click a van to follow it' : `Following van ${followed + 1}`}</p>
+        <p className="credit">Walkers: Cesium Man, © 2017 Cesium, CC BY 4.0. Vans: Kenney (Car Kit), CC0.</p>
       </div>
     </>
   );

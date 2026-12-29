@@ -10,12 +10,17 @@ const withData = (layer: Layer): ((data: FeatureData) => void) | undefined => {
 };
 
 /** A value per feature colored by the layer's `ramp` (`values`, numbers, null for none), set on a layer that takes
- * them (`setValues`) */
+ * them (`setValues`); without them, the layer goes back to its own color */
 const setValues = (layer: Layer, values: unknown): void => {
   const set: unknown = Reflect.get(layer, 'setValues');
 
-  if (typeof set !== 'function' || !Array.isArray(values)) return;
-  Reflect.apply(set, layer, [Float32Array.from(values, (v) => (typeof v === 'number' ? v : Number.NaN))]);
+  if (typeof set !== 'function') return;
+
+  const numbers = Array.isArray(values)
+    ? Float32Array.from(values, (v) => (typeof v === 'number' ? v : Number.NaN))
+    : undefined;
+
+  Reflect.apply(set, layer, [numbers]);
 };
 
 /** Whether a value is an object with a `type`, as the data of a GeoJSON the app wrote; the SDK's `isFeatureData`
@@ -33,8 +38,8 @@ interface LayersOptions {
 /** The map's layers, as the app's: by id, each with its options as JSON */
 export class Layers {
   /** A layer the map refused is held without a `layer`: tried again once its options change, not at each change of
-   * another */
-  private readonly held = new Map<string, { layer?: Layer; json: string }>();
+   * another. `valued`: it was given `values` */
+  private readonly held = new Map<string, { layer?: Layer; json: string; valued?: boolean }>();
 
   constructor(private readonly options: LayersOptions) {}
 
@@ -46,7 +51,7 @@ export class Layers {
       this.take(id);
     });
     plan.data.forEach((wanted) => {
-      const layer = this.held.get(wanted.id)?.layer;
+      const { layer, valued } = this.held.get(wanted.id) ?? {};
       const setData = layer && withData(layer);
 
       if (layer && setData && hasType(wanted.data)) {
@@ -54,7 +59,8 @@ export class Layers {
 
         this.attempt(wanted, () => {
           setData(data);
-          setValues(layer, values);
+          // Also to take away those it had
+          if (values !== undefined || valued) setValues(layer, values);
 
           return layer;
         });
@@ -68,11 +74,13 @@ export class Layers {
     [...plan.add, ...plan.rebuild].forEach((wanted) => {
       this.attempt(wanted, () => this.make(wanted));
     });
-    // The app's order, the last on top: each layer under the next one
-    const ordered = layers.flatMap(({ id }) => this.held.get(id)?.layer ?? []);
+    // The app's order, the last on top (an id given twice at its last place). From the top down: each layer goes under
+    // one already in its place
+    const ids = new Set(layers.map(({ id }) => id).reverse());
+    const topDown = [...ids].flatMap((id) => this.held.get(id)?.layer ?? []);
 
-    ordered.slice(0, -1).forEach((layer, i) => {
-      layer.moveBefore(ordered[i + 1]);
+    topDown.slice(1).forEach((layer, i) => {
+      layer.moveBefore(topDown[i]);
     });
   }
 
@@ -95,7 +103,7 @@ export class Layers {
     const json = JSON.stringify(layerSpec(wanted));
 
     try {
-      this.held.set(wanted.id, { layer: make(), json });
+      this.held.set(wanted.id, { layer: make(), json, valued: wanted.values !== undefined });
     } catch (error) {
       this.take(wanted.id);
       this.held.set(wanted.id, { json });
@@ -109,7 +117,7 @@ export class Layers {
       withProperties({ ...spec, type: wanted.type }, this.options.evaluate) as LayerSpec,
     );
 
-    setValues(layer, values);
+    if (values !== undefined) setValues(layer, values);
 
     return layer;
   }

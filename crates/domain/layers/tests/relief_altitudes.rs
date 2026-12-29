@@ -43,12 +43,16 @@ fn tile_at(z: u8, lon: f64, lat: f64) -> TileId {
 fn a_tile_raised_to_the_ellipsoid_gains_the_geoid_height_proj_gives() {
     let fixture = read("geoid.json");
     let size = SIDE;
-    let failures: Vec<String> = fixture["points"]
-        .as_array()
-        .unwrap()
+    // Not 0: a height replaced by the geoid's, instead of raised by it, would pass
+    let served = 100.0_f32;
+    let points = fixture["points"].as_array().unwrap();
+    let failures: Vec<String> = points
         .iter()
         .filter_map(|point| {
-            let grid = geoid::grids().iter().find(|g| Some(g.name) == point["grid"].as_str())?;
+            let grid = geoid::grids()
+                .iter()
+                .find(|g| Some(g.name) == point["grid"].as_str())
+                .unwrap_or_else(|| panic!("no grid {}", point["grid"]));
             let (lon, lat) = (point["lon"].as_f64().unwrap(), point["lat"].as_f64().unwrap());
             let expected = point["height"].as_f64().unwrap();
             // Level 18: a pixel some 0.4 m across, where the geoid changes by less than a millimetre
@@ -56,17 +60,19 @@ fn a_tile_raised_to_the_ellipsoid_gains_the_geoid_height_proj_gives() {
             let n = f64::from(1u32 << tile.z);
             let local = mercator(lon, lat) * n - DVec2::new(f64::from(tile.x), f64::from(tile.y));
             let (i, j) = ((local.x * size as f64) as usize, (local.y * size as f64) as usize);
-            let mut heights = vec![0.0_f32; size * size];
+            let mut heights = vec![served; size * size];
 
             to_ellipsoid(tile, &mut heights);
 
-            let h = f64::from(heights[j * size + i]);
+            let gained = f64::from(heights[j * size + i] - served);
+            // False for a height that is not a number
+            let is_close = (gained - expected).abs() < grid.max_error_metres + 0.01;
 
-            ((h - expected).abs() >= grid.max_error_metres + 0.01)
-                .then(|| format!("{} at {lon}, {lat}: {h}, PROJ {expected}", grid.name))
+            (!is_close).then(|| format!("{} at {lon}, {lat}: {gained}, PROJ {expected}", grid.name))
         })
         .collect();
 
+    assert!(!points.is_empty());
     assert!(failures.is_empty(), "{failures:#?}");
 
     // Far from every grid: left as served

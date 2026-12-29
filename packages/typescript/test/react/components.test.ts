@@ -5,25 +5,26 @@
  */
 import { expect, test } from 'bun:test';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { act, createElement, type FunctionComponent, type ReactNode } from 'react';
-import { createRoot } from 'react-dom/client';
+import { createElement, type FunctionComponent, type ReactNode } from 'react';
 import { LayerOrder } from '../../src/bind/layers.ts';
+import type { FeatureCollection } from '../../src/data/features.ts';
 import type { GeoMap } from '../../src/map.ts';
+import type { ClipVolumeProps } from '../../src/react/components.api.tsx';
 import { type Binding, MapContext } from '../../src/react/context.ts';
 import * as components from '../../src/react/index.ts';
+import { mounted } from '../shared/react-page.ts';
 
 const FIXTURE = new URL('../../../../tests/fixtures/react-components.json', import.meta.url);
-
-Reflect.set(globalThis, 'IS_REACT_ACT_ENVIRONMENT', true);
 
 /** What the map and its layers were asked, in order */
 let calls: unknown[][] = [];
 let made = 0;
 
-/** A value as the record writes it: a handle by its name, a function as such, data as it is */
+/** A value as the record writes it: a handle by its name, a function as such, an array of numbers as a list, data as it is */
 const written = (value: unknown): unknown => {
   if (typeof value === 'function') return Reflect.get(value, 'handle') ?? 'function';
   if (Array.isArray(value)) return value.map(written);
+  if (value instanceof Float32Array) return [...value];
   if (value && typeof value === 'object')
     return Reflect.get(value, 'handle') ?? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, written(v)]));
 
@@ -76,82 +77,63 @@ const fakeMap = (): GeoMap =>
     },
   ) as GeoMap;
 
-/** The window as React's DOM reads it around a render: no event, no element with the focus */
-const page = { event: undefined, HTMLIFrameElement: class {}, document: { activeElement: null } };
-
-/** The page's element React renders into: the components draw nothing, so it is only listened to */
-const container = (): Element =>
-  ({
-    nodeType: 1,
-    nodeName: 'DIV',
-    tagName: 'DIV',
-    namespaceURI: 'http://www.w3.org/1999/xhtml',
-    ownerDocument: {
-      nodeType: 9,
-      defaultView: page,
-      activeElement: null,
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-    },
-    addEventListener: () => undefined,
-    removeEventListener: () => undefined,
-  }) as unknown as Element;
-
-/** A component's calls through its life: mounted with each props in turn, then unmounted */
-const life = async (component: unknown, ...steps: object[]): Promise<unknown[][][]> => {
+/** A component's calls through its life: mounted with each props in turn, then unmounted. The props are the
+ * component's own: one it does not take does not compile */
+const life = async <P extends object>(component: (props: P) => ReactNode, ...steps: P[]): Promise<unknown[][][]> => {
   const map = fakeMap();
   const binding: Binding = { map, order: new LayerOrder() };
-  const root = createRoot(container());
+  const page = mounted();
   const log: unknown[][][] = [];
-  const render = (props: object): ReactNode =>
-    createElement(
-      MapContext.Provider,
-      { value: binding },
-      createElement(component as FunctionComponent<object>, props),
-    );
+  const render = (props: P): ReactNode =>
+    createElement(MapContext.Provider, { value: binding }, createElement(component as FunctionComponent<P>, props));
 
-  // React's DOM reads the window's current event: there for the test only
-  Reflect.set(globalThis, 'window', page);
   made = 0;
   for (const props of steps) {
     calls = [];
-    await act(async () => root.render(render(props)));
+    await page.render(render(props));
     log.push(calls);
   }
   calls = [];
-  await act(async () => root.unmount());
+  await page.unmount();
   log.push(calls);
-  Reflect.deleteProperty(globalThis, 'window');
 
   return log;
 };
 
-const data = { type: 'FeatureCollection', features: [] };
+const data: FeatureCollection = { type: 'FeatureCollection', features: [] };
+const styleUrl = 'https://styles.test/city.json';
+const box: ClipVolumeProps = { shape: 'box', position: [2, 48], width: 10, length: 10, height: 10 };
 const wgsl = 'fn effect() {}';
 const custom = { id: 'mine', render: () => undefined };
 
 /** Each component with its props in turn: the second a change of style or setting, the third one that makes anew */
 const CASES: Record<string, () => Promise<unknown[][][]>> = {
   Layer: () =>
-    life(
+    life<components.LayerProps>(
       components.Layer,
       { type: 'circles', data, color: '#f00' },
       { type: 'circles', data, color: '#00f', order: 2 },
       { type: 'lines', data, color: '#00f' },
     ),
-  Circles: () => life(components.Circles, { data, radius: 3 }, { data, radius: 4, values: [1] }),
+  Circles: () => life(components.Circles, { data, radius: 3 }, { data, radius: 4, values: Float32Array.of(1) }),
   StreetWind: () =>
-    life(components.StreetWind, { wind: [3, 1] }, { wind: [4, 1], opacity: 0.5 }, { wind: [4, 1], source: 'other' }),
-  ClipVolume: () =>
     life(
-      components.ClipVolume,
-      { kind: 'box', center: [2, 48], size: [10, 10, 10] },
-      { kind: 'box', center: [2, 48], size: [10, 10, 10] },
-      { kind: 'box', center: [2, 48], size: [20, 10, 10], onChange: () => undefined },
+      components.StreetWind,
+      { styleUrl, wind: [3, 1] },
+      { styleUrl, wind: [4, 1], opacity: 0.5 },
+      { styleUrl: 'https://styles.test/other.json', wind: [4, 1] },
     ),
+  ClipVolume: () =>
+    life(components.ClipVolume, box, { ...box, position: [2, 48] }, { ...box, width: 20, onChange: () => undefined }),
   FirstPerson: () =>
-    life(components.FirstPerson, { position: [2, 48] }, { position: [2, 48] }, { position: [2, 48.1], heading: 30 }),
-  Viewshed: () => life(components.Viewshed, { position: [2, 48, 10] }, { position: [2, 48, 12], radius: 500 }),
+    life(
+      components.FirstPerson,
+      { lonLat: [2, 48], bearing: 0 },
+      { lonLat: [2, 48], bearing: 0 },
+      { lonLat: [2, 48.1], bearing: 30 },
+    ),
+  Viewshed: () =>
+    life(components.Viewshed, { position: [2, 48], height: 10 }, { position: [2, 48], height: 12, range: 500 }),
   Effect: () =>
     life(components.Effect, { wgsl, values: [1] }, { wgsl, values: [2], enabled: false }, { wgsl, depth: true }),
   CustomLayer: () =>
@@ -174,7 +156,7 @@ test('panoramas that do not load leave no empty layer on the map', async () => {
   console.error = () => undefined;
   RETURNS.addPanoramas = () => failing;
   try {
-    await life(components.Panoramas, { calibrations: 'missing.csv' });
+    await life(components.Panoramas, { url: 'https://photos.test/{image}.jpg', calibrationUrl: 'missing.csv' });
   } finally {
     Reflect.deleteProperty(RETURNS, 'addPanoramas');
     console.error = said;

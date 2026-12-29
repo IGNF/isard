@@ -74,6 +74,7 @@
         "add",
         {
           "type": "streetWind",
+          "styleUrl": "https://styles.test/city.json",
           "wind": [3, 1]
         }
       ]
@@ -95,8 +96,8 @@
         "layer#1",
         {
           "type": "streetWind",
-          "wind": [4, 1],
-          "source": "other"
+          "styleUrl": "https://styles.test/other.json",
+          "wind": [4, 1]
         }
       ]
     ],
@@ -108,9 +109,11 @@
         "map",
         "setClipVolume",
         {
-          "kind": "box",
-          "center": [2, 48],
-          "size": [10, 10, 10]
+          "shape": "box",
+          "position": [2, 48],
+          "width": 10,
+          "length": 10,
+          "height": 10
         }
       ],
       ["map", "on", "clipvolume", "function"]
@@ -121,9 +124,11 @@
         "map",
         "setClipVolume",
         {
-          "kind": "box",
-          "center": [2, 48],
-          "size": [20, 10, 10]
+          "shape": "box",
+          "position": [2, 48],
+          "width": 20,
+          "length": 10,
+          "height": 10
         }
       ]
     ],
@@ -135,7 +140,8 @@
         "map",
         "setFirstPerson",
         {
-          "position": [2, 48]
+          "lonLat": [2, 48],
+          "bearing": 0
         }
       ]
     ],
@@ -145,8 +151,8 @@
         "map",
         "setFirstPerson",
         {
-          "position": [2, 48.1],
-          "heading": 30
+          "lonLat": [2, 48.1],
+          "bearing": 30
         }
       ]
     ],
@@ -159,7 +165,8 @@
         "setViewshed",
         [
           {
-            "position": [2, 48, 10]
+            "position": [2, 48],
+            "height": 10
           }
         ]
       ]
@@ -170,8 +177,9 @@
         "setViewshed",
         [
           {
-            "position": [2, 48, 12],
-            "radius": 500
+            "position": [2, 48],
+            "height": 12,
+            "range": 500
           }
         ]
       ]

@@ -35,7 +35,8 @@ const INERTIA_SPAN: f64 = 16.0;
 /// The wheel's zoom left under which it is made at once (levels: 0.14 % of the scale, a pixel at the edge of a 1400 px
 /// view), so that the easing ends
 const WHEEL_LAST: f64 = 0.002;
-/// CSS pixels per arrow key press. This value and those of the other keys below are `MapLibre`'s (`KeyboardHandler`)
+/// CSS pixels per arrow key press. `KEY_PAN`, `KEY_BEARING`, `KEY_PITCH` and `KEY_MS` are
+/// `MapLibre`'s (`KeyboardHandler`)
 pub const KEY_PAN: f64 = 100.0;
 /// Degrees per Shift + left or right arrow
 pub const KEY_BEARING: f64 = 15.0;

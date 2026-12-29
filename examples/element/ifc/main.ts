@@ -87,9 +87,12 @@ const describe = (s: Shown, properties: Record<string, unknown>) => {
     });
   };
   const title = document.createElement('p');
+  const kind = document.createElement('b');
   const { class: type, name, storey, ...sets } = properties;
 
-  title.innerHTML = `<b>${type}</b> ${name} · ${s.name}, ${s.layer.getIfc()?.storeys[Number(storey)]?.name ?? ''}`;
+  // As text, not HTML: these names come from the file
+  kind.textContent = String(type);
+  title.append(kind, ` ${name} · ${s.name}, ${s.layer.getIfc()?.storeys[Number(storey)]?.name ?? ''}`);
   Object.entries(sets).forEach(([set, values]) => {
     row([set], true);
     Object.entries(values as Record<string, unknown>).forEach(([key, value]) => {

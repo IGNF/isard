@@ -1,5 +1,7 @@
 """The widget's state as the map gets it: options, layers, data, calls and clicks."""
 
+import json
+
 import geopandas as gpd
 import pytest
 from shapely.geometry import Point
@@ -273,3 +275,86 @@ def test_a_shader_layer_attributes_as_numbers_their_names_kept():
     (options,) = sent[-1]["args"]
     assert options["attributes"] == {"corner_xy": {"data": [0, 0.5, 1], "size": 1, "instanced": True}}
     assert options["uniforms"] == {"tallest": 212}
+
+
+def test_a_layer_option_naming_an_object_of_the_page_makes_the_layer_there():
+    from isard_map import ref
+
+    m = Map()
+    sent = shown(m)
+    raster = m.add_raster(url="https://example.org/{z}/{x}/{y}.png")
+
+    layer = m.add_tiles3d("https://example.org/tileset.json", opacity=None, drape={"raster": raster})
+
+    assert m.layers == []
+    assert sent[-1]["method"] == "add"
+    assert sent[-1]["args"] == [
+        {"type": "tiles3d", "url": "https://example.org/tileset.json", "drape": {"raster": {"$handle": raster._handle}}}
+    ]
+    assert sent[-1]["handle"] == layer._handle
+
+    data = {"type": "FeatureCollection", "features": []}
+    m.add_lines(data, before=raster, stroke_ramp=ref("RAMPS.heat"))
+    (lines,) = sent[-1]["args"]
+    assert lines == {
+        "type": "lines",
+        "data": data,
+        "before": {"$handle": raster._handle},
+        "strokeRamp": {"$isard": "RAMPS.heat"},
+    }
+
+    # The layer has no id of the notebook's, and its values are set on it
+    with pytest.raises(ValueError, match="takes no id"):
+        m.add_lines(data, id="mine", before=raster)
+    with pytest.raises(ValueError, match="set_values"):
+        m.add_lines(data, values=[1, 2], before=raster)
+
+
+def test_a_python_function_is_not_a_layer_option():
+    m = Map()
+
+    with pytest.raises(TypeError, match="prop"):
+        m.add_circles({"type": "FeatureCollection", "features": []}, radius=lambda properties: 3)
+
+
+def test_the_keys_of_nested_options_in_camel_case_those_of_names_kept():
+    m = Map()
+    mask = {"type": "Polygon", "coordinates": [[[2, 48], [3, 48], [3, 49], [2, 48]]]}
+
+    m.add("custom", clip_box={"min_height": 2, "polygons": mask}, uniforms={"u_level": 1}, classes={6: {"line_width": 2}})
+
+    [layer] = m.layers
+    assert layer["clipBox"] == {"minHeight": 2, "polygons": mask}
+    assert layer["uniforms"] == {"u_level": 1}
+    assert layer["classes"] == {"6": {"lineWidth": 2}}
+
+
+def test_a_missing_number_in_a_list_is_none():
+    m = Map()
+    m.add_circles({"type": "FeatureCollection", "features": []}, radius=[1.0, float("nan")], style={"a": [float("nan")]})
+
+    assert m.layers[0]["radius"] == [1.0, None]
+    assert m.layers[0]["style"] == {"a": [None]}
+
+
+@pytest.mark.parametrize("given", [lambda g: g, json.dumps], ids=["dict", "JSON"])
+def test_a_geometry_alone_is_made_a_feature(given):
+    point = {"type": "Point", "coordinates": [2, 48]}
+    several = {"type": "GeometryCollection", "geometries": [point]}
+
+    assert to_geojson(given(point)) == {"type": "Feature", "properties": {}, "geometry": point}
+    assert to_geojson(given(several))["geometry"] == several
+
+
+def test_a_layer_that_is_not_there_is_an_error():
+    m = Map()
+    key = m.add_circles({"type": "FeatureCollection", "features": []})
+
+    with pytest.raises(KeyError, match="no layer 'mesh'"):
+        m.set_data("mesh", {"type": "FeatureCollection", "features": []})
+    with pytest.raises(KeyError, match="no layer 'mesh'"):
+        m.remove("mesh")
+    # A handle has methods of its own
+    with pytest.raises(TypeError, match="remove"):
+        m.remove(m.add_raster(url="u"))
+    assert [layer["id"] for layer in m.layers] == [key]

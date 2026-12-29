@@ -461,7 +461,8 @@ struct Line {
 @group(2) @binding(6) var line_table: texture_2d<f32>;
 ";
 
-/// The volumes' heights: per feature its floor and ceiling (metres), 1 where each is above the sea
+/// The volumes' heights: per feature its floor and ceiling (metres), and what each is
+/// counted from (0 the ground, 1 the sea, 2 the ellipsoid)
 const VOLUME_DECLARATIONS: &str = "@group(3) @binding(1) var volume_heights: texture_2d<f32>;\n";
 
 /// The value a block is colored by (`extrusions.wgsl`'s `block_value`): with a linked network (`blocks.params.y`), the

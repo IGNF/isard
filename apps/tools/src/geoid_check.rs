@@ -3,7 +3,7 @@
 //! and against isard's grids (`isard_geodesy::geoid::height`: within the error the manifest gives the kept nodes, and
 //! a centimetre). Every grid of the manifest has a point: a grid added is tested once its point is.
 
-use crate::Report;
+use crate::Lines;
 use isard_geodesy::geoid::{self, GeoidGrid};
 use serde_json::{Map, Value, json};
 use std::path::Path;
@@ -57,7 +57,7 @@ fn grid_of(point: &Point) -> Result<&'static GeoidGrid, String> {
 
 /// PROJ's heights of points on one PROJ grid
 fn with_proj(proj: &str, points: &[&Point]) -> Result<Vec<f64>, String> {
-    let mut input = Report::default();
+    let mut input = Lines::default();
 
     for p in points {
         input.line(&format!("{} {} 0", p.lon, p.lat));
@@ -144,7 +144,7 @@ pub(crate) fn check(path: &Path, write: bool) -> Result<String, String> {
         .zip(&fresh)
         .filter(|(a, b)| (a.height - b.height).abs() > 1e-4)
         .count();
-    let mut report = Report::default();
+    let mut report = Lines::default();
 
     report.line(&format!(
         "{} geoid points of {} grids: isard within {worst:.3} m of PROJ",
@@ -193,8 +193,8 @@ pub(crate) fn check(path: &Path, write: bool) -> Result<String, String> {
 mod tests {
     use super::*;
 
-    /// Points of the fixture (`tests/fixtures/geoid.json`, which the geodesy crate's tests read whole, every grid's): the
-    /// mainland's grid and an overseas one
+    /// Points of the fixture (`tests/fixtures/geoid.json`, which the geodesy crate's tests read whole, every grid's):
+    /// the mainland's grid and an overseas one
     const POINTS: &str = r#"{"points": [
     {"grid": "raf20", "height": 43.7955, "lat": 48.85, "lon": 2.35, "place": "Paris"},
     {"grid": "martinique", "height": -38.249766, "lat": 14.61, "lon": -61.07, "place": "Fort-de-France"}

@@ -2,7 +2,8 @@
 streets) and people walking round the Arc de Triomphe, each along its path at the map's time (instances with a `path`),
 turned along it, their animations played with the clock (`animation`: the wheels, the steps), the clock running its loop
 again and again (`play`). Over a 3D vector map: OpenFreeMap's Liberty style as geometry, its buildings raised (the arch
-among them), the trees, lamps and street names."""
+among them), the trees, lamps and street names. The walkers: Cesium Man, © 2017 Cesium, CC BY 4.0; the vans: Kenney
+(Car Kit), CC0."""
 
 import heapq
 import itertools

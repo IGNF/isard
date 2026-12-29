@@ -28,7 +28,7 @@ too; the demonstration targets macOS.
 | drag | pans, kept going on release |
 | right drag, or Ctrl or Shift and drag | turns and tilts around what the cursor grabbed |
 | wheel, two-finger scroll, pinch | zooms around the cursor (the wheel eased, the trackpad direct) |
-| double click, with Shift | zooms in by a level around the cursor; out |
+| double click or double tap, with Shift | zooms in by a level around the cursor; out |
 | two-finger rotation | turns |
 | arrows, Shift and arrows | pan; turn and tilt |
 | + - 0 | zoom in, out; face north |

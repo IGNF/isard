@@ -33,8 +33,8 @@ pub struct Atmosphere {
     /// Share of half the field of view below the horizon over which the horizon turns into the fog, 0 to 1 (isard's own
     /// meaning: `MapLibre`'s `horizon-fog-blend` mixes the two colors)
     pub horizon_fog_blend: f32,
-    /// Where the ground's fog starts, as a share of the distance to the far plane: 0 at the eye, 1 no fog (`MapLibre`'s
-    /// `fog-ground-blend`)
+    /// Where the ground's fog starts, as a share of the distance to the far plane: 0 at the eye, 1 no fog (the way
+    /// `MapLibre`'s `fog-ground-blend` goes, whose 0 is the map's center)
     pub fog_ground_blend: f32,
 }
 

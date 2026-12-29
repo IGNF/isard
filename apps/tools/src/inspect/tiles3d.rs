@@ -4,7 +4,7 @@
 //! still encoded, its features' properties (a batch table, `EXT_structural_metadata`) and its animations.
 
 use super::size;
-use crate::Report;
+use crate::Lines;
 use glam::{DMat4, DVec3};
 use isard_layers::city::tiles3d::content::Mesh;
 use isard_layers::city::tiles3d::task::decode;
@@ -31,7 +31,7 @@ fn container(bytes: &[u8]) -> String {
 }
 
 /// What a decoded tile holds
-fn mesh(out: &mut Report, mesh: &Mesh) {
+fn mesh(out: &mut Lines, mesh: &Mesh) {
     let anchor = mesh.anchor;
     let on_earth = anchor.length() > ON_EARTH;
 
@@ -123,7 +123,7 @@ fn mesh(out: &mut Report, mesh: &Mesh) {
 pub(crate) fn report(bytes: &[u8]) -> Result<String, String> {
     // Decoded as a tileset of 3D Tiles 1.0 holds it (glTF's y up), at no transform of its own
     let decoded = decode(bytes, &DMat4::IDENTITY, true)?;
-    let mut out = Report::default();
+    let mut out = Lines::default();
 
     out.line(&format!(
         "{} (isard_layers::city::tiles3d::task::decode)",

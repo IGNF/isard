@@ -72,7 +72,8 @@ usage:
       The files isard loads from third-party hosts by default gathered into <folder>, for a closed network where it
       is served at --base: web-ifc, the labels' fonts, the known vector styles with their sprites and fonts, the
       styles rewritten to take them from the folder (their sources left as they are); --only a part of them,
-      --last-code the fonts' last character (0x24f: Latin only; default the first 65,536 characters). Prints what to give the map
+      --last-code the fonts' last character (0x24f: Latin only; default the first 65,536 characters). Prints what to
+      give the map
 
 Parts of isard on their own, without the map nor a GPU:
   isard inspect <file> [--page <file>] [--chunk <file>]
@@ -91,11 +92,11 @@ Parts of isard on their own, without the map nor a GPU:
 CRSs: EPSG:4326, EPSG:3857, Lambert-93 (EPSG:2154), CC42 to CC50 (3942 to 3950), the UTM zones (326xx, 327xx,
 258xx), the overseas grids (5490, 2972, 2975, 4471, 4467), the polar grids (3413, 3995, 3031, 32661, 32761)";
 
-/// What a command prints, or a program's input, written line by line
+/// A text written line by line: what a command prints, or the input of a program it runs
 #[derive(Default)]
-pub(crate) struct Report(String);
+pub(crate) struct Lines(String);
 
-impl Report {
+impl Lines {
     pub fn line(&mut self, line: &str) {
         self.0.push_str(line);
         self.0.push('\n');

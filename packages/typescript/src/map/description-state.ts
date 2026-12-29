@@ -6,7 +6,7 @@
  */
 
 import { applyLayerChange, type BoundLayerSpec, type LayerChange, layerChange } from '../bind/layers.ts';
-import { IGN_PRESETS } from '../cartography/geoplateforme.ts';
+import { withPreset } from '../cartography/geoplateforme.ts';
 import { VectorTiles } from '../cartography/vectortiles.ts';
 import { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
@@ -49,10 +49,6 @@ const keysOf = (specs: readonly DescribedLayer[]): string[] => {
     return `${spec.type}:${n}`;
   });
 };
-
-/** A description with its preset's settings under its own */
-const expanded = <T extends Pick<GeoMapOptions, 'preset'>>(spec: T): T =>
-  spec.preset ? { ...IGN_PRESETS[spec.preset], ...spec } : spec;
 
 /** A layer of the next description: the one it is on the map now, if any, and what brings it there (undefined: kept as
  * it is) */
@@ -154,7 +150,7 @@ export class DescriptionState {
 
   /** The options the map was made with, its credits placed by itself, its described controls */
   started(options: GeoMapOptions, credits: Control | undefined, controls: { spec: ControlSpec; control: Control }[]) {
-    this.scene = sceneOf(expanded(options));
+    this.scene = sceneOf(withPreset(options));
     this.defaultCredits = credits;
     this.controls = controls;
   }
@@ -191,7 +187,7 @@ export class DescriptionState {
    * descriptions given before; resolves once they are there. A layer that cannot be read rejects, the layers left as
    * they were */
   async setSpec(given: MapDescription): Promise<void> {
-    const next = expanded(given);
+    const next = withPreset(given);
     const scene = sceneOf(next);
 
     applyScene(this.map, this.scene, scene);

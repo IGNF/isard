@@ -22,7 +22,7 @@
  * and bounds; the images its base color textures use; its animations' names. Lines are not drawn by isard: left out.
  */
 
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type Document, type Material, type Node, NodeIO, type Primitive } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, type Transform } from '@gltf-transform/extensions';
@@ -30,11 +30,10 @@ import { draco, meshopt } from '@gltf-transform/functions';
 import { $ } from 'bun';
 import draco3d from 'draco3dgltf';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
+import { installedVersion } from './installed-version.ts';
 
 const root = join(import.meta.dir, '../..');
 const data = 'crates/technique/graphic-engine/data';
-const version = (name: string) =>
-  (JSON.parse(readFileSync(join(root, 'node_modules', name, 'package.json'), 'utf8')) as { version: string }).version;
 
 /** glTF-Sample-Assets' commit the models are taken from */
 const KHRONOS = 'e124e8d8d7330a5372bc2b4d00d39a4a9d7997ea';
@@ -309,7 +308,7 @@ for (const [file, source] of MODELS) {
 const fixture = {
   $comment:
     'Made by `bun scripts/test/gltf-fixture.ts` from the reference reader; never edited by hand. Each model: its triangle primitives and point primitives in the order of the scene walked depth first, each node once a use',
-  reference: `@gltf-transform/core ${version('@gltf-transform/core')}, draco3dgltf ${version('draco3dgltf')}, meshoptimizer ${version('meshoptimizer')}`,
+  reference: `@gltf-transform/core ${installedVersion('@gltf-transform/core')}, draco3dgltf ${installedVersion('draco3dgltf')}, meshoptimizer ${installedVersion('meshoptimizer')}`,
   khronos: `KhronosGroup/glTF-Sample-Assets ${KHRONOS}`,
   tolerance: {
     position: 1e-4,

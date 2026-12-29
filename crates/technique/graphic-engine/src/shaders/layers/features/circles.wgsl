@@ -74,9 +74,9 @@ fn vertex(p: Point) -> CircleOut {
 
   if (circles.params.x > 0.5) {
     // Pixels at the camera's scale, laid on the ground around the point
-    let plane = point + corner * extent / pixel_ratio();
+    let moved = corner * extent / pixel_ratio();
 
-    c = view.matrix * vec4<f32>(project_up(plane, merc, h), 1.0);
+    c = view.matrix * vec4<f32>(project_up(point + moved, merc + moved / view.up.w, h), 1.0);
   } else {
     c = view.matrix * vec4<f32>(project_up(point, merc, h), 1.0);
     // A vector style's circles as MapLibre's (`circle-pitch-scale: map`): the style's size at the center's distance,
@@ -99,8 +99,8 @@ fn vertex(p: Point) -> CircleOut {
 fn fragment(in: CircleOut) -> @location(0) vec4<f32> {
   let d = length(in.offset);
   let w = max(fwidth(d), 1e-3);
-  // As MapLibre's: the edge fades over the larger of its blur and a pixel, ending at the outer radius; the fill fades
-  // into the stroke over the same width, ending at the radius
+  // As MapLibre's: the edge fades over the larger of its blur and a pixel, ending half a pixel past the outer radius;
+  // the fill fades into the stroke over the same width, ending half a pixel past the radius
   let fade = max(in.radii.z, w);
   let outside = smoothstep(in.radii.y + w * 0.5 - fade, in.radii.y + w * 0.5, d);
 
@@ -114,9 +114,10 @@ fn fragment(in: CircleOut) -> @location(0) vec4<f32> {
     smoothstep(in.radii.x + w * 0.5 - fade, in.radii.x + w * 0.5, d),
     in.radii.y > in.radii.x,
   );
-  let c = mix(in.fill, in.stroke, stroked);
+  // Mixed premultiplied, as MapLibre's: a transparent fill gives the stroke none of its color
+  let c = mix(vec4<f32>(in.fill.rgb * in.fill.a, in.fill.a), vec4<f32>(in.stroke.rgb * in.stroke.a, in.stroke.a), stroked);
 
-  return vec4<f32>(c.rgb, c.a * (1.0 - outside));
+  return vec4<f32>(c.rgb / max(c.a, 1e-4), c.a * (1.0 - outside));
 }
 
 // The picking pass: the feature's color over its disc

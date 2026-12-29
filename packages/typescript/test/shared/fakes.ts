@@ -540,6 +540,13 @@ export class FakeElement {
     });
   }
 
+  replaceChildren(...children: FakeElement[]): void {
+    [...this.children].forEach((child) => {
+      child.remove();
+    });
+    this.append(...children);
+  }
+
   remove(): void {
     if (!this.parent) return;
     this.parent.children = this.parent.children.filter((c) => c !== this);
@@ -552,6 +559,10 @@ export class FakeElement {
 
   getAttribute(name: string): string | null {
     return this.attributes.get(name) ?? null;
+  }
+
+  hasAttribute(name: string): boolean {
+    return this.attributes.has(name);
   }
 
   addEventListener(type: string, handler: Handler): void {
@@ -614,6 +625,15 @@ class FakeDocument {
   head = new FakeElement('head');
   createElement(tag: string): FakeElement {
     return new FakeElement(tag);
+  }
+
+  /** A text as an element of its own, its content the text */
+  createTextNode(text: string): FakeElement {
+    const node = new FakeElement('#text');
+
+    node.textContent = text;
+
+    return node;
   }
 
   createElementNS(_namespace: string, tag: string): FakeElement {

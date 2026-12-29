@@ -10,10 +10,12 @@ test('the hillshade changes the default basemap too, and a basemap taken away gi
   LIVE_OPTIONS.hillshade?.(map, { hillshade: 0.5 });
   LIVE_OPTIONS.basemap?.(map, {});
   LIVE_OPTIONS.basemap?.(map, { body: 'moon' });
+  LIVE_OPTIONS.hillshade?.(map, { preset: 'ign', hillshade: 0.5 });
   expect(set).toEqual([
     ['osm-positron', 0.5],
     ['osm-positron', 0],
     ['none', 0],
+    ['ign-plan-grey-vector', 0.5],
   ]);
   // One function: a change of the two sets them once
   expect(LIVE_OPTIONS.basemap).toBe(LIVE_OPTIONS.hillshade);

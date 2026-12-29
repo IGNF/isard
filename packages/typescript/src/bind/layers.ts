@@ -121,8 +121,8 @@ export const rebuildBoundLayer = (map: GeoMap, old: Layer, { values, ...spec }: 
 /**
  * The layers of a binding in their declared order: `order` (default 0) from the bottom up, layers of the same order by
  * their `rank` (where they were declared: a component's taken when it first renders, before its layer may wait for
- * something, its tiles or its data), else by the time they came. A layer added or made anew is moved under the first
- * layer above it
+ * something, its tiles or its data), else by the time they came. A layer added, made anew or given another `order` is
+ * moved under the first layer above it; one raised over all the others goes right over the highest of them
  */
 export class LayerOrder {
   private readonly entries: { layer: Layer; order: number; seq: number }[] = [];
@@ -135,7 +135,8 @@ export class LayerOrder {
     return this.seq;
   }
 
-  /** Places a new layer (at its `rank`, else after every other), or a layer made anew in place of `old` */
+  /** Places a new layer (at its `rank`, else after every other), a layer made anew in place of `old`, or a layer whose
+   * `order` changed (`old` is then the layer itself) */
   place(layer: Layer, order: number, { old, rank }: { old?: Layer | undefined; rank?: number | undefined } = {}): void {
     const index = old ? this.entries.findIndex((e) => e.layer === old) : -1;
     const entry = index >= 0 ? this.entries[index] : undefined;
@@ -151,7 +152,20 @@ export class LayerOrder {
     const at = this.entries.findIndex((e) => e.layer === layer);
     const above = this.entries[at + 1]?.layer;
 
-    if (above) layer.moveBefore(above);
+    if (above) {
+      layer.moveBefore(above);
+
+      return;
+    }
+
+    const below = this.entries[at - 1]?.layer;
+
+    // A new layer is on top already, and so is one that was the highest
+    if (!entry || !below || at === index) return;
+    // Raised over the others: under the highest of them, which then goes under it. `moveBefore(undefined)` would put it
+    // over the labels of a vector basemap too
+    layer.moveBefore(below);
+    below.moveBefore(layer);
   }
 
   /** Forgets a layer removed */

@@ -17,4 +17,4 @@ const map = await mapElement().ready;
 const buildings = await geoplateformeWfs<BdTopoBuilding>('BDTOPO_V3:batiment', AROUND);
 
 map.addExtrusions({ data: buildings, ...bdtopoRoofs(), color: '#e8e2d4' });
-await map.addProjectedImage({ image: PHOTO, camera: CAMERA });
+map.addProjectedImage({ image: PHOTO, camera: CAMERA });

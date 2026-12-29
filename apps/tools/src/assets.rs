@@ -394,15 +394,23 @@ mod tests {
     #[test]
     fn a_failed_file_stops_the_others() {
         let started = AtomicUsize::new(0);
-        let error = pooled(&[(); 10_000], |()| {
+        let files: Vec<usize> = (0..1000).collect();
+        // The first one fails at once, the others arrive slowly
+        let error = pooled(&files, |&file| {
             started.fetch_add(1, Ordering::Relaxed);
 
-            Err("no network".into())
+            if file == 0 {
+                return Err("no network".into());
+            }
+
+            std::thread::sleep(std::time::Duration::from_millis(5));
+
+            Ok(())
         });
 
         assert_eq!(error, Err("no network".to_owned()));
-        // One a thread at most
-        assert!(started.into_inner() <= PARALLEL);
+        // Those under way when it failed, or a few more on a busy machine
+        assert!(started.into_inner() < 200);
     }
 
     #[test]

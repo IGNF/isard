@@ -7,7 +7,7 @@
 //! where the map places them in ECEF: their bounds and classes read back from them are the file's.
 
 use super::{read, size};
-use crate::{Args, Report};
+use crate::{Args, Lines};
 use glam::DVec3;
 use isard_geodesy::file_crs;
 use isard_graphic_engine::renderer::meshes::vertices::points::{COLOR, STRIDE};
@@ -56,7 +56,7 @@ fn own_frame(origin: [f64; 3], min: [f64; 2], max: [f64; 2]) -> PositionGrid {
 }
 
 /// What the vertices of a decoding say: their count, their bounds in the file's CRS, their classes
-fn vertices(out: &mut Report, vertices: &[u8], origin: [f64; 3]) {
+fn vertices(out: &mut Lines, vertices: &[u8], origin: [f64; 3]) {
     let count = vertices.len() / STRIDE;
     let mut min = [f64::INFINITY; 3];
     let mut max = [f64::NEG_INFINITY; 3];
@@ -97,7 +97,7 @@ fn vertices(out: &mut Report, vertices: &[u8], origin: [f64; 3]) {
 }
 
 /// The CRS of a WKT, as the map reads it: its EPSG code, its name, the metres of a unit of z
-fn crs(out: &mut Report, text: &str) {
+fn crs(out: &mut Lines, text: &str) {
     let file = file_crs::read(text);
     // The name: the first quoted string of the WKT (its outermost CRS's)
     let name = text.split('"').nth(1).unwrap_or("unnamed");
@@ -156,7 +156,7 @@ fn name(key: &Key) -> String {
 }
 
 /// A COPC file's info, its octree and a chunk decoded
-fn copc(out: &mut Report, bytes: &[u8], args: &Args) -> Result<(), String> {
+fn copc(out: &mut Lines, bytes: &[u8], args: &Args) -> Result<(), String> {
     let copc = match Copc::parse(bytes)? {
         Head::Ready(copc) => copc,
         Head::More(needed) => {
@@ -168,11 +168,13 @@ fn copc(out: &mut Report, bytes: &[u8], args: &Args) -> Result<(), String> {
     let info = &copc.info;
     let [cx, cy, cz] = info.center;
 
-    out.line(&format!("COPC (isard_layers::lidar::copc::Copc::parse): an octree's cube centered {cx:.2}, {cy:.2}, {cz:.2}, {:.1} a side, \
-         root spacing {:.3}, LAZ items {}",
+    out.line(&format!(
+        "COPC (isard_layers::lidar::copc::Copc::parse): an octree's cube centered {cx:.2}, {cy:.2}, {cz:.2}, \
+         {:.1} a side, root spacing {:.3}, LAZ items {}",
         2.0 * info.halfsize,
         info.spacing,
-        size(copc.laz.len())));
+        size(copc.laz.len())
+    ));
     out.line(&format!(
         "  its root hierarchy page at byte {}, {}",
         info.root_page.offset,
@@ -190,9 +192,11 @@ fn copc(out: &mut Report, bytes: &[u8], args: &Args) -> Result<(), String> {
     let deepest = entries.iter().map(|e| e.key.depth).max().unwrap_or(0);
     let pages = entries.iter().filter(|e| e.count == -1).count();
 
-    out.line(&format!("hierarchy (isard_layers::lidar::copc::parse_page): {} nodes down to depth {deepest}, {points} points, {pages} pages \
-         more",
-        entries.len()));
+    out.line(&format!(
+        "hierarchy (isard_layers::lidar::copc::parse_page): {} nodes down to depth {deepest}, {points} points, \
+         {pages} pages more",
+        entries.len()
+    ));
 
     let chunk = args.option("--chunk").map(|c| read(Path::new(c))).transpose()?;
     // The chunk given, its node found by its size; else the first node with points, in the file
@@ -238,7 +242,7 @@ pub(crate) fn report(bytes: &[u8], args: &Args) -> Result<String, String> {
     let vlrs = header.vlrs(bytes)?;
     let compressed = header.compressed;
     let is_copc = vlrs.iter().any(|v| v.user == "copc" && v.record == 1);
-    let mut out = Report::default();
+    let mut out = Lines::default();
 
     out.line(&format!(
         "{} {}.{} (isard_layers::lidar::las::Header::parse): point format {}, {} bytes a record, {} points",
@@ -338,7 +342,7 @@ mod tests {
             bytes.extend([255, 255, 255, class, 0, 0, 1, 1]);
         }
 
-        let mut out = Report::default();
+        let mut out = Lines::default();
 
         vertices(&mut out, &bytes, [100.0, 200.0, 300.0]);
 

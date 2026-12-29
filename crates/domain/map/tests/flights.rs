@@ -214,6 +214,8 @@ fn a_flight_that_only_turns_the_camera_takes_an_ease_s_time() {
 
     assert_eq!((first.pitch, first.bearing, goes_on), (0.0, 0.0, true));
 
+    assert!(flight.at(EASE_MS - 1.0).1, "still going a millisecond before the end");
+
     let (last, goes_on) = flight.at(EASE_MS);
 
     assert_eq!((last.pitch, last.bearing, goes_on), (60.0, 90.0, false));

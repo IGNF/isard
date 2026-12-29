@@ -1,11 +1,16 @@
 """The communes of Paris and its suburbs from the Géoplateforme (ADMIN EXPRESS), colored by population through a
 ramp of values, outlined, named."""
 
-from isard_map import Map, geoplateforme_wfs, prop
+from isard_map import Map, geoplateforme_wfs, prop, ref
 
 communes = geoplateforme_wfs("ADMINEXPRESS-COG.LATEST:commune", (2.15, 48.72, 2.62, 48.95))
 
-m = Map(center=(2.39, 48.84), zoom=10.6, projection="mercator")
+m = Map(
+    center=(2.39, 48.84),
+    zoom=10.6,
+    projection="mercator",
+    attribution_control={"customAttribution": ref("IGN_ATTRIBUTION")},
+)
 # One value per feature, colored by the ramp
 m.add_fills(
     communes,

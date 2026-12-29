@@ -1,6 +1,6 @@
 /** The Mac application's bundle: the workspace's version read, the Info.plist written */
 import { describe, expect, test } from 'bun:test';
-import { infoPlist, MINIMUM_MACOS, workspaceVersion } from './macos-app.ts';
+import { infoPlist, MINIMUM_MACOS, uploadRefusal, workspaceVersion } from './macos-app.ts';
 
 describe('macos app', () => {
   test("reads the workspace's version, not a dependency's", () => {
@@ -18,5 +18,14 @@ describe('macos app', () => {
     expect(plist).toContain('<key>CFBundleExecutable</key>\n  <string>isard-native</string>');
     expect(plist).toContain(`<key>LSMinimumSystemVersion</key>\n  <string>${MINIMUM_MACOS}</string>`);
     expect(plist).toContain('<key>CFBundleIdentifier</key>\n  <string>fr.ign.isard</string>');
+  });
+
+  test("goes to a release only from the release's own commit, unchanged", () => {
+    const released = '26b2a018f0000000000000000000000000000000';
+    const later = '604dee5cd0000000000000000000000000000000';
+
+    expect(uploadRefusal('v2.37.0', released, released, '')).toBeUndefined();
+    expect(uploadRefusal('v2.37.0', released, later, '')).toContain('604dee5cd0');
+    expect(uploadRefusal('v2.37.0', released, released, ' M Cargo.toml\n')).toContain('M Cargo.toml');
   });
 });

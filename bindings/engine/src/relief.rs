@@ -1,4 +1,5 @@
-//! The relief's exports: the relief under the raster layers (`setTerrain`), its altitude at a position (`elevationAt`)
+//! The relief's exports: the relief under the raster layers (`setTerrain`), its height at a position (`elevationAt`)
+//! and its altitude above the sea there (`altitudeAboveSea`)
 
 use crate::engine::{Engine, ground};
 use glam::DVec2;
@@ -12,6 +13,14 @@ impl Engine {
     #[wasm_bindgen(js_name = elevationAt)]
     pub fn elevation_at(&self, lon: f64, lat: f64) -> Option<f64> {
         self.map_view.layered.map.elevation_at(lon, lat)
+    }
+
+    /// `map.altitudeAboveSea`: the relief's altitude above the sea at a position (metres, exaggeration included);
+    /// undefined where `elevationAt` is (`isard_map::map::Map::altitude_above_sea`)
+    #[must_use]
+    #[wasm_bindgen(js_name = altitudeAboveSea)]
+    pub fn altitude_above_sea(&self, lon: f64, lat: f64) -> Option<f64> {
+        self.map_view.layered.map.altitude_above_sea(lon, lat)
     }
 }
 

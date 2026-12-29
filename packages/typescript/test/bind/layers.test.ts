@@ -70,6 +70,11 @@ describe('layerChange', () => {
     const models: LayerSpec = { type: 'models', url: 'm.glb', instances: [] };
 
     expect(layerChange(models, { ...models, instances })).toEqual({ rebuild: false, style: {}, own: { instances } });
+
+    const ground: LayerSpec = { type: 'ground', code: '', anchor: [0, 0], uniforms: { t: 0 } };
+    const uniforms = { t: 1 };
+
+    expect(layerChange(ground, { ...ground, uniforms })).toEqual({ rebuild: false, style: {}, own: { uniforms } });
   });
 
   test('trees made anew whatever changed: their kinds and heights are cut at creation', () => {
@@ -176,5 +181,53 @@ describe('LayerOrder', () => {
     order.place(buildings, 0, { rank: buildingsRank });
     order.place(ground, 0, { rank: groundRank });
     expect(moves).toEqual(['ground<buildings']);
+  });
+
+  /** A map's layers, bottom first, moved as the map does: under another, or on top of all */
+  const stackOf = (...names: string[]) => {
+    const stack: string[] = [...names];
+    const layers = names.map(
+      (name) =>
+        ({
+          name,
+          moveBefore: (other: { name: string } | undefined) => {
+            stack.splice(stack.indexOf(name), 1);
+            stack.splice(other ? stack.indexOf(other.name) : stack.length, 0, name);
+          },
+        }) as unknown as Layer,
+    );
+
+    return { stack, layers };
+  };
+
+  test("a layer raised over the others goes right over them, under the basemap's labels", () => {
+    const { stack, layers } = stackOf('a', 'b', 'c', 'labels');
+    const order = new LayerOrder();
+
+    layers.slice(0, 3).forEach((layer) => {
+      order.place(layer, 0);
+    });
+
+    const [a] = layers as [Layer];
+
+    order.place(a, 5, { old: a });
+    expect(stack).toEqual(['b', 'c', 'a', 'labels']);
+    // Down again: back under those it was declared before
+    order.place(a, 0, { old: a });
+    expect(stack).toEqual(['a', 'b', 'c', 'labels']);
+  });
+
+  test('a layer made anew and raised at once goes over the others', () => {
+    // `a2` made in the place of `a`, as `map.rebuildLayer` leaves it
+    const { stack, layers } = stackOf('a2', 'b', 'labels');
+    const [a2, b] = layers as [Layer, Layer];
+    // `a` declared under `b`, gone from the map since
+    const a = { moveBefore: () => undefined } as unknown as Layer;
+    const order = new LayerOrder();
+
+    order.place(b, 1);
+    order.place(a, 0);
+    order.place(a2, 2, { old: a });
+    expect(stack).toEqual(['b', 'a2', 'labels']);
   });
 });

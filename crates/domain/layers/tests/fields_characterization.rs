@@ -109,7 +109,7 @@ fn particles(lines: &mut String) {
 }
 
 #[test]
-fn every_grid_is_read_as_the_legacy_crate_read_it() {
+fn every_grid_is_read_as_recorded() {
     let mut lines = String::new();
 
     grids(&mut lines);

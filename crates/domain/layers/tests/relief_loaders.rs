@@ -108,8 +108,10 @@ fn pixels_are_altitudes_in_their_encoding() {
             .collect();
         let floor = case["floor"].as_f64().map(|f| f as f32);
         let heights = encodings::altitudes(&rgba, encoding, floor);
+        let expected = case["heights"].as_array().unwrap();
 
-        for (k, (got, want)) in heights.iter().zip(case["heights"].as_array().unwrap()).enumerate() {
+        assert_eq!(heights.len(), expected.len(), "{} floor {floor:?}", case["encoding"]);
+        for (k, (got, want)) in heights.iter().zip(expected).enumerate() {
             assert!(
                 same(f64::from(*got), number(want), number(&fixture["tolerance"])),
                 "{} floor {floor:?}, pixel {k}: {got}, expected {want}",
@@ -159,7 +161,11 @@ fn dted_cells_read_their_heights_and_tiles() {
             (got.columns as u64, got.rows as u64),
             (read["columns"].as_u64().unwrap(), read["rows"].as_u64().unwrap())
         );
-        for (k, (h, want)) in got.heights.iter().zip(read["heights"].as_array().unwrap()).enumerate() {
+
+        let expected = read["heights"].as_array().unwrap();
+
+        assert_eq!(got.heights.len(), expected.len(), "{}: its posts", given["name"]);
+        for (k, (h, want)) in got.heights.iter().zip(expected).enumerate() {
             assert!(
                 same(f64::from(*h), number(want), 0.0),
                 "{}: post {k}: {h}, expected {want}",

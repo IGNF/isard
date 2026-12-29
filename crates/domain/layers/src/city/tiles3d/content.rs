@@ -451,24 +451,89 @@ pub(super) mod tests {
         // Near the instances on the ellipsoid (the tiles stand on the globe), and their batch table read
         assert!((mesh.anchor.length() - 6_378_000.0).abs() < 30_000.0, "{}", mesh.anchor);
         assert!(mesh.properties.is_some());
+    }
 
-        // Turned by their normals, quantized, scaled: the same box count, apart from the plain one
-        for tile in [ORIENTED, QUANTIZED, SCALED] {
-            let other = decode(tile, &DMat4::IDENTITY, true, &[], &[]).unwrap();
+    /// The first instance's first corner, ECEF: the box's own first vertex is (10, -10, -10) in glTF's axes (y up), so
+    /// (10, 10, -10) once z is up, 24 vertices a box
+    fn first_corner(tile: &[u8]) -> DVec3 {
+        let mesh = decode(tile, &DMat4::IDENTITY, true, &[], &[]).unwrap();
+        let positions = &mesh.primitives[0].positions;
 
-            assert_eq!(other.primitives[0].positions.len(), primitive.positions.len());
-            assert_ne!(other.primitives[0].positions, primitive.positions);
-        }
+        assert_eq!(positions.len(), 25 * 24 * 3);
+
+        mesh.anchor + DVec3::from(std::array::from_fn(|k| f64::from(positions[k])))
+    }
+
+    #[test]
+    fn an_instance_is_turned_by_its_normals() {
+        // Read in the file's feature table: the first POSITION, NORMAL_UP and NORMAL_RIGHT
+        let place = DVec3::new(1_214_949.125, -4_736_386.5, 4_081_547.25);
+        let up = DVec3::new(0.508_650_005, 0.549_458_802, 0.662_850_082);
+        let right = DVec3::new(0.338_429_153, 0.580_315_351, -0.740_742_743);
+        // 3D Tiles 1.0, Instanced 3D Model, "Rotation": x goes to the right, y up, z to their cross product
+        let forward = DVec3::new(
+            right.y * up.z - right.z * up.y,
+            right.z * up.x - right.x * up.z,
+            right.x * up.y - right.y * up.x,
+        );
+        let expected = place + right * 10.0 + up * 10.0 - forward * 10.0;
+        let corner = first_corner(ORIENTED);
+
+        assert!((corner - expected).length() < 1e-3, "{corner} {expected}");
+    }
+
+    /// East, north and up at a place on WGS 84, from its geodetic latitude and longitude (Bowring's formula)
+    fn east_north_up([x, y, z]: [f64; 3]) -> [DVec3; 3] {
+        let (a, f) = (6_378_137.0_f64, 1.0 / 298.257_223_563);
+        let b = a * (1.0 - f);
+        let (e2, second_e2) = (1.0 - (b / a).powi(2), (a / b).powi(2) - 1.0);
+        let p = x.hypot(y);
+        let reduced = (z * a).atan2(p * b);
+        let latitude = (z + second_e2 * b * reduced.sin().powi(3)).atan2(p - e2 * a * reduced.cos().powi(3));
+        let ((sin, cos), (sin_lon, cos_lon)) = (latitude.sin_cos(), y.atan2(x).sin_cos());
+
+        [
+            DVec3::new(-sin_lon, cos_lon, 0.0),
+            DVec3::new(-sin * cos_lon, -sin * sin_lon, cos),
+            DVec3::new(cos * cos_lon, cos * sin_lon, sin),
+        ]
+    }
+
+    #[test]
+    fn an_instance_is_scaled_along_its_own_axes() {
+        // The first POSITION and SCALE_NON_UNIFORM of the file, EAST_NORTH_UP true
+        let place = [1_214_949.125, -4_736_386.5, 4_081_547.25];
+        let [east, north, up] = east_north_up(place);
+        let expected =
+            DVec3::from(place) + east * 10.0 * 1.048_813_462 + north * 10.0 * 1.092_844_605 - up * 10.0 * 1.215_189_338;
+        let corner = first_corner(SCALED);
+
+        assert!((corner - expected).length() < 1e-3, "{corner} {expected}");
+    }
+
+    #[test]
+    fn an_instance_is_placed_in_its_quantized_volume() {
+        // The first POSITION_QUANTIZED is (11566, 9917, 12698), of 65535 across a volume of 200 m
+        let at = |offset: f64, quantized: f64| offset + quantized / 65_535.0 * 200.0;
+        let place = [
+            at(1_214_913.834_049_004_6, 11_566.0),
+            at(-4_736_416.758_977_42, 9_917.0),
+            at(4_081_508.438_040_753_4, 12_698.0),
+        ];
+        let [east, north, up] = east_north_up(place);
+        let expected = DVec3::from(place) + (east + north - up) * 10.0;
+        let corner = first_corner(QUANTIZED);
+
+        assert!((corner - expected).length() < 1e-3, "{corner} {expected}");
     }
 
     #[test]
     fn decodes_composite_tiles() {
         let mesh = decode(COMPOSITE, &DMat4::IDENTITY, true, &[], &[]).unwrap();
-        // A b3dm and an i3dm: their primitives together, around one anchor
-        let triangles: usize = mesh.primitives.iter().map(|p| p.indices.len() / 3).sum();
+        // A b3dm of 360 indices (its glTF's accessor) and an i3dm of 25 boxes of 36: a primitive each
+        let triangles: Vec<usize> = mesh.primitives.iter().map(|p| p.indices.len() / 3).collect();
 
-        assert!(mesh.primitives.len() >= 2, "{}", mesh.primitives.len());
-        assert!(triangles > 0);
+        assert_eq!(triangles, [120, 25 * 12]);
         // A composite of composites: the same
         let nested = decode(NESTED, &DMat4::IDENTITY, true, &[], &[]).unwrap();
 
@@ -1065,6 +1130,23 @@ pub(super) mod tests {
 
         let mesh = decode(bytes, &DMat4::IDENTITY, true, &[geometry], &[]).unwrap();
 
-        assert_eq!(mesh.points[0].normals.len(), 1000);
+        let points = &mesh.points[0];
+
+        assert_eq!(points.normals.len(), 1000);
+        // Its RTC_CENTER is the center of a sphere 10 m across: each point within 5 m of it, its normal outwards
+        let center = DVec3::new(1_215_012.882_887_673_8, -4_736_313.051_199_594, 4_081_605.221_260_42);
+        let mut farthest: f64 = 0.0;
+
+        for (position, normal) in points.positions.as_chunks::<3>().0.iter().zip(&points.normals) {
+            let out = mesh.anchor + DVec3::from(position.map(f64::from)) - center;
+            let normal = DVec3::from(normal.map(f64::from));
+
+            farthest = farthest.max(out.length());
+            assert!((normal.length() - 1.0).abs() < 0.01, "{normal}");
+            assert!(normal.dot(out) > 0.0, "{normal} at {out}");
+        }
+        assert!((4.5..5.01).contains(&farthest), "{farthest}");
+        // Colors of their own, not one for all
+        assert!(points.colors.iter().any(|color| *color != points.colors[0]));
     }
 }

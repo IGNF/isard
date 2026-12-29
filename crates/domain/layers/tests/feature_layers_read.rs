@@ -103,6 +103,7 @@ fn geojson_read_in_rust_gives_the_engine_the_same_arrays() {
         let want = case["engine"][call].as_array().expect("the engine call");
         let got = engine_arrays(&features, layer, &case["options"]);
 
+        assert_eq!(got.len(), want.len(), "{name}: the arrays of {call}");
         for (k, array) in got.iter().enumerate() {
             let expected = match &want[k] {
                 Json::Number(n) => vec![n.as_f64().expect("a number")],

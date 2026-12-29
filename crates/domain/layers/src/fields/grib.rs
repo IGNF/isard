@@ -767,6 +767,111 @@ mod tests {
     }
 
     #[test]
+    fn a_grid_is_turned_north_first_west_first_from_each_way_of_scanning_it() {
+        // Three points along the parallels, two along the meridians, numbered in the file's order
+        let scanned = |scanning: u8, first: (f64, f64), last: (f64, f64)| {
+            let grid = LatLon {
+                ni: 3,
+                nj: 2,
+                first,
+                last,
+                steps: (1.0, 1.0),
+                scanning,
+            };
+
+            field(0, 0.0, &grid, &Product::default(), vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+        };
+        let (north_west, north_east) = ((5.0, 41.0), (7.0, 41.0));
+        let (south_west, south_east) = ((5.0, 40.0), (7.0, 40.0));
+
+        // Flag table 3.4: 0x80 the points of a row from the east, 0x40 the rows from the south, 0x20 the points of a
+        // column one after the other
+        for (scanning, first, last, expected) in [
+            (0x00, north_west, south_east, [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]),
+            (0x80, north_east, south_west, [3.0, 2.0, 1.0, 6.0, 5.0, 4.0]),
+            (0x40, south_west, north_east, [4.0, 5.0, 6.0, 1.0, 2.0, 3.0]),
+            (0x20, north_west, south_east, [1.0, 3.0, 5.0, 2.0, 4.0, 6.0]),
+            (0x60, south_west, north_east, [2.0, 4.0, 6.0, 1.0, 3.0, 5.0]),
+            (0xe0, south_east, north_west, [6.0, 4.0, 2.0, 5.0, 3.0, 1.0]),
+        ] {
+            let grid = scanned(scanning, first, last).expect("a grid");
+
+            assert_eq!(grid.values, expected, "{scanning:#x}");
+            assert_eq!(grid.bounds, [5.0, 40.0, 7.0, 41.0], "{scanning:#x}");
+        }
+
+        // 0x10: every other row the opposite way
+        let error = scanned(0x10, north_west, south_east).expect_err("not read");
+
+        assert!(error.contains("alternate"), "{error}");
+    }
+
+    /// Section 5 of template 5.2 or 5.3 (WMO Manual on Codes, FM 92 GRIB), of 8 points in three groups of 3, 3 and 2:
+    /// their references on 4 bits, their widths on 2, their lengths not written (all 3 but the last)
+    fn groups_section(template: u8, missing_management: u8) -> Vec<u8> {
+        let mut section = vec![0; 49];
+
+        section[4] = 5;
+        // Octets 6 to 9 the points, 10 and 11 the template, 20 the bits of a reference
+        (section[8], section[10], section[19]) = (8, template, 4);
+        // Octet 23 the missing values' management, 32 to 35 the groups, 37 the bits of a width
+        (section[22], section[34], section[36]) = (missing_management, 3, 2);
+        // Octets 38 to 41 the reference of the lengths, 42 their increment, 43 to 46 the last one, 47 their bits
+        (section[40], section[41], section[45], section[46]) = (3, 1, 2, 0);
+
+        section
+    }
+
+    #[test]
+    fn the_missing_values_of_groups_are_none() {
+        // The second group's reference: 15, all ones on its 4 bits, or 14, all ones less one
+        let read = |missing_management: u8, second_reference: u8| {
+            let data = [
+                // The references 5, `second_reference` and 4, on 4 bits each, then to the next octet
+                0x50 | second_reference,
+                0x40,
+                // The widths 2, 0 and 0, on 2 bits each: the second and third groups are constant
+                0b10_00_00_00,
+                // The first group's values on 2 bits: 1, 3 (all ones) and 2 (all ones less one)
+                0b01_11_10_00,
+            ];
+            let packing = packing_of(&groups_section(2, missing_management)).expect("a packing");
+            let values = unpack(&packing, &data, None, 8).expect("its values");
+
+            values
+                .into_iter()
+                .map(|value| (!value.is_nan()).then_some(value))
+                .collect::<Vec<_>>()
+        };
+        let constant = |value: f32| [Some(value); 3];
+        let last = [Some(4.0); 2];
+
+        // Code table 5.5: 0 no missing value, 1 the primary ones (all ones), 2 the secondary ones too (less one)
+        assert_eq!(
+            read(0, 15),
+            [&[Some(6.0), Some(8.0), Some(7.0)][..], &constant(15.0), &last].concat()
+        );
+        assert_eq!(
+            read(1, 15),
+            [&[Some(6.0), None, Some(7.0)][..], &[None; 3], &last].concat()
+        );
+        assert_eq!(
+            read(1, 14),
+            [&[Some(6.0), None, Some(7.0)][..], &constant(14.0), &last].concat()
+        );
+        assert_eq!(read(2, 14), [&[Some(6.0), None, None][..], &[None; 3], &last].concat());
+        assert_eq!(read(2, 15), [&[Some(6.0), None, None][..], &[None; 3], &last].concat());
+    }
+
+    #[test]
+    fn missing_values_in_spatial_differences_are_refused() {
+        let packing = packing_of(&groups_section(3, 1)).expect("a packing");
+        let error = unpack(&packing, &[0; 16], None, 8).expect_err("not read");
+
+        assert!(error.contains("missing values in spatial differences"), "{error}");
+    }
+
+    #[test]
     fn a_constant_field_without_groups_is_its_reference() {
         let packing = Packing {
             template: 2,

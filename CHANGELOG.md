@@ -7,12 +7,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Breaking changes
 
+- Python: `m.add(kind, handle, id='…')`, with data the page holds, raises `ValueError`: the id was ignored. Keep the
+  layer returned.
+
 - The style's expressions, where MapLibre raises an error on a value of another type, no longer convert it: a condition
   (a filter, `case`, `!`, `all`, `any`) that is a number or a text holds for nothing, `upcase` and `downcase` take a text
   only, `rgb` and `rgba` out of range give the property's default. Write `["to-boolean", ["get", "oneway"]]` or
   `["==", ["get", "oneway"], 1]`.
 
-- `atmosphere`: `fogGroundBlend` now has MapLibre's meaning, where the ground's fog starts from the eye (0) to the far
+- `atmosphere`: `fogGroundBlend` now goes the way MapLibre's does: where the ground's fog starts, from the eye (0) to the far
   plane (1, no fog); it was the other way round. A map that sets it writes `1 - fogGroundBlend`; one that does not looks
   the same (default 0.6, for 0.4 before).
 
@@ -262,7 +265,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
-- The native application zooms in by a level on a double click (out with Shift), and a finger's tap prints the feature
+- The native application zooms in by a level on a double click or a double tap (out with Shift), and a finger's tap prints the feature
   under it; `isard reproject` writes a BigTIFF past 4 GB of samples.
 
 - `npx isard …` runs isard's command line from the npm package, without Rust: its binary for macOS, Linux and Windows
@@ -360,7 +363,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 ### Changed
 
 - `isard reproject` averages the source's pixels when the target's are coarser, instead of reading the four around each
-  center, and weighs the other neighbours beside a pixel without data, as `gdalwarp` does. `isard inspect --chunk` reports
+  center, and weighs the other neighbours beside a pixel without data, as `gdalwarp` does; colors
+  weigh by their alpha, and a mean that falls on the no-data value moves to the value beside it. Four bands are RGBA only
+  where the file declares an alpha (TIFF's `ExtraSamples`): red, green, blue and infrared keep their no-data value. `isard inspect --chunk` reports
   an error when several nodes have a chunk of that size.
 
 - What the engine refuses is thrown as an `Error` whose message begins with `isard:`, where some calls threw a text. A
@@ -457,8 +462,23 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- Models on the globe away from the view's center, and on conic planes (Lambert-93, polar grids): their size and their
+  altitude, which were those of the center's latitude (a satellite over the equator drawn at 278 km for 400 seen from
+  46° north).
+
+- Circles with `alignment: 'map'` show on the globe; a circle with a transparent fill and a stroke has no grey ring any
+  more. Gaussian splats are drawn from the farthest in the orthographic view. A ground layer across the 180° meridian
+  shows on both sides. Networks colored by a value: an edge of one value is not darkened as a contour line. Point clouds
+  colored by altitude on another body than the Earth: its own curvature.
+
+- `fill-extrusion-pattern` stands upright on the walls (it was upside down). A pattern shows alone but over the last fifth
+  of a zoom, where it fades into the next one's: two were always mixed.
+
+- `<IsardMap preset="ign">`: a change of `hillshade` keeps the preset's basemap. `enterXR`: a session whose GPU was lost
+  while it started ends.
+
 - `isard reproject`: to Web Mercator, it stops at ±85.05° (a world raster came out stretched towards the poles); a polar
-  image to longitudes and latitudes covers every longitude and ends at the pole; the alpha band written is declared, and
+  image to longitudes and latitudes, or to Web Mercator, covers every longitude, and ends at the pole in the first; the alpha band written is declared, and
   the holes of an RGBA image with a no-data value stay transparent; both poles of a GeoJSON are refused into Web Mercator,
   where the north one was accepted.
 
@@ -467,7 +487,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   the first file that fails.
 
 - The native application: a drag that comes back to its start is no longer a click; `--no-cache` applies to videos, whose
-  temporary copy is deleted on closing; `--fly` prints the time of the last loading frame.
+  temporary copy is deleted on closing, Cmd+Q included; `--fly` prints the time of the last loading frame.
 
 - 3D Tiles: the untextured walls are lit from the north-west as the extruded buildings, no longer from the opposite
   side.
@@ -492,6 +512,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - `<IsardMap>` and `<isard-map>`: `hillshade` changes the default basemap too, and `basemap` taken away gives it back.
 
 - On the globe, the arrow keys keep its size on screen, as a drag does.
+
+- Panoramas on both sides of the 180° meridian (Fiji): the nearest one and the one ahead are found across it.
 
 - `readGrids`: rejected when the map is destroyed or its GPU lost before the end, instead of never settling.
 
@@ -565,7 +587,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - A WKT in Web Mercator around another meridian or with a false origin is no longer read as EPSG:3857, nor a "2SP Belgium"
   conic as a plain one.
 
-- `map.report()`: the median of an even count is the mean of its two middle values, the 95th percentile the nearest rank.
+- `map.report()`: the median of an even count is the mean of its two middle values, the 95th percentile the nearest rank;
+  the causes it names, read from them, can change.
 
 - A description's data given by URL (`map.load`, `map.setSpec`, `GeoMapOptions.layers`) is asked for with the page's
   rules: `setRequestHeaders` adds its headers and `setAllowedOrigins` refuses it; both were ignored. An error status

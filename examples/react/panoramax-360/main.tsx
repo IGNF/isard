@@ -16,7 +16,7 @@ import { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';
 
-/** A survey car's 360° photos of 8 May 2025, and the one the walk starts at: rue de Rivoli, by the Louvre */
+/** A survey car's 360° photos of 8 May 2025, and the one the walk starts at: by the Louvre, place du Carrousel */
 const SEQUENCE = '9fe7f3ab-14e3-4174-8731-b06e31d9577b';
 const START = 'b0b8a672-d1a8-4625-9ae3-7a104bb98b2d';
 

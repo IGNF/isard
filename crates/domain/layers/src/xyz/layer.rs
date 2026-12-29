@@ -665,7 +665,7 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
 }
 
 /// A raster as a layer of the map, told apart from the others by what it is (`scene`: the ground composes the raster
-/// layers, the map draws the others one by one). Its tiles count for nothing in the map's budget of tiles (`held`): its pool is
+/// layers, the map draws the others one by one). Its tiles count for nothing in the map's budget of tiles (`gpu_bytes`): its pool is
 /// made whole once, and taken off that budget apart (`pool_bytes`)
 impl<H: RasterHost, A: AltitudeSource<H>> Layer for RasterLayer<H, A> {
     /// Loads what the view needs and chooses the tiles the ground draws: the tree brought to the view, its requests

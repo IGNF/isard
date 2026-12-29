@@ -26,6 +26,7 @@ Engine.addTiles3d
 Engine.addVectorTiles
 Engine.addVolumes
 Engine.adoptAtlases
+Engine.altitudeAboveSea
 Engine.bounds
 Engine.camera
 Engine.cameraMoved
@@ -38,6 +39,7 @@ Engine.drag
 Engine.dragClipVolume
 Engine.easeTo
 Engine.elevationAt
+Engine.endXr
 Engine.fitBounds
 Engine.flowFieldsFromPixels
 Engine.flyKey

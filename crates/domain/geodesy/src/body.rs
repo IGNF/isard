@@ -105,7 +105,7 @@ impl Body {
 
     /// Body-centered coordinates to longitude, latitude (degrees) and ellipsoidal height (m): the latitude by
     /// three passes of the usual fixed-point iteration on N, the prime vertical's radius, written with `atan2` so that
-    /// it holds on the polar axis (within 0.3 mm up to 36 000 km), ±90° on the polar axis, 0 at the center. Within
+    /// it holds on the polar axis (within 0.5 mm up to 36 000 km), ±90° on the polar axis, 0 at the center. Within
     /// about 43 km of the center, inside the ellipsoid's evolute, a place has several normals: the latitude is then not
     /// to be relied on
     #[must_use]

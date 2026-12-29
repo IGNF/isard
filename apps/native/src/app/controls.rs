@@ -28,18 +28,21 @@ enum Drag {
 /// Milliseconds between two clicks of a double click at most: the default of macOS's
 /// `NSEvent.doubleClickInterval` and of Windows's `GetDoubleClickTime`
 const DOUBLE_CLICK_MS: f64 = 500.0;
+/// CSS pixels between two taps of a double tap at most, a finger being less precise than a mouse: MapLibre's `MAX_DIST`
+/// (`src/ui/handler/tap_recognizer.ts`)
+pub const DOUBLE_TAP_TOLERANCE: f64 = 30.0;
 
 /// The click before, which a second one makes a double click
 #[derive(Clone, Copy, Default)]
 struct LastClick(Option<((f64, f64), f64)>);
 
 impl LastClick {
-    /// Whether a click at `at` (CSS pixels) and `now` (ms) is the second of a double click. The next one is then a
-    /// first click again
-    fn is_doubled(&mut self, at: (f64, f64), now: f64) -> bool {
+    /// Whether a click at `at` and `now` (ms) is the second of a double click, `tolerance` from the first at most (CSS
+    /// pixels). The next one is then a first click again
+    fn is_doubled(&mut self, at: (f64, f64), now: f64, tolerance: f64) -> bool {
         let doubled = self
             .0
-            .is_some_and(|(before, time)| now - time <= DOUBLE_CLICK_MS && is_near(before, at));
+            .is_some_and(|(before, time)| now - time <= DOUBLE_CLICK_MS && is_near(before, at, tolerance));
 
         self.0 = (!doubled).then_some((at, now));
 
@@ -111,13 +114,13 @@ impl Controls {
     }
 
     /// A click at `at` (CSS pixels) and `now` (ms), the mouse's or a finger's: what held the map lets it go without
-    /// inertia, and the second of a double click zooms around it
-    pub fn click(&mut self, map: &mut NativeMap<impl NativeBackend>, at: (f64, f64), now: f64) {
+    /// inertia, and the second of a double click zooms around it, `tolerance` from the first at most
+    pub fn click(&mut self, map: &mut NativeMap<impl NativeBackend>, at: (f64, f64), now: f64, tolerance: f64) {
         if let Some((_, Drag::Rotate)) = self.drag.take() {
             map.clear_pivot();
         }
 
-        if self.last_click.is_doubled(at, now) {
+        if self.last_click.is_doubled(at, now, tolerance) {
             let levels = if self.modifiers.shift_key() { -1.0 } else { 1.0 };
 
             map.zoom_by(levels, at.0, at.1);
@@ -234,6 +237,7 @@ impl Controls {
 
 #[cfg(test)]
 mod tests {
+    use super::super::picking::CLICK_TOLERANCE;
     use super::*;
     use isard_graphic_engine::renderer::frame::FrameSource;
     use isard_layers::layered_map::frame::ViewFrame;
@@ -426,13 +430,23 @@ mod tests {
     fn two_clicks_close_in_time_and_place_are_a_double_click() {
         let mut last = LastClick::default();
 
-        assert!(!last.is_doubled((10.0, 10.0), 0.0));
-        assert!(last.is_doubled((12.0, 10.0), 300.0));
+        assert!(!last.is_doubled((10.0, 10.0), 0.0, CLICK_TOLERANCE));
+        assert!(last.is_doubled((12.0, 10.0), 300.0, CLICK_TOLERANCE));
         // A third one starts again
-        assert!(!last.is_doubled((12.0, 10.0), 500.0));
+        assert!(!last.is_doubled((12.0, 10.0), 500.0, CLICK_TOLERANCE));
         // Too late, then too far
-        assert!(!last.is_doubled((12.0, 10.0), 1100.0));
-        assert!(!last.is_doubled((20.0, 10.0), 1200.0));
+        assert!(!last.is_doubled((12.0, 10.0), 1100.0, CLICK_TOLERANCE));
+        assert!(!last.is_doubled((20.0, 10.0), 1200.0, CLICK_TOLERANCE));
+    }
+
+    #[test]
+    fn two_taps_of_a_finger_may_land_further_apart() {
+        let mut last = LastClick::default();
+
+        assert!(!last.is_doubled((10.0, 10.0), 0.0, DOUBLE_TAP_TOLERANCE));
+        assert!(last.is_doubled((30.0, 20.0), 300.0, DOUBLE_TAP_TOLERANCE));
+        assert!(!last.is_doubled((10.0, 10.0), 1000.0, DOUBLE_TAP_TOLERANCE));
+        assert!(!last.is_doubled((50.0, 10.0), 1300.0, DOUBLE_TAP_TOLERANCE));
     }
 
     #[test]
@@ -444,17 +458,17 @@ mod tests {
         let mut controls = Controls::default();
         let zoom = map.camera_as_moved().zoom;
 
-        controls.click(&mut map, (400.0, 300.0), 0.0);
+        controls.click(&mut map, (400.0, 300.0), 0.0, CLICK_TOLERANCE);
         settle(&mut map);
         assert!((map.camera_as_moved().zoom - zoom).abs() < 1e-9, "one click");
 
-        controls.click(&mut map, (400.0, 300.0), 200.0);
+        controls.click(&mut map, (400.0, 300.0), 200.0, CLICK_TOLERANCE);
         settle(&mut map);
         assert!((map.camera_as_moved().zoom - zoom - 1.0).abs() < 1e-6);
 
         controls.modifiers(ModifiersState::SHIFT);
-        controls.click(&mut map, (400.0, 300.0), 2000.0);
-        controls.click(&mut map, (400.0, 300.0), 2200.0);
+        controls.click(&mut map, (400.0, 300.0), 2000.0, CLICK_TOLERANCE);
+        controls.click(&mut map, (400.0, 300.0), 2200.0, CLICK_TOLERANCE);
         settle(&mut map);
         assert!((map.camera_as_moved().zoom - zoom).abs() < 1e-6);
     }

@@ -32,9 +32,6 @@ struct LineOut {
 // ground in fewer parts than `segments`, one on flat ground (a GPU draws thin triangles of a few pixels at a high cost)
 const PART_TOLERANCE: f32 = 0.25;
 
-// The parts a piece over the relief is drawn in at most (`pieces::RELIEF_SEGMENTS`)
-const RELIEF_SEGMENTS: i32 = 8;
-
 // The point along piece `p` of the strip's vertex pair `k` (0 to `segments`) and the piece's parts: as many as the
 // relief's bend along it asks, at its quarters against the straight line between its ends (n parts stray about n²
 // times less), at most `segments`; the pairs past them on the same points

@@ -27,10 +27,9 @@ import { gunzipSync } from 'node:zlib';
 import { VectorTile } from '@mapbox/vector-tile';
 import * as spec from '@maplibre/maplibre-gl-style-spec';
 import { PbfReader } from 'pbf';
+import { installedVersion } from './installed-version.ts';
 
 const root = join(import.meta.dir, '../..');
-const version = (name: string) =>
-  (JSON.parse(readFileSync(join(root, 'node_modules', name, 'package.json'), 'utf8')) as { version: string }).version;
 const gunzipped = (file: string) => gunzipSync(readFileSync(join(root, file)));
 
 type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
@@ -718,7 +717,7 @@ const styles = STYLES.map(([name, styleFile, tileFile]) => {
 
 const fixture = {
   $comment: 'Made by scripts/test/maplibre-style-fixture.ts: never edited by hand',
-  reference: `@maplibre/maplibre-gl-style-spec ${version('@maplibre/maplibre-gl-style-spec')}`,
+  reference: `@maplibre/maplibre-gl-style-spec ${installedVersion('@maplibre/maplibre-gl-style-spec')}`,
   /** Numbers and color channels compared within it */
   tolerance: 1e-6,
   context: { zoom: 12, geometryType: 2, properties: CONTEXT },

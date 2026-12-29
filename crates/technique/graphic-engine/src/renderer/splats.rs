@@ -274,11 +274,16 @@ impl SplatPiece {
 }
 
 /// The view of a tile's splats from `to_clip` (the tile's frame to the clip space: the view's projection times the
-/// tile's frame about its anchor): the depth of its anchor (its clip `w`: the farthest tile drawn first) and the view's
-/// direction in the tile's frame (unit), along which they are sorted
+/// tile's frame about its anchor): the depth of its anchor (the farthest tile drawn first) and the view's direction in
+/// the tile's frame (unit), along which they are sorted. The clip `w` in perspective; through parallel rays it is 1
+/// everywhere, and the clip `z` grows with the distance
 #[must_use]
 pub fn view_of(to_clip: &glam::DMat4) -> (f64, [f32; 3]) {
-    let row = to_clip.row(3);
+    let row = if to_clip.row(3).truncate() == glam::DVec3::ZERO {
+        to_clip.row(2)
+    } else {
+        to_clip.row(3)
+    };
 
     (row.w, row.truncate().normalize_or_zero().as_vec3().to_array())
 }
@@ -385,6 +390,28 @@ mod tests {
         assert!(turned(None, x));
         assert!(!turned(Some(x), turn(0.5)));
         assert!(turned(Some(x), turn(1.5)));
+    }
+
+    #[test]
+    fn through_parallel_rays_the_farthest_tile_is_first_too() {
+        use glam::{DMat4, DVec3, dcamera::rh};
+
+        // Seen from 100 m up, looking down: tiles at the altitudes 10, 0 and 20
+        let view = rh::proj::opengl::orthographic(-50.0, 50.0, -50.0, 50.0, 1.0, 200.0)
+            * rh::view::look_to_mat4(DVec3::Z * 100.0, DVec3::NEG_Z, DVec3::Y);
+        let order = splat_order(
+            [10.0, 0.0, 20.0]
+                .into_iter()
+                .map(|z| view * DMat4::from_translation(DVec3::Z * z))
+                .enumerate(),
+        );
+
+        assert_eq!(order.iter().map(|(k, _)| *k).collect::<Vec<_>>(), [1, 0, 2]);
+        assert!(
+            order
+                .iter()
+                .all(|(_, [x, y, z])| x.abs() < 1e-6 && y.abs() < 1e-6 && (z + 1.0).abs() < 1e-6)
+        );
     }
 
     #[test]

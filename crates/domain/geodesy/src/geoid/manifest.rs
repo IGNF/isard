@@ -10,6 +10,7 @@ use std::fmt;
 /// islands' laid over them
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Layer {
+    /// The grid of a territory (`"base"` in the manifest)
     Territory,
     Island,
 }
@@ -109,9 +110,9 @@ pub enum ManifestError {
     /// Two grids have this name
     GivenTwice { name: String },
     /// This base grid comes after an island grid: the base grids must come first
-    BaseAfterIsland { name: String },
+    TerritoryAfterIsland { name: String },
     /// The manifest has island grids only
-    NoBaseGrid,
+    NoTerritoryGrid,
 }
 
 impl fmt::Display for ManifestError {
@@ -141,10 +142,10 @@ impl fmt::Display for ManifestError {
                 write!(f, "{section}: its latitudes ({south} to {north}) out of -90° to 90°")
             }
             ManifestError::GivenTwice { name } => write!(f, "grid `{name}` given twice"),
-            ManifestError::BaseAfterIsland { name } => {
+            ManifestError::TerritoryAfterIsland { name } => {
                 write!(f, "grid `{name}`: the base grids come before the islands")
             }
-            ManifestError::NoBaseGrid => write!(f, "no base grid"),
+            ManifestError::NoTerritoryGrid => write!(f, "no base grid"),
         }
     }
 }
@@ -300,12 +301,12 @@ pub fn parse(json: &str) -> Result<Manifest, ManifestError> {
         .windows(2)
         .find(|pair| pair[0].layer == Layer::Island && pair[1].layer == Layer::Territory)
     {
-        return Err(ManifestError::BaseAfterIsland {
+        return Err(ManifestError::TerritoryAfterIsland {
             name: after[1].name.clone(),
         });
     }
     if !grids.iter().any(|g| g.layer == Layer::Territory) {
-        return Err(ManifestError::NoBaseGrid);
+        return Err(ManifestError::NoTerritoryGrid);
     }
 
     Ok(Manifest {
@@ -399,7 +400,7 @@ mod tests {
         grids.insert(1, island);
         assert!(matches!(
             parse(&m.to_string()),
-            Err(ManifestError::BaseAfterIsland { .. })
+            Err(ManifestError::TerritoryAfterIsland { .. })
         ));
     }
 
