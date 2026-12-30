@@ -6,20 +6,26 @@
 
 use super::backend::NativeBackend;
 use super::native_map::NativeMap;
-use super::native_map::layers::GlyphSource;
+use super::open::DiskOrNetwork;
 use isard_data::features::{Features, Kind};
+use isard_graphic_engine::renderer::glyph_atlas::GlyphAtlas;
 use isard_graphic_engine::scene::polylines::Polylines;
 use isard_layers::defense::tactical::{self, FeatureCollection, TacticalGraphic, TacticalOptions};
 use isard_layers::feature_layers::read;
 use isard_layers::labels::candidates::DEFAULT_FONT;
+use isard_layers::labels::features::{Labelling, Rings, label_features};
 use isard_layers::labels::glyphs::GLYPHS_URL;
 use isard_layers::labels::placement::SymbolStyle;
+use isard_layers::labels::tile::{Fonts, GlyphRange};
 use isard_layers::maplibre_style::color::parse_css_color;
+use isard_layers::maplibre_style::json::Json;
 use isard_layers::xyz::download::{ATTEMPTS, RETRY_PAUSE};
 use isard_system::native::{Network, Thread, block_on};
+use isard_system::url::component;
 use isard_system::{Fetch as _, Request, Retried};
 use serde::Deserialize;
 use serde_json::{Value as JsonValue, json};
+use std::collections::HashMap;
 
 /// Code points per glyph file
 const RANGE: u32 = 256;
@@ -60,24 +66,31 @@ const fn default_text_size() -> f64 {
     13.0
 }
 
+/// A plan read, before its layers are added
+pub struct ReadGraphics {
+    graphic: TacticalGraphic,
+    width: f64,
+    fill_opacity: f64,
+    /// Its labels' features, as JSON
+    labels: String,
+    /// The glyph ranges its labels are written with, by font and first code point: None for one not read
+    glyphs: HashMap<GlyphRange, Option<Vec<u8>>>,
+}
+
 /// The tactical graphics of `options` (`{"graphics": [{"sidc", "points", "options": {"name", "width"}}] or a file's
-/// path, "width", "fillOpacity", "textSize"}`) in four new layers of `map`, the labels' glyphs read from `glyphs`
+/// path or URL, "width", "fillOpacity", "textSize"}`), the file read from `files`, the labels' glyphs from `glyphs`
 ///
 /// # Errors
 ///
-/// When the options are not JSON of that shape, or a layer not made
-pub fn add_tactical_graphics(
-    map: &mut NativeMap<impl NativeBackend>,
+/// When the options are not JSON of that shape, or their file not read
+pub(super) fn read(
     options: &str,
-    glyphs: GlyphSource<'_>,
-) -> Result<(), String> {
+    files: &DiskOrNetwork,
+    mut glyphs: impl FnMut(&str, u32) -> Option<Vec<u8>>,
+) -> Result<ReadGraphics, String> {
     let options: Options = serde_json::from_str(options).map_err(|e| format!("--tactical: {e}"))?;
     let graphics: Vec<Graphic> = match options.graphics {
-        JsonValue::String(path) => {
-            let text = std::fs::read_to_string(&path).map_err(|e| format!("--tactical: {path}: {e}"))?;
-
-            serde_json::from_str(&text)
-        }
+        JsonValue::String(at) => serde_json::from_str(&files.read_text(&at).map_err(|e| format!("--tactical: {e}"))?),
         list => serde_json::from_value(list),
     }
     .map_err(|e| format!("--tactical: its graphics: {e}"))?;
@@ -86,10 +99,59 @@ pub fn add_tactical_graphics(
             .iter()
             .filter_map(|g| tactical::graphic(&g.sidc, &g.points, &g.options)),
     );
+    let labels = labels(&graphic, options.text_size);
+    let glyphs = ranges_of(&labels)
+        .into_iter()
+        .map(|(font, start)| {
+            let range = glyphs(&font, start);
 
-    add_areas(map, &graphic, options.fill_opacity)?;
-    add_lines(map, &graphic, options.width)?;
-    add_labels(map, &graphic, options.text_size, glyphs)
+            ((font, start), range)
+        })
+        .collect();
+
+    Ok(ReadGraphics {
+        graphic,
+        width: options.width,
+        fill_opacity: options.fill_opacity,
+        labels: labels.to_string(),
+        glyphs,
+    })
+}
+
+/// The glyph ranges `labels` are written with: those missing from a map without any
+fn ranges_of(labels: &JsonValue) -> Vec<GlyphRange> {
+    let labels = Json::parse(&labels.to_string()).expect("the labels' own JSON");
+
+    match label_features(
+        (&labels, &Rings::default()),
+        &Json::Null,
+        &Fonts::default(),
+        &mut GlyphAtlas::default(),
+        0.0,
+    ) {
+        Labelling::GlyphsMissing(ranges) => ranges,
+        Labelling::Labelled(_) => Vec::new(),
+    }
+}
+
+impl ReadGraphics {
+    /// The graphics in four new layers of `map`
+    ///
+    /// # Errors
+    ///
+    /// When a layer is not made
+    pub fn add(mut self, map: &mut NativeMap<impl NativeBackend>) -> Result<(), String> {
+        add_areas(map, &self.graphic, self.fill_opacity)?;
+        add_lines(map, &self.graphic, self.width)?;
+
+        let id = map.add_symbols()?;
+        let made = map.label_features((&self.labels, "{}"), &mut |font, start| {
+            self.glyphs.remove(&(font.to_owned(), start)).flatten()
+        })?;
+
+        map.set_symbol_style(id, &SymbolStyle::default());
+        map.set_symbols(id, &made)
+    }
 }
 
 /// The glyph ranges read through `http` from `OpenFreeMap`'s fonts, as the page's `Glyphs` fetches them: none for a
@@ -100,7 +162,7 @@ pub fn glyphs_from(http: &Network) -> impl FnMut(&str, u32) -> Option<Vec<u8>> {
 
     move |font, start| {
         let url = GLYPHS_URL
-            .replace("{fontstack}", &font.replace(' ', "%20"))
+            .replace("{fontstack}", &component(font))
             .replace("{range}", &format!("{start}-{}", start + RANGE - 1));
 
         let requests = Retried {
@@ -174,13 +236,8 @@ fn add_lines(map: &mut NativeMap<impl NativeBackend>, graphic: &TacticalGraphic,
 
 /// The labels (`TacticalLabels`): their text in their graphic's color on a white halo two pixels wide, never hidden
 /// by another label, as the page's symbol layer evaluates them for each feature
-fn add_labels(
-    map: &mut NativeMap<impl NativeBackend>,
-    graphic: &TacticalGraphic,
-    size: f64,
-    glyphs: GlyphSource<'_>,
-) -> Result<(), String> {
-    let labels: Vec<JsonValue> = graphic
+fn labels(graphic: &TacticalGraphic, size: f64) -> JsonValue {
+    graphic
         .labels
         .features
         .iter()
@@ -199,12 +256,7 @@ fn add_labels(
             })),
             _ => None,
         })
-        .collect();
-    let id = map.add_symbols()?;
-    let made = map.label_features((&JsonValue::Array(labels).to_string(), "{}"), glyphs)?;
-
-    map.set_symbol_style(id, &SymbolStyle::default());
-    map.set_symbols(id, &made)
+        .collect()
 }
 
 /// A collection's features in columns, in Mercator, as a feature layer reads its GeoJSON
@@ -223,7 +275,7 @@ fn colors(collection: &FeatureCollection) -> Vec<&str> {
         .collect()
 }
 
-/// The feature of each part from the outermost offsets: the engine's `feature` arrays (the SDK's `featureOfParts`)
+/// The feature of each part from the outermost offsets: the engine's `feature` arrays
 fn feature_of_parts(offsets: &[u32]) -> Vec<u32> {
     (0..)
         .zip(offsets.windows(2))
@@ -335,7 +387,13 @@ mod tests {
     /// The plan drawn as the application draws it (`--tactical`), compared with `data/tactical.png`
     fn tactical_graphics<B: NativeBackend>() {
         check_picture::<B>(
-            |map| add_tactical_graphics(map, &options(), &mut recorded_glyphs).expect("the graphics"),
+            |map| {
+                let files = DiskOrNetwork(Network::with_cache("isard", None));
+
+                read(&options(), &files, recorded_glyphs)
+                    .and_then(|graphics| graphics.add(map))
+                    .expect("the graphics");
+            },
             VIEW,
             ("tactical.png", TACTICAL_MAX_DIFF),
         );

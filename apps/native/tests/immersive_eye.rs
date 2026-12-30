@@ -11,7 +11,7 @@ mod adapter;
 mod comparison;
 
 use adapter::no_adapter;
-use comparison::{HEIGHT, MAX_DIFF, THRESHOLD, WIDTH, color_delta};
+use comparison::{HEIGHT, MAX_DIFF, WIDTH, differ};
 use glam::DMat4;
 use isard_graphic_engine::renderer::draw::Pass;
 use isard_graphic_engine::renderer::frame::nodes::Renderer;
@@ -197,7 +197,7 @@ fn assert_picture(backend: &str, drawn: &[u8]) {
         .0
         .iter()
         .zip(expected.as_chunks::<4>().0)
-        .filter(|(a, b)| color_delta(**a, **b) > 35_215.0 * THRESHOLD * THRESHOLD)
+        .filter(|(a, b)| differ(**a, **b))
         .count() as f64
         / f64::from(WIDTH * HEIGHT);
 

@@ -213,13 +213,12 @@ fn decode(bytes: &[u8]) -> Option<(u32, u32, Vec<u8>)> {
 
 /// The share of pixels of `drawn` too far from `baseline`'s (pixelmatch without its antialiasing pass: stricter)
 fn differing(drawn: &[u8], baseline: &[u8]) -> f64 {
-    let max = 35_215.0 * THRESHOLD * THRESHOLD;
     let count = drawn
         .as_chunks::<4>()
         .0
         .iter()
         .zip(baseline.as_chunks::<4>().0)
-        .filter(|(a, b)| color_delta(**a, **b) > max)
+        .filter(|(a, b)| differ(**a, **b))
         .count();
 
     count as f64 / f64::from(WIDTH * HEIGHT)

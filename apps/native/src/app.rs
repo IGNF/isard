@@ -17,6 +17,7 @@ mod models;
 pub mod native_map;
 pub mod network;
 pub mod open;
+mod opening;
 mod picking;
 mod placed;
 mod profile;
@@ -243,17 +244,14 @@ impl Options {
                 "--trees" => options.placed.push(placed::Things::Trees),
                 "--lamps" => options.placed.push(placed::Things::Lamps),
                 "--furniture" => options.placed.push(placed::Things::Furniture),
-                "--tiles3d" => options.tiles3d.push(file_url(
-                    "--tiles3d",
-                    args.next().ok_or("--tiles3d: a tileset's URL or path")?,
-                )?),
-                "--nitf" => options.nitf.push(file_url(
-                    "--nitf",
-                    args.next().ok_or("--nitf: a NITF file's URL or path")?,
-                )?),
+                "--tiles3d" => options
+                    .tiles3d
+                    .push(file_url(&args.next().ok_or("--tiles3d: a tileset's URL or path")?)?),
+                "--nitf" => options
+                    .nitf
+                    .push(file_url(&args.next().ok_or("--nitf: a NITF file's URL or path")?)?),
                 "--pointcloud" => options.point_clouds.push(file_url(
-                    "--pointcloud",
-                    args.next().ok_or("--pointcloud: a point cloud's URL or path")?,
+                    &args.next().ok_or("--pointcloud: a point cloud's URL or path")?,
                 )?),
                 "--wind" => options.wind = Some(args.next().ok_or("--wind: a GRIB2 or NetCDF file's path")?),
                 "--street-wind" => {
@@ -265,10 +263,9 @@ impl Options {
                         number(Some(v.to_owned()), "--street-wind")?,
                     ]);
                 }
-                "--model" => options.models.push(file_url(
-                    "--model",
-                    args.next().ok_or("--model: a model's URL or path")?,
-                )?),
+                "--model" => options
+                    .models
+                    .push(file_url(&args.next().ok_or("--model: a model's URL or path")?)?),
                 "--projected-image" => options
                     .projected_images
                     .push(args.next().ok_or("--projected-image: its options as JSON")?),
@@ -300,15 +297,37 @@ impl Options {
     }
 }
 
-/// The URL of a file as `option` gives it: a URL as it is, a path made a `file://` URL of its absolute path
-fn file_url(option: &str, given: String) -> Result<String, String> {
+/// The URL of a file given by its URL or its path: a URL as it is, a path made a `file://` URL of its absolute path,
+/// its `#`, `%` and spaces escaped (`file:///C:/data/a.glb` on Windows)
+fn file_url(given: &str) -> Result<String, String> {
     if given.contains("://") {
-        return Ok(given);
+        return Ok(given.to_owned());
     }
 
-    let path = std::path::absolute(&given).map_err(|e| format!("{option} {given}: {e}"))?;
+    let path = std::path::absolute(given).map_err(|e| format!("{given}: {e}"))?;
+    let path = path.to_str().ok_or_else(|| format!("{given}: a path not in UTF-8"))?;
+    let path = if cfg!(windows) {
+        format!("/{}", path.replace('\\', "/"))
+    } else {
+        path.to_owned()
+    };
+    let escaped: Vec<String> = path.split('/').map(isard_system::url::component).collect();
 
-    Ok(format!("file://{}", path.display()))
+    Ok(format!("file://{}", escaped.join("/")))
+}
+
+/// The path of the file at a `file://` URL (`file_url`'s, or one of a file it names), as a browser reads it: its query
+/// and fragment left out, its escapes undone; None for another URL
+fn file_path(url: &str) -> Option<String> {
+    let path = url.strip_prefix("file://")?.split(['?', '#']).next()?;
+    let path = isard_system::url::decoded(path).unwrap_or_else(|| path.to_owned());
+
+    // `/C:/data/a.glb`
+    if cfg!(windows) {
+        return Some(path.strip_prefix('/').map(str::to_owned).unwrap_or(path));
+    }
+
+    Some(path)
 }
 
 /// The map of `options` drawn on the backend `B` without a window once loaded, its frame written to `path` as a PNG
@@ -322,7 +341,7 @@ fn screenshot<B: NativeBackend>(options: &Options, path: &str) -> Result<(), Str
     let mut map = NativeMap::<B>::headless(size, ratio)?;
 
     map.waits_for_labels = true;
-    open::open(&mut map, options, &(Arc::new(|| {}) as Wake))?;
+    open::open(&mut map, options, &(Arc::new(|| {}) as Wake))?.finish(&mut map)?;
     if options.fly {
         fly(&mut map)?;
     }
@@ -468,6 +487,21 @@ mod tests {
 
         assert_eq!(options.point_clouds, ["file:///data/a.copc.laz"]);
         assert_eq!(options.tiles3d, ["https://a.fr/tileset.json"]);
+    }
+
+    #[test]
+    fn a_path_and_what_its_file_names_are_found_whatever_their_letters() {
+        let url = file_url("/data/Lot #3/50 %/tileset.json").expect("a path");
+
+        assert_eq!(file_path(&url).as_deref(), Some("/data/Lot #3/50 %/tileset.json"));
+
+        // As a tileset names its tiles, escaped or not
+        for uri in ["a%20b.glb", "a b.glb", "a%20b.glb?v=1"] {
+            let child = isard_system::url::resolve(&url, uri);
+
+            assert_eq!(file_path(&child).as_deref(), Some("/data/Lot #3/50 %/a b.glb"), "{uri}");
+        }
+        assert_eq!(file_path("https://a.fr/a.glb"), None);
     }
 
     #[test]

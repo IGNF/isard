@@ -34,6 +34,10 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+/// A frame the window had nothing to draw into is asked for again after this long (ms), a frame at 60 Hz: at once, a
+/// window hidden would keep the application busy
+const SKIPPED_MS: f64 = 1000.0 / 60.0;
+
 /// The map's ground (`isard_map::ground::relief_ground`) from a `NativeMap`'s fields: the camera's state (`map.nav`)
 /// stays free to move by it
 macro_rules! relief {
@@ -109,6 +113,8 @@ pub struct NativeMap<B: NativeBackend> {
     now: f64,
     /// When the map was opened (ms, the host's clock): its videos start then
     opened: f64,
+    /// The last frame was not drawn: the window had nothing to draw it into (hidden, resized meanwhile)
+    skipped: Cell<bool>,
     /// When a frame is asked for though nothing moves (a retry due)
     wake_at: Option<Instant>,
     picks: Requests<Pick>,
@@ -165,6 +171,7 @@ impl<B: NativeBackend> NativeMap<B> {
             size,
             now: 0.0,
             opened: isard_system::platform::now(),
+            skipped: Cell::new(false),
             wake_at: None,
             picks: Requests::default(),
         };
@@ -206,6 +213,10 @@ impl<B: NativeBackend> NativeMap<B> {
 
         if let Some(due) = next.wake_at {
             ViewHost::wake_at(self, due);
+        }
+        // A window without a size asks for a frame once it has one
+        if self.skipped.replace(false) && self.size.0 > 0 && self.size.1 > 0 {
+            ViewHost::wake_at(self, isard_system::platform::now() + SKIPPED_MS);
         }
         self.backend.poll()?;
 
@@ -514,15 +525,10 @@ impl<B: NativeBackend> ViewHost for NativeMap<B> {
         let drawn = self
             .backend
             .draw_into(surface, self.map_view.pixel_ratio, |backend, output| {
-                renderer
-                    .draw(backend, (frame.nodes, &effects), [r, g, b, 1.0], output)
-                    .map(|_| ())
+                renderer.draw(backend, (frame.nodes, &effects), [r, g, b, 1.0], output)
             })?;
 
-        // Skipped: asked for again, unless the window has no size (it asks for a frame once it has one)
-        if !drawn && self.size.0 > 0 && self.size.1 > 0 {
-            (self.map_view.redraw)();
-        }
+        self.skipped.set(!drawn);
 
         Ok(())
     }

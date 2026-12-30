@@ -11,6 +11,7 @@ use super::backend::NativeBackend;
 use super::native_map::NativeMap;
 use isard_geodesy::crs::lon_lat;
 use isard_graphic_engine::renderer::graph::timed;
+use isard_map::camera::MAX_PITCH;
 use isard_map::camera::Pose;
 use isard_map::navigation::Movement;
 use isard_map::navigation::flight::Easing;
@@ -53,8 +54,6 @@ const MOVES: [Move; 6] = [
     ),
     ("back", |s, _, _| s, 2500.0),
 ];
-/// The camera's highest pitch, degrees (the map's `maxPitch`)
-const MAX_PITCH: f64 = 70.0;
 
 /// The pitch the tilt goes to from `pitch`: 15° more, up to the camera's limit; 15° less from the limit itself, where
 /// the camera would not move

@@ -7,7 +7,8 @@
 
 use super::backend::NativeBackend;
 use super::native_map::NativeMap;
-use isard_layers::defense::symbol_images::{Symbol, SymbolImages};
+use super::open::DiskOrNetwork;
+use isard_layers::defense::symbol_images::{Request, Symbol, SymbolImage, SymbolImages};
 use isard_layers::defense::symbols::DrawnSymbols;
 use isard_layers::maplibre_style::expression::{Compiler, Context, Expression};
 use isard_layers::maplibre_style::json::Json;
@@ -15,20 +16,26 @@ use isard_layers::maplibre_style::value::Value;
 use isard_layers::mvt::GeometryType;
 use serde_json::{Map as JsonObject, Value as JsonValue, json};
 
+/// The symbols of a plan's units, drawn, before their layer is added
+pub struct ReadSymbols {
+    /// Each symbol's image and what it was asked as
+    images: Vec<(Request, SymbolImage)>,
+    /// Their labels' features, as JSON
+    labels: String,
+}
+
 /// The military symbols of `options` (`addMilitarySymbols`' options as JSON: `data` a GeoJSON feature collection or a
-/// file's path, `sidc` and each field of `symbol` an expression, `size`, `height`, `overlap`) in a new symbol layer
-/// of `map`; its id
+/// file's path or URL, read from `files`; `sidc` and each field of `symbol` an expression, `size`, `height`, `overlap`),
+/// their images drawn
 ///
 /// # Errors
 ///
-/// When the options are not JSON, their data not a feature collection, or the labels not made
-pub fn add_military_symbols(map: &mut NativeMap<impl NativeBackend>, options: &str) -> Result<u32, String> {
+/// When the options are not JSON, or their data not read or not a feature collection
+pub(super) fn read(options: &str, files: &DiskOrNetwork) -> Result<ReadSymbols, String> {
     let read = |text: &str| Json::parse(text).map_err(|e| format!("--military: JSON malformed at {}", e.at));
     let options = read(options)?;
     let data = match options.get("data") {
-        Some(Json::String(path)) => {
-            read(&std::fs::read_to_string(path).map_err(|e| format!("--military: {path}: {e}"))?)?
-        }
+        Some(Json::String(at)) => read(&files.read_text(at).map_err(|e| format!("--military: {e}"))?)?,
         Some(data) => data.clone(),
         None => return Err("--military: its data, a feature collection".to_owned()),
     };
@@ -80,15 +87,9 @@ pub fn add_military_symbols(map: &mut NativeMap<impl NativeBackend>, options: &s
         points.push((places, height.as_ref().map_or(0.0, |h| h.evaluate(&context).number())));
     }
 
-    // The images missing asked of the provider and packed into the map's icons, as the page's `addImage` adds them
-    let mut index = JsonObject::new();
+    let mut images = Vec::new();
     let icons = SymbolImages::default().resolve(&symbols, size, Some(&mut DrawnSymbols), &mut |request, image| {
-        if let Some((x, y)) = map.add_icon(image.width, image.height, &image.rgba) {
-            index.insert(
-                request.key.clone(),
-                json!({ "x": x, "y": y, "width": image.width, "height": image.height, "pixelRatio": request.pixel_ratio }),
-            );
-        }
+        images.push((request.clone(), image.clone()));
     });
 
     // Each symbol's label: its icon alone, its anchor on the point, as the layer's preset (`MilitarySymbolIcons`), the
@@ -113,20 +114,40 @@ pub fn add_military_symbols(map: &mut NativeMap<impl NativeBackend>, options: &s
         })
         .collect();
 
-    let id = map.add_symbols()?;
-    // No text: no glyph range to read
-    let made = map.label_features(
-        (
-            &JsonValue::Array(labels).to_string(),
-            &JsonValue::Object(index).to_string(),
-        ),
-        &mut |_, _| None,
-    )?;
+    Ok(ReadSymbols {
+        images,
+        labels: JsonValue::Array(labels).to_string(),
+    })
+}
 
-    map.set_symbol_style(id, &isard_layers::labels::placement::SymbolStyle::default());
-    map.set_symbols(id, &made)?;
+impl ReadSymbols {
+    /// The symbols in a new symbol layer of `map`, their images packed into its icons, as the page's `addImage` adds
+    /// them; the layer's id
+    ///
+    /// # Errors
+    ///
+    /// When the labels are not made
+    pub fn add(self, map: &mut NativeMap<impl NativeBackend>) -> Result<u32, String> {
+        let mut index = JsonObject::new();
 
-    Ok(id)
+        for (request, image) in self.images {
+            if let Some((x, y)) = map.add_icon(image.width, image.height, &image.rgba) {
+                index.insert(
+                    request.key,
+                    json!({ "x": x, "y": y, "width": image.width, "height": image.height, "pixelRatio": request.pixel_ratio }),
+                );
+            }
+        }
+
+        let id = map.add_symbols()?;
+        // No text: no glyph range to read
+        let made = map.label_features((&self.labels, &JsonValue::Object(index).to_string()), &mut |_, _| None)?;
+
+        map.set_symbol_style(id, &isard_layers::labels::placement::SymbolStyle::default());
+        map.set_symbols(id, &made)?;
+
+        Ok(id)
+    }
 }
 
 /// The points of a GeoJSON point or multipoint (longitude, latitude); none for another geometry
@@ -168,10 +189,11 @@ fn json_of_style(value: &Json) -> JsonValue {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::app::comparison::{CENTER, HEIGHT, MAX_DIFF, THRESHOLD, WIDTH, color_delta};
+    use crate::app::comparison::{CENTER, HEIGHT, MAX_DIFF, WIDTH, differ};
     use isard_map::camera::Pose;
     use isard_map::navigation::Movement;
     use isard_rhi::wgpu::frame::Wgpu;
+    use isard_system::native::Network;
     use std::path::PathBuf;
     use std::time::{Duration, Instant};
 
@@ -270,13 +292,12 @@ pub(crate) mod tests {
         let baseline = image::open(&path)
             .unwrap_or_else(|_| panic!("data/{name} (ISARD_NATIVE_UPDATE=1)"))
             .into_rgba8();
-        let max = 35_215.0 * THRESHOLD * THRESHOLD;
         let differing = pixels
             .as_chunks::<4>()
             .0
             .iter()
             .zip(baseline.as_raw().as_chunks::<4>().0)
-            .filter(|(a, b)| color_delta(**a, **b) > max)
+            .filter(|(a, b)| differ(**a, **b))
             .count();
 
         assert_eq!(baseline.dimensions(), (WIDTH, HEIGHT));
@@ -302,7 +323,11 @@ pub(crate) mod tests {
     fn military_symbols<B: NativeBackend>() {
         check_picture::<B>(
             |map| {
-                add_military_symbols(map, &options()).expect("the symbols");
+                let files = DiskOrNetwork(Network::with_cache("isard", None));
+
+                read(&options(), &files)
+                    .and_then(|symbols| symbols.add(map))
+                    .expect("the symbols");
             },
             VIEW,
             ("military.png", MAX_DIFF),
