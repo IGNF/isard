@@ -7,7 +7,7 @@ use super::kept::Kept;
 use std::rc::Rc;
 
 /// Source images a raster of another grid keeps decoded (Lambert-93's are 256 × 256: 256 KB each, 24 MB in
-/// all): the 54 Web Mercator tiles of a 1920 × 1080 view of
+/// all; a COG's tiles of 512 pixels are 96 MB, of 1024, 384 MB): the 54 Web Mercator tiles of a 1920 × 1080 view of
 /// `lambert93` (levels 9, 12, 15) are drawn from 70 source tiles, decoded 216 times without them
 /// (`a_view_decodes_each_source_once`); the rest leaves room for the tiles a pan or a zoom adds
 pub const SOURCE_IMAGES: usize = 96;

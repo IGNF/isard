@@ -11,6 +11,7 @@
 
 use super::archive::{self, Kind, Ranges};
 use super::reprojection::{Matrix, Plan, SourceCrs};
+use super::template::tile_of_file;
 use isard_graphic_engine::formats::bytes::ReadBytes;
 use isard_graphic_engine::formats::tiff::{self, Decoding, SampleFormat, Samples, Tiles, photometric};
 use isard_graphic_engine::renderer::pages::slots::CELLS;
@@ -102,16 +103,9 @@ impl<'a> CogTile<'a> {
     /// The tile a URL `cog://<file>/<level>/<column>/<row>` names; None for another URL
     #[must_use]
     pub fn of_url(url: &'a str) -> Option<Self> {
-        let mut parts = url.strip_prefix("cog://")?.rsplitn(4, '/');
-        let row = parts.next()?.parse().ok()?;
-        let col = parts.next()?.parse().ok()?;
-        let level = parts.next()?.parse().ok()?;
-        let file = parts.next().filter(|file| !file.is_empty())?;
+        let (file, position) = tile_of_file(url, "cog://")?;
 
-        Some(Self {
-            file,
-            position: (level, col, row),
-        })
+        Some(Self { file, position })
     }
 }
 

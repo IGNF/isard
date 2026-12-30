@@ -8,6 +8,7 @@
 use super::{Geopackage, Record, TileTable, number, text};
 use crate::xyz::archive::slice;
 use crate::xyz::cog::TileValues;
+use crate::xyz::template::tile_of_file;
 use isard_data::bounds;
 use isard_graphic_engine::formats::bytes::ReadBytes;
 use isard_graphic_engine::formats::sqlite::SqlValue;
@@ -47,16 +48,9 @@ impl<'a> ElevationTile<'a> {
     /// The tile a URL `gpkg-elevations://<file>/<level>/<column>/<row>` names; None for another URL
     #[must_use]
     pub fn of_url(url: &'a str) -> Option<Self> {
-        let mut parts = url.strip_prefix(SCHEME)?.rsplitn(4, '/');
-        let row = parts.next()?.parse().ok()?;
-        let column = parts.next()?.parse().ok()?;
-        let level = parts.next()?.parse().ok()?;
-        let file = parts.next().filter(|file| !file.is_empty())?;
+        let (file, position) = tile_of_file(url, SCHEME)?;
 
-        Some(Self {
-            file,
-            position: (level, column, row),
-        })
+        Some(Self { file, position })
     }
 }
 

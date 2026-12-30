@@ -41,8 +41,6 @@ pub(super) struct Header {
     pub max_zoom: u8,
     /// `[west, south, east, north]`, degrees
     pub bounds: [f64; 4],
-    /// `[longitude, latitude, level]` of its center
-    pub center: [f64; 3],
 }
 
 impl Header {
@@ -73,7 +71,6 @@ impl Header {
             min_zoom: bytes[100],
             max_zoom: bytes[101],
             bounds: [degrees(102), degrees(106), degrees(110), degrees(114)],
-            center: [degrees(119), degrees(123), f64::from(bytes[118])],
         })
     }
 }
@@ -389,7 +386,6 @@ mod tests {
         assert_eq!(header.root_directory, (127, 40));
         assert_eq!((header.tile_type, header.min_zoom, header.max_zoom), (1, 2, 9));
         assert_eq!(header.bounds[0], -180.0);
-        assert_eq!(header.center[2], 4.0);
         assert!(Header::read(&bytes[..HEADER - 1]).is_err());
         bytes[7] = 2;
         assert!(Header::read(&bytes).is_err());

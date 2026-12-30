@@ -29,7 +29,8 @@ use pmtiles::Pmtiles;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-/// Files kept open per thread, the least recently used let go first
+/// Files kept open per thread, the least recently used let go first. Chosen, not measured: one whose
+/// server ignores ranges may hold `WHOLE_FILE_MAX`
 const OPENED: usize = 16;
 /// How long a range of a file, or a file read whole, may take: a tile's times
 pub(super) const TIMEOUT: Timeout = Timeout {

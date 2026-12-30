@@ -239,11 +239,11 @@ pub trait GivesGrid<H: RasterHost> {
 }
 
 /// Resolves once a request is past its time: its server has not answered (`responded`) by `ANSWER_TIMEOUT_MS`, or its
-/// body has not all come by `BODY_TIMEOUT_MS`; sooner when it is `done`
-pub async fn timed_out<H: RasterHost>(responded: &Cell<bool>, done: &Cell<bool>) {
+/// body has not all come by `BODY_TIMEOUT_MS`
+pub async fn timed_out<H: RasterHost>(responded: &Cell<bool>) {
     H::sleep(ANSWER_TIMEOUT_MS).await;
 
-    if responded.get() && !done.get() {
+    if responded.get() {
         H::sleep(BODY_TIMEOUT_MS - ANSWER_TIMEOUT_MS).await;
     }
 }
@@ -261,7 +261,7 @@ pub async fn with_timeouts<H: RasterHost, T>(
     load: impl AsyncFnOnce(&TileRequest<'_, H::Abort>) -> Result<T, FetchFailure>,
 ) -> Result<T, FetchFailure> {
     let abort = H::Abort::start().ok_or(FetchFailure::Transient)?;
-    let (responded, done) = (Cell::new(false), Cell::new(false));
+    let responded = Cell::new(false);
     let request = TileRequest {
         url,
         abort: &abort,
@@ -270,7 +270,7 @@ pub async fn with_timeouts<H: RasterHost, T>(
         urgent,
     };
     let loading = pin!(load(&request));
-    let late = pin!(timed_out::<H>(&responded, &done));
+    let late = pin!(timed_out::<H>(&responded));
     let loaded = select(loading, late).await;
 
     match loaded {

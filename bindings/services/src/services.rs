@@ -298,8 +298,8 @@ pub fn geoplateforme_elevations_urls(
     )
 )]
 #[wasm_bindgen(js_name = readElevations)]
-pub fn read_elevations(answer: &[u8]) -> Result<Vec<f64>, JsError> {
-    gp::read_elevations(answer).map_err(|why| unreadable("the Géoplateforme's altitudes", &why))
+pub fn read_elevations(answer: &[u8], asked: &str) -> Result<Vec<f64>, JsError> {
+    gp::read_elevations(answer, asked).map_err(|why| unreadable("the Géoplateforme's altitudes", &why))
 }
 
 /// The request of a WMTS's capabilities: the URL given

@@ -22,8 +22,7 @@ pub fn wmts_template(layer: &str, format: &str, style: &str, matrix_set: &str) -
 
 /// The template of layers of the Géoplateforme's WMS (raster, `wms-r`): a `GetMap` of each tile's box `{bbox}`,
 /// transparent where empty. In EPSG:3857, 256 px images; in another `crs`, the box of each tile in it at the tile's
-/// size (`{width}`, `{height}`), EPSG:4326 asked for as CRS:84 (WMS 1.3 puts the latitude first in EPSG:4326, `{bbox}`
-/// is x, y)
+/// size (`{width}`, `{height}`), EPSG:4326 asked for as CRS:84, the same with the longitude first
 #[must_use]
 pub fn wms_template(layers: &str, format: &str, styles: &str, crs: &str) -> String {
     let asked = if crs == "EPSG:4326" { "CRS:84" } else { crs };
@@ -46,6 +45,8 @@ pub fn wms_template(layers: &str, format: &str, styles: &str, crs: &str) -> Stri
 pub enum MatrixSet {
     /// Web Mercator (`PM`, all its levels to 19, or some: `PM_0_18`)
     Mercator {
+        /// Its first level
+        first: u8,
         /// Its deepest level
         deepest: u8,
     },
@@ -69,10 +70,10 @@ pub fn matrix_set(name: &str) -> Option<MatrixSet> {
     };
 
     if name == "PM" {
-        return Some(MatrixSet::Mercator { deepest: 19 });
+        return Some(MatrixSet::Mercator { first: 0, deepest: 19 });
     }
-    if let Some((_, deepest)) = name.strip_prefix("PM_").and_then(levels) {
-        return Some(MatrixSet::Mercator { deepest });
+    if let Some((first, deepest)) = name.strip_prefix("PM_").and_then(levels) {
+        return Some(MatrixSet::Mercator { first, deepest });
     }
 
     let lambert = name
@@ -204,8 +205,11 @@ mod tests {
 
     #[test]
     fn the_known_matrix_sets_give_their_levels() {
-        assert_eq!(matrix_set("PM"), Some(MatrixSet::Mercator { deepest: 19 }));
-        assert_eq!(matrix_set("PM_0_18"), Some(MatrixSet::Mercator { deepest: 18 }));
+        assert_eq!(matrix_set("PM"), Some(MatrixSet::Mercator { first: 0, deepest: 19 }));
+        assert_eq!(
+            matrix_set("PM_6_16"),
+            Some(MatrixSet::Mercator { first: 6, deepest: 16 })
+        );
         assert_eq!(
             matrix_set("2154_10cm_6_20"),
             Some(MatrixSet::Lambert93 { first: 6, deepest: 20 })
