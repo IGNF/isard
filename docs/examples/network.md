@@ -10,6 +10,8 @@ The streets of the IGN's BD TOPO around Saint-Mandé (Géoplateforme WFS) as a n
 
 <<< @/../examples/network/main.ts [TypeScript]
 
+<<< @/../examples/network/scene.ts [TypeScript (scene.ts)]
+
 <<< @/../examples/react/network/main.tsx [React]
 
 <<< @/../examples/python/network.py [Python]

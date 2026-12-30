@@ -185,7 +185,12 @@ const calls: Record<string, Calls> = existsSync(out) ? JSON.parse(readFileSync(o
 
 // One example at a time: the workers created are the page's
 for (const slug of slugs) {
-  const source = readFileSync(join(root, 'examples', slug, 'main.ts'), 'utf8');
+  // An example whose versions share what they draw has it in scene.ts, beside its script
+  const source = ['main.ts', 'scene.ts']
+    .map((file) => join(root, 'examples', slug, file))
+    .filter((file) => existsSync(file))
+    .map((file) => readFileSync(file, 'utf8'))
+    .join('\n');
   const functions = api(source);
   const seen = await observe(slug);
 
