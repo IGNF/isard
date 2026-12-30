@@ -45,7 +45,8 @@
  * - main, branch: the median over the runs of each side (the numbers of `perf.ts`, whose header says what each is).
  * - noise: what a difference must exceed to count: the spread (largest minus smallest) between the runs of either
  *   side, never under the metric's floor (`METRICS`: what two runs of the same build differ by, a frame's worth).
- * - verdict: within noise, better, or WORSE (in the metric's bad direction: fewer fps, more milliseconds, more frames
+ * - verdict: within noise, not decided (a difference over the floor, hidden by runs of a side more than twice the floor
+ *   apart: run again with `--runs=4`), better, or WORSE (in the metric's bad direction: fewer fps, more milliseconds, more frames
  *   drawn left alone); `only on main` / `only on the branch` when an example was measured on one side only.
  * - The conclusion: `no path slower`, or each WORSE row. A slower path is understood and fixed, or written in the PR
  *   with its reason.
@@ -174,7 +175,7 @@ export const parseProfile = (output: string): Sample[] =>
     { page: '', samples: [] },
   ).samples;
 
-export type Verdict = 'within noise' | 'better' | 'WORSE' | 'only on main' | 'only on the branch';
+export type Verdict = 'within noise' | 'not decided' | 'better' | 'WORSE' | 'only on main' | 'only on the branch';
 
 /** A row of the table: an example's metric on both sides */
 export interface Row {
@@ -201,7 +202,9 @@ export const compare = (example: string, metric: Metric, main: number[], branch:
   const diff = b - m;
   const worse = metric.better === 'lower' ? diff > 0 : diff < 0;
   const beyond: Verdict = worse ? 'WORSE' : 'better';
-  const verdict: Verdict = Math.abs(diff) <= noise ? 'within noise' : beyond;
+  // Over the floor, but the runs of a side differ by more: one of them was disturbed, and may hide a slower path
+  const hidden: Verdict = Math.abs(diff) > metric.floor && noise > 2 * metric.floor ? 'not decided' : 'within noise';
+  const verdict: Verdict = Math.abs(diff) <= noise ? hidden : beyond;
 
   return { example, metric, main: m, branch: b, diff, noise, verdict };
 };
@@ -283,14 +286,17 @@ const comparison = (rows: Row[]): string => {
   const worse = rows.filter((r) => r.verdict === 'WORSE');
   const better = rows.filter((r) => r.verdict === 'better').length;
 
-  if (!worse.length) return `no path slower${better ? ` (${better} better)` : ''}`;
+  const undecided = rows.filter((r) => r.verdict === 'not decided').length;
+  const hidden = undecided ? `, ${undecided} not decided: run again with --runs=4` : '';
+
+  if (!worse.length) return `no path slower${better ? ` (${better} better)` : ''}${hidden}`;
 
   return `slower: ${worse
     .map(
       (r) =>
         `${r.example} ${r.metric.name} ${format(r.diff, r.metric.digits, true)}${r.metric.unit ? ` ${r.metric.unit}` : ''} beyond noise (${format(r.noise, r.metric.digits)})`,
     )
-    .join(', ')}`;
+    .join(', ')}${hidden}`;
 };
 
 /** The builds that spoil a measure, never measured through. The scripts that take the machine's measuring lock (`perf`,

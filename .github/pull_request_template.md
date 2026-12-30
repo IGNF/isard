@@ -10,7 +10,7 @@
 
 ## Before merging (see CONTRIBUTING.md)
 
-- [ ] Performance measured before and after (`bun run perf`), no worse without a reason given here; sizes within budget
+- [ ] Performance measured before and after (`bun run perf:main`), no worse without a reason given here; sizes within budget
 - [ ] No technical debt left: no workaround, `TODO`, dead code or temporary file; what was found broken is fixed
 - [ ] Readable by a developer new to the code, clean, in the repository's conventions
 - [ ] No duplication: existing code reused, repeated code shared

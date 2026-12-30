@@ -17,7 +17,7 @@ Against main: `bun run perf:main` is the measure before a merge (docs/contribute
 every script of this folder takes before it measures (`scripts/shared/measure-lock.ts`), refuses while a build runs, and stops (unless `--force`)
 while a game runs or the load average is over the performance cores' count: numbers taken on a busy machine are void.
 Its table gives main's and the branch's medians, their difference, the noise (the runs' spread, at least a floor per
-metric) and the verdict (within noise, better, WORSE), then `no path slower` or the slower paths, and the report's path
+metric) and the verdict (within noise, not decided, better, WORSE), then `no path slower` or the slower paths, and the report's path
 (the Markdown table for the PR, every run's output). `--build-only` builds main in the cache and stops (no quiet
 machine needed). The cache's worktree shows in `git worktree list`; removed, it is made again.
 
