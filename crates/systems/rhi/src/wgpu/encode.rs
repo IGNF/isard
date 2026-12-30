@@ -587,9 +587,9 @@ fn make_group(
     }))
 }
 
-/// A render pass being recorded on wgpu: the pass, the memory its groups' objects are in, the pipelines (the empty objects),
-/// its size (the scissor's); the groups bound under the pipeline set, not bound again while they stay the same (the
-/// tiles of a vector style share their sublayer's)
+/// A render pass being recorded on wgpu: the pass, the memory its groups' objects are in, the pipelines (the empty
+/// objects), its size (the scissor's); the groups bound under the pipeline set, not bound again while they stay the
+/// same (the tiles of a vector style share their sublayer's)
 pub struct WgpuPass<'a, 'p> {
     pass: &'a mut wgpu::RenderPass<'p>,
     /// Its color's format and its samples when its depth has a stencil a layer may ask clear, by drawing 0 over it

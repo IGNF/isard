@@ -85,8 +85,8 @@ impl Pool {
         Ok(Self::of(gpu.array(format, side.max(1), slots as u32)?, side, slots))
     }
 
-    /// A pool of `slots` slots (one at least) of `side` texels in RGBA8 that passes draw into (`Gpu::target_layers`), with their mipmaps (drawn after each pass into a slot), made in
-    /// `gpu`'s memory, empty: composed pages
+    /// A pool of `slots` slots (one at least) of `side` texels in RGBA8 that passes draw into (`Gpu::target_layers`),
+    /// with their mipmaps (drawn after each pass into a slot), made in `gpu`'s memory, empty: composed pages
     ///
     /// # Errors
     ///

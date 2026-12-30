@@ -425,8 +425,8 @@ impl Client {
         let mut request = self.agent.get(url);
 
         if let Some(range) = range {
-            // A piece of a file is asked uncompressed, as browsers do: a part of a compressed body cannot be decoded, and
-            // some servers give the whole file when compression is offered
+            // A piece of a file is asked uncompressed, as browsers do: a part of a compressed body cannot be decoded,
+            // and some servers give the whole file when compression is offered
             // (https://fetch.spec.whatwg.org/#http-network-or-cache-fetch)
             request = request
                 .header("Range", range_header(range))

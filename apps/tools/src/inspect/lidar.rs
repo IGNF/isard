@@ -1,7 +1,8 @@
 //! A LAS, LAZ or COPC file as `isard-layers` (`lidar`) reads it: its header (`las::Header::parse`), its variable length records
 //! (`las::Header::vlrs`), its CRS from its WKT (`isard_geodesy::file_crs::read`); a COPC file's info and the octree of its
 //! hierarchy pages (`copc::Copc::parse`, `copc::parse_page`); and points decoded to the GPU's vertices as the map's
-//! decoding workers decode them (`points::copc_vertices` for a COPC chunk, `points::laz_file_vertices` for a whole file).
+//! decoding workers decode them (`points::copc_vertices` for a COPC chunk, `points::laz_file_vertices` for a whole
+//! file).
 //!
 //! The vertices are placed here on a grid of the file's own CRS (`frame::PositionGrid`, the header's minimum its origin, z up),
 //! where the map places them in ECEF: their bounds and classes read back from them are the file's.

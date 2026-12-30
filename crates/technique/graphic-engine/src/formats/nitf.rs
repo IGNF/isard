@@ -632,8 +632,8 @@ struct Palette<'a> {
     empty: Option<u8>,
 }
 
-/// The value of a CADRG frame's pixels without an image, after its 216 colors: black in a palette of 217, as GDAL reads it
-/// (<https://github.com/OSGeo/gdal/blob/v3.10.0/frmts/nitf/nitfimage.c#L1078>)
+/// The value of a CADRG frame's pixels without an image, after its 216 colors: black in a palette of 217, as GDAL reads
+/// it (<https://github.com/OSGeo/gdal/blob/v3.10.0/frmts/nitf/nitfimage.c#L1078>)
 const CADRG_EMPTY: u8 = 216;
 
 impl<'a> Palette<'a> {
@@ -674,8 +674,8 @@ impl<'a> Palette<'a> {
 
 impl Image {
     /// Block `index`'s pixels (rows of blocks from the top, each from the left) as RGBA, `block_width` ×
-    /// `block_height`; none where the block is missing, or is not read (cut short, too large, a JPEG image that does not
-    /// decode)
+    /// `block_height`; none where the block is missing, or is not read (cut short, too large, a JPEG image that does
+    /// not decode)
     #[must_use]
     pub fn block_pixels(&self, bytes: &[u8], index: usize) -> Option<Vec<u8>> {
         let offset = (*self.block_offsets.get(index)?)?;

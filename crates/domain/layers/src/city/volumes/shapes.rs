@@ -39,8 +39,8 @@ pub fn circle(body: &Body, center: DVec2, radius: f64, points: usize) -> Vec<DVe
 }
 
 /// A line's corridor `width` metres across on `body`, a closed ring: its sides offset and joined (mitered, beveled
-/// where the miter would pass twice the half width), its ends round; each point's offset laid out in metres east and north of it, at its own latitude. A
-/// point repeated in a row counts once. A single point: its circle
+/// where the miter would pass twice the half width), its ends round; each point's offset laid out in metres east and
+/// north of it, at its own latitude. A point repeated in a row counts once. A single point: its circle
 #[must_use]
 pub fn corridor(body: &Body, line: &[DVec2], width: f64) -> Vec<DVec2> {
     let half = width / 2.0;

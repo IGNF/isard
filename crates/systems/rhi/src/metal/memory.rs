@@ -3,10 +3,11 @@
 //! (`objects`), freed once given back (`release`, at the start of a frame).
 //!
 //! A buffer made with its bytes is shared with the CPU; the uniforms and the tables live in the GPU's own memory. What
-//! is written after a buffer or a texture is made goes through copies from staging buffers. The copies of a frame go in one command buffer, committed
-//! by `flush` before the frame's own: the queue runs them in that order, after the frames already sent, so a frame in
-//! flight never sees the next one's writes (what wgpu's `queue.write_buffer` and `write_texture` do). Metal's command
-//! buffers keep what they use alive: an object freed here while a frame still reads it lives until that frame ends.
+//! is written after a buffer or a texture is made goes through copies from staging buffers. The copies of a frame go in
+//! one command buffer, committed by `flush` before the frame's own: the queue runs them in that order, after the frames
+//! already sent, so a frame in flight never sees the next one's writes (what wgpu's `queue.write_buffer` and
+//! `write_texture` do). Metal's command buffers keep what they use alive: an object freed here while a frame still
+//! reads it lives until that frame ends.
 
 use super::device::Device;
 use crate::memory::{

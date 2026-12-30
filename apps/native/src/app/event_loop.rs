@@ -23,8 +23,8 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy}
 use winit::keyboard::{Key, KeyCode, PhysicalKey};
 use winit::window::{Window, WindowId};
 
-/// While requests or delays are awaited, their tasks are run again this often if nothing else wakes the loop: the end of
-/// a delay (a retry's) wakes nothing
+/// While requests or delays are awaited, their tasks are run again this often if nothing else wakes the loop: the end
+/// of a delay (a retry's) wakes nothing
 const TASK_POLL: Duration = Duration::from_millis(50);
 
 /// What wakes the event loop from the threads: an answer, an image, a tile is in

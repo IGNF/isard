@@ -1,7 +1,8 @@
 //! The HTML found in what files and servers say of their data (a tileset's credits), reduced to its text.
 
-/// HTML reduced to its text, escaped: credits from a file's metadata or a server's answer cannot run in the page. Its tags are
-/// dropped, its entities `&amp;`, `&lt;`, `&gt;`, `&quot;`, `&copy;` and `&#<n>;` kept, any other `&`, `<` or `>` escaped
+/// HTML reduced to its text, escaped: credits from a file's metadata or a server's answer cannot run in the page. Its
+/// tags are dropped, its entities `&amp;`, `&lt;`, `&gt;`, `&quot;`, `&copy;` and `&#<n>;` kept, any other `&`, `<` or
+/// `>` escaped
 #[must_use]
 pub fn plain_text(html: &str) -> String {
     let mut text = String::with_capacity(html.len());

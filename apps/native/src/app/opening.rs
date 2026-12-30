@@ -1,6 +1,6 @@
-//! The layers of the command line whose files are read before they can be added (a NITF file, photos, videos, the plans'
-//! glyphs): read each on a thread of its own, the window answering meanwhile, and added to the map on the window's, in
-//! the order they were asked for, whichever is in first
+//! The layers of the command line whose files are read before they can be added (a NITF file, photos, videos, the
+//! plans' glyphs): read each on a thread of its own, the window answering meanwhile, and added to the map on the
+//! window's, in the order they were asked for, whichever is in first
 
 use super::backend::NativeBackend;
 use super::native_map::NativeMap;

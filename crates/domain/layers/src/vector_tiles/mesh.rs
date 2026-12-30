@@ -188,7 +188,8 @@ fn feature_of(polygon_feature: &[u32], part: &Range<usize>, polygon: u32) -> u32
 }
 
 /// The polygons triangulated sublayer by sublayer (`parts`: the polygons of each; those `raised` left out):
-/// the vertices (each with the feature of its polygon, `polygon_feature`), the triangles, and per sublayer its triangles
+/// the vertices (each with the feature of its polygon, `polygon_feature`), the triangles, and per sublayer its
+/// triangles
 #[must_use]
 pub fn fill_mesh(polygons: &Polygons, polygon_feature: &[u32], parts: &[Range<usize>], raised: &[bool]) -> FillMesh {
     let mut vertices: Vec<Vertex> = Vec::new();

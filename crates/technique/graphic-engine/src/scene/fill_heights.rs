@@ -13,8 +13,8 @@ const BOTTOM_MARGIN: f64 = 2800.0;
 /// …and this high above its highest, times the exaggeration (9400 m on the Earth, above Everest)
 const TOP_MARGIN: f64 = 500.0;
 
-/// Altitudes the fills may lie between (metres, before exaggeration) anywhere on a body, over its relief: its lowest and
-/// highest ground (`isard_geodesy::body::Body::relief`)
+/// Altitudes the fills may lie between (metres, before exaggeration) anywhere on a body, over its relief: its lowest
+/// and highest ground (`isard_geodesy::body::Body::relief`)
 #[must_use]
 pub fn body_range((lowest, highest): (f64, f64)) -> (f64, f64) {
     (lowest - BOTTOM_MARGIN, highest + TOP_MARGIN)
@@ -25,11 +25,11 @@ fn sag(length: f64, radius: f64) -> f64 {
     length * length / (8.0 * radius)
 }
 
-/// Lowest and highest the fills of a tile may lie, `size` across (Mercator) in relief (metres, exaggerated as the ground is):
-/// the ground's lowest and highest altitudes over it (`ground`, before exaggeration), the bottom lowered by how far the
-/// ground's chords sag under the globe (the ground drawn at most one level coarser than the tile: `tile_grid::GRID`
-/// cells across twice its size) and by its skirts (5 % of a tile of its size), the top raised by how far the fills' own
-/// chords sag (cut at `shapes::SQUARE`); never past the body's whole range (`whole`),
+/// Lowest and highest the fills of a tile may lie, `size` across (Mercator) in relief (metres, exaggerated as the
+/// ground is): the ground's lowest and highest altitudes over it (`ground`, before exaggeration), the bottom lowered by
+/// how far the ground's chords sag under the globe (the ground drawn at most one level coarser than the tile:
+/// `tile_grid::GRID` cells across twice its size) and by its skirts (5 % of a tile of its size), the top raised by how
+/// far the fills' own chords sag (cut at `shapes::SQUARE`); never past the body's whole range (`whole`),
 /// which holds any ground, the top's chords over it
 #[must_use]
 pub fn fill_heights(ground: (f32, f32), exaggeration: f32, size: f64, radius: f64, whole: (f64, f64)) -> (f64, f64) {

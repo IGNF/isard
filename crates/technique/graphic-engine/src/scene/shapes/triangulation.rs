@@ -39,8 +39,8 @@ impl Vertex {
     }
 }
 
-/// The triangles of every polygon (`triangulate`), or its prism (`prisms`): `indices[..top]` is the top cap, all there is
-/// of a fill, `indices[top..walls]` the bottom cap, `indices[walls..]` the walls. The top cap uses
+/// The triangles of every polygon (`triangulate`), or its prism (`prisms`): `indices[..top]` is the top cap, all there
+/// is of a fill, `indices[top..walls]` the bottom cap, `indices[walls..]` the walls. The top cap uses
 /// `vertices[..top_vertices]` only
 #[derive(Default)]
 pub struct Mesh {

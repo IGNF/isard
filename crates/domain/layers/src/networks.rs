@@ -117,8 +117,8 @@ pub fn clamp_costs(costs: &[f32]) -> Vec<f32> {
         .collect()
 }
 
-/// The width factor of each of `edges` edges as uploaded: those given (one an edge, `check_count`), else 1. One at least,
-/// for a table without edges
+/// The width factor of each of `edges` edges as uploaded: those given (one an edge, `check_count`), else 1. One at
+/// least, for a table without edges
 #[must_use]
 pub fn edge_scales(given: Option<&[f32]>, edges: usize) -> Vec<f32> {
     match given {

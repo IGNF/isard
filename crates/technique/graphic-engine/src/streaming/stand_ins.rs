@@ -79,7 +79,8 @@ impl<C> Streaming<C> {
             }
         }
 
-        // The loaded descendants (with `replacing_levels`), then the nearest loaded ancestor, of the nodes still loading
+        // The loaded descendants (with `replacing_levels`), then the nearest loaded ancestor, of the nodes still
+        // loading
         let mut found = Vec::new();
         let mut pieces = Vec::new();
 

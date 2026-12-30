@@ -54,8 +54,8 @@ mod tag {
     pub const SAMPLE_FORMAT: u16 = 339;
     pub const JPEG_TABLES: u16 = 347;
 
-    /// The fields read: those above, and those that place a `GeoTIFF` and name its missing value (`isard_layers::xyz::cog`:
-    /// pixel scale, tie point, transformation, keys, GDAL's no-data)
+    /// The fields read: those above, and those that place a `GeoTIFF` and name its missing value
+    /// (`isard_layers::xyz::cog`: pixel scale, tie point, transformation, keys, GDAL's no-data)
     pub const READ: [u16; 25] = [
         SUBFILE_TYPE,
         WIDTH,

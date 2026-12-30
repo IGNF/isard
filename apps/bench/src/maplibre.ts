@@ -19,8 +19,8 @@ const map = new MapLibreMap({
   attributionControl: false,
 });
 
-// The first image, as the other engines': a frame drawn with one tile there, not MapLibre's `load` event, which waits for
-// all of them (https://github.com/maplibre/maplibre-gl-js/blob/v6.23.1/src/ui/events.ts)
+// The first image, as the other engines': a frame drawn with one tile there, not MapLibre's `load` event, which waits
+// for all of them (https://github.com/maplibre/maplibre-gl-js/blob/v6.23.1/src/ui/events.ts)
 let shown = false;
 const onTile = (event: MapSourceDataEvent) => {
   if (!event.tile) return;

@@ -1,7 +1,7 @@
 //! The ground's pass: the tiles of a frame's ground drawn as instances of one grid (`scene::tile_grid`), each holding
 //! the page it reads (`pages::Sample`: a single layer's own tile, or the page a group of layers is composed into,
-//! `ground_pages`) and where the relief's heights of it are, a draw per group with its uniforms, its pages and its relief by
-//! handle. Which tiles are drawn is the caller's: those of the finest raster source of a group
+//! `ground_pages`) and where the relief's heights of it are, a draw per group with its uniforms, its pages and its
+//! relief by handle. Which tiles are drawn is the caller's: those of the finest raster source of a group
 //! (`GroundSource::tiles`), those of the ground alone and of the relief round a viewshed's observers given
 //! (`draw_ground`, `draw_around`). The tiles are Web Mercator tiles (`pages::Tile`), what they hold the
 //! sources'. The draws of a frame are recorded first, then a backend uploads their instances and uniforms together
@@ -515,8 +515,8 @@ impl Ground {
 
     /// Records the pages of a mask made of a layer's polygons over `tiles`, `side` texels a side, for the layer to draw
     /// into (`pages`): `page_content`, what it draws there. The frame shows none of them (a draw of no tile); a raster
-    /// layer is cut by them (`ground_pages::MaskPages`), its own draw recorded after. All composed at once, however many: a
-    /// layer waits for its mask. The draw's index, None when the GPU makes no such pages
+    /// layer is cut by them (`ground_pages::MaskPages`), its own draw recorded after. All composed at once, however
+    /// many: a layer waits for its mask. The draw's index, None when the GPU makes no such pages
     pub fn draw_mask(
         &mut self,
         gpu: &dyn Gpu,
@@ -609,12 +609,12 @@ impl Ground {
 
     /// Records one draw for a group of sources (prepared for this frame, consecutive and shown in the same columns of
     /// the canvas), in relief over `terrain` (prepared too) when given: its vertical exaggeration. A single source is
-    /// read from its own pool unless a mask of data cuts it; several are composed into a page a tile first (`ground_pages`,
-    /// made in `gpu`'s memory), only where what they show changed. `fog`: color and range of the atmosphere's fog.
-    /// `page_content`: what the layers after the group draw into its pages (a vector style's fills and lines), and the
-    /// ground's own tiles, drawn when no source has any: a page a tile then, even for one source or none. Returns the
-    /// draw's index, None when there is no tile to draw, or nothing of the sources to show and no page (their tiles
-    /// all missing)
+    /// read from its own pool unless a mask of data cuts it; several are composed into a page a tile first
+    /// (`ground_pages`, made in `gpu`'s memory), only where what they show changed. `fog`: color and range of the
+    /// atmosphere's fog. `page_content`: what the layers after the group draw into its pages (a vector style's fills
+    /// and lines), and the ground's own tiles, drawn when no source has any: a page a tile then, even for one source or
+    /// none. Returns the draw's index, None when there is no tile to draw, or nothing of the sources to show and no
+    /// page (their tiles all missing)
     #[expect(
         clippy::too_many_arguments,
         reason = "the ground's draw: what it reads, each its own"

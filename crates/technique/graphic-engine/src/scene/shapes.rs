@@ -2,9 +2,9 @@
 //! a grid of fixed Mercator squares so that no triangle spans more than a square: on the globe the pieces follow the
 //! sphere, and neighbours cut along the same grid lines share their vertices (no cracks).
 //!
-//! Over the relief a fill is drawn flat into the ground's pages, so its mesh is these triangles alone (`triangulate`). A
-//! volume between a floor and a ceiling (`isard_layers::city::volumes`) draws the prism of each polygon (`prisms`): the
-//! triangles twice (the top and the bottom caps) and the walls along the rings, every face turned outwards.
+//! Over the relief a fill is drawn flat into the ground's pages, so its mesh is these triangles alone (`triangulate`).
+//! A volume between a floor and a ceiling (`isard_layers::city::volumes`) draws the prism of each polygon (`prisms`):
+//! the triangles twice (the top and the bottom caps) and the walls along the rings, every face turned outwards.
 //!
 //! The vertices are shared: the caps index the points of the rings (earcut's indices), a triangle cut by the grid adds
 //! the points of its pieces, the bottom cap is the top one's vertices at level 0, the walls stand on those of the

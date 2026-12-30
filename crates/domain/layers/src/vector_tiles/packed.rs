@@ -1,8 +1,8 @@
 //! A prepared tile in one buffer (`pack`), as a worker hands it to the page and the page to the engine in one
 //! call, the native application's threads to its frame alike; read back where it lies (`Packed::read`), without a
 //! copy. The buffer is of 8-byte words, so that every array in it starts aligned for its numbers: first a word of flags
-//! (`SOURCE_GIVEN`, `RESTYLED`, `LABELS_LATER`), then the byte length of each array in `Packed`'s order, then the arrays, each taking
-//! a whole number of words.
+//! (`SOURCE_GIVEN`, `RESTYLED`, `LABELS_LATER`), then the byte length of each array in `Packed`'s order, then the
+//! arrays, each taking a whole number of words.
 
 use super::mesh::TilePiece;
 use super::prepare::PreparedTile;

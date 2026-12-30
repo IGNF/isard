@@ -1,6 +1,6 @@
 //! A map as a renderer shows it, the same for every host (the page's engine on wgpu, the native application on
-//! wgpu or Metal): the map with what its layers share, the renderer drawing its frames on the host's backend, and what a
-//! frame keeps beside the layers from one frame to the next (the sky and the globe, the frame graph's targets, the
+//! wgpu or Metal): the map with what its layers share, the renderer drawing its frames on the host's backend, and what
+//! a frame keeps beside the layers from one frame to the next (the sky and the globe, the frame graph's targets, the
 //! copy of the camera's depth, the labels' placement, the probes).
 //!
 //! The frame's steps written here are the ones every host runs; `super::frame::ViewFrame` calls them in the

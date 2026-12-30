@@ -476,7 +476,8 @@ struct ElevationAnswer {
     elevations: Vec<f64>,
 }
 
-/// The altitudes of the answer to the URL `asked` (`elevation_urls`), one per point of it, NaN where the service has none
+/// The altitudes of the answer to the URL `asked` (`elevation_urls`), one per point of it, NaN where the service has
+/// none
 ///
 /// # Errors
 ///

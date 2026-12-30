@@ -7,8 +7,8 @@
 //! octree's deepest level (`MAX_DEPTH`), where they are merged past `--leaf`. The background (the splats far outside
 //! the box: a capture's sky, kilometres away) is a tile of its own over the scene (`ADD`), thinned the same way.
 //!
-//! Each tile is a glb of `KHR_gaussian_splatting`, its splats an SPZ stream (version 3, gzip), as `formats::gltf::splats`
-//! reads them. The root's transform places the scene at a position, turned and scaled.
+//! Each tile is a glb of `KHR_gaussian_splatting`, its splats an SPZ stream (version 3, gzip), as
+//! `formats::gltf::splats` reads them. The root's transform places the scene at a position, turned and scaled.
 //!
 //!   isard splat-tiles scene.sog out/ --position 2.3488,48.8534,35 --heading 20 --scale 20 --up -y [--leaf 65536]
 

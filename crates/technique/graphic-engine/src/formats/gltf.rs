@@ -1203,7 +1203,8 @@ impl<'a> Gltf<'a> {
 
                 Some(self.numbered(primitive, (0..count).map(|vertex| vertex as f32).collect()))
             }
-            // One value a vertex, checked before they are decoded: a file could declare millions for each small primitive
+            // One value a vertex, checked before they are decoded: a file could declare millions for each small
+            // primitive
             Some(accessor)
                 if !is_draco(primitive) && self::index(&self.json["accessors"][accessor]["count"]) == Some(count) =>
             {

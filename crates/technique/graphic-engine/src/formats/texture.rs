@@ -58,8 +58,8 @@ pub fn compress(rgba: &[u8], width: u32, height: u32, block: Block) -> Option<Ve
     Some(levels)
 }
 
-/// The next mip level: each pixel the mean of the 2 × 2 under it (of the 2 × 1 or 1 × 2 along a side of 1); an odd side's last
-/// column or row is left out
+/// The next mip level: each pixel the mean of the 2 × 2 under it (of the 2 × 1 or 1 × 2 along a side of 1); an odd
+/// side's last column or row is left out
 fn half(rgba: &[u8], width: u32, height: u32) -> (Vec<u8>, u32, u32) {
     let (w, h) = ((width / 2).max(1) as usize, (height / 2).max(1) as usize);
     let (sx, sy) = (width as usize / w, height as usize / h);

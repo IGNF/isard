@@ -29,7 +29,8 @@ impl Tiles3dLayer {
     }
 
     /// A tile's content arrived for request `id`: a tileset read into the tile's children, a mesh queued for its
-    /// upload, a failure asked again after a pause (`now`, ms), a refusal never asked again. A failure of the root tileset goes to the console
+    /// upload, a failure asked again after a pause (`now`, ms), a refusal never asked again. A failure of the root
+    /// tileset goes to the console
     fn receive_tile(&mut self, node: u32, id: u32, arrival: Arrival, now: f64) {
         // Only the answer to the current request of a tile counts (not one that was aborted, then asked again)
         if self.requests.get(&node).is_none_or(|&request| request != id) {

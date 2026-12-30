@@ -89,8 +89,8 @@ pub struct OrientedBox {
 }
 
 /// A box on the ground whose nodes are refined to the finest, first, whatever their error and in view or not: a
-/// feature framed to be found in them (its finest geometry, its ID). The box `FitBox` frames, but for its east. Longitudes and latitudes in degrees, heights in
-/// metres
+/// feature framed to be found in them (its finest geometry, its ID). The box `FitBox` frames, but for its east.
+/// Longitudes and latitudes in degrees, heights in metres
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Focus {
     /// Its western longitude

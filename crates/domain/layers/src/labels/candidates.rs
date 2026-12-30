@@ -973,8 +973,8 @@ fn in_order<'a>(layer: &CompiledLayer, data: &'a TileLayer, keys: &[Option<u32>]
 }
 
 /// The centroid of the largest of polygons, given by their outer rings (closed, any unit). None without one that has an
-/// area. The vector tiles' polygons are labelled at their pole of inaccessibility (`pole_of_inaccessibility`), which reads
-/// an outline some tens of times: here all of a layer's polygons are read at once, whole, when its data is set
+/// area. The vector tiles' polygons are labelled at their pole of inaccessibility (`pole_of_inaccessibility`), which
+/// reads an outline some tens of times: here all of a layer's polygons are read at once, whole, when its data is set
 pub(super) fn largest_center(rings: &[Vec<DVec2>]) -> Option<DVec2> {
     let mut largest = (0.0, None);
 

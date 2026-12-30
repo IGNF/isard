@@ -102,8 +102,8 @@ pub enum Material {
     /// A vector style's circles (`scene::sorted_points::Point` instances), facing the screen
     TileCircles,
     /// The ground: a group of raster layers over the tiles of the finest (instances of the grid, `scene::tile_grid`),
-    /// each tile reading one page (the layer's own, or the group's composed: `ground_pages`), over the plane, the globe or
-    /// the relief (`lifted`: its depth written, and drawn into a scene's and the picking pass's)
+    /// each tile reading one page (the layer's own, or the group's composed: `ground_pages`), over the plane, the globe
+    /// or the relief (`lifted`: its depth written, and drawn into a scene's and the picking pass's)
     Ground {
         /// In relief
         lifted: bool,
@@ -217,8 +217,8 @@ pub enum Material {
     /// (`Bindings::Own`: the mosaic at binding 1): the mesh of its plan, each point at its place in the slot and in the
     /// mosaic; once a tile, as it arrives
     RasterReprojection,
-    /// A raster layer drawn into a page of the ground composed off the frame (`ground_pages`): its tile fading in over its
-    /// stand-in, its saturation and opacity, over the layers before it; over the page
+    /// A raster layer drawn into a page of the ground composed off the frame (`ground_pages`): its tile fading in over
+    /// its stand-in, its saturation and opacity, over the layers before it; over the page
     ComposePage,
     /// A 3D tile's splats (`Splats`) drawn off the frame (`Pass::Offscreen`), into the layer's own target at the
     /// frame's size, single-sampled (in the frame's pass, its samples blended each of their pixels again), hidden where
@@ -325,8 +325,9 @@ impl Material {
             | Self::RasterMask { .. }
             | Self::RasterReprojection
             | Self::ComposePage => Passes::NONE.with(Pass::Offscreen),
-            // A vector style's fills and lines, always into the ground's composed pages (`ground_pages`); a fill layer's
-            // fills and a line layer's lines on the ground, into them over the relief and into the frame on flat ground
+            // A vector style's fills and lines, always into the ground's composed pages (`ground_pages`); a fill
+            // layer's fills and a line layer's lines on the ground, into them over the relief and into the frame on
+            // flat ground
             Self::TileFills { .. } | Self::TileLines { .. } | Self::Fills | Self::Lines { lifted: false, .. } => {
                 Passes::NONE.with(Pass::Color).with(Pass::Pick).with(Pass::Offscreen)
             }

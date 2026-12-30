@@ -1,11 +1,12 @@
 //! Roofs over the blocks: a roof is the lower envelope of planes rising from its outline's edges into the building
 //! (each edge's face is where its plane lies lowest), which gives hipped and pyramidal roofs exactly; a gabled roof
 //! keeps the planes of the long edges only, the short ones closed by gable walls; a mansard caps steep planes with a
-//! flat top. With equal slopes over a convex outline, it is the roof of the straight skeleton. Over such an outline the envelope's faces are convex polygons, each the outline cut by half-planes; a
-//! nearly convex one (a porch, a notch: nine tenths of its convex hull) takes its hull's roof; a concave one is cut
-//! into convex parts, a wall carried on from each corner turning inwards (an L in its two wings), each part roofed
-//! with the edges along the cuts closed by gables or covered by a slope in line with them, every part's eaves level
-//! (a narrower wing's ridge lower). A courtyard, or an outline too ragged (past `MAX_PARTS` parts), keeps a flat roof.
+//! flat top. With equal slopes over a convex outline, it is the roof of the straight skeleton. Over such an outline the
+//! envelope's faces are convex polygons, each the outline cut by half-planes; a nearly convex one (a porch, a notch:
+//! nine tenths of its convex hull) takes its hull's roof; a concave one is cut into convex parts, a wall carried on
+//! from each corner turning inwards (an L in its two wings), each part roofed with the edges along the cuts closed by
+//! gables or covered by a slope in line with them, every part's eaves level (a narrower wing's ridge lower). A
+//! courtyard, or an outline too ragged (past `MAX_PARTS` parts), keeps a flat roof.
 
 use glam::{DVec2, DVec3};
 

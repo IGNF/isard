@@ -278,9 +278,9 @@ impl Device {
         self.size
     }
 
-    /// The target's texture to draw a frame into; None when the surface has none to give now (a window hidden, its images
-    /// all in use): the frame is left out, a later one may be drawn. A surface that changed under its configuration (a
-    /// window moved to another screen) is configured again and asked once more
+    /// The target's texture to draw a frame into; None when the surface has none to give now (a window hidden, its
+    /// images all in use): the frame is left out, a later one may be drawn. A surface that changed under its
+    /// configuration (a window moved to another screen) is configured again and asked once more
     ///
     /// # Errors
     ///

@@ -12,8 +12,8 @@ use std::rc::Rc;
 
 /// Patches of a cap, around the pole: their outer edge as round as the tiles' it meets (a chord of 1.4°)
 const PATCHES: u32 = 16;
-/// A cap is drawn 1 % wider than the circle of Mercator's last latitude (85.05°), under the tiles' edge (drawn after it): no crack between their vertices and
-/// the cap's shows the globe's color
+/// A cap is drawn 1 % wider than the circle of Mercator's last latitude (85.05°), under the tiles' edge (drawn after
+/// it): no crack between their vertices and the cap's shows the globe's color
 const REACH: f32 = 1.01;
 
 /// A raster layer's polar caps in the GPU's memory: the poles' images, how they show, a frame's draws

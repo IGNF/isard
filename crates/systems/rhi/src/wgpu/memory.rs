@@ -1046,7 +1046,8 @@ pub const fn texture_format(format: ArrayFormat) -> wgpu::TextureFormat {
     }
 }
 
-/// A buffer of `usage`, named `label` in the GPU's captures, holding `bytes`, zeros after them up to 4 bytes (a buffer is never empty)
+/// A buffer of `usage`, named `label` in the GPU's captures, holding `bytes`, zeros after them up to 4 bytes (a buffer
+/// is never empty)
 #[inline(never)]
 fn buffer(device: &wgpu::Device, (label, usage): (&str, wgpu::BufferUsages), bytes: &[u8]) -> wgpu::Buffer {
     use wgpu::util::DeviceExt as _;

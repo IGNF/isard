@@ -365,8 +365,8 @@ const OPERATORS: &[&str] = &[
     "var",
 ];
 
-/// MapLibre's operators (and `number-format`'s options) isard does not know: a list headed by one is an expression that gives no value (reported), not
-/// a literal
+/// MapLibre's operators (and `number-format`'s options) isard does not know: a list headed by one is an expression that
+/// gives no value (reported), not a literal
 const MAPLIBRE_ONLY: &[&str] = &[
     "number-format currency",
     "number-format unit",
@@ -941,7 +941,8 @@ impl Expression {
 
     /// The zooms a value of the zoom alone is sampled at to follow it as a curve, linear between them: its
     /// `interpolate` stops, its `step` stops and just before each, and each whole zoom between the first and the last
-    /// (0 alone for a constant), up to `DEEPEST_ZOOM`. An exponential or cubic interpolation is followed linearly between whole zooms
+    /// (0 alone for a constant), up to `DEEPEST_ZOOM`. An exponential or cubic interpolation is followed linearly
+    /// between whole zooms
     #[must_use]
     pub fn zoom_stops(&self) -> Vec<f64> {
         let mut zooms = Vec::new();

@@ -235,8 +235,8 @@ impl ZoneLines {
 
         let (s, n) = part.latitudes;
         let projection = Transverse::utm(Ellipsoid::WGS84, part.zone, s < 0.0 && n <= 0.0);
-        // Its box measured on nine points. The central meridian, where a parallel comes nearest the equator, is not in the
-        // middle of a zone widened over its neighbours
+        // Its box measured on nine points. The central meridian, where a parallel comes nearest the equator, is not in
+        // the middle of a zone widened over its neighbours
         let widened = part.edges.1 - part.edges.0 > 6.0;
         let central = if widened {
             (f64::from(part.zone) * 6.0 - 183.0).clamp(left, right)

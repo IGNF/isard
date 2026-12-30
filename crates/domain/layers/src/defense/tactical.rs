@@ -435,7 +435,8 @@ fn mean_of(ring: &[[f64; 2]]) -> [f64; 2] {
 #[must_use]
 pub fn graphic(sidc: &str, points: &[[f64; 2]], options: &TacticalOptions) -> Option<TacticalGraphic> {
     let decoded = decode(sidc)?;
-    // On the same side of the antimeridian as the first point (past ±180° then): the graphic does not go round the Earth
+    // On the same side of the antimeridian as the first point (past ±180° then): the graphic does not go round the
+    // Earth
     let from = points.first()?[0];
     let points: Vec<[f64; 2]> = points
         .iter()

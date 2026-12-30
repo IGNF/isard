@@ -25,8 +25,8 @@ pub struct ReadSymbols {
 }
 
 /// The military symbols of `options` (`addMilitarySymbols`' options as JSON: `data` a GeoJSON feature collection or a
-/// file's path or URL, read from `files`; `sidc` and each field of `symbol` an expression, `size`, `height`, `overlap`),
-/// their images drawn
+/// file's path or URL, read from `files`; `sidc` and each field of `symbol` an expression, `size`, `height`,
+/// `overlap`), their images drawn
 ///
 /// # Errors
 ///

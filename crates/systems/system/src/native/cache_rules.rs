@@ -1,15 +1,16 @@
 //! The rules of HTTP caching (RFC 9111) for the cache of one user: which answers the network keeps, how long each is
 //! given again, what the server is asked once it is stale. It reads headers and times; it neither asks the network nor
 //! stores anything. Written here because the crate of these rules, `http-cache-semantics`, keeps no answer to a range
-//! request (<https://github.com/kornelski/rusty-http-cache-semantics>), which is how COPC, `PMTiles` and COG files are read.
+//! request (<https://github.com/kornelski/rusty-http-cache-semantics>), which is how COPC, `PMTiles` and COG files are
+//! read.
 //!
 //! An answer without an explicit lifetime gets one by the usual heuristic: a tenth of the time since its last change
 //! (`Last-Modified`), a week at most; an hour when the server gives no date, as many tile servers do. Past its
 //! lifetime an answer is given for as long again, a day at most, while it is asked again (`stale-while-revalidate`
 //! replaces that time when the server says it), which goes beyond the RFC: it gives a stale answer only when the client
 //! or the server allows it (<https://www.rfc-editor.org/rfc/rfc9111#section-4.2.4>), and the map, its client, allows it
-//! because a tile a little old is better than a hole. A server that says `no-cache` or `must-revalidate` is always asked
-//! first.
+//! because a tile a little old is better than a hole. A server that says `no-cache` or `must-revalidate` is always
+//! asked first.
 
 use ureq::http::HeaderMap;
 use ureq::http::header::{AGE, CACHE_CONTROL, DATE, ETAG, EXPIRES, HeaderName, LAST_MODIFIED, VARY};

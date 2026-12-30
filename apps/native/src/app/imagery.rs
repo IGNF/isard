@@ -340,8 +340,8 @@ mod tests {
 
     #[test]
     fn a_photo_is_turned_as_its_camera_was_held() {
-        // A PNG 3 pixels wide and 2 high, then the same with the EXIF of a phone held upright (orientation 6: the top of
-        // the scene is on the right)
+        // A PNG 3 pixels wide and 2 high, then the same with the EXIF of a phone held upright (orientation 6: the top
+        // of the scene is on the right)
         let mut upright = Vec::new();
 
         image::RgbImage::new(3, 2)

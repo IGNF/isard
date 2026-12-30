@@ -101,9 +101,10 @@ pub struct Label {
     path_anchor: usize,
     /// A curved text's glyphs: their slots in the glyph table and boxes (CSS pixels from the anchor at the shaped size)
     glyphs: Vec<(usize, [f32; 4])>,
-    /// Its text's number, the same for the same text in the same layer and another in another layer (an icon alone: that of an empty text): a
-    /// label matched from one set to the next and a text repeated are of the same number; the distance on screen
-    /// within which a label of that text shown hides it (CSS pixels at the perspective's scale, 0: none)
+    /// Its text's number, the same for the same text in the same layer and another in another layer (an icon alone:
+    /// that of an empty text): a label matched from one set to the next and a text repeated are of the same number; the
+    /// distance on screen within which a label of that text shown hides it (CSS pixels at the perspective's scale, 0:
+    /// none)
     text: u32,
     repeat: f32,
 }

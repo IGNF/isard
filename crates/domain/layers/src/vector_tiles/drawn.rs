@@ -722,7 +722,8 @@ impl VectorLayer {
             nodes.push((base, key));
             base = base.wrapping_add(tile.features.count as u32);
 
-            // The fills lie between the ground's lowest and highest over the tile, read again when the relief loads more
+            // The fills lie between the ground's lowest and highest over the tile, read again when the relief loads
+            // more
             let (lowest, highest) = relief.map_or((0.0, 0.0), |relief| {
                 let generation = relief.pages.pool.generation();
                 let min = tile.grid.min;

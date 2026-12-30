@@ -55,8 +55,8 @@ impl Instance {
         ]
     }
 
-    /// The instances of the page's numbers (`INSTANCE_NUMBERS` each); one that is not a number is kept, for the others to
-    /// keep their indices, and never drawn (`InstanceBlocks::new`)
+    /// The instances of the page's numbers (`INSTANCE_NUMBERS` each); one that is not a number is kept, for the others
+    /// to keep their indices, and never drawn (`InstanceBlocks::new`)
     #[must_use]
     pub fn parse(numbers: &[f64]) -> Vec<Self> {
         numbers
