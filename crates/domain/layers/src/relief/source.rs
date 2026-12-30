@@ -1,5 +1,6 @@
 //! Where a relief's altitudes come from and how a tile of them is had: raw grids (`grid`), PNG tiles in an encoding
-//! (`encodings`), a DTED cell read once (`dted`), a COG's values (`xyz::cog`), the application's loader, or
+//! (`encodings`), a DTED cell read once (`dted`), the values of a file's tiles in its own grid (`xyz::file_grid`: a COG,
+//! a `GeoPackage`'s elevations), the application's loader, or
 //! several of these composed (`composed`). What is downloaded, and how, is the caller's (`Downloads`): the bytes at a
 //! URL, a PNG decoded into pixels by the platform (`isard_system::ImageDecode`), the page's loader called.
 
@@ -33,9 +34,16 @@ pub enum Altitudes {
     Dted(String),
     /// The application's loader of this index, among those given with the relief
     Loader(usize),
-    /// The values of the Cloud-Optimized `GeoTIFF` at this URL, its grid the one of this index among those given
-    /// with the relief (`xyz::cog`)
-    Cog(usize, String),
+    /// The values of a file read by ranges, in its own grid: a Cloud-Optimized `GeoTIFF` (`xyz::cog`), a `GeoPackage`
+    /// (`xyz::archive::geopackage::elevations`)
+    File {
+        /// The index of its grid among those given with the relief
+        grid: usize,
+        /// Its URL
+        url: String,
+        /// The template of its tiles
+        tiles: String,
+    },
     /// A constant in metres
     Height(f64),
 }
@@ -74,9 +82,14 @@ pub trait Downloads {
         shared: bool,
     ) -> impl Future<Output = Result<Option<Vec<f32>>, FetchFailure>>;
 
-    /// Tile `tile` from the values of the COG at `url`, its grid the one of index `cog`, under the timeouts of the
-    /// file's own requests; None where it has none
-    fn cog(&self, cog: usize, url: &str, tile: TileId) -> impl Future<Output = Result<Option<Vec<f32>>, FetchFailure>>;
+    /// Tile `tile` from the values of `file` (its URL, the template of its tiles), its grid the one of index `grid`,
+    /// under the timeouts of the file's own requests; None where it has none
+    fn file(
+        &self,
+        grid: usize,
+        file: (&str, &str),
+        tile: TileId,
+    ) -> impl Future<Output = Result<Option<Vec<f32>>, FetchFailure>>;
 }
 
 /// A tile's altitudes, shared by the tiles cut from it
@@ -246,7 +259,7 @@ impl ReliefSource {
                 Ok(cell.tile(tile))
             }
             Altitudes::Loader(loader) => downloads.loader(*loader, tile, shared).await,
-            Altitudes::Cog(cog, url) => downloads.cog(*cog, url, tile).await,
+            Altitudes::File { grid, url, tiles } => downloads.file(*grid, (url, tiles), tile).await,
             Altitudes::Height(_) => Ok(None),
         }
     }

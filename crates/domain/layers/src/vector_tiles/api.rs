@@ -45,6 +45,13 @@ impl VectorLayer {
     /// `setLayoutProperty` (`null`: back to its default). An error if the style, once loaded, has no such layer
     #[api(keyed = "layout", engine = "setVectorLayoutProperty")]
     fn set_layout_property(layer: String, name: String, #[api(ts = "Json")] value: Json) {}
+
+    /// Changes the filter of a style layer drawn, as MapLibre's `setFilter`: the features of its source layer it draws,
+    /// a filter of the style specification (`['==', ['get', 'type'], 'flat']`; `null`: all of them). Its tiles are cut
+    /// again, those drawn kept until then. An error if the style, once loaded, has no such layer, or for what is not a
+    /// filter (an operator MapLibre does not know): the one it had stays
+    #[api(keyed = "filter", engine = "setVectorFilter")]
+    fn set_filter(layer: String, #[api(ts = "Json")] filter: Json) {}
 }
 
 /// What `VectorTiles.vectors` takes: which style layers are drawn and how, its buildings

@@ -64,6 +64,16 @@ def test_a_setter_of_a_named_property_replaces_that_property_alone():
     assert [c["args"] for c in replayed(m)[2:]] == [["roads", "line-width", 2], ["roads", "line-color", "blue"]]
 
 
+def test_a_filter_replaces_that_of_the_same_style_layer_alone():
+    m = Map()
+    tiles = m.vector_tiles(style="s.json").vectors()
+    tiles.set_filter("photos", ["==", ["get", "type"], "flat"])
+    tiles.set_filter("sequences", ["has", "date"])
+    tiles.set_filter("photos", None)
+
+    assert [c["args"] for c in replayed(m)[2:]] == [["sequences", ["has", "date"]], ["photos", None]]
+
+
 def test_options_set_in_part_are_kept_until_a_later_call_gives_them_all():
     m = Map()
     layer = m.add_point_cloud(url="c.copc.laz")

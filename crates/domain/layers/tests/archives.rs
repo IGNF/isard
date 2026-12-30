@@ -1,10 +1,12 @@
 //! The tile archives against their references: `PMTiles` read as Protomaps' reader reads them
 //! (`tests/fixtures/pmtiles.json`), `MBTiles` as `SQLite` answers the specification's query (`tests/fixtures/mbtiles.json`),
-//! both written by `scripts/test/archives-fixture.ts` and read first by the former TypeScript readers. The files are
+//! both written by `scripts/test/archives-fixture.ts` and read first by the former TypeScript readers; a `GeoPackage`'s
+//! elevations as GDAL reads them (`scripts/test/geopackage-elevations-fixture.py`). The files are
 //! served by range requests, and once by a server that ignores ranges (the whole file each time).
 
 use isard_layers::xyz::archive;
 use isard_layers::xyz::download::download_or_read;
+use isard_layers::xyz::file_grid::tile_values;
 use isard_system::{Clock, Fetch, FetchError, Priority, Request};
 use serde_json::Value as Json;
 use std::cell::Cell;
@@ -281,6 +283,110 @@ fn a_geopackage_s_tile_tables_read_as_sqlite_answers() {
             }
         }
     }
+}
+
+/// GDAL's altitudes (`scripts/test/geopackage-elevations-fixture.py`), of PNGs of integers scaled by tile and of TIFFs
+/// of floats. A thousandth of a metre apart at most: the altitudes are floats of 32 bits, the fixture's are rounded
+#[test]
+fn a_geopackage_s_elevations_are_gdal_s() {
+    let (fixtures, fixture) = fixture("geopackage-elevations.json");
+    let n = |value: &Json| value.as_u64().expect("a number") as usize;
+    let (tile_side, step) = (n(&fixture["tile"]), n(&fixture["step"]));
+
+    for file in fixture["files"].as_array().expect("files") {
+        let name = file["file"].as_str().expect("a name");
+        let url = format!("https://gpkg/{name}");
+        let served = Served {
+            bytes: std::fs::read(format!("{fixtures}/archives/{name}")).expect("the file"),
+            ranges: true,
+            requests: Cell::new(0),
+        };
+        let elevations = now(archive::geopackage_elevations(&served, &url, Priority::High)).expect("read");
+        let tiles = file["tiles"].as_array().expect("tiles");
+        let finest = elevations
+            .tiles
+            .matrices
+            .iter()
+            .map(|level| level.resolution)
+            .fold(f64::MAX, f64::min);
+
+        assert_eq!(
+            elevations.tiles.srs.code,
+            file["epsg"].as_i64().expect("a code"),
+            "{name}"
+        );
+        assert_eq!(
+            floats(&Json::from(elevations.extent.to_vec())),
+            floats(&file["extent"]),
+            "{name}"
+        );
+        assert_eq!(Some(finest), file["resolution"][0].as_f64(), "{name}");
+
+        // The levels that have tiles, no other: GDAL describes a coarser one without any
+        let mut levels: Vec<String> = tiles.iter().map(|tile| tile["tile"][0].to_string()).collect();
+        let mut read: Vec<String> = elevations.tiles.matrices.iter().map(|level| level.id.clone()).collect();
+
+        levels.sort();
+        levels.dedup();
+        read.sort();
+        assert_eq!(read, levels, "{name}");
+
+        for tile in tiles {
+            let at = format!("{}/{}/{}", tile["tile"][0], tile["tile"][1], tile["tile"][2]);
+            let (altitudes, size) = now(tile_values(
+                &served,
+                &format!("gpkg-elevations://{url}/{at}"),
+                Priority::High,
+            ))
+            .expect("read")
+            .expect("a tile");
+            let sampled = (0..tile_side)
+                .step_by(step)
+                .flat_map(|row| (0..tile_side).step_by(step).map(move |column| row * tile_side + column));
+
+            assert_eq!(size, (tile_side as u32, tile_side as u32));
+            for (pixel, expected) in sampled.zip(tile["altitudes"].as_array().expect("altitudes")) {
+                let altitude = altitudes[pixel];
+
+                match expected.as_f64() {
+                    Some(expected) => assert!(
+                        (f64::from(altitude) - expected).abs() < 0.001,
+                        "{name} {at}, pixel {pixel}: {altitude}, not {expected}"
+                    ),
+                    None => assert!(altitude.is_nan(), "{name} {at}, pixel {pixel}: {altitude}, not no data"),
+                }
+            }
+        }
+
+        let outside = now(tile_values(
+            &served,
+            &format!("gpkg-elevations://{url}/1/9/9"),
+            Priority::High,
+        ));
+
+        assert_eq!(outside.map(|tile| tile.is_none()).ok(), Some(true), "{name}");
+    }
+}
+
+#[test]
+fn a_geopackage_without_elevations_is_an_error_that_says_so() {
+    let (fixtures, _) = fixture("geopackage.json");
+    let served = Served {
+        bytes: std::fs::read(format!("{fixtures}/archives/tiles.gpkg")).expect("the file"),
+        ranges: true,
+        requests: Cell::new(0),
+    };
+    let read = now(archive::geopackage_elevations(
+        &served,
+        "https://gpkg/none",
+        Priority::High,
+    ));
+
+    assert!(
+        read.expect_err("no elevations")
+            .to_string()
+            .contains("without elevations")
+    );
 }
 
 #[test]

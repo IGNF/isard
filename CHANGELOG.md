@@ -370,6 +370,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 - The examples *3D Tiles in Draco* and, with both grids side by side, *Lambert-93*.
 
+- `setFilter(layer, filter)` and `getFilter(layer)` on a vector layer (Python: `set_filter`), as MapLibre's: the
+  features a style layer draws, changed after its creation. Panoramax's photos and sequences are filtered with it by
+  date or kind (360° or flat).
+
+- `terrain: { url: 'https://…/mnt.gpkg' }`: a GeoPackage's elevations (the tiled gridded coverage extension, OGC
+  17-066r1) as the relief or one of its `sources`, read by range requests in their own CRS; `format: 'geopackage'` for a
+  URL without the extension.
+
 ### Changed
 
 - Natively, the network's cache follows HTTP (RFC 9111) instead of giving back any answer it holds, whatever its age:
@@ -985,6 +993,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - `surfaceAt`, `lineOfSight`: a height measured while tiles loaded is measured again once they are there; `surfaceAt`
   gave 0 on a roof. A line whose end has no relief loaded is answered once nothing loads, that end over the altitude 0,
   instead of being rejected after the timeout.
+- `elevationAt`, the labels and the models on the ground: on a slope, the altitude no longer jumps from an elevation tile
+  to the next of the same level (some ten metres on a steep one): the neighbouring tile is read too, as MapLibre does.
+  The `ln2` operator of MapLibre's expressions is read.
 
 ## [2.38.1] - 2026-11-23
 

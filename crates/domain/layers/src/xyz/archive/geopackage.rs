@@ -3,20 +3,29 @@
 //! (`gpkg_tile_matrix_set`, `gpkg_tile_matrix`, `gpkg_spatial_ref_sys`), which the map reprojects as a WMTS's
 //! (`reprojection`); its tiles are found by level and position, rows from the north. A tile is named
 //! `gpkg://<file>/<table>/{z}/{x}/{y}`, the table's name percent-encoded. A feature
-//! table's rows are read each with its geometry of its own type, in the table's CRS.
+//! table's rows are read each with its geometry of its own type, in the table's CRS. Its elevations are tiles of values
+//! (`elevations`).
 
+pub mod elevations;
+
+use crate::xyz::kept::Once;
 use crate::xyz::tile_matrix_set::TileMatrix;
+use elevations::Elevations;
 use isard_data::features::formats::wkb;
 use isard_data::features::mixed_geometries::MixedGeometries;
 use isard_graphic_engine::formats::bytes::ReadBytes;
 use isard_graphic_engine::formats::sqlite::{SqlRow, SqlValue, SqliteFile, Table};
+use isard_system::FetchError;
 use serde::ser::{Serialize, Serializer};
 use std::collections::HashMap;
+use std::rc::Rc;
 
 /// A `GeoPackage`: what was read of it
 #[derive(Default)]
 pub(super) struct Geopackage {
     file: SqliteFile,
+    /// Its elevations, read once
+    pub(super) elevations: Once<Rc<Elevations>, FetchError>,
 }
 
 /// The CRS of a table, as `gpkg_spatial_ref_sys` holds it
@@ -143,6 +152,22 @@ fn srs_id(record: &Record) -> Option<i64> {
     }
 }
 
+/// Whether a level's sizes can make a grid: a tile of at least a pixel, a tile at least, pixels wider than nothing. One of
+/// another size is left out, as a file may say anything
+fn has_sizes(level: &Record) -> bool {
+    let least = |columns: [&str; 2], least: f64| {
+        columns.iter().all(|column| {
+            let size = number(level, column);
+
+            size.is_finite() && size >= least
+        })
+    };
+
+    least(["tile_width", "tile_height"], 1.0)
+        && least(["matrix_width", "matrix_height"], 1.0)
+        && least(["pixel_x_size", "pixel_y_size"], f64::MIN_POSITIVE)
+}
+
 impl Geopackage {
     /// Every row of `table`, by column name; none for a table the file has not
     async fn records(&self, bytes: &impl ReadBytes, table: &str) -> Result<Vec<Record>, String> {
@@ -160,13 +185,25 @@ impl Geopackage {
     ///
     /// The file could not be read, or is not `SQLite`'s
     pub async fn tile_tables(&self, bytes: &impl ReadBytes) -> Result<Vec<TileTable>, String> {
+        let tables = self.tables_in_grids(bytes, "tiles").await?;
+
+        Ok(tables.into_iter().map(|(table, _)| table).collect())
+    }
+
+    /// Its tables of `data_type` whose rows are tiles, in the order `gpkg_contents` lists them, each with the box of its
+    /// grid in its CRS (minimum x, minimum y, maximum x, maximum y)
+    async fn tables_in_grids(
+        &self,
+        bytes: &impl ReadBytes,
+        data_type: &str,
+    ) -> Result<Vec<(TileTable, [f64; 4])>, String> {
         let contents = self.records(bytes, "gpkg_contents").await?;
         let sets = self.records(bytes, "gpkg_tile_matrix_set").await?;
         let levels = self.records(bytes, "gpkg_tile_matrix").await?;
         let systems = self.records(bytes, "gpkg_spatial_ref_sys").await?;
         let tables = contents
             .iter()
-            .filter(|content| text(content, "data_type") == "tiles")
+            .filter(|content| text(content, "data_type") == data_type)
             .map(|content| text(content, "table_name"));
 
         Ok(tables
@@ -175,10 +212,11 @@ impl Geopackage {
                 let srs_id = number(set, "srs_id") as i64;
                 let srs = systems.iter().find(|srs| number(srs, "srs_id") as i64 == srs_id);
                 // The top-left corner of every level's tile (0, 0)
-                let origin = [number(set, "min_x"), number(set, "max_y")];
+                let extent = ["min_x", "min_y", "max_x", "max_y"].map(|column| number(set, column));
+                let origin = [extent[0], extent[3]];
                 let matrices = levels
                     .iter()
-                    .filter(|level| text(level, "table_name") == table)
+                    .filter(|level| text(level, "table_name") == table && has_sizes(level))
                     .map(|level| TileMatrix {
                         id: (number(level, "zoom_level") as i64).to_string(),
                         resolution: number(level, "pixel_x_size"),
@@ -192,7 +230,7 @@ impl Geopackage {
                     })
                     .collect();
 
-                Some(TileTable {
+                let table = TileTable {
                     table,
                     // One the file does not describe: its id alone
                     srs: srs.map_or_else(
@@ -205,7 +243,9 @@ impl Geopackage {
                         srs_of,
                     ),
                     matrices,
-                })
+                };
+
+                Some((table, extent))
             })
             .collect())
     }
@@ -332,7 +372,41 @@ pub(super) fn table_name(encoded: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::table_name;
+    use super::{Record, has_sizes, table_name};
+    use isard_graphic_engine::formats::sqlite::SqlValue;
+
+    #[test]
+    fn a_level_whose_sizes_make_no_grid_is_left_out() {
+        let level = |column: &str, value: f64| -> Record {
+            [
+                "tile_width",
+                "tile_height",
+                "matrix_width",
+                "matrix_height",
+                "pixel_x_size",
+                "pixel_y_size",
+            ]
+            .into_iter()
+            .map(|name| {
+                (
+                    name.to_owned(),
+                    SqlValue::Real(if name == column { value } else { 2.0 }),
+                )
+            })
+            .collect()
+        };
+
+        assert!(has_sizes(&level("tile_width", 256.0)) && has_sizes(&level("pixel_y_size", 0.5)));
+        for (column, value) in [
+            ("tile_width", 0.0),
+            ("matrix_height", 0.0),
+            ("pixel_x_size", 0.0),
+            ("pixel_y_size", -1.0),
+            ("matrix_width", f64::INFINITY),
+        ] {
+            assert!(!has_sizes(&level(column, value)), "{column} {value}");
+        }
+    }
 
     #[test]
     fn a_table_s_name_is_decoded_from_its_url() {

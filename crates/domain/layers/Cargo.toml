@@ -12,6 +12,8 @@ description = "The data types the map displays and their sources: one folder per
 [dependencies]
 # A tile archive's gzipped directories and tiles (PMTiles, MBTiles), in Rust on the web and natively
 flate2 = "1"
+# A GeoPackage's elevations in PNGs of 16 bits (`xyz::archive::geopackage::elevations`)
+png = "0.18"
 # The blocks of the buildings uploaded as bytes
 bytemuck = { version = "1", features = ["derive"] }
 # The buildings' roofs triangulated (`city::extrusion`)
@@ -94,8 +96,6 @@ laz = { version = "0.14", default-features = false }
 brotli-decompressor = "6"
 # The recorded orthophoto tiles decoded as the native application decodes them (`tests/raster_blank.rs`)
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
-# The military symbols' reference images (`tests/defense_symbols.rs`)
-png = "0.18"
 
 [[test]]
 name = "map_frame_wakes"

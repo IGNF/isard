@@ -132,10 +132,11 @@ pub trait RasterHost: Sized + 'static {
         colors: Option<&super::cog::Colors>,
     ) -> impl Future<Output = Result<Self::Image, FetchFailure>>;
 
-    /// The values of the same tile (its first sample, NaN where there is no data) and their width and height
-    fn cog_values(
+    /// The values of the tile of a file at the request's URL (`file_grid::tile_values`: a COG's first sample, a
+    /// `GeoPackage`'s elevations; NaN where there is no data) and their width and height
+    fn file_values(
         request: &TileRequest<'_, Self::Abort>,
-    ) -> impl Future<Output = Result<(Vec<f32>, (u32, u32)), FetchFailure>>;
+    ) -> impl Future<Output = Result<super::cog::TileValues, FetchFailure>>;
 
     /// Milliseconds on a monotonic, sub-millisecond clock: for time budgets within a frame, the tiles' ages, the fades
     fn now() -> f64;

@@ -15,11 +15,12 @@ use std::rc::Rc;
 /// The relief of a map: a raster layer of altitudes
 pub type ReliefLayer<H> = RasterLayer<H, Rc<Relief<H>>>;
 
-/// Sets the relief of `map` under its raster layers (`map.setTerrain`), from its JSON (`TerrainOptions::from_json`: `true`, a
-/// model's name, the options with their exaggeration); none, or `false`, turns it off. Some of its sources are
-/// read by the application's `loaders` and the grids of its COGs (`cogs`), by the index its options give them. When only the exaggeration changes, the
-/// relief in place keeps its tiles. `redraw` asks the host for a frame as its tiles arrive. Its credits returned. The one setting of the relief, for the page's engine and
-/// the native application
+/// Sets the relief of `map` under its raster layers (`map.setTerrain`), from its JSON (`TerrainOptions::from_json`:
+/// `true`, a model's name, the options with their exaggeration); none, or `false`, turns it off. Some of its sources
+/// are read by the application's `loaders` and the grids of its files (`file_grids`), by the index its options give
+/// them. When only the exaggeration changes, the relief in place keeps its tiles. `redraw` asks the host for a frame as
+/// its tiles arrive. Its credits returned. The one setting of the relief, for the page's engine and the native
+/// application
 ///
 /// # Errors
 ///
@@ -29,7 +30,7 @@ pub fn set_terrain<L: ?Sized, H: RasterHost>(
     memory: &dyn Gpu,
     terrain: Option<&str>,
     loaders: Vec<H::TileLoader>,
-    cogs: Vec<Rc<FileGrid<H>>>,
+    file_grids: Vec<Rc<FileGrid<H>>>,
     redraw: Rc<dyn Fn()>,
 ) -> Result<Vec<String>, String> {
     let given = match terrain {
@@ -48,7 +49,7 @@ pub fn set_terrain<L: ?Sized, H: RasterHost>(
         Some((source, current)) if source.is_relief(&options, &body, &loaders) => *current = exaggeration,
         _ => {
             map.terrain = Some((
-                ReliefLayer::from_options(memory, options, body, (loaders, cogs), redraw)?,
+                ReliefLayer::from_options(memory, options, body, (loaders, file_grids), redraw)?,
                 exaggeration,
             ));
         }
@@ -61,9 +62,9 @@ pub fn set_terrain<L: ?Sized, H: RasterHost>(
 }
 
 impl<H: RasterHost> ReliefLayer<H> {
-    /// The relief of `options` (their exaggeration aside: the map's) on `body`, some of its sources read by the
-    /// page's `loaders` and the grids of its COGs; `redraw` asks its host for a frame (`RasterLayer::new`). The one making of a relief, for the
-    /// page's engine and the native application (`set_terrain`)
+    /// The relief of `options` (their exaggeration aside: the map's) on `body`, some of its sources read by the page's
+    /// `loaders` and the grids of its files; `redraw` asks its host for a frame (`RasterLayer::new`). The one making of
+    /// a relief, for the page's engine and the native application (`set_terrain`)
     ///
     /// # Errors
     ///
@@ -72,7 +73,7 @@ impl<H: RasterHost> ReliefLayer<H> {
         memory: &dyn Gpu,
         options: TerrainOptions,
         body: isard_geodesy::body::Body,
-        (loaders, cogs): (Vec<H::TileLoader>, Vec<Rc<FileGrid<H>>>),
+        (loaders, file_grids): (Vec<H::TileLoader>, Vec<Rc<FileGrid<H>>>),
         redraw: Rc<dyn Fn()>,
     ) -> Result<Self, String> {
         let resolved = super::presets::resolve(&options, &body).map_err(|e| format!("isard: {e}"))?;
@@ -91,7 +92,7 @@ impl<H: RasterHost> ReliefLayer<H> {
                     body,
                     geoid: terrain_geoid(resolved.geoid, &body),
                     loaders,
-                    cogs,
+                    file_grids,
                     credits: resolved.credits,
                 })),
                 body,

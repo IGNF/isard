@@ -1,12 +1,14 @@
 /** GeoPackages opened by the page, read by the archives module from the file of `tests/fixtures/geopackage-features.json`
  * as SQLite answers (the reader itself: `crates/domain/layers/tests/archives.rs`) */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { openGeoPackage } from '../../src/cartography/geopackage.ts';
+import { cogTile } from '../../src/cartography/archives.ts';
+import { geoPackageGrid, openGeoPackage } from '../../src/cartography/geopackage.ts';
 import { setModules } from '../../src/decoding/task-modules.ts';
 import { inverseMany } from '../../src/geodesy/geodesy.api.ts';
 
 const fixtures = new URL('../../../../tests/fixtures/', import.meta.url);
 const file = 'https://t/features.gpkg';
+const elevations = 'https://t/elevations-integer.gpkg';
 const realFetch = globalThis.fetch;
 /** The requests of the file, by their range */
 const asked: (string | null)[] = [];
@@ -14,14 +16,20 @@ const asked: (string | null)[] = [];
 beforeAll(async () => {
   const bytesOf = async (url: URL) => new Uint8Array(await Bun.file(url).arrayBuffer());
   const wasm = await bytesOf(new URL('../../src/wasm/isard_archives_bg.wasm', import.meta.url));
-  const geoPackage = await bytesOf(new URL('archives/features.gpkg', fixtures));
+  const files = new Map([
+    [file, await bytesOf(new URL('archives/features.gpkg', fixtures))],
+    [elevations, await bytesOf(new URL('archives/elevations-integer.gpkg', fixtures))],
+  ]);
 
   setModules({ vectorTiles: 'https://t/isard_vector_tiles_bg.wasm' });
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : String(input);
 
     if (url.endsWith('.wasm')) return new Response(wasm, { headers: { 'content-type': 'application/wasm' } });
-    if (url !== file) return new Response(null, { status: 404 });
+
+    const geoPackage = files.get(url);
+
+    if (!geoPackage) return new Response(null, { status: 404 });
 
     const header = new Headers(input instanceof Request ? input.headers : init?.headers).get('range');
     const [, start, end] = /bytes=(\d+)-(\d+)/.exec(header ?? '') ?? [];
@@ -45,6 +53,37 @@ describe('GeoPackage', () => {
       { table: 'notes', dataType: 'attributes', identifier: 'Notes', description: '', srsId: Number.NaN },
     ]);
     expect(asked.every((range) => range !== null)).toBe(true);
+  });
+
+  test('its elevations: their grid in the CRS of the file, their tiles the altitudes GDAL gives', async () => {
+    const { tile: side, step, files } = await Bun.file(new URL('geopackage-elevations.json', fixtures)).json();
+    const [{ extent, tiles }] = files;
+    const grid = await geoPackageGrid().open(elevations);
+
+    expect([...grid.extent]).toEqual(extent);
+    expect([...grid.ids].sort()).toEqual(['0', '1']);
+
+    // The north-west corner, from Lambert-93 to longitudes and latitudes and back
+    const corner = new Float64Array([extent[0], extent[3]]);
+
+    grid.inverse(corner);
+    expect(corner[0]).toBeWithin(5, 7);
+    grid.forward(corner);
+    expect(corner[0]).toBeCloseTo(extent[0], 3);
+
+    const [{ tile, altitudes }] = tiles;
+    const url = `gpkg-elevations://${elevations}/${tile.join('/')}`;
+    const read = await cogTile(url, 'auto', new AbortController().signal, 'values');
+
+    if (!read || !('values' in read)) throw new Error('no values');
+    expect([read.width, read.height]).toEqual([side, side]);
+    altitudes.forEach((expected: number | null, i: number) => {
+      const across = Math.ceil(side / step);
+      const altitude = read.values[Math.floor(i / across) * step * side + (i % across) * step] ?? 0;
+
+      if (expected === null) expect(altitude).toBeNaN();
+      else expect(altitude).toBeCloseTo(expected, 2);
+    });
   });
 
   test('a CRS by its id, an error for one it does not have', async () => {

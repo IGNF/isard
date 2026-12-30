@@ -3,7 +3,8 @@
  * place by the archives module (`isard_layers::xyz::archive::geopackage`) by range requests of its URL. Its contents
  * (`gpkg_contents`), each table's CRS (`gpkg_spatial_ref_sys`: an EPSG code built in, else its WKT), a feature table's
  * rows as GeoJSON, put here in longitudes and latitudes. Its tile tables, each in its own grid, have their tiles named
- * `gpkg://<file>/<table>/{z}/{x}/{y}`: `map.addGeoPackage` adds them as raster layers the engine reprojects.
+ * `gpkg://<file>/<table>/{z}/{x}/{y}`: `map.addGeoPackage` adds them as raster layers the engine reprojects. Its
+ * elevations are a relief's (`terrain: { url }`), the engine asking for their grid (`geoPackageGrid`).
  */
 
 import type { FeatureCollection, Properties } from '../data/features.ts';
@@ -11,14 +12,20 @@ import { geometriesOf } from '../data/mixed-geometries.ts';
 import { projectedCrs } from '../data/reproject.ts';
 import { moduleUrl } from '../decoding/task-modules.ts';
 import { vectorTilesUrl } from '../engine-loader.ts';
-import { type CrsLike, getCrs, inverseMany } from '../geodesy/geodesy.api.ts';
+import { type CrsLike, forwardMany, getCrs, inverseMany } from '../geodesy/geodesy.api.ts';
 import { prepareGeodesy } from '../geodesy/module.ts';
 import { crsOfWkt } from '../geodesy/wkt.ts';
 import type { GeoMap } from '../map.ts';
 import type { TileMatrix } from '../services/services.api.ts';
 import type { GeoPackageContent, GeoPackageOptions } from '../types.api.ts';
 import { absoluteUrl } from '../util/absolute-url.ts';
-import { geoPackageContents, geoPackageFeatures, geoPackageSrs, geoPackageTiles } from '../wasm/isard_archives.js';
+import {
+  describeGeoPackageElevations,
+  geoPackageContents,
+  geoPackageFeatures,
+  geoPackageSrs,
+  geoPackageTiles,
+} from '../wasm/isard_archives.js';
 import { withArchives } from './archives.ts';
 import type { RasterLayer } from './raster.api.ts';
 
@@ -106,6 +113,26 @@ export const openGeoPackage = (url: string): GeoPackage => {
     },
   };
 };
+
+/** @internal The grid of a GeoPackage's elevations as the engine takes it (`setTerrain`'s `fileGrids`): read from the
+ * file with its first tile (`open`, the file's URL absolute), in `crs`, else in the CRS the file gives */
+export const geoPackageGrid = (crs?: CrsLike) => ({
+  open: async (url: string) => {
+    const [{ ids, numbers, extent, srs }] = await Promise.all([
+      withArchives(url, () => describeGeoPackageElevations(url)),
+      prepareGeodesy(),
+    ]);
+    const resolved = getCrs(crs ?? crsOfSrs(JSON.parse(srs)));
+
+    return {
+      ids,
+      numbers,
+      extent,
+      forward: (points: Float64Array) => forwardMany(resolved, points),
+      inverse: (points: Float64Array) => inverseMany(resolved, points),
+    };
+  },
+});
 
 /** A tile table of a GeoPackage, as the archives module reads it (`geoPackageTiles`) */
 interface TileTable {

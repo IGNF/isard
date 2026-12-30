@@ -92,6 +92,12 @@ impl Filter {
         self.reads_zoom
     }
 
+    /// Whether a part of it is no condition (`Expression::is_no_condition`)
+    #[must_use]
+    pub fn has_no_condition(&self) -> bool {
+        self.part.any(&Expression::is_no_condition)
+    }
+
     /// Whether it reads a property whose name it computes: any of them, then
     #[must_use]
     pub fn computes_names(&self) -> bool {

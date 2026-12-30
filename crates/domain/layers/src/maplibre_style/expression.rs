@@ -15,7 +15,7 @@ use super::value::{Value, number_text};
 use crate::mvt::GeometryType;
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
-use std::f64::consts::{E, PI};
+use std::f64::consts::{E, LN_2, PI};
 
 /// A property's name, as an expression reads it: its text, and its number among the names the style reads (the
 /// features of a tile find their value by it without comparing texts)
@@ -341,6 +341,7 @@ const OPERATORS: &[&str] = &[
     "ln",
     "log10",
     "log2",
+    "ln2",
     "pi",
     "e",
     "sin",
@@ -359,6 +360,11 @@ const OPERATORS: &[&str] = &[
 /// MapLibre's operators isard does not know: a list headed by one is an expression that gives no value (reported), not
 /// a literal
 const MAPLIBRE_ONLY: &[&str] = &[
+    "properties",
+    "semiliteral",
+    "pitch",
+    "bearing",
+    "distance-from-camera",
     "array",
     "object",
     "collator",
@@ -398,6 +404,15 @@ fn is_legacy(json: &Json) -> bool {
 }
 
 impl Compiler {
+    /// An operator met that `MapLibre` does not know either: a mistake, where one isard alone does not know has no value
+    #[must_use]
+    pub fn mistaken_operator(&self) -> Option<&str> {
+        self.unsupported
+            .iter()
+            .map(String::as_str)
+            .find(|op| !MAPLIBRE_ONLY.contains(op))
+    }
+
     /// A compiler whose expressions write their numbers (`number-format`) with `write_number`
     #[must_use]
     pub fn writing_numbers(write_number: WriteNumber) -> Self {
@@ -626,6 +641,7 @@ impl Compiler {
             "asin" => E::Math(f64::asin, self.boxed(arg(0))),
             "acos" => E::Math(f64::acos, self.boxed(arg(0))),
             "atan" => E::Math(f64::atan, self.boxed(arg(0))),
+            "ln2" => E::Literal(Constant::Number(LN_2)),
             "pi" => E::Literal(Constant::Number(PI)),
             "e" => E::Literal(Constant::Number(E)),
             "to-rgba" => E::ToRgba(self.boxed(arg(0))),
@@ -931,6 +947,13 @@ impl Expression {
     #[must_use]
     pub fn reads_zoom(&self) -> bool {
         self.reads_zoom
+    }
+
+    /// Whether it is a value written in the style that is not a boolean, so no condition (a list whose first text is no
+    /// operator is one)
+    #[must_use]
+    pub fn is_no_condition(&self) -> bool {
+        matches!(&self.node, Node::Literal(value) if !matches!(value, Constant::Bool(_)))
     }
 
     /// Whether it reads a property whose name it computes (`["get", ["concat", …]]`): any of them, then
