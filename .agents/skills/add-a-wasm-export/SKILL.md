@@ -28,7 +28,8 @@ change.
    ```
    The body delegates: a few lines, no computation. The `js_name` is the Rust name in camelCase, the same words.
 3. **The doc**: every export documented (the lint enforces it), with `# Errors` if it returns a `Result`.
-4. **Build**: `bun run build` rebuilds the wasm and its declaration `packages/typescript/src/wasm/isard_webgpu.d.ts`.
+4. **Build**: `bun run build` rebuilds the wasm and its declaration
+   `packages/typescript/src/generated/wasm/isard_webgpu.d.ts`.
 5. **If it carries the public API**: declare it in the `api` module of its trade (`crates/domain/layers/src/feature_layers/api.rs`) with `engine = "<jsName>"`, then
    `bun run api`. `wasm-facade check`, in the lint, rejects a declared call that is not exported or is exported twice.
 6. **Call it from the TS side** from the class that needs it, once per tile or per batch, never per feature.

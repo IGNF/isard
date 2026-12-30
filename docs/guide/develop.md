@@ -39,14 +39,18 @@ Cut by trade, with a base every trade uses ([the rules and the table of the trad
 
 ```
 packages/typescript/src/
-  index.ts, formats.ts, projections.ts, geoplateforme.ts, military.ts, element.ts, three.ts   the entry points (the first
-                                                           five generated, over their *.hand-written.ts)
+  index.ts, formats.ts, projections.ts, geoplateforme.ts, military.ts, element.ts, three.ts   the entry points: the
+                                                           names of generated/ and those written by hand
+  generated/                                               everything generated, and only that, not in git: the classes,
+                                                           options and types declared in Rust, in the trades' folders
+                                                           again (`bun run api`); wasm/, the modules' bindings
   map.ts, settings.ts, types.ts                            GeoMap, its options and public types
   engine-loader.ts                                         the engines and workers loaded (assetsUrl), at the root:
                                                            their URLs are next to it in dist and in bundles
-  geodesy/      the CRSs, UTM and MGRS (geodesy.api.ts, generated from bindings/geodesy by `bun run api`: the class Crs,
-                getCrs, registerCrs, gridNorth over the geodesy module, module.ts), a WKT's CRS (wkt.ts, crsOfWkt)
-  data/         the features and their layers (features.ts: fills, lines, circles, under features.api.ts generated from
+  geodesy/      the CRSs, UTM and MGRS (generated/geodesy/geodesy.ts, from bindings/geodesy: the class Crs, getCrs,
+                registerCrs, gridNorth, over the geodesy module, module.ts), a WKT's CRS (wkt.ts, crsOfWkt)
+  data/         the features and their layers (features.ts: fills, lines, circles, under generated/data/features.ts,
+  from
                 isard_layers::feature_layers::api), their columns and GeoArrow, a file given by its URL (files.ts); the
                 formats themselves are read in Rust (bindings/features)
   networks/     the network layer
@@ -139,13 +143,13 @@ A layer crosses four parts, the same way each time; `addCircles` as an example:
 
 1. **The API**: its method, its options and its style are declared in Rust
    (`crates/domain/layers/src/feature_layers/api.rs`), from which `bun run api` generates `map.addCircles` and the class
-   `CircleLayer` (`data/features.api.ts`), the handle the page keeps. Its hand-written base,
+   `CircleLayer` (`generated/data/features.ts`), the handle the page keeps. Its hand-written base,
    `FeatureLayerBase` (`packages/typescript/src/data/features.ts`), makes the data's geometry into arrays and hands the engine
    the style as it was written, in JSON.
 2. **The bindings**: the engine's methods are Rust functions exported by `#[wasm_bindgen]`, under their JavaScript name
    (`addCircles` in `bindings/engine/src/data/features/circles.rs`; `styleFeatures`, which reads a style and works out each
    feature's values, in `bindings/engine/src/data/features/bindings.rs`); the build makes their TypeScript types
-   (`packages/typescript/src/wasm/isard_webgpu.d.ts`).
+   (`packages/typescript/src/generated/wasm/isard_webgpu.d.ts`).
 3. **The engine**: the layer itself, its state and its draw list, without a GPU (`CircleLayer` in
    `crates/domain/layers/src/feature_layers/circles.rs`), drawn each frame among the others by the renderer, on wgpu or
    Metal. Its WGSL is the graphic engine's, one source for every backend
@@ -160,7 +164,7 @@ A layer crosses four parts, the same way each time; `addCircles` as an example:
    `feature_layers/api.rs`.
 2. Use it in the layer, in the same trade.
 3. Run `bun run api`: the TypeScript method, React, the web component, Python and the reference are generated from it. Never
-   edit a `*.api.ts`.
+   edit a file of `packages/typescript/src/generated/`.
 4. Add a test and a line to `CHANGELOG.md`.
 
 In the page the map is drawn through WebGPU, in the native application through Vulkan, Metal or DirectX 12: the same

@@ -34,8 +34,8 @@ bun run test         # the Rust tests, then the package's
 bun run dev          # the demo on http://127.0.0.1:5180, the examples on /examples/
 ```
 
-Before the first build, an editor shows errors everywhere in the TypeScript: the package's entry points, the `*.api.ts`
-and the modules' declarations are made by it and are not in git.
+Before the first build, an editor shows errors everywhere in the TypeScript: `packages/typescript/src/generated/`
+(the classes and types declared in Rust, the modules' bindings) is made by it and is not in git.
 
 The first build compiles wgpu and the crates: several minutes. The next ones only what changed. The server listens on
 127.0.0.1, not `localhost`: on the IGN network, `localhost` goes through the proxy. Served locally, the examples of the IGN's
