@@ -11,8 +11,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
@@ -28,20 +26,10 @@ jobs:
         with:
           # The commit the checks passed on, not the head of main at this time
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
-      - run: rustup toolchain install
       # The build's cache, shared with the visual tests' (checks.yml), which skip a push to main a pull request tested
-      - uses: Swatinem/rust-cache@v2
+      - uses: ./.github/actions/setup
         with:
-          shared-key: build
-      - id: versions
-        run: echo "wasm-bindgen=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"/\1/p')" >> "$GITHUB_OUTPUT"
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: wasm-bindgen@${{ steps.versions.outputs.wasm-bindgen }}
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: package.json
-      - run: bun install --frozen-lockfile
+          cache-key: build
       - run: bun run docs:build
         env:
           # The repository's variable: `/` for a private site, served at the root of its own domain
@@ -55,6 +43,9 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

@@ -18,9 +18,9 @@ on:
     types: [completed]
     branches: [main]
 
+# Read only: the two jobs that publish ask for more
 permissions:
-  contents: write
-  id-token: write
+  contents: read
 
 # Never cancelled: a publication half done is worse than a slow one
 concurrency:
@@ -43,7 +43,7 @@ jobs:
           sparse-checkout: |
             packages/typescript/bin
             scripts/release
-      - uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
       - uses: actions/setup-node@v7
@@ -78,7 +78,7 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha }}
       - run: rustup toolchain install
       - run: rustup target add ${{ matrix.target }}
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: ${{ matrix.target }}
       - run: cargo build --release --locked -p isard-tools --target ${{ matrix.target }}
@@ -98,6 +98,10 @@ jobs:
     if: needs.version.outputs.new == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # The tag and the GitHub release; npm's trusted publishing
+    permissions:
+      contents: write
+      id-token: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -107,21 +111,11 @@ jobs:
         with:
           pattern: isard-cli-*
           path: target/cli
-      - run: rustup toolchain install
-      - uses: Swatinem/rust-cache@v2
-      - id: versions
-        run: echo "wasm-bindgen=$(grep -A1 '^name = "wasm-bindgen"$' Cargo.lock | sed -n 's/^version = "\(.*\)"/\1/p')" >> "$GITHUB_OUTPUT"
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: wasm-bindgen@${{ steps.versions.outputs.wasm-bindgen }}
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: package.json
+      - uses: ./.github/actions/setup
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
-      - run: bun install --frozen-lockfile
       - run: bun scripts/release/release.ts --publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -131,11 +125,18 @@ jobs:
 
   # The Python package (packages/python, isard-map on PyPI): its version not on PyPI yet, built and published through
   # PyPI's trusted publishing (a pending publisher set up on pypi.org before its first version: this repository,
-  # workflow release.yml)
+  # workflow release.yml). After npm: its widget loads isard from there at the same version, and a version of PyPI
+  # cannot be uploaded again. Also when isard had nothing to publish: a run that failed here is finished by the next
   pypi:
-    if: vars.RELEASE == 'true' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    needs: [version, publish]
+    if: >-
+      ${{ !cancelled() && needs.version.result == 'success'
+      && (needs.publish.result == 'success' || needs.version.outputs.new == 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -143,20 +144,22 @@ jobs:
       - id: pypi
         run: |
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' packages/python/pyproject.toml | head -1)
-          if curl -sf "https://pypi.org/pypi/isard-map/$version/json" > /dev/null; then
-            echo "isard-map $version: on PyPI"
-            echo "new=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "isard-map $version: new"
-            echo "new=true" >> "$GITHUB_OUTPUT"
-          fi
+          # Only 404 means the version is not there: any other answer fails the job, never "new"
+          status=$(curl -s -o /dev/null -w '%{http_code}' "https://pypi.org/pypi/isard-map/$version/json") || true
+          case "$status" in
+            200) new=false ;;
+            404) new=true ;;
+            *) echo "PyPI did not answer ($status)"; exit 1 ;;
+          esac
+          echo "isard-map $version: new=$new"
+          echo "new=$new" >> "$GITHUB_OUTPUT"
       - if: steps.pypi.outputs.new == 'true'
-        uses: astral-sh/setup-uv@v7
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7.6.0
       # The package's methods made from the Rust declarations (`_map_api.py`, not in git): wasm-facade, then the build
       - if: steps.pypi.outputs.new == 'true'
         run: rustup toolchain install
       - if: steps.pypi.outputs.new == 'true'
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: package.json
       - if: steps.pypi.outputs.new == 'true'
@@ -164,7 +167,7 @@ jobs:
       - if: steps.pypi.outputs.new == 'true'
         run: uv build --directory packages/python
       - if: steps.pypi.outputs.new == 'true'
-        uses: pypa/gh-action-pypi-publish@release/v1
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:
           packages-dir: packages/python/dist/
           # Attestations need a public repository
