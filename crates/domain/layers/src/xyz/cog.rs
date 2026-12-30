@@ -140,6 +140,12 @@ impl Cog {
     pub async fn read(file: &impl ReadBytes) -> Result<Self, String> {
         let tiff = tiff::read(file).await?;
         let full = tiff.directories.first().ok_or("a TIFF without an image")?;
+
+        // Also when its overviews are tiled, as `gdaladdo` writes those of a striped image
+        if full.tiles().is_none() {
+            return Err("a TIFF that is not tiled (no COG)".to_owned());
+        }
+
         let mut levels: Vec<Tiles> = tiff
             .directories
             .iter()
@@ -148,14 +154,11 @@ impl Cog {
             .filter_map(|(_, directory)| directory.tiles())
             .collect();
 
-        if levels.is_empty() {
-            return Err("a TIFF that is not tiled (no COG)".to_owned());
-        }
         levels.sort_by_key(|level| std::cmp::Reverse(level.size.0));
 
         // The keys held in the directory itself (location 0), four numbers each after the four of its header
         let keys = full.numbers(tag::GEO_KEYS);
-        let key = |wanted: u16| {
+        let geo_key = |wanted: u16| {
             keys.as_chunks::<4>()
                 .0
                 .iter()
@@ -163,8 +166,8 @@ impl Cog {
                 .find(|k| k[0] as u16 == wanted && k[1] as u16 == 0)
                 .map(|k| k[3] as u32)
         };
-        let code = key(key::PROJECTED_CRS).or_else(|| key(key::GEOGRAPHIC_CRS));
-        let (origin, resolution) = placement(full, key(key::RASTER_TYPE) == Some(2))?;
+        let code = geo_key(key::PROJECTED_CRS).or_else(|| geo_key(key::GEOGRAPHIC_CRS));
+        let (origin, resolution) = placement(full, geo_key(key::RASTER_TYPE) == Some(2))?;
         let decoding = full.decoding(tiff.little)?;
         let single = decoding.format == SampleFormat::Float && decoding.bits == 32;
 
