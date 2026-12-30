@@ -340,7 +340,7 @@ describe('hover', () => {
     expect(events.at(-1)).toEqual([110, 10]);
   });
 
-  test('a picking the engine refuses stops the poll under way; an answer that never comes is given up', async () => {
+  test('a picking the engine refuses is not polled; an answer that never comes is given up', async () => {
     const map = await create();
 
     map.on('hoverfeature', () => {});
@@ -349,7 +349,7 @@ describe('hover', () => {
 
     map.hover([1, 1]);
     frames.run();
-    // The poll runs; the next request is refused
+    // The poll runs; the next request, once it is given up, is refused
     engine.canPick = false;
     map.hover([2, 2]);
     frames.flush(100);

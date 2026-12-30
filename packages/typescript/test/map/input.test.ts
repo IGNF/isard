@@ -33,6 +33,25 @@ describe('touch', () => {
     send('pointerup', 0);
   };
 
+  test('three fingers moved together move the map by their move, not three times it', async () => {
+    const { map, engine } = await create();
+    const canvas = canvasOf(map);
+    const send = (type: string, id: number, clientX: number) => {
+      canvas.dispatch(type, { pointerId: id, pointerType: 'touch', button: 0, clientX, clientY: 0, timeStamp: 0 });
+    };
+
+    [1, 2, 3].forEach((id) => {
+      send('pointerdown', id, id * 100);
+    });
+    [1, 2, 3].forEach((id) => {
+      send('pointermove', id, id * 100 + 30);
+    });
+
+    const moved = engine.args('drag').map(([from, , to]) => Number(to) - Number(from));
+
+    expect(moved).toEqual([10, 10, 10]);
+  });
+
   test("two fingers hand each one's move to the engine's controls, with both moves since the gesture began", async () => {
     const { map, engine } = await create();
 
@@ -245,17 +264,32 @@ describe('hover', () => {
     expect(found.mock.calls[0]?.[0]).toMatchObject({ hit: undefined });
   });
 
-  test('one poll loop at most: a new pointer position replaces the request in flight', async () => {
+  test('a pointer that never stops gets its answers: one request in flight, then one for the latest point', async () => {
     const { map, engine } = await create();
+    const found = mock((_e: unknown) => {});
+    const asked = () => engine.args('requestPick').map((args) => args.slice(0, 2));
 
-    map.on('hoverfeature', () => {});
+    map.on('hoverfeature', found);
     map.hover([1, 1]);
     frames.run();
+    // The GPU answers two frames later, the pointer moving at each
+    engine.polls = [undefined, hit, undefined, hit];
     map.hover([2, 2]);
-    // The poll and the frame
-    expect(frames.pending).toBe(2);
     frames.run();
-    expect(engine.args('requestPick').length).toBe(2);
+    map.hover([3, 3]);
+    expect(asked()).toEqual([[1, 1]]);
+    frames.run();
+    // Answered, the latest point drawn so far asked for; the one drawn since waits in its turn
+    expect(found).toHaveBeenCalledTimes(1);
+    frames.run();
+    frames.run();
+    expect(found).toHaveBeenCalledTimes(2);
+    expect(asked()).toEqual([
+      [1, 1],
+      [2, 2],
+      [3, 3],
+    ]);
+    // The poll alone
     expect(frames.pending).toBe(1);
   });
 
