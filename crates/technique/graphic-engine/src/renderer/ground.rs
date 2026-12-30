@@ -742,7 +742,7 @@ impl Ground {
         let group = self.groups;
         let fits = |pages: &GroundPages| {
             pages.pool().side() == side
-                && (pages.pool().slots() == slots.max(2) || (own && pages.pool().slots() >= slots))
+                && (pages.pool().slots() == slots.max(1) || (own && pages.pool().slots() >= slots))
         };
 
         if self.composed.get(group).is_none_or(|pages| !fits(pages)) {

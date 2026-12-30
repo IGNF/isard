@@ -6,24 +6,25 @@
 //! than the frame, to compare from one measure to another.
 
 use super::memory::{Mapped, map_to_read};
+use crate::encode::TimedPart;
 use std::cell::RefCell;
 
 /// Parts of a frame timed at most
 const PARTS: u32 = 128;
 
 /// A frame measured: its number, its parts and their time (ms)
-pub type Times<P> = (u64, Vec<(P, f64)>);
+pub type Times = (u64, Vec<(TimedPart, f64)>);
 
 /// The parts of the frame being encoded: their timestamps' pairs in the query set, in order
-pub struct FrameParts<'a, P> {
+pub struct FrameParts<'a> {
     queries: &'a wgpu::QuerySet,
     /// The parts begun so far
-    pub parts: Vec<P>,
+    pub parts: Vec<TimedPart>,
 }
 
-impl<'a, P> FrameParts<'a, P> {
+impl<'a> FrameParts<'a> {
     /// The timestamps of the pass of a new part; None past `PARTS`
-    pub fn next(&mut self, part: P) -> Option<wgpu::RenderPassTimestampWrites<'a>> {
+    pub fn next(&mut self, part: TimedPart) -> Option<wgpu::RenderPassTimestampWrites<'a>> {
         let first = 2 * self.parts.len() as u32;
 
         (first < 2 * PARTS).then(|| {
@@ -39,17 +40,17 @@ impl<'a, P> FrameParts<'a, P> {
 
 /// A frame's timestamps on their way back: its number, its parts, the buffer they are copied into and whether it is
 /// mapped
-struct Pending<P> {
+struct Pending {
     frame: u64,
-    parts: Vec<P>,
+    parts: Vec<TimedPart>,
     buffer: wgpu::Buffer,
     mapped: Mapped,
 }
 
-impl<P: Copy> Pending<P> {
+impl Pending {
     /// Its parts and their times (ms), read from its buffer mapped, a timestamp being `period` nanoseconds; None when
     /// the buffer gives nothing to read
-    fn times(&self, period: f32) -> Option<Vec<(P, f64)>> {
+    fn times(&self, period: f32) -> Option<Vec<(TimedPart, f64)>> {
         let range = self.buffer.slice(..).get_mapped_range().ok()?;
         let stamps = range.as_chunks::<8>().0.iter().map(|&bytes| u64::from_le_bytes(bytes));
         let stamps: Vec<u64> = stamps.take(2 * self.parts.len()).collect();
@@ -64,18 +65,18 @@ impl<P: Copy> Pending<P> {
     }
 }
 
-/// The times of the parts of the frames, each named by a `P` the caller gives and reads back: the query set and the
+/// The times of the parts of the frames: the query set and the
 /// resolve buffer, the frames waiting for their times, the last frame read
-pub struct Timing<P> {
+pub struct Timing {
     queries: wgpu::QuerySet,
     resolve: wgpu::Buffer,
-    pending: RefCell<Vec<Pending<P>>>,
+    pending: RefCell<Vec<Pending>>,
     /// Buffers mapped and read, used again
     spare: RefCell<Vec<wgpu::Buffer>>,
-    last: RefCell<Option<Times<P>>>,
+    last: RefCell<Option<Times>>,
 }
 
-impl<P: Copy> Timing<P> {
+impl Timing {
     /// On `device`; None when it has no timestamps (`timestamp-query`)
     #[must_use]
     pub fn new(device: &wgpu::Device) -> Option<Self> {
@@ -103,7 +104,7 @@ impl<P: Copy> Timing<P> {
 
     /// The parts of a frame to encode
     #[must_use]
-    pub fn frame(&self) -> FrameParts<'_, P> {
+    pub fn frame(&self) -> FrameParts<'_> {
         FrameParts {
             queries: &self.queries,
             parts: Vec::new(),
@@ -115,7 +116,7 @@ impl<P: Copy> Timing<P> {
         &self,
         device: &wgpu::Device,
         encoder: &mut wgpu::CommandEncoder,
-        (frame, parts): (u64, Vec<P>),
+        (frame, parts): (u64, Vec<TimedPart>),
     ) -> Option<wgpu::Buffer> {
         if parts.is_empty() {
             return None;
@@ -177,7 +178,7 @@ impl<P: Copy> Timing<P> {
 
     /// The last frame measured
     #[must_use]
-    pub fn last(&self) -> Option<Times<P>> {
+    pub fn last(&self) -> Option<Times> {
         self.last.borrow().clone()
     }
 }

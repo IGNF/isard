@@ -376,7 +376,7 @@ impl Memory {
 }
 
 /// Where a copy goes in a texture (texels): a whole layer's top-left corner by default
-#[derive(Default)]
+#[derive(Clone, Copy, Default)]
 struct Region {
     layer: u32,
     level: usize,
@@ -759,7 +759,7 @@ impl Gpu for Memory {
         let reading = objects.reads.get_mut(id)?;
         let taken = match reading {
             Reading::Asked(..) => return None,
-            Reading::Failed => Err("a read that could not be made".to_owned()),
+            Reading::Failed => Err("a read that could not be made, or was taken already".to_owned()),
             Reading::Copying {
                 buffer,
                 bytes,
