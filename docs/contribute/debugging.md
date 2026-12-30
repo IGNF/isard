@@ -10,7 +10,7 @@ rather than all of them.
 | The engine has something to say (a layer that does not load, a tile refused) | a warning in the page's console; natively, `warning: …` on the standard error (`isard_system::web::console`, `native::console`) |
 | A panic of the Rust in a page or a worker | `RuntimeError: unreachable` in the console, without the panic's message: the stack says where, its functions named in a `PROFILE=1` build. The same case in a Rust test gives the message |
 | A panic in a native thread | the task answers an error, `panicked: …`, and the thread goes on |
-| A task that fails in a worker | the task's error, in the page: the layer's `ready` is refused, or a warning says it. A worker that dies fails the tasks it had (`packages/typescript/src/decoding/task-pool.ts`) |
+| A task that fails in a worker | the task's error comes back to the page, which says it in the console, or refuses the promise it was asked through. A worker that dies fails the tasks it had (`packages/typescript/src/decoding/task-pool.ts`) |
 | A shader or a call WebGPU refuses | a GPU error in the console; `bindings/engine/README.md` lists the pitfalls met |
 
 ## Stopping in the code

@@ -39,6 +39,8 @@ its size budget; the sizes, and when each is loaded, side by side: `docs/archite
   result left in the module's memory).
 - One crate per WebAssembly file. Two files loaded at different times (one with the first point cloud, another with the
   first 3D tile) are two crates, so that a page pays only for what it uses.
+- An export without a caller in the TypeScript in git may not be dead: the code generated from the `#[api(…)]`
+  declarations of `crates/` calls it. Look for its name in the `api.rs` files before removing it.
 - Its features, when a crate of `crates/` has one that only matters to this module (the geodesy module turns on
   `isard-geodesy`'s `libm-sincos`).
 
@@ -46,7 +48,8 @@ its size budget; the sizes, and when each is loaded, side by side: `docs/archite
 
 - A computation. A projection, a decoder, a traversal is written in its crate of `crates/` and tested there, natively;
   the binding only calls it. A function that does more than convert its arguments, call the crate and convert the
-  result is in the wrong place.
+  result is in the wrong place. What joins two crates of the domain that do not know each other is the exception
+  (`services/`: a WMTS document read by `isard-services`, made the grid `isard-layers` holds).
 - `wasm-bindgen` in a crate of `crates/`: they stay pure libraries, without a `cdylib` crate type. The exceptions are
   two optional features a binding turns on: `isard-system`'s `web`, the browser's side of the ports, and `isard-rhi`'s
   `wgpu`, WebGPU in the browser.

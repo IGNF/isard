@@ -90,6 +90,7 @@ addTacticalGraphics(map, plan, { width: 2.5 }); // and fillOpacity (0.35), textS
   head.
 
 The graphics are laid out in metres east and north of their first point, which suits a plan's scale (tens of
-kilometres). `tacticalKind(sidc)` says whether a code is one drawn here.
+kilometres). `tacticalKind(sidc)` says whether a code is one drawn here: the
+entities of the table exactly, not their other subtypes (a boundary's lateral, forward and rear ones, `110101` to `110103`).
 
 See the [example](../examples/military).
