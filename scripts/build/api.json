@@ -9029,7 +9029,7 @@
           "api": {
             "option": true
           },
-          "doc": "Its altitudes are above the geoid (NGF-IGN69; IGN78 in Corsica), raised by the French geoid's height; default for Lambert-93 and the\nCC zones",
+          "doc": "Its altitudes are above the geoid (NGF-IGN69; IGN78 in Corsica), raised by the French geoid's height; default for\nLambert-93 and the CC zones, unless the file says them above the ellipsoid",
           "name": "geoid",
           "type": "Option<bool>"
         },

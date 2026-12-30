@@ -137,7 +137,7 @@ workers: within a millimetre of the exact position (tested in `crates/domain/lay
 
 Heights: the engine's are ellipsoidal (those of 3D Tiles, and of the IGN's relief raised by the geoid). The engine reads
 from the file whether its altitudes are above the French geoid (Lambert-93, the CC zones, a WKT naming IGN69, NGF or an
-overseas height: Réunion 1989, Guadeloupe 1988…) and the metres of a unit of z (its vertical unit, a US survey foot…);
+overseas height: Réunion 1989, Guadeloupe 1988…; not where its vertical CRS is above the ellipsoid) and the metres of a unit of z (its vertical unit, a US survey foot…);
 `geoid` and `verticalScale` say otherwise. Those altitudes are raised by the height of the place's geoid grid (RAF20 in
 mainland France). `verticalOffset` adds metres to the altitudes where the cloud stands: a scan not georeferenced, its
 floor above zero, set on the ground (`verticalOffset: -2.55` for a floor at 2.55 m); the camera then turns about it, not

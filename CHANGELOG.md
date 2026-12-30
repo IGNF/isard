@@ -405,8 +405,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 - Setting a vector tile layer's constant opacity, its translation or an unchanged value no longer computes the tiles'
   styles again. The tiles no longer carry the data of a drawing of fills that no layer used.
-- `klvCamera` and `klvCameraAt` throw what `groundAt` throws, taken for an unknown altitude before. `readGrids` rejects an
-  argument that is neither a URL, an `ArrayBuffer` nor a `Uint8Array`; it requested the page's own URL.
+- `klvCamera` and `klvCameraAt` throw what `groundAt` throws, taken for an unknown altitude before. `readGrids`
+  rejects an argument that is neither a URL, an `ArrayBuffer` nor a `Uint8Array`; it requested the page's own URL.
 - Warnings for `["zoom"]` in a feature layer's style, `currency` and `unit` of `number-format`, and the vector sources
   of a style after the first.
 - `geoplateformeWmts` takes the first level of its matrix set as `minZoom` (`PM_6_16`): no request under it.
@@ -553,9 +553,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   limit. An orthographic view keeps its zoom when the relief arrives.
 - On a projected map, the arrow keys move along the screen, the sun's shadows and the viewsheds' cones follow the true
   north.
-- Heights and visibility over a mesh above 2000 m are found, and read within 2 cm (up to 24 cm off before). A longitude past 180° gives its UTM zone; altitudes a
-  file says above the ellipsoid are not lifted by the geoid, in Lambert-93 too; panoramas in every French grid take the geoid; `isard heights` says
-  how many points are outside its grids.
+- Heights and visibility over a mesh above 2000 m are found, and read within 2 cm (up to 24 cm off before). A
+  longitude past 180° gives its UTM zone; altitudes a file says above the ellipsoid are not lifted by the geoid, in
+  Lambert-93 too; panoramas in every French grid take the geoid; `isard heights` says how many points are outside its
+  grids.
 - A relief composed of several sources has no pits along the edge of a source's coverage; one of a single height
   within bounds or a mask is drawn to level 15.
 - Zooming out over vector tiles leaves no hole beside the tiles already drawn; labels removed before the style loads

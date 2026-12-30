@@ -271,6 +271,14 @@ mod tests {
     }
 
     #[test]
+    fn a_point_of_two_tuples_is_its_first() {
+        let kml = br"<kml><Placemark><Point><coordinates>2.5,48.5 3,49</coordinates></Point></Placemark></kml>";
+        let points = read(kml, Kind::Points).unwrap().geometry;
+
+        assert_eq!((points.positions, points.heights), (vec![2.5, 48.5], None));
+    }
+
+    #[test]
     fn placemarks_in_each_kind_with_their_shared_style() {
         let lines = read(KML, Kind::Lines).unwrap();
 

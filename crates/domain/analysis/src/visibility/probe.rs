@@ -1183,7 +1183,7 @@ mod tests {
             let look = super::looking_down(at, &view, ground);
             let depth = f64::midpoint(look.view_proj.project_point3(view.geodetic(at.extend(altitude))).z, 1.0);
             let steps = f64::from((1u32 << 24) - 1);
-            let read = (depth * steps).round() / steps;
+            let read = (depth * steps).floor() / steps;
             let place = look
                 .inverse
                 .project_point3(glam::DVec3::new(0.0, 0.0, 2.0 * read - 1.0));

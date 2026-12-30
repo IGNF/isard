@@ -150,8 +150,8 @@ fn code_of_text(text: &str) -> Option<u32> {
 
 /// Whether a file's altitudes are above the geoid unless the page says: in Lambert-93 (NGF-IGN69, NGF-IGN78 in
 /// Corsica) and the CC zones, or in a WKT whose altitudes are those a geoid grid lifts, by their EPSG code or their
-/// name (`data/geoid/grids.json`: Réunion 1989, Guadeloupe 1988…), or that names IGN69 or NGF. Never those the WKT says
-/// above the ellipsoid, in Lambert-93 too; another geoid's there (EGM2008) are lifted by France's, within a metre
+/// name (`data/geoid/grids.json`: Réunion 1989, Guadeloupe 1988…), or that names IGN69 or NGF. Never those of a
+/// vertical CRS above the ellipsoid, in Lambert-93 too; another geoid's there (EGM2008) are lifted by France's, within a metre
 #[must_use]
 pub fn geoid_by_default(code: Option<u32>, wkt: Option<&str>) -> bool {
     if let Some(text) = wkt {

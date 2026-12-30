@@ -190,6 +190,67 @@ struct Particle {
     life: u32,
 }
 
+/// The longitudes a view and a field that does not go round the world both have, on the field's copy of the world: the
+/// view's may be another one across the antimeridian. Two ranges where the view meets the field on two copies, its two
+/// ends in the view's; the second, or both, empty else
+fn shared_longitudes((view_west, view_east): (f64, f64), (west, east): (f64, f64)) -> [(f64, f64); 2] {
+    // A view round the world sees the field whole
+    if view_east - view_west >= 360.0 {
+        return [(west, east), (west, west)];
+    }
+
+    let nearest = (((west + east) - (view_west + view_east)) / 720.0).round() * 360.0;
+    let mut met = [nearest - 360.0, nearest, nearest + 360.0]
+        .into_iter()
+        .map(|turn| (west.max(view_west + turn), east.min(view_east + turn)))
+        .filter(|(from, to)| from < to);
+
+    [(); 2].map(|()| met.next().unwrap_or((west, west)))
+}
+
+/// Where particles are born and live: one or two ranges of longitudes, between two latitudes (degrees)
+#[derive(Clone, Copy)]
+struct Area {
+    longitudes: [(f64, f64); 2],
+    south: f64,
+    north: f64,
+}
+
+impl Area {
+    const fn of(longitudes: [(f64, f64); 2], south: f64, north: f64) -> Self {
+        Self {
+            longitudes,
+            south,
+            north,
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.south >= self.north || self.longitudes.iter().all(|(west, east)| west >= east)
+    }
+
+    fn holds(&self, lon: f64, lat: f64) -> bool {
+        lat >= self.south
+            && lat <= self.north
+            && self
+                .longitudes
+                .iter()
+                .any(|(west, east)| west < east && (*west..=*east).contains(&lon))
+    }
+
+    /// The longitude at `share` (0 to 1) of the ranges, one after the other
+    fn longitude(&self, share: f64) -> f64 {
+        let [first, second] = self.longitudes;
+        let along = share * ((first.1 - first.0) + (second.1 - second.0));
+
+        if along <= first.1 - first.0 {
+            first.0 + along
+        } else {
+            second.0 + along - (first.1 - first.0)
+        }
+    }
+}
+
 /// What a step needs of the view and the body, made by the layer from its camera each step
 pub struct Spawn {
     /// Where particles are born: west, south, east, north (degrees), the view's on the ground
@@ -424,16 +485,15 @@ impl Flow {
         (self.seed >> 11) as f64 / (1u64 << 53) as f64
     }
 
-    /// A new life somewhere on screen in `bounds` where the field has a value (in a street, not in a building), a
+    /// A new life somewhere on screen in `area` where the field has a value (in a street, not in a building), a
     /// while to live
-    fn born(&mut self, bounds: [f64; 4], spawn: &Spawn) -> Particle {
-        let [west, south, east, north] = bounds;
+    fn born(&mut self, area: &Area, spawn: &Spawn) -> Particle {
         // Even over the sphere: by the sine of the latitude
-        let (s0, s1) = (south.to_radians().sin(), north.to_radians().sin());
+        let (s0, s1) = (area.south.to_radians().sin(), area.north.to_radians().sin());
         let mut at = None;
 
         for _ in 0..BIRTH_TRIES {
-            let lon = west + self.random() * (east - west);
+            let lon = area.longitude(self.random());
             let place = (lon, (s0 + self.random() * (s1 - s0)).asin().to_degrees());
 
             if (spawn.sees)(place.0, place.1) && self.field.at(place.0, place.1).is_some() {
@@ -487,39 +547,30 @@ impl Flow {
         let dt = SLOT_SECONDS;
         let [fw, fs, fe, fn_] = self.field.bounds;
         let [vw, vs, ve, vn] = spawn.bounds;
-        // The view on the field's copy of the world: across the antimeridian the camera's may be another one
-        let turn = (((fw + fe) - (vw + ve)) / 720.0).round() * 360.0;
-        // A view and a field wider together than the world may meet on two of its copies: born in the whole field, those
-        // off the screen being refused below (`Spawn::sees`)
-        let (seen_west, seen_east) = if (ve - vw) + (fe - fw) > 360.0 {
-            (fw, fe)
-        } else {
-            (vw + turn, ve + turn)
-        };
         // Born in the view, within the field (anywhere around the world for a field round it)
-        let bounds = if self.field.wraps {
-            [vw, vs.max(fs), ve, vn.min(fn_)]
+        let area = if self.field.wraps {
+            Area::of([(vw, ve), (vw, vw)], vs.max(fs), vn.min(fn_))
         } else {
-            [seen_west.max(fw), vs.max(fs), seen_east.min(fe), vn.min(fn_)]
+            Area::of(shared_longitudes((vw, ve), (fw, fe)), vs.max(fs), vn.min(fn_))
         };
 
-        if bounds[0] >= bounds[2] || bounds[1] >= bounds[3] {
+        if area.is_empty() {
             return false;
         }
 
         // Metres moved a second for each m/s: `speed` pixels a second at 10 m/s, whatever the zoom
         let scale = spawn.metres_per_pixel * self.style.speed / 10.0 * dt;
         let radius = spawn.radius;
-        // Its longitude on the bounds' copy of the world (past ±180° across the antimeridian) for a field round it
+        // Its longitude on the view's copy of the world (past ±180° across the antimeridian) for a field round it
         let wraps = self.field.wraps;
         let inside = move |p: &Particle| {
             let lon = if wraps {
-                bounds[0] + (p.lon - bounds[0]).rem_euclid(360.0)
+                vw + (p.lon - vw).rem_euclid(360.0)
             } else {
                 p.lon
             };
 
-            lon >= bounds[0] && lon <= bounds[2] && p.lat >= bounds[1] && p.lat <= bounds[3]
+            area.holds(lon, p.lat)
         };
 
         // As many moving as the view's area takes (the screen as dense at any zoom), the others still and not drawn
@@ -559,7 +610,7 @@ impl Flow {
 
                 (true, u.hypot(v))
             } else {
-                p = self.born(bounds, spawn);
+                p = self.born(&area, spawn);
                 born_carried = born_carried || self.field.at(p.lon, p.lat).is_some();
 
                 (false, 0.0)
@@ -673,6 +724,33 @@ mod tests {
 
         flow.step(SLOT_SECONDS, &spawn, |_, _| ());
         assert!(west.get() > 0 && east.get() > 0, "{west:?} {east:?}");
+    }
+
+    #[test]
+    fn births_stay_in_the_view_whatever_the_field_s_width() {
+        let world = (-180.0, 180.0);
+
+        // A field with both ends of the world, seen from close, then across the antimeridian
+        assert_eq!(
+            super::shared_longitudes((2.0, 2.5), world),
+            [(2.0, 2.5), (-180.0, -180.0)]
+        );
+        assert_eq!(
+            super::shared_longitudes((179.0, 182.0), world),
+            [(-180.0, -178.0), (179.0, 180.0)]
+        );
+        // Nothing in common
+        assert_eq!(
+            super::shared_longitudes((0.0, 20.0), (170.0, 190.0)),
+            [(170.0, 170.0); 2]
+        );
+
+        let area = super::Area::of([(-180.0, -178.0), (179.0, 180.0)], 0.0, 1.0);
+
+        for share in [0.0, 0.2, 0.33, 0.34, 0.9, 1.0] {
+            assert!(area.holds(area.longitude(share), 0.5), "{share}");
+        }
+        assert!(!area.holds(0.0, 0.5));
     }
 
     #[test]

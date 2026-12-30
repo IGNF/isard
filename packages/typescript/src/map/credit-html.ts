@@ -52,7 +52,7 @@ const allowedCopies = (node: Node): Node[] => {
 };
 
 /** The nodes of a credit's HTML, its links opening in a new tab */
-const creditNodes = (html: string): Node[] => {
+const nodesOfCredit = (html: string): Node[] => {
   // The content of a template is parsed without loading its images or running anything
   const template = document.createElement('template');
 
@@ -63,5 +63,5 @@ const creditNodes = (html: string): Node[] => {
 
 /** The nodes of the credits, one after the other. Each is parsed alone: a tag left open in one does not take in the
  * next */
-export const creditsNodes = (credits: readonly string[]): Node[] =>
-  credits.flatMap((credit, i) => [...(i > 0 ? [document.createTextNode(' | ')] : []), ...creditNodes(credit)]);
+export const nodesOfCredits = (credits: readonly string[]): Node[] =>
+  credits.flatMap((credit, i) => [...(i > 0 ? [document.createTextNode(' | ')] : []), ...nodesOfCredit(credit)]);

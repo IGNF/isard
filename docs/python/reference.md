@@ -452,7 +452,7 @@ min_zoom: With a `files` function: the zoom of the cells it is asked for (defaul
 crs: The CRS of a COPC file without a WKT, or whose CRS is not built in (`proj4('EPSG:2992')`); else the one
     its WKT's EPSG code names, registered (`register_crs`) or built in
 geoid: Its altitudes are above the geoid (NGF-IGN69; IGN78 in Corsica), raised by the French geoid's height;
-    default for Lambert-93 and the CC zones
+    default for Lambert-93 and the CC zones, unless the file says them above the ellipsoid
 vertical_scale: Metres of a unit of z; default the vertical unit of the WKT (a US survey foot…), else that of
     x and y
 vertical_offset: Metres added to its altitudes where it stands (after `vertical_scale` and the geoid; default
