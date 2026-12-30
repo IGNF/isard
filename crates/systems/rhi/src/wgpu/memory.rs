@@ -18,13 +18,6 @@ pub const OFFSCREEN_DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Flo
 /// The format of a depth packed in a color (`TargetFormat::Packed`: a scene's depth, `view.wgsl`'s `fragment_depth`)
 pub const SCENE_DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
-/// The layers of a texture array of `n`: two at least, a texture of one layer being viewed as a 2D texture, which an
-/// array's binding refuses
-#[must_use]
-pub const fn array_layers(n: u32) -> u32 {
-    if n < 2 { 2 } else { n }
-}
-
 /// Copies a decoded image of the platform, `size` texels, into layer `layer` of `texture` (RGBA8) with its top-left
 /// corner at `origin` (texels), as much of it as the texture holds, straight alpha: its pixels written, the browser's
 /// image copied by the GPU (`copy_external_image_to_texture`). `Memory::copy_image`'s, and the engine's for its textures made outside the
@@ -186,7 +179,7 @@ impl Objects {
     }
 }
 
-/// What a group binds: its layout's name, its uniforms and the other objects it binds, by number, and what it is kept
+/// What a group binds: its layout, its uniforms and the other objects it binds, by number, and what it is kept
 /// by: its own uniforms, or its first table when its uniforms are shared, a slot read per draw (a vector layer's
 /// sublayers, bound by each of its tiles' groups). An owner keeps a few (`KEPT`: the ground's draws, a slot each of
 /// one buffer, bind other pools). It is dropped with the first of its objects freed, and made again on its next use;
@@ -194,9 +187,7 @@ impl Objects {
 /// (its layout, a sampler, an empty table of the engine's) lives as long as the engine's `Shared`: never in the key
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GroupKey {
-    /// Whose group it is (its layout's)
-    pub kind: &'static str,
-    /// Its layout's number among those read from the modules (`encode`), 0 for a layout named by `kind` alone
+    /// Its layout's number among those read from the modules (`encode`)
     pub layout: u32,
     /// The number of its uniforms buffer
     pub own: u32,
@@ -465,10 +456,11 @@ impl Memory {
         (width, height): (u32, u32),
         (layers, mipmapped): (Option<u32>, bool),
     ) -> Result<Image, String> {
-        let max = self.device.limits().max_texture_dimension_2d;
+        let limits = self.device.limits();
+        let count = layers.unwrap_or(1);
 
-        if width > max || height > max {
-            return Err(format!("a target of {width} × {height}, past {max}"));
+        if width.max(height) > limits.max_texture_dimension_2d || count > limits.max_texture_array_layers {
+            return Err(format!("{count} targets of {width} × {height}, past the GPU's"));
         }
         // `Mips` draws RGBA8 colors only
         if mipmapped && target_format != TargetFormat::Colors {
@@ -509,7 +501,7 @@ impl Memory {
             size: wgpu::Extent3d {
                 width: width.max(1),
                 height: height.max(1),
-                depth_or_array_layers: layers.map_or(1, array_layers),
+                depth_or_array_layers: count.max(1),
             },
             // Its mipmaps computed after the passes into its layers (`make_mips`)
             mip_level_count: if mipmapped {
@@ -565,7 +557,7 @@ impl Gpu for Memory {
 
         match reading {
             Reading::Asked(..) => None,
-            Reading::Failed => Some(Err("a read that could not be made".to_owned())),
+            Reading::Failed => Some(Err("a read that could not be made, or was taken already".to_owned())),
             Reading::Copied(buffer, row, (width, height), mapped) => match mapped.get() {
                 None => None,
                 Some(false) => {
@@ -593,6 +585,12 @@ impl Gpu for Memory {
     }
 
     fn buffer(&self, usage: BufferUse, bytes: &[u8]) -> Buffer {
+        let label = match usage {
+            BufferUse::Vertices => "vertices",
+            BufferUse::Indices => "indices",
+            BufferUse::Instances => "instances",
+            BufferUse::Storage => "storage",
+        };
         let usage = match usage {
             BufferUse::Vertices => wgpu::BufferUsages::VERTEX,
             BufferUse::Indices => wgpu::BufferUsages::INDEX,
@@ -603,7 +601,7 @@ impl Gpu for Memory {
                 wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST
             }
         };
-        let buffer = buffer(&self.device, usage, bytes);
+        let buffer = buffer(&self.device, (label, usage), bytes);
         let size = buffer.size();
         let Handle(id) = self.objects.borrow_mut().buffers.insert(buffer);
 
@@ -689,8 +687,7 @@ impl Gpu for Memory {
             size: wgpu::Extent3d {
                 width,
                 height,
-                // Viewed as an array, not as a 2D texture (`array_layers`)
-                depth_or_array_layers: layers.map_or(1, array_layers),
+                depth_or_array_layers: count.max(1),
             },
             mip_level_count: 1,
             sample_count: 1,
@@ -819,9 +816,11 @@ impl Gpu for Memory {
 
         let (width, height) = levels[0].size;
 
-        if !width.is_multiple_of(4) || !height.is_multiple_of(4) {
+        let (block_side, block) = format.block();
+
+        if !width.is_multiple_of(block_side) || !height.is_multiple_of(block_side) {
             return Err(format!(
-                "{format:?} image of {width} × {height}: its sides are not multiples of 4, as WebGPU asks"
+                "{format:?} image of {width} × {height}: its sides are not multiples of {block_side}, as WebGPU asks"
             ));
         }
 
@@ -846,7 +845,6 @@ impl Gpu for Memory {
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
-        let (block_side, block) = format.block();
 
         for (level, data) in levels.iter().enumerate() {
             let extent = size
@@ -1048,9 +1046,9 @@ pub const fn texture_format(format: ArrayFormat) -> wgpu::TextureFormat {
     }
 }
 
-/// A buffer of `usage` holding `bytes`, zeros after them up to 4 bytes (a buffer is never empty)
+/// A buffer of `usage`, named `label` in the GPU's captures, holding `bytes`, zeros after them up to 4 bytes (a buffer is never empty)
 #[inline(never)]
-fn buffer(device: &wgpu::Device, usage: wgpu::BufferUsages, bytes: &[u8]) -> wgpu::Buffer {
+fn buffer(device: &wgpu::Device, (label, usage): (&str, wgpu::BufferUsages), bytes: &[u8]) -> wgpu::Buffer {
     use wgpu::util::DeviceExt as _;
 
     let mut contents = std::borrow::Cow::Borrowed(bytes);
@@ -1060,7 +1058,7 @@ fn buffer(device: &wgpu::Device, usage: wgpu::BufferUsages, bytes: &[u8]) -> wgp
     }
 
     device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-        label: Some("features"),
+        label: Some(label),
         contents: &contents,
         usage,
     })
@@ -1121,7 +1119,6 @@ mod tests {
     fn a_group_goes_with_the_first_object_it_binds_freed() {
         let key = GroupKey {
             layout: 0,
-            kind: "features",
             own: 1,
             owner: Object::Buffer(1),
             binds: {

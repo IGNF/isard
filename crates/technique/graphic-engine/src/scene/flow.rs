@@ -487,11 +487,19 @@ impl Flow {
         let dt = SLOT_SECONDS;
         let [fw, fs, fe, fn_] = self.field.bounds;
         let [vw, vs, ve, vn] = spawn.bounds;
+        // The view on the field's copy of the world: across the antimeridian the camera's may be another one
+        let turn = (((fw + fe) - (vw + ve)) / 720.0).round() * 360.0;
+        // A view of both ends of the world sees the field whole, wherever it is
+        let (seen_west, seen_east) = if ve - vw >= 360.0 {
+            (fw, fe)
+        } else {
+            (vw + turn, ve + turn)
+        };
         // Born in the view, within the field (anywhere around the world for a field round it)
         let bounds = if self.field.wraps {
             [vw, vs.max(fs), ve, vn.min(fn_)]
         } else {
-            [vw.max(fw), vs.max(fs), ve.min(fe), vn.min(fn_)]
+            [seen_west.max(fw), vs.max(fs), seen_east.min(fe), vn.min(fn_)]
         };
 
         if bounds[0] >= bounds[2] || bounds[1] >= bounds[3] {
@@ -631,5 +639,30 @@ mod tests {
         // Arrays too short or bounds upside down: no field
         assert!(Field::new(3, 3, vec![0.0; 8], vec![0.0; 9], &[0.0, 0.0, 1.0, 1.0]).is_none());
         assert!(Field::new(2, 2, vec![0.0; 4], vec![0.0; 4], &[1.0, 0.0, 0.0, 1.0]).is_none());
+    }
+
+    #[test]
+    fn a_field_across_the_antimeridian_has_particles_seen_from_either_side() {
+        // From 170° E to 170° W, seen from 175° W: the camera's copy of the world goes from -185 to -165
+        let bounds_seen = |bounds: [f64; 4]| {
+            let mut flow = Flow::new(256, 4, |lon, lat| DVec2::new(lon / 360.0 + 0.5, 0.5 - lat / 180.0));
+
+            flow.field = Field::new(2, 2, vec![5.0; 4], vec![0.0; 4], &[170.0, -20.0, 190.0, -10.0]).unwrap();
+
+            let spawn = Spawn {
+                bounds,
+                metres_per_pixel: 1000.0,
+                area: 1e6,
+                radius: 6_378_137.0,
+                sees: Box::new(|_, _| true),
+            };
+
+            flow.step(SLOT_SECONDS, &spawn, |_, _| ())
+        };
+
+        assert!(bounds_seen([175.0, -20.0, 185.0, -10.0]));
+        assert!(bounds_seen([-185.0, -20.0, -165.0, -10.0]));
+        assert!(bounds_seen([-190.0, -20.0, 190.0, -10.0]), "both ends of the world");
+        assert!(!bounds_seen([0.0, -20.0, 20.0, -10.0]), "elsewhere");
     }
 }

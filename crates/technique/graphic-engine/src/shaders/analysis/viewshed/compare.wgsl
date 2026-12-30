@@ -180,18 +180,18 @@ fn volume(a: vec3<f32>, end: vec3<f32>, jitter: f32) -> vec2<f32> {
 @fragment
 fn fragment_compare(in: Screen) -> @location(0) vec4<f32> {
   // The surface on this pixel; its normal from the screen derivatives, before any branch
-  let uv = in.position.xy / compare.size.xy;
-  let ndc = vec2<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
-  let packed = textureLoad(camera_depth, vec2<i32>(in.position.xy), 0);
-  let depth = unpack_depth(packed);
-  let a = unprojected(compare.inverse, ndc, -1.0);
-  let b = unprojected(compare.inverse, ndc, 1.0);
-  let on_plane = compare.observer.w > 0.5 && a.z > b.z && a.z * b.z <= 0.0;
-  let surface = select(
-    mix(a, b, a.z / (a.z - b.z)),
-    unprojected(compare.inverse, ndc, depth * 2.0 - 1.0),
-    depth < 1.0
+  let on_pixel = surface_at(
+    compare.inverse,
+    in.position.xy,
+    compare.size.xy,
+    textureLoad(camera_depth, vec2<i32>(in.position.xy), 0),
+    compare.observer.w > 0.5
   );
+  let surface = on_pixel.p;
+  let a = on_pixel.near;
+  let b = on_pixel.far;
+  let depth = on_pixel.depth;
+  let on_plane = on_pixel.on_plane;
   // A coverage: the ray's point at the altitude, kept where it lies before the scene's surface (above the relief)
   let covering = compare.size.w > 0.5;
   let t = coverage_at(a, b);

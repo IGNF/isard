@@ -173,8 +173,8 @@ impl Drape {
     }
 
     /// Rebuilds the table of the extent `min`..`max` if the pool changed there since (a tile in or out over it), or
-    /// the extent or the pool is another. Not on every change of the pool: each elevation tile arriving anywhere
-    /// rebuilt every draped layer's table, frame after frame while the relief streamed in
+    /// the extent or the pool is another. Not on every change of the pool, which would rebuild
+    /// every draped layer's table at each elevation tile loaded, frame after frame while the relief streams in
     pub fn update(&mut self, gpu: &dyn Gpu, (min, max): (DVec2, DVec2), source: SourcePages) {
         let generation = source.pool.generation();
         let pool = Some(source.pool.image().object());
@@ -305,7 +305,7 @@ impl Overlay {
         );
     }
 
-    /// Writes the anchor of a layer drawn into a page of the ground (`draping::LayerPages`) in `gpu`'s memory: its
+    /// Writes the anchor of a layer drawn into a page of the ground (`ground_pages::LayerPages`) in `gpu`'s memory: its
     /// `origin`, the page's `side` (texels) its viewport; flat, no relief under it and no raster on it, off the globe
     pub fn prepare_page(&mut self, gpu: &dyn Gpu, camera: &LayerCamera, origin: DVec2, side: u32) {
         let side = f64::from(side);

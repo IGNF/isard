@@ -23,7 +23,8 @@ const GLYPH_PAGE_MAX: u32 = 2048;
 const ICON_FIRST: u32 = 256;
 const ICON_MAX: u32 = 4096;
 
-/// The glyph and icon atlases of a map, shared by its symbol layers
+/// The glyph and icon atlases of a map, shared by its symbol layers. Nothing is let go: a place given stays the glyph's
+/// or the icon's as long as the map lives, so that no label has to be laid out again
 #[derive(Default)]
 pub struct Atlases {
     /// The glyphs of the labels' texts

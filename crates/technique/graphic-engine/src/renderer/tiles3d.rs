@@ -26,9 +26,6 @@ pub const FINEST: u8 = 255;
 /// The highest level of a stand-in
 pub const BACKFILL_MAX: u8 = 254;
 
-/// The bytes of a tile's uniforms (the window a backend binds of its slot)
-pub const TILE_UNIFORMS: u64 = size_of::<TileUniforms>() as u64;
-
 /// A tile's uniforms (`tiles3d.wgsl`'s `Tile`)
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -359,12 +356,6 @@ impl TileDraws {
         self.drawn.iter().map(|d| (d.tile, d.reference))
     }
 
-    /// The tile drawn `k`-th (its index in the tree) and its stencil reference
-    #[must_use]
-    pub fn drawn_at(&self, k: usize) -> Option<(usize, u8)> {
-        self.drawn.get(k).map(|d| (d.tile, d.reference))
-    }
-
     /// The tile a draw draws (its index in the tree)
     #[must_use]
     pub fn tile_of(&self, draw: &Draw) -> Option<usize> {
@@ -460,17 +451,9 @@ impl TileDraws {
     /// off-frame node draws into (`Resources::offscreen`)
     #[must_use]
     pub fn target(&self) -> Option<super::graph::Target<'_>> {
-        self.alone.as_ref().map(|(color, _)| super::graph::Target {
-            colors: vec![color],
-            depth: None,
-            layer: 0,
-            load_colors: false,
-            viewport: None,
-            clear_when_empty: false,
-            keep_colors: true,
-            depth_ops: isard_rhi::encode::DepthOps::default(),
-            mips: &[],
-        })
+        self.alone
+            .as_ref()
+            .map(|(color, _)| super::graph::Target::new(vec![color], None))
     }
 
     /// The mesh of a draw of the list, `content` giving the tiles by their index in the tree: of its tile's content
@@ -478,13 +461,7 @@ impl TileDraws {
     #[must_use]
     pub fn mesh<'a>(&self, draw: &Draw, content: impl Fn(usize) -> Option<&'a Tile>) -> Option<Mesh<'a>> {
         if draw.material == Material::SplatsCompose {
-            return Some(Mesh {
-                vertices: None,
-                indices: None,
-                instances: None,
-                more: None,
-                short: false,
-            });
+            return Some(Mesh::NONE);
         }
 
         self.mesh_of(draw, content(self.tile_of(draw)?)?)
@@ -585,7 +562,7 @@ impl TileDraws {
         if material == Material::SplatsAlone {
             self.list.passes = self.list.passes.with(Pass::Offscreen);
             self.list
-                .push_spans(Material::SplatsCompose, (LAID, LAID), [Span::instances((0, 1), (0, 3))]);
+                .push_spans(Material::SplatsCompose, (LAID, LAID), [Span::SCREEN]);
         }
     }
 

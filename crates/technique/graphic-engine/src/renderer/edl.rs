@@ -142,7 +142,7 @@ impl EyeDomeLighting {
 /// Adds to `list` the draw laying a layer's targets over the frame (`Material::Edl`, handle `EDL`): a triangle over
 /// the screen
 pub fn list_draw(list: &mut DrawList) {
-    list.push_spans(Material::Edl, (EDL, EDL), [Span::instances((0, 1), (0, 3))]);
+    list.push_spans(Material::Edl, (EDL, EDL), [Span::SCREEN]);
 }
 
 /// The targets at `size`: two colors (`TargetFormat::Packed`) and a depth

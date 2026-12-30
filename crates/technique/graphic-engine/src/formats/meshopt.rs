@@ -3,8 +3,6 @@
 //! specification (Appendix A and B of the extension). Every read is bounds-checked: a corrupt stream is an error, never
 //! a panic.
 
-#![forbid(unsafe_code)]
-
 /// A compressed buffer view, as the extension describes it
 pub struct View<'a> {
     /// The compressed bytes (the extension's `byteOffset` and `byteLength` in its buffer)

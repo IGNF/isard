@@ -53,6 +53,36 @@ mod tag {
     pub const EXTRA_SAMPLES: u16 = 338;
     pub const SAMPLE_FORMAT: u16 = 339;
     pub const JPEG_TABLES: u16 = 347;
+
+    /// The fields read: those above, and those that place a `GeoTIFF` and name its missing value (`isard_layers::xyz::cog`:
+    /// pixel scale, tie point, transformation, keys, GDAL's no-data)
+    pub const READ: [u16; 25] = [
+        SUBFILE_TYPE,
+        WIDTH,
+        HEIGHT,
+        BITS,
+        COMPRESSION,
+        PHOTOMETRIC,
+        STRIP_OFFSETS,
+        SAMPLES,
+        ROWS_PER_STRIP,
+        STRIP_COUNTS,
+        PLANAR,
+        PREDICTOR,
+        COLOR_MAP,
+        TILE_WIDTH,
+        TILE_HEIGHT,
+        TILE_OFFSETS,
+        TILE_COUNTS,
+        EXTRA_SAMPLES,
+        SAMPLE_FORMAT,
+        JPEG_TABLES,
+        33550,
+        33922,
+        34264,
+        34735,
+        42113,
+    ];
 }
 
 /// `ExtraSamples`' code of an alpha the colors are multiplied by
@@ -342,7 +372,10 @@ impl Directory {
         let format = match self.first(tag::SAMPLE_FORMAT, 1.0) as u32 {
             2 => SampleFormat::Signed,
             3 => SampleFormat::Float,
-            _ => SampleFormat::Unsigned,
+            // 4: undefined, read as the numbers they most likely are
+            1 | 4 => SampleFormat::Unsigned,
+            // 5 and 6: complex numbers
+            other => return Err(format!("a TIFF of sample format {other} is not read")),
         };
         let (sizes, numbers): (&[u8], _) = match format {
             SampleFormat::Float => (&[32, 64], "floating point numbers"),
@@ -549,12 +582,14 @@ async fn directory<R: ReadBytes>(head: &Head<'_, R>, offset: u64, order: Order) 
     }
 
     let entries_size = count * entry_size;
-    let entries = head
-        .read(offset + count_size, entries_size + if order.big { 8 } else { 4 })
-        .await?;
-    // The fields read together: those beyond the head (a large image's tile offsets) are a range request each
-    let fields = futures_util::future::try_join_all((0..count as usize).map(async |i| {
-        let at = i * entry_size as usize;
+    // What an entry holds itself, and the size of an offset
+    let entry_bytes: u64 = if order.big { 8 } else { 4 };
+    let entries = head.read(offset + count_size, entries_size + entry_bytes).await?;
+    // The fields of use read together: those beyond the head (a large image's tile offsets) are a range request each
+    let of_a_read_tag = (0..count as usize)
+        .map(|i| i * entry_size as usize)
+        .filter(|&at| tag::READ.contains(&order.u16(&entries, at)));
+    let fields = futures_util::future::try_join_all(of_a_read_tag.map(async |at| {
         let (tag, kind) = (order.u16(&entries, at), order.u16(&entries, at + 2));
         let n = order.word(&entries, at + 4);
         let Some(size) = size_of(kind) else {
@@ -562,7 +597,7 @@ async fn directory<R: ReadBytes>(head: &Head<'_, R>, offset: u64, order: Order) 
         };
         let value_at = at + if order.big { 12 } else { 8 };
         // A value that fits the entry is in it, else the entry gives where it is
-        let inline = n <= if order.big { 8 } else { 4 } / size;
+        let inline = n <= entry_bytes / size;
         let values = if inline {
             entries[value_at..value_at + (n * size) as usize].to_vec()
         } else {
@@ -610,7 +645,11 @@ pub async fn read<R: ReadBytes>(file: &R) -> Result<Tiff, String> {
         return Err("a TIFF cut short".to_owned());
     }
 
-    let big = Order { little, big: false }.u16(start, 2) == 43;
+    let big = match (Order { little, big: false }).u16(start, 2) {
+        42 => false,
+        43 => true,
+        _ => return Err("no TIFF".to_owned()),
+    };
     let order = Order { little, big };
     let mut offset = if big {
         order.u64(start, 8)
@@ -915,6 +954,11 @@ mod tests {
 
     #[test]
     fn what_is_no_tiff_or_cut_short_is_an_error() {
+        let mut not_tiff = small();
+
+        not_tiff[2] = 41;
+        assert_eq!(now(read(&Memory(not_tiff))).err().as_deref(), Some("no TIFF"));
+
         assert_eq!(
             now(read(&Memory(b"PNG and more bytes".to_vec()))),
             Err("no TIFF".to_owned())
@@ -958,6 +1002,16 @@ mod tests {
         assert!(now(read(&far)).is_err());
         // The same head with a field that is there
         assert!(now(read(&big(1, &big_field(1, 7)))).is_ok());
+    }
+
+    #[test]
+    fn a_field_of_no_use_is_not_asked_for() {
+        // Past the end of the file: an error if it was asked for
+        let mut field = big_field(4, 1000);
+
+        assert!(now(read(&big(1, &field))).is_err());
+        field[..2].copy_from_slice(&65000u16.to_le_bytes());
+        assert!(now(read(&big(1, &field))).is_ok());
     }
 
     #[test]
@@ -1057,6 +1111,8 @@ mod tests {
 
         assert!(read(8.0, 1.0) && read(32.0, 2.0) && read(32.0, 3.0) && read(64.0, 3.0));
         assert!(!read(16.0, 3.0) && !read(64.0, 1.0) && !read(64.0, 2.0));
+        // Complex integers, as a radar's image holds them
+        assert!(read(32.0, 4.0) && !read(32.0, 5.0));
     }
 
     #[test]

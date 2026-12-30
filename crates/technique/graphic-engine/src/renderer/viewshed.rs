@@ -162,7 +162,7 @@ impl Viewshed {
             list.push_spans(
                 Material::ViewshedCompare,
                 (Handle(0), Handle(rank as u32)),
-                [Span::instances((0, 1), (0, 3))],
+                [Span::SCREEN],
             );
             self.comparisons.push(list);
         }
@@ -179,8 +179,7 @@ impl Viewshed {
 
         gpu.write(&self.tint_uniforms, 0, bytemuck::bytes_of(&written));
         for material in filters {
-            self.over
-                .push_spans(material, (Handle(0), OVER), [Span::instances((0, 1), (0, 3))]);
+            self.over.push_spans(material, (Handle(0), OVER), [Span::SCREEN]);
         }
     }
 
@@ -222,18 +221,8 @@ impl Viewshed {
             .iter()
             .flat_map(|_| 0..6)
             .map(|face| Target {
-                colors: vec![colors],
-                depth: Some(depth),
                 layer: face,
-                load_colors: false,
-                viewport: None,
-                clear_when_empty: false,
-                keep_colors: true,
-                depth_ops: isard_rhi::encode::DepthOps {
-                    load: false,
-                    keep: false,
-                },
-                mips: &[],
+                ..Target::new(vec![colors], Some(depth))
             })
             .collect()
     }
@@ -293,13 +282,7 @@ fn compare_uniforms(passes: &Passes, observed: &Observed, canvas: (u32, u32)) ->
 impl Resources for Viewshed {
     fn mesh(&self, _: &Draw) -> Option<Mesh<'_>> {
         // Over the screen, no buffers
-        Some(Mesh {
-            vertices: None,
-            indices: None,
-            instances: None,
-            more: None,
-            short: false,
-        })
+        Some(Mesh::NONE)
     }
 
     fn bindings(&self, draw: &Draw) -> Option<Bindings<'_>> {

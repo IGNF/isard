@@ -83,7 +83,7 @@ pub enum Material {
         source: Blocks,
     },
     /// A vector style's polygons on the ground (`scene::shapes::Vertex`, through its indices), flat: into the ground's
-    /// pages (`draping`); `under` what the page holds already (its raster layers), not over it
+    /// pages (`ground_pages`); `under` what the page holds already (its raster layers), not over it
     TileFills {
         /// Under what the page holds
         under: bool,
@@ -94,7 +94,7 @@ pub enum Material {
         /// Blended once a pixel
         translucent: bool,
     },
-    /// A vector style's lines in the picking pass alone: the ground's pages show them (`draping`), the frame draws
+    /// A vector style's lines in the picking pass alone: the ground's pages show them (`ground_pages`), the frame draws
     /// them for the feature under the pointer
     TilePickedLines,
     /// A lit street's glow at night (its lines' pieces, added in the lights' pass)
@@ -102,7 +102,7 @@ pub enum Material {
     /// A vector style's circles (`scene::sorted_points::Point` instances), facing the screen
     TileCircles,
     /// The ground: a group of raster layers over the tiles of the finest (instances of the grid, `scene::tile_grid`),
-    /// each tile reading one page (the layer's own, or the group's composed: `draping`), over the plane, the globe or
+    /// each tile reading one page (the layer's own, or the group's composed: `ground_pages`), over the plane, the globe or
     /// the relief (`lifted`: its depth written, and drawn into a scene's and the picking pass's)
     Ground {
         /// In relief
@@ -217,7 +217,7 @@ pub enum Material {
     /// (`Bindings::Own`: the mosaic at binding 1): the mesh of its plan, each point at its place in the slot and in the
     /// mosaic; once a tile, as it arrives
     RasterReprojection,
-    /// A raster layer drawn into a page of the ground composed off the frame (`draping`): its tile fading in over its
+    /// A raster layer drawn into a page of the ground composed off the frame (`ground_pages`): its tile fading in over its
     /// stand-in, its saturation and opacity, over the layers before it; over the page
     ComposePage,
     /// A 3D tile's splats (`Splats`) drawn off the frame (`Pass::Offscreen`), into the layer's own target at the
@@ -261,7 +261,7 @@ pub enum Material {
     /// ceilings, translucent, hidden by what stands before them
     Volumes,
     /// A fill layer's triangles (`scene::shapes::Vertex`, indexed), as they are: into the frame on flat ground, into
-    /// the ground's composed pages over the relief (`draping`)
+    /// the ground's composed pages over the relief (`ground_pages`)
     Fills,
 }
 
@@ -325,7 +325,7 @@ impl Material {
             | Self::RasterMask { .. }
             | Self::RasterReprojection
             | Self::ComposePage => Passes::NONE.with(Pass::Offscreen),
-            // A vector style's fills and lines, always into the ground's composed pages (`draping`); a fill layer's
+            // A vector style's fills and lines, always into the ground's composed pages (`ground_pages`); a fill layer's
             // fills and a line layer's lines on the ground, into them over the relief and into the frame on flat ground
             Self::TileFills { .. } | Self::TileLines { .. } | Self::Fills | Self::Lines { lifted: false, .. } => {
                 Passes::NONE.with(Pass::Color).with(Pass::Pick).with(Pass::Offscreen)
@@ -427,6 +427,9 @@ impl Span {
     pub const fn instances((first, end): (u32, u32), vertices: (u32, u32)) -> Self {
         Self { first, end, vertices }
     }
+
+    /// One triangle over the whole screen
+    pub const SCREEN: Self = Self::instances((0, 1), (0, 3));
 }
 
 /// A draw's mesh in the GPU's memory: its vertices (or instances), its indices (u32) unless it is instanced
@@ -445,6 +448,17 @@ pub struct Mesh<'a> {
     pub more: Option<&'a memory::Buffer>,
     /// Its indices are 16 bits (u16), else 32
     pub short: bool,
+}
+
+impl Mesh<'_> {
+    /// No buffer: the vertices are made from their numbers (a triangle over the screen)
+    pub const NONE: Self = Self {
+        vertices: None,
+        indices: None,
+        instances: None,
+        more: None,
+        short: false,
+    };
 }
 
 /// One draw: a mesh, the bindings of its material, spans of the mesh's indices or instances, its instances
@@ -805,67 +819,67 @@ pub enum Bindings<'a> {
 
 impl<'a> Bindings<'a> {
     /// The groups it binds after the view's, in turn (the view's at 0 when its material reads one: `Material::view`)
-    #[must_use]
-    pub fn groups(&self) -> Vec<Group<'a>> {
-        match *self {
+    pub fn groups(&self) -> impl Iterator<Item = Group<'a>> + use<'a> {
+        let groups = match *self {
             Bindings::Blocks {
                 overlay,
                 features,
                 batch,
-            } => vec![overlay, features, batch],
+            } => [Some(overlay), Some(features), Some(batch)],
             Bindings::Tiles {
                 overlay,
                 features,
                 sublayer,
-            } => vec![overlay, features, sublayer],
-            Bindings::Fills { fills, features } => vec![fills, features],
-            Bindings::Network { overlay, network } => vec![overlay, network],
-            Bindings::Flow { overlay, flow } => vec![overlay, flow],
+            } => [Some(overlay), Some(features), Some(sublayer)],
+            Bindings::Fills { fills, features } => [Some(fills), Some(features), None],
+            Bindings::Network { overlay, network } => [Some(overlay), Some(network), None],
+            Bindings::Flow { overlay, flow } => [Some(overlay), Some(flow), None],
             Bindings::Symbols {
                 overlay,
                 symbols,
                 scene,
-            } => vec![overlay, symbols, scene],
+            } => [Some(overlay), Some(symbols), Some(scene)],
             Bindings::Models {
                 overlay,
                 primitive,
                 image,
-            } => vec![overlay, primitive, image],
-            Bindings::Tiles3d { layer, tile, image } => vec![layer, tile, image],
-            Bindings::Splats { layer, tile, data } => vec![layer, tile, data],
-            Bindings::SplatsAlone { layer, depth } => vec![layer, Group::tables(&[]), depth],
+            } => [Some(overlay), Some(primitive), Some(image)],
+            Bindings::Tiles3d { layer, tile, image } => [Some(layer), Some(tile), Some(image)],
+            Bindings::Splats { layer, tile, data } => [Some(layer), Some(tile), Some(data)],
+            Bindings::SplatsAlone { layer, depth } => [Some(layer), Some(Group::tables(&[])), Some(depth)],
             // One group: the splats laid, a heat map's, a custom material's (the engine's uniforms and the layer's own,
             // `isard_graphic_engine::renderer::custom`)
             Bindings::SplatsCompose { laid: group }
             | Bindings::Heat { heat: group }
             | Bindings::DepthCopy { copy: group }
             | Bindings::Projected { image: group }
-            | Bindings::Custom { group, .. } => {
-                vec![group]
-            }
-            Bindings::Points { points } => vec![points],
-            Bindings::Edl { edl } => vec![edl],
+            | Bindings::Own { group }
+            | Bindings::Shade { shade: group }
+            | Bindings::Custom { group, .. } => [Some(group), None, None],
+            Bindings::Points { points } => [Some(points), None, None],
+            Bindings::Edl { edl } => [Some(edl), None, None],
             Bindings::Volumes {
                 overlay,
                 features,
                 heights,
-            } => vec![overlay, features, heights],
+            } => [Some(overlay), Some(features), Some(heights)],
             Bindings::Lines {
                 overlay,
                 features,
                 lines,
-            } => vec![overlay, features, lines],
+            } => [Some(overlay), Some(features), Some(lines)],
             Bindings::Circles {
                 overlay,
                 features,
                 circles,
-            } => vec![overlay, features, circles],
-            Bindings::Ground { ground } => vec![ground],
-            Bindings::GroundLayer { ground, layer } => vec![ground, layer],
-            Bindings::Own { group } | Bindings::Shade { shade: group } => vec![group],
-            Bindings::Caps { globe, caps } => vec![globe, caps],
-            Bindings::None => Vec::new(),
-        }
+            } => [Some(overlay), Some(features), Some(circles)],
+            Bindings::Ground { ground } => [Some(ground), None, None],
+            Bindings::GroundLayer { ground, layer } => [Some(ground), Some(layer), None],
+            Bindings::Caps { globe, caps } => [Some(globe), Some(caps), None],
+            Bindings::None => [None; 3],
+        };
+
+        groups.into_iter().flatten()
     }
 }
 
@@ -895,8 +909,8 @@ pub trait Resources {
         None
     }
 
-    /// The part of the frame the backend draws itself in its place, the scene not describing it yet (a layer drawing
-    /// with pipelines of its own, the relief's ground): its number in the backend's order (`Placeholder`); None for a
+    /// The part of the frame the backend draws itself in its place, for a layer with pipelines
+    /// of its own: its number in the backend's order (`Placeholder`); None for a
     /// list drawn from its draws
     fn backend(&self) -> Option<u32> {
         None

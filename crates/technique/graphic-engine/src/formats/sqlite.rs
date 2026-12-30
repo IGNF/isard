@@ -3,6 +3,8 @@
 //! with given values. Enough to read the tiles of an `MBTiles` file or a `GeoPackage` without the whole file; nothing
 //! is written.
 //!
+//! Only the main file is read: changes still in a write-ahead log beside it (`-wal`) are not seen.
+//!
 //! The file format is `SQLite`'s own (<https://www.sqlite.org/fileformat2.html>): pages of 512 to 65,536 bytes, B-trees
 //! of tables (rows by id) and of indexes (keys, the row's id last), records of serial types, payloads longer than a
 //! page continued on overflow pages. The pages read are kept (`CACHED_PAGES`), the root pages of a lookup being read

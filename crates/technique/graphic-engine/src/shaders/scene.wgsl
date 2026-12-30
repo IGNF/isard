@@ -49,13 +49,6 @@ fn vertex(@builtin(vertex_index) i: u32) -> Out {
   return out;
 }
 
-// The local frame's point of a screen point (`ndc`) at the camera's clip depth `z` (-1 to 1)
-fn unproject(ndc: vec2<f32>, z: f32) -> vec3<f32> {
-  let p = shade.inverse * vec4<f32>(ndc, z, 1.0);
-
-  return p.xyz / p.w;
-}
-
 // How faded the sun's map is at `p`: 1 inside, 0 at its edge and past it
 fn inside(p: vec3<f32>) -> f32 {
   return 1.0 - smoothstep(0.75 * shade.area.w, shade.area.w, length(p.xy - shade.area.xy));
@@ -125,18 +118,18 @@ fn shadow(p: vec3<f32>, normal: vec3<f32>) -> f32 {
 fn fragment(in: Out) -> @location(0) vec4<f32> {
   // The surface on this pixel (local frame): the camera's depth, else the plane z = 0 without relief; its normal from
   // the screen derivatives, before any branch, turned toward the camera
-  let uv = in.position.xy / shade.size.xy;
-  let ndc = vec2<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
-  let packed = textureLoad(camera_depth, vec2<i32>(in.position.xy), 0);
-  let depth = unpack_depth(packed);
-  let a = unproject(ndc, -1.0);
-  let b = unproject(ndc, 1.0);
-  let on_plane = shade.params.z > 0.5 && a.z > b.z && a.z * b.z <= 0.0;
-  let p = select(mix(a, b, a.z / (a.z - b.z)), unproject(ndc, depth * 2.0 - 1.0), depth < 1.0);
+  let on_pixel = surface_at(
+    shade.inverse,
+    in.position.xy,
+    shade.size.xy,
+    textureLoad(camera_depth, vec2<i32>(in.position.xy), 0),
+    shade.params.z > 0.5
+  );
+  let p = on_pixel.p;
   var normal = normalize(cross(dpdx(p), dpdy(p)));
 
   normal = select(normal, -normal, dot(normal, shade.eye.xyz - p) < 0.0);
-  let drawn = depth < 1.0 || on_plane;
+  let drawn = on_pixel.depth < 1.0 || on_pixel.on_plane;
   let shadows = shade.sun.w > 0.5;
   let night = shade.eye.w;
 

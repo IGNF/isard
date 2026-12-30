@@ -216,11 +216,6 @@ impl CustomDraws {
             .update_texture(gpu, (&self.material.textures, name), region, data)
     }
 
-    /// Its own uniforms whole, as its WGSL lays them out (group 1, binding 1)
-    pub fn set_uniforms(&mut self, gpu: &dyn Gpu, bytes: &[u8]) {
-        self.inputs.set_uniforms(gpu, bytes);
-    }
-
     /// Its material made again from `material`, held in place of the one before (freed once no layer holds it)
     fn remake(&mut self, material: CustomMaterial) -> Result<(), String> {
         self.held = intern(material.clone())?;

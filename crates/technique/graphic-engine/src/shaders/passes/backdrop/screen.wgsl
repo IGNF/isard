@@ -15,9 +15,6 @@ fn screen(@builtin(vertex_index) i: u32) -> Out {
 
 // The direction of the ray through a point of the screen, in the local frame
 fn ray(inverse: mat4x4<f32>, ndc: vec2<f32>) -> vec3<f32> {
-  let near = inverse * vec4<f32>(ndc, -1.0, 1.0);
-  let far = inverse * vec4<f32>(ndc, 1.0, 1.0);
-
-  return normalize(far.xyz / far.w - near.xyz / near.w);
+  return normalize(unprojected(inverse, ndc, 1.0) - unprojected(inverse, ndc, -1.0));
 }
 

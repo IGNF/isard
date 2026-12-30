@@ -9,12 +9,13 @@
 //!
 //! Systems level, wgpu's side: it knows no layer, no material and no pass of the frame.
 
+use super::device::DEPTH;
 use super::frame::Frame;
 use super::memory::{GroupKey, Memory, Objects, target_format};
 use super::pipeline::{attributes, blend, buffer, compare, primitive, stencil};
 use crate::encode::{Attachments, ColorFormat, Commands, ComputePass, PassInto, Pipelines, RenderPass, TimedPart};
 use crate::memory::{Buffer, Group, Image};
-use crate::pipeline::{Stencil, Step, Vertices};
+use crate::pipeline::{Blend, Compare, STENCIL_CLEAR, Stencil, Step, Topology, Vertices, Winding};
 use crate::reflect::{Binding, Dimension, Reflected, Sample, Sampling};
 use std::borrow::BorrowMut;
 use std::cell::{OnceCell, RefCell};
@@ -59,8 +60,8 @@ pub struct WgpuPipelines {
     frame: wgpu::TextureFormat,
     layouts: RefCell<Vec<(Vec<wgpu::BindGroupLayoutEntry>, Rc<GroupLayout>)>>,
     defaults: Defaults,
-    /// The pipelines drawing 0 into the stencil of a target, by its color's format (`target_stencil_clear`)
-    stencil_clears: RefCell<Vec<(wgpu::TextureFormat, wgpu::RenderPipeline)>>,
+    /// The pipelines drawing 0 into the stencil of a pass, by its color's format and its samples (`stencil_clear`)
+    stencil_clears: RefCell<Vec<(wgpu::TextureFormat, u32, Rc<Pipeline>)>>,
 }
 
 impl WgpuPipelines {
@@ -76,54 +77,47 @@ impl WgpuPipelines {
         }
     }
 
-    /// The pipeline drawing 0 into the stencil of a target of one color in `color`, a sample a pixel, its depth the
-    /// frame's format (a scene's depth, the picking pass): nothing else written. Made the first time two layers mark
-    /// the stencil of such a target in one pass
-    fn target_stencil_clear(&self, color: wgpu::TextureFormat) -> wgpu::RenderPipeline {
-        let mut made = self.stencil_clears.borrow_mut();
-
-        if let Some((_, pipeline)) = made.iter().find(|(format, _)| *format == color) {
-            return pipeline.clone();
+    /// The pipeline drawing 0 into the stencil of a pass of one color in `color`, `samples` a pixel, its depth the
+    /// frame's format (the frame's own, a scene's depth, the picking pass): nothing else written. Made the first time
+    pub(super) fn stencil_clear(&self, color: wgpu::TextureFormat, samples: u32) -> Result<Rc<Pipeline>, String> {
+        if let Some((.., pipeline)) = self
+            .stencil_clears
+            .borrow()
+            .iter()
+            .find(|(c, s, _)| (*c, *s) == (color, samples))
+        {
+            return Ok(pipeline.clone());
         }
 
-        let module = self.device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("stencil clear"),
-            source: wgpu::ShaderSource::Wgsl(crate::pipeline::STENCIL_CLEAR.into()),
-        });
-        let pipeline = self.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("stencil clear"),
-            layout: None,
-            vertex: wgpu::VertexState {
-                module: &module,
-                entry_point: Some("vertex"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                buffers: &[],
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &module,
-                entry_point: Some("fragment"),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: color,
-                    blend: None,
-                    write_mask: wgpu::ColorWrites::empty(),
-                })],
-            }),
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: Some(wgpu::DepthStencilState {
-                format: super::device::DEPTH,
-                depth_write_enabled: Some(false),
-                depth_compare: Some(wgpu::CompareFunction::Always),
-                stencil: stencil(Stencil::Clear),
-                bias: wgpu::DepthBiasState::default(),
-            }),
-            multisample: wgpu::MultisampleState::default(),
-            multiview_mask: None,
-            cache: None,
-        });
+        let reflected = Reflected {
+            resources: Vec::new(),
+            uses: ["vertex", "fragment"]
+                .map(|entry| (entry.to_owned(), Vec::new()))
+                .into(),
+        };
+        let screen = Vertices {
+            buffers: &[],
+            topology: Topology::Triangles,
+            front: Winding::Counterclockwise,
+            cull: false,
+        };
+        let step = Step {
+            vertex: "vertex",
+            fragment: "fragment",
+            depth_write: false,
+            compare: Compare::Always,
+            stencil: Stencil::Clear,
+            colors: false,
+            blend: Blend::Replace,
+        };
+        let module = self.module(STENCIL_CLEAR, &reflected, &[])?;
+        let pipeline = Rc::new(self.pipeline_into(&module, screen, (&[color], Some(DEPTH), samples), &step)?);
 
-        made.push((color, pipeline.clone()));
-        pipeline
+        self.stencil_clears
+            .borrow_mut()
+            .push((color, samples, pipeline.clone()));
+
+        Ok(pipeline)
     }
 
     /// The layout of `entries`, made the first time
@@ -151,6 +145,86 @@ impl WgpuPipelines {
 }
 
 impl WgpuPipelines {
+    /// The pipeline of `step` into a pass of `colors` and `depth`, `samples` a pixel (`Pipelines::pipeline`)
+    fn pipeline_into(
+        &self,
+        module: &Module,
+        vertices: Vertices,
+        (colors, depth, samples): (&[wgpu::TextureFormat], Option<wgpu::TextureFormat>, u32),
+        step: &Step,
+    ) -> Result<Pipeline, String> {
+        let groups = self.groups(&module.reflected, step)?;
+        let layouts: Vec<Option<&wgpu::BindGroupLayout>> = groups.iter().map(|g| Some(&g.layout)).collect();
+        let layout = self.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some(step.fragment),
+            bind_group_layouts: &layouts,
+            immediate_size: 0,
+        });
+        let attributes: Vec<Vec<wgpu::VertexAttribute>> = vertices.buffers.iter().map(attributes).collect();
+        let buffers: Vec<Option<wgpu::VertexBufferLayout>> = vertices
+            .buffers
+            .iter()
+            .zip(&attributes)
+            .map(|(b, a)| Some(buffer(b, a)))
+            .collect();
+        let targets: Vec<Option<wgpu::ColorTargetState>> = colors
+            .iter()
+            .map(|&format| {
+                Some(wgpu::ColorTargetState {
+                    format,
+                    blend: blend(step.blend),
+                    write_mask: if step.colors {
+                        wgpu::ColorWrites::ALL
+                    } else {
+                        wgpu::ColorWrites::empty()
+                    },
+                })
+            })
+            .collect();
+        let constants: Vec<(&str, f64)> = module.constants.iter().map(|(n, v)| (n.as_str(), *v)).collect();
+        let options = wgpu::PipelineCompilationOptions {
+            constants: &constants,
+            ..Default::default()
+        };
+
+        // An error of wgpu's (the browser's answering later) goes to the device's handler, which reports it
+        let pipeline = self.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some(step.fragment),
+            layout: Some(&layout),
+            vertex: wgpu::VertexState {
+                module: &module.shader,
+                entry_point: Some(step.vertex),
+                compilation_options: options.clone(),
+                buffers: &buffers,
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &module.shader,
+                entry_point: Some(step.fragment),
+                compilation_options: options,
+                targets: &targets,
+            }),
+            primitive: primitive(&vertices),
+            depth_stencil: depth.map(|format| wgpu::DepthStencilState {
+                format,
+                depth_write_enabled: Some(step.depth_write),
+                depth_compare: Some(compare(step.compare)),
+                stencil: stencil(step.stencil),
+                bias: wgpu::DepthBiasState::default(),
+            }),
+            multisample: wgpu::MultisampleState {
+                count: samples,
+                ..Default::default()
+            },
+            multiview_mask: None,
+            cache: None,
+        });
+
+        Ok(Pipeline {
+            pipeline,
+            groups: groups.into(),
+        })
+    }
+
     /// The layouts of the groups `step`'s entry points read, by group up to the last they read: a module's entry
     /// points may declare the same binding differently, and a group no draw binds must not be in the pipeline's layout.
     /// A buffer they write is seen by the fragments alone (a vertex writes none)
@@ -249,83 +323,20 @@ impl Pipelines for WgpuPipelines {
         attachments: Attachments<'_>,
         step: &Step,
     ) -> Result<Pipeline, String> {
-        let groups = self.groups(&module.reflected, step)?;
-        let layouts: Vec<Option<&wgpu::BindGroupLayout>> = groups.iter().map(|g| Some(&g.layout)).collect();
-        let layout = self.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some(step.fragment),
-            bind_group_layouts: &layouts,
-            immediate_size: 0,
-        });
-        let attributes: Vec<Vec<wgpu::VertexAttribute>> = vertices.buffers.iter().map(attributes).collect();
-        let buffers: Vec<Option<wgpu::VertexBufferLayout>> = vertices
-            .buffers
-            .iter()
-            .zip(&attributes)
-            .map(|(b, a)| Some(buffer(b, a)))
-            .collect();
-        let targets: Vec<Option<wgpu::ColorTargetState>> = attachments
+        let colors: Vec<wgpu::TextureFormat> = attachments
             .colors
             .iter()
-            .map(|color| {
-                Some(wgpu::ColorTargetState {
-                    format: match *color {
-                        ColorFormat::Frame => self.frame,
-                        ColorFormat::Rgba8 => RGBA8,
-                        ColorFormat::Bgra8 => wgpu::TextureFormat::Bgra8Unorm,
-                        ColorFormat::Rgba16Float => wgpu::TextureFormat::Rgba16Float,
-                        ColorFormat::Target(format) => target_format(format),
-                    },
-                    blend: blend(step.blend),
-                    write_mask: if step.colors {
-                        wgpu::ColorWrites::ALL
-                    } else {
-                        wgpu::ColorWrites::empty()
-                    },
-                })
+            .map(|color| match *color {
+                ColorFormat::Frame => self.frame,
+                ColorFormat::Rgba8 => RGBA8,
+                ColorFormat::Bgra8 => wgpu::TextureFormat::Bgra8Unorm,
+                ColorFormat::Rgba16Float => wgpu::TextureFormat::Rgba16Float,
+                ColorFormat::Target(format) => target_format(format),
             })
             .collect();
-        let constants: Vec<(&str, f64)> = module.constants.iter().map(|(n, v)| (n.as_str(), *v)).collect();
-        let options = wgpu::PipelineCompilationOptions {
-            constants: &constants,
-            ..Default::default()
-        };
+        let depth = attachments.depth.map(target_format);
 
-        // An error of wgpu's (the browser's answering later) goes to the device's handler, which reports it
-        let pipeline = self.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some(step.fragment),
-            layout: Some(&layout),
-            vertex: wgpu::VertexState {
-                module: &module.shader,
-                entry_point: Some(step.vertex),
-                compilation_options: options.clone(),
-                buffers: &buffers,
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &module.shader,
-                entry_point: Some(step.fragment),
-                compilation_options: options,
-                targets: &targets,
-            }),
-            primitive: primitive(&vertices),
-            depth_stencil: attachments.depth.map(|format| wgpu::DepthStencilState {
-                format: target_format(format),
-                depth_write_enabled: Some(step.depth_write),
-                depth_compare: Some(compare(step.compare)),
-                stencil: stencil(step.stencil),
-                bias: wgpu::DepthBiasState::default(),
-            }),
-            multisample: wgpu::MultisampleState {
-                count: attachments.samples,
-                ..Default::default()
-            },
-            multiview_mask: None,
-            cache: None,
-        });
-
-        Ok(Pipeline {
-            pipeline,
-            groups: groups.into(),
-        })
+        self.pipeline_into(module, vertices, (&colors, depth, attachments.samples), step)
     }
 
     fn kernel(&self, module: &Module, entry: &str) -> Result<Kernel, String> {
@@ -576,16 +587,14 @@ fn make_group(
     }))
 }
 
-/// A render pass being recorded on wgpu: the pass, what clears its stencil when a layer counts in it (a triangle over
-/// it drawing 0: the frame's samples kept), the memory its groups' objects are in, the pipelines (the empty objects),
+/// A render pass being recorded on wgpu: the pass, the memory its groups' objects are in, the pipelines (the empty objects),
 /// its size (the scissor's); the groups bound under the pipeline set, not bound again while they stay the same (the
 /// tiles of a vector style share their sublayer's)
 pub struct WgpuPass<'a, 'p> {
     pass: &'a mut wgpu::RenderPass<'p>,
-    clear: Option<&'a wgpu::RenderPipeline>,
-    /// A target's one color's format when its depth has a stencil: its stencil cleared by a pipeline made for it
-    /// (`WgpuPipelines::target_stencil_clear`)
-    target_color: Option<wgpu::TextureFormat>,
+    /// Its color's format and its samples when its depth has a stencil a layer may ask clear, by drawing 0 over it
+    /// (`WgpuPipelines::stencil_clear`); None for a pass whose layers never do
+    stencil: Option<(wgpu::TextureFormat, u32)>,
     memory: &'a Memory,
     pipelines: &'a WgpuPipelines,
     size: (u32, u32),
@@ -595,18 +604,16 @@ pub struct WgpuPass<'a, 'p> {
 }
 
 impl<'a, 'p> WgpuPass<'a, 'p> {
-    /// `pass` of `size`, its stencil cleared by drawing `clear` over it when a layer asks it clear (none: a pass whose
-    /// layers never do)
+    /// `pass` of `size`; `stencil`: its color's format and its samples, when its layers may ask its stencil clear
     pub fn new(
         pass: &'a mut wgpu::RenderPass<'p>,
-        clear: Option<&'a wgpu::RenderPipeline>,
+        stencil: Option<(wgpu::TextureFormat, u32)>,
         (memory, pipelines): (&'a Memory, &'a WgpuPipelines),
         size: (u32, u32),
     ) -> Self {
         Self {
             pass,
-            clear,
-            target_color: None,
+            stencil,
             memory,
             pipelines,
             size,
@@ -679,11 +686,10 @@ impl RenderPass<WgpuPipelines> for WgpuPass<'_, '_> {
     }
 
     fn clear_stencil(&mut self) -> Result<(), String> {
-        match (self.clear, self.target_color) {
-            (Some(clear), _) => self.pass.set_pipeline(clear),
-            (None, Some(color)) => self.pass.set_pipeline(&self.pipelines.target_stencil_clear(color)),
-            (None, None) => return Err("a pass whose stencil is not cleared".to_owned()),
-        }
+        let (color, samples) = self.stencil.ok_or("a pass whose stencil is not cleared")?;
+
+        self.pass
+            .set_pipeline(&self.pipelines.stencil_clear(color, samples)?.pipeline);
         self.pass.set_stencil_reference(0);
         self.pass.draw(0..3, 0..1);
         self.bound = Default::default();
@@ -717,7 +723,6 @@ fn bind_group(
     match owner {
         Some(owner) => {
             let key = GroupKey {
-                kind: "reflected",
                 layout: layout.id,
                 own: group.uniforms.map_or(u32::MAX, Buffer::id),
                 owner,
@@ -931,13 +936,12 @@ impl<E: BorrowMut<wgpu::CommandEncoder>> Commands<WgpuPipelines> for WgpuCommand
             render.set_viewport(x, y, width, height, 0.0, 1.0);
         }
 
-        let mut pass = WgpuPass::new(&mut render, None, (self.memory, self.pipelines), size);
-
         // One color over a depth with a stencil: two layers may mark it in turn
-        if let ([color], Some((_, true, _))) = (&colors[..], &depth) {
-            pass.target_color = Some(color.texture().format());
-        }
-
+        let stencil = match (&colors[..], &depth) {
+            ([color], Some((_, true, _))) => Some((color.texture().format(), 1)),
+            _ => None,
+        };
+        let mut pass = WgpuPass::new(&mut render, stencil, (self.memory, self.pipelines), size);
         let drawn = draw(&mut pass);
 
         drop(pass);
@@ -963,7 +967,7 @@ impl<E: BorrowMut<wgpu::CommandEncoder>> Commands<WgpuPipelines> for WgpuCommand
         let mut render = frame.pass(BorrowMut::borrow_mut(&mut self.encoder), clear, timed)?;
         let mut pass = WgpuPass::new(
             &mut render,
-            Some(frame.stencil_clear()),
+            Some(frame.format_and_samples()),
             (self.memory, self.pipelines),
             frame.size(),
         );

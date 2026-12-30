@@ -13,7 +13,7 @@ use std::fmt;
 pub enum Error {
     /// The bytes end inside a geometry
     Truncated,
-    /// A geometry type WKB does not have (its code)
+    /// A geometry type not read here (its code): a curve, a surface, triangles, or none of WKB's
     Type(u32),
     /// Collections nested past `MAX_DEPTH`
     Depth,
@@ -25,7 +25,7 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
             Self::Truncated => f.write_str("a WKB geometry cut short"),
-            Self::Type(code) => write!(f, "a WKB geometry of type {code}"),
+            Self::Type(code) => write!(f, "a WKB geometry of type {code}, which is not read"),
             Self::Depth => write!(f, "a WKB geometry nested more than {MAX_DEPTH} deep"),
             Self::Position => f.write_str("a WKB position without numbers"),
         }

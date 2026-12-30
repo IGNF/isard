@@ -106,31 +106,15 @@ impl ProjectorImage {
 
         gpu.write(&self.uniforms, 0, bytemuck::bytes_of(&uniforms));
         self.camera_depth = Some(frame.camera_depth);
-        self.list.push_spans(
-            Material::Projector,
-            (Handle(0), Handle(0)),
-            [Span::instances((0, 1), (0, 3))],
-        );
+        self.list
+            .push_spans(Material::Projector, (Handle(0), Handle(0)), [Span::SCREEN]);
     }
 
     /// The target its depth of the solid scene is drawn into before the frame, with `depth` (`TargetFormat::Depth`,
     /// `SIDE` texels a side, shared by the projectors in turn): cleared, its colors kept for the frame
     #[must_use]
     pub fn depth_target<'a>(&'a self, depth: &'a Image) -> Target<'a> {
-        Target {
-            colors: vec![&self.depth],
-            depth: Some(depth),
-            layer: 0,
-            load_colors: false,
-            viewport: None,
-            clear_when_empty: false,
-            keep_colors: true,
-            depth_ops: isard_rhi::encode::DepthOps {
-                load: false,
-                keep: false,
-            },
-            mips: &[],
-        }
+        Target::new(vec![&self.depth], Some(depth))
     }
 
     /// Its list and what its handles name, as the frame takes them
@@ -143,13 +127,7 @@ impl ProjectorImage {
 impl Resources for ProjectorImage {
     fn mesh(&self, _: &Draw) -> Option<Mesh<'_>> {
         // Over the screen, no buffers
-        Some(Mesh {
-            vertices: None,
-            indices: None,
-            instances: None,
-            more: None,
-            short: false,
-        })
+        Some(Mesh::NONE)
     }
 
     fn bindings(&self, _: &Draw) -> Option<Bindings<'_>> {

@@ -145,6 +145,28 @@ fn a_file_cut_in_its_first_image_shows_the_blocks_it_has() {
 }
 
 #[test]
+fn an_uncompressed_image_of_more_than_8_bits_is_an_error() {
+    let mut bytes = fixture("rgb.ntf");
+    let image = File::parse(&bytes).expect("a NITF file").images[0]
+        .clone()
+        .expect("an image");
+    let sizes = format!(
+        "{:04}{:04}{:04}{:04}08",
+        image.blocks_per_row, image.blocks_per_column, image.block_width, image.block_height
+    );
+    let at = bytes
+        .windows(sizes.len())
+        .position(|w| w == sizes.as_bytes())
+        .expect("its blocks and its bits a pixel");
+
+    bytes[at + sizes.len() - 2..at + sizes.len()].copy_from_slice(b"16");
+    assert_eq!(
+        File::parse(&bytes).expect("a NITF file").images[0],
+        Err(Error::BitsPerPixel(16))
+    );
+}
+
+#[test]
 fn an_image_of_a_compression_not_read_leaves_the_file_s_others_read() {
     let mut bytes = with_its_image_twice(&fixture("rgb.ntf"));
     // No comment, then no compression: JPEG 2000 in its place

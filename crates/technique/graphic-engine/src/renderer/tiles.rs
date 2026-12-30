@@ -33,13 +33,13 @@ pub const TILE_PASSES: Passes = Passes::NONE
     .with(Pass::Pick);
 
 /// Where a list of a layer's draws is drawn: the frame (its circles, its blocks, its lit lines' glow, and its lines for
-/// the picking alone), or a page of the ground (its fills and lines, off the frame: `draping`)
+/// the picking alone), or a page of the ground (its fills and lines, off the frame: `ground_pages`)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Into {
     /// The frame's passes (`TILE_PASSES`)
     Frame,
     /// A page of the ground, off the frame; its sublayers' slots come after those of `first` sublayers (the slots
-    /// of the zoom the page is drawn at: `draping::tile_zoom`)
+    /// of the zoom the page is drawn at: `ground_pages::tile_zoom`)
     Page {
         /// Sublayers whose slots come before the page's
         first: u32,
@@ -169,7 +169,7 @@ impl UploadedTile {
             line_ranges: ready.line_ranges.clone(),
             // A large tile's blocks (a pitched view's far tiles of a city: 10 MB and more) at once, mapped at
             // creation: a copy into memory of their own. Written into the queue (`write_buffer`), even a part a
-            // frame, they filled the page's transfer buffer and held it until the GPU process caught up
+            // frame, they would fill the page's transfer buffer and hold it until the GPU process catches up
             blocks: gpu.buffer(BufferUse::Vertices, ready.blocks),
             block_indices: gpu.buffer(BufferUse::Indices, bytemuck::cast_slice(ready.block_indices)),
             block_ranges: ready.block_ranges.clone(),

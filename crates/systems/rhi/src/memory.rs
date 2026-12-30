@@ -514,14 +514,8 @@ pub struct TableWrite<'a> {
     pub bytes: &'a [u8],
 }
 
-/// The writes of a table's first entries (`bytes`, whole entries, no more than it holds): its whole rows, then what
-/// starts the next: what a backend copies into its texture
-#[must_use]
-pub fn table_writes<'a>(table: &Table, bytes: &'a [u8]) -> [Option<TableWrite<'a>>; 2] {
-    table_writes_from(table, 0, bytes)
-}
-
-/// The same from row `row` on (a flow's ring of trails, a slot of rows a step): no more than the rows after it hold
+/// The writes of a table's entries from row `row` on (`bytes`, whole entries, no more than the rows after it hold): its
+/// whole rows, then what starts the next: what a backend copies into its texture
 #[must_use]
 pub fn table_writes_from<'a>(table: &Table, row: u32, bytes: &'a [u8]) -> [Option<TableWrite<'a>>; 2] {
     let (width, height) = table.size;
@@ -628,7 +622,7 @@ pub trait Gpu {
     /// When it passes the device's largest texture
     fn grid(&self, format: TableFormat, size: (u32, u32)) -> Result<Table, String>;
 
-    /// Writes a table's first entries (`table_writes`)
+    /// Writes a table's first entries (`table_writes_from`)
     fn write_table(&self, table: &Table, bytes: &[u8]) {
         self.write_rows(table, 0, bytes);
     }
@@ -700,7 +694,7 @@ pub trait Gpu {
         }
     }
     /// Copies a decoded image of `size` texels into layer 0 of `picture` (`picture`) with its top-left corner at
-    /// `origin` (texels), as much of it as the picture holds: a source tile laid into the mosaic a tile of another grid
+    /// `origin` (texels), all of it within the picture: a source tile laid into the mosaic a tile of another grid
     /// is drawn from (`isard_layers::xyz::reprojection::Plan`)
     ///
     /// # Errors
@@ -770,7 +764,8 @@ pub trait Gpu {
     fn read_buffer(&self, buffer: &Buffer) -> Read;
 
     /// The bytes `read` asked for, its rows packed (4 bytes a texel of a target in colors), once they arrived; None
-    /// while on their way, an error if they cannot be read (what they were asked of is gone) or were taken already
+    /// while on their way, an error if they cannot be read (what they were asked of is gone) or were taken already.
+    /// Called once the frame that asked for them is submitted: before, a backend may read what the last frame left
     fn take(&self, read: &Read) -> Option<Result<Vec<u8>, String>>;
 
     /// Frees what was given back: called once per frame, at its start, by every way the frame is drawn (the page's, an
@@ -856,7 +851,7 @@ mod tests {
         let released = Released::default();
         let table = Table::new(0, TableFormat::R8, table_size(5000), released.clone());
         let bytes = vec![7u8; 4100];
-        let [whole, part] = table_writes(&table, &bytes);
+        let [whole, part] = table_writes_from(&table, 0, &bytes);
 
         let of = |w: TableWrite| (w.row, w.rows, w.width, w.bytes.len());
 
@@ -866,10 +861,10 @@ mod tests {
         let floats = Table::new(1, TableFormat::Rgba32Float, table_size(2), released.clone());
 
         assert_eq!(
-            table_writes(&floats, &[0; 16 * 3 + 5])[0].map(|w| w.bytes.len()),
+            table_writes_from(&floats, 0, &[0; 16 * 3 + 5])[0].map(|w| w.bytes.len()),
             Some(32)
         );
-        assert!(table_writes(&floats, &[0; 15]).iter().all(Option::is_none));
+        assert!(table_writes_from(&floats, 0, &[0; 15]).iter().all(Option::is_none));
     }
 
     #[test]

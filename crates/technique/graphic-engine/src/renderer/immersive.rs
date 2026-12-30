@@ -31,7 +31,7 @@ impl LaidEye {
         self.rays = (vertices > 0).then(|| gpu.buffer(BufferUse::Vertices, rays));
         self.list.clear(Passes::NONE.with(Pass::Offscreen));
         self.list
-            .push_spans(Material::Eye { format }, (EYE, EYE), [Span::instances((0, 1), (0, 3))]);
+            .push_spans(Material::Eye { format }, (EYE, EYE), [Span::SCREEN]);
         if vertices > 0 {
             self.list.push_spans(
                 Material::EyeRays { format },

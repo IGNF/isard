@@ -15,7 +15,7 @@ pub mod tasks;
 pub mod values;
 
 use crate::ports::clock::Clock;
-use crate::ports::fetch::{Fetch, FetchError, IntoBytes, Priority, Request, has_body};
+use crate::ports::fetch::{Fetch, FetchError, IntoBytes, Priority, Request, has_body, range_header};
 use std::time::Duration;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
@@ -126,9 +126,8 @@ impl Fetch for Browser {
                     Some(headers) => headers,
                     None => web_sys::Headers::new().map_err(no_answer)?,
                 };
-                let bytes = format!("bytes={}-{}", range.start, range.end.saturating_sub(1).max(range.start));
 
-                headers.set("Range", &bytes).map_err(no_answer)?;
+                headers.set("Range", &range_header(range)).map_err(no_answer)?;
                 Some(headers)
             }
         };
