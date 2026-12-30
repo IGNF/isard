@@ -137,7 +137,7 @@ impl Cog {
 
         // Also when its overviews are tiled, as `gdaladdo` writes those of a striped image
         if full.tiles().is_none() {
-            return Err("a TIFF that is not tiled (no COG)".to_owned());
+            return Err("a TIFF that is not tiled: made a COG by `gdal_translate -of COG in.tif out.tif`".to_owned());
         }
 
         let mut levels: Vec<Tiles> = tiff

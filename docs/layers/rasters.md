@@ -45,7 +45,7 @@ union kept), as communes or parcels side by side or a footprint drawn twice.
 ```ts [TypeScript]
 const land = await geoplateformeWfs('ADMINEXPRESS-COG.LATEST:commune', [-2.2, 48.55, -1.85, 48.72]);
 const chart = map.addRaster({
-  ...geoplateformeWmts('GEOGRAPHICALGRIDSYSTEMS.COASTALMAPS', { matrixSet: 'PM_6_16', minZoom: 6 }),
+  ...geoplateformeWmts('GEOGRAPHICALGRIDSYSTEMS.COASTALMAPS', { matrixSet: 'PM_6_16' }),
   mask: { polygons: land, outside: true },
 });
 

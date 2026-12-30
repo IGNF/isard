@@ -113,7 +113,10 @@ fn a_striped_image_with_tiled_overviews_is_refused() {
 
     file.0[at + 8..at + 12].fill(0);
 
-    assert_eq!(read(&file).unwrap_err(), "a TIFF that is not tiled (no COG)");
+    assert_eq!(
+        read(&file).unwrap_err(),
+        "a TIFF that is not tiled: made a COG by `gdal_translate -of COG in.tif out.tif`"
+    );
 }
 
 #[test]

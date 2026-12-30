@@ -412,6 +412,7 @@ describe('options', () => {
     );
     // A Web Mercator set with some of its levels (LiDAR HD's): its deepest the layer's
     expect(geoplateformeWmts('IGNF_LIDAR-HD_CLASS', { matrixSet: 'PM_0_18' })).toMatchObject({ maxZoom: 18 });
+    expect(geoplateformeWmts('X', { matrixSet: 'PM_6_16' })).toMatchObject({ minZoom: 6, maxZoom: 16 });
     expect(() => geoplateformeWmts('X', { matrixSet: 'WGS84G' })).toThrow('wmtsGrid');
   });
 
