@@ -2,7 +2,6 @@
 //! not exist. It does not know what a content is.
 
 use super::Streaming;
-use super::node_state::NodeState;
 use super::source::Source;
 use crate::spatial::Node;
 
@@ -87,10 +86,7 @@ impl<C> Streaming<C> {
         self.throttle.limit = self.throttle.limit.saturating_add(1);
         self.changed = true;
         self.tree.add_children_from_content(node, children);
-        self.nodes.resize(self.tree.len(), NodeState::default());
-        for child in self.tree.children(node) {
-            self.nodes[child as usize].weight = source.weight(self.tree.key(child));
-        }
+        self.weigh_children(source, node);
     }
 
     /// Sets the weight of the content of `node`, such as its splats or its points. It counts against

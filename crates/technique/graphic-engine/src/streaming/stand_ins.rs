@@ -29,14 +29,14 @@ impl<C> Streaming<C> {
     /// depends on `Policy::replacing_levels`.
     ///
     /// - Without it, as for the vector tiles, the nodes drawn before inside the node stay, so that a zoom out keeps
-    ///   the finer ones until the coarser one is there. Where there is none, its nearest loaded ancestor stands in,
-    ///   so that a zoom in keeps the coarser one.
+    ///   the finer ones until the coarser one is there. Where they do not tile the whole node, its nearest loaded
+    ///   ancestor stands in too, under them, so that a zoom in keeps the coarser one and no part is left empty.
     /// - With it, as for the rasters, the nearest loaded ancestor comes first. The loaded descendants, searched that
     ///   many levels down, are drawn instead only where they tile the whole node, or where no ancestor is loaded. In
     ///   that last case the rest of the node is tiled with the nodes the tree has there (`tiling`), as in Cesium.
     ///
-    /// MapLibre differs in this last point. Its `_retainLoadedChildren` (`tile_manager.ts`) also keeps loaded
-    /// children that cover only a part of the tile, over the loaded parent
+    /// MapLibre does for every tile as isard does without `replacing_levels`. Its `_retainLoadedChildren`
+    /// (`tile_manager.ts`) keeps loaded children that cover only a part of the tile, over the loaded parent
     pub(super) fn choose_drawn(&mut self) {
         let update = self.updates;
         let before = std::mem::take(&mut self.drawn);
@@ -68,9 +68,8 @@ impl<C> Streaming<C> {
             while ancestor != NO_NODE {
                 if self.nodes[ancestor as usize].waiting == update {
                     self.nodes[ancestor as usize].covered = update;
-                    if replacing {
-                        self.stand_inside(old, ancestor, update);
-                    } else {
+                    self.stand_inside(old, ancestor, update);
+                    if !replacing {
                         self.draw(old, update);
                         self.inside.push((ancestor, old));
                     }
@@ -80,17 +79,12 @@ impl<C> Streaming<C> {
             }
         }
 
-        // The loaded descendants, then the nearest loaded ancestor, of the nodes nothing covers yet, or of every one with
-        // `replacing_levels`
+        // The loaded descendants (with `replacing_levels`), then the nearest loaded ancestor, of the nodes still loading
         let mut found = Vec::new();
         let mut pieces = Vec::new();
 
         for node in waiting {
             let covered = self.nodes[node as usize].covered == update;
-
-            if covered && !replacing {
-                continue;
-            }
 
             found.clear();
             self.loaded_descendants(node, self.policy.replacing_levels, &mut found);
@@ -111,6 +105,10 @@ impl<C> Streaming<C> {
 
             if ancestor != NO_NODE && !whole {
                 self.draw(ancestor, update);
+                continue;
+            }
+            // The nodes drawn before are already drawn, and in its place (above)
+            if !replacing {
                 continue;
             }
             for &(piece, stands) in &pieces {
@@ -249,6 +247,29 @@ mod tests {
         // Zoom out to a level never loaded: what is drawn inside it stays
         s.update(&source, &Wants(vec![(0, 0, 0)]), Motion::ARRIVED, 5.0);
         assert_eq!(tiles(&s, s.drawn()), [(1, 0, 0)]);
+    }
+
+    #[test]
+    fn a_tile_loading_covered_in_part_by_the_tiles_drawn_before_shows_its_ancestor_in_the_rest() {
+        let mut s = streaming();
+        let source = Quadtree { deepest: 4 };
+
+        s.update(&source, &Wants(vec![(0, 0, 0)]), Motion::ARRIVED, 0.0);
+        load_all(&mut s, 1);
+        // A jump two levels down, where a single tile has arrived
+        s.update(
+            &source,
+            &Wants(vec![(2, 0, 0), (2, 1, 0), (2, 0, 1), (2, 1, 1)]),
+            Motion::ARRIVED,
+            1.0,
+        );
+        assert!(s.loaded(node_of(&s, (2, 0, 0)), (), 1).is_ok());
+        s.update(&source, &Wants(vec![(2, 0, 0), (2, 1, 0)]), Motion::ARRIVED, 2.0);
+        assert_eq!(tiles(&s, s.drawn()), [(2, 0, 0), (0, 0, 0)]);
+
+        // Back to the level between, never loaded: the tile over its quarter, the root for the three others
+        s.update(&source, &Wants(vec![(1, 0, 0)]), Motion::ARRIVED, 3.0);
+        assert_eq!(tiles(&s, s.drawn()), [(2, 0, 0), (0, 0, 0)]);
     }
 
     #[test]

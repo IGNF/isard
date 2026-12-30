@@ -241,18 +241,19 @@ impl<C> Streaming<C> {
             return true;
         }
 
+        // The new content of a node out of date takes the place of the old one, and needs no room
+        let refreshed = self.tree.content(node).is_some();
+
+        if !refreshed && self.full(plan) && !self.make_room(&mut plan.room) {
+            return false;
+        }
+        // Last, so that a request not made spends nothing of the rate
         if let Err(next) = self.take_token(now) {
             plan.wake = earliest(plan.wake, Some(next));
             return false;
         }
-
-        // The new content of a node out of date takes the place of the old one, and needs no room
-        if self.tree.content(node).is_some() {
-            if let Some(refreshing) = plan.refreshing.as_mut() {
-                *refreshing += 1;
-            }
-        } else if self.full(plan) && !self.make_room(&mut plan.room) {
-            return false;
+        if let Some(refreshing) = plan.refreshing.as_mut().filter(|_| refreshed) {
+            *refreshing += 1;
         }
 
         self.nodes[node as usize].requested = Some(now);
