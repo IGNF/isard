@@ -107,7 +107,7 @@ fn inside(camera: &Camera, view: &View, m: DVec2, altitude: f64, [top, right, bo
         return false;
     }
 
-    let clip = view.view_proj * (ground + up * altitude * view.vertical).extend(1.0);
+    let clip = view.view_proj * (ground + up * altitude * view.pixels_per_metre_at(m)).extend(1.0);
 
     if clip.w <= 0.0 {
         return false;

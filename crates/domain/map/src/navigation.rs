@@ -408,8 +408,7 @@ impl Navigation {
             1.0,
         );
         let p = view.inverse * ndc;
-        let altitude = Camera::altitude_of(&view, p.truncate() / p.w);
-        let m = self.camera.ground_at(&view, x, y, altitude)?;
+        let (m, altitude) = Camera::stand(&view, p.truncate() / p.w);
 
         Some((m, altitude, ground.relief_at(m).unwrap_or(0.0)))
     }
@@ -897,6 +896,56 @@ mod tests {
 
         fn top_round_eye(&mut self, _: DVec2, _: f64) -> Option<EyeTop> {
             None
+        }
+    }
+
+    /// A summit drawn under every screen point: its depth, from the view it is seen in
+    struct Summit(f64, View);
+
+    impl Probes for Summit {
+        fn depth_at(&self, _: f64, _: f64) -> Option<(f64, View)> {
+            Some((self.0, self.1.clone()))
+        }
+
+        fn under_center(&mut self, _: DVec2) -> Option<f64> {
+            None
+        }
+
+        fn arm(&mut self, _: ArmEnds) -> Option<Arm> {
+            None
+        }
+
+        fn top_round_eye(&mut self, _: DVec2, _: f64) -> Option<EyeTop> {
+            None
+        }
+    }
+
+    #[test]
+    fn a_summit_as_high_as_the_eye_or_higher_is_found_where_it_is_drawn() {
+        let mut nav = navigation();
+
+        (nav.camera.zoom, nav.camera.pitch) = (13.0, 80.0);
+
+        let view = nav.camera.view();
+        let eye = Camera::altitude_of(&view, view.eye);
+        let (width, height) = (nav.camera.width, nav.camera.height);
+        // Some 20 km to the north
+        let summit = nav.camera.center - DVec2::new(0.0, 7.5e-4);
+
+        for altitude in [eye - 10.0, eye, eye + 300.0] {
+            let (at, _) = view
+                .screen_point(summit, altitude, 0.0, (width, height))
+                .expect("in front of the camera");
+            let placed = view.surface(summit, altitude * view.pixels_per_metre_at(summit));
+            let clip = view.view_proj * placed.extend(1.0);
+            let drawn = Summit(f64::midpoint(clip.z / clip.w, 1.0), view.clone());
+            let (m, found, _) = nav.surface_point((&Flat, &drawn), at.x, at.y).expect("the summit");
+
+            assert!(
+                (m - summit).length() * view.world_size < 0.01,
+                "{altitude}: {m} {summit}"
+            );
+            assert!((found - altitude).abs() < 0.1, "{altitude}: {found}");
         }
     }
 

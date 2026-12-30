@@ -238,12 +238,11 @@ pub fn result(measure: &SightMeasure, view: &View, ground: impl Fn(f64, f64) -> 
 }
 
 /// The longitude, latitude (degrees) and altitude (metres) of a point of the local frame of `view`: `View::geodetic`'s
-/// inverse, which places altitudes by the scale at their latitude and leaves the relief's exaggeration out
+/// inverse
 fn geodetic(view: &View, p: DVec3) -> DVec3 {
     let (under, altitude) = Camera::stand(view, p);
-    let degrees = lon_lat(under);
 
-    degrees.extend(altitude * view.vertical / view.pixels_per_metre(degrees.y))
+    lon_lat(under).extend(altitude)
 }
 
 /// A line of sight drawn, as an engine keeps it: its ends (`LineOfSightEnds::numbers`), its colors up to the first

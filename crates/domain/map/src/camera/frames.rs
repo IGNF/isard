@@ -271,6 +271,14 @@ impl View {
         plane + (sphere - plane) * self.globe.factor
     }
 
+    /// `pixels_per_metre` at a Mercator point: what the shaders place heights by (`project_up`), the scale at the
+    /// point's own latitude. `vertical` is the one at the view's center
+    #[must_use]
+    pub fn pixels_per_metre_at(&self, m: DVec2) -> f64 {
+        // One over the cosine of the latitude, from the Mercator y
+        self.pixels_per_metre_secant((PI * (1.0 - 2.0 * m.y.clamp(0.0, 1.0))).cosh())
+    }
+
     /// Affine map from ECEF offsets around `anchor` (metres) to the local frame (pixels), linearized at the anchor:
     /// the anchor is placed like a ground point at its height, the offsets go through its east-north-up axes. Exact
     /// at the anchor, a tile-sized neighbourhood stays well under a pixel.
@@ -390,7 +398,7 @@ impl View {
             return None;
         }
 
-        let p = ground + up * altitude * self.vertical;
+        let p = ground + up * altitude * self.pixels_per_metre_at(m);
         let clip = self.view_proj * p.extend(1.0);
         let at = || {
             DVec2::new(
@@ -408,5 +416,55 @@ impl View {
         let c = self.sphere_center();
 
         (p - c).dot(self.eye - c) > HORIZON_SHARE * self.globe.radius * self.globe.radius
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::Camera;
+    use super::*;
+
+    #[test]
+    fn a_height_far_from_the_center_is_the_same_placed_and_read_back() {
+        // Over Paris, on the plane and on the globe; a mountain hut in the south of Spain and one in Norway
+        for globe in [false, true] {
+            let mut camera = Camera::new(2.35, 48.85, 4.0);
+
+            (camera.width, camera.height, camera.pitch) = (1200.0, 800.0, 30.0);
+            camera.globe = globe;
+
+            let view = camera.view();
+
+            for (lon, lat) in [(-3.4, 37.05), (2.35, 48.85), (8.3, 61.6)] {
+                let place = mercator(lon, lat);
+                let hut = view.geodetic(DVec3::new(lon, lat, 2500.0));
+                let clip = view.view_proj * hut.extend(1.0);
+                let on_screen = DVec2::new(
+                    (1.0 + clip.x / clip.w) * camera.width / 2.0,
+                    (1.0 - clip.y / clip.w) * camera.height / 2.0,
+                );
+
+                // Its altitude, its point on screen, and the ground under that point at its altitude
+                assert!((Camera::altitude_of(&view, hut) - 2500.0).abs() < 1e-3, "{globe} {lat}");
+
+                let (shown, _) = view
+                    .screen_point(place, 2500.0, 0.0, (camera.width, camera.height))
+                    .expect("in front of the camera");
+
+                assert!(
+                    (shown - on_screen).length() < 1e-6,
+                    "{globe} {lat}: {shown} {on_screen}"
+                );
+
+                let found = camera
+                    .ground_at(&view, on_screen.x, on_screen.y, 2500.0)
+                    .unwrap_or_else(|| panic!("{globe} {lat}: off the ground, {on_screen} {}", view.globe.factor));
+
+                assert!(
+                    (found - place).length() * view.world_size < 1e-3,
+                    "{globe} {lat}: {found} {place}"
+                );
+            }
+        }
     }
 }

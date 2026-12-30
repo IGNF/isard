@@ -5,7 +5,17 @@ use super::{Camera, MAX_LAT};
 use glam::DVec2;
 use isard_geodesy::crs::{lon_lat, mercator};
 
+/// Times the height of the new center is taken again by `settle_elevation`: each divides the error by some tens
+/// at least, up to the greatest pitch
+const SLIDE_STEPS: usize = 3;
+
 impl Camera {
+    /// How many times the center is moved for a ground point to come under a screen point. On the globe, moving the
+    /// center also turns the local frame; on the plane, the heights in pixels follow the latitude, a small change
+    const fn corrections(&self) -> usize {
+        if self.globe { 4 } else { 2 }
+    }
+
     /// Moves the center so that the ground under `from` comes under `to` (screen points, CSS pixels)
     pub fn pan(&mut self, from: DVec2, to: DVec2) {
         self.pan_at(from, to, self.elevation);
@@ -19,9 +29,8 @@ impl Camera {
             return;
         };
 
-        // On the globe, turning it also turns the local frame: a few corrections keep the grabbed point under the
-        // cursor
-        for _ in 0..if self.globe { 4 } else { 1 } {
+        // A few corrections keep the grabbed point under the cursor
+        for _ in 0..self.corrections() {
             let Some(under) = self.ground_at(&self.view(), to.x, to.y, altitude) else {
                 return;
             };
@@ -48,8 +57,7 @@ impl Camera {
         self.zoom += delta;
         self.clamp();
 
-        // On the globe, moving the center also turns the local frame: a few corrections converge
-        for _ in 0..if self.globe { 4 } else { 1 } {
+        for _ in 0..self.corrections() {
             let Some(after) = self.ground_at(&self.view(), at.x, at.y, altitude) else {
                 return;
             };
@@ -77,7 +85,8 @@ impl Camera {
         // The center from the pivot, in pixels of the local frame (the center its origin): east, north (its y runs
         // south), up. In a projection, the grid's east and north, which the bearing counts from
         let pivot_at = view.position(pivot, -(pivot.x - self.center.x).round());
-        let (east, north, up) = (-pivot_at.x, pivot_at.y, (self.elevation - altitude) * view.vertical);
+        let pivot_height = altitude * view.pixels_per_metre_at(pivot);
+        let (east, north, up) = (-pivot_at.x, pivot_at.y, self.elevation * view.vertical - pivot_height);
         // The tilt, in the vertical plane of the heading: along it and up, the part across it kept
         let (sin, cos) = before.0.to_radians().sin_cos();
         let (along, across) = (east * sin + north * cos, east * cos - north * sin);
@@ -89,7 +98,8 @@ impl Camera {
         let (east, north) = (east * turn_cos + north * turn_sin, north * turn_cos - east * turn_sin);
 
         self.center = view.plane_mercator(DVec2::new(pivot_at.x + east, pivot_at.y - north));
-        self.elevation = altitude + up / view.vertical;
+        // By the scale at the new center, which the next view places it by
+        self.elevation = (pivot_height + up) / view.pixels_per_metre_at(self.center);
         self.clamp();
     }
 
@@ -109,29 +119,31 @@ impl Camera {
         let delta = elevation - self.elevation;
 
         if delta == 0.0 {
-            self.elevation = elevation;
-
             return;
         }
 
         let view = self.view();
         let pitch = self.pitch.to_radians();
-        // Along the view axis, by `along` metres towards the eye for a rise of `delta`
-        let pixels_per_metre = view.vertical;
-        let distance = view.center_distance / pixels_per_metre;
-        let along = delta / pitch.cos();
+        // The eye stands back from the center along the horizontal direction of `eye`
+        let back = DVec2::new(view.eye.x, view.eye.y).normalize_or_zero();
+        let center_at = |rise: f64| view.plane_mercator(back * rise * pitch.tan());
+        // How much higher the new center is (pixels of the local frame): its altitude by the scale at its own latitude,
+        // which the slide changes a little, so taken again there
+        let height = self.elevation * view.vertical;
+        let rise = (0..SLIDE_STEPS).fold(delta * view.vertical, |rise, _| {
+            elevation * view.pixels_per_metre_at(center_at(rise)) - height
+        });
+        let distance = view.center_distance;
+        // Along the view axis, towards the eye for a rise
+        let along = rise / pitch.cos();
 
         if distance - along < distance * 0.1 {
             self.elevation = elevation;
 
             return;
         }
-
-        // The eye stands back from the center along the horizontal direction of `eye`
-        let back = DVec2::new(view.eye.x, view.eye.y);
-
-        if back.length() > 1e-9 {
-            self.center = view.plane_mercator(back.normalize() * delta * pitch.tan() * pixels_per_metre);
+        if back != DVec2::ZERO {
+            self.center = center_at(rise);
         }
         self.zoom += (distance / (distance - along)).log2();
         self.elevation = elevation;
@@ -206,7 +218,7 @@ mod tests {
 
     /// Where a place at an altitude (metres) shows (CSS pixels)
     fn on_screen(camera: &Camera, view: &View, m: DVec2, altitude: f64) -> DVec2 {
-        let clip = view.view_proj * view.surface(m, altitude * view.vertical).extend(1.0);
+        let clip = view.view_proj * view.surface(m, altitude * view.pixels_per_metre_at(m)).extend(1.0);
 
         DVec2::new(
             (1.0 + clip.x / clip.w) * camera.width,
@@ -228,8 +240,7 @@ mod tests {
 
             camera.settle_elevation(950.0);
             for (a, b) in before.iter().zip(shown(&camera)) {
-                // Web Mercator's scale follows the latitude of the center: a few hundredths of a pixel
-                assert!((*a - b).length() < 0.1, "{:?}: {a} {b}", camera.plane);
+                assert!((*a - b).length() < 1e-3, "{:?}: {a} {b}", camera.plane);
             }
         }
     }
@@ -244,8 +255,35 @@ mod tests {
 
             let after = on_screen(&camera, &camera.view(), pivot, altitude);
 
-            assert!((before - after).length() < 0.1, "{:?}: {before} {after}", camera.plane);
+            assert!((before - after).length() < 1e-3, "{:?}: {before} {after}", camera.plane);
         }
+    }
+
+    #[test]
+    fn mountains_far_from_the_center_stay_on_screen_as_the_camera_turns_or_settles() {
+        // The whole Alps in view: some degrees of latitude, over which the scale of heights changes by several percent
+        let mut camera = Camera::new(7.0, 44.0, 7.5);
+
+        (camera.width, camera.height, camera.pitch) = (1200.0, 800.0, 40.0);
+        camera.elevation = 3000.0;
+
+        let (pivot, altitude) = (mercator(8.0, 46.5), 4500.0);
+        let shown = |camera: &Camera| on_screen(camera, &camera.view(), pivot, altitude);
+        let before = shown(&camera);
+
+        camera.rotate_around(pivot, altitude, 120.0, 10.0);
+        assert!(
+            (shown(&camera) - before).length() < 1e-3,
+            "turned: {before} {}",
+            shown(&camera)
+        );
+
+        camera.settle_elevation(500.0);
+        assert!(
+            (shown(&camera) - before).length() < 1e-3,
+            "settled: {before} {}",
+            shown(&camera)
+        );
     }
 
     #[test]
