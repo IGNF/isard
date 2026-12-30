@@ -30,7 +30,7 @@ native = [
 image = { version = "0.25", default-features = false, features = ["bmp", "jpeg", "png", "webp"], optional = true }
 js-sys = { workspace = true, optional = true }
 # The requests natively: HTTPS through rustls, gzip, the proxy of `https_proxy`
-ureq = { version = "3", optional = true }
+ureq = { version = "3.6", optional = true }
 wasm-bindgen = { workspace = true, optional = true }
 wasm-bindgen-futures = { version = "0.4", optional = true }
 web-sys = { version = "0.3.106", optional = true, features = [

@@ -27,6 +27,8 @@ updates:
       - dependency-name: wasm-bindgen-futures
       - dependency-name: js-sys
       - dependency-name: web-sys
+      # Its version is written whole in Cargo.toml: 2.7.1 decodes 2 % slower, raised by hand with a new measurement
+      - dependency-name: draco-core
     groups:
       cargo:
         update-types: [minor, patch]
@@ -44,6 +46,9 @@ updates:
       # TypeScript 7 (the native compiler) is not supported by TypeDoc 0.28 yet: the API reference fails to build
       - dependency-name: typescript
         update-types: [version-update:semver-major]
+      # The mobile application's: the versions its Expo release is made for (expo/bundledNativeModules.json)
+      - dependency-name: react-native
+      - dependency-name: react-native-webview
     groups:
       bun:
         update-types: [minor, patch]

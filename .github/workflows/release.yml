@@ -82,6 +82,9 @@ jobs:
         with:
           key: ${{ matrix.target }}
       - run: cargo build --release --locked -p isard-tools --target ${{ matrix.target }}
+        env:
+          # The network's cryptography (aws-lc) without an assembler to install on Windows
+          AWS_LC_SYS_PREBUILT_NASM: 1
       # One artifact per package, downloaded by the publish job into target/cli/<package>/
       - uses: actions/upload-artifact@v7
         with:
