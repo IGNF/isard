@@ -206,14 +206,13 @@ pub struct ReadVideo {
 pub fn video(json: &str, files: &DiskOrNetwork) -> Result<ReadVideo, String> {
     let options: VideoOptions = serde_json::from_str(json).map_err(|e| format!("--video: {e}"))?;
     // The operating system's decoder reads a file, not a URL
-    let (path, downloaded) = match file_path(&file_url(&options.video)?) {
-        Some(path) => (PathBuf::from(path), None),
-        None => {
-            let bytes = files.read(&options.video)?;
-            let file = TemporaryFile::write(&bytes, video_extension(&options.video))?;
+    let (path, downloaded) = if let Some(path) = file_path(&file_url(&options.video)?) {
+        (PathBuf::from(path), None)
+    } else {
+        let bytes = files.read(&options.video)?;
+        let file = TemporaryFile::write(&bytes, video_extension(&options.video))?;
 
-            (file.0.clone(), Some(file))
-        }
+        (file.0.clone(), Some(file))
     };
     let klv = match &options.klv {
         Some(at) => files.read(at)?,

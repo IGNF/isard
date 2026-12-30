@@ -392,15 +392,13 @@ fn is_collada(url: &str) -> bool {
 
 /// The images in the scene asked for, their photos read and decoded on threads
 fn add_images<B: NativeBackend>(opening: &mut Opening<B>, options: &Options, files: &DiskOrNetwork) {
-    for json in options.projected_images.iter().cloned() {
-        let files = files.clone();
+    for json in &options.projected_images {
+        let (json, files) = (json.clone(), files.clone());
 
         opening.read(move || {
             let (projected, photo) = imagery::projected_image(&json, &files)?;
 
-            Ok(Box::new(move |map| {
-                map.add_projected_image(&projected, &photo).map(|_| ())
-            }))
+            Ok(Box::new(move |map| map.add_projected_image(&projected, &photo)))
         });
     }
     if let Some(json) = options.panoramas.clone() {
@@ -418,13 +416,13 @@ fn add_images<B: NativeBackend>(opening: &mut Opening<B>, options: &Options, fil
 
     let still = options.screenshot.is_some();
 
-    for json in options.videos.iter().cloned() {
-        let files = files.clone();
+    for json in &options.videos {
+        let (json, files) = (json.clone(), files.clone());
 
         opening.read(move || {
             let video = imagery::video(&json, &files)?;
 
-            Ok(Box::new(move |map| map.add_video(video.open(still)?).map(|_| ())))
+            Ok(Box::new(move |map| map.add_video(video.open(still)?)))
         });
     }
 }
