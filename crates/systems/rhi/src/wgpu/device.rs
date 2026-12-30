@@ -115,7 +115,7 @@ impl Device {
                     .formats
                     .iter()
                     .copied()
-                    .find(|f| !f.is_srgb())
+                    .find(|f| !f.has_srgb_suffix())
                     .or_else(|| capabilities.formats.first().copied())
                     .ok_or("the canvas has no format")?;
                 let alpha_mode = capabilities
@@ -270,6 +270,7 @@ impl Device {
             format: self.config.format,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         })
     }
 
@@ -393,6 +394,7 @@ fn headless_target(device: &wgpu::Device, (width, height): (u32, u32)) -> wgpu::
         format: HEADLESS_FORMAT,
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     })
 }
 
@@ -420,6 +422,7 @@ fn msaa_target(
                 format,
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
                 view_formats: &[],
+                texture_binding_view_dimension: None,
             })
             .create_view(&wgpu::TextureViewDescriptor::default())
     })
@@ -441,6 +444,7 @@ fn depth_target(device: &wgpu::Device, (width, height): (u32, u32), samples: u32
             format: DEPTH,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         })
         .create_view(&wgpu::TextureViewDescriptor::default())
 }

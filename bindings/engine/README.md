@@ -26,7 +26,7 @@ flowchart TB
 
 ## Where things are
 
-- One crate (`isard-bindings-engine`, `wgpu =30.0.2`) built in WebAssembly (`isard_webgpu`), and compiled natively for
+- One crate (`isard-bindings-engine`, `wgpu =31.0.1`) built in WebAssembly (`isard_webgpu`), and compiled natively for
   its tests and the lints.
   - `host.rs`: which host the engine is built for, and what its exports take and return of it (the application's
     loaders and images, an error): the page (`cartography::page::Browser`) or, where its tests are compiled, isard's

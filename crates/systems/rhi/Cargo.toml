@@ -22,16 +22,16 @@ metal = ["dep:naga", "naga/msl-out", "dep:objc2", "dep:objc2-foundation", "dep:o
 [dependencies]
 # The version wgpu uses: the same parsing and validation of the WGSL as wgpu's; the modules' resources read from it
 # (`reflect`), the modules translated to Metal's language on Metal
-naga = { version = "=30.0.2", features = ["wgsl-in"], optional = true }
+naga = { version = "=31.0.1", features = ["wgsl-in"], optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # The browser's WebGPU
-wgpu = { version = "=30.0.2", default-features = false, features = ["webgpu", "wgsl"], optional = true }
+wgpu = { version = "=31.0.1", default-features = false, features = ["webgpu", "wgsl"], optional = true }
 # The browser's decoded images copied into the GPU's memory (`memory::ImageSource`)
 web-sys = { version = "0.3.106", features = ["HtmlCanvasElement", "HtmlVideoElement", "ImageBitmap"], optional = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-wgpu = { version = "=30.0.2", default-features = false, features = ["dx12", "metal", "std", "vulkan", "wgsl"], optional = true }
+wgpu = { version = "=31.0.1", default-features = false, features = ["dx12", "metal", "std", "vulkan", "wgsl"], optional = true }
 
 # The versions wgpu-hal's Metal backend brings already
 [target.'cfg(target_vendor = "apple")'.dependencies]

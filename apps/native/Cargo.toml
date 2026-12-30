@@ -68,7 +68,7 @@ isard-rhi = { path = "../../crates/systems/rhi", features = ["testing"] }
 # The point cloud's root compressed (`copc_file`), as a COPC file holds it
 laz = { version = "0.14", default-features = false }
 # An adapter for the renderer alone, without the engine (`tests/polar_caps.rs`)
-wgpu = { version = "=30.0.2", default-features = false, features = ["dx12", "metal", "std", "vulkan", "wgsl"] }
+wgpu = { version = "=31.0.1", default-features = false, features = ["dx12", "metal", "std", "vulkan", "wgsl"] }
 # The pictures, read and written as the visual tests'
 png = "0.18"
 

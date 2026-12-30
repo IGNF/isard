@@ -393,6 +393,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The engine draws through wgpu 31 (30 before).
+
 - Military symbols: milsymbol 3.0.7's drawings, in Rust as in Python's notebooks.
 
 - Native network: HTTPS by aws-lc, `ureq`'s and `rustls`'s default (post-quantum key exchange), no longer by ring.

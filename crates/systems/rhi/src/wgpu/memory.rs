@@ -529,6 +529,7 @@ impl Memory {
                     wgpu::TextureUsages::empty()
                 },
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         // The view a group binds; a pass draws into the texture's whole (`Objects::attachment`)
         let view = texture.create_view(&wgpu::TextureViewDescriptor {
@@ -653,6 +654,7 @@ impl Gpu for Memory {
             format: format(table_format),
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
 
         Ok(self.keep(texture, table_format))
@@ -698,6 +700,7 @@ impl Gpu for Memory {
             format,
             usage: usage | wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         let view = texture.create_view(&wgpu::TextureViewDescriptor {
             dimension: Some(if layers.is_some() {
@@ -785,6 +788,7 @@ impl Gpu for Memory {
                 | wgpu::TextureUsages::COPY_DST
                 | wgpu::TextureUsages::STORAGE_BINDING,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
 
         self.queue.write_texture(
@@ -845,6 +849,7 @@ impl Gpu for Memory {
             format: texture_format,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         let (block_side, block) = format.block();
 
@@ -972,6 +977,7 @@ impl Gpu for Memory {
                 | wgpu::TextureUsages::RENDER_ATTACHMENT
                 | wgpu::TextureUsages::STORAGE_BINDING,
             view_formats: &[],
+            texture_binding_view_dimension: None,
         });
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
         let Handle(id) = self.objects.borrow_mut().images.insert((Some(texture), view));
