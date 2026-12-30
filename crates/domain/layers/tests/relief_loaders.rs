@@ -318,8 +318,8 @@ impl Downloads for Grids<'_> {
     }
 
     #[expect(clippy::unused_async_trait_impl, reason = "no COG among the recorded reliefs")]
-    async fn cog(&self, _: usize, url: &str, _: TileId) -> Result<Option<Vec<f32>>, FetchFailure> {
-        Err(FetchFailure::Final(format!("no COG in the fixture ({url})").into()))
+    async fn file(&self, _: usize, (url, _): (&str, &str), _: TileId) -> Result<Option<Vec<f32>>, FetchFailure> {
+        Err(FetchFailure::Final(format!("no file in the fixture ({url})").into()))
     }
 }
 

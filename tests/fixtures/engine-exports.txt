@@ -182,6 +182,7 @@ Engine.setTiles3dShown
 Engine.setTiles3dStyle
 Engine.setTiles3dTime
 Engine.setUrlCheck
+Engine.setVectorFilter
 Engine.setVectorLayerOpacity
 Engine.setVectorLayerPickable
 Engine.setVectorLayerShown

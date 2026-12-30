@@ -45,6 +45,7 @@ use isard_layers::relief::ground_layer::GroundLayer;
 use isard_layers::vector_tiles::drawn::VectorLayer;
 use isard_layers::vector_tiles::layer::Group;
 use isard_layers::vector_tiles::source::VectorTileSource;
+use isard_layers::xyz::file_grid::FileGrid;
 use isard_layers::xyz::grid::GridSource;
 use isard_layers::xyz::layer::{RasterLayer, RasterOptions, UNCLIPPED, raster_mut};
 use isard_layers::xyz::mask::{DataMask, Mask};
@@ -117,6 +118,28 @@ impl WgpuMap {
 
     /// The relief of `terrain`'s options, its tiles drawn by `loaders`
     pub fn set_terrain(&mut self, terrain: &str, loaders: Vec<TileLoader>) -> Result<(), String> {
+        self.set_terrain_of(terrain, loaders, Vec::new())
+    }
+
+    /// The relief of `terrain`'s options, the grids of its files `file_grids`, by the index the options give them
+    pub fn set_terrain_of_files(&mut self, terrain: &str, file_grids: Vec<GridSource<Native>>) -> Result<(), String> {
+        let file_grids = file_grids
+            .into_iter()
+            .filter_map(|grid| match grid {
+                GridSource::File(grid) => Some(grid),
+                GridSource::Known(_) => None,
+            })
+            .collect();
+
+        self.set_terrain_of(terrain, Vec::new(), file_grids)
+    }
+
+    fn set_terrain_of(
+        &mut self,
+        terrain: &str,
+        loaders: Vec<TileLoader>,
+        file_grids: Vec<Rc<FileGrid<Native>>>,
+    ) -> Result<(), String> {
         let map = &mut self.0;
         let redraw = map.map_view.redraw.clone();
 
@@ -125,10 +148,15 @@ impl WgpuMap {
             map.backend.memory(),
             Some(terrain),
             loaders,
-            Vec::new(),
+            file_grids,
             redraw,
         )
         .map(|_credits| ())
+    }
+
+    /// The relief's altitude at a position, metres; None where none of its tiles is loaded
+    pub fn elevation_at(&self, lon: f64, lat: f64) -> Option<f64> {
+        self.0.map_view.layered.map.elevation_at(lon, lat)
     }
 
     /// The top of what stands at a position, metres above the relief, measured by drawing the scene from above

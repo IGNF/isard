@@ -17,7 +17,7 @@ import initArchives, {
   describeArchive,
   readArchiveTile,
   readCogTile,
-  readCogValues,
+  readFileValues,
   setRequestHeaders,
   setUrlCheck,
 } from '../wasm/isard_archives.js';
@@ -64,7 +64,7 @@ export const archiveUrl = (url: string, base?: string): string | undefined => {
 /** Whether a URL names a tile of a PMTiles archive or an MBTiles file */
 export const isArchiveUrl = (url: string): boolean => url.startsWith('pmtiles://') || url.startsWith('mbtiles://');
 
-/** How a COG's tile is read: its values (a relief's altitudes), or an image, its one sample colored by 256 colors
+/** How a file's tile is read: its values (a relief's altitudes: a COG's, a GeoPackage's), or for a COG an image, its one sample colored by 256 colors
  * from `min` to `max` (none: grey) */
 export type CogRead = 'values' | { rgba?: Uint8Array; min?: number; max?: number };
 
@@ -74,7 +74,8 @@ export type CogTile = ImageBitmap | { values: Float32Array<ArrayBuffer>; width: 
 /** The images as the engine copies them: their alpha straight, their colors as they are */
 const AS_STORED: ImageBitmapOptions = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
 
-/** The tile of a COG at `url` (`cog://<file>/<level>/<column>/<row>`), read and decoded here (in a worker of the map,
+/** The tile of a COG at `url` (`cog://<file>/<level>/<column>/<row>`), or of a GeoPackage's elevations
+ * (`gpkg-elevations://…`, its values only), read and decoded here (in a worker of the map,
  * or in the page without workers); undefined where the file has none */
 export const cogTile = async (
   url: string,
@@ -82,7 +83,7 @@ export const cogTile = async (
   signal: AbortSignal,
   read: CogRead,
 ): Promise<CogTile | undefined> => {
-  if (read === 'values') return withArchives(url, () => readCogValues(url, priority, signal));
+  if (read === 'values') return withArchives(url, () => readFileValues(url, priority, signal));
 
   const tile = await withArchives(url, () =>
     readCogTile(url, priority, signal, read.rgba, read.min ?? 0, read.max ?? 1),

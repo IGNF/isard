@@ -29,7 +29,7 @@ use isard_layers::lidar::style::{ClassStyle, Edl, PointCloudStyle, PointColor, S
 use isard_layers::vector_tiles::layer::VectorTileLayer;
 use isard_layers::vector_tiles::mesh as vector_tiles;
 use isard_layers::xyz::host::FetchFailure;
-use isard_layers::xyz::native::{Image, Images, TileLoader, Tiles, cog_grid, set_images, set_network};
+use isard_layers::xyz::native::{Image, Images, TileLoader, Tiles, cog_grid, geopackage_grid, set_images, set_network};
 use isard_map::camera::Pose;
 use isard_map::camera::tiles::TileId;
 use isard_map::ground::AltitudeReference;
@@ -85,6 +85,17 @@ impl LocalNetwork for Server {
         // A Cloud-Optimized `GeoTIFF`, a range at a time
         if url == COG_URL {
             let file = include_bytes!("../../../tests/fixtures/cog/rgb-lzw.tif").to_vec();
+            let answer = match range {
+                Some(range) => Answer::new(206, copc_range(&file, range)),
+                None => Answer::new(200, file),
+            };
+
+            return Box::pin(std::future::ready(Some(answer)));
+        }
+
+        // A GeoPackage's elevations, a range at a time
+        if url == ELEVATIONS_URL {
+            let file = include_bytes!("../../../tests/fixtures/archives/elevations-float.gpkg").to_vec();
             let answer = match range {
                 Some(range) => Answer::new(206, copc_range(&file, range)),
                 None => Answer::new(200, file),
@@ -395,6 +406,45 @@ fn raster_of_a_cog() {
     let frame = engine.read_frame().expect("a headless frame read back");
 
     compare("raster-of-a-cog", &frame);
+}
+
+/// A `GeoPackage`'s elevations in longitudes and latitudes (`scripts/test/geopackage-elevations-fixture.py`): a slope
+/// from its north-west corner (6° E, 45.5° N), 13.7 m higher a column and 2.3 m a row, cells of a thousandth of a degree
+const ELEVATIONS_URL: &str = "https://gpkg.test/elevations-float.gpkg";
+
+#[test]
+fn a_relief_of_a_geopackage_has_its_altitudes_where_the_file_places_them() {
+    let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
+        Ok(engine) => engine,
+        Err(error) => {
+            no_adapter(&error);
+
+            return;
+        }
+    };
+
+    serve(Rc::new(Server));
+    engine
+        .set_terrain_of_files(
+            &format!(r#"{{"url":"{ELEVATIONS_URL}","fileGrid":0}}"#),
+            vec![geopackage_grid(None)],
+        )
+        .expect("the file's relief");
+    set_camera(&mut engine, 6.08, 45.44, 12.0, 0.0, 0.0);
+    draw_loaded(&mut engine);
+
+    for (lon, lat) in [(6.08, 45.44), (6.07, 45.45), (6.09, 45.43)] {
+        // The columns and rows of cells whose centers are before the position
+        let (column, row) = ((lon - 6.0) / 0.001 - 0.5, (45.5 - lat) / 0.001 - 0.5);
+        let expected = -20.0 + 13.7 * column + 2.3 * row;
+        let altitude = engine.elevation_at(lon, lat).expect("an altitude there");
+
+        // Half a cell's slope: the tile kept on the CPU is coarser than the file
+        assert!(
+            (altitude - expected).abs() < 7.0,
+            "{lon}, {lat}: {altitude}, not {expected}"
+        );
+    }
 }
 
 /// The ground alone: a raster layer over Web Mercator's plane, seen from above and turned, its tiles covering the

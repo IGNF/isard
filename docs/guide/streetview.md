@@ -94,6 +94,23 @@ from its place (`setFirstPerson` at its `lonLat` and `heading`), the photo lies 
 photos before and after it in its sequence (`previous`, `next`). Panoramax's API answers any page; another instance
 than the IGN's is given as `api` (`panoramaxStyle(api)`, `panoramaxPicture(id, api)`).
 
+Its photos and sequences are filtered by date or kind with `setFilter`, MapLibre's: the vector tiles give each photo its
+`type` (`flat` or `equirectangular`) and the time it was taken, `ts`, each sequence its `type` and its `date` (the
+style lists them, `metadata['panoramax:fields']`). Dates are ISO texts, compared in their order:
+
+```ts
+await photos.ready; // the style loaded
+
+// The 360° photos taken since 2024, and their sequences
+const is360 = ['==', ['get', 'type'], 'equirectangular'];
+
+photos.setFilter('geovisio_pictures', ['all', is360, ['>=', ['get', 'ts'], '2024-01-01']]);
+photos.setFilter('geovisio_sequences', ['all', is360, ['>=', ['get', 'date'], '2024-01-01']]);
+photos.setFilter('geovisio_pictures', null); // every photo again
+```
+
+The density shown far away (`geovisio_grid`) counts every photo, whatever these filters.
+
 ### 360° photos at street level
 
 A 360° photo (an equirectangular image) is a panorama of one camera that sees all round: `addPanoramas({ photos })`

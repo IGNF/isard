@@ -140,6 +140,27 @@ impl Engine {
             .map_err(|e| crate::host::Error::from(format!("isard: setVectorLayoutProperty: {e}")))
     }
 
+    /// Filter of style layer `layer` of a vector tile layer set to `filter` (JSON text; `null`: every feature of its
+    /// source layer), as MapLibre's `setFilter`: its tiles cut again, unless it is the filter it had
+    ///
+    /// # Errors
+    ///
+    /// `filter` is not JSON or not a filter (`VectorTileLayer::set_filter`), or the layer draws no style layer `layer`
+    #[wasm_bindgen(js_name = setVectorFilter)]
+    pub fn set_vector_filter(&mut self, id: u32, layer: &str, filter: &str) -> Result<(), crate::host::Error> {
+        let filter = Json::parse(filter)
+            .map_err(|e| crate::host::Error::from(format!("isard: setVectorFilter: not JSON (byte {})", e.at)))?;
+
+        self.map_view
+            .layered
+            .vector_tiles
+            .set_filter(&mut self.map_view.layered.map.layers, id, layer, filter)
+            .map_err(|e| crate::host::Error::from(format!("isard: setVectorFilter: {e}")))?;
+        (self.map_view.redraw)();
+
+        Ok(())
+    }
+
     /// Whether a vector tile layer is shown at all (`setVisible`)
     #[wasm_bindgen(js_name = setVectorLayerShown)]
     pub fn set_vector_layer_shown(&mut self, id: u32, shown: bool) {

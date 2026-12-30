@@ -727,6 +727,8 @@ export class VectorLayer extends VectorLayerBase {
   private facades: boolean;
   /** The paint properties set, by style layer (`setPaintProperty`), sent again to an engine made anew */
   private readonly paint = new Map<string, Record<string, Json>>();
+  /** The filter set, by style layer (`setFilter`), sent again to an engine made anew */
+  private readonly filter = new Map<string, Json>();
 
   /** @internal Made and placed by its maker (`VectorTiles.vectors`) */
   constructor(map: GeoMap, tiles: VectorTiles, options: VectorsOptions) {
@@ -763,6 +765,20 @@ export class VectorLayer extends VectorLayerBase {
     return this.propertyOf(this.paint.get(layer), 'paint', layer, name);
   }
 
+  /** A style layer's filter */
+  setFilter(layer: string, filter: Json): void {
+    this.checkStyleLayer(layer);
+    if (this.styleSent()) this.map.engine.setVectorFilter(this.id, layer, JSON.stringify(filter ?? null));
+    this.filter.set(layer, filter ?? null);
+    this.propertiesChanged();
+    this.map.requestRender();
+  }
+
+  /** The filter of style layer `layer`: as set (`setFilter`), else as the style has it; undefined: none */
+  getFilter(layer: string): Json | undefined {
+    return this.valueOf(this.filter, 'filter', layer);
+  }
+
   /** @internal Its settings to the engine (a layer created, on an engine made anew too) */
   protected applySettings(engine: Engine, id: number): void {
     engine.setFacades(id, this.facades);
@@ -777,11 +793,22 @@ export class VectorLayer extends VectorLayerBase {
         engine.setVectorPaintProperty(id, layer, name, JSON.stringify(value));
       });
     });
+    this.filter.forEach((value, layer) => {
+      if (!this.drawsStyleLayer(layer)) return;
+      try {
+        engine.setVectorFilter(id, layer, JSON.stringify(value));
+      } catch (error) {
+        // Set before the style was there to check it: not kept, the others still sent
+        console.warn(String(error));
+        this.filter.delete(layer);
+        this.propertiesChanged();
+      }
+    });
   }
 
   /** @internal The properties set to style layer `layer`, by group */
-  protected propertiesSet(layer: string): Record<'paint', Record<string, Json>> {
-    return { paint: this.paint.get(layer) ?? {} };
+  protected propertiesSet(layer: string): { paint: Record<string, Json>; filter: Json | undefined } {
+    return { paint: this.paint.get(layer) ?? {}, filter: this.filter.get(layer) };
   }
 }
 

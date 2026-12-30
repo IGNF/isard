@@ -161,6 +161,31 @@
             "engine": "setVectorPaintProperty",
             "companion": "restyled"
           }
+        },
+        {
+          "name": "set_filter",
+          "export": "set_filter",
+          "doc": "A style layer's filter",
+          "async": false,
+          "flags": [],
+          "returns": null,
+          "params": [
+            {
+              "name": "layer",
+              "type": "String"
+            },
+            {
+              "name": "filter",
+              "type": "Json",
+              "api": {
+                "ts": "Json"
+              }
+            }
+          ],
+          "api": {
+            "keyed": "filter",
+            "engine": "setVectorFilter"
+          }
         }
       ]
     },
