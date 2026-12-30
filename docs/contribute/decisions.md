@@ -21,9 +21,8 @@ world (network, files, clock, threads, GPU, browser), behind ports.
 ## Why Rust, and an engine of its own
 
 - **One implementation for the page, a native application and the command line.** The map, its layers and the renderer
-  are the same crates in the three: compiled to WebAssembly in a page, natively in `apps/native`, and used on files by
-  `apps/tools`, which prepares data with the projections and the geoid the map places it by. A library in JavaScript
-  would have to be written again for a native host.
+  are the same crates in a page, compiled to WebAssembly, and in `apps/native`. The command line (`apps/tools`) prepares
+  files with the projections and the geoid the map uses.
 - **Rules checked by the compiler and by Cargo**: a pure crate cannot reach the GPU or the browser, its dependencies say
   so (`scripts/lint/dependency-rule.ts`), and it is tested natively, without a browser.
 - **three.js is not the renderer** because the renderer must be replaceable and run without a browser: the same draw lists
