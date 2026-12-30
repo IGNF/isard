@@ -509,12 +509,6 @@ impl NetworkLayer {
         &self.list
     }
 
-    /// How the halo is drawn this frame
-    #[must_use]
-    fn halo(&self) -> Halo {
-        self.halo
-    }
-
     /// The bindings of the pass of `slot` (0 the lines, 1 the halo)
     fn group_bindings(&self, slot: u32) -> Bindings<'_> {
         Bindings::Network {

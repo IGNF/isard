@@ -438,19 +438,6 @@ impl VectorLayer {
         }
     }
 
-    /// Another source: its tree let go (every request cancelled, every tile released), a new empty one in its place;
-    /// what the source's tasks and the GPU are left to do
-    pub fn new_tree(&mut self) -> isard_graphic_engine::streaming::Work<Tile> {
-        self.streaming.release_all();
-
-        let work = self.streaming.take_work();
-
-        self.streaming = Streaming::new(glam::DVec3::ZERO, 1.0, KEPT_BYTES);
-        self.drawn.clear();
-
-        work
-    }
-
     /// The tiles held but not drawn, each with its node: what the map's memory budget may let go of
     pub fn kept(&self) -> impl Iterator<Item = (u32, &Tile)> {
         (0..self.streaming.tree().len() as u32).filter_map(|node| {
@@ -823,7 +810,7 @@ impl VectorLayer {
     /// The bytes of source tile `source` (its level, column and row) kept by one of its tiles, drawn or kept: its
     /// tiles past the source's deepest level share them
     #[must_use]
-    pub fn source_tile(&self, source: [u32; 3]) -> Option<std::sync::Arc<[u8]>> {
+    pub fn kept_source(&self, source: [u32; 3]) -> Option<std::sync::Arc<[u8]>> {
         (0..self.streaming.tree().len() as u32)
             .filter_map(|node| self.streaming.content(node)?.features_read.as_ref())
             .find(|read| read.source_tile == source)
