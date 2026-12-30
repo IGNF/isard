@@ -111,7 +111,7 @@ const PARTS: Part[] = [
     w: 170,
     h: 64,
     info: 'HTML over the canvas, positioned after each frame from the camera: markers, popups, 3D panels, controls.',
-    files: ['packages/typescript/src/ui/', 'packages/typescript/src/map/overlay-host.ts'],
+    files: ['packages/ui/src/', 'packages/typescript/src/map/overlay-host.ts'],
   },
   {
     id: 'loader',

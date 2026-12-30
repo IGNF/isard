@@ -96,12 +96,25 @@
         "packages/typescript/src/military.ts",
         "packages/typescript/src/react/index.ts",
         "packages/typescript/src/react/index.hand-written.ts",
+        "packages/ui/src/index.ts",
+        "packages/ui/src/react/index.ts",
         "scripts/build/api/model.ts"
       ],
       "linter": {
         "rules": {
           "performance": {
             "noBarrelFile": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["packages/typescript/src/ui/*.ts", "docs/reference.ts"],
+      "linter": {
+        "rules": {
+          "performance": {
+            "noBarrelFile": "off",
+            "noReExportAll": "off"
           }
         }
       }

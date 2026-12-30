@@ -5,8 +5,8 @@
  * `options`, the map awaited from it (`ready`).
  */
 
-import { Marker, NavigationControl, Popup } from 'isard';
 import { defineIsardMap } from 'isard/element';
+import { Marker, NavigationControl, Popup } from 'isard/ui';
 import { mapElement } from '../../shared/page.ts';
 
 const VINCENNES: [number, number] = [2.4358, 48.8427];

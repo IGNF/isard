@@ -1,11 +1,12 @@
 /** `<Popup>`: a box of JSX content at a position or on a `<Marker>` */
 
+import type { LonLat } from 'isard';
+import { useMap } from 'isard/react';
 import { type ReactNode, useContext, useLayoutEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import type { LonLat } from '../types.ts';
-import { Popup as PopupHandle, type PopupOptions } from '../ui/overlay.ts';
-import { defined } from '../util/defined.ts';
-import { MarkerContext, useMap } from './context.ts';
+import { defined } from '../defined.ts';
+import { Popup as PopupHandle, type PopupOptions } from '../overlay.ts';
+import { MarkerContext } from './marker-context.ts';
 
 export interface PopupProps extends PopupOptions {
   /** Its position; in a `<Marker>`, the marker's */

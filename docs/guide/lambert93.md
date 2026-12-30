@@ -20,7 +20,7 @@ relative to the camera, centimetres at any zoom). The map itself can also be dra
 ## Coordinates, grid, north
 
 ```ts
-import { CoordinatesControl, NavigationControl, SearchControl } from 'isard';
+import { CoordinatesControl, NavigationControl, SearchControl } from 'isard/ui';
 
 map.addCrsGrid({ crs: 'EPSG:2154' }); // the kilometric grid, labelled, its step fitted to the zoom
 map.addControl(new CoordinatesControl({ crs: 'EPSG:2154' }), 'bottom-left'); // the pointer's X and Y; a click copies them

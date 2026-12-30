@@ -3,10 +3,8 @@ import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { mapHarness } from '../shared/map-harness.ts';
 
 const { GeoMap, create } = await mapHarness();
-const { controlOf } = await import('../../src/ui/control-spec.ts');
-const { AttributionControl, NavigationControl } = await import('../../src/ui/controls.ts');
-const { ScaleControl } = await import('../../src/ui/scale.ts');
-const { SearchControl } = await import('../../src/ui/search.ts');
+const { controlOf, NavigationControl, ScaleControl, SearchControl } = await import('isard/ui');
+const { AttributionControl } = await import('../../src/map/attribution-control.ts');
 
 /** The names of the spied methods, in the order they were first called */
 const calledInOrder = (spies: Record<string, { mock: { invocationCallOrder: number[] } }>): string[] =>

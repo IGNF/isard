@@ -2,7 +2,12 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "lib": ["ES2022", "WebWorker"],
-    "types": []
+    "types": [],
+    "paths": {
+      "isard": ["../typescript/src/index.ts"],
+      "isard/react": ["../typescript/src/react/index.ts"],
+      "isard/ui": ["../ui/src/index.ts"]
+    }
   },
   "include": [
     "src/workers/decoder.worker.ts",

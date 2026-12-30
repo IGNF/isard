@@ -5,8 +5,8 @@
  * (`isard_analysis::visibility::clip::handles`); here they are drawn and the pointer followed.
  */
 
+import type { Positioned } from '../map/overlay-host.ts';
 import type { ClipVolume, LonLat, Point } from '../types.ts';
-import type { Positioned } from '../ui/overlay.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 
 const SVG = 'http://www.w3.org/2000/svg';

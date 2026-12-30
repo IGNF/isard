@@ -1,7 +1,7 @@
 {
   "$schema": "https://typedoc-plugin-markdown.org/schema.json",
-  "entryPoints": ["../packages/typescript/src/index.ts"],
-  "tsconfig": "../packages/typescript/tsconfig.json",
+  "entryPoints": ["reference.ts"],
+  "tsconfig": "tsconfig.reference.json",
   "out": "reference",
   "plugin": ["typedoc-plugin-markdown", "typedoc-vitepress-theme"],
   "docsRoot": ".",
@@ -12,8 +12,14 @@
   "hideBreadcrumbs": true,
   "hidePageHeader": true,
   "useCodeBlocks": true,
-  "sidebar": { "pretty": true },
-  "validation": { "notExported": true, "invalidLink": true, "notDocumented": false },
+  "sidebar": {
+    "pretty": true
+  },
+  "validation": {
+    "notExported": true,
+    "invalidLink": true,
+    "notDocumented": false
+  },
   "intentionallyNotExported": [],
   "treatWarningsAsErrors": false
 }

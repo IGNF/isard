@@ -4,7 +4,7 @@
  * examples' StackBlitz projects (docs/public/stackblitz, scripts/docs/stackblitz.ts) and what the sandbox runs them with
  * (docs/public/sandbox, scripts/docs/sandbox.ts).
  */
-import { copyFileSync, cpSync, rmSync } from 'node:fs';
+import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import './stackblitz.ts';
 import './sandbox.ts';
@@ -20,8 +20,14 @@ cpSync(join(root, 'examples'), target, {
     !/node_modules|\.tsx?$|package\.json|tsconfig|README|\/zz-/.test(source.slice(root.length)) ||
     source.endsWith('.d.ts'),
 });
-// The Python examples' live pages replay their snapshot through the notebook widget's own script
-copyFileSync(join(root, 'packages/python/src/isard_map/static/widget.js'), join(target, 'python/live/widget.js'));
+// The Python examples' live pages replay their snapshot through the notebook widget's own script, on the isard this site
+// serves (its sandbox's), not on the version published on jsDelivr: main may be ahead of it
+const widget = readFileSync(join(root, 'packages/python/src/isard_map/static/widget.js'), 'utf8');
+const onSite = widget.replace(/https:\/\/cdn\.jsdelivr\.net\/npm\/isard@[^/]+\/dist\//g, '../../../sandbox/isard/');
+
+if (onSite === widget)
+  throw new Error("widget.js: isard's address on jsDelivr not found, the live pages would keep it");
+writeFileSync(join(target, 'python/live/widget.js'), onSite);
 console.log(`examples copied to ${target}`);
 
 writeSchema();

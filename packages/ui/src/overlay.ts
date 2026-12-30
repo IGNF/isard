@@ -3,14 +3,10 @@
  * (camera moves, finer relief arriving), with a CSS transform from `map.project`: the browser only composites them,
  * nothing is laid out again.
  */
-import { MapListeners } from '../map/events.ts';
-import type { GeoMap } from '../map.ts';
-import type { LonLat, Point } from '../types.ts';
-import { RAD } from '../util/geo.ts';
 
-/** Which part of the element sits on the position */
-export type Anchor =
-  'center' | 'top' | 'bottom' | 'left' | 'right' | 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+import { type Anchor, type GeoMap, type LonLat, MapListeners, type Point } from 'isard';
+import { RAD } from './angles.ts';
+import { styleWidgets } from './style-sheet.ts';
 
 const ANCHOR_TRANSLATE: Record<Anchor, string> = {
   center: 'translate(-50%, -50%)',
@@ -42,12 +38,6 @@ const ANCHOR_POINT: Record<Anchor, [string, string]> = {
 const MARGIN = 500;
 /** A press on a draggable marker that moves less than this (CSS pixels) is a click */
 const DRAG_TOLERANCE = 3;
-
-/** @internal What the map places after each frame */
-export interface Positioned {
-  /** Places the overlay for the current camera; `size` is the canvas size in CSS pixels */
-  position(size: Point): void;
-}
 
 /** The `display` of its own of each element hidden out of the view, given back when it is seen again */
 const ownDisplay = new WeakMap<HTMLElement, string>();
@@ -263,6 +253,7 @@ export class Marker {
     // From another map: off it first (its popup with it); a popup opened before the marker is added stays open
     if (this.map) this.remove();
     this.map = map;
+    styleWidgets(map);
     map.attachOverlay(this, this.element);
 
     return this;
@@ -297,7 +288,7 @@ export class Marker {
 
     this.stem.style.display = '';
     this.stem.style.height = `${Math.hypot(dx, dy)}px`;
-    this.stem.style.transform = `rotate(${Math.atan2(dy, dx) - Math.PI / 2}RAD)`;
+    this.stem.style.transform = `rotate(${Math.atan2(dy, dx) - Math.PI / 2}rad)`;
   }
 
   private local(e: PointerEvent): Point | undefined {
@@ -507,6 +498,7 @@ export class Popup {
     if (this.map === map) return this;
     this.remove();
     this.map = map;
+    styleWidgets(map);
     map.attachOverlay(this, this.container);
     if (this.closeOnClick) {
       // Once the click's listeners are done: a popup opened by a map click must not be closed by that same click
@@ -624,6 +616,7 @@ export class Panel {
     // From another map: off it first
     if (this.map) this.remove();
     this.map = map;
+    styleWidgets(map);
     map.attachOverlay(this, this.element);
 
     return this;
@@ -646,7 +639,7 @@ export class Panel {
 
     const [w, h] = this.size;
     const ground = map.elevationAt(this.lonLat) ?? 0;
-    const local = map.engine.localMatrix(this.lonLat[0], this.lonLat[1], ground);
+    const local = map.localMatrix(this.lonLat, ground);
     // The element's pixels to the local frame (metres, x east, y north, z up): its bottom edge centered on the
     // position, `height` up, facing `heading`, leant back by `pitch`
     const [hd, pt] = [this.heading * RAD, this.pitch * RAD];

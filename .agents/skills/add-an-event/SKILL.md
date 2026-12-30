@@ -19,7 +19,7 @@ web host layer.
    ```
 3. **Use the typed emitter that exists**: `MapListeners` (`packages/typescript/src/map/events.ts:9`). A listener that
    throws is reported and stops neither the others nor the frame. For a layer, reuse this form rather than writing
-   another one (a second one already exists, `Emitter`, in `ui/overlay.ts`: do not multiply them).
+   another one.
 4. **`on` returns the function that removes the listener**: `const off = map.on('move', …)`. Every `on` set by a layer
    has its `off` in `whenRemoved` or `stopWith` (`lifecycle`).
 5. **Test it**: the action, then the listener received the expected state; after `off`, it receives nothing more.

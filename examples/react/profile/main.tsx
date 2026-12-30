@@ -5,7 +5,8 @@
  * when finer relief has loaded (`useMapEvent('idle')`), and drawn as an SVG chart (`shared/profile.ts`).
  */
 import type { FeatureCollection, LonLat } from 'isard';
-import { IsardMap, Layer, Marker, useMap, useMapRedraw } from 'isard/react';
+import { IsardMap, Layer, useMap, useMapRedraw } from 'isard/react';
+import { Marker } from 'isard/ui/react';
 import { type PointerEvent, useCallback, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';

@@ -7,6 +7,9 @@ as it grew), models along paths, the winds' hours, the sun.
 ::: code-group
 
 ```ts [TypeScript]
+import { GeoMap } from 'isard';
+import { TimeControl } from 'isard/ui';
+
 const map = await GeoMap.create(container, { time: new Date('1950-01-01') });
 
 map.addRaster({ url: 'https://…/{time}/{z}/{x}/{y}.png', time: { times: [new Date('1950-01-01'), new Date('2000-01-01')] } });

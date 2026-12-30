@@ -7,8 +7,9 @@
  * Lambert-93's rectangle, shaded: the two grids part away from Paris, the rectangle bends, as each view draws them. The map itself drawn flat in Lambert-93 (as
  * iTowns' `PlanarView`), its kilometric grid then square, in Web Mercator, or on the globe.
  */
-import { CoordinatesControl, GeoMap, NavigationControl, type RasterLayer } from 'isard';
+import { GeoMap, type RasterLayer } from 'isard';
 import { geoplateformeWfs, geoplateformeWmts, IGN_ATTRIBUTION } from 'isard/geoplateforme';
+import { CoordinatesControl, NavigationControl } from 'isard/ui';
 import { element } from '../shared/page.ts';
 
 const map = await GeoMap.create(element('map'), {

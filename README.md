@@ -175,6 +175,7 @@ bindings/engine/                the page's engine: the map and its layers export
 bindings/                       the WebAssembly modules loaded apart: decoders, projections, services
 apps/tools/                     the command line isard: data reprojected, heights, panoramas prepared before the map  tested natively
 packages/typescript/            the npm package isard: GeoMap, layer handles, overlays, workers
+packages/ui/                    isard/ui, in the same npm package: markers, popups, panels, controls, their React components
 packages/python/                the Python package isard-map: the map as a Jupyter widget (anywidget)
 apps/                           the demo, the viewer (local files, a bridge for other apps), the benchmark, the Expo app (mobile/),
                                 the native app (native/: the same crates in a window on Metal, Vulkan or DirectX 12, no browser)

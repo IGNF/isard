@@ -19,6 +19,7 @@ apps/tools/                     the native command line `isard`: data prepared b
                                 heights, panorama attitudes), the projections checked against PROJ; each crate played on its own
                                 (a file inspected, the tiles a camera chooses, a layer's draw list)
 packages/typescript/            the npm package isard: GeoMap, layer handles, overlays, workers, isard/react
+packages/ui/                    isard/ui, in the same npm package: markers, popups, panels, controls, their React components
 packages/python/                the Python package isard-map (PyPI): the map as a Jupyter widget, a page driven by messages
                                 in it (js/widget.ts, bundled into src/isard_map/static/widget.js)
 apps/demo/                      the demo; apps/bench/: isard, iTowns and 3DTilesRendererJS on the same scenario; apps/viewer/: the
@@ -64,13 +65,14 @@ packages/typescript/src/
   map/          GeoMap's parts: the layers' order, overlays and controls, frame loop, hover picking, engines,
                 the canvas, credits, the description of a map, effects, immersive sessions. The page's `MapModel`
                 (bindings/map) keeps the layers' order, the clock and the sun across its engines; `clock.ts` is only
-                the frame glue over it; `description-state.ts` brings the map to another description (`setSpec`)
+                the frame glue over it; `description-state.ts` brings the map to another description (`setSpec`);
+                `gestures.ts` reads the mouse, touch and keys; `style-sheet.ts`, the CSS of what the map puts in the page
   layers/       the layers' base (layers.ts), custom and shader layers
   style/        a MapLibre style's types (style.ts) and the values of a style for the features the page lists (values.ts:
                 its expressions evaluated in Rust, isard-layers::feature_layers::values)
   decoding/     the workers: the tasks' protocol (tasks.ts), the page's pool (task-pool.ts), what a worker does with a task
                 (task-runner.ts), the modules' loading (task-modules.ts)
-  ui/           markers, popups, panels, controls, their CSS, the mouse, touch and keys
+  ui/           the entries of isard/ui: the widgets themselves are packages/ui
   util/         Web Mercator on the page (geo.ts), colors, requests (the page's headers: requests.ts; those that
                 fail: fetch.ts), GeoJSON's types, guards of outside data, an LRU
   bind/         what the framework bindings share, free of any framework: a layer's changes, their order

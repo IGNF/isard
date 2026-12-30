@@ -1,9 +1,8 @@
 /** The scale bar: a round length (1, 2 or 5 times a power of ten) and its width on the map, at its center; the map
  * module computes both and the text (`isard_widgets::scale`), this control draws them */
 
-import { lengthLabel, scaleBar } from '../map/module.api.ts';
-import type { GeoMap } from '../map.ts';
-import type { Control } from './controls.ts';
+import { type Control, type GeoMap, lengthLabel, scaleBar } from 'isard';
+import { styleWidgets } from './style-sheet.ts';
 
 export interface ScaleOptions {
   /** Longest bar, CSS pixels (default 100) */
@@ -20,6 +19,8 @@ export class ScaleControl implements Control {
   }
 
   onAdd(map: GeoMap): HTMLElement {
+    styleWidgets(map);
+
     const element = document.createElement('div');
 
     element.className = 'isard-ctrl-scale';

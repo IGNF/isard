@@ -7,6 +7,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Breaking changes
 
+- **The widgets are in `isard/ui`**, in the same npm package: `NavigationControl`, `ScaleControl`, `SearchControl`,
+  `CoordinatesControl`, `MinimapControl`, `TimeControl`, `Marker`, `Popup`, `Panel`, `typedCoordinates`, `controlOf` and
+  their types are imported from `isard/ui`, no longer from `isard`; the React components `Marker`, `Popup` and `Panel`,
+  their `…Props` and `…Handle` types from `isard/ui/react`, no longer from `isard/react`. `AttributionControl`, the `Control` interface and
+  `isard/react`'s `Control` do not move, nor do the `controls` option, `<isard-map>` and Python: a map described with
+  controls loads `isard/ui` by itself. `map.setSpec` places the first ones once it is loaded, its
+  layers not waiting for it.
+
 - Python: `m.add(kind, handle, id='…')`, with data the page holds, raises `ValueError`: the id was ignored. Keep the
   layer returned.
 
@@ -269,6 +277,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- What `isard/ui` is written with is public, for a control or an overlay of yours: `map.attachOverlay`, `detachOverlay`,
+  `positionOverlay` and `Positioned`, `map.localMatrix`, `map.assetsUrl`, `controlButton`, `addStyle`, `MapListeners`,
+  `prepareServices`, `scaleBar` (`ScaleBarShown`), `minimapView` (`MinimapCamera`), `minimapOutline`, `stepAtOrBefore`, `coordinatesText`,
+  `utmCoordinatesText`, `mgrsCoordinatesText`. `map.addControl` does nothing on a destroyed map.
+
 - `setFilter(layer, filter)` and `getFilter(layer)` on a vector layer (Python: `set_filter`), as MapLibre's: the
   features a style layer draws, changed after its creation. Panoramax's photos and sequences are filtered with it by
   date or kind (360° or flat).
@@ -379,6 +392,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - The examples *3D Tiles in Draco* and, with both grids side by side, *Lambert-93*.
 
 ### Changed
+
+- Native network: HTTPS by aws-lc, `ureq`'s and `rustls`'s default (post-quantum key exchange), no longer by ring.
 
 - In a tilted view, the texts along lines (street and river names) lie on the ground, as MapLibre draws them, instead of
   facing the screen: a street running away from the camera shows its name where it had no room for it. A style that says

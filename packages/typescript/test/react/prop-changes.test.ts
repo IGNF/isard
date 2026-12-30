@@ -8,9 +8,6 @@ import type { GeoMap } from '../../src/map.ts';
 import { CustomLayer } from '../../src/react/CustomLayer.tsx';
 import { MapContext } from '../../src/react/context.ts';
 import { type MapEventProps, useMapEvents } from '../../src/react/IsardMap.tsx';
-import { Panel, type PanelProps } from '../../src/react/Panel.tsx';
-import type { LonLat } from '../../src/types.ts';
-import type { Panel as PanelHandle } from '../../src/ui/overlay.ts';
 import { mounted } from './react-page.ts';
 
 /** A component on a map, given its props by `render` */
@@ -87,30 +84,4 @@ test('a custom layer made anew keeps the order it was given last', async () => {
   await render({ layer: { ...drawing }, order: 5 });
   expect(placed).toEqual([0, 5]);
   await unmount();
-});
-
-test("a panel's prop taken away goes back to its default", async () => {
-  const shown: unknown[] = [];
-  const read = (panel: PanelHandle) =>
-    ['width', 'heading', 'pitch', 'height'].map((name) => Reflect.get(panel, name) as number);
-  const map = {
-    positionOverlay: (panel: PanelHandle) => shown.push(read(panel)),
-    // Put on the map after its first placement
-    attachOverlay: (panel: PanelHandle) => shown.push(read(panel)),
-    detachOverlay: () => undefined,
-  };
-  const { render, unmount } = onMap<PanelProps>(map, Panel);
-  const at = { lonLat: [2, 48] as LonLat, width: 4 };
-  const { ownerDocument } = mounted().element;
-
-  Reflect.set(globalThis, 'document', ownerDocument);
-  try {
-    await render({ ...at, heading: 90, pitch: 10, height: 3 });
-    expect(shown.at(-1)).toEqual([4, 90, 10, 3]);
-    await render(at);
-    expect(shown.at(-1)).toEqual([4, 0, 0, 0]);
-    await unmount();
-  } finally {
-    Reflect.deleteProperty(globalThis, 'document');
-  }
 });

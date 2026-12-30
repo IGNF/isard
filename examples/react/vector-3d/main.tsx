@@ -4,18 +4,8 @@
  * evening's sun and its shadows (`sun`). A click picks a feature and names its style layer.
  */
 import { type LonLat, OPENFREEMAP_STYLES, type VectorLayer } from 'isard';
-import {
-  Furniture,
-  Geometry,
-  IsardMap,
-  Labels,
-  Lamps,
-  Popup,
-  Trees,
-  useMap,
-  useMapEvent,
-  VectorTiles,
-} from 'isard/react';
+import { Furniture, Geometry, IsardMap, Labels, Lamps, Trees, useMap, useMapEvent, VectorTiles } from 'isard/react';
+import { Popup } from 'isard/ui/react';
 import { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';

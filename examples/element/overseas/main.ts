@@ -7,9 +7,9 @@
  * set before, the map awaited from it (`ready`).
  */
 
-import { CoordinatesControl, NavigationControl } from 'isard';
 import { defineIsardMap } from 'isard/element';
 import { IGN_ATTRIBUTION } from 'isard/geoplateforme';
+import { CoordinatesControl, NavigationControl } from 'isard/ui';
 import { mapElement } from '../../shared/page.ts';
 
 const view = mapElement();

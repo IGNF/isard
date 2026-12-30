@@ -53,7 +53,7 @@
  *   number, a page threw or a build failed.
  */
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { cpus, loadavg, tmpdir } from 'node:os';
+import { cpus, homedir, loadavg, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { $ } from 'bun';
 import { readArgs } from '../shared/args.ts';
@@ -530,6 +530,8 @@ const main = async () => {
   if (head === commit) console.log('\nThe checkout is main itself: the table shows the noise alone');
 
   const sides = { branch: root, main: MAIN };
+  const withoutPaths = (text: string): string =>
+    text.replaceAll(sides.branch, '<branch>').replaceAll(sides.main, '<main>').replaceAll(homedir(), '~');
   const outputs: { run: number; side: keyof typeof sides; command: string; output: string }[] = [];
   const order = (run: number): (keyof typeof sides)[] => (run % 2 ? ['branch', 'main'] : ['main', 'branch']);
   // The checkout's scripts measure both sides (`--root`: main's build served), so that the same tool measures both
@@ -598,12 +600,13 @@ const main = async () => {
       '```',
       '',
       '## Raw outputs',
+      // Posted on the pull request: the two checkouts by their names, not their paths on this machine
       ...outputs.flatMap((o) => [
         '',
-        `### Run ${o.run}, ${o.side}: \`${o.command}\``,
+        `### Run ${o.run}, ${o.side}: \`${withoutPaths(o.command)}\``,
         '',
         '```text',
-        o.output.trimEnd(),
+        withoutPaths(o.output.trimEnd()),
         '```',
       ]),
       '',

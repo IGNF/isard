@@ -1,4 +1,4 @@
-/** What the components of a map share: the map, the order of their layers, the swipe and the marker
+/** What the components of a map share: the map, the order of their layers, the swipe
  * around; the hooks */
 
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
@@ -6,8 +6,7 @@ import type { LayerOrder } from '../bind/layers.ts';
 import type { VectorTiles } from '../cartography/vectortiles.ts';
 import type { Layer as LayerHandle } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
-import type { LonLat, MapEvents } from '../types.ts';
-import type { Marker as MarkerHandle } from '../ui/overlay.ts';
+import type { MapEvents } from '../types.ts';
 
 export interface Binding {
   map: GeoMap;
@@ -24,9 +23,6 @@ export interface SwipeGroup {
 }
 
 export const SwipeContext = createContext<SwipeGroup | undefined>(undefined);
-
-/** The marker of a `<Marker>` around and its position (a `<Popup>` in it opens on its click, at that position) */
-export const MarkerContext = createContext<{ marker: MarkerHandle; lonLat: LonLat } | undefined>(undefined);
 
 /** The vector tiles of the `<VectorTiles>` around, once the map is there */
 export const VectorTilesContext = createContext<VectorTiles | undefined>(undefined);

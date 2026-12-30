@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'bun:test';
+import { typedCoordinates } from 'isard/ui';
 import { addCrsGrid, addMgrsGrid, type CrsGridHost } from '../../src/cartography/coordinate-grids.ts';
 import type { Feature } from '../../src/data/features.ts';
 import { getCrs } from '../../src/geodesy/geodesy.api.ts';
-import { typedCoordinates } from '../../src/ui/search.ts';
 
 /** A map over Paris, its view `bounds`, its layers holding their data now (in the order they were added), and how
  * many times each kind of layer had its data set */

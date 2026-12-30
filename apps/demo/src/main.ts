@@ -3,16 +3,8 @@
  * 3D Tiles, the worldwide relief, and the loading counters of every layer. URL parameters: ?projection=mercator, ?workers=0 (3D Tiles
  * decoded on the main thread, to compare), ?terrain=1 (relief on from the start).
  */
-import {
-  type Basemap,
-  GeoMap,
-  type LonLat,
-  Marker,
-  NavigationControl,
-  Popup,
-  type Projection,
-  type Tiles3dLayer,
-} from 'isard';
+import { type Basemap, GeoMap, type LonLat, type Projection, type Tiles3dLayer } from 'isard';
+import { Marker, NavigationControl, Popup } from 'isard/ui';
 
 declare global {
   interface Window {

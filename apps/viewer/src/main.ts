@@ -12,11 +12,11 @@ import {
   type FeatureFile,
   type FeatureFileFormat,
   GeoMap,
-  NavigationControl,
   PointCloudLayer,
 } from 'isard';
 import pkg from 'isard/package.json' with { type: 'json' };
 import { reproject } from 'isard/projections';
+import { NavigationControl } from 'isard/ui';
 import { Bridge } from './bridge.ts';
 import { Layers, readFeatures } from './layers.ts';
 import {

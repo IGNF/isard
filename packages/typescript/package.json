@@ -69,6 +69,16 @@
       "types": "./dist/react/index.d.ts",
       "default": "./dist/react/index.js"
     },
+    "./ui": {
+      "isard-source": "./src/ui/index.ts",
+      "types": "./dist/ui/index.d.ts",
+      "default": "./dist/ui/index.js"
+    },
+    "./ui/react": {
+      "isard-source": "./src/ui/react.ts",
+      "types": "./dist/ui/react/index.d.ts",
+      "default": "./dist/ui/react/index.js"
+    },
     "./vite": {
       "types": "./vite.d.ts",
       "default": "./vite.js"

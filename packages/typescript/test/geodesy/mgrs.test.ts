@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
+import { typedCoordinates } from 'isard/ui';
 import { addMgrsGrid, type MgrsGridHost } from '../../src/cartography/coordinate-grids.ts';
 import type { Feature } from '../../src/data/features.ts';
 import { fromMgrs, fromUtm, latitudeBand, toMgrs, toUtm, utmZone } from '../../src/geodesy/geodesy.api.ts';
 import type { LonLat } from '../../src/types.ts';
-import { typedCoordinates } from '../../src/ui/search.ts';
 
 /**
  * Reference points: longitude, latitude, then the zone's easting and northing from PROJ 9.8 (`cs2cs EPSG:4326

@@ -4,7 +4,8 @@
  * (they could go over a flood layer of the application). And the style's own water layers
  * (`vectors()`): sharp at any zoom, recolored without cutting the tiles again, a river picked by a click.
  */
-import { GeoMap, Popup } from 'isard';
+import { GeoMap } from 'isard';
+import { Popup } from 'isard/ui';
 import { element } from '../shared/page.ts';
 
 const map = await GeoMap.create(element('map'), {

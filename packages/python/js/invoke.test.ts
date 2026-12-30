@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { Invoker, plain } from './invoke.ts';
+import { evaluate, Invoker, plain } from './invoke.ts';
 
 const call = (method: string) => ({ target: 'map', method, args: [] });
 
@@ -89,4 +89,12 @@ test('an answer that contains itself is an error, unless the app does not ask fo
 
   await expect(invoker.run(call('loop'))).rejects.toThrow('isard: an answer nested more than');
   expect(await invoker.run({ ...call('loop'), answer: false })).toBeUndefined();
+});
+
+test("a widget is made by its name, as a class of isard's, and found by an app's own JavaScript", async () => {
+  const invoker = new Invoker({}, () => {});
+  const made = (method: string) => invoker.run({ target: 'module:isard', method, args: [], construct: true });
+
+  await Promise.all(['NavigationControl', 'ScaleControl', 'TimeControl', 'AttributionControl'].map(made));
+  expect(evaluate('typeof isard.Marker + typeof isard.GeoMap', {})).toBe('functionfunction');
 });

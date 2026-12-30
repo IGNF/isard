@@ -5,7 +5,8 @@
  * arrive) and drawn as a chart, with the line's length, its lowest and highest points, what it climbs and descends. The cursor
  * over the chart puts a dot on the map at that point of the line.
  */
-import { type FeatureCollection, GeoMap, type LonLat, Marker } from 'isard';
+import { type FeatureCollection, GeoMap, type LonLat } from 'isard';
+import { Marker } from 'isard/ui';
 import { element } from '../shared/page.ts';
 import {
   CHART,

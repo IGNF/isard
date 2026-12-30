@@ -5,7 +5,8 @@
  * roof or a mesh stands on it.
  */
 import type { LonLat } from 'isard';
-import { Marker, Popup, useMap, useMapEvent, Viewshed } from 'isard/react';
+import { useMap, useMapEvent, Viewshed } from 'isard/react';
+import { Marker, Popup } from 'isard/ui/react';
 import { useRef, useState } from 'react';
 
 /** What an observer's popup sets */

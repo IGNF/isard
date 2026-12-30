@@ -1,0 +1,4 @@
+{
+  "extends": "../packages/typescript/tsconfig.json",
+  "include": ["reference.ts"]
+}

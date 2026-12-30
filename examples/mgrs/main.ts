@@ -4,7 +4,8 @@
  * position in MGRS (a click copies it); the search box reading one (`31U DQ 48252 11954`) as well as a place's name; a
  * position read with `fromMgrs` and written with `toMgrs`, a blurred circle glowing around it (`blur`).
  */
-import { CoordinatesControl, fromMgrs, GeoMap, SearchControl, toMgrs } from 'isard';
+import { fromMgrs, GeoMap, toMgrs } from 'isard';
+import { CoordinatesControl, SearchControl } from 'isard/ui';
 import { CAMERA, POSITION } from '../shared/mgrs.ts';
 import { element } from '../shared/page.ts';
 

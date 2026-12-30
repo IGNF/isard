@@ -6,7 +6,8 @@
  * to the next, or every tile is colored again).
  */
 import type { GeoMap, LonLat, Tiles3dLayer } from 'isard';
-import { IsardMap, Layer, Popup } from 'isard/react';
+import { IsardMap, Layer } from 'isard/react';
+import { Popup } from 'isard/ui/react';
 import { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';

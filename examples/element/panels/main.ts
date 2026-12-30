@@ -8,8 +8,8 @@
  * `options`, the map awaited from it (`ready`).
  */
 
-import { Marker, Panel } from 'isard';
 import { defineIsardMap } from 'isard/element';
+import { Marker, Panel } from 'isard/ui';
 import { mapElement } from '../../shared/page.ts';
 
 const view = mapElement();

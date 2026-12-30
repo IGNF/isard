@@ -4,8 +4,9 @@
  * raised to their height wherever the map goes (a `fill-extrusion` layer, `extraLayers`) and their labels, from one `<VectorTiles>`; the
  * scale, minimap, navigation and search as `<Control>`.
  */
-import { MinimapControl, NavigationControl, PLAN_STYLES, ScaleControl, SearchControl, type StyleLayer } from 'isard';
+import { PLAN_STYLES, type StyleLayer } from 'isard';
 import { Control, Geometry, IsardMap, Labels, VectorTiles } from 'isard/react';
+import { MinimapControl, NavigationControl, ScaleControl, SearchControl } from 'isard/ui';
 import { useMemo } from 'react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';

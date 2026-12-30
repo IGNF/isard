@@ -4,9 +4,10 @@
  * the pointer's coordinates in it, the compass facing its north. Another territory, another page: the map made in its
  * projection.
  */
-import { CoordinatesControl, NavigationControl, type TransverseProjection } from 'isard';
+import type { TransverseProjection } from 'isard';
 import { IGN_ATTRIBUTION } from 'isard/geoplateforme';
 import { Control, IsardMap, useMap } from 'isard/react';
+import { CoordinatesControl, NavigationControl } from 'isard/ui';
 import { useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { TERRITORIES, territoryOf } from '../../shared/overseas.ts';
