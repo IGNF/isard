@@ -101,22 +101,12 @@ impl Camera {
 /// camera, on the side of the globe facing it
 fn inside(camera: &Camera, view: &View, m: DVec2, altitude: f64, [top, right, bottom, left]: Padding) -> bool {
     // On the copy of the world nearest to the center
-    let (ground, up) = view.ground_and_up(m, -(m.x - camera.center.x).round());
+    let shift = -(m.x - camera.center.x).round();
 
-    if view.globe.factor > 0.0 && !view.faces_camera(ground) {
-        return false;
-    }
-
-    let clip = view.view_proj * (ground + up * altitude * view.pixels_per_metre_at(m)).extend(1.0);
-
-    if clip.w <= 0.0 {
-        return false;
-    }
-
-    let x = f64::midpoint(clip.x / clip.w, 1.0) * camera.width;
-    let y = f64::midpoint(-clip.y / clip.w, 1.0) * camera.height;
-
-    x >= left && x <= camera.width - right && y >= top && y <= camera.height - bottom
+    view.screen_point(m, altitude, shift, (camera.width, camera.height))
+        .is_some_and(|(at, _)| {
+            at.x >= left && at.x <= camera.width - right && at.y >= top && at.y <= camera.height - bottom
+        })
 }
 
 #[cfg(test)]

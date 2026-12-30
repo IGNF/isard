@@ -18,7 +18,14 @@ pub const WEB_MERCATOR_WORLD: f64 = 2.0 * PI * WEB_MERCATOR_RADIUS;
 /// the circumference of its latitude's parallel (a roof's slopes, a tile's cells run in metres)
 #[must_use]
 pub fn web_mercator_metres_at(y: f64) -> f64 {
-    WEB_MERCATOR_WORLD * (PI * (1.0 - 2.0 * y)).sinh().atan().cos()
+    WEB_MERCATOR_WORLD * mercator_latitude(y).cos()
+}
+
+/// The latitude (radians) of the row `y` of Web Mercator in [0, 1], y towards the south
+#[inline]
+#[must_use]
+pub fn mercator_latitude(y: f64) -> f64 {
+    (PI * (1.0 - 2.0 * y)).sinh().atan()
 }
 
 /// The latitude where Web Mercator's square map ends (degrees): atan(sinh(π)), its northing there as far as its easting
@@ -59,7 +66,7 @@ pub fn longitude_near(lon: f64, near: f64) -> f64 {
 /// Mercator coordinates in [0, 1] to longitude and latitude (degrees)
 #[must_use]
 pub fn lon_lat(m: DVec2) -> DVec2 {
-    let lat = (PI * (1.0 - 2.0 * m.y)).sinh().atan().to_degrees();
+    let lat = mercator_latitude(m.y).to_degrees();
 
     DVec2::new(m.x * 360.0 - 180.0, lat)
 }
@@ -68,7 +75,7 @@ pub fn lon_lat(m: DVec2) -> DVec2 {
 #[must_use]
 pub fn unit(m: DVec2) -> DVec3 {
     let lon = m.x * 2.0 * PI - PI;
-    let lat = (PI * (1.0 - 2.0 * m.y)).sinh().atan();
+    let lat = mercator_latitude(m.y);
 
     DVec3::new(lat.cos() * lon.cos(), lat.cos() * lon.sin(), lat.sin())
 }

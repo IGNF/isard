@@ -6,10 +6,11 @@
 use super::flight::Easing;
 use super::requests::CameraRequest;
 use super::{Movement, Navigation, Surfaces};
-use crate::camera::{FirstPerson, Pose, TILE_SIZE};
+use crate::camera::{FirstPerson, PlaneFrame, Pose, TILE_SIZE};
 use glam::{DVec2, DVec3};
 use isard_geodesy::body::Body;
-use isard_geodesy::crs::{lon_lat, mercator};
+use isard_geodesy::crs::{lon_lat, mercator, wrap_degrees};
+use isard_geodesy::projection::Projection;
 
 /// Zoom levels per wheel pixel (a mouse notch is about 100 px: 1/3 of a level): isard's own (`MapLibre`'s: 1/450 for a
 /// wheel, 1/100 for a trackpad)
@@ -108,11 +109,12 @@ impl Key {
     }
 
     /// The camera this key asks for from `pose`: the arrows pan `KEY_PAN` CSS pixels on screen (with Shift they turn
-    /// and tilt), the zoom keys a level (with Shift two), 0 faces north and levels the view
+    /// and tilt), the zoom keys a level (with Shift two), 0 faces north and levels the view. `plane`: the projection
+    /// the view is drawn in, if it is not Web Mercator's (`Camera::plane`)
     #[must_use]
-    pub fn camera(self, shift: bool, pose: Pose) -> CameraRequest {
+    pub fn camera(self, shift: bool, pose: Pose, plane: Option<Projection>) -> CameraRequest {
         let only = CameraRequest::default();
-        let pan = |x: f64, y: f64| panned(pose, DVec2::new(x, y));
+        let pan = |x: f64, y: f64| panned(pose, DVec2::new(x, y), plane);
 
         match (self, shift) {
             (Self::Left, false) => pan(-KEY_PAN, 0.0),
@@ -157,21 +159,25 @@ impl Key {
 }
 
 /// The center moved by `screen` CSS pixels on screen: turned with the bearing, a vertical move stretched by the tilt;
-/// the longitude wrapped, the latitude kept within Web Mercator's
-fn panned(pose: Pose, screen: DVec2) -> CameraRequest {
+/// in the plane of the view's projection, whose north the bearing counts from; the longitude wrapped, the latitude kept
+/// within Web Mercator's
+fn panned(pose: Pose, screen: DVec2, plane: Option<Projection>) -> CameraRequest {
     let bearing = pose.bearing.to_radians();
     let tilted = DVec2::new(screen.x, screen.y / pose.pitch.to_radians().cos().max(0.25));
-    // Web Mercator units (0 to 1 across the world, y down)
     let world = TILE_SIZE * 2f64.powf(pose.zoom);
     let moved = DVec2::new(
         tilted.x * bearing.cos() - tilted.y * bearing.sin(),
         tilted.x * bearing.sin() + tilted.y * bearing.cos(),
-    ) / world;
-    let at = mercator(pose.lon, pose.lat) + moved;
+    );
+    let from = mercator(pose.lon, pose.lat);
+    let at = plane.map_or_else(
+        || from + moved / world,
+        |plane| PlaneFrame::new(plane, from, world).mercator(moved),
+    );
     let center = lon_lat(DVec2::new(at.x, at.y.clamp(0.0, 1.0)));
 
     CameraRequest {
-        lon: Some((center.x + 180.0).rem_euclid(360.0) - 180.0),
+        lon: Some(wrap_degrees(center.x)),
         lat: Some(center.y),
         ..CameraRequest::default()
     }
@@ -303,7 +309,8 @@ pub fn eye_dragged(at: Pose, fov: f64, moved: DVec2, height: f64) -> Pose {
     }
 }
 
-/// The step of a motion that goes on by itself, `dt` ms after its last one (none before its first)
+/// The time of a step (ms) of a motion that goes on by itself: since the `last` one, at most `LONGEST_STEP_MS`;
+/// `FIRST_STEP_MS` for the first
 fn step_ms(last: Option<f64>, now: f64) -> f64 {
     last.map_or(FIRST_STEP_MS, |last| (now - last).clamp(0.0, LONGEST_STEP_MS))
 }
@@ -350,6 +357,8 @@ impl Controls {
 
     /// The drag panned by `moved` CSS pixels at `now` (ms)
     pub fn dragged(&mut self, now: f64, moved: DVec2) {
+        // Only the last moves are read on release: a long drag does not keep the others
+        self.trail.retain(|(t, _)| now - t < INERTIA_WINDOW);
         self.trail.push((now, moved));
     }
 
@@ -442,7 +451,7 @@ impl Controls {
             moves.zoom = Some((zoom, at));
         }
         if let Some((speed, at, stepped)) = self.inertia {
-            let dt = (now - stepped).min(LONGEST_STEP_MS);
+            let dt = step_ms(Some(stepped), now);
             let to = at + speed * dt;
             let slower = speed * (-dt / INERTIA_DECAY).exp();
 
@@ -460,11 +469,18 @@ impl Controls {
 }
 
 /// The street-level eye after a flight's step over `body`: `direction` (forward, right, up, times the speed asked)
-/// for `seconds`, at `FLY_SPEED` metres a second, as fast as its height above 10 m; no lower than `FLY_FLOOR`
+/// for `seconds`, at `FLY_SPEED` metres a second, as fast as its height above 10 m; no lower than `FLY_FLOOR`.
+/// `convergence`: how far the north its bearing counts from is clockwise from the true one (`View::convergence`)
 #[must_use]
-pub fn flown((at, eye): (Pose, FirstPerson), direction: DVec3, seconds: f64, body: &Body) -> (Pose, FirstPerson) {
+pub fn flown(
+    (at, eye): (Pose, FirstPerson),
+    direction: DVec3,
+    seconds: f64,
+    body: &Body,
+    convergence: f64,
+) -> (Pose, FirstPerson) {
     let speed = FLY_SPEED * (eye.height / 10.0).max(1.0) * seconds;
-    let bearing = at.bearing.to_radians();
+    let bearing = at.bearing.to_radians() + convergence;
     // Metres east and north
     let east = (direction.x * bearing.sin() + direction.y * bearing.cos()) * speed;
     let north = (direction.x * bearing.cos() - direction.y * bearing.sin()) * speed;
@@ -611,7 +627,8 @@ impl Navigation {
             self.pan(surfaces, from, to);
         }
         if let (Some((direction, seconds)), Some(eye)) = (moves.fly, self.first_person()) {
-            let (at, eye) = flown(eye, direction, seconds, &self.camera.body);
+            let convergence = self.camera.view().convergence(self.camera.center);
+            let (at, eye) = flown(eye, direction, seconds, &self.camera.body, convergence);
 
             self.stand(surfaces, at, eye);
         }
@@ -638,7 +655,7 @@ impl Navigation {
             }
         };
 
-        let mut asked = key.camera(shift, pose).over(pose);
+        let mut asked = key.camera(shift, pose, self.camera.plane).over(pose);
 
         // The globe keeps its size as an arrow takes it north or south, as a drag does
         asked.zoom += self.camera.globe_zoom_change(pose.lat, asked.lat);
@@ -668,11 +685,68 @@ mod tests {
             pitch,
             bearing: 0.0,
         };
-        let east = Key::Right.camera(false, pose(179.0, 0.0));
-        let up = |pitch| Key::Up.camera(false, pose(0.0, pitch)).lat.expect("a latitude");
+        let east = Key::Right.camera(false, pose(179.0, 0.0), None);
+        let up = |pitch| Key::Up.camera(false, pose(0.0, pitch), None).lat.expect("a latitude");
 
         assert!(east.lon.expect("a longitude") < -100.0, "{east:?}");
         assert!(up(60.0) > up(0.0), "a tilted view pans farther up");
+    }
+
+    #[test]
+    fn an_arrow_brings_what_it_points_at_to_the_center_of_a_projected_view() {
+        // A polar grid whose north is the south at 135° E, sideways at 45° E, and Lambert-93 over Brest
+        for (epsg, lon, lat) in [(3413, 135.0, 75.0), (3413, 45.0, 75.0), (2154, -4.5, 48.4)] {
+            let mut nav = Navigation::default();
+
+            (nav.camera.width, nav.camera.height) = (800.0, 600.0);
+            nav.camera.plane = Projection::from_epsg(epsg);
+            nav.camera.set_view(lon, lat, 6.0, 0.0, 0.0);
+
+            for (key, x, y) in [(Key::Up, 400.0, 200.0), (Key::Right, 500.0, 300.0)] {
+                let pointed = lon_lat(nav.camera.ground(&nav.camera.view(), x, y).expect("the ground"));
+                let (to, _) = nav.key_move(key, false, false);
+
+                assert!(
+                    (to.lon - pointed.x).abs() < 1e-6 && (to.lat - pointed.y).abs() < 1e-6,
+                    "EPSG:{epsg} at {lon}: {to:?} for {pointed}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_street_level_eye_flies_where_it_looks_in_a_projected_view() {
+        let mut nav = Navigation::default();
+
+        (nav.camera.width, nav.camera.height) = (800.0, 600.0);
+        nav.camera.plane = Projection::from_epsg(3413);
+
+        let at = Pose {
+            lon: 135.0,
+            lat: 75.0,
+            zoom: 0.0,
+            pitch: 90.0,
+            bearing: 0.0,
+        };
+
+        nav.set_first_person(at, FirstPerson { height: 2.0, fov: 75.0 }, 0.0);
+
+        let view = nav.camera.view();
+        let (moved, _) = flown(
+            (at, FirstPerson { height: 2.0, fov: 75.0 }),
+            DVec3::X,
+            1.0,
+            &Body::EARTH,
+            view.convergence(nav.camera.center),
+        );
+        let on_plane = view.position(mercator(moved.lon, moved.lat), 0.0);
+
+        // Up on the plane (its y south), where a bearing of 0 looks: the grid's north, the south there
+        assert!(moved.lat < at.lat, "{moved:?}");
+        assert!(
+            on_plane.y < 0.0 && on_plane.x.abs() < 1e-3 * on_plane.y.abs(),
+            "{on_plane}"
+        );
     }
 
     #[test]

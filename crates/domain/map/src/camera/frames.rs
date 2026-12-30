@@ -4,7 +4,7 @@
 use super::{Globe, PlaneFrame};
 use glam::{DMat3, DMat4, DVec2, DVec3};
 use isard_geodesy::body::{self as geodesy, Body};
-use isard_geodesy::crs::{mercator, unit};
+use isard_geodesy::crs::{lon_lat, mercator, unit};
 use std::f64::consts::PI;
 
 /// The share of the sphere's radius squared past which a point counts as in front of the horizon (`View::faces_camera`,
@@ -48,6 +48,24 @@ pub struct View {
 /// How far from the eye the view's ground counts for the copies of the world it draws, in center distances:
 /// isard's own choice, past which a tilted view's ground is a few rows of pixels
 const COPIES_REACH: f64 = 4.0;
+
+/// Pixels of the local frame per metre of altitude at a latitude given by its secant (`View::pixels_per_metre`), from
+/// what makes the scale: for the camera, which needs it at its center to make its view
+pub(super) fn pixels_per_metre(
+    plane: Option<&PlaneFrame>,
+    globe: &Globe,
+    body: &Body,
+    world_size: f64,
+    secant: f64,
+) -> f64 {
+    if let Some(plane) = plane {
+        return plane.pixels_per_metre();
+    }
+
+    let plane = world_size * secant / (2.0 * PI * body.radius);
+
+    plane + (globe.radius / body.radius - plane) * globe.factor
+}
 
 impl View {
     /// The volume the view sees, in its local frame (`streaming::Frustum`): what the traversals test bounding volumes
@@ -261,14 +279,7 @@ impl View {
     /// points tested at every frame (the model blocks' spheres, `isard_layers::city::models::blocks`)
     #[must_use]
     pub fn pixels_per_metre_secant(&self, secant: f64) -> f64 {
-        if let Some(plane) = &self.plane {
-            return plane.pixels_per_metre();
-        }
-
-        let plane = self.world_size * secant / (2.0 * PI * self.body.radius);
-        let sphere = self.globe.radius / self.body.radius;
-
-        plane + (sphere - plane) * self.globe.factor
+        pixels_per_metre(self.plane.as_ref(), &self.globe, &self.body, self.world_size, secant)
     }
 
     /// `pixels_per_metre` at a Mercator point: what the shaders place heights by (`project_up`), the scale at the
@@ -330,6 +341,17 @@ impl View {
         )
     }
 
+    /// The meridians' convergence at a Mercator point (radians): how far the view's north, the projection's grid's, is
+    /// clockwise from the true one there. 0 but on a projected plane
+    #[must_use]
+    pub fn convergence(&self, m: DVec2) -> f64 {
+        self.plane.map_or(0.0, |plane| {
+            let g = lon_lat(m);
+
+            plane.plane().convergence_and_scale(g.x, g.y).0
+        })
+    }
+
     /// Position in the local frame of an ECEF point
     #[must_use]
     pub fn ecef(&self, p: DVec3) -> DVec3 {
@@ -382,8 +404,8 @@ impl View {
     }
 
     /// Screen point (CSS pixels, on a canvas of `width` × `height`) of a Mercator point at `altitude` (metres) on the
-    /// copy of the world `shift` worlds east, and its distance to the eye (pixels of the local frame); None past the
-    /// horizon of the globe, hidden by the body, or behind the camera
+    /// copy of the world `shift` worlds east, and its depth along the view's axis (pixels of the local frame; 1 for
+    /// every point through parallel rays); None past the horizon of the globe, hidden by the body, or behind the camera
     #[must_use]
     pub fn screen_point(
         &self,

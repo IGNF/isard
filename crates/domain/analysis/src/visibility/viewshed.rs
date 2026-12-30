@@ -185,25 +185,29 @@ impl Settings {
             .iter()
             .map(|eye| std::array::from_fn(|face| face_view(view, eye.eye, face as u32, eye.near, eye.far)))
             .collect();
-        let observers = self
+        let cones: Vec<Option<Cone>> = self
             .observers
+            .iter()
+            .map(|observer| observer.cone.map(|cone| cone.seen_in(view, observer.position)))
+            .collect();
+        let observers = cones
             .iter()
             .zip(&eyes)
             .zip(&faces)
-            .map(|((observer, eye), faces)| Observed {
+            .map(|((cone, eye), faces)| Observed {
                 eye: eye.eye,
                 range: eye.range,
                 planes: (eye.near, eye.far),
                 per_metre: eye.per_metre,
                 faces: faces.each_ref().map(|face| face.view_proj),
-                cone: observer.cone.map(|cone| (cone.axes(), cone.tangents())),
+                cone: cone.map(|cone| (cone.axes(), cone.tangents())),
             })
             .collect();
         let outline = self.outline.and_then(|color| {
             let mut segments = Vec::new();
 
-            for (observer, eye) in self.observers.iter().zip(&eyes) {
-                if let Some(cone) = &observer.cone {
+            for (cone, eye) in cones.iter().zip(&eyes) {
+                if let Some(cone) = cone {
                     cone.outline(eye.eye, eye.range, &mut segments);
                 }
             }
