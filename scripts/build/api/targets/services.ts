@@ -127,10 +127,12 @@ const functionCode = (api: Api, f: ModuleFunction): string[] => {
         `  const urls = services.${f.ask}(${passed});`,
         '  const bodies = await answers(urls, options.signal);',
         '  const parts = bodies.map((body, i) => {',
-        // biome-ignore lint/suspicious/noTemplateCurlyInString: the generated code's template
-        "    if (body === undefined) throw new Error(`isard: ${urls[i] ?? ''}: nothing there (HTTP 404 or 410)`);",
+        "    const url = urls[i] ?? '';",
         '',
-        `    return ${decoded(f, 'body', 'urls[i]')};`,
+        // biome-ignore lint/suspicious/noTemplateCurlyInString: the generated code's template
+        '    if (body === undefined) throw new Error(`isard: ${url}: nothing there (HTTP 404 or 410)`);',
+        '',
+        `    return ${decoded(f, 'body', 'url')};`,
         '  });',
         '  const all = new Float64Array(parts.reduce((n, part) => n + part.length, 0));',
         '',

@@ -403,6 +403,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- Setting a vector tile layer's constant opacity, its translation or an unchanged value no longer computes the tiles'
+  styles again. The tiles no longer carry the data of a drawing of fills that no layer used.
+- Warnings for `["zoom"]` in a feature layer's style, `currency` and `unit` of `number-format`, and the vector sources
+  of a style after the first.
 - `geoplateformeWmts` takes the first level of its matrix set as `minZoom` (`PM_6_16`): no request under it.
 - A TIFF's unused fields are no longer requested; an elevation tile that arrives no longer recomposes the pages of its
   neighbours.
@@ -535,6 +539,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- The MGRS grid has Norway's and Svalbard's zones (31V and 32V, 31X to 37X), as the coordinates written by `toMgrs`; a
+  view too wide for its step takes a coarser one instead of no lines.
+- A network's color ramp that stops short of 0 or 1 is no longer stretched. Tactical graphics across the antimeridian
+  no longer go round the Earth; 30-digit SIDCs are accepted.
+- MapLibre styles: the `base` of a function of zoom and property applies to the zoom, an empty filter lets everything
+  through, `number-format` digits are bounded. WFS: a parameter given replaces the URL's whatever its case.
 - **Security**: the HTML of a server's attribution (OGC API, a style's sources) could run in the page: it is rebuilt
   from allowed elements, a tileset's shown as text.
 - Limits (`minZoom`, `maxZoom`, `maxPitch`) set after a gesture are kept; a flight past a limit is planned to the
