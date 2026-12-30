@@ -893,12 +893,11 @@ fn vector_tile_content(
         },
         start: &line_start,
     };
-    let mesh = vector_tiles::tessellate(&fills, &tile_lines, false);
+    let mesh = vector_tiles::tessellate(&fills, &tile_lines);
     let ready = ReadyTile {
         vertices: bytemuck::cast_slice(&mesh.vertices),
         indices: &mesh.indices,
         fill_ranges: mesh.fill_ranges,
-        prism: mesh.prism,
         pieces: bytemuck::cast_slice(&mesh.pieces),
         line_table: &mesh.line_table,
         line_ranges: mesh.line_ranges,

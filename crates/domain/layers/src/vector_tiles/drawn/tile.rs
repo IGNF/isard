@@ -23,7 +23,7 @@ pub struct Tile {
     pub(crate) feature_ranges: Vec<(u32, u32)>,
     /// One square over the tile's extent: whether it is in view
     pub grid: Grid,
-    /// Its anchor and its drape over the relief (group 1), its prisms' heights with them
+    /// Its anchor and its drape over the relief (group 1)
     pub overlay: Overlay,
     /// Its anchor in a page of the ground, where its fills and lines are drawn over the relief (`VectorLayer::pages`)
     pub page_overlay: Overlay,
@@ -40,8 +40,6 @@ pub struct Tile {
     pub(crate) fill_parts: Vec<Range<usize>>,
     /// The ground's lowest and highest altitudes over the tile, and the relief's generation they were read at
     pub ground: Option<(u64, (f32, f32))>,
-    /// Bottom and top of its prisms in relief (metres, exaggerated)
-    pub heights: (f64, f64),
     /// In view this frame: its fills, its lines, its blocks
     pub shown: (bool, bool, bool),
     /// Tells this tile from one cut again in its place: a page of the ground it is drawn into is drawn again
@@ -81,7 +79,6 @@ impl Tile {
             zoom_ranges: Vec::new(),
             fill_parts: vector_tiles::parts(fills.start, polygon_count),
             ground: None,
-            heights: (0.0, 0.0),
             shown: (false, false, false),
             serial: next_serial(),
             features_read: None,

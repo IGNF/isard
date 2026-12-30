@@ -132,7 +132,6 @@ impl TaskStyle {
 
 /// A vector tile asked of a task: which tile, cut how, under which version of the shared style
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[expect(clippy::struct_excessive_bools, reason = "its flags, one bit each of its input")]
 pub struct VectorTileTask {
     /// The version of the style it is cut under (`isard_system::Tasks::broadcast`)
     pub version: u32,
@@ -140,8 +139,6 @@ pub struct VectorTileTask {
     pub key: u64,
     /// The deepest level tiles are cut at (past the source's, cut again from its tiles)
     pub deepest: u8,
-    /// Its fills with the prisms they need over the relief
-    pub prism: bool,
     /// Its source tile's bytes given back with it (the engine keeps none of that tile yet)
     pub with_source: bool,
     /// Its features' styles alone, evaluated again under a style changed since it was cut (its geometry kept)
@@ -152,6 +149,11 @@ pub struct VectorTileTask {
 
 /// The bytes of a task's input
 const INPUT_BYTES: usize = 14;
+
+// The bits of its flags, the last of these bytes
+const WITH_SOURCE: u8 = 1;
+const RESTYLE: u8 = 2;
+const LABELS_ALONE: u8 = 4;
 
 impl VectorTileTask {
     /// Its level, column and row
@@ -169,10 +171,14 @@ impl VectorTileTask {
     /// As a task's input: the version and key (little-endian), the deepest level, the flags
     #[must_use]
     pub fn to_bytes(&self) -> Box<[u8]> {
-        let flags = u8::from(self.prism)
-            | (u8::from(self.with_source) << 1)
-            | (u8::from(self.restyle) << 2)
-            | (u8::from(self.labels_alone) << 3);
+        let flags = [
+            (self.with_source, WITH_SOURCE),
+            (self.restyle, RESTYLE),
+            (self.labels_alone, LABELS_ALONE),
+        ]
+        .into_iter()
+        .map(|(set, flag)| if set { flag } else { 0 })
+        .sum::<u8>();
 
         [
             &self.version.to_le_bytes()[..],
@@ -202,10 +208,9 @@ impl VectorTileTask {
             version: u32::from_le_bytes(*version),
             key: u64::from_le_bytes(*key),
             deepest,
-            prism: flags & 1 != 0,
-            with_source: flags & 2 != 0,
-            restyle: flags & 4 != 0,
-            labels_alone: flags & 8 != 0,
+            with_source: flags & WITH_SOURCE != 0,
+            restyle: flags & RESTYLE != 0,
+            labels_alone: flags & LABELS_ALONE != 0,
         })
     }
 }
@@ -349,7 +354,7 @@ pub fn run_labelled(
     let tile = if task.labels_alone {
         PreparedTile::default()
     } else {
-        prepare_decoded(&style.style, layers, at, style.roofs, task.prism)
+        prepare_decoded(&style.style, layers, at, style.roofs)
     };
 
     let mut packed = pack(&tile, &tile_labels, task.with_source.then_some(source));
@@ -447,7 +452,6 @@ mod tests {
             version: 7,
             key: tile_key(16, 33_200, 22_550),
             deepest: 18,
-            prism: true,
             with_source: false,
             restyle: true,
             labels_alone: true,
@@ -471,7 +475,6 @@ mod tests {
             version: 1,
             key: tile_key(15, 3, 5),
             deepest: 18,
-            prism: false,
             with_source: true,
             restyle: false,
             labels_alone: false,
@@ -498,7 +501,6 @@ mod tests {
             version: 2,
             key: tile_key(3, 1, 1),
             deepest: 18,
-            prism: false,
             with_source: true,
             restyle: false,
             labels_alone: false,
@@ -552,7 +554,6 @@ mod tests {
             version: 1,
             key: tile_key(3, 1, 1),
             deepest: 18,
-            prism: false,
             with_source: false,
             restyle: false,
             labels_alone: true,
@@ -628,7 +629,6 @@ mod tests {
             version: 0,
             key: tile_key(4, 12, 6),
             deepest: 18,
-            prism: false,
             with_source: true,
             restyle: false,
             labels_alone: false,

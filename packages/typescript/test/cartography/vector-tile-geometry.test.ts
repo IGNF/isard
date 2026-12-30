@@ -21,10 +21,9 @@ interface Fixture {
     at: number[];
     roofs: string;
     covered: number[];
-    prism: boolean;
     /** Per array, its fingerprint (and the metres per Mercator unit and the corners, which the Rust test reads) */
     geometry: Record<string, Fingerprint>;
-    mesh: Record<string, Fingerprint | boolean | number[]>;
+    mesh: Record<string, Fingerprint | number[]>;
   }[];
 }
 
@@ -84,7 +83,7 @@ describe('the geometry of a vector tile, characterized (tests/fixtures/vector-ti
       {
         task: 'vectors',
         key: 1,
-        input: taskInput(1, c.at, { deepest: fixture.deepest, prism: c.prism }),
+        input: taskInput(1, c.at, { deepest: fixture.deepest }),
         covered: Float64Array.from(c.covered),
         priority: 'auto',
       },
@@ -114,11 +113,10 @@ describe('the geometry of a vector tile, characterized (tests/fixtures/vector-ti
     Object.entries(geometry).forEach(([key, value]) => {
       expect({ [key]: c.geometry[key] }).toEqual({ [key]: value });
     });
-    const got: Record<string, Fingerprint | boolean | number[]> = {
+    const got: Record<string, Fingerprint | number[]> = {
       vertices: fingerprint(mesh.vertices),
       indices: fingerprint(mesh.indices),
       fillRanges: fingerprint(mesh.fillRanges),
-      prism: mesh.prism,
       pieces: fingerprint(mesh.pieces),
       lineTable: fingerprint(mesh.lineTable),
       lineRanges: fingerprint(mesh.lineRanges),

@@ -3,8 +3,8 @@
 //! the uniforms of its anchor (`overlay.wgsl`'s
 //! `Anchor`, `isard_graphic_engine::renderer::overlay`, the camera given by `visible::layer_camera`), how it looks for
 //! its squares in view (`visible::look`) and the ranges of items those squares hold, in order and nearest first. Views
-//! flat, tilted, turned, on the globe, past the antimeridian and in relief. Read only: the fixture is never written
-//! again.
+//! flat, tilted, turned, on the globe, past the antimeridian and in relief. Read only: the fixture is never
+//! written again; only the heights of the fills' prisms were taken out of it, when the prisms left the engine.
 
 use glam::DVec2;
 use isard_geodesy::crs::mercator;
@@ -44,8 +44,7 @@ fn view(&(_, lon, lat, zoom, pitch, bearing, globe): &(&str, f64, f64, f64, f64,
     (camera, view)
 }
 
-/// The layers' anchors in a view: (origin offset from the center in degrees, exaggeration, page, pick base, heights,
-/// raster)
+/// The layers' anchors in a view: (origin offset from the center in degrees, exaggeration, page, pick base, raster)
 fn anchors(center: (f64, f64)) -> Vec<Anchor> {
     let at = |dlon: f64, dlat: f64| mercator(center.0 + dlon, center.1 + dlat);
 
@@ -61,7 +60,6 @@ fn anchors(center: (f64, f64)) -> Vec<Anchor> {
             page: ((12_345, 6_789), 15),
             exaggeration: 1.5,
             pick_base: 42,
-            heights: (-120.0, 4_810.0),
             raster: [
                 [0.25, -0.5, 4096.0, 13.0],
                 [301.0, 77.0, 1.0, 0.0],
@@ -119,7 +117,6 @@ fn worked_out() -> Json {
                         "page": [anchor.page.0.0, anchor.page.0.1, anchor.page.1],
                         "exaggeration": f64::from(anchor.exaggeration),
                         "pickBase": anchor.pick_base,
-                        "heights": [anchor.heights.0, anchor.heights.1],
                         "raster": anchor.raster.map(|row| row.map(f64::from)),
                         "uniforms": floats,
                     })

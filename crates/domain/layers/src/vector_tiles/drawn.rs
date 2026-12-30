@@ -34,8 +34,8 @@ use isard_graphic_engine::renderer::material::PIECE_BYTES;
 use isard_graphic_engine::renderer::overlay::{DRAPE_MARGIN, DrapeStyle};
 use isard_graphic_engine::renderer::pages::bounds;
 use isard_graphic_engine::renderer::tiles::{self, SublayerSlots, TileFrame};
+use isard_graphic_engine::scene::fill_heights::{body_range, fill_heights};
 use isard_graphic_engine::scene::pieces::Grid;
-use isard_graphic_engine::scene::prisms::prism_heights;
 use isard_graphic_engine::scene::world_shift;
 use isard_graphic_engine::streaming::Streaming;
 use isard_map::camera::tiles::key_tile;
@@ -709,7 +709,7 @@ impl VectorLayer {
         let paging = self.pages.any().then(|| self.pages.side());
         let whole = relief.map_or((0.0, 0.0), |relief| {
             let exaggeration = f64::from(relief.exaggeration.max(1.0));
-            let (bottom, top) = isard_graphic_engine::scene::shapes::prism_range(view.body.relief);
+            let (bottom, top) = body_range(view.body.relief);
 
             (bottom * exaggeration, top * exaggeration)
         });
@@ -735,9 +735,8 @@ impl VectorLayer {
             nodes.push((base, key));
             base = base.wrapping_add(tile.features.count as u32);
 
-            // The prisms reach from the ground's lowest to its highest over the tile, read again when the relief
-            // loads more
-            tile.heights = relief.map_or((0.0, 0.0), |relief| {
+            // The fills lie between the ground's lowest and highest over the tile, read again when the relief loads more
+            let (lowest, highest) = relief.map_or((0.0, 0.0), |relief| {
                 let generation = relief.pages.pool.generation();
                 let min = tile.grid.min;
                 let ground = match tile.ground {
@@ -751,12 +750,12 @@ impl VectorLayer {
                     }
                 };
 
-                prism_heights(ground, relief.exaggeration, tile.grid.size, view.body.radius, whole)
+                fill_heights(ground, relief.exaggeration, tile.grid.size, view.body.radius, whole)
             });
 
             // The fills are drawn where they are (on no other copy of the world), the lines on the nearest copy
-            let prism = (tile.heights.0 * view.vertical, tile.heights.1 * view.vertical);
-            let fills = !visible::squares_in_view(&tile.grid, view, prism, 0.0, 0.0, true).is_empty();
+            let on_ground = (lowest * view.vertical, highest * view.vertical);
+            let fills = !visible::squares_in_view(&tile.grid, view, on_ground, 0.0, 0.0, true).is_empty();
             let shift = world_shift(tile.uploaded.origin, view.center);
             let lines = !visible::squares_in_view(&tile.grid, view, heights, shift, 0.0, true).is_empty();
             let blocks = tile.uploaded.block_ranges.iter().any(|r| r.1 > r.0)
@@ -767,7 +766,6 @@ impl VectorLayer {
                 let pad = DVec2::splat(DRAPE_MARGIN);
                 let max = tile.grid.min + DVec2::splat(tile.grid.size);
 
-                tile.overlay.heights = tile.heights;
                 tile.overlay.prepare_draped(
                     frame,
                     tile.uploaded.origin,

@@ -33,36 +33,24 @@ fn raised(style: &Style) -> Vec<bool> {
 }
 
 /// The tile `at` prepared from `bytes` (its tile of the source's deepest level past it; none: its backgrounds alone)
-/// under `style`, its buildings' roofs made by `roofs`, its fills with their prisms over the relief if `prism`
+/// under `style`, its buildings' roofs made by `roofs`
 ///
 /// # Errors
 ///
 /// The tile is malformed (`mvt::Error`)
-pub fn prepare(
-    style: &Style,
-    bytes: &[u8],
-    at: TileAt,
-    roofs: RoofMode,
-    prism: bool,
-) -> Result<PreparedTile, mvt::Error> {
+pub fn prepare(style: &Style, bytes: &[u8], at: TileAt, roofs: RoofMode) -> Result<PreparedTile, mvt::Error> {
     let layers = mvt::decode(bytes, styles::source_layers(style))?;
 
-    Ok(prepare_decoded(style, layers, at, roofs, prism))
+    Ok(prepare_decoded(style, layers, at, roofs))
 }
 
 /// The tile `at` prepared from its decoded `layers` (`prepare`), which may hold more layers than `style` reads (those
 /// its labels read)
 #[must_use]
-pub fn prepare_decoded(
-    style: &Style,
-    layers: Vec<TileLayer>,
-    at: TileAt,
-    roofs: RoofMode,
-    prism: bool,
-) -> PreparedTile {
+pub fn prepare_decoded(style: &Style, layers: Vec<TileLayer>, at: TileAt, roofs: RoofMode) -> PreparedTile {
     let styled = styles::style_tile(style, &layers, at);
     let cut = cut_tile(&styled.features, &layers, &at, roofs, style.layers.len());
-    let mesh = mesh_of(&cut, &raised(style), prism);
+    let mesh = mesh_of(&cut, &raised(style));
 
     PreparedTile {
         styled,
@@ -73,7 +61,7 @@ pub fn prepare_decoded(
 }
 
 /// A cut tile made ready for the GPU (`mesh::tessellate`): the polygons of the `raised` sublayers extruded
-fn mesh_of(cut: &CutTile, raised: &[bool], prism: bool) -> TileMesh {
+fn mesh_of(cut: &CutTile, raised: &[bool]) -> TileMesh {
     let (fills, lines) = (&cut.fills, &cut.lines);
     let polygon_points = points(&fills.points);
     let outlines = points(&fills.roof_outlines);
@@ -104,5 +92,5 @@ fn mesh_of(cut: &CutTile, raised: &[bool], prism: bool) -> TileMesh {
         start: &lines.line_start,
     };
 
-    tessellate(&fills, &lines, prism)
+    tessellate(&fills, &lines)
 }

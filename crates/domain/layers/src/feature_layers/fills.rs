@@ -101,7 +101,7 @@ impl FillLayer {
         self.picks = picks_of(polygons, feature);
         self.serial += 1;
 
-        let mut mesh = shapes::triangulate_with(polygons, square, false);
+        let mut mesh = shapes::triangulate(polygons, square);
         let chunks = shapes::chunk(&mut mesh, square);
 
         // Polygon numbers to features
@@ -109,11 +109,11 @@ impl FillLayer {
             vertex.feature = self.picks.get(vertex.feature as usize).map_or(u32::MAX, |p| p.feature);
         }
         self.grid = chunks.grid;
-        self.start = chunks.top;
+        self.start = chunks.start;
         self.visible.invalidate();
         self.vertices = gpu.buffer(BufferUse::Vertices, bytemuck::cast_slice(&mesh.vertices));
         self.indices = gpu.buffer(BufferUse::Indices, bytemuck::cast_slice(&mesh.indices));
-        self.all = mesh.top as u32;
+        self.all = mesh.indices.len() as u32;
     }
 
     /// What it draws into the ground's pages over the relief at `zoom`, in place of the frame: its extent, with its

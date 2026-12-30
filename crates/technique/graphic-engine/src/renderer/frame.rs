@@ -127,7 +127,7 @@ pub struct LayerCamera {
 }
 
 /// The relief under the layers: its tiles' pages on the GPU, its vertical exaggeration, its altitudes kept on the CPU
-/// (read by the layers that bound their prisms or stand their models on it)
+/// (read by the layers that bound their fills or stand their models on it)
 pub struct Relief<'a, Altitudes: ?Sized> {
     /// Its tiles on the GPU
     pub pages: SourcePages<'a>,

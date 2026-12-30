@@ -1,5 +1,5 @@
 {
-  "$comment": "Recorded once on the former TypeScript cut and tessellation (main at 228724bc); the recorder's text is in the description of the pull request that ported the cut to Rust. The `styles` of the level 18 tiles recorded again from the Rust cut when their last zoom became 20 instead of 24, their values the same. The `blocks`, `blockIndices` and `blockRanges` of the case with generated roofs recorded again from the Rust roofs, when round outlines finely drawn came to keep their roof: the former TypeScript gave others. A characterization, never edited by hand",
+  "$comment": "Recorded once on the former TypeScript cut and tessellation (main at 228724bc); the recorder's text is in the description of the pull request that ported the cut to Rust. The `styles` of the level 18 tiles recorded again from the Rust cut when their last zoom became 20 instead of 24, their values the same. The `blocks`, `blockIndices` and `blockRanges` of the case with generated roofs recorded again from the Rust roofs, when round outlines finely drawn came to keep their roof: the former TypeScript gave others. A characterization, never edited by hand The fills' prisms taken out when the engine stopped building them: the former code's numbers for its flat fills",
   "sourceMaxZoom": 14,
   "deepest": 18,
   "cases": [
@@ -11,7 +11,6 @@
       "at": [14, 8298, 5636],
       "roofs": "data",
       "covered": [],
-      "prism": false,
       "geometry": {
         "fills.points": {
           "length": 221404,
@@ -118,11 +117,10 @@
           "sum": 3694937571
         },
         "fillRanges": {
-          "length": 340,
-          "hash": "c28d4227",
-          "sum": 8650302
+          "length": 170,
+          "hash": "0ccde0bb",
+          "sum": 4257246
         },
-        "prism": false,
         "pieces": {
           "length": 1643328,
           "hash": "006d65b5",
@@ -164,7 +162,6 @@
       "at": [15, 16597, 11273],
       "roofs": "data",
       "covered": [],
-      "prism": false,
       "geometry": {
         "fills.points": {
           "length": 64122,
@@ -271,11 +268,10 @@
           "sum": 308913102
         },
         "fillRanges": {
-          "length": 340,
-          "hash": "4e58686f",
-          "sum": 2737185
+          "length": 170,
+          "hash": "c85e882f",
+          "sum": 1349181
         },
-        "prism": false,
         "pieces": {
           "length": 533232,
           "hash": "bdf1e18b",
@@ -317,7 +313,6 @@
       "at": [16, 33194, 22546],
       "roofs": "data",
       "covered": [],
-      "prism": false,
       "geometry": {
         "fills.points": {
           "length": 15028,
@@ -424,11 +419,10 @@
           "sum": 14670163
         },
         "fillRanges": {
-          "length": 340,
-          "hash": "701c3571",
-          "sum": 557145
+          "length": 170,
+          "hash": "1778738d",
+          "sum": 274299
         },
-        "prism": false,
         "pieces": {
           "length": 124092,
           "hash": "8a7d06aa",
@@ -470,7 +464,6 @@
       "at": [17, 66388, 45092],
       "roofs": "data",
       "covered": [],
-      "prism": false,
       "geometry": {
         "fills.points": {
           "length": 2068,
@@ -577,11 +570,10 @@
           "sum": 547008
         },
         "fillRanges": {
-          "length": 340,
-          "hash": "e368d799",
-          "sum": 250374
+          "length": 170,
+          "hash": "32be1a69",
+          "sum": 124374
         },
-        "prism": false,
         "pieces": {
           "length": 18072,
           "hash": "3580e8f7",
@@ -623,7 +615,6 @@
       "at": [18, 132776, 90184],
       "roofs": "data",
       "covered": [],
-      "prism": false,
       "geometry": {
         "fills.points": {
           "length": 676,
@@ -730,11 +721,10 @@
           "sum": 115437
         },
         "fillRanges": {
-          "length": 340,
-          "hash": "41ed990d",
-          "sum": 163758
+          "length": 170,
+          "hash": "0466245d",
+          "sum": 81510
         },
-        "prism": false,
         "pieces": {
           "length": 4140,
           "hash": "b8a89ac7",
@@ -776,7 +766,6 @@
       "at": [18, 132768, 90176],
       "roofs": "data",
       "covered": [],
-      "prism": false,
       "geometry": {
         "fills.points": {
           "length": 240,
@@ -883,11 +872,10 @@
           "sum": 7043
         },
         "fillRanges": {
-          "length": 340,
-          "hash": "cc9f3c3a",
-          "sum": 24045
+          "length": 170,
+          "hash": "123ad2aa",
+          "sum": 11943
         },
-        "prism": false,
         "pieces": {
           "length": 2988,
           "hash": "7935e0c3",
@@ -929,7 +917,6 @@
       "at": [18, 132783, 90191],
       "roofs": "data",
       "covered": [],
-      "prism": false,
       "geometry": {
         "fills.points": {
           "length": 2090,
@@ -1036,11 +1023,10 @@
           "sum": 294668
         },
         "fillRanges": {
-          "length": 340,
-          "hash": "3ec6e017",
-          "sum": 66606
+          "length": 170,
+          "hash": "bcb52507",
+          "sum": 32736
         },
-        "prism": false,
         "pieces": {
           "length": 14832,
           "hash": "34b7f535",
@@ -1075,14 +1061,13 @@
       }
     },
     {
-      "name": "Liberty, Paris, roofs generated, 3D buildings in its middle, with the prisms",
+      "name": "Liberty, Paris, roofs generated, 3D buildings in its middle",
       "style": "tests/visual/fixtures/1ccbbe201f3da17e3387.gz",
       "tile": "tests/visual/fixtures/b2d19b54710781f19f62.gz",
       "source": [14, 8298, 5636],
       "at": [14, 8298, 5636],
       "roofs": "generated",
       "covered": [2.335, 48.855, 2.345, 48.862],
-      "prism": true,
       "geometry": {
         "fills.points": {
           "length": 219036,
@@ -1179,21 +1164,20 @@
       },
       "mesh": {
         "vertices": {
-          "length": 2662992,
-          "hash": "096619b4",
-          "sum": 138827749
+          "length": 1331496,
+          "hash": "9b3b4d74",
+          "sum": 74712119
         },
         "indices": {
-          "length": 604494,
-          "hash": "0c8ed770",
-          "sum": 33288717330
+          "length": 135810,
+          "hash": "a7aa7b25",
+          "sum": 3694937571
         },
         "fillRanges": {
-          "length": 340,
-          "hash": "7c86a8a1",
-          "sum": 36810282
+          "length": 170,
+          "hash": "0ccde0bb",
+          "sum": 4257246
         },
-        "prism": true,
         "pieces": {
           "length": 1643328,
           "hash": "006d65b5",
@@ -1235,7 +1219,6 @@
       "at": [14, 8298, 5636],
       "roofs": "data",
       "covered": [],
-      "prism": false,
       "geometry": {
         "fills.points": {
           "length": 195628,
@@ -1342,11 +1325,10 @@
           "sum": 9034611271
         },
         "fillRanges": {
-          "length": 1096,
-          "hash": "ccb07c15",
-          "sum": 136834713
+          "length": 548,
+          "hash": "1a427ad1",
+          "sum": 68312337
         },
-        "prism": false,
         "pieces": {
           "length": 1563336,
           "hash": "88f671b3",
@@ -1381,12 +1363,11 @@
       }
     },
     {
-      "name": "PLAN IGN, Paris, 4 deeper, its middle, with the prisms",
+      "name": "PLAN IGN, Paris, 4 deeper, its middle",
       "style": "tests/visual/fixtures/ef7edac9aac7e5fdffd3.gz",
       "tile": "tests/visual/fixtures/89b67950a7878321de96.gz",
       "source": [14, 8298, 5636],
       "at": [18, 132776, 90184],
-      "prism": true,
       "roofs": "data",
       "covered": [],
       "geometry": {
@@ -1485,21 +1466,20 @@
       },
       "mesh": {
         "vertices": {
-          "length": 4608,
-          "hash": "da3f4ed5",
-          "sum": 186944
+          "length": 2304,
+          "hash": "59c66835",
+          "sum": 102640
         },
         "indices": {
-          "length": 972,
-          "hash": "20e291eb",
-          "sum": 90002
+          "length": 198,
+          "hash": "30097495",
+          "sum": 8698
         },
         "fillRanges": {
-          "length": 1096,
-          "hash": "4ca92f40",
-          "sum": 928680
+          "length": 548,
+          "hash": "882b97e3",
+          "sum": 96066
         },
-        "prism": true,
         "pieces": {
           "length": 5040,
           "hash": "405a56d3",
@@ -1541,7 +1521,6 @@
       "at": [12, 2123, 1474],
       "roofs": "data",
       "covered": [],
-      "prism": false,
       "geometry": {
         "fills.points": {
           "length": 6108,
@@ -1648,11 +1627,10 @@
           "sum": 12962278
         },
         "fillRanges": {
-          "length": 340,
-          "hash": "5d49daad",
-          "sum": 2797509
+          "length": 170,
+          "hash": "491f3fcd",
+          "sum": 1394415
         },
-        "prism": false,
         "pieces": {
           "length": 130032,
           "hash": "2eff6746",
@@ -1694,7 +1672,6 @@
       "at": [1, 0, 0],
       "roofs": "data",
       "covered": [],
-      "prism": false,
       "geometry": {
         "fills.points": {
           "length": 4042,
@@ -1801,11 +1778,10 @@
           "sum": 1361562236
         },
         "fillRanges": {
-          "length": 144,
-          "hash": "db113987",
-          "sum": 14092782
+          "length": 72,
+          "hash": "e58f4427",
+          "sum": 6994722
         },
-        "prism": false,
         "pieces": {
           "length": 161640,
           "hash": "aadf5565",
@@ -1840,14 +1816,13 @@
       }
     },
     {
-      "name": "Positron, the world, x = 2^z \u2212 1",
+      "name": "Positron, the world, x = 2^z − 1",
       "style": "tests/visual/fixtures/e313979dcb8dc34d5fa0.gz",
       "tile": "tests/visual/fixtures/1bd82b99cb537302d8b6.gz",
       "source": [1, 1, 0],
       "at": [1, 1, 0],
       "roofs": "data",
       "covered": [],
-      "prism": false,
       "geometry": {
         "fills.points": {
           "length": 4042,
@@ -1954,11 +1929,10 @@
           "sum": 1357854602
         },
         "fillRanges": {
-          "length": 144,
-          "hash": "7f8e7700",
-          "sum": 14093211
+          "length": 72,
+          "hash": "ee083cd0",
+          "sum": 6994935
         },
-        "prism": false,
         "pieces": {
           "length": 161640,
           "hash": "aadf5565",
@@ -2000,7 +1974,6 @@
       "at": [16, 33281, 23782],
       "roofs": "data",
       "covered": [],
-      "prism": false,
       "geometry": {
         "fills.points": {
           "length": 8,
@@ -2107,11 +2080,10 @@
           "sum": 8
         },
         "fillRanges": {
-          "length": 144,
-          "hash": "5b2fe9c3",
-          "sum": 858
+          "length": 72,
+          "hash": "fb74c3c3",
+          "sum": 426
         },
-        "prism": false,
         "pieces": {
           "length": 1440,
           "hash": "fa87fdba",

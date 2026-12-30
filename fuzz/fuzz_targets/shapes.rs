@@ -5,7 +5,7 @@
 
 use arbitrary::Arbitrary;
 use isard_layers::city::extrusion::{chunk_blocks, extrude};
-use isard_graphic_engine::scene::shapes::{OwnedPolygons, Polygons, polygon_rings, triangulate, triangulate_with};
+use isard_graphic_engine::scene::shapes::{OwnedPolygons, Polygons, SQUARE, polygon_rings, prisms, triangulate};
 use glam::DVec2;
 use libfuzzer_sys::fuzz_target;
 
@@ -34,15 +34,15 @@ fuzz_target!(|input: Input| {
         ring_start: &ring_start,
         polygon_start: &polygon_start,
     };
-    let mesh = triangulate(&polygons);
+    let mesh = prisms(&polygons, SQUARE);
     let n = mesh.vertices.len() as u32;
     assert!(mesh.indices.iter().all(|&i| i < n), "index out of the vertices");
     let top = mesh.top_vertices as u32;
     assert!(mesh.indices[..mesh.top].iter().all(|&i| i < top), "top cap past its vertices");
-    // A fill layer keeps the polygons and builds the flat cap, then the prism, from them
+    // A fill layer keeps the polygons: its triangles are the top cap of their prisms
     let kept = OwnedPolygons::new(&polygons);
-    let flat = triangulate_with(&kept.as_polygons(), isard_graphic_engine::scene::shapes::SQUARE, false);
-    assert_eq!(flat.indices, mesh.indices[..mesh.top], "flat cap not the prism's");
+    let flat = triangulate(&kept.as_polygons(), SQUARE);
+    assert_eq!(flat.indices, mesh.indices[..mesh.top], "a fill's triangles not the prism's top cap");
     let rings: usize = polygon_rings(&polygons).map(|r| r.len()).sum();
     assert!(rings < ring_start.len().max(1), "a ring shared by two polygons");
     let mut blocks = extrude(&polygons, origin);

@@ -1,21 +1,7 @@
-//! The polygons as the picking tests them (on the CPU: the ground position under the cursor against the polygons), and
-//! the prisms a fill is drawn as over the relief
+//! The polygons as the picking tests them (on the CPU: the ground position under the cursor against the polygons)
 
 use super::{Polygons, polygon_rings};
 use glam::DVec2;
-
-/// Prisms from this far below the body's lowest ground (metres): the chords of the globe sagging under the sphere
-/// (-3250 m on the Earth, whose lowest ground is the Dead Sea's shore at -450 m)
-const BOTTOM_MARGIN: f64 = 2800.0;
-/// …to this high above its highest, times the exaggeration (9400 m on the Earth, above Everest)
-const TOP_MARGIN: f64 = 500.0;
-
-/// Altitudes the prisms reach from and to (metres, before exaggeration), over a body's relief: its lowest and highest
-/// ground (`isard_geodesy::body::Body::relief`)
-#[must_use]
-pub fn prism_range((lowest, highest): (f64, f64)) -> (f64, f64) {
-    (lowest - BOTTOM_MARGIN, highest + TOP_MARGIN)
-}
 
 /// Whether a point lies inside a polygon's rings, even-odd (the holes cut out)
 #[must_use]
@@ -87,16 +73,6 @@ pub fn picks_of(polygons: &Polygons, feature: &[u32]) -> Vec<Pick> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn prisms_reach_through_the_relief_of_the_body() {
-        // The Earth's from under the Dead Sea to above Everest; Mars's from under Hellas to above Olympus Mons
-        assert_eq!(prism_range((-450.0, 8900.0)), (-3250.0, 9400.0));
-
-        let (bottom, top) = prism_range((-8300.0, 21_300.0));
-
-        assert!(bottom < -8201.0 - 2000.0 && top > 21_241.0, "{bottom} {top}");
-    }
 
     #[test]
     fn polygons_hold_their_inside_holes_cut_out() {

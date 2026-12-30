@@ -449,7 +449,7 @@ Mercator metres (its half circumference, π × radius, at the edges of the world
 
 The relief of a body sets what may rise into view: `BodyOptions.relief`, the lowest and highest altitudes of its ground
 (the Moon: -9.2 to 10.8 km, the South Pole-Aitken basin to the Selenean summit; Mars: -8.3 to 21.3 km, Hellas to
-Olympus Mons; the Earth: -450 m to 8.9 km, the Dead Sea to Everest; ±1 % of the radius for a body of your own). It bounds the layers in view, the prisms of draped fills, what
+Olympus Mons; the Earth: -450 m to 8.9 km, the Dead Sea to Everest; ±1 % of the radius for a body of your own). It bounds the layers in view, the heights draped fills span, what
 counts as no-data (below it), the horizon of the globe; and since 20 km of relief show from much further away on a body
 of a few thousand kilometres, the relief starts at a coarser level than on the Earth (3 on the Moon and Mars, 6 on the Earth). The examples fly to Tycho and Copernicus, Olympus Mons and Valles Marineris (`#tycho`, `#olympus-mons`… in
 their URL). There is no hillshade computed from the relief: the mosaics carry the Sun's own shading, and Trek's shaded

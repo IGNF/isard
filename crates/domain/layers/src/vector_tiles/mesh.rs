@@ -1,5 +1,5 @@
 //! A vector tile's geometry made ready for the GPU: its fills triangulated sublayer by sublayer (each style layer's
-//! polygons one after the other, cut along the grid, with their prisms over the relief), its lines cut into pieces
+//! polygons one after the other, cut along the grid), its lines cut into pieces
 //! around the tile's center, the polygons of its raised sublayers (a style's `fill-extrusion` layers) extruded into
 //! blocks around the same center (`city::extrusion`). Run in the task that prepares a tile (`prepare`), in the
 //! workers and on the native application's threads alike, so that the frame's thread only uploads what comes
@@ -56,10 +56,8 @@ pub struct TileMesh {
     pub vertices: Vec<Vertex>,
     /// Fill triangles
     pub indices: Vec<u32>,
-    /// Per sublayer: its top cap, then the rest of its prism (indices: first, end)
-    pub fill_ranges: Vec<[(u32, u32); 2]>,
-    /// Whether the prisms were built (the fills drawn over the relief)
-    pub prism: bool,
+    /// Per sublayer: its fills' triangles (indices: first, end)
+    pub fill_ranges: Vec<(u32, u32)>,
     /// Line pieces with their bends, sublayer after sublayer
     pub pieces: Vec<TilePiece>,
     /// Feature and length of each line, two floats each
@@ -169,9 +167,8 @@ pub fn line_mesh(geometry: &TileLines, origin: DVec2) -> (Vec<TilePiece>, Vec<f3
     (all, table, ranges)
 }
 
-/// The fills of a tile for the GPU: the vertices, the triangles, and per sublayer its top cap and the rest of its prism
-/// (indices: first, end)
-pub type FillMesh = (Vec<Vertex>, Vec<u32>, Vec<[(u32, u32); 2]>);
+/// The fills of a tile for the GPU: the vertices, the triangles, and per sublayer its triangles (indices: first, end)
+pub type FillMesh = (Vec<Vertex>, Vec<u32>, Vec<(u32, u32)>);
 
 /// The polygons of a sublayer (`part`: their numbers), their offsets into every ring and point
 fn sublayer_polygons<'a>(polygons: &Polygons<'a>, part: &Range<usize>) -> Polygons<'a> {
@@ -190,17 +187,10 @@ fn feature_of(polygon_feature: &[u32], part: &Range<usize>, polygon: u32) -> u32
         .unwrap_or(u32::MAX)
 }
 
-/// The polygons triangulated sublayer by sublayer (`parts`: the polygons of each; those `raised` left out), with their
-/// prisms if `prism`: the vertices (each with the feature of its polygon, `polygon_feature`), the triangles, and per
-/// sublayer its top cap and the rest of its prism
+/// The polygons triangulated sublayer by sublayer (`parts`: the polygons of each; those `raised` left out):
+/// the vertices (each with the feature of its polygon, `polygon_feature`), the triangles, and per sublayer its triangles
 #[must_use]
-pub fn fill_mesh(
-    polygons: &Polygons,
-    polygon_feature: &[u32],
-    parts: &[Range<usize>],
-    raised: &[bool],
-    prism: bool,
-) -> FillMesh {
+pub fn fill_mesh(polygons: &Polygons, polygon_feature: &[u32], parts: &[Range<usize>], raised: &[bool]) -> FillMesh {
     let mut vertices: Vec<Vertex> = Vec::new();
     let mut indices: Vec<u32> = Vec::new();
     let mut ranges = Vec::with_capacity(parts.len());
@@ -210,11 +200,11 @@ pub fn fill_mesh(
         if raised.get(s) == Some(&true) {
             let at = indices.len() as u32;
 
-            ranges.push([(at, at), (at, at)]);
+            ranges.push((at, at));
             continue;
         }
 
-        let mesh = shapes::triangulate_with(&sublayer_polygons(polygons, part), shapes::SQUARE, prism);
+        let mesh = shapes::triangulate(&sublayer_polygons(polygons, part), shapes::SQUARE);
         let base = vertices.len() as u32;
         let first = indices.len() as u32;
 
@@ -225,9 +215,7 @@ pub fn fill_mesh(
         }));
         indices.extend(mesh.indices.iter().map(|i| i + base));
 
-        let top = first + mesh.top as u32;
-
-        ranges.push([(first, top), (top, indices.len() as u32)]);
+        ranges.push((first, indices.len() as u32));
     }
 
     (vertices, indices, ranges)
@@ -284,10 +272,10 @@ pub fn tile_corners([west, north, east, south]: [f64; 4]) -> [DVec2; 2] {
     [DVec2::new(west, north), DVec2::new(east, south)]
 }
 
-/// A tile made ready for the GPU (see the module): its fills triangulated, with their prisms if `prism`, its lines cut
-/// into pieces around the center of everything
+/// A tile made ready for the GPU (see the module): its fills triangulated, its lines cut into
+/// pieces around the center of everything
 #[must_use]
-pub fn tessellate(fills: &TileFills, lines: &TileLines, prism: bool) -> TileMesh {
+pub fn tessellate(fills: &TileFills, lines: &TileLines) -> TileMesh {
     let line_points = points(lines.lines.points);
     let extent = [bounds(fills.polygons.points), bounds(&line_points)]
         .into_iter()
@@ -320,7 +308,7 @@ pub fn tessellate(fills: &TileFills, lines: &TileLines, prism: bool) -> TileMesh
         .iter()
         .map(|part| part_box(&line_points, lines.lines.start, part))
         .collect();
-    let (vertices, indices, fill_ranges) = fill_mesh(&fills.polygons, fills.feature, &fill_parts, fills.raised, prism);
+    let (vertices, indices, fill_ranges) = fill_mesh(&fills.polygons, fills.feature, &fill_parts, fills.raised);
     let (blocks, block_indices, block_ranges) = block_mesh(
         &fills.polygons,
         fills.feature,
@@ -335,7 +323,6 @@ pub fn tessellate(fills: &TileFills, lines: &TileLines, prism: bool) -> TileMesh
         vertices,
         indices,
         fill_ranges,
-        prism,
         pieces,
         line_table,
         line_ranges,
@@ -466,35 +453,26 @@ mod tests {
             },
             start: &[0, 0, 1],
         };
-        let flat = tessellate(&fills, &lines, false);
-        let prism = tessellate(&fills, &lines, true);
+        let mesh = tessellate(&fills, &lines);
 
-        assert_eq!(flat.fill_ranges.len(), 2);
-        // Flat: the top caps only; two triangles a square
-        assert!(
-            flat.fill_ranges
-                .iter()
-                .all(|[top, rest]| top.1 - top.0 == 6 && rest.0 == rest.1)
-        );
-        assert_eq!(flat.indices.len(), 12);
+        // Two triangles a square
+        assert_eq!(mesh.fill_ranges, vec![(0, 6), (6, 12)]);
+        assert_eq!(mesh.indices.len(), 12);
         // The vertices carry the features
-        let features: Vec<u32> = flat.vertices.iter().map(|v| v.feature).collect();
+        let features: Vec<u32> = mesh.vertices.iter().map(|v| v.feature).collect();
 
         assert!(features.contains(&7) && features.contains(&9));
         assert!(features.iter().all(|f| *f == 7 || *f == 9));
-        // With the prisms: more after each top cap, the same top caps
-        assert!(prism.fill_ranges.iter().all(|[_, rest]| rest.1 > rest.0));
-        assert_eq!(prism.fill_ranges[0][0].1 - prism.fill_ranges[0][0].0, 6);
         // The line in the second sublayer, around the center of everything
-        assert_eq!(flat.line_ranges[0].0, flat.line_ranges[0].1);
-        assert!(flat.line_ranges[1].1 > flat.line_ranges[1].0);
+        assert_eq!(mesh.line_ranges[0].0, mesh.line_ranges[0].1);
+        assert!(mesh.line_ranges[1].1 > mesh.line_ranges[1].0);
         assert_eq!(
-            flat.line_table,
+            mesh.line_table,
             vec![3.0, (DVec2::new(0.503, 0.501) - DVec2::splat(0.5)).length() as f32]
         );
-        assert_eq!(flat.min, DVec2::new(0.5, 0.5));
-        assert_eq!(flat.max, DVec2::new(0.503, 0.501));
-        assert!((flat.origin() - DVec2::new(0.5015, 0.5005)).length() < 1e-12);
+        assert_eq!(mesh.min, DVec2::new(0.5, 0.5));
+        assert_eq!(mesh.max, DVec2::new(0.503, 0.501));
+        assert!((mesh.origin() - DVec2::new(0.5015, 0.5005)).length() < 1e-12);
     }
 
     #[test]
@@ -528,11 +506,10 @@ mod tests {
             },
             start: &[0, 0, 0],
         };
-        let mesh = tessellate(&fills, &lines, false);
+        let mesh = tessellate(&fills, &lines);
 
         // The first sublayer filled (two triangles), the second not
-        assert_eq!(mesh.fill_ranges[0][0].1 - mesh.fill_ranges[0][0].0, 6);
-        assert_eq!(mesh.fill_ranges[1][0].0, mesh.fill_ranges[1][0].1);
+        assert_eq!(mesh.fill_ranges, vec![(0, 6), (6, 6)]);
         // The second raised: a roof (two triangles) and four walls (two each), all of feature 9
         assert_eq!(mesh.block_ranges[0].0, mesh.block_ranges[0].1);
         assert_eq!(mesh.block_ranges[1].1 - mesh.block_ranges[1].0, (2 + 4 * 2) * 3);
@@ -578,7 +555,7 @@ mod tests {
             },
             start: &[0, 0, 0],
         };
-        let mesh = tessellate(&fills, &lines, false);
+        let mesh = tessellate(&fills, &lines);
         // A block: a roof (two triangles) and four walls (two each)
         let block = (2 + 4 * 2) * 3;
 

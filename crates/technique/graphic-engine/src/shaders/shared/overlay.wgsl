@@ -18,7 +18,7 @@ struct Anchor {
   page: vec4<f32>,
   // The near plane's distance (clip space): a layer pulls what it draws towards the camera by `DEPTH_BIAS` (its
   // shader's) times it, so that it wins over the ground it lies on in relief; in y, the first handle of its features
-  // in the picking pass (`pick_base`); in zw, the bottom and top of a vector tile's prisms (metres)
+  // in the picking pass (`pick_base`)
   bias: vec4<f32>,
   // The raster draped on the layer: its page table's first cell from the origin (Mercator), cells per Mercator unit,
   // its level + 1 (0: none); the first cell (tile x and y at its level), 1 on every face (else the faces looking up);

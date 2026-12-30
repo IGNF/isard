@@ -63,16 +63,6 @@ pub fn feature_ranges(sublayer: &[u16]) -> Vec<(u32, u32)> {
     ranges.into_iter().map(|r| if r.1 > 0 { r } else { (0, 0) }).collect()
 }
 
-/// Pairs of numbers read as `N` ranges (first, end) each: the ranges of each sublayer as the page sends them (the
-/// engines clamp them to what they index)
-#[must_use]
-pub fn ranges<const N: usize>(numbers: &[u32]) -> Vec<[(u32, u32); N]> {
-    numbers
-        .chunks_exact(2 * N)
-        .map(|c| std::array::from_fn(|k| (c[2 * k], c[2 * k + 1])))
-        .collect()
-}
-
 /// A range (first, end) clamped to `len`, never backwards
 #[must_use]
 pub fn clamp_range((first, end): (u32, u32), len: u32) -> (u32, u32) {

@@ -382,7 +382,7 @@ describe('vectors', () => {
     expect([...tileOf(again).styles]).toEqual([...styles]);
   });
 
-  test('with the vector tiles module: the tile made ready for the GPU in the worker, its prisms if asked', async () => {
+  test('with the vector tiles module: the tile made ready for the GPU in the worker', async () => {
     const square: [number, number][] = [
       [1024, 1024],
       [3072, 1024],
@@ -397,14 +397,11 @@ describe('vectors', () => {
       { id: 'bati', type: 'fill', source: 'plan', 'source-layer': 'bati_surf', paint: { 'fill-color': '#00ff00' } },
     ]);
 
-    const flat = await ask(vectorWork(key, [14, 8192, 5000]));
-    const prism = await ask(vectorWork(key, [14, 8192, 5000], { prism: true }));
-    const mesh = tileOf(flat).mesh;
-    const walls = tileOf(prism).mesh;
+    const mesh = tileOf(await ask(vectorWork(key, [14, 8192, 5000]))).mesh;
 
     // One square: its 4 vertices (24 bytes each) and 2 triangles, all of the building's feature
     expect(mesh?.vertices.length).toBe(4 * 24);
-    expect([...(mesh?.fillRanges ?? [])]).toEqual([0, 6, 6, 6]);
+    expect([...(mesh?.fillRanges ?? [])]).toEqual([0, 6]);
     // Its vertices' features (a view of the tile's one buffer)
     const vertices = mesh?.vertices ?? new Uint8Array();
 
@@ -413,7 +410,6 @@ describe('vectors', () => {
         .filter((_, i) => i % 6 === 4)
         .every((f) => f === 0),
     ).toBe(true);
-    expect(mesh?.prism).toBe(false);
     // The extent of the tile's points (Mercator)
     const at = (tile: number, px: number) => (tile + px / 4096) / 2 ** 14;
 
@@ -421,10 +417,6 @@ describe('vectors', () => {
 
     // Then the box of its one sublayer's fills, the same, and of its lines: none
     expect([...(mesh?.bounds ?? [])]).toEqual([...extent, ...extent, Infinity, Infinity, -Infinity, -Infinity]);
-    // With the prisms: the same top cap, then the bottom cap and the walls
-    expect(walls?.prism).toBe(true);
-    expect(walls?.fillRanges[1]).toBe(6);
-    expect((walls?.fillRanges[3] ?? 0) - (walls?.fillRanges[2] ?? 0)).toBeGreaterThan(6);
   });
 
   test("past the source's deepest level: tiles cut from its tile there, their filters and styles of their level", async () => {
@@ -588,7 +580,7 @@ describe('vectors', () => {
     // Raised, not filled: its fill ranges empty, its blocks a roof and four walls
     const mesh = tile?.mesh;
 
-    expect([...(mesh?.fillRanges ?? [])]).toEqual([0, 0, 0, 0]);
+    expect([...(mesh?.fillRanges ?? [])]).toEqual([0, 0]);
     expect([...(mesh?.blockRanges ?? [])]).toEqual([0, (2 + 4 * 2) * 3]);
     // Flat: its roof the data does not give (the default)
     expect(mesh?.blocks.length).toBe((4 + 4 * 4) * 40);
