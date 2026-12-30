@@ -515,6 +515,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - An XML file (KML, GPX, COLLADA, a WMTS's capabilities) not in UTF-8 is refused wherever its other bytes are, a comment
   or an attribute's name too, with the error `cannot decode input using UTF-8`: only those in what is read counted.
 
+- Military symbols: milsymbol 3.0.7's drawings, in Rust as in Python's notebooks.
+
+- Native network: HTTPS by aws-lc, `ureq`'s and `rustls`'s default (post-quantum key exchange), no longer by ring.
+
 ### Fixed
 
 - Dashed lines of a MapLibre style with `line-cap: square` keep their dashes at their length, as MapLibre does: each

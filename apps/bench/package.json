@@ -12,7 +12,7 @@
     "itowns": "2.46.1-next.74",
     "maplibre-gl": "6.23.1",
     "postprocessing": "6.39.6",
-    "proj4": "^2.23.0",
+    "proj4": "^2.23.1",
     "three": "^0.188.0"
   },
   "devDependencies": {
