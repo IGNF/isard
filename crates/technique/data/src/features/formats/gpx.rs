@@ -85,7 +85,7 @@ fn properties(writer: &mut FeaturesWriter, element: &Element) {
     for key in FIELDS {
         if let Some(value) = element.child_text(key) {
             let value = if key == "number" {
-                PropertyValue::Number(value.parse().unwrap_or(f64::NAN))
+                value.parse().map_or(PropertyValue::Null, PropertyValue::Number)
             } else {
                 PropertyValue::Text(value.to_owned())
             };

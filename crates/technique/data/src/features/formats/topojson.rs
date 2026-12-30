@@ -89,11 +89,11 @@ fn numbers(value: &Value) -> Option<Vec<f64>> {
     value.as_array()?.iter().map(Value::as_f64).collect()
 }
 
-/// A position of numbers, its third the height
+/// A position of numbers, its third the height; NaN where it is cut short (an empty point, `[]`), which writes none
 fn position(p: &[f64]) -> Position {
     (
-        p.first().copied().unwrap_or(0.0),
-        p.get(1).copied().unwrap_or(0.0),
+        p.first().copied().unwrap_or(f64::NAN),
+        p.get(1).copied().unwrap_or(f64::NAN),
         p.get(2).copied(),
     )
 }
@@ -282,6 +282,14 @@ pub fn read(bytes: &[u8], name: Option<&str>, kind: Kind) -> Result<Features, St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_empty_point_is_a_feature_without_geometry() {
+        let topology = br#"{"type":"Topology","arcs":[],"objects":{"a":{"type":"Point","coordinates":[]}}}"#;
+        let geometry = read(topology, None, Kind::Points).unwrap().geometry;
+
+        assert_eq!((geometry.offsets, geometry.positions), (vec![vec![0, 0]], vec![]));
+    }
 
     #[test]
     fn quantized_arcs_stitched_and_reversed() {

@@ -23,21 +23,18 @@ pub type Error = serde_json::Error;
 /// # Errors
 /// When the bytes are not JSON, or not GeoJSON (an object without features, geometry nor coordinates), or a member is not of GeoJSON's type (coordinates that are not numbers)
 pub fn read(bytes: &[u8], kind: Kind) -> Result<Features, Error> {
-    let mut reader = Reader::new(kind);
+    let mut writer = FeaturesWriter::new(kind);
     // A byte order mark ahead of the text ignored, as RFC 8259 allows
     let mut json = serde_json::Deserializer::from_slice(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes));
 
-    Document(&mut reader).deserialize(&mut json)?;
+    Document(&mut writer).deserialize(&mut json)?;
     json.end()?;
 
-    Ok(reader.finish())
+    Ok(writer.finish())
 }
 
-/// The columns being written, feature after feature
-type Reader = FeaturesWriter;
-
 /// The whole document: a collection, a feature, a geometry, or an array of features
-struct Document<'r>(&'r mut Reader);
+struct Document<'r>(&'r mut FeaturesWriter);
 
 impl<'de> DeserializeSeed<'de> for Document<'_> {
     type Value = ();
@@ -66,15 +63,23 @@ impl<'de> Visitor<'de> for Document<'_> {
         let mut geometry = GeometryMembers::default();
         // An `id` alone does not make a feature: a collection may have one, which is no feature's
         let mut id = None;
+        // A collection may have a `properties` of its own too (RFC 7946, 6.1): no feature either
+        let mut collection = false;
         // Something GeoJSON says of a document was met: not a server's `{ "error": … }`
         let mut geojson = false;
 
         while let Some(key) = map.next_key::<Key>()? {
             geojson |= !matches!(key, Key::Type | Key::Crs | Key::Id | Key::Other);
             match key {
-                Key::Features => map.next_value_seed(FeatureList(self.0))?,
+                Key::Features => {
+                    collection = true;
+                    map.next_value_seed(FeatureList(self.0))?;
+                }
                 Key::Crs => self.0.crs = crs_name(&map.next_value::<Value>()?),
                 Key::Id => id = Some(map.next_value_seed(Property)?),
+                Key::Geometry | Key::Properties if collection => {
+                    map.next_value::<IgnoredAny>()?;
+                }
                 Key::Geometry | Key::Properties => {
                     if !single {
                         single = true;
@@ -89,7 +94,7 @@ impl<'de> Visitor<'de> for Document<'_> {
                     }
                     geometry.read(self.0, key, &mut map)?;
                 }
-                Key::Type => geometry.read(self.0, key, &mut map)?,
+                Key::Type => collection |= geometry.read_type(self.0, &mut map)? == "FeatureCollection",
                 Key::Other => {
                     map.next_value::<IgnoredAny>()?;
                 }
@@ -160,7 +165,7 @@ impl<'de> serde::Deserialize<'de> for Key {
 }
 
 /// A feature's member read into the columns
-fn member<'de, A: MapAccess<'de>>(reader: &mut Reader, key: Key, map: &mut A) -> Result<(), A::Error> {
+fn member<'de, A: MapAccess<'de>>(reader: &mut FeaturesWriter, key: Key, map: &mut A) -> Result<(), A::Error> {
     match key {
         Key::Geometry => map.next_value_seed(Geometry(reader)),
         Key::Properties => map.next_value_seed(Properties(reader)),
@@ -175,7 +180,7 @@ fn member<'de, A: MapAccess<'de>>(reader: &mut Reader, key: Key, map: &mut A) ->
 }
 
 /// A collection's `features`
-struct FeatureList<'r>(&'r mut Reader);
+struct FeatureList<'r>(&'r mut FeaturesWriter);
 
 impl<'de> DeserializeSeed<'de> for FeatureList<'_> {
     type Value = ();
@@ -200,7 +205,7 @@ impl<'de> Visitor<'de> for FeatureList<'_> {
 }
 
 /// A feature: its geometry, properties and id
-struct Feature<'r>(&'r mut Reader);
+struct Feature<'r>(&'r mut FeaturesWriter);
 
 impl<'de> DeserializeSeed<'de> for Feature<'_> {
     type Value = ();
@@ -228,7 +233,7 @@ impl<'de> Visitor<'de> for Feature<'_> {
 }
 
 /// A feature's properties: each one a value of its column
-struct Properties<'r>(&'r mut Reader);
+struct Properties<'r>(&'r mut FeaturesWriter);
 
 impl<'de> DeserializeSeed<'de> for Properties<'_> {
     type Value = ();
@@ -320,7 +325,7 @@ impl<'de> Visitor<'de> for Property {
 }
 
 /// A geometry, written into the kind's columns: null for none
-struct Geometry<'r>(&'r mut Reader);
+struct Geometry<'r>(&'r mut FeaturesWriter);
 
 impl<'de> DeserializeSeed<'de> for Geometry<'_> {
     type Value = ();
@@ -365,16 +370,15 @@ struct GeometryMembers {
 
 impl GeometryMembers {
     /// The member `key`'s value, written into the current feature
-    fn read<'de, A: MapAccess<'de>>(&mut self, reader: &mut Reader, key: Key, map: &mut A) -> Result<(), A::Error> {
+    fn read<'de, A: MapAccess<'de>>(
+        &mut self,
+        reader: &mut FeaturesWriter,
+        key: Key,
+        map: &mut A,
+    ) -> Result<(), A::Error> {
         match key {
             Key::Type => {
-                let name: String = map.next_value()?;
-                let known = Shape::of(reader.geometry.kind(), &name);
-
-                if let Some(coordinates) = self.early.take() {
-                    coordinates_into(reader, known, coordinates).map_err(A::Error::custom)?;
-                }
-                (self.typed, self.shape) = (true, known);
+                self.read_type(reader, map)?;
             }
             Key::Coordinates if self.typed => map.next_value_seed(Coordinates {
                 reader,
@@ -389,15 +393,32 @@ impl GeometryMembers {
 
         Ok(())
     }
+
+    /// The type, the next value: the coordinates met before it are written, now that it says how to read them
+    fn read_type<'de, A: MapAccess<'de>>(
+        &mut self,
+        reader: &mut FeaturesWriter,
+        map: &mut A,
+    ) -> Result<String, A::Error> {
+        let name: String = map.next_value()?;
+        let known = Shape::of(reader.geometry.kind(), &name);
+
+        if let Some(coordinates) = self.early.take() {
+            coordinates_into(reader, known, coordinates).map_err(A::Error::custom)?;
+        }
+        (self.typed, self.shape) = (true, known);
+
+        Ok(name)
+    }
 }
 
 /// Coordinates read once the type is known
-fn coordinates_into(reader: &mut Reader, shape: Option<Shape>, coordinates: Value) -> Result<(), Error> {
+fn coordinates_into(reader: &mut FeaturesWriter, shape: Option<Shape>, coordinates: Value) -> Result<(), Error> {
     Coordinates { reader, shape }.deserialize(coordinates)
 }
 
 /// A GeometryCollection's members
-struct Geometries<'r>(&'r mut Reader);
+struct Geometries<'r>(&'r mut FeaturesWriter);
 
 impl<'de> DeserializeSeed<'de> for Geometries<'_> {
     type Value = ();
@@ -469,7 +490,7 @@ impl Shape {
     }
 }
 
-fn start(reader: &mut Reader, what: Start) {
+fn start(reader: &mut FeaturesWriter, what: Start) {
     match what {
         Start::Nothing => {}
         Start::Part => reader.geometry.part(),
@@ -479,7 +500,7 @@ fn start(reader: &mut Reader, what: Start) {
 
 /// A geometry's `coordinates`, skipped for a type its kind leaves out
 struct Coordinates<'r> {
-    reader: &'r mut Reader,
+    reader: &'r mut FeaturesWriter,
     shape: Option<Shape>,
 }
 
@@ -506,7 +527,7 @@ impl<'de> DeserializeSeed<'de> for Coordinates<'_> {
 /// An array above the positions: each element started (`levels[0]`), then read one level down; the positions' array
 /// when no level is left
 struct Arrays<'r> {
-    reader: &'r mut Reader,
+    reader: &'r mut FeaturesWriter,
     levels: &'static [Start],
 }
 
@@ -546,7 +567,7 @@ impl<'de> Visitor<'de> for Arrays<'_> {
 
 /// An element of an array above the positions: what it starts, then its own arrays
 struct Element<'r> {
-    reader: &'r mut Reader,
+    reader: &'r mut FeaturesWriter,
     first: Start,
     levels: &'static [Start],
 }
@@ -565,7 +586,7 @@ impl<'de> DeserializeSeed<'de> for Element<'_> {
 }
 
 /// A position: x, y and a third coordinate if it has one (a null one counts, as 0), the rest skipped
-struct Position<'r>(&'r mut Reader);
+struct Position<'r>(&'r mut FeaturesWriter);
 
 impl<'de> DeserializeSeed<'de> for Position<'_> {
     type Value = ();
@@ -666,6 +687,20 @@ mod tests {
                 (vec![vec![0, 1]], vec![2.0, 48.0]),
                 "{json}"
             );
+        }
+    }
+
+    #[test]
+    fn a_collection_s_own_properties_are_no_feature() {
+        let feature = r#"{"type":"Feature","geometry":{"type":"Point","coordinates":[2,48]},"properties":{}}"#;
+
+        for json in [
+            format!(r#"{{"type":"FeatureCollection","properties":{{"a":1}},"features":[{feature}]}}"#),
+            format!(r#"{{"features":[{feature}],"properties":{{"a":1}},"type":"FeatureCollection"}}"#),
+        ] {
+            let read = read(json.as_bytes(), Kind::Points).unwrap();
+
+            assert_eq!(read.geometry.offsets, [[0, 1]], "{json}");
         }
     }
 
