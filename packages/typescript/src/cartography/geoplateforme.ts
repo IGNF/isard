@@ -57,7 +57,7 @@ export const geoplateformeWmts = (
   return {
     ...(raster.grid === undefined ? { maxZoom: levels.deepest } : {}),
     attribution: IGN_ATTRIBUTION,
-    ...raster,
+    ...defined(raster),
     url: geoplateformeWmtsTemplate(layer, format, style, set),
   };
 };
@@ -79,7 +79,7 @@ export const geoplateformeWms = (
     maxZoom: 20,
     attribution: IGN_ATTRIBUTION,
     ...(projected ? { grid: { crs, matrices: [], ...(crs === 'EPSG:2154' ? { bounds: FRANCE } : {}) } } : {}),
-    ...raster,
+    ...defined(raster),
     url: geoplateformeWmsTemplate(layers, format, styles, crs),
   };
 };

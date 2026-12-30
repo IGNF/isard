@@ -163,9 +163,13 @@ export abstract class RasterLayerBase extends Layer {
     this.sendCut(engine);
   }
 
-  /** @internal The layer of its mask's polygons has another id in a new engine */
+  /** @internal The layer of its mask's polygons and the raster masking it have other ids in a new engine */
   override relink(engine: Engine): void {
     this.sendCut(engine);
+
+    const mask = this.getMask();
+
+    if (mask && 'raster' in mask) sendMask(engine, this.id, mask);
   }
 
   /** @internal Its mask changed (`setMask`), sent already but for a vector tiles' layer */
@@ -344,7 +348,8 @@ export const sendMask = (engine: Engine, id: number, mask: RasterMask | undefine
   engine.setRasterMask(id, coordinates, lengths, rings, polygons?.outside ?? false);
   engine.setRasterDataMask(
     id,
-    other?.raster.id,
+    // Without an id in this engine yet: sent once it has one (`relink`)
+    other && other.raster.id >= 0 ? other.raster.id : undefined,
     other?.outside ?? false,
     other?.range && Float64Array.from(other.range),
     other?.encoding === 'mapbox',
