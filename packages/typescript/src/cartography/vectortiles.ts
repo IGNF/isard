@@ -74,12 +74,12 @@ export class VectorTiles {
   private readonly namespace = `v${newLayerKey()}`;
   private destroyed = false;
   /** The states of its layers the pool's workers hold, forgotten there on destroy */
-  private readonly layerStates: { task: 'vectors' | 'place'; key: number }[] = [];
-  private readonly cleanup: (() => void)[] = [];
+  private readonly layerStates = new Map<number, 'vectors' | 'place'>();
+  private readonly cleanup = new Set<() => void>();
   /** Credits of its vector layers */
   private readonly attribution: string | undefined;
   /** Its layers, removed with it */
-  private readonly layers: Layer[] = [];
+  private readonly layers = new Set<Layer>();
   /** What its layers made in `vectortiles/` use of it */
   private readonly context: VectorTilesContext;
   /** The style once loaded, with its source resolved */
@@ -116,16 +116,16 @@ export class VectorTiles {
       map,
       ready: loaded,
       layers: this.layers,
-      cleanup: this.cleanup,
       iconPrefix: this.iconPrefix,
       destroyed: () => this.destroyed,
       newLayerKey: (task) => {
         const key = newLayerKey();
 
-        this.layerStates.push({ task, key });
+        this.layerStates.set(key, task);
 
         return key;
       },
+      forgetLayerKey: (key) => this.forgetLayerKey(key),
       broadcastLayerState: (task, key, version, state) => {
         if (!this.destroyed) this.pool.broadcast(task, version, state, key);
       },
@@ -273,7 +273,7 @@ export class VectorTiles {
     const symbols = map.addSymbols({ data: [] });
 
     map.keepOnTop(symbols);
-    context.layers.push(symbols);
+    context.layers.add(symbols);
 
     // Its icons from its sprites, given to the engine before its labels; with the buildings: a label in one
     // stands on its roof
@@ -290,7 +290,7 @@ export class VectorTiles {
 
     /** A vector layer of these tiles already on the map, drawing their fills and lines: its tiles bring the labels too,
      * each tile requested and cut once for both (as MapLibre's layers share their source's tiles) */
-    const host = context.layers.find(
+    const host = [...context.layers].find(
       (l): l is VectorLayerBase => l instanceof VectorLayerBase && !l.worksFor && !l.labelled && map.hasLayer(l),
     );
     /** The host has its labels (or will not): its tiles never waited for them, their fills and lines drawn while the
@@ -310,14 +310,15 @@ export class VectorTiles {
      * labelled again, on the roofs or on the ground) */
     const follow = async () => {
       const { kept, engineStyle } = await ready;
-      const others = context.layers.filter((l) => l !== symbols && l.worksFor !== symbols);
+      const others = [...context.layers].filter((l) => l !== symbols && l.worksFor !== symbols);
 
       // Its vectors' style layers known first
       await Promise.all(others.map((l) => (l instanceof VectorLayerBase ? l.styled : undefined)));
 
       const raised = options.occluded ?? others.some(raisesBuildings);
 
-      if (context.destroyed() || raised === roofs) return;
+      // The labels may have been removed while the style loaded
+      if (context.destroyed() || !map.hasLayer(symbols) || raised === roofs) return;
       roofs = raised;
       symbols.setStyle({ occluded: raised });
       if (!tiles && host && map.hasLayer(host)) {
@@ -356,17 +357,23 @@ export class VectorTiles {
     return symbols;
   }
 
-  /** Calls `stop` when destroyed or once `layer` is removed, whichever comes first */
+  /** Calls `stop` when destroyed or once `layer` is removed, whichever comes first; a removed layer is kept no longer */
   private stopWith(layer: Layer, stop: () => void): void {
-    const once = { done: false };
-    const stopOnce = () => {
-      if (once.done) return;
-      once.done = true;
-      stop();
-    };
+    this.cleanup.add(stop);
+    layer.whenRemoved.push(() => {
+      layer.group.forEach((l) => {
+        this.layers.delete(l);
+      });
+      if (this.cleanup.delete(stop)) stop();
+    });
+  }
 
-    this.cleanup.push(stopOnce);
-    layer.whenRemoved.push(stopOnce);
+  /** The state of the layer of this key let go by the workers */
+  private forgetLayerKey(key: number): void {
+    const task = this.layerStates.get(key);
+
+    if (task) this.pool.forgetLayerState(task, key);
+    this.layerStates.delete(key);
   }
 
   /** @internal Whether it was removed (`remove`) */
@@ -376,7 +383,7 @@ export class VectorTiles {
 
   /** @internal Its vector layers on the map, but those that only bring labels: what a description puts in its order */
   get vectorLayers(): Layer[] {
-    return this.layers.filter((l) => l instanceof VectorLayerBase && !l.worksFor && this.map.hasLayer(l));
+    return [...this.layers].filter((l) => l instanceof VectorLayerBase && !l.worksFor && this.map.hasLayer(l));
   }
 
   /** Removes its layers from the map (those still there) and stops its workers' work */
@@ -386,19 +393,19 @@ export class VectorTiles {
     this.cleanup.forEach((off) => {
       off();
     });
-    this.cleanup.length = 0;
-    this.layers.forEach((layer) => {
+    this.cleanup.clear();
+    // A copy: a layer removed takes itself out of them
+    [...this.layers].forEach((layer) => {
       if (this.map.hasLayer(layer)) layer.remove();
     });
-    this.layers.length = 0;
+    this.layers.clear();
     this.map.dropVectorTiles(this);
     if (this.sprites) this.map.icons.removeSprites(this.iconPrefix);
     // The engine's copy of the style, its sprites with it; a style that did not load is reported by the constructor
     this.context.ready.then(({ engineStyle }) => engineStyle.free()).catch(() => undefined);
-    this.layerStates.forEach(({ task, key }) => {
-      this.pool.forgetLayerState(task, key);
+    [...this.layerStates.keys()].forEach((key) => {
+      this.forgetLayerKey(key);
     });
-    this.layerStates.length = 0;
     if (this.ownPool) this.pool.destroy();
   }
 }

@@ -112,7 +112,9 @@ const placedLayers = (context: VectorTilesContext, kind: PlacedKind): ModelLayer
   };
 
   layers[0].companions.push(...layers.slice(1));
-  context.layers.push(...layers);
+  layers.forEach((layer) => {
+    context.layers.add(layer);
+  });
   begin();
 
   const stopFollowing = map.on('gpulost', restored);
@@ -120,6 +122,11 @@ const placedLayers = (context: VectorTilesContext, kind: PlacedKind): ModelLayer
   context.stopWith(layers[0], () => {
     stopFollowing();
     inFlight.abortAll();
+    // Its key comes with the style; without one, there is nothing to forget
+    placementLayers.then(
+      ({ key }) => context.forgetLayerKey(key),
+      () => undefined,
+    );
   });
 
   return layers[0];
