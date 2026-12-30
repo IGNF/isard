@@ -60,7 +60,7 @@ isard-rhi = { path = "../../systems/rhi", features = ["metal", "reflect", "testi
 naga = { version = "=30.0.2", features = ["wgsl-in"] }
 # The shaders' functions run on a GPU (`tests/shader_values.rs`)
 wgpu = { version = "=30.0.2", default-features = false, features = ["dx12", "metal", "std", "vulkan", "wgsl"] }
-wgpu-naga-bridge = "=30.0.2"
+wgpu-naga-bridge = "=31.0.1"
 wgpu-types = "=30.0.1"
 
 [lints]
