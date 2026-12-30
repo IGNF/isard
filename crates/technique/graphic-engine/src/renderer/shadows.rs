@@ -137,11 +137,8 @@ impl Shadows {
         );
         self.depths = Some(depths);
         self.list.clear(Passes::NONE.with(Pass::Color));
-        self.list.push_spans(
-            Material::Shade,
-            (Handle(0), Handle(0)),
-            [Span::instances((0, 1), (0, 3))],
-        );
+        self.list
+            .push_spans(Material::Shade, (Handle(0), Handle(0)), [Span::SCREEN]);
     }
 
     /// The pass over the screen (`prepare`)
@@ -165,13 +162,7 @@ impl Shadows {
 /// sun's map (its comparison sampler the backend's)
 impl Resources for Shadows {
     fn mesh(&self, _: &Draw) -> Option<Mesh<'_>> {
-        Some(Mesh {
-            vertices: None,
-            indices: None,
-            instances: None,
-            more: None,
-            short: false,
-        })
+        Some(Mesh::NONE)
     }
 
     fn bindings(&self, _: &Draw) -> Option<Bindings<'_>> {

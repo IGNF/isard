@@ -66,7 +66,7 @@ fn feature_visible(f: u32) -> bool {
 fn ramp_color(c: vec4<f32>, v: f32) -> vec4<f32> {
   let r = feature_layer.ramp;
 
-  if (r.z > 0.5 && v < 1e29 && v == v) {
+  if (r.z > 0.5 && v < 1e29) {
     let t = clamp((v - r.x) / max(r.y - r.x, 1e-30), 0.0, 1.0);
     let uv = vec2<f32>((t * 255.0 + 0.5) / 256.0, 0.5);
     let ramped = textureSampleLevel(feature_ramp, feature_ramp_sampler, uv, 0.0);

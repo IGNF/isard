@@ -145,11 +145,8 @@ impl BackdropDraws {
 
     /// A triangle over the screen of `material`
     fn screen(&mut self, material: Material) {
-        self.list.push_spans(
-            material,
-            (handle(material), handle(material)),
-            [Span::instances((0, 1), (0, 3))],
-        );
+        self.list
+            .push_spans(material, (handle(material), handle(material)), [Span::SCREEN]);
     }
 
     /// The frame's draws
@@ -197,13 +194,7 @@ impl Resources for BackdropDraws {
                 more: None,
                 short: false,
             },
-            _ => Mesh {
-                vertices: None,
-                indices: None,
-                instances: None,
-                more: None,
-                short: false,
-            },
+            _ => Mesh::NONE,
         })
     }
 

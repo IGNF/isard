@@ -33,13 +33,13 @@ pub const TILE_PASSES: Passes = Passes::NONE
     .with(Pass::Pick);
 
 /// Where a list of a layer's draws is drawn: the frame (its circles, its blocks, its lit lines' glow, and its lines for
-/// the picking alone), or a page of the ground (its fills and lines, off the frame: `draping`)
+/// the picking alone), or a page of the ground (its fills and lines, off the frame: `ground_pages`)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Into {
     /// The frame's passes (`TILE_PASSES`)
     Frame,
     /// A page of the ground, off the frame; its sublayers' slots come after those of `first` sublayers (the slots
-    /// of the zoom the page is drawn at: `draping::tile_zoom`)
+    /// of the zoom the page is drawn at: `ground_pages::tile_zoom`)
     Page {
         /// Sublayers whose slots come before the page's
         first: u32,

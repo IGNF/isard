@@ -531,7 +531,7 @@ pub fn walk<'a, View>(scene: &Scene<'a, View>, targets: &'a Targets) -> Vec<Draw
             // The camera's depth copied small, read back for what is under a screen point
             Id::DepthCopy => nodes.extend(depth_copy(scene, node.name)),
             Id::Frame => nodes.push(frame_node(scene, node.name)),
-            // The labels over the shadows and the night, into the frame's pass, last of its parts
+            // The labels over the shadows and the night, into the frame's pass, before the overlays alone
             Id::AboveShadows => {
                 if let (Some(part), Some(frame)) = (
                     above_shadows(scene, node.name),

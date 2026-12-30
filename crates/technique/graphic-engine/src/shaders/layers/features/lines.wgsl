@@ -111,7 +111,7 @@ fn line_vertex(p: Piece, lift: vec2<f32>, lifted: bool) -> LineOut {
   if (span.y < 1.0) {
     c1 = piece_clip(p, lift, lifted, span.y);
   }
-  // In a page of the ground (`params.z`), a size of the style at the page's scale (`view.eye.w`: `draping`'s view)
+  // In a page of the ground (`params.z`), a size of the style at the page's scale (`view.eye.w`: `ground_pages`'s view)
   let scale = select(1.0, view.eye.w, line.params.z > 0.5);
   // The picking pass as wide as the frame: a pick at a point answers what is drawn there, a tolerance being the
   // pick's radius (MapLibre's `queryRenderedFeatures` tests a point against the drawn width)

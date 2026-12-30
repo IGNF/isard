@@ -140,7 +140,7 @@ const PICK_LIFTED_LINES: [Step; 1] = [line(true, "fragment_pick", Stencil::None,
 /// each blended once
 pub(super) const fn line_steps((translucent, lifted): (bool, bool), pass: Pass) -> &'static [Step] {
     match (pass, lifted, translucent) {
-        // On the ground, into the frame, and into a composed page of the ground over the relief (`draping`)
+        // On the ground, into the frame, and into a composed page of the ground over the relief (`ground_pages`)
         (Pass::Color | Pass::Offscreen, false, false) => &FEATURE_LINES,
         (Pass::Color | Pass::Offscreen, false, true) => &FEATURE_LINES_ONCE,
         (Pass::Color, true, false) => &LIFTED_LINES,

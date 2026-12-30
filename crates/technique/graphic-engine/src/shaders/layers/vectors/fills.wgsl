@@ -1,5 +1,5 @@
 // The vector tiles' fills (after `view.wgsl`, `overlay.wgsl` and the feature styles): drawn as they are on flat
-// ground, and into the ground's pages over the relief (`draping`: the same, from the page's view); their pattern
+// ground, and into the ground's pages over the relief (`ground_pages`: the same, from the page's view); their pattern
 // (`fill-pattern`) from the icon atlas, faded from the whole zoom's to the next's (`renderer::tiles::pattern_fade`, isard's own
 // timing); their translation along the ground (`fill-translate`)
 

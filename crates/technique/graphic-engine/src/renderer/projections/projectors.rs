@@ -106,11 +106,8 @@ impl ProjectorImage {
 
         gpu.write(&self.uniforms, 0, bytemuck::bytes_of(&uniforms));
         self.camera_depth = Some(frame.camera_depth);
-        self.list.push_spans(
-            Material::Projector,
-            (Handle(0), Handle(0)),
-            [Span::instances((0, 1), (0, 3))],
-        );
+        self.list
+            .push_spans(Material::Projector, (Handle(0), Handle(0)), [Span::SCREEN]);
     }
 
     /// The target its depth of the solid scene is drawn into before the frame, with `depth` (`TargetFormat::Depth`,
@@ -143,13 +140,7 @@ impl ProjectorImage {
 impl Resources for ProjectorImage {
     fn mesh(&self, _: &Draw) -> Option<Mesh<'_>> {
         // Over the screen, no buffers
-        Some(Mesh {
-            vertices: None,
-            indices: None,
-            instances: None,
-            more: None,
-            short: false,
-        })
+        Some(Mesh::NONE)
     }
 
     fn bindings(&self, _: &Draw) -> Option<Bindings<'_>> {

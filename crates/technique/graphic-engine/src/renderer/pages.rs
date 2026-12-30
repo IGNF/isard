@@ -230,6 +230,19 @@ impl Pool {
         })
     }
 
+    /// Whether no tile that entered or left since `generation` covers `tile` or lies in it: a page of `tile` shows no
+    /// other. None when they are not all known any more
+    #[must_use]
+    pub fn unchanged_over(&self, generation: u64, (z, x, y): Tile) -> Option<bool> {
+        self.changed_since(generation).map(|mut tiles| {
+            tiles.all(|(other_z, other_x, other_y)| {
+                let shared = z.min(other_z);
+
+                (x >> (z - shared), y >> (z - shared)) != (other_x >> (other_z - shared), other_y >> (other_z - shared))
+            })
+        })
+    }
+
     /// A change of `tile`, a new generation
     fn changed(&mut self, tile: Tile) {
         self.generation = next_generation();
@@ -445,6 +458,10 @@ mod tests {
             pool.changed_outside(after, (DVec2::new(0.6, 0.0), DVec2::ONE)),
             Some(true)
         );
+        // The tile beside `a`, sharing its edge, shows nothing of it; the one over it and those in it do
+        assert_eq!(pool.unchanged_over(after, b), Some(true));
+        assert_eq!(pool.unchanged_over(after, (2, 0, 0)), Some(false));
+        assert_eq!(pool.unchanged_over(after, (5, 3, 1)), Some(false));
         // Copied again in place: a change, its time kept
         let refreshed = pool.generation();
 

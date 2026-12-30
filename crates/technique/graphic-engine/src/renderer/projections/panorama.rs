@@ -159,11 +159,8 @@ impl PanoramaImages {
         }
         gpu.write(&self.uniforms, 0, bytemuck::bytes_of(&uniforms));
         self.camera_depth = Some(frame.camera_depth);
-        self.list.push_spans(
-            Material::Panorama,
-            (Handle(0), Handle(0)),
-            [Span::instances((0, 1), (0, 3))],
-        );
+        self.list
+            .push_spans(Material::Panorama, (Handle(0), Handle(0)), [Span::SCREEN]);
     }
 
     /// Its list and what its handles name, as the frame takes them
@@ -176,13 +173,7 @@ impl PanoramaImages {
 impl Resources for PanoramaImages {
     fn mesh(&self, _: &Draw) -> Option<Mesh<'_>> {
         // Over the screen, no buffers
-        Some(Mesh {
-            vertices: None,
-            indices: None,
-            instances: None,
-            more: None,
-            short: false,
-        })
+        Some(Mesh::NONE)
     }
 
     fn bindings(&self, _: &Draw) -> Option<Bindings<'_>> {

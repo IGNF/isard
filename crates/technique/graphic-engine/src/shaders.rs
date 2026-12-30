@@ -20,7 +20,9 @@ pub const EXTRUSION_TEXELS: usize = 5;
 /// The same of a circle or a volume layer's: its colors, radius and stroke width
 pub const CIRCLE_TEXELS: usize = 6;
 
-/// The side of the sun's shadow map (texels), which `scene.wgsl` samples
+/// The side of the sun's shadow map (texels), which `scene.wgsl` samples. One map for the whole view, a single pass of
+/// the scene; Cesium cuts it in four cascades, four passes, for finer shadows near the eye
+/// (<https://github.com/CesiumGS/cesium/blob/1.135/packages/engine/Source/Scene/ShadowMap.js#L71>)
 pub const SHADOW_MAP: u32 = 2048;
 
 /// The scale of a network's heat map to the canvas, which `network.wgsl` reads it back at

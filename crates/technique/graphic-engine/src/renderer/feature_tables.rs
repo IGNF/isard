@@ -184,9 +184,6 @@ pub struct FeatureTables {
     /// Per feature: its color or its second color (the one it moves to with the zoom, a vector tile's: opaque at a
     /// tile's first zoom, maybe translucent at its last) has an alpha under 1 (`zoom_colors_translucent_in`)
     translucent: Vec<bool>,
-    /// Per feature, its two colors' bits folded into one number: whether a run of features' colors differ
-    /// (`colors_vary_in`)
-    color_keys: Vec<u64>,
     /// The features' colors differ (one from another, or a value through the ramp)
     varied_colors: bool,
     /// The layer-wide style (opacity stops, zoom range, visibility)
@@ -220,7 +217,6 @@ impl FeatureTables {
             translucent_ramp: false,
             largest_sizes: 0.0,
             translucent: vec![false; count],
-            color_keys: vec![0; count],
             varied_colors: false,
             layer: LayerStyle::default(),
             version: std::cell::Cell::new(0),
@@ -262,12 +258,6 @@ impl FeatureTables {
         for (feature_translucent, feature_style) in self.translucent.iter_mut().zip(given.as_chunks::<FLOATS>().0) {
             *feature_translucent = feature_style[3] < 1.0 || feature_style[7] < 1.0;
         }
-        for (key, feature_style) in self.color_keys.iter_mut().zip(given.as_chunks::<FLOATS>().0) {
-            *key = feature_style[..8]
-                .iter()
-                .fold(0u64, |key, c| key.rotate_left(8) ^ u64::from(c.to_bits()));
-        }
-
         gpu.write_table(&self.styles, bytemuck::cast_slice(&self.layout.pack(given)));
     }
 
@@ -293,21 +283,13 @@ impl FeatureTables {
         let first = texels.first().copied();
 
         (self.varied_colors, self.translucent_style) = (false, false);
-        // Each feature's colors read once: whether they differ, are translucent, and their key
-        for ((feature, translucent), key) in texels
-            .chunks_exact(per)
-            .zip(self.translucent.iter_mut())
-            .zip(self.color_keys.iter_mut())
-        {
+        // Each feature's colors read once: whether they differ and are translucent
+        for (feature, translucent) in texels.chunks_exact(per).zip(self.translucent.iter_mut()) {
             let (color, second) = (feature[0], feature[per - 1]);
 
             self.varied_colors |= Some(color) != first;
             self.translucent_style |= color[3] < 1.0;
             *translucent = color[3] < 1.0 || second[3] < 1.0;
-            *key = color
-                .iter()
-                .chain(&second)
-                .fold(0u64, |key, c| key.rotate_left(8) ^ u64::from(c.to_bits()));
         }
 
         gpu.write_table(&self.styles, bytemuck::cast_slice(texels));
@@ -383,16 +365,6 @@ impl FeatureTables {
     #[must_use]
     pub fn colors_translucent(&self) -> bool {
         self.translucent_style || (self.ramp_range.is_some() && self.translucent_ramp)
-    }
-
-    /// Whether the colors of the features `first..end` (a sublayer's of a vector tile) differ one from another, or
-    /// through the ramp of their values
-    #[must_use]
-    pub fn colors_vary_in(&self, (first, end): (u32, u32)) -> bool {
-        let end = (end as usize).min(self.color_keys.len());
-        let first = (first as usize).min(end);
-
-        self.ramp_range.is_some() || self.color_keys[first..end].windows(2).any(|w| w[0] != w[1])
     }
 
     /// Whether a color of the features `first..end` (a sublayer's of a vector tile), at either end of the zooms, or the

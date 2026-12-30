@@ -149,11 +149,8 @@ impl<View: Clone> DepthCopy<View> {
             self.reads
                 .push((gpu.read(image, (0, 0, small.0, small.1)), (view.clone(), small, step)));
         }
-        self.list.push_spans(
-            Material::DepthCopy,
-            (Handle(0), Handle(0)),
-            [Span::instances((0, 1), (0, 3))],
-        );
+        self.list
+            .push_spans(Material::DepthCopy, (Handle(0), Handle(0)), [Span::SCREEN]);
 
         Ok(Due::Copy)
     }
@@ -238,13 +235,7 @@ impl Timing {
 impl<View> Resources for DepthCopy<View> {
     fn mesh(&self, _: &Draw) -> Option<Mesh<'_>> {
         // Over the screen, no buffers
-        Some(Mesh {
-            vertices: None,
-            indices: None,
-            instances: None,
-            more: None,
-            short: false,
-        })
+        Some(Mesh::NONE)
     }
 
     fn bindings(&self, _: &Draw) -> Option<Bindings<'_>> {

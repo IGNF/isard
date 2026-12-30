@@ -123,13 +123,7 @@ impl Trails {
 /// Its one draw: no vertices, its overlay, its uniforms and ring
 impl Resources for Trails {
     fn mesh(&self, _: &Draw) -> Option<Mesh<'_>> {
-        Some(Mesh {
-            vertices: None,
-            indices: None,
-            instances: None,
-            more: None,
-            short: false,
-        })
+        Some(Mesh::NONE)
     }
 
     fn bindings(&self, _: &Draw) -> Option<Bindings<'_>> {
