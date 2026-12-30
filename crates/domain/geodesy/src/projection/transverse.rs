@@ -93,6 +93,17 @@ impl Transverse {
         Self::new(ellipsoid, lon0, k0, false_origin)
     }
 
+    /// The false northing from the equator of a projection whose origin is at latitude `lat0` (degrees), with the false
+    /// northing `y0` there: the same projection, its origin moved down its central meridian (Ireland's EPSG:2157,
+    /// Portugal's EPSG:3763)
+    pub(crate) fn northing_from_equator(ellipsoid: Ellipsoid, lat0: f64, k0: f64, y0: f64) -> f64 {
+        if lat0 == 0.0 {
+            return y0;
+        }
+
+        y0 - Self::new(ellipsoid, 0.0, k0, (0.0, 0.0)).forward(0.0, lat0).y
+    }
+
     /// A UTM zone's central meridian (degrees), scale on it and false easting and northing (metres)
     #[must_use]
     pub(crate) fn utm_parameters(zone: u32, south: bool) -> (f64, f64, (f64, f64)) {
