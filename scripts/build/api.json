@@ -15701,7 +15701,7 @@
         "returns": "MatrixSetLevels"
       },
       "async": false,
-      "doc": "The levels of one of the Géoplateforme's tile matrix sets the map knows without its capabilities: the deepest of a\nWeb Mercator set (`PM`, `PM_0_18`), the first and the deepest of a Lambert-93 set of 5 or 10 cm (`2154_10cm_6_20`);\nnone for another, whose grid only its capabilities give",
+      "doc": "The levels of one of the Géoplateforme's tile matrix sets the map knows without its capabilities: the first and the\ndeepest of a Web Mercator set (`PM`, `PM_0_18`) or of a Lambert-93 set of 5 or 10 cm (`2154_10cm_6_20`);\nnone for another, whose grid only its capabilities give",
       "export": "geoplateformeMatrixSet",
       "flags": [],
       "kind": "function",
@@ -16535,6 +16535,10 @@
         {
           "name": "answer",
           "type": "&[u8]"
+        },
+        {
+          "name": "asked",
+          "type": "&str"
         }
       ],
       "returns": "Result<Vec<f64>, JsError>"
