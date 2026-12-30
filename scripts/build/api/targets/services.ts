@@ -90,7 +90,7 @@ const functionCode = (api: Api, f: ModuleFunction): string[] => {
     if (f.pages) {
       return [
         `  let step = JSON.parse(services.${f.ask}(${passed})) as Pages;`,
-        '  const pages: Uint8Array[] = [];',
+        '  const pages: Page[] = [];',
         '',
         "  while (!('done' in step)) {",
         '    const { ask, carry } = step;',
@@ -99,7 +99,7 @@ const functionCode = (api: Api, f: ModuleFunction): string[] => {
         '    for (const [i, body] of bodies.entries()) {',
         // biome-ignore lint/suspicious/noTemplateCurlyInString: the generated code's template
         "      if (body === undefined) throw new Error(`isard: ${ask[i] ?? ''}: nothing there (HTTP 404 or 410)`);",
-        '      pages.push(body);',
+        "      pages.push({ url: ask[i] ?? '', body });",
         `      step = JSON.parse(services.${f.read}(body, ask[i] ?? '', carry)) as Pages;`,
         '    }',
         '  }',
@@ -180,7 +180,7 @@ const servicesFile = (api: Api): string => {
     '/** The services over the services module (`bindings/services`, `isard-services`), and what they return */',
     '',
     moduleFunctions.some((f) => f.pages)
-      ? "import { answer, answers, type FeatureCollection, featureCollection, type Pages, type Properties, servicesModule, servicesReady } from './module.ts';"
+      ? "import { answer, answers, type FeatureCollection, featureCollection, type Page, type Pages, type Properties, servicesModule, servicesReady } from './module.ts';"
       : "import { answer, answers, servicesModule, servicesReady } from './module.ts';",
     '',
     ...unionsCode(services, listed),
