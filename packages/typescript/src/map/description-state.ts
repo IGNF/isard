@@ -146,8 +146,8 @@ export class DescriptionState {
   private controls: DescribedControl[] = [];
   /** Those of the last description, on the map once `isard/ui` is loaded */
   private describedControls: readonly ControlSpec[] = [];
-  /** Their placing: over, or waiting for `isard/ui` */
-  private placing: Promise<void> = Promise.resolve();
+  /** The description of those on the map: the same array as `describedControls` once they are placed */
+  private placedControls: readonly ControlSpec[] = this.describedControls;
   /** The credits the map placed by itself (`attributionControl`): left to a described one */
   private defaultCredits: Control | undefined;
 
@@ -159,6 +159,7 @@ export class DescriptionState {
     this.defaultCredits = credits;
     this.controls = controls;
     this.describedControls = controls.map((c) => c.spec);
+    this.placedControls = this.describedControls;
   }
 
   /** A layer added from its description, last */
@@ -210,9 +211,12 @@ export class DescriptionState {
     this.layering = brought.catch(() => undefined);
 
     // Both are over when the call is, failed or not
-    const failure = (await Promise.allSettled([placed, brought])).find((result) => result.status === 'rejected');
+    const failures = (await Promise.allSettled([brought, placed])).flatMap((result) =>
+      result.status === 'rejected' ? [result.reason] : [],
+    );
 
-    if (failure) throw failure.reason;
+    if (failures.length > 1) throw new AggregateError(failures, failures.map(String).join('; '));
+    if (failures.length > 0) throw failures[0];
   }
 
   private moveCamera(next: MapDescription): void {
@@ -226,26 +230,23 @@ export class DescriptionState {
 
   /** The controls replaced when their description changed: at once if there are none or `isard/ui`, which makes them,
    * is loaded; else once it is, those of a description given meanwhile taking their place */
-  private setControls(specs: readonly ControlSpec[]): Promise<void> {
+  private async setControls(given: readonly ControlSpec[]): Promise<void> {
     // A copy: which description is the last one is told by its array, one an application may give twice
-    if (!sameJson(this.describedControls, specs)) this.placing = this.replaceControls([...specs]);
+    const specs = sameJson(this.describedControls, given) ? this.describedControls : [...given];
 
-    return this.placing;
-  }
-
-  private async replaceControls(specs: readonly ControlSpec[]): Promise<void> {
     this.describedControls = specs;
 
     try {
       const widgets = specs.length > 0 ? (widgetsModule.loaded ?? (await widgetsModule.load())) : undefined;
 
-      if (this.describedControls === specs) this.placeControls(makeControls(widgets, specs));
+      // Another description given meanwhile, or these placed by a call that gave the same
+      if (this.describedControls !== specs || this.placedControls === specs) return;
+      this.placeControls(makeControls(widgets, specs));
+      this.placedControls = specs;
     } catch (error) {
       // Those on the map stand: the same description given again is tried again
-      if (this.describedControls === specs) {
-        this.describedControls = this.controls.map((c) => c.spec);
-        this.placing = Promise.resolve();
-      }
+      this.placedControls = this.controls.map((c) => c.spec);
+      if (this.describedControls === specs) this.describedControls = this.placedControls;
       throw error;
     }
   }

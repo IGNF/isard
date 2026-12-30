@@ -364,5 +364,9 @@ describe("setSpec's controls, `isard/ui` still loading", () => {
     await expect(map.setSpec({ controls: [{ type: 'compass' } as never] })).rejects.toThrow('compass');
     expect(map.toSpec().controls).toEqual(scale);
     expect(onRemove).not.toHaveBeenCalled();
+    // The next descriptions are none the worse
+    await map.setSpec({ controls: scale });
+    await map.setSpec({ controls: [] });
+    expect(onRemove).toHaveBeenCalledTimes(1);
   });
 });

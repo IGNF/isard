@@ -23,11 +23,11 @@ cpSync(join(root, 'examples'), target, {
 // The Python examples' live pages replay their snapshot through the notebook widget's own script, on the isard this site
 // serves (its sandbox's), not on the version published on jsDelivr: main may be ahead of it
 const widget = readFileSync(join(root, 'packages/python/src/isard_map/static/widget.js'), 'utf8');
+const onSite = widget.replace(/https:\/\/cdn\.jsdelivr\.net\/npm\/isard@[^/]+\/dist\//g, '../../../sandbox/isard/');
 
-writeFileSync(
-  join(target, 'python/live/widget.js'),
-  widget.replace(/https:\/\/cdn\.jsdelivr\.net\/npm\/isard@[^/]+\/dist\//g, '../../../sandbox/isard/'),
-);
+if (onSite === widget)
+  throw new Error("widget.js: isard's address on jsDelivr not found, the live pages would keep it");
+writeFileSync(join(target, 'python/live/widget.js'), onSite);
 console.log(`examples copied to ${target}`);
 
 writeSchema();
