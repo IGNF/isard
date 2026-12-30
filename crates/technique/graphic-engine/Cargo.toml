@@ -28,8 +28,9 @@ flate2 = "1"
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 glam.workspace = true
 isard-data = { path = "../data" }
-# The JPEG blocks of a NITF image decoded (`formats::nitf`): pure Rust, the decoder `image` uses natively
-zune-jpeg = "0.5"
+# The JPEG blocks of a NITF image decoded (`formats::nitf`): pure Rust, the decoder `image` uses natively; without
+# its decoding at a reduced size (`scaled`), 14 KB gzipped nothing here asks for
+zune-jpeg = { version = "0.5.19", default-features = false, features = ["neon", "std", "x86"] }
 # The tables' WGSL (`memory::TABLE_WGSL`), as the GPU's memory lays them out
 isard-rhi = { path = "../../systems/rhi" }
 # A glTF's JSON chunk (`formats::gltf`)

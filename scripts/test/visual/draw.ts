@@ -6,6 +6,7 @@
 import { type Browser, type Frame, type Page, test as playwright } from '@playwright/test';
 import type { Case } from './cases.ts';
 import { clear, type Traffic } from './fixtures.ts';
+import { refuseNewerLimits } from './safari-limits.ts';
 
 /** Quiet network this long (and no frame asked for) means the map is done */
 const QUIET_MS = 1500;
@@ -228,6 +229,7 @@ export const draw = async (browser: Browser, traffic: Traffic, origin: string, t
   const errors: string[] = [];
 
   page.on('pageerror', (e) => errors.push(String(e)));
+  await page.addInitScript(refuseNewerLimits);
   await page.addInitScript(instrument(test.frozen));
   clear(traffic);
 

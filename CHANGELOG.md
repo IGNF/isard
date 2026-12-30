@@ -393,6 +393,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- NITF images: their JPEG blocks decoded faster (8 % measured in WebAssembly), the module 44 KB heavier (gzipped).
+
 - Military symbols: milsymbol 3.0.7's drawings, in Rust as in Python's notebooks.
 
 - Native network: HTTPS by aws-lc, `ureq`'s and `rustls`'s default (post-quantum key exchange), no longer by ring.
