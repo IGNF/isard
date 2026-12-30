@@ -12,10 +12,6 @@ use std::collections::BTreeMap;
 /// The version of the Metal Shading Language the modules are written in: macOS 12, iOS 15
 const LANGUAGE: (u8, u8) = (2, 4);
 
-/// What the modules may use past WGSL's core: halves packed in a `u32` (`unpack2x16float`, the splats'), which Metal
-/// has natively and wgpu gives every device
-const CAPABILITIES: Capabilities = Capabilities::SHADER_FLOAT16_IN_FLOAT32;
-
 /// The buffers of a stage's argument table (Metal's limit)
 const BUFFERS: u8 = 31;
 
@@ -83,7 +79,7 @@ pub const fn vertex_buffer(index: u8) -> u8 {
 /// What naga says of a module it cannot parse, validate or translate, or one binding more buffers than Metal has
 pub fn translate(wgsl: &str, constants: &[(&str, f64)]) -> Result<Translated, String> {
     let module = naga::front::wgsl::parse_str(wgsl).map_err(|e| e.emit_to_string(wgsl))?;
-    let info = Validator::new(ValidationFlags::all(), CAPABILITIES)
+    let info = Validator::new(ValidationFlags::all(), Capabilities::empty())
         .validate(&module)
         .map_err(|e| e.emit_to_string(wgsl))?;
     let (module, info) = naga::back::pipeline_constants::process_overrides(

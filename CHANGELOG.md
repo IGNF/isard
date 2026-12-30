@@ -393,6 +393,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The engine draws through wgpu 31 (30 before).
+
 - In a tilted view, the texts along lines (street and river names) lie on the ground, as MapLibre draws them, instead of
   facing the screen: a street running away from the camera shows its name where it had no room for it. A style that says
   `text-pitch-alignment: viewport` keeps them facing the screen. Towards the horizon, where the ground is too flat to
