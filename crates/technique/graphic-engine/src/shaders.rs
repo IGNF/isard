@@ -342,11 +342,11 @@ impl Shader<'_> {
                 format!("{view}\n{vertex}{SHADER_ISARD}{inputs}\n{code}\n")
             }
             Self::Scene => format!(
-                "const MAP: f32 = {SHADOW_MAP}.0;\n{common}\n{DEPTH}\n{}",
+                "const MAP: f32 = {SHADOW_MAP}.0;\n{common}\n{DEPTH}\n{SURFACE}\n{}",
                 include_str!("shaders/scene.wgsl")
             ),
             Self::ViewshedCompare => screen(&format!(
-                "{SEEN}\n{}",
+                "{SURFACE}\n{SEEN}\n{}",
                 include_str!("shaders/analysis/viewshed/compare.wgsl")
             )),
             Self::ViewshedTint => filter(&format!(
@@ -361,7 +361,10 @@ impl Shader<'_> {
             )),
             Self::Outline => screen(include_str!("shaders/analysis/viewshed/outline.wgsl")),
             Self::Quads => format!("{view}\n{}", include_str!("shaders/media/quads.wgsl")),
-            Self::Projectors => screen(&format!("{SEEN}\n{}", include_str!("shaders/media/projectors.wgsl"))),
+            Self::Projectors => screen(&format!(
+                "{SURFACE}\n{SEEN}\n{}",
+                include_str!("shaders/media/projectors.wgsl")
+            )),
             Self::Panorama { cameras } => format!(
                 "const CAMERAS: i32 = {cameras};\n{common}\n{DEPTH}\n{}",
                 include_str!("shaders/media/panorama.wgsl")
@@ -408,6 +411,9 @@ const VIEW: &str = concat!(
 
 /// A scene's depth in a color, for the modules without `VIEW`
 const DEPTH: &str = include_str!("shaders/shared/depth.wgsl");
+
+/// The scene's surface on a pixel, after `COMMON` and `DEPTH` (the shadows, the viewsheds, the projectors)
+const SURFACE: &str = include_str!("shaders/shared/surface.wgsl");
 
 /// Whether an eye sees a point, from the depths drawn from it (the viewsheds, the projectors)
 const SEEN: &str = include_str!("shaders/shared/seen.wgsl");

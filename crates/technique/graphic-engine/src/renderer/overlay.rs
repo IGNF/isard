@@ -173,8 +173,8 @@ impl Drape {
     }
 
     /// Rebuilds the table of the extent `min`..`max` if the pool changed there since (a tile in or out over it), or
-    /// the extent or the pool is another. Not on every change of the pool: each elevation tile arriving anywhere
-    /// rebuilt every draped layer's table, frame after frame while the relief streamed in
+    /// the extent or the pool is another. Not on every change of the pool, which would rebuild
+    /// every draped layer's table at each elevation tile loaded, frame after frame while the relief streams in
     pub fn update(&mut self, gpu: &dyn Gpu, (min, max): (DVec2, DVec2), source: SourcePages) {
         let generation = source.pool.generation();
         let pool = Some(source.pool.image().object());

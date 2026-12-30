@@ -3,6 +3,7 @@
 
 use super::models::{ModelPart, model_step};
 use crate::renderer::draw::Pass;
+use crate::renderer::meshes::vertices::QUANTIZED_STRIDE;
 use isard_rhi::pipeline::{Attribute, Blend, Compare, Format, Rate, Stencil, Step, VertexBuffer};
 
 /// The attributes of a 3D tile's quantized vertex (`meshes::vertices::QUANTIZED_STRIDE`), its position in the tile's
@@ -22,7 +23,7 @@ const TILE_VERTEX: [Attribute; 2] = [
 
 /// A 3D tile's vertices
 pub(super) const TILE_PLAIN: [VertexBuffer; 1] = [VertexBuffer {
-    stride: 12,
+    stride: QUANTIZED_STRIDE as u32,
     attributes: &TILE_VERTEX,
     rate: Rate::Vertex,
 }];

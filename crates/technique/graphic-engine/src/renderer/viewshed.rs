@@ -221,18 +221,8 @@ impl Viewshed {
             .iter()
             .flat_map(|_| 0..6)
             .map(|face| Target {
-                colors: vec![colors],
-                depth: Some(depth),
                 layer: face,
-                load_colors: false,
-                viewport: None,
-                clear_when_empty: false,
-                keep_colors: true,
-                depth_ops: isard_rhi::encode::DepthOps {
-                    load: false,
-                    keep: false,
-                },
-                mips: &[],
+                ..Target::new(vec![colors], Some(depth))
             })
             .collect()
     }

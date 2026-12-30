@@ -169,7 +169,7 @@ impl UploadedTile {
             line_ranges: ready.line_ranges.clone(),
             // A large tile's blocks (a pitched view's far tiles of a city: 10 MB and more) at once, mapped at
             // creation: a copy into memory of their own. Written into the queue (`write_buffer`), even a part a
-            // frame, they filled the page's transfer buffer and held it until the GPU process caught up
+            // frame, they would fill the page's transfer buffer and hold it until the GPU process catches up
             blocks: gpu.buffer(BufferUse::Vertices, ready.blocks),
             block_indices: gpu.buffer(BufferUse::Indices, bytemuck::cast_slice(ready.block_indices)),
             block_ranges: ready.block_ranges.clone(),

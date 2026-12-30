@@ -451,17 +451,9 @@ impl TileDraws {
     /// off-frame node draws into (`Resources::offscreen`)
     #[must_use]
     pub fn target(&self) -> Option<super::graph::Target<'_>> {
-        self.alone.as_ref().map(|(color, _)| super::graph::Target {
-            colors: vec![color],
-            depth: None,
-            layer: 0,
-            load_colors: false,
-            viewport: None,
-            clear_when_empty: false,
-            keep_colors: true,
-            depth_ops: isard_rhi::encode::DepthOps::default(),
-            mips: &[],
-        })
+        self.alone
+            .as_ref()
+            .map(|(color, _)| super::graph::Target::new(vec![color], None))
     }
 
     /// The mesh of a draw of the list, `content` giving the tiles by their index in the tree: of its tile's content

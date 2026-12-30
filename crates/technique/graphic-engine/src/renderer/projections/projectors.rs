@@ -114,20 +114,7 @@ impl ProjectorImage {
     /// `SIDE` texels a side, shared by the projectors in turn): cleared, its colors kept for the frame
     #[must_use]
     pub fn depth_target<'a>(&'a self, depth: &'a Image) -> Target<'a> {
-        Target {
-            colors: vec![&self.depth],
-            depth: Some(depth),
-            layer: 0,
-            load_colors: false,
-            viewport: None,
-            clear_when_empty: false,
-            keep_colors: true,
-            depth_ops: isard_rhi::encode::DepthOps {
-                load: false,
-                keep: false,
-            },
-            mips: &[],
-        }
+        Target::new(vec![&self.depth], Some(depth))
     }
 
     /// Its list and what its handles name, as the frame takes them
