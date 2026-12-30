@@ -819,7 +819,6 @@ pub enum Bindings<'a> {
 
 impl<'a> Bindings<'a> {
     /// The groups it binds after the view's, in turn (the view's at 0 when its material reads one: `Material::view`)
-    #[must_use]
     pub fn groups(&self) -> impl Iterator<Item = Group<'a>> + use<'a> {
         let groups = match *self {
             Bindings::Blocks {
@@ -854,6 +853,8 @@ impl<'a> Bindings<'a> {
             | Bindings::Heat { heat: group }
             | Bindings::DepthCopy { copy: group }
             | Bindings::Projected { image: group }
+            | Bindings::Own { group }
+            | Bindings::Shade { shade: group }
             | Bindings::Custom { group, .. } => [Some(group), None, None],
             Bindings::Points { points } => [Some(points), None, None],
             Bindings::Edl { edl } => [Some(edl), None, None],
@@ -874,7 +875,6 @@ impl<'a> Bindings<'a> {
             } => [Some(overlay), Some(features), Some(circles)],
             Bindings::Ground { ground } => [Some(ground), None, None],
             Bindings::GroundLayer { ground, layer } => [Some(ground), Some(layer), None],
-            Bindings::Own { group } | Bindings::Shade { shade: group } => [Some(group), None, None],
             Bindings::Caps { globe, caps } => [Some(globe), Some(caps), None],
             Bindings::None => [None; 3],
         };
