@@ -2,7 +2,8 @@
 //! packs the values (Météo-France's AROME, ECMWF's open data): the samples cut into blocks, each coded the way that
 //! takes the fewest bits (a run of zero blocks, pairs of small values, values split into a unary high part and low
 //! bits, or the values as they are), after a preprocessing that codes each sample as its difference from the one
-//! before it, folded into a positive number.
+//! before it, folded into a positive number. Written in Rust rather than bound to libaec (C), for one implementation in
+//! the browser and natively.
 
 /// How a stream was coded
 #[derive(Clone, Copy, Debug)]

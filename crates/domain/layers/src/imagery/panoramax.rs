@@ -4,7 +4,7 @@
 //! sequences and photos on the map are its own vector tiles and their style (the SDK's `panoramaxStyle`). Its API
 //! answers any page (CORS), no key.
 
-use super::photo::Projection;
+use super::photo::{Projection, UNKNOWN_ASPECT, UNKNOWN_FOV};
 use isard_system::url::component;
 use isard_system::{Fetch, IntoBytes, Request};
 use serde::{Deserialize, Serialize};
@@ -290,12 +290,12 @@ fn picture_of(item: &Value) -> Option<Picture> {
     let fov = camera
         .and_then(|c| c.get("field_of_view"))
         .and_then(Value::as_f64)
-        .unwrap_or(70.0);
+        .unwrap_or(UNKNOWN_FOV);
     let sensor = camera.and_then(|c| c.get("sensor_array_dimensions"));
     let side = |i: usize| sensor.and_then(|s| s.get(i)).and_then(Value::as_f64);
     let aspect = match (side(0), side(1)) {
         (Some(width), Some(height)) if height > 0.0 => width / height,
-        _ => 4.0 / 3.0,
+        _ => UNKNOWN_ASPECT,
     };
     let href = |name: &str| assets.get(name).map(|a| text(a, "href")).unwrap_or_default().to_owned();
     let date = Some(text(properties, "datetimetz"))
