@@ -260,6 +260,25 @@ describe('setSpec, files read and descriptions following each other', () => {
     expect(ids(map)).toEqual(['rivers-3']);
   });
 
+  test('a change a layer refuses rejects and leaves no layer of the description behind', async () => {
+    const { map, engine } = await create();
+    const lines = (data: FeatureCollection) => ({ type: 'lines' as const, id: 'roads', data });
+
+    await map.setSpec({ layers: [lines(line(1))] });
+
+    const unknown = {
+      ...line(2),
+      crs: { type: 'name', properties: { name: 'EPSG:999999' } },
+    } as FeatureCollection;
+
+    await expect(map.setSpec({ layers: [lines(unknown), raster] })).rejects.toThrow('unknown CRS');
+    // The raster added, then taken off again
+    expect(engine.args('removeLayer')).toHaveLength(1);
+    await map.setSpec({ layers: [lines(line(1)), raster] });
+    expect(map.toSpec().layers).toHaveLength(2);
+    expect(engine.args('addRaster')).toHaveLength(2);
+  });
+
   test('a layer added while a description is brought stays', async () => {
     const { map } = await create();
 
