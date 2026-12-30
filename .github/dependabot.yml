@@ -46,6 +46,9 @@ updates:
       # TypeScript 7 (the native compiler) is not supported by TypeDoc 0.28 yet: the API reference fails to build
       - dependency-name: typescript
         update-types: [version-update:semver-major]
+      # Version 3 starts TypeScript 7 in a way Bun does not support yet: the description's schema fails to build
+      - dependency-name: ts-json-schema-generator
+        update-types: [version-update:semver-major]
       # The mobile application's: the versions its Expo release is made for (expo/bundledNativeModules.json)
       - dependency-name: react-native
       - dependency-name: react-native-webview

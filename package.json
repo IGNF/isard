@@ -69,7 +69,7 @@
     "pmtiles": "4.5.0",
     "pngjs": "7.0.0",
     "puppeteer-core": "24.10.0",
-    "ts-json-schema-generator": "3.0.0",
+    "ts-json-schema-generator": "2.10.0",
     "typescript": "~6.0.2",
     "wasm-facade": "0.4.1"
   },
