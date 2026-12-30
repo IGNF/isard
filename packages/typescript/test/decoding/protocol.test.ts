@@ -250,7 +250,7 @@ describe('decoding worker', () => {
 
     const [answer] = await answered(1);
 
-    expect(answer?.message).toEqual({ type: 'error', id: 6, error: 'Error: isard: 6.b3dm: HTTP 500', aborted: false });
+    expect(answer?.message).toEqual({ type: 'error', id: 6, error: 'isard: 6.b3dm: HTTP 500', aborted: false });
   });
 
   test.each(['never', 'refused', 'slower', 'later'] as const)(

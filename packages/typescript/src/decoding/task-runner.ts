@@ -48,7 +48,7 @@ const run = async (asked: TaskAsked, running: Running): Promise<Answer> => {
     case 'place':
       return runPlace(asked, running, otherTile);
     case 'cog': {
-      const attached = await cogTile(asked.url, 'auto', running.signal, asked.read);
+      const attached = await cogTile(asked.url, asked.priority, running.signal, asked.read);
       const handed = attached instanceof ImageBitmap ? attached : attached?.values.buffer;
 
       return [{ task: 'cog', attached }, handed ? [handed] : []];
@@ -92,7 +92,8 @@ const start = async (message: TaskStart, reply: Reply): Promise<void> => {
     reply({
       type: 'error',
       id,
-      error: String(error),
+      // The page makes an `Error` of it again, which writes its own `Error:` before
+      error: error instanceof Error ? error.message : String(error),
       aborted: controller.signal.aborted,
       ...(askAgain && { askAgain }),
     });

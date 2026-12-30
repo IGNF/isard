@@ -167,7 +167,7 @@ export class MapEngines {
   /** A COG's tile read and decoded by a worker (in the page without them): an image for a raster, values for the
    * relief */
   readonly cogTile: ReadsCogTile = (url, priority, signal, read) =>
-    this.fileTasks()?.cogTile(url, read, signal) ?? cogTile(url, priority, signal, read);
+    this.fileTasks()?.cogTile(url, read, priority, signal) ?? cogTile(url, priority, signal, read);
 
   /** The picture of a NITF image's tile (`nitf://<file>/<image>/{z}/{x}/{y}`), made by a worker (in the page without
    * them); undefined past the image */
@@ -191,14 +191,13 @@ export class MapEngines {
     canvas: HTMLCanvasElement,
     redraw: () => void,
     settings: Settings,
-    nitfTiles: NitfTiles,
     refused?: (error: unknown) => void,
   ): Promise<Engine> {
     // On an adapter fit for immersive sessions where the browser binds WebXR to WebGPU
     const engine = await withXrAdapters(() => this.engineClass.create(canvas, redraw, this.options.antialias));
 
     try {
-      applySettings(engine, settings, nitfTiles, refused);
+      applySettings(engine, settings, this.nitfTile, refused);
     } catch (error) {
       engine.free();
       throw error;
