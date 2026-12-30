@@ -22,16 +22,16 @@ export interface VectorTilesContext {
    * use */
   readonly ready: Promise<EngineStyle>;
   /** Its layers, removed with it: a layer made is added to them */
-  readonly layers: Layer[];
-  /** Called when it is destroyed: a layer adds what stops it (its listeners, its timers) */
-  readonly cleanup: (() => void)[];
+  readonly layers: Set<Layer>;
   /** Prefix of the names of its sprites' images among the map's icons */
   readonly iconPrefix: string;
   /** Whether it was destroyed */
   destroyed(): boolean;
   /** A new key for the state of one of its layers (a vector layer's style under `'vectors'`), which the workers
-   * forget when it is destroyed */
+   * forget with `forgetLayerKey` or when it is destroyed */
   newLayerKey(task: 'vectors' | 'place'): number;
+  /** The layer of this key is gone: the workers let go of its state */
+  forgetLayerKey(key: number): void;
   /** The state the tasks named `task` of the layer of key `key` read from now on, sent to every worker of its pool */
   broadcastLayerState(task: 'vectors' | 'place', key: number, version: number, state: Uint8Array<ArrayBuffer>): void;
   /** A task run on the worker of its source tile (`affinity`: the tile's key, as the engine gives it), counted among

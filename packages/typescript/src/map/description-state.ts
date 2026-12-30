@@ -10,13 +10,21 @@ import { withPreset } from '../cartography/geoplateforme.ts';
 import { VectorTiles } from '../cartography/vectortiles.ts';
 import { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
-import { collisionSettings, DEFAULTS, defaultBackground, defaultBasemap } from '../settings.ts';
 import type { MapDescription } from '../types.api.ts';
 import type { GeoMapOptions } from '../types.ts';
 import { sameJson } from '../util/same.ts';
 import type { Control } from './control.ts';
 import { type ControlSpec, type DescribedControl, makeControls, widgetsModule } from './described-controls.ts';
-import { type DescribedLayer, type Downloads, dataUrl, downloaded, type Loaded, loadSpec } from './layer-spec.ts';
+import {
+  type DescribedLayer,
+  type Downloads,
+  dataUrl,
+  downloaded,
+  isLoadedSpec,
+  type Loaded,
+  loadSpec,
+} from './layer-spec.ts';
+import { LIVE_OPTIONS } from './live-options.ts';
 
 /** The camera's settings of a description */
 const CAMERA = ['center', 'zoom', 'pitch', 'bearing'] as const;
@@ -31,9 +39,6 @@ interface Entry {
   spec: DescribedLayer;
   loaded: Loaded;
 }
-
-/** The layers read from a file or a server: made anew whatever changed */
-const LOADED_TYPES: ReadonlySet<string> = new Set(['pmtiles', 'mbtiles', 'geopackage', 'nitf', 'photo']);
 
 /** How a description finds a layer again: its `id`, else its place among those of its type */
 const keysOf = (specs: readonly DescribedLayer[]): string[] => {
@@ -61,8 +66,7 @@ interface Step {
 /** What brings `old` to its new description: nothing, a change, or a layer made anew */
 const stepOf = (old: Entry | undefined, spec: DescribedLayer): Step => {
   if (old && sameJson(old.spec, spec)) return { spec, old, change: undefined };
-  if (!old || LOADED_TYPES.has(spec.type) || !(old.loaded instanceof Layer))
-    return { spec, old, change: { rebuild: true } };
+  if (!old || isLoadedSpec(spec) || !(old.loaded instanceof Layer)) return { spec, old, change: { rebuild: true } };
 
   // The descriptions as isard/bind compares them: a data URL is a value like another, downloaded when it changed
   return { spec, old, change: layerChange(old.spec as BoundLayerSpec, spec as BoundLayerSpec, sameJson) };
@@ -102,30 +106,18 @@ const removeLoaded = (loaded: Loaded): void => {
     });
 };
 
-/** A scene's setting changed: its setter called with the new value, or the default it was made with */
+/** The scene's settings that changed, each set again (`LIVE_OPTIONS`) to its new value, or to the map's default when it
+ * is no longer given; a basemap and its hillshade share a setter, called once */
 const applyScene = (map: GeoMap, prev: Scene, next: Scene): void => {
   const changed = (key: keyof Scene) => !sameJson(prev[key], next[key]);
 
-  const earth = (next.body ?? 'earth') === 'earth';
-
   if (changed('body')) throw new Error('isard: a map keeps its body (the Earth, the Moon…): make another map');
-  if (changed('basemap') || changed('hillshade')) {
-    map.setBasemap(next.basemap ?? defaultBasemap(earth), next.hillshade ?? 0);
-  }
-  if (changed('projection')) map.setProjection(next.projection ?? DEFAULTS.projection);
-  if (changed('terrain')) map.setTerrain(next.terrain ?? false);
-  if (changed('atmosphere')) map.setAtmosphere(next.atmosphere);
-  if (changed('sky')) map.setSky(next.sky ?? true);
-  if (changed('background')) map.setBackground(next.background ?? defaultBackground(earth));
-  if (changed('sun')) map.setSun(next.sun);
-  if (changed('quality')) map.setQuality(next.quality ?? 'high');
-  if (changed('loading')) map.setLoading(next.loading ?? DEFAULTS.loading);
-  if (changed('targetFrameRate')) map.setTargetFrameRate(next.targetFrameRate);
-  if (changed('minZoom')) map.setMinZoom(next.minZoom ?? DEFAULTS.minZoom);
-  if (changed('maxZoom')) map.setMaxZoom(next.maxZoom ?? DEFAULTS.maxZoom);
-  if (changed('maxPitch')) map.setMaxPitch(next.maxPitch ?? DEFAULTS.maxPitch);
-  if (changed('collisions')) map.setCollisions(collisionSettings(next.collisions));
-  if (changed('orthographic')) map.setOrthographic(next.orthographic ?? false);
+
+  const setters = Object.entries(LIVE_OPTIONS).flatMap(([key, apply]) => (changed(key as keyof Scene) ? [apply] : []));
+
+  new Set(setters).forEach((apply) => {
+    apply(map, next);
+  });
 };
 
 /** The scene's settings of a description */
@@ -276,7 +268,7 @@ export class DescriptionState {
 
   /** Each layer kept, changed or made anew, the others removed, the new added; then all in the description's order. What
    * they read is downloaded first, and the layers made anew are there before the old ones go: a file that cannot be read
-   * leaves the map as it was */
+   * leaves the map as it was; a change a layer refuses adds and removes none, the others already changed staying so */
   private async setLayers(specs: readonly DescribedLayer[], given: number): Promise<void> {
     const before = this.entries.filter((e) => e.given < given && stillThere(this.map, e.loaded));
     const keys = keysOf(before.map((e) => e.spec));
@@ -294,7 +286,7 @@ export class DescriptionState {
     await Promise.all(steps.map(urlOf).map((url) => url !== undefined && downloaded(url, downloads)));
 
     const made = await this.makeAnew(steps, downloads);
-    const entries = await Promise.all(
+    const brought = Promise.all(
       steps.map(async (step): Promise<Entry> => {
         const { spec, old, change } = step;
         const anew = made.get(step);
@@ -310,6 +302,11 @@ export class DescriptionState {
         return { given, spec, loaded: old.loaded };
       }),
     );
+    // A change refused (a CRS unknown in a layer's new data): the layers just made go, no entry following them
+    const entries = await brought.catch((error: unknown) => {
+      made.forEach(removeLoaded);
+      throw error;
+    });
     const kept = new Set(entries.map((e) => e.loaded));
 
     before

@@ -6,6 +6,8 @@
  */
 
 import type { FeatureHit, LonLat } from '../types.ts';
+import { webglDepth } from '../util/clip-depth.ts';
+import type { Engine } from '../wasm/isard_webgpu.js';
 import { anchor, groundHit, Hands, type Placed, toMap, type Vec3 } from './xr-hands.ts';
 
 /** Where the map stands in the room */
@@ -137,18 +139,6 @@ const surfaceSource = async (session: XRSessionLike): Promise<XRHitTestSourceLik
   return viewer === undefined ? undefined : session.requestHitTestSource({ space: viewer }).catch(() => undefined);
 };
 
-/** The engine's picking along a controller's ray (`Engine.requestPickXr`), its answer read as `map.pick`'s */
-interface PickXr {
-  requestPickXr(ray: Float64Array, placement: Float64Array, ground: Float64Array): number;
-  pollPick(id: number): { hit?: { layer: number; index: number } } | undefined;
-}
-
-const hasPickXr = (engine: unknown): engine is PickXr =>
-  typeof engine === 'object' &&
-  engine !== null &&
-  typeof Reflect.get(engine, 'requestPickXr') === 'function' &&
-  typeof Reflect.get(engine, 'pollPick') === 'function';
-
 /** Frames of the session a controller's picking waits for its answer at most */
 const MAX_PICK_FRAMES = 30;
 
@@ -156,31 +146,6 @@ const MAX_PICK_FRAMES = 30;
  * lift */
 const placementOf = ({ center: [lon, lat], altitude, scale, heading, lift }: Placed): Float64Array =>
   Float64Array.of(lon, lat, altitude, scale, heading, lift);
-
-/** The engine's drawing of a session's frame through WebGPU (`Engine.renderXrTexture`), and its device */
-interface RenderXrTexture {
-  renderXrTexture(
-    texture: GPUTexture,
-    format: string,
-    width: number,
-    height: number,
-    layers: number,
-    eyes: Float64Array,
-    eyeLayers: Uint32Array,
-    placement: Float64Array,
-    rays: Float64Array,
-  ): boolean;
-  /** Lets go of the session's textures, once it is over */
-  endXr(): void;
-  gpuDevice(): GPUDevice | undefined;
-}
-
-const hasRenderXrTexture = (engine: unknown): engine is RenderXrTexture =>
-  typeof engine === 'object' &&
-  engine !== null &&
-  typeof Reflect.get(engine, 'renderXrTexture') === 'function' &&
-  typeof Reflect.get(engine, 'endXr') === 'function' &&
-  typeof Reflect.get(engine, 'gpuDevice') === 'function';
 
 /** WebXR's binding of WebGPU, where the browser has it */
 const gpuBindingClass = (): (new (session: XRSessionLike, device: GPUDevice) => XRGPUBindingLike) | undefined => {
@@ -193,11 +158,6 @@ const gpuBindingClass = (): (new (session: XRSessionLike, device: GPUDevice) => 
       ) => XRGPUBindingLike)
     : undefined;
 };
-
-/** A WebGPU session's projection (its depth 0 to 1) with OpenGL's depth (-1 to 1), as the engine takes them all:
- * z' = 2z - w */
-export const openGlDepth = (projection: ArrayLike<number>): number[] =>
-  Array.from(projection, (value, k) => (k % 4 === 2 ? 2 * value - (projection[k + 1] ?? 0) : value));
 
 /** The engines being made with `requestAdapter` replaced (`withXrAdapters`), and what puts the browser's own back */
 const asking = { makes: 0, restore: () => {} };
@@ -245,7 +205,7 @@ export const withXrAdapters = async <T>(make: () => Promise<T>): Promise<T> => {
 
 /** What a session needs of its map */
 export interface XRHost {
-  engine(): unknown;
+  engine(): Engine;
   center(): LonLat;
   /** The ground's altitude at a point, if its relief is loaded */
   elevationAt(lonLat: LonLat): number | undefined;
@@ -268,7 +228,7 @@ export const xrSupported = async (mode: 'immersive-vr' | 'immersive-ar'): Promis
 /** What a session's frames are drawn into: the session, and the drawing of a frame's views by the engine */
 interface Presenter {
   session: XRSessionLike;
-  draw(engine: unknown, views: readonly XRView[], placement: Float64Array, rays: Float64Array): void;
+  draw(engine: Engine, views: readonly XRView[], placement: Float64Array, rays: Float64Array): void;
 }
 
 /** The depths the sessions' projections clip at, metres of the room */
@@ -295,7 +255,7 @@ const webGpuPresenter = async (
 ): Promise<Presenter> => {
   const Binding = gpuBindingClass();
   const engine = host.engine();
-  const device = hasRenderXrTexture(engine) ? engine.gpuDevice() : undefined;
+  const device = engine.gpuDevice();
 
   if (!Binding || !device) {
     throw new Error('isard: this browser does not bind WebXR to WebGPU (XRGPUBinding): no immersive session');
@@ -319,8 +279,6 @@ const webGpuPresenter = async (
   return {
     session,
     draw: (current, views, placement, rays) => {
-      if (!hasRenderXrTexture(current)) return;
-
       const images = views.map((view) => ({ view, image: binding.getViewSubImage(layer, view) }));
       // One texture for all the views, a layer each
       const texture = images[0]?.image.colorTexture;
@@ -333,7 +291,8 @@ const webGpuPresenter = async (
         viewport.y,
         viewport.width,
         viewport.height,
-        ...openGlDepth(view.projectionMatrix),
+        // The engine takes OpenGL's depth, a WebGPU session gives WebGPU's
+        ...Array.from(view.projectionMatrix, webglDepth(view.projectionMatrix)),
         ...view.transform.inverse.matrix,
       ]);
       const layers = Uint32Array.from(images, ({ image }) => image.getViewDescriptor().baseArrayLayer ?? 0);
@@ -438,7 +397,7 @@ export const startXR = async (
   /** The controllers' pickings in flight: their request, the frames waited, what the trigger met on the ground */
   const picks: { id: number; frames: number; lonLat: LonLat | undefined; hand: XRSelectEvent['hand'] }[] = [];
   /** The answers come in: each selection with the feature its ray points at, if it met something */
-  const answer = (engine: PickXr) => {
+  const answer = (engine: Engine) => {
     for (const pick of [...picks]) {
       const result = engine.pollPick(pick.id);
 
@@ -463,7 +422,7 @@ export const startXR = async (
 
     const engine = host.engine();
 
-    if (picks.length && hasPickXr(engine)) answer(engine);
+    if (picks.length) answer(engine);
 
     const pose = xrFrame.getViewerPose(space);
 
@@ -513,13 +472,11 @@ export const startXR = async (
     const hand = inputSource.handedness;
     const engine = host.engine();
     // What the ray points at, read back on a later frame of the session
-    const id = hasPickXr(engine)
-      ? engine.requestPickXr(
-          Float64Array.of(...ray.origin, ...ray.direction),
-          placementOf(placed),
-          Float64Array.from(lonLat ?? []),
-        )
-      : 0;
+    const id = engine.requestPickXr(
+      Float64Array.of(...ray.origin, ...ray.direction),
+      placementOf(placed),
+      Float64Array.from(lonLat ?? []),
+    );
 
     if (id) picks.push({ id, frames: 0, lonLat, hand });
     else if (lonLat) options.onSelect?.({ lonLat, hand });
@@ -541,9 +498,7 @@ export const startXR = async (
   if (!running) throw new Error('isard: the immersive session ended before it was drawn');
   giveBack = () => {
     lay();
-    const engine = host.engine();
-
-    if (hasRenderXrTexture(engine)) engine.endXr();
+    host.engine().endXr();
     host.pause(false);
   };
   host.pause(true);

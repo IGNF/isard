@@ -344,7 +344,7 @@ describe('the tiles of files', () => {
     const image = bitmap();
     const values = { values: new Float32Array(4), width: 2, height: 2 };
     const answers = [image, values, undefined].map(async (attached) => {
-      const tile = tasks.cogTile('cog://https://example.org/a.tif/3/5/6', { min: 0 }, signal());
+      const tile = tasks.cogTile('cog://https://example.org/a.tif/3/5/6', { min: 0 }, 'auto', signal());
       const { asked } = lastStarted();
 
       expect(asked).toMatchObject({ task: 'cog', url: 'cog://https://example.org/a.tif/3/5/6', read: { min: 0 } });
@@ -359,7 +359,7 @@ describe('the tiles of files', () => {
   test("a COG's tiles go by blocks of 4 × 4 of a level to the same worker", () => {
     const tasks = pool(3);
     const workerOf = (level: number, column: number, row: number) => {
-      void tasks.cogTile(`cog://https://example.org/a.tif/${level}/${column}/${row}`, {}, signal());
+      void tasks.cogTile(`cog://https://example.org/a.tif/${level}/${column}/${row}`, {}, 'auto', signal());
 
       return lastStarted().index;
     };
@@ -394,7 +394,7 @@ describe('the tiles of files', () => {
     const controller = new AbortController();
 
     controller.abort();
-    expect(await tasks.cogTile('cog://a.tif/0/0/0', {}, controller.signal).catch((e: Error) => e.name)).toBe(
+    expect(await tasks.cogTile('cog://a.tif/0/0/0', {}, 'auto', controller.signal).catch((e: Error) => e.name)).toBe(
       'AbortError',
     );
     expect(await tasks.nitfTile('nitf://a.ntf/0/0/0/0', 'auto', controller.signal).catch((e: Error) => e.name)).toBe(
@@ -527,7 +527,7 @@ describe('failures', () => {
     test("its tasks fail and it is stopped; the page's next COG tile goes to a new worker in its place", async () => {
       const tasks = pool(3);
       const url = 'cog://https://example.org/a.tif/5/8/4';
-      const tile = tasks.cogTile(url, {}, signal());
+      const tile = tasks.cogTile(url, {}, 'auto', signal());
       const place = FakeWorker.all.findIndex((w) => w.started().length > 0);
 
       worker(place).reply({ type: 'started' });
@@ -537,14 +537,14 @@ describe('failures', () => {
       // Nothing started before a task needs it: a worker that always fails restarts at the pace of the tasks
       expect(FakeWorker.all).toHaveLength(3);
 
-      const again = tasks.cogTile(url, {}, signal());
+      const again = tasks.cogTile(url, {}, 'auto', signal());
       const [asked] = worker(3).got('start');
 
       expect(asked).toMatchObject({ task: 'cog', url });
       worker(3).reply({ type: 'result', id: asked?.id ?? 0, task: 'cog', attached: undefined });
       expect(await again).toBeUndefined();
       // The other workers kept their places, and the new one its own: no fifth worker
-      void tasks.cogTile(url, {}, signal());
+      void tasks.cogTile(url, {}, 'auto', signal());
       expect(worker(3).started()).toHaveLength(2);
       expect(FakeWorker.all).toHaveLength(4);
       expect(FakeWorker.all.filter((w) => w.terminated)).toHaveLength(1);
@@ -712,7 +712,7 @@ test('the same block of several files is spread over the workers', () => {
   const tasks = pool(4);
 
   for (let file = 0; file < 16; file += 1) {
-    tasks.cogTile(`cog://https://example.org/${file}.tif/3/4/4`, {}, signal()).catch(() => undefined);
+    tasks.cogTile(`cog://https://example.org/${file}.tif/3/4/4`, {}, 'auto', signal()).catch(() => undefined);
   }
 
   expect(FakeWorker.all.filter((w) => w.started().length > 0).length).toBeGreaterThan(1);
@@ -750,7 +750,7 @@ describe('without workers', () => {
     const tasks = new TaskPool('decoder.js', 0, runner, modules, formats);
     const from = messages.length;
     // The stand-in answers no tile
-    const tile = tasks.cogTile('cog://https://example.org/a.tif/0/0/0', {}, signal()).catch((e: Error) => e);
+    const tile = tasks.cogTile('cog://https://example.org/a.tif/0/0/0', {}, 'auto', signal()).catch((e: Error) => e);
 
     await Bun.sleep(0);
     tasks.destroy();

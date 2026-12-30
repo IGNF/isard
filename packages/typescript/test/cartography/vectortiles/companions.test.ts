@@ -6,6 +6,7 @@ import { mapHarness } from '../../shared/map-harness.ts';
 
 const { create } = await mapHarness();
 const { VectorTiles } = await import('../../../src/cartography/vectortiles.ts');
+const { TaskPool } = await import('../../../src/decoding/task-pool.ts');
 
 test("an operator isard does not know in a raster layer's opacity is warned about once, the layer shown", async () => {
   const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -112,6 +113,40 @@ test("the labels' `layers` throws: said once, again no more when the camera stop
   expect(warnings).toEqual(["isard: a symbol layer's style Error: the application's function"]);
   expect(engine.args('setVectorTileLabelStyle')).toEqual([]);
   expect(engine.args('setVectorTileLayer')).toEqual([]);
+});
+
+/** A style of one line layer and one symbol layer */
+const ROADS = {
+  version: 8,
+  sources: { planet: { type: 'vector', tiles: ['https://t/{z}/{x}/{y}.pbf'] } },
+  layers: [
+    { id: 'roads', type: 'line', source: 'planet', 'source-layer': 'road' },
+    { id: 'towns', type: 'symbol', source: 'planet', 'source-layer': 'place' },
+  ],
+};
+
+test('labels removed before the style is loaded: no layer of tiles made for them after', async () => {
+  const { map, engine } = await create();
+
+  new VectorTiles(map, { style: ROADS as never }).labels().remove();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(engine.args('addVectorTiles')).toEqual([]);
+  expect(engine.args('setVectorTileLabelStyle')).toEqual([]);
+});
+
+test('a layer removed: its style let go by the workers, once', async () => {
+  const { map, engine } = await create();
+  const forget = spyOn(TaskPool.prototype, 'forgetLayerState');
+  const tiles = new VectorTiles(map, { style: ROADS as never });
+  const [first] = [tiles.vectors(), tiles.vectors()];
+
+  first?.remove();
+  expect(forget.mock.calls.map(([task]) => task)).toEqual(['vectors']);
+  expect(tiles.vectorLayers).toHaveLength(1);
+  tiles.remove();
+  expect(forget).toHaveBeenCalledTimes(2);
+  expect(engine.args('removeLayer')).toHaveLength(2);
+  forget.mockRestore();
 });
 
 test("a vector layer hidden hides its style's rasters and its 3D buildings, shown again with it", async () => {

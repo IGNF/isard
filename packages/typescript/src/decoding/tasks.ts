@@ -130,7 +130,7 @@ export type TaskAsked =
    * source its layer broadcast under `key` */
   | { task: 'place'; key: number; input: Uint8Array<ArrayBuffer>; priority: Priority }
   /** The tile of a COG at `url` (`cog://<file>/<level>/<column>/<row>`): an image, or its values (the relief) */
-  | { task: 'cog'; url: string; read: CogRead }
+  | { task: 'cog'; url: string; read: CogRead; priority: Priority }
   /** The picture of a tile of a NITF file's image (`url`: `nitf://<file>/<image>/{z}/{x}/{y}`), made from the image's
    * blocks by the NITF module; every tile of a file goes to the same worker, which reads the file once */
   | { task: 'nitfTile'; url: string; priority: Priority }

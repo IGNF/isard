@@ -68,7 +68,7 @@ web-sys = { version = "0.3.106", features = [
   "console",
 ] }
 
-# Natively: Vulkan, Metal or DirectX 12 (`engine::native`)
+# Natively, compiled for its lints and tests alone: Vulkan, Metal or DirectX 12
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 wgpu = { version = "=30.0.2", default-features = false, features = ["dx12", "metal", "std", "vulkan", "wgsl"] }
 # The tiles decoded here, as the page's workers decode them in a browser: Draco, SPZ, instanced, composite, SOG; the

@@ -2,7 +2,7 @@
 import { describe, expect, spyOn, test } from 'bun:test';
 import type { ControlSpec } from 'isard/ui';
 import type { AtmosphereOptions, ClipVolume } from '../../src/types.ts';
-import { FakeElement, FakeEngine, TERRAIN_CREDITS } from '../shared/fakes.ts';
+import { creditsOf, FakeElement, FakeEngine, TERRAIN_CREDITS } from '../shared/fakes.ts';
 import { mapHarness } from '../shared/map-harness.ts';
 
 const { GeoMap, create, canvasOf, maps, loseDevice, restoreDevice, reported } = await mapHarness();
@@ -10,6 +10,9 @@ const { memoryBudget, reportingFirstFailure } = await import('../../src/settings
 const { errorAskingAgain } = await import('../../src/util/fetch.ts');
 const { geoplateformeWms, geoplateformeWmts } = await import('../../src/cartography/geoplateforme.ts');
 const { IGN_ATTRIBUTION, OPENFREEMAP_ATTRIBUTION } = await import('../../src/cartography/basemaps.ts');
+
+/** The IGN's credits as the map shows them, their links' text */
+const IGN_CREDITS = IGN_ATTRIBUTION.replace(/<[^>]*>/g, '');
 
 describe('options', () => {
   test('GPU timing: none on a device without timestamp-query; its flat timings read as parts, the layers as handles', async () => {
@@ -350,20 +353,18 @@ describe('options', () => {
     maps.push(map);
 
     const engine = map.engine as unknown as FakeEngine;
-    const credits = (element: FakeElement): string | undefined =>
-      element.className === 'isard-attrib-inner' ? element.innerHTML : element.children.map(credits).find(Boolean);
 
-    expect(credits(container)).toBe(`${IGN_ATTRIBUTION} | Mine`);
+    expect(creditsOf(container)).toBe(`${IGN_CREDITS} | Mine`);
     map.setBasemap('none');
-    expect(credits(container)).toBe('Mine');
+    expect(creditsOf(container)).toBe('Mine');
     // The relief's credits are those the engine returns
     map.setTerrain(true);
-    expect(credits(container)).toBe(`${TERRAIN_CREDITS} | Mine`);
+    expect(creditsOf(container)).toBe(`${TERRAIN_CREDITS} | Mine`);
     map.setTerrain(false);
-    expect(credits(container)).toBe('Mine');
+    expect(creditsOf(container)).toBe('Mine');
     // The IGN hillshade: the IGN credits once
     map.setBasemap('none', 0.4);
-    expect(credits(container)).toBe(`${IGN_ATTRIBUTION} | Mine`);
+    expect(creditsOf(container)).toBe(`${IGN_CREDITS} | Mine`);
     // A former name throws, naming the new one
     expect(() => map.setBasemap('ortho' as never)).toThrow("is now named 'ign-ortho'");
     map.setBasemap('ign-ortho');
@@ -381,10 +382,7 @@ describe('options', () => {
 
     maps.push(map);
 
-    const credits = (element: FakeElement): string | undefined =>
-      element.className === 'isard-attrib-inner' ? element.innerHTML : element.children.map(credits).find(Boolean);
-
-    expect(credits(container)).toBe(TERRAIN_CREDITS);
+    expect(creditsOf(container)).toBe(TERRAIN_CREDITS);
   });
 
   test("a raster's credits while it is on the map; the Géoplateforme's rasters credit the IGN", async () => {
@@ -393,11 +391,9 @@ describe('options', () => {
 
     maps.push(map);
 
-    const credits = (element: FakeElement): string | undefined =>
-      element.className === 'isard-attrib-inner' ? element.innerHTML : element.children.map(credits).find(Boolean);
     const cadastre = map.addRaster(geoplateformeWms('CADASTRALPARCELS.PARCELLAIRE_EXPRESS'));
 
-    expect(credits(container)).toBe(IGN_ATTRIBUTION);
+    expect(creditsOf(container)).toBe(IGN_CREDITS);
 
     const engine = map.engine as unknown as FakeEngine;
 
@@ -405,10 +401,10 @@ describe('options', () => {
     // Under the basemap's credits, which come first
     map.addRaster({ url: 'https://tiles.example/{z}/{x}/{y}.png', attribution: 'Example' });
     map.setBasemap('ign-plan');
-    expect(credits(container)).toBe(`${IGN_ATTRIBUTION} | Example`);
+    expect(creditsOf(container)).toBe(`${IGN_CREDITS} | Example`);
     map.setBasemap('none');
     cadastre.remove();
-    expect(credits(container)).toBe('Example');
+    expect(creditsOf(container)).toBe('Example');
     // The same WMTS URL as the IGN's basemaps
     expect(geoplateformeWmts('ORTHOIMAGERY.ORTHOPHOTOS', { format: 'image/jpeg' }).url).toBe(
       'https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&STYLE=normal&TILEMATRIXSET=PM' +
@@ -449,10 +445,7 @@ describe('options', () => {
     expect(map.getCamera()).toEqual({ center: [0, 0], zoom: 2, pitch: 0, bearing: 0 });
 
     // The credits of the page only
-    const credits = (element: FakeElement): FakeElement | undefined =>
-      element.className === 'isard-attrib-inner' ? element : element.children.map(credits).find(Boolean);
-
-    expect(credits(container)?.innerHTML).toBe('NASA');
+    expect(creditsOf(container)).toBe('NASA');
     // The body's own relief is the engine's to resolve: only `true` is sent
     map.setTerrain(true);
     expect(engine.last('setTerrain')).toEqual(['true', [], []]);

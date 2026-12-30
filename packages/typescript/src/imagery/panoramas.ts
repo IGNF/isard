@@ -120,10 +120,16 @@ export abstract class PanoramasBase extends Layer {
     return this.#read.then(() => super.ready);
   }
 
-  /** @internal Given to an engine (again to a new one): the panorama shown shown again */
+  /** @internal Given to an engine (again to a new one): the panorama shown shown again, its images not downloaded
+   * again */
   override attach(engine: Engine): void {
     super.attach(engine);
-    if (this.current) this.show(this.current.index).catch(report);
+    const { current } = this;
+    const source = this.#source;
+
+    if (!current) return;
+    if (source && this.#files.size > 0) this.#placeAgain(current, source).catch(report);
+    else this.show(current.index).catch(report);
   }
 
   /** The panorama nearest to a position (none before they are read) */

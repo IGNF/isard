@@ -59,6 +59,20 @@ describe('geoplateformeWfs', () => {
   });
 });
 
+test('a later page that is no feature collection is an error naming its URL', async () => {
+  serve(12_345, []);
+
+  const answered = globalThis.fetch;
+
+  globalThis.fetch = (async (url: string) =>
+    String(url).includes('STARTINDEX=5000')
+      ? new Response('<ExceptionReport>busy</ExceptionReport>')
+      : answered(url)) as unknown as typeof fetch;
+  await expect(geoplateformeWfs('BDTOPO_V3:batiment', [2.33, 48.87, 2.36, 48.89])).rejects.toThrow(
+    /STARTINDEX=5000.*: not a GeoJSON feature collection$/,
+  );
+});
+
 describe('BD TOPO roofs', () => {
   const { height, roof, roofHeight } = bdtopoRoofs(6);
   const of = <T>(style: unknown, p: BdTopoBuilding): T => (style as (p: BdTopoBuilding) => T)(p);

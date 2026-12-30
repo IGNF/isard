@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import { mapHarness } from '../shared/map-harness.ts';
 
-const { GeoMap, create } = await mapHarness();
+const { GeoMap, create, fetchMock } = await mapHarness();
 const { controlOf, NavigationControl, ScaleControl, SearchControl } = await import('isard/ui');
 const { AttributionControl } = await import('../../src/map/attribution-control.ts');
 
@@ -46,6 +46,15 @@ describe('GeoMap.create with a description', () => {
     });
 
     expect(calledInOrder(spies)).toEqual(['addRaster', 'addLines']);
+  });
+
+  test('data given as a URL to a layer that takes none is refused, nothing downloaded', async () => {
+    const { map } = await create();
+    const spec = JSON.parse('{ "type": "models", "data": "trees.json" }');
+
+    fetchMock.mockClear();
+    await expect(map.load(spec)).rejects.toThrow('models layer is given in place');
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   test('its controls in their corners; one of the credits takes the place of the default ones', async () => {

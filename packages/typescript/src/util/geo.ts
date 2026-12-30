@@ -1,6 +1,7 @@
 /**
  * Web Mercator in [0, 1] across the world (y towards the south), for the page and the workers alike: the positions
- * sent to the engine, the tiles of a view, the flights, the label candidates of the vector tiles.
+ * sent to the engine, the tiles of a view, the label candidates of the vector tiles. Written here though the geodesy
+ * module has it: a call of a module for each point costs more than the formula.
  */
 
 /** Radians in a degree */

@@ -4,6 +4,7 @@
  * (`cartography/worker/vectors.ts`) and the placed things' (`city/worker/placed.ts`), whose compiled styles
  * `compiled-by-layer.ts` keeps */
 
+import { CallsInFlight } from '../util/calls-in-flight.ts';
 import { requestRules, sendRules } from '../util/requests.ts';
 import initVectorTiles, {
   __wbg_reset_state,
@@ -21,8 +22,7 @@ export type ReadTile = (url: string, priority: Priority, signal: AbortSignal) =>
  * module was made by, gone after the trap) */
 export const vectorTilesModule: { trapped: boolean; instance: number } = { trapped: false, instance: 0 };
 
-/** How to fail each call of the module in flight (`withModule`): at a trap its former instance never ends them */
-const callsInFlight = new Set<(error: Error) => void>();
+const calls = new CallsInFlight();
 
 /** Where the module takes the page's request rules, for its downloads */
 const rulesTaker = { setRequestHeaders, setUrlCheck };
@@ -88,13 +88,7 @@ export const recoverFromTrap = (error: unknown): boolean => {
   __wbg_reset_state();
   sendRules(rulesTaker, requestRules());
   setKeptBytes(keptBytes());
-
-  const failed = [...callsInFlight];
-
-  callsInFlight.clear();
-  failed.forEach((fail) => {
-    fail(new Error('isard: the vector tiles module trapped meanwhile'));
-  });
+  calls.failAll('isard: the vector tiles module trapped meanwhile');
 
   return true;
 };
@@ -119,20 +113,11 @@ if (typeof addEventListener === 'function') {
 export const withModule = async <T>(what: string, call: () => T | Promise<T>): Promise<T> => {
   await loadVectorTilesModule();
 
-  let fail: (error: Error) => void = () => undefined;
-
   try {
-    return await new Promise<T>((resolve, reject) => {
-      fail = reject;
-      callsInFlight.add(fail);
-      // A call that throws at once rejects the promise too (a promise's executor)
-      Promise.resolve(call()).then(resolve, reject);
-    });
+    return await calls.run(call);
   } catch (error) {
     if (recoverFromTrap(error)) throw new Error(`isard: the vector tiles module trapped ${what}`, { cause: error });
 
     throw error;
-  } finally {
-    callsInFlight.delete(fail);
   }
 };

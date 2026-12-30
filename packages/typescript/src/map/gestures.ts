@@ -164,7 +164,7 @@ export class Interaction {
 
     const point = this.local(e);
     const rotate = e.button === 2 || e.ctrlKey || e.shiftKey;
-    const touches = e.pointerType === 'touch' ? [...this.pointers.values()].length + 1 : 1;
+    const touches = e.pointerType === 'touch' ? this.pointers.size + 1 : 1;
 
     // Two fingers' gestures turned off: the second left to the page
     if (touches > 1 && !this.gestures.touch) return;
@@ -220,7 +220,10 @@ export class Interaction {
     } else if (p.rotate) {
       engine.turn(dx, dy, this.gestures.rotateSpeed);
     } else {
-      engine.drag(p.point[0], p.point[1], point[0], point[1]);
+      // Three fingers or more: each brings its share, the map following their mean, as MapLibre's
+      const fingers = this.pointers.size;
+
+      engine.drag(...p.point, p.point[0] + dx / fingers, p.point[1] + dy / fingers);
     }
     p.point = point;
     this.map.requestRender();

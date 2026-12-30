@@ -103,6 +103,30 @@ describe('360° photos as panoramas', () => {
     expect(images).toEqual([0]);
   });
 
+  test('given to a new engine, the panorama shown is placed again with its image, not downloaded again', async () => {
+    const { h, set, images } = host();
+    let downloads = 0;
+
+    globalThis.fetch = (async () => {
+      downloads += 1;
+
+      return new Response(new Blob([new Uint8Array(4)]));
+    }) as unknown as typeof fetch;
+    globalThis.createImageBitmap = (async () => ({ close: () => {} })) as unknown as typeof createImageBitmap;
+
+    const panoramas = await loadPanoramas(h, { photos: [{ url: 'a.jpg', lonLat: [2.33, 48.87] }] });
+
+    await panoramas.show(0);
+
+    const placed = set.length;
+
+    panoramas.attach(h.engine as unknown as Engine);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(downloads).toBe(1);
+    expect(set.length).toBe(placed + 1);
+    expect(images).toEqual([0, 0]);
+  });
+
   test("removed: the engine's layer gone, the eye back above the map if it walked in, forgotten by the map", async () => {
     const { h } = host();
     const cleared: string[] = [];

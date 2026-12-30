@@ -294,9 +294,9 @@ describe('a map without its engine', () => {
     const answers = () => [map.metersPerPixel(), map.stats(), map.elevationAt([2.35, 48.85])];
 
     await loseDevice(map);
-    expect(answers()).toEqual([undefined, undefined, undefined]);
+    expect(answers()).toEqual([undefined, [], undefined]);
     map.destroy();
-    expect(answers()).toEqual([undefined, undefined, undefined]);
+    expect(answers()).toEqual([undefined, [], undefined]);
   });
 });
 

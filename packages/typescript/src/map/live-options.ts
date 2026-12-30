@@ -1,10 +1,10 @@
 /**
- * The options a map takes again after its creation, and how: what `<IsardMap>` (React) and `<isard-map>` (the custom
- * element) apply when one changes. The others (`body`, `preset`, `interactive`, the URLs…) are read at creation only
+ * The options a map takes again after its creation, and how: what `<IsardMap>` (React), `<isard-map>` (the custom
+ * element) and `map.setSpec` apply when one changes. The others (`body`, `preset`, `interactive`, the URLs…) are read at creation only
  */
 import { withPreset } from '../cartography/geoplateforme.ts';
 import type { GeoMap } from '../map.ts';
-import { defaultBasemap } from '../settings.ts';
+import { defaultBackground, defaultBasemap } from '../settings.ts';
 import type { GeoMapOptions } from '../types.ts';
 import { LIVE_SETTINGS } from './live-options.api.ts';
 
@@ -32,6 +32,9 @@ export const LIVE_OPTIONS: { [K in keyof GeoMapOptions]?: Apply } = {
   basemap: applyBasemap,
   hillshade: applyBasemap,
   ...Object.fromEntries(Object.entries(LIVE_SETTINGS).map(([option, apply]) => [option, underPreset(apply)])),
+  background: underPreset((map, { background, body = 'earth' }) =>
+    map.setBackground(background ?? defaultBackground(body === 'earth')),
+  ),
 };
 
 export const isLiveOption = (key: string): key is keyof typeof LIVE_OPTIONS => key in LIVE_OPTIONS;

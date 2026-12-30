@@ -148,10 +148,9 @@ fn page_resolve(resolve: js_sys::Function) -> isard_layers::lidar::layer::Resolv
     std::rc::Rc::new(move |wkt, code| {
         let wkt = wkt.map_or(JsValue::UNDEFINED, JsValue::from_str);
         let code_js = code.map_or(JsValue::UNDEFINED, JsValue::from);
-        let resolved = resolve.call2(&JsValue::NULL, &wkt, &code_js).map_err(|e| {
-            e.dyn_ref::<js_sys::Error>()
-                .map_or_else(|| format!("{e:?}"), |e| String::from(e.message()))
-        })?;
+        let resolved = resolve
+            .call2(&JsValue::NULL, &wkt, &code_js)
+            .map_err(|e| crate::js::thrown(&e))?;
 
         if resolved.is_undefined() || resolved.is_null() {
             return Err(unknown_crs(code));
@@ -163,7 +162,7 @@ fn page_resolve(resolve: js_sys::Function) -> isard_layers::lidar::layer::Resolv
         let inverse: Inverse = std::rc::Rc::new(move |xy: &[f64]| {
             let out = inverse
                 .call1(&JsValue::NULL, &js_sys::Float64Array::from(xy))
-                .map_err(|e| format!("{e:?}"))?;
+                .map_err(|e| crate::js::thrown(&e))?;
             let out: js_sys::Float64Array = out.dyn_into().map_err(|_| "the CRS's inverse gave no Float64Array")?;
 
             Ok(out.to_vec())
@@ -198,12 +197,12 @@ fn page_files(files: js_sys::Function) -> isard_layers::lidar::layer::OwnFiles {
         isard_system::platform::spawn(async move {
             let found = async {
                 let promise: js_sys::Promise = called
-                    .map_err(|e| format!("{e:?}"))?
+                    .map_err(|e| crate::js::thrown(&e))?
                     .dyn_into()
-                    .map_err(|e| format!("{e:?}"))?;
+                    .map_err(|e| crate::js::thrown(&e))?;
                 let found = wasm_bindgen_futures::JsFuture::from(promise)
                     .await
-                    .map_err(|e| format!("{e:?}"))?;
+                    .map_err(|e| crate::js::thrown(&e))?;
 
                 list(&found, "a point cloud's `files`")?
                     .iter()
@@ -239,8 +238,7 @@ impl Engine {
     /// The object is not a point cloud's style
     #[wasm_bindgen(js_name = setPointCloudStyle)]
     pub fn set_point_cloud_style(&mut self, id: u32, style: &JsValue) -> Result<(), crate::host::Error> {
-        let json = js_sys::JSON::stringify(style).map_or_else(|_| "{}".to_owned(), String::from);
-        let style = isard_layers::lidar::style::PointCloudStyle::from_json(&json)?;
+        let style = isard_layers::lidar::style::PointCloudStyle::from_json(&crate::js::json_of(style))?;
         let shared = self.shared.clone();
 
         if let Some(layer) = self.map_view.layered.map.layers.layer_of_mut::<PointCloudLayer>(id) {

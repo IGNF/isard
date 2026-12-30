@@ -6,9 +6,10 @@ import { VectorTiles } from '../../src/cartography/vectortiles.ts';
 import type { Feature, FeatureCollection, Position } from '../../src/data/features.ts';
 import type { Layer } from '../../src/layers/layers.ts';
 import type { Drape } from '../../src/types.ts';
+import type { FakeEngine } from '../shared/fakes.ts';
 import { mapHarness } from '../shared/map-harness.ts';
 
-const { create, frames } = await mapHarness();
+const { create, frames, loseDevice, restoreDevice } = await mapHarness();
 
 describe('lines in space', () => {
   const path = (coordinates: Position[]): Feature => ({
@@ -119,6 +120,22 @@ describe('layers', () => {
     expect(engine.last('setRasterDataMask')).toEqual([raster.id, other.id, false, Float64Array.from([5, 9000]), true]);
     raster.setMask(undefined);
     expect(engine.last('setRasterDataMask')).toEqual([raster.id, undefined, false, undefined, false]);
+  });
+
+  test('a mask of a raster added after the one it cuts is found again in the engine made after a GPU loss', async () => {
+    const { map } = await create();
+    const ortho = map.addRaster({ url: 'https://tiles.example/{z}/{x}/{y}.png' });
+    const relief = map.addRaster({ url: 'https://relief.example/{z}/{x}/{y}.png' });
+
+    ortho.setMask({ raster: relief, range: [5, 9000] });
+    await loseDevice(map);
+    await restoreDevice();
+
+    const engine = map.engine as unknown as FakeEngine;
+    const sent = engine.args('setRasterDataMask').filter(([id]) => id === ortho.id);
+
+    // Without a layer as it is made, the other having no id yet
+    expect(sent.map((args) => args[1])).toEqual([undefined, relief.id]);
   });
 
   test("a mask of a vector tiles' layer: a hidden vector layer of its polygons cuts the raster in the engine, kept for the same polygons, removed with the mask or the raster", async () => {

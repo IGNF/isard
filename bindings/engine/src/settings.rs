@@ -125,7 +125,7 @@ impl Engine {
         rules::set_url_check(check);
     }
 
-    /// `reader(url, priority, signal)`: the bytes of a raster tile of a file (`pmtiles://<file>/{z}/{x}/{y}`,
+    /// `reader(url, priority, signal, cog)` (`cog`: how a COG's values are read): the bytes of a raster tile of a file (`pmtiles://<file>/{z}/{x}/{y}`,
     /// `mbtiles://…`, a `GeoPackage`'s `gpkg://<file>/<table>/{z}/{x}/{y}`), a promise of a `Uint8Array`, undefined where
     /// the file has none: the page's archives module, its `GeoPackage`s
     #[wasm_bindgen(js_name = setArchiveReader)]
