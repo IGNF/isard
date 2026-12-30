@@ -14,6 +14,7 @@ import {
   prepareServices,
 } from 'isard';
 import { styleWidgets } from './style-sheet.ts';
+
 export interface SearchOptions {
   /** The places of a text (default: the Géoplateforme's geocoding, France) */
   geocode?: (text: string, signal: AbortSignal) => Promise<GeocodedPlace[]>;

@@ -10,6 +10,7 @@ import {
   utmCoordinatesText,
 } from 'isard';
 import { styleWidgets } from './style-sheet.ts';
+
 export interface CoordinatesOptions {
   /** The CRS of the coordinates (default `'EPSG:2154'`, Lambert-93); `'EPSG:4326'`: longitude and latitude; `'MGRS'`:
    * an MGRS position (`31U DQ 48252 11954`); `'UTM'`: the zone's (`31N 448252 5411954`) */

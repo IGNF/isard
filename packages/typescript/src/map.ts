@@ -43,7 +43,7 @@ import { createCanvas, labelCanvas, watchPixelRatio } from './map/canvas.ts';
 import { Clock } from './map/clock.ts';
 import type { Control, ControlPosition } from './map/control.ts';
 import { Credits } from './map/credits.ts';
-import { placeControls, type Widgets, widgetsFor } from './map/described-controls.ts';
+import { loadWidgets, makeControls, type Widgets } from './map/described-controls.ts';
 import { DescriptionState } from './map/description-state.ts';
 import { MapEngines } from './map/engines.ts';
 import { MapListeners } from './map/events.ts';
@@ -198,7 +198,10 @@ export class GeoMap extends GeoMapApi {
     await requireWebGpu();
 
     preparePageDecoder(options);
-    const [bindings, widgets] = await Promise.all([loadEngine(engineUrl(options)), widgetsFor(options.controls)]);
+    const [bindings, widgets] = await Promise.all([
+      loadEngine(engineUrl(options)),
+      options.controls?.length ? loadWidgets() : undefined,
+    ]);
     const map = new GeoMap(container, options, bindings.Engine);
 
     try {
@@ -335,7 +338,11 @@ export class GeoMap extends GeoMapApi {
 
     if (credits) this.addControl(credits, 'bottom-right');
 
-    const described = widgets ? placeControls(this, widgets, controls) : [];
+    const described = makeControls(widgets, controls);
+
+    described.forEach(({ control, position }) => {
+      this.addControl(control, position);
+    });
 
     this.#description.started(options, credits, described);
   }

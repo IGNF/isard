@@ -15,7 +15,13 @@ import type { MapDescription } from '../types.api.ts';
 import type { GeoMapOptions } from '../types.ts';
 import { sameJson } from '../util/same.ts';
 import type { Control } from './control.ts';
-import { type ControlSpec, type DescribedControl, placeControls, widgetsFor } from './described-controls.ts';
+import {
+  type ControlSpec,
+  type DescribedControl,
+  loadedWidgets,
+  loadWidgets,
+  makeControls,
+} from './described-controls.ts';
 import { type DescribedLayer, type Downloads, dataUrl, downloaded, type Loaded, loadSpec } from './layer-spec.ts';
 
 /** The camera's settings of a description */
@@ -142,7 +148,10 @@ export class DescriptionState {
   private given = 0;
   /** The descriptions' layers brought to the map one description after the other, the last given last */
   private layering: Promise<void> = Promise.resolve();
+  /** The controls on the map */
   private controls: DescribedControl[] = [];
+  /** Those of the last description, on the map once `isard/ui` is loaded */
+  private describedControls: readonly ControlSpec[] = [];
   /** The credits the map placed by itself (`attributionControl`): left to a described one */
   private defaultCredits: Control | undefined;
 
@@ -153,6 +162,7 @@ export class DescriptionState {
     this.scene = sceneOf(withPreset(options));
     this.defaultCredits = credits;
     this.controls = controls;
+    this.describedControls = controls.map((c) => c.spec);
   }
 
   /** A layer added from its description, last */
@@ -179,7 +189,7 @@ export class DescriptionState {
       pitch,
       bearing,
       layers: this.entries.map((e) => e.spec),
-      controls: this.controls.map((c) => c.spec),
+      controls: [...this.describedControls],
     };
   }
 
@@ -197,12 +207,12 @@ export class DescriptionState {
     this.given += 1;
 
     const { given: turn } = this;
-    const placed = this.setControls(next.controls ?? [], turn);
-    const brought = Promise.all([this.layering, placed]).then(() => this.setLayers(next.layers ?? [], turn));
+    const placed = this.setControls(next.controls ?? []);
+    const brought = this.layering.then(() => this.setLayers(next.layers ?? [], turn));
 
     // A failure is this call's: the next description is brought all the same
     this.layering = brought.catch(() => undefined);
-    await brought;
+    await Promise.all([brought, placed]);
   }
 
   private moveCamera(next: MapDescription): void {
@@ -214,29 +224,38 @@ export class DescriptionState {
     if (Object.keys(moved).length > 0) this.map.setCamera(moved);
   }
 
-  /** The controls replaced when their description changed, once `isard/ui` that makes them is loaded; those of a
-   * description given meanwhile stand */
-  private async setControls(specs: readonly ControlSpec[], turn: number): Promise<void> {
-    const widgets = await widgetsFor(specs);
+  /** The controls replaced when their description changed: at once if there are none or `isard/ui`, which makes them,
+   * is loaded; else once it is, those of a description given meanwhile taking their place */
+  private async setControls(specs: readonly ControlSpec[]): Promise<void> {
+    if (sameJson(this.describedControls, specs)) return;
+    this.describedControls = specs;
 
-    if (turn !== this.given) return;
-    if (
-      sameJson(
-        this.controls.map((c) => c.spec),
-        specs,
-      )
-    ) {
-      return;
+    try {
+      const widgets = specs.length > 0 ? (loadedWidgets() ?? (await loadWidgets())) : undefined;
+
+      if (this.describedControls === specs) this.placeControls(makeControls(widgets, specs));
+    } catch (error) {
+      // Those on the map stand: the same description given again is tried again
+      if (this.describedControls === specs) this.describedControls = this.controls.map((c) => c.spec);
+      throw error;
     }
+  }
+
+  /** Puts these controls in the place of those of the description before */
+  private placeControls(controls: DescribedControl[]): void {
     this.controls.forEach(({ control }) => {
       this.map.removeControl(control);
     });
     // A described credits' control takes the place of the map's own
-    if (this.defaultCredits && specs.some((spec) => spec.type === 'attribution')) {
+    if (this.defaultCredits && controls.some(({ spec }) => spec.type === 'attribution')) {
       this.map.removeControl(this.defaultCredits);
       this.defaultCredits = undefined;
     }
-    this.controls = widgets ? placeControls(this.map, widgets, specs) : [];
+    this.controls = [];
+    controls.forEach((described) => {
+      this.map.addControl(described.control, described.position);
+      this.controls.push(described);
+    });
   }
 
   /** Each layer kept, changed or made anew, the others removed, the new added; then all in the description's order. What

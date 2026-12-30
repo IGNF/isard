@@ -28,6 +28,7 @@ const ABOUT = [
   ' *',
   ' * ```ts',
   " * import { GeoMap } from 'isard';",
+  " * import { Marker, NavigationControl, Popup } from 'isard/ui';",
   ' * const map = await GeoMap.create(container, { center: [2.4246, 48.8457], zoom: 13 });',
   ' * const network = map.addNetwork({ nodes, edges, max: 1800, contour: 300 });',
   " * map.on('hover', ({ lonLat }) => lonLat && network.setValues(travelTimes(lonLat)));",

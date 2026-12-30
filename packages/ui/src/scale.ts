@@ -3,6 +3,7 @@
 
 import { type Control, type GeoMap, lengthLabel, scaleBar } from 'isard';
 import { styleWidgets } from './style-sheet.ts';
+
 export interface ScaleOptions {
   /** Longest bar, CSS pixels (default 100) */
   maxWidth?: number;

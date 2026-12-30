@@ -8,9 +8,15 @@ import { join } from 'node:path';
 
 const root = join(import.meta.dir, '..');
 const out = join(root, 'src/isard_map/static/widget.js');
-const { version, devDependencies }: { version?: string; devDependencies?: Record<string, string> } = JSON.parse(
-  readFileSync(join(root, '../typescript/package.json'), 'utf8'),
-);
+const {
+  version,
+  devDependencies,
+  exports,
+}: {
+  version?: string;
+  devDependencies?: Record<string, string>;
+  exports: Record<string, string | { default: string }>;
+} = JSON.parse(readFileSync(join(root, '../typescript/package.json'), 'utf8'));
 /** milsymbol (MIT), which `isard/military` draws its symbols with, its version the one isard is tested with */
 const milsymbol = devDependencies?.milsymbol;
 
@@ -30,10 +36,16 @@ const built = await Bun.build({
           path: `https://cdn.jsdelivr.net/npm/milsymbol@${milsymbol}/index.js`,
           external: true,
         }));
-        build.onResolve({ filter: /^isard(\/[a-z]+)?$/ }, ({ path }) => ({
-          path: `https://cdn.jsdelivr.net/npm/isard@${version}/dist/${path === 'isard' ? 'index' : path.slice('isard/'.length)}.js`,
-          external: true,
-        }));
+        build.onResolve({ filter: /^isard(\/[a-z/]+)?$/ }, ({ path }) => {
+          const entry = exports[path.replace('isard', '.')];
+
+          if (typeof entry !== 'object') throw new Error(`packages/typescript/package.json: no entry ${path}`);
+
+          return {
+            path: new URL(entry.default, `https://cdn.jsdelivr.net/npm/isard@${version}/`).href,
+            external: true,
+          };
+        });
       },
     },
   ],

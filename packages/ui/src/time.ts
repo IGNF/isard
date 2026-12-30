@@ -2,6 +2,7 @@
 
 import { type ClockOptions, type Control, type GeoMap, stepAtOrBefore } from 'isard';
 import { styleWidgets } from './style-sheet.ts';
+
 export interface TimeControlOptions extends ClockOptions {
   /** The time as the control shows it (default the date and the hour in the page's language) */
   format?: (time: Date) => string;

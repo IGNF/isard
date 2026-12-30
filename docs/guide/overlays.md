@@ -2,7 +2,7 @@
 
 HTML elements placed over the map, moved after every frame (they follow the relief), hidden behind the camera and past
 the globe's horizon. The wheel zooms the map over them. They are in `isard/ui`, written on the map's public API: an
-application that shows none downloads none.
+application that imports none has none in its bundle.
 
 ## Markers
 
@@ -77,9 +77,6 @@ See [Globe IGN](../examples/globe-ign). A control is any object with `onAdd(map)
 inward; the attribution is added by the map, with the credits of the basemap, hillshade and relief in use
 (`attributionControl: false` to remove it, or `{ compact, customAttribution }`).
 
-An element of yours that follows a position is an object with `position(size)`, given to `map.attachOverlay(item,
-element)`: called after every frame, it places the element with `map.project`, or in 3D with `map.localMatrix`.
-
 ```ts
 class TiltButton {
   onAdd(map) {
@@ -92,6 +89,21 @@ class TiltButton {
   }
   onRemove() {}
 }
+```
+
+An element of yours that follows a position is an object with `position(size)`, given to `map.attachOverlay(item,
+element)`: called after every frame, it places the element with `map.project`, or in 3D with `map.localMatrix`.
+
+```ts
+const label = document.createElement('div');
+const item = {
+  position() {
+    const [x, y] = map.project([2.3499, 48.853]) ?? [-1000, -1000];
+    label.style.transform = `translate(${x}px, ${y}px)`;
+  },
+};
+
+map.attachOverlay(item, label); // map.detachOverlay(item, label) takes it off
 ```
 
 ## Styling

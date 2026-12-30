@@ -4,7 +4,7 @@ import type { LonLat } from 'isard';
 import { useMap } from 'isard/react';
 import { type ReactNode, useContext, useLayoutEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { defined } from '../helpers.ts';
+import { defined } from '../defined.ts';
 import { Popup as PopupHandle, type PopupOptions } from '../overlay.ts';
 import { MarkerContext } from './marker-context.ts';
 

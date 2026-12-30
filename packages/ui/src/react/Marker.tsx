@@ -4,7 +4,7 @@ import type { Anchor, LonLat, Point } from 'isard';
 import { useMap } from 'isard/react';
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { defined } from '../helpers.ts';
+import { defined } from '../defined.ts';
 import { Marker as MarkerHandle } from '../overlay.ts';
 import { MarkerContext } from './marker-context.ts';
 

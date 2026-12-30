@@ -13,7 +13,7 @@ const ALLOWED = new Set(['isard', 'isard/react', 'react', 'react-dom']);
 
 /** The imports of a file of `src/` (its path from there) that leave it for something else than `ALLOWED` */
 export const outOfPlace = (file: string, text: string): string[] =>
-  [...text.matchAll(/(?:from |import\()'([^']+)'/g)]
+  [...text.matchAll(/(?:from |import |import |import\()'([^']+)'/g)]
     .map(([, path = '']) => path)
     .filter((path) => (path.startsWith('.') ? normalize(join(file, '..', path)).startsWith('..') : !ALLOWED.has(path)));
 

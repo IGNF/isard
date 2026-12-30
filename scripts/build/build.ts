@@ -174,7 +174,7 @@ const OWN_ENTRIES: Record<string, string> = {
 
 /** Puts what tsc made of a package's sources (`compiled`) in `target`, a folder of `dist`. isard's own entries are
  * imported there by their path, not by their name: a page that loads the package from a CDN, without a bundler nor an
- * import map, cannot resolve `isard/ui` */
+ * import map, cannot resolve `isard/ui`. The examples of the documentation comments (lines in ` *`) keep the name */
 const placeModules = (compiled: string, target: string, dist: string): void => {
   filesUnder(compiled).forEach((file) => {
     const [from, to] = [join(compiled, file), join(target, file)];
@@ -192,7 +192,7 @@ const placeModules = (compiled: string, target: string, dist: string): void => {
     }
     writeFileSync(
       to,
-      text.replace(/(from |import\()(['"])(isard(?:\/[a-z/]+)?)\2/g, (whole, before, quote, name) => {
+      text.replace(/^(?! \*)(.*(?:from |import\())(['"])(isard(?:\/[a-z/]+)?)\2/gm, (whole, before, quote, name) => {
         const entry = OWN_ENTRIES[name];
 
         if (!entry) return whole;

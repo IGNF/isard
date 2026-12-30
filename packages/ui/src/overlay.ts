@@ -5,8 +5,10 @@
  */
 
 import { type Anchor, type GeoMap, type LonLat, MapListeners, type Point } from 'isard';
-import { RAD } from './helpers.ts';
 import { styleWidgets } from './style-sheet.ts';
+
+/** Radians of a degree */
+const RAD = Math.PI / 180;
 
 const ANCHOR_TRANSLATE: Record<Anchor, string> = {
   center: 'translate(-50%, -50%)',

@@ -77,22 +77,32 @@ describe('toSpec', () => {
 describe('setSpec', () => {
   test('of two descriptions given one after the other, the last one decides the controls', async () => {
     const { map } = await create();
-    const addControl = spyOn(map, 'addControl');
+    const [onAdd, onRemove] = [spyOn(ScaleControl.prototype, 'onAdd'), spyOn(ScaleControl.prototype, 'onRemove')];
     const first = map.setSpec({ ...map.toSpec(), controls: [{ type: 'scale' }] });
 
     await Promise.all([first, map.setSpec({ ...map.toSpec(), controls: [] })]);
 
-    expect(addControl).not.toHaveBeenCalled();
+    // Never placed, or taken off
+    expect(onRemove.mock.calls.length).toBe(onAdd.mock.calls.length);
     expect(map.toSpec().controls).toEqual([]);
   });
 
-  test('a map destroyed while its controls load is given none', async () => {
+  test('its controls are said at once by `toSpec`; one of an unknown type leaves those there', async () => {
+    const { map } = await create({ controls: [{ type: 'scale' }] });
+    const given = map.setSpec({ ...map.toSpec(), controls: [{ type: 'scale', maxWidth: 50 }] });
+
+    expect(map.toSpec().controls).toEqual([{ type: 'scale', maxWidth: 50 }]);
+    await given;
+    await expect(map.setSpec({ ...map.toSpec(), controls: [{ type: 'compass' } as never] })).rejects.toThrow('compass');
+    expect(map.toSpec().controls).toEqual([{ type: 'scale', maxWidth: 50 }]);
+  });
+
+  test('a destroyed map is given no control', async () => {
     const { map } = await create();
     const onAdd = spyOn(ScaleControl.prototype, 'onAdd');
-    const given = map.setSpec({ ...map.toSpec(), controls: [{ type: 'scale' }] });
 
     map.destroy();
-    await given.catch(() => undefined);
+    map.addControl(new ScaleControl());
 
     expect(onAdd).not.toHaveBeenCalled();
   });

@@ -4,8 +4,9 @@
  */
 
 import { type Basemap, type Control, type FeatureCollection, GeoMap, minimapOutline, minimapView } from 'isard';
-import { defined } from './helpers.ts';
+import { defined } from './defined.ts';
 import { styleWidgets } from './style-sheet.ts';
+
 export interface MinimapOptions {
   /** Its basemap (default 'ign-plan-grey', light under the outline) */
   basemap?: Basemap;

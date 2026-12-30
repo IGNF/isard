@@ -8,5 +8,9 @@ import { fetchBytes } from '../../../typescript/src/util/requests.ts';
 import maplibre from 'maplibre-gl';
 `;
 
-  expect(outOfPlace('react/Marker.tsx', text)).toEqual(['../../../typescript/src/util/requests.ts', 'maplibre-gl']);
+  expect(outOfPlace('react/Marker.tsx', text)).toEqual([
+    '../../../typescript/src/util/requests.ts',
+    'maplibre-gl',
+    '../../../typescript/src/map.ts',
+  ]);
 });

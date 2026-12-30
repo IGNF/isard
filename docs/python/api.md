@@ -35,8 +35,8 @@ roofs = m.module("isard/geoplateforme").batiments3d(color="#d0d0d0")
 city = tiles.vectors(buildings3d=roofs)           # a handle given as an argument
 ```
 
-`m.new(name, …)` makes one of isard's classes (`Marker`, `Popup`, `NavigationControl`, `Panel`…), `m.module(entry)`
-calls the functions of an entry point (`isard`, `isard/geoplateforme`, `isard/formats`, `isard/projections`, `isard/military`).
+`m.new(name, …)` makes one of isard's classes (`Marker`, `Popup`, `NavigationControl`, `Panel`…, those of `isard/ui` included), `m.module(entry)`
+calls the functions of an entry point (`isard`, `isard/ui`, `isard/geoplateforme`, `isard/formats`, `isard/projections`, `isard/military`).
 
 ## What the arguments can be
 
