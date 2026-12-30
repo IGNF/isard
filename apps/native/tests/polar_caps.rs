@@ -10,7 +10,7 @@ mod adapter;
 mod comparison;
 
 use adapter::no_adapter;
-use comparison::{MAX_DIFF, THRESHOLD, color_delta};
+use comparison::{MAX_DIFF, differ};
 use isard_graphic_engine::renderer::draw::Pass;
 use isard_graphic_engine::renderer::frame::nodes::Renderer;
 use isard_graphic_engine::renderer::graph::{Drawn, Part};
@@ -122,7 +122,7 @@ fn assert_picture(backend: &str, name: &str, drawn: &[u8]) {
         .0
         .iter()
         .zip(expected.as_chunks::<4>().0)
-        .filter(|(a, b)| color_delta(**a, **b) > 35_215.0 * THRESHOLD * THRESHOLD)
+        .filter(|(a, b)| differ(**a, **b))
         .count() as f64
         / f64::from(SIZE.0 * SIZE.1);
 

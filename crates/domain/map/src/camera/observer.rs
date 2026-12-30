@@ -4,6 +4,7 @@
 
 use super::View;
 use glam::{DVec2, DVec3};
+use isard_geodesy::crs::mercator;
 
 /// How near an eye sees (metres): what it is held on or behind does not hide the rest
 const NEAR: f64 = 0.2;
@@ -65,7 +66,7 @@ impl Observer {
 /// up (degrees)
 #[derive(Clone, Copy, Debug)]
 pub struct Cone {
-    /// Degrees clockwise from north
+    /// Degrees clockwise from north: the true one, the view's once `seen_in` it
     pub heading: f64,
     /// Degrees above the horizon
     pub tilt: f64,
@@ -76,6 +77,18 @@ pub struct Cone {
 }
 
 impl Cone {
+    /// This cone as `view` shows it from `position` (longitude, latitude in degrees): its heading counted from the
+    /// view's north, which on a projected plane is the grid's
+    #[must_use]
+    pub fn seen_in(self, view: &View, position: DVec2) -> Self {
+        let convergence = view.convergence(mercator(position.x, position.y));
+
+        Self {
+            heading: self.heading - convergence.to_degrees(),
+            ..self
+        }
+    }
+
     /// Its axes in the local frame (x east, y south, z up): right, up, forward
     #[must_use]
     pub fn axes(&self) -> [DVec3; 3] {
@@ -119,6 +132,30 @@ impl Cone {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::camera::Camera;
+
+    #[test]
+    fn a_cone_looks_along_the_true_north_in_a_projected_view() {
+        for (epsg, lon, lat) in [(3413, 135.0, 75.0), (3031, 166.67, -77.85), (2154, -4.5, 48.4)] {
+            let mut camera = Camera::new(lon, lat, 14.0);
+
+            (camera.width, camera.height) = (800.0, 600.0);
+            camera.plane = isard_geodesy::projection::Projection::from_epsg(epsg);
+
+            let view = camera.view();
+            let north = Cone {
+                heading: 0.0,
+                tilt: 0.0,
+                across: 60.0,
+                up: 40.0,
+            };
+            let [_, _, forward] = north.seen_in(&view, DVec2::new(lon, lat)).axes();
+            // A place some 100 m to the north
+            let there = view.position(mercator(lon, lat + 1e-3), 0.0).normalize();
+
+            assert!((forward - there).length() < 1e-4, "EPSG:{epsg}: {forward} {there}");
+        }
+    }
 
     #[test]
     fn a_cone_looks_along_its_heading() {

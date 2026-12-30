@@ -62,7 +62,7 @@ pub trait NativeBackend: Backend + Sized + 'static {
         &self,
         surface: Option<&Self::Surface>,
         ratio: f64,
-        draw: impl for<'o> FnOnce(&'o Self, Self::Output<'o>) -> Result<(), String>,
+        draw: impl for<'o> FnOnce(&'o Self, Self::Output<'o>) -> Result<bool, String>,
     ) -> Result<bool, String>;
 
     /// Takes in what the GPU has finished, without waiting: once a frame
@@ -128,9 +128,9 @@ impl NativeBackend for Wgpu {
         &self,
         _surface: Option<&()>,
         _ratio: f64,
-        draw: impl for<'o> FnOnce(&'o Self, WgpuOutput<'o>) -> Result<(), String>,
+        draw: impl for<'o> FnOnce(&'o Self, WgpuOutput<'o>) -> Result<bool, String>,
     ) -> Result<bool, String> {
-        draw(self, WgpuOutput::Target).map(|()| true)
+        draw(self, WgpuOutput::Target)
     }
 
     fn poll(&self) -> Result<(), String> {
@@ -199,10 +199,10 @@ impl NativeBackend for Metal {
         &self,
         layer: Option<&Self::Surface>,
         ratio: f64,
-        draw: impl for<'o> FnOnce(&'o Self, MetalOutput<'o>) -> Result<(), String>,
+        draw: impl for<'o> FnOnce(&'o Self, MetalOutput<'o>) -> Result<bool, String>,
     ) -> Result<bool, String> {
         let Some(layer) = layer else {
-            return draw(self, MetalOutput::Target).map(|()| true);
+            return draw(self, MetalOutput::Target);
         };
         let size = self.size();
 
@@ -218,7 +218,6 @@ impl NativeBackend for Metal {
             self,
             MetalOutput::Drawable(&drawable.texture(), ProtocolObject::from_ref(&*drawable)),
         )
-        .map(|()| true)
     }
 
     /// Metal's command buffers are looked at as they are read: nothing to take in

@@ -19,10 +19,12 @@ use isard_map::navigation::{Arm, ArmEnds, EyeTop};
 use isard_rhi::memory::{Gpu, Read};
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::f64::consts::FRAC_PI_2;
 
-/// A probe looks down from this high over the ground (metres)
+/// A probe looks down from this high over the relief (metres), over the highest land without one: over any building
 const ABOVE: f64 = 2000.0;
+/// The near plane of a probe looking down (metres from it): what stands up to 1500 m over the relief is seen, and the
+/// depth's 24 bits tell heights within a millimetre over the relief, within some two centimetres without one
+const NEAR: f64 = 500.0;
 /// Pixels across a probe's face (90°): some 30 m each at a city's height; an odd number, a middle pixel
 pub const SIDE: u32 = 125;
 /// The pixels read each side of the middle one: the lowest of them is the floor (the street between roofs, not the
@@ -708,34 +710,35 @@ fn make_room<A>(answers: &mut HashMap<[u64; 2], A>, when: impl Fn(&A) -> f64) {
     }
 }
 
-/// The view looking straight down at `at` (degrees) from `ABOVE` over the relief there, in the camera's `view`
+/// The view looking straight down at `at` (degrees), in the camera's `view`: 90° across from `ABOVE`
 fn looking_down(at: DVec2, view: &View, ground: &dyn ReliefAltitude) -> View {
-    looking_down_across(at, FRAC_PI_2, view, ground)
+    looking_down_across(at, ABOVE, view, ground)
 }
 
-/// The view looking straight down at `at` (degrees) from `ABOVE`, narrowed so that the block read covers `reach`
+/// The view looking straight down at `at` (degrees), narrowed so that the block read covers `reach`
 /// metres each side of it at the ground
 fn looking_down_within(at: DVec2, reach: f64, view: &View, ground: &dyn ReliefAltitude) -> View {
     // The face's half width at the ground: the block's `AROUND` pixels and a half cover `reach`
     let half = reach * f64::from(SIDE) / f64::from(BLOCK);
 
-    looking_down_across(at, 2.0 * (half / ABOVE).atan(), view, ground)
+    looking_down_across(at, half, view, ground)
 }
 
-/// The view looking straight down at `at` (degrees) from `ABOVE` over the relief there, `angle` radians across, north
-/// up: down the vertical there, which on the globe is not the one of the camera's center
-fn looking_down_across(at: DVec2, angle: f64, view: &View, ground: &dyn ReliefAltitude) -> View {
-    let relief = ground
+/// The view looking straight down at `at` (degrees) from `ABOVE` over the relief there, `half` metres each side of it
+/// at the ground, north up: down the vertical there, which on the globe is not the one of the camera's center. Without
+/// relief nothing tells how high the ground of a mesh stands: from `ABOVE` over the body's highest land then
+fn looking_down_across(at: DVec2, half: f64, view: &View, ground: &dyn ReliefAltitude) -> View {
+    let (relief, above) = ground
         .relief_at(isard_geodesy::crs::mercator(at.x, at.y))
-        .unwrap_or(0.0);
+        .map_or_else(|| (0.0, view.body.relief.1 + ABOVE), |relief| (relief, ABOVE));
     let per_metre = view.pixels_per_metre(at.y);
-    let axes = view.enu_matrix(at.extend(relief + ABOVE));
+    let axes = view.enu_matrix(at.extend(relief + above));
     let (north, up, eye) = (axes.y_axis, axes.z_axis, axes.w_axis);
 
     view.looking(
         (eye.truncate(), -up.truncate().normalize(), north.truncate()),
-        (angle, 1.0),
-        (per_metre, (ABOVE + 1000.0) * per_metre),
+        (2.0 * (half / above).atan(), 1.0),
+        (NEAR * per_metre, (above + 1000.0) * per_metre),
     )
 }
 
@@ -930,9 +933,9 @@ mod tests {
 
     /// The depth (0 to 1) the look down of `answered` gives a surface at `altitude` metres, by the perspective
     /// projection's formula: far × (distance − near) / (distance × (far − near)). It looks from `ABOVE` metres, its near
-    /// plane 1 m away, its far one 1000 m under the ground
+    /// plane `NEAR` away, its far one 1000 m under the ground
     fn depth_of(altitude: f64) -> f64 {
-        let (near, far) = (1.0, super::ABOVE + 1000.0);
+        let (near, far) = (super::NEAR, super::ABOVE + 1000.0);
         let distance = super::ABOVE - altitude;
 
         far * (distance - near) / (distance * (far - near))
@@ -1142,6 +1145,55 @@ mod tests {
             let seen = look.view_proj.project_point3(under);
 
             assert!(seen.truncate().length() < 1e-6, "{seen}");
+        }
+    }
+
+    /// No relief anywhere
+    struct NoRelief;
+
+    impl isard_map::ground::ReliefAltitude for NoRelief {
+        fn relief_at(&self, _: DVec2) -> Option<f64> {
+            None
+        }
+    }
+
+    #[test]
+    fn without_relief_a_probe_sees_a_city_as_high_as_it_stands() {
+        let view = Camera::new(-68.13, -16.5, 15.0).view();
+        let at = DVec2::new(-68.13, -16.5);
+
+        for look in [
+            super::looking_down(at, &view, &NoRelief),
+            super::looking_down_within(at, 5.0, &view, &NoRelief),
+        ] {
+            // The sea, La Paz, the top of Everest
+            for altitude in [0.0, 3600.0, 8849.0] {
+                let seen = look.view_proj.project_point3(view.geodetic(at.extend(altitude)));
+
+                assert!(seen.abs().max_element() < 1.0, "{altitude} m: {seen}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_depth_s_24_bits_tell_a_roof_s_height_within_centimetres() {
+        let view = Camera::new(2.35, 48.85, 15.0).view();
+        let at = DVec2::new(2.35, 48.85);
+        let error = |ground: &dyn isard_map::ground::ReliefAltitude, altitude: f64| {
+            let look = super::looking_down(at, &view, ground);
+            let depth = f64::midpoint(look.view_proj.project_point3(view.geodetic(at.extend(altitude))).z, 1.0);
+            let steps = f64::from((1u32 << 24) - 1);
+            let read = (depth * steps).round() / steps;
+            let place = look
+                .inverse
+                .project_point3(glam::DVec3::new(0.0, 0.0, 2.0 * read - 1.0));
+
+            (Camera::altitude_of(&view, place) - altitude).abs()
+        };
+
+        for altitude in (0..400).map(|i| f64::from(i) * 0.1) {
+            assert!(error(&Flat, altitude) < 1e-3, "over the relief, {altitude} m");
+            assert!(error(&NoRelief, altitude) < 2e-2, "without relief, {altitude} m");
         }
     }
 

@@ -18,7 +18,7 @@ pub const MAX_DIFF: f64 = 0.005;
 
 /// pixelmatch's color distance between two opaque pixels (YIQ, squared, weighted)
 #[must_use]
-pub fn color_delta(a: [u8; 4], b: [u8; 4]) -> f64 {
+fn color_delta(a: [u8; 4], b: [u8; 4]) -> f64 {
     let yiq = |p: [u8; 4]| {
         let [r, g, b] = [p[0], p[1], p[2]].map(f64::from);
 
@@ -31,4 +31,10 @@ pub fn color_delta(a: [u8; 4], b: [u8; 4]) -> f64 {
     let ([ya, ia, qa], [yb, ib, qb]) = (yiq(a), yiq(b));
 
     0.5053 * (ya - yb).powi(2) + 0.299 * (ia - ib).powi(2) + 0.1957 * (qa - qb).powi(2)
+}
+
+/// Whether two pixels are apart, as pixelmatch says it at `THRESHOLD`: 35 215 is the largest `color_delta`
+#[must_use]
+pub fn differ(a: [u8; 4], b: [u8; 4]) -> bool {
+    color_delta(a, b) > 35_215.0 * THRESHOLD * THRESHOLD
 }

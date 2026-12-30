@@ -44,7 +44,7 @@ impl Ellipsoid {
     /// e atanh(e x): the eccentricity's part of the isometric latitude at sin φ = x
     #[must_use]
     #[inline]
-    pub fn eatanhe(&self, x: f64) -> f64 {
+    pub(crate) fn eatanhe(&self, x: f64) -> f64 {
         let ex = self.e * x;
 
         if ex.abs() > 0.1 {

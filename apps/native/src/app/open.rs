@@ -6,9 +6,10 @@ use super::backend::NativeBackend;
 use super::map::{Basemap, SOURCE_TILES, TERRAIN};
 use super::native_map::{NativeMap, light};
 use super::network::{self, Shared, Wake};
+use super::opening::Opening;
 use super::placed::{PlacedThings, Things};
 use super::vectors::{BASEMAP, BUILDINGS, LABELS, SharedStyle, VectorLayer};
-use super::{imagery, military, tactical};
+use super::{file_path, file_url, imagery, military, tactical};
 use isard_graphic_engine::renderer::ground::Look;
 use isard_layers::backdrop;
 use isard_layers::city::models::Instance;
@@ -23,8 +24,10 @@ use isard_layers::vector_tiles::known_styles::basemap_style;
 use isard_layers::xyz::grid::Grid;
 use isard_layers::xyz::layer::{RasterOptions, UNCLIPPED};
 use isard_layers::xyz::native::{Images, Native, set_images, set_network};
+use isard_map::camera::MAX_PITCH;
 use isard_system::native::threads::Threads;
 use isard_system::native::{Network, block_on, cache_folder};
+use std::cell::Cell;
 use std::io::{Read as _, Seek as _, SeekFrom};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -32,12 +35,17 @@ use std::sync::Arc;
 /// The screen-space error (CSS pixels) above which a 3D tile is refined, as the page's default
 const TILES3D_ERROR: f64 = 16.0;
 
-/// Opens the map of `options` on `map`; `wake` is what the threads call once something is in
+/// Opens the map of `options` on `map`; `wake` is what the threads call once something is in. The layers whose files
+/// are still read are returned, to add once they are in
 ///
 /// # Errors
 ///
-/// When a layer asked for cannot be made: its file not read, its options malformed
-pub(super) fn open(map: &mut NativeMap<impl NativeBackend>, options: &Options, wake: &Wake) -> Result<(), String> {
+/// When a layer asked for cannot be made
+pub(super) fn open<B: NativeBackend>(
+    map: &mut NativeMap<B>,
+    options: &Options,
+    wake: &Wake,
+) -> Result<Opening<B>, String> {
     let http = open_network(options.cache, wake)?;
 
     look(map, options);
@@ -49,27 +57,58 @@ pub(super) fn open(map: &mut NativeMap<impl NativeBackend>, options: &Options, w
     add_vectors(map, (&shared, &SharedStyle::default()), &options.placed, wake)?;
 
     add_tiles3d(map, &options.tiles3d, &http, wake)?;
+
+    // Those after a layer whose file is read wait for it: they are drawn over it
+    let mut opening = Opening::new(wake.clone());
+    let files = DiskOrNetwork(http.clone());
+
     for url in &options.nitf {
-        add_nitf(map, &DiskOrNetwork(http.clone()), url)?;
-    }
-    add_point_clouds(map, &options.point_clouds, &http, wake)?;
-    if let Some(path) = &options.wind {
-        add_wind(map, path)?;
-    }
-    if let Some(wind) = options.street_wind {
-        add_street_wind(map, wind, &http, wake)?;
-    }
-    add_models(map, options, &http, wake)?;
-    add_images(map, options, &http)?;
-    // The tactical graphics under the units, as on the page
-    for json in &options.tactical {
-        tactical::add_tactical_graphics(map, json, &mut tactical::glyphs_from(&http))?;
-    }
-    for json in &options.military {
-        military::add_military_symbols(map, json)?;
+        add_nitf(&mut opening, &files, url);
     }
 
-    Ok(())
+    let (urls, http_of, wake_of) = (options.point_clouds.clone(), http.clone(), wake.clone());
+
+    opening.then(move |map| add_point_clouds(map, &urls, &http_of, &wake_of));
+    if let Some(path) = options.wind.clone() {
+        let files = files.clone();
+
+        opening.read(move || {
+            let fields = wind_fields(&files, &path)?;
+
+            Ok(Box::new(|map| add_wind(map, fields)))
+        });
+    }
+    if let Some(wind) = options.street_wind {
+        let (http, wake) = (http.clone(), wake.clone());
+
+        opening.then(move |map| add_street_wind(map, wind, &http, &wake));
+    }
+
+    let (urls, center, wake) = (options.models.clone(), options.view.center, wake.clone());
+
+    opening.then(move |map| add_models(map, &urls, center, (&http, &wake)));
+    add_images(&mut opening, options, &files);
+    // The tactical graphics under the units, as on the page
+    for json in &options.tactical {
+        let (json, files) = (json.clone(), files.clone());
+
+        opening.read(move || {
+            let graphics = tactical::read(&json, &files, tactical::glyphs_from(&files.0))?;
+
+            Ok(Box::new(|map| graphics.add(map)))
+        });
+    }
+    for json in &options.military {
+        let (json, files) = (json.clone(), files.clone());
+
+        opening.read(move || {
+            let symbols = military::read(&json, &files)?;
+
+            Ok(Box::new(|map| symbols.add(map).map(|_| ())))
+        });
+    }
+
+    Ok(opening)
 }
 
 /// The basemap's buildings and labels, and the things placed on it, drawn from `style` once it is loaded (the
@@ -100,7 +139,7 @@ fn look(map: &mut NativeMap<impl NativeBackend>, options: &Options) {
     camera.body = isard_geodesy::body::Body::EARTH;
     camera.globe = true;
     camera.set_zoom_range(0.0, 22.0);
-    camera.set_max_pitch(70.0);
+    camera.set_max_pitch(MAX_PITCH);
     camera.set_view(view.center[0], view.center[1], view.zoom, view.pitch, view.bearing);
 
     let sky = &mut map.map_view.backdrop;
@@ -194,11 +233,37 @@ fn add_tiles3d(
     Ok(())
 }
 
-/// A NITF file's images over the map (`--nitf`), each a raster layer whose grid is placed by the image's corners
-/// (`isard_layers::xyz::nitf`), as the SDK's `addNitf` adds them. The file is read whole here, once; its tiles are then
-/// made from it
-fn add_nitf(map: &mut NativeMap<impl NativeBackend>, files: &DiskOrNetwork, url: &str) -> Result<(), String> {
-    let found = block_on(isard_layers::xyz::nitf::layers(files, url, None))
+/// A file's bytes already read, handed over the first time they are asked for
+struct Held(Cell<Option<Vec<u8>>>);
+
+impl isard_system::Fetch for Held {
+    type Body = Vec<u8>;
+
+    fn fetch(
+        &self,
+        _: &isard_system::Request,
+    ) -> impl Future<Output = Result<Option<Vec<u8>>, isard_system::FetchError>> {
+        std::future::ready(Ok(self.0.take()))
+    }
+}
+
+/// A NITF file's images (`--nitf`), added by `add_nitf_images` once the file is read whole
+fn add_nitf<B: NativeBackend>(opening: &mut Opening<B>, files: &DiskOrNetwork, url: &str) {
+    let (files, url) = (files.clone(), url.to_owned());
+
+    opening.read(move || {
+        let bytes = files.read(&url).map_err(|error| format!("--nitf {error}"))?;
+
+        Ok(Box::new(move |map| add_nitf_images(map, &url, bytes)))
+    });
+}
+
+/// The images of the NITF file at `url` over the map, each a raster layer whose grid is placed by the image's corners
+/// (`isard_layers::xyz::nitf`), as the SDK's `addNitf` adds them. The file's `bytes` are parsed on the window's thread:
+/// `nitf` keeps the files open on the thread that makes their tiles
+fn add_nitf_images(map: &mut NativeMap<impl NativeBackend>, url: &str, bytes: Vec<u8>) -> Result<(), String> {
+    let held = Held(Cell::new(Some(bytes)));
+    let found = block_on(isard_layers::xyz::nitf::layers(&held, url, None))
         .map_err(|error| format!("--nitf {url}: {error}"))?;
 
     if let Some(unread) = found.unread {
@@ -248,10 +313,13 @@ fn add_point_clouds(
 }
 
 /// The wind of a model's file (`--wind`), its particles moving
-fn add_wind(map: &mut NativeMap<impl NativeBackend>, path: &str) -> Result<(), String> {
+fn add_wind(
+    map: &mut NativeMap<impl NativeBackend>,
+    fields: Vec<isard_layers::fields::wind::TimedField>,
+) -> Result<(), String> {
     let mut layer = FlowLayer::new(map.gpu(), PARTICLES, TRAIL)?;
 
-    layer.set_fields(wind_fields(path)?);
+    layer.set_fields(fields);
     layer.set_playing(true);
     map.add_layer(layer);
 
@@ -284,19 +352,18 @@ fn add_street_wind(
 /// model standing at the view's center on the relief; a `.dae` read as COLLADA
 fn add_models(
     map: &mut NativeMap<impl NativeBackend>,
-    options: &Options,
-    http: &Network,
-    wake: &Wake,
+    urls: &[String],
+    [lon, lat]: [f64; 2],
+    (http, wake): (&Network, &Wake),
 ) -> Result<(), String> {
-    if options.models.is_empty() {
+    if urls.is_empty() {
         return Ok(());
     }
 
-    let [lon, lat] = options.view.center;
     let threads = model_threads(http.clone(), wake)?;
 
     map.map_view.layered.model_files.set_host(Box::new(threads));
-    for url in &options.models {
+    for url in urls {
         let format = if is_collada(url) {
             ModelFormat::Collada
         } else {
@@ -323,21 +390,41 @@ fn is_collada(url: &str) -> bool {
     path.to_ascii_lowercase().ends_with(".dae")
 }
 
-/// The images in the scene asked for, their photos read now
-fn add_images(map: &mut NativeMap<impl NativeBackend>, options: &Options, http: &Network) -> Result<(), String> {
+/// The images in the scene asked for, their photos read and decoded on threads
+fn add_images<B: NativeBackend>(opening: &mut Opening<B>, options: &Options, files: &DiskOrNetwork) {
     for json in &options.projected_images {
-        let (projected, photo) = imagery::projected_image(json, http)?;
+        let (json, files) = (json.clone(), files.clone());
 
-        map.add_projected_image(&projected, &photo)?;
+        opening.read(move || {
+            let (projected, photo) = imagery::projected_image(&json, &files)?;
+
+            Ok(Box::new(move |map| map.add_projected_image(&projected, &photo)))
+        });
     }
-    if let Some(json) = &options.panoramas {
-        map.panorama = Some(imagery::panorama(json, http)?);
+    if let Some(json) = options.panoramas.clone() {
+        let files = files.clone();
+
+        opening.read(move || {
+            let panorama = imagery::panorama(&json, &files)?;
+
+            Ok(Box::new(|map| {
+                map.panorama = Some(panorama);
+                Ok(())
+            }))
+        });
     }
+
+    let still = options.screenshot.is_some();
+
     for json in &options.videos {
-        map.add_video(imagery::video(json, http, options.screenshot.is_some())?)?;
-    }
+        let (json, files) = (json.clone(), files.clone());
 
-    Ok(())
+        opening.read(move || {
+            let video = imagery::video(&json, &files)?;
+
+            Ok(Box::new(move |map| map.add_video(video.open(still)?)))
+        });
+    }
 }
 
 /// The application's network (its answers kept with `cache`) given to the layers' host, and its image decoder's threads
@@ -452,8 +539,8 @@ fn street_wind_style() -> isard_layers::fields::layer::FlowStyle {
 /// # Errors
 ///
 /// The file cannot be read, is neither GRIB2 nor classic NetCDF, or holds no wind
-fn wind_fields(path: &str) -> Result<Vec<isard_layers::fields::wind::TimedField>, String> {
-    let bytes = std::fs::read(path).map_err(|e| format!("--wind {path}: {e}"))?;
+fn wind_fields(files: &DiskOrNetwork, path: &str) -> Result<Vec<isard_layers::fields::wind::TimedField>, String> {
+    let bytes = files.read(path).map_err(|e| format!("--wind {e}"))?;
     let grids = isard_layers::fields::read(&bytes).map_err(|e| format!("--wind {path}: {e}"))?;
 
     let fields =
@@ -484,9 +571,34 @@ fn read_file(path: &str, range: Option<&std::ops::Range<u64>>) -> std::io::Resul
     Ok(bytes)
 }
 
-/// The `Fetch` of the layers whose files can be on the disk (models, 3D Tiles, point clouds, NITF images). The
-/// application reads the `file://` URLs, since the crates open no files; the network answers the others
-struct DiskOrNetwork(Network);
+/// The `Fetch` of the files that can be on the disk (models, 3D Tiles, point clouds, photos, plans). The application
+/// reads the `file://` URLs, since the crates open no files; the network answers the others
+#[derive(Clone)]
+pub(super) struct DiskOrNetwork(pub(super) Network);
+
+impl DiskOrNetwork {
+    /// The whole file at `at`, a URL or a path
+    ///
+    /// # Errors
+    ///
+    /// When it is not found or not read, `at` said
+    pub(super) fn read(&self, at: &str) -> Result<Vec<u8>, String> {
+        let request = isard_system::Request::new(file_url(at)?);
+
+        block_on(isard_system::Fetch::fetch(self, &request))
+            .map_err(|e| format!("{at}: {e}"))?
+            .ok_or_else(|| format!("{at}: not found"))
+    }
+
+    /// The text at `at`, a URL or a path
+    ///
+    /// # Errors
+    ///
+    /// As `read`, or when it is not UTF-8
+    pub(super) fn read_text(&self, at: &str) -> Result<String, String> {
+        String::from_utf8(self.read(at)?).map_err(|e| format!("{at}: {e}"))
+    }
+}
 
 impl isard_system::Fetch for DiskOrNetwork {
     type Body = Vec<u8>;
@@ -495,8 +607,8 @@ impl isard_system::Fetch for DiskOrNetwork {
         &self,
         request: &isard_system::Request,
     ) -> impl Future<Output = Result<Option<Vec<u8>>, isard_system::FetchError>> {
-        let answer = match request.url.strip_prefix("file://") {
-            Some(path) => match read_file(path, request.range.as_ref()) {
+        let answer = match file_path(&request.url) {
+            Some(path) => match read_file(&path, request.range.as_ref()) {
                 Ok(bytes) => Ok(Some(bytes)),
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
                 Err(error) => Err(isard_system::FetchError::Network(format!("{path}: {error}"))),
@@ -538,7 +650,9 @@ mod tests {
 
     #[test]
     fn a_file_without_wind_is_an_error() {
-        assert!(wind_fields("/nowhere.grib2").is_err_and(|e| e.starts_with("--wind /nowhere.grib2")));
+        let files = DiskOrNetwork(Network::new(network::USER_AGENT, None));
+
+        assert!(wind_fields(&files, "/nowhere.grib2").is_err_and(|e| e.starts_with("--wind /nowhere.grib2")));
     }
 
     #[test]

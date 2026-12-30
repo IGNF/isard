@@ -41,15 +41,15 @@ impl<B: NativeBackend> NativeMap<B> {
         going
     }
 
-    /// A wheel's scroll around a screen point, at `speed`
-    pub fn wheel(&mut self, scroll: Scroll, x: f64, y: f64, speed: f64) {
-        self.navigate(|nav, surfaces| nav.wheel(surfaces, scroll, glam::DVec2::new(x, y), speed));
+    /// A wheel's scroll around a screen point
+    pub fn wheel(&mut self, scroll: Scroll, x: f64, y: f64) {
+        self.navigate(|nav, surfaces| nav.wheel(surfaces, scroll, glam::DVec2::new(x, y), 1.0));
         (self.map_view.redraw)();
     }
 
-    /// A drag with the right button (or Ctrl, Shift) of `dx`, `dy` CSS pixels at `speed`: the camera turns and tilts
-    pub fn turn(&mut self, dx: f64, dy: f64, speed: f64) {
-        self.navigate(|nav, surfaces| nav.turn(surfaces, glam::DVec2::new(dx, dy), speed));
+    /// A drag with the right button (or Ctrl, Shift) of `dx`, `dy` CSS pixels: the camera turns and tilts
+    pub fn turn(&mut self, dx: f64, dy: f64) {
+        self.navigate(|nav, surfaces| nav.turn(surfaces, glam::DVec2::new(dx, dy), 1.0));
     }
 
     /// Zooms by `delta` levels around a screen point at once
@@ -90,10 +90,10 @@ impl<B: NativeBackend> NativeMap<B> {
         true
     }
 
-    /// A key pressed or released (`KeyboardEvent.code`) at the flight's speed, faster with Shift; whether it is one of
+    /// A key pressed or released (`KeyboardEvent.code`), the flight faster with Shift; whether it is one of
     /// the flight's and the camera at street level
-    pub fn fly_key(&mut self, code: &str, down: bool, shift: bool, speed: f64) -> bool {
-        if !self.map_view.layered.map.nav.fly_key(code, down, shift, speed) {
+    pub fn fly_key(&mut self, code: &str, down: bool, shift: bool) -> bool {
+        if !self.map_view.layered.map.nav.fly_key(code, down, shift, 1.0) {
             return false;
         }
         (self.map_view.redraw)();

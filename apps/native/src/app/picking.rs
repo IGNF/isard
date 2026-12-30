@@ -9,19 +9,20 @@ use isard_data::features::PropertyValue;
 use isard_graphic_engine::renderer::picking::Hit;
 use isard_layers::lidar::layer::PointCloudLayer;
 use isard_layers::vector_tiles::drawn::VectorLayer;
+use std::time::{Duration, Instant};
 
-/// Polls a picking waits for its answer at most (usually one or two), as the page's frames
-const MAX_POLLS: u32 = 30;
+/// How long a picking waits for its answer (usually a frame or two), however often the event loop turns meanwhile
+const GIVE_UP: Duration = Duration::from_secs(2);
 /// How soon an awaited answer is looked for again: a frame at 60 Hz, as the page polls once a frame
-pub const POLL: std::time::Duration = std::time::Duration::from_millis(16);
+pub const POLL: Duration = Duration::from_millis(16);
 /// CSS pixels the pointer may move away from its press for a click (the page's `CLICK_TOLERANCE`)
 pub const CLICK_TOLERANCE: f64 = 4.0;
 
-/// A picking request awaited: its number and the frames it was polled
+/// A picking request awaited: its number and when it was asked
 #[derive(Clone, Copy)]
 struct Awaited {
     id: u32,
-    polls: u32,
+    asked: Instant,
 }
 
 /// The left button or a finger held down
@@ -55,6 +56,11 @@ impl Picking {
     /// The pointer hovers `at` (CSS pixels), nothing held: what is under it is asked
     pub fn hover(&mut self, map: &mut NativeMap<impl NativeBackend>, at: (f64, f64)) {
         self.hover = Some(ask(map, at));
+    }
+
+    /// The pointer left the window: nothing is hovered, and what it comes back over is told again
+    pub fn leave(&mut self) {
+        (self.hover, self.hovered) = (None, None);
     }
 
     /// The left button or a finger went down at `at` (CSS pixels); `alone`: no other finger is on the map
@@ -143,18 +149,17 @@ pub fn pick_once<B: NativeBackend>(
 fn ask(map: &mut NativeMap<impl NativeBackend>, (x, y): (f64, f64)) -> Awaited {
     Awaited {
         id: map.request_pick((x, y), 0.0, None),
-        polls: 0,
+        asked: Instant::now(),
     }
 }
 
-/// The answer to `awaited` once there (then no longer awaited), or given up after `MAX_POLLS` polls (an answer that
+/// The answer to `awaited` once there (then no longer awaited), or given up after `GIVE_UP` (an answer that
 /// never comes: nothing); none while neither, or nothing awaited
 fn answer(map: &mut NativeMap<impl NativeBackend>, awaited: &mut Option<Awaited>) -> Option<PickAnswer> {
-    let request = awaited.as_mut()?;
+    let request = awaited.as_ref()?;
     let answer = map.take_pick(request.id);
 
-    request.polls += 1;
-    if answer.is_none() && request.polls < MAX_POLLS {
+    if answer.is_none() && request.asked.elapsed() < GIVE_UP {
         return None;
     }
     *awaited = None;

@@ -4,12 +4,12 @@
 use super::NativeMap;
 use crate::app::backend::NativeBackend;
 use crate::app::imagery::{IDENTITY, PlayedVideo, ProjectedImageOptions, ShownPanorama};
+use image::RgbaImage;
 use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 use isard_graphic_engine::renderer::frame::SceneImages;
 use isard_layers::imagery::klv;
 use isard_layers::imagery::layer::{NewPlace, PanoramaSet, SceneImage, prepare_images, scene_images};
 use isard_layers::layered_map::frame::ViewHost;
-use isard_layers::xyz::native::Image;
 use isard_map::camera::View;
 use isard_map::map::layer::Layer;
 use isard_rhi::memory::ImageSource;
@@ -26,14 +26,14 @@ impl<B: NativeBackend> NativeMap<B> {
     pub(in crate::app) fn add_projected_image(
         &mut self,
         projected: &ProjectedImageOptions,
-        photo: &Image,
+        photo: &RgbaImage,
     ) -> Result<(), String> {
         let gpu = self.backend.memory();
         let mut image = SceneImage::new(gpu)?;
 
         image.set_place(gpu, NewPlace::Camera(Some(projected.camera)))?;
         image.set_opacity(projected.opacity.unwrap_or(1.0));
-        image.copy(gpu, ImageSource::Rgba(photo.pixels()), photo.dimensions())?;
+        image.copy(gpu, ImageSource::Rgba(photo.as_raw()), photo.dimensions())?;
         image.aim(&projected.camera);
         self.scene_images.push(image);
 
@@ -116,7 +116,7 @@ impl<B: NativeBackend> NativeMap<B> {
         set.set_image(
             gpu,
             0,
-            ImageSource::Rgba(shown.image.pixels()),
+            ImageSource::Rgba(shown.image.as_raw()),
             shown.image.dimensions(),
         )?;
 

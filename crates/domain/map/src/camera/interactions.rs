@@ -3,7 +3,7 @@
 
 use super::{Camera, MAX_LAT};
 use glam::DVec2;
-use isard_geodesy::crs::{lon_lat, mercator};
+use isard_geodesy::crs::{lon_lat, mercator, wrap_degrees};
 
 /// Times the height of the new center is taken again by `settle_elevation`: each divides the error by some tens
 /// at least, up to the greatest pitch
@@ -105,7 +105,8 @@ impl Camera {
 
     /// Sets the altitude of the ground under the center without moving the eye: when finer relief arrives under a
     /// still camera, the point it orbits slides along the view axis to the new ground and the zoom follows the new
-    /// distance, so nothing moves on screen. The slide is the plane's: on the globe it holds for the small rises of
+    /// distance, so nothing moves on screen (through parallel rays the size does not depend on the distance: the zoom
+    /// stays). The slide is the plane's: on the globe it holds for the small rises of
     /// finer relief, the ground under the center being tangent to the sphere (a tilted globe keeps its curve to zoom
     /// 10, where mountains show). If the new ground would come too close to the eye, the altitude is just set.
     pub fn settle_elevation(&mut self, elevation: f64) {
@@ -137,7 +138,7 @@ impl Camera {
         // Along the view axis, towards the eye for a rise
         let along = rise / pitch.cos();
 
-        if distance - along < distance * 0.1 {
+        if !view.orthographic && distance - along < distance * 0.1 {
             self.elevation = elevation;
 
             return;
@@ -145,7 +146,9 @@ impl Camera {
         if back != DVec2::ZERO {
             self.center = center_at(rise);
         }
-        self.zoom += (distance / (distance - along)).log2();
+        if !view.orthographic {
+            self.zoom += (distance / (distance - along)).log2();
+        }
         self.elevation = elevation;
         self.clamp();
     }
@@ -178,7 +181,7 @@ impl Camera {
         if factor >= 0.5 {
             let mut d = lon_lat(a) - lon_lat(b);
 
-            d.x = (d.x + 540.0).rem_euclid(360.0) - 180.0;
+            d.x = wrap_degrees(d.x);
             self.center = mercator(before.x + d.x, (before.y + d.y).clamp(-MAX_LAT, MAX_LAT));
         } else {
             let mut d = a - b;
@@ -241,6 +244,29 @@ mod tests {
             camera.settle_elevation(950.0);
             for (a, b) in before.iter().zip(shown(&camera)) {
                 assert!((*a - b).length() < 1e-3, "{:?}: {a} {b}", camera.plane);
+            }
+        }
+    }
+
+    #[test]
+    fn through_parallel_rays_the_map_keeps_its_size_as_the_relief_arrives() {
+        for (pitch, elevation) in [(0.0, 1000.0), (55.0, 1000.0), (55.0, 9000.0)] {
+            let mut camera = Camera::new(3.06, 50.63, 13.0);
+
+            (camera.width, camera.height, camera.orthographic) = (1200.0, 800.0, true);
+            (camera.pitch, camera.bearing) = (pitch, 30.0);
+
+            let places = [(3.06, 50.63, 1000.0), (3.075, 50.635, 300.0)];
+            let shown = |camera: &Camera| {
+                let view = camera.view();
+
+                places.map(|(lon, lat, altitude)| on_screen(camera, &view, mercator(lon, lat), altitude))
+            };
+            let before = shown(&camera);
+
+            camera.settle_elevation(elevation);
+            for (a, b) in before.iter().zip(shown(&camera)) {
+                assert!((*a - b).length() < 1e-3, "pitch {pitch}, {elevation} m: {a} {b}");
             }
         }
     }

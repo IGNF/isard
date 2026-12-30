@@ -338,10 +338,7 @@ fn sample_tile(view: &View, tile: TileId, (copies, axis): (&[f64], &Axis), tops:
         .max(1e-9);
     // The tile's nearest point may be well inside it: the camera can stand right above a large tile
     let distance = distance.min(nearest_on_plane(view, min, max, shift));
-    let angle = if axis
-        .ground
-        .is_some_and(|g| (min.x..max.x).contains(&g.x) && (min.y..max.y).contains(&g.y))
-    {
+    let angle = if axis.ground.is_some_and(|ground| contains(tile, ground)) {
         0.0
     } else {
         points

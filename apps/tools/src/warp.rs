@@ -7,6 +7,8 @@ use crate::raster::{Alpha, Georef, Raster, Samples};
 use crate::{Heights, Named};
 use glam::DVec2;
 use isard_geodesy::crs::{Crs, WEB_MERCATOR_MAX_LATITUDE, WEB_MERCATOR_WORLD, wrap_degrees};
+use isard_geodesy::geoid;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Steps of the grid of points (65 × 65, the sides included) taken over the source to find the target's bounds
 const GRID_STEPS: usize = 64;
@@ -15,8 +17,7 @@ const MAX_PIXELS: f64 = 1e9;
 /// Pixels of a row that share the size measured on the source for the one in their middle (`footprint`), where the size
 /// at both their ends is about the same: each measure takes three projections
 const FOOTPRINT_COLUMNS: usize = 32;
-/// How much two sizes may differ and still be about the same: the tolerance `gdalwarp` has for the opposite sides of a
-/// pixel on the source (`LENGTH_RELATIVE_TOLERANCE`, `gdalwarpkernel.cpp`)
+/// How much two sizes may differ and still be about the same: 10 % of a length, isard's own choice
 const FOOTPRINT_TOLERANCE: f64 = 0.1;
 /// Bands at most in a source (`Raster::check_writable`)
 const MAX_BANDS: usize = 4;
@@ -527,8 +528,10 @@ pub(crate) fn reproject(raster: &Raster, to: Named, resolution: Option<f64>, nea
     })
 }
 
-/// Each height moved to the other system
-fn convert<T: Sample>(data: &mut [T], width: usize, georef: Georef, nodata: Option<f64>, heights: Heights) {
+/// Each height moved to the other system; how many are outside the geoid's grids
+fn convert<T: Sample>(data: &mut [T], width: usize, georef: Georef, nodata: Option<f64>, heights: Heights) -> usize {
+    let outside = AtomicUsize::new(0);
+
     rows(data, width, 1, |row, samples| {
         samples.iter_mut().enumerate().for_each(|(column, h)| {
             let z = h.to_f64();
@@ -542,29 +545,33 @@ fn convert<T: Sample>(data: &mut [T], width: usize, georef: Georef, nodata: Opti
                 .crs
                 .inverse(georef.place(column as f64 + 0.5, row as f64 + 0.5));
 
+            if !geoid::covers(g.x, g.y) {
+                outside.fetch_add(1, Ordering::Relaxed);
+            }
             *h = T::from_f64(heights.convert(g.x, g.y, z));
             keep_from_nodata(std::slice::from_mut(h), nodata);
         });
     });
+
+    outside.into_inner()
 }
 
-/// A one-band raster of heights moved to the other system, at each pixel's center
-pub(crate) fn heights(raster: &mut Raster, heights: Heights) -> Result<(), String> {
+/// A one-band raster of heights moved to the other system, at each pixel's center; how many are outside the geoid's
+/// grids
+pub(crate) fn heights(raster: &mut Raster, heights: Heights) -> Result<usize, String> {
     if raster.bands != 1 {
         return Err(format!("{} bands: heights are one", raster.bands));
     }
 
     let (width, georef, nodata) = (raster.width as usize, raster.georef, raster.nodata);
 
-    match &mut raster.samples {
+    Ok(match &mut raster.samples {
         Samples::U8(_) | Samples::U16(_) => return Err("unsigned heights: a signed or float raster".into()),
         Samples::I16(v) => convert(v, width, georef, nodata, heights),
         Samples::I32(v) => convert(v, width, georef, nodata, heights),
         Samples::F32(v) => convert(v, width, georef, nodata, heights),
         Samples::F64(v) => convert(v, width, georef, nodata, heights),
-    }
-
-    Ok(())
+    })
 }
 
 #[cfg(test)]
@@ -728,7 +735,7 @@ mod tests {
     fn heights_of_a_relief() {
         let mut raster = l93_heights();
 
-        heights(&mut raster, Heights::Ellipsoidal).unwrap();
+        assert_eq!(heights(&mut raster, Heights::Ellipsoidal), Ok(0));
 
         let Samples::F32(v) = &raster.samples else { panic!() };
         let n = isard_geodesy::geoid::height(2.3461, 48.8462);

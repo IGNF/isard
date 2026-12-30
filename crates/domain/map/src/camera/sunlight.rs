@@ -4,7 +4,7 @@
 //! `crate::time::sun`; the drawing is the renderer's (`isard_graphic_engine::renderer::shadows`).
 
 use super::View;
-use glam::DVec3;
+use glam::{DQuat, DVec3};
 use isard_graphic_engine::renderer::shadows::{ShadowFrame, Sun};
 
 /// Radius of the ground the sun's map covers around the view's center, in distances from the camera to the center:
@@ -33,10 +33,12 @@ pub fn sunlight(azimuth: f64, altitude: f64, opacity: f32, night: f32) -> Option
 #[must_use]
 pub fn sun_view(view: &View, sun: &Sun) -> View {
     let center = DVec3::new(0.0, 0.0, view.lift);
+    // `toward` counts from the true north, the local frame from the projection's
+    let turn = DQuat::from_rotation_z(-view.convergence(view.center));
 
     view_along_rays(
         view,
-        sun.toward.unwrap_or(DVec3::Z),
+        turn * sun.toward.unwrap_or(DVec3::Z),
         center,
         view.center_distance * REACH,
         TALLEST_METRES * view.vertical,
@@ -59,7 +61,7 @@ pub fn shadow_frame<'a>(view: &'a View, sun: &'a View, size: (u32, u32), flat: b
     }
 }
 
-/// Toward the sun in the local frame (x east, y south, z up) from its azimuth (degrees clockwise from north) and its
+/// Toward the sun (x east, y south, z up; the true ones) from its azimuth (degrees clockwise from north) and its
 /// altitude (degrees above the horizon)
 fn toward_sun(azimuth: f64, altitude: f64) -> DVec3 {
     let (a, h) = (azimuth.to_radians(), altitude.to_radians());
@@ -120,6 +122,7 @@ fn view_along_rays(view: &View, toward: DVec3, center: DVec3, radius: f64, heigh
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::camera::Camera;
 
     #[test]
     fn the_sun_s_light_warms_as_it_sinks_and_the_shadows_turn_blue() {
@@ -152,7 +155,7 @@ mod tests {
 
     #[test]
     fn the_sun_s_view_holds_the_disc_and_what_stands_on_it() {
-        let view = crate::camera::Camera::new(2.35, 48.85, 16.0).view();
+        let view = Camera::new(2.35, 48.85, 16.0).view();
         let center = DVec3::new(0.0, 0.0, view.lift);
         let sun = view_along_rays(&view, toward_sun(135.0, 40.0), center, 1000.0, 300.0);
         let inside = |p: DVec3| {
@@ -166,6 +169,26 @@ mod tests {
         assert!(inside(center + DVec3::new(990.0, 0.0, 0.0)));
         assert!(inside(center + DVec3::new(0.0, -990.0, 300.0)));
         assert!(!inside(center + DVec3::new(1500.0, 1500.0, 0.0)));
+    }
+
+    #[test]
+    fn the_shadows_turn_with_the_true_north_in_a_projected_view() {
+        // At 135° E of this polar grid, up on screen is the south
+        let mut camera = Camera::new(135.0, 75.0, 14.0);
+
+        (camera.width, camera.height) = (800.0, 600.0);
+        camera.plane = isard_geodesy::projection::Projection::from_epsg(3413);
+
+        let view = camera.view();
+        let sun = sunlight(180.0, 30.0, 0.5, 0.0).expect("a sun casting shadows");
+        let eye = sun_view(&view, &sun).eye;
+        // A place to the south, where the sun is
+        let south = view.position(isard_geodesy::crs::mercator(135.0, 74.99), 0.0);
+
+        assert!(
+            eye.truncate().normalize().dot(south.truncate().normalize()) > 0.999,
+            "{eye} {south}"
+        );
     }
 
     #[test]

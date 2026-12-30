@@ -7,6 +7,7 @@ use super::controls::{Controls, DOUBLE_TAP_TOLERANCE};
 use super::native_map::{NativeMap, light};
 use super::network::Wake;
 use super::open::open;
+use super::opening::Opening;
 use super::picking::{self, CLICK_TOLERANCE, Picking};
 use super::profile::Profile;
 use isard_map::navigation::controls::Finger;
@@ -19,10 +20,11 @@ use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
 use winit::event::{ElementState, KeyEvent, MouseButton, StartCause, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
-use winit::keyboard::{KeyCode, PhysicalKey};
+use winit::keyboard::{Key, KeyCode, PhysicalKey};
 use winit::window::{Window, WindowId};
 
-/// The tasks still waiting (a retry's delay) are run again this often while nothing else wakes the loop
+/// While requests or delays are awaited, their tasks are run again this often if nothing else wakes the loop: the end of
+/// a delay (a retry's) wakes nothing
 const TASK_POLL: Duration = Duration::from_millis(50);
 
 /// What wakes the event loop from the threads: an answer, an image, a tile is in
@@ -72,6 +74,10 @@ struct Running<B: NativeBackend> {
     /// What the window's frames go through
     surface: B::Surface,
     map: NativeMap<B>,
+    /// The layers whose files are still read
+    opening: Opening<B>,
+    /// The window is hidden: no frame is drawn, one is asked for once it shows again
+    hidden: bool,
     /// Device pixels per CSS pixel asked for (`--pixel-ratio`), else the screen's
     pixel_ratio: Option<f64>,
     night: bool,
@@ -123,7 +129,8 @@ impl<B: NativeBackend> App<B> {
         let asked = window.clone();
         let mut map = NativeMap::new(backend, size, ratio, Rc::new(move || asked.request_redraw()));
 
-        open(&mut map, options, &self.wake())?;
+        let opening = open(&mut map, options, &self.wake())?;
+
         eprintln!(
             "isard-native: {} at {}×{} device pixels",
             map.backend.name(),
@@ -136,6 +143,8 @@ impl<B: NativeBackend> App<B> {
             window,
             surface,
             map,
+            opening,
+            hidden: false,
             pixel_ratio: options.pixel_ratio,
             night: options.night,
             center: options.view.center,
@@ -213,6 +222,7 @@ impl<B: NativeBackend> ApplicationHandler<Arrived> for App<B> {
                     },
                 ..
             } => event_loop.exit(),
+            WindowEvent::RedrawRequested if running.hidden => {}
             WindowEvent::RedrawRequested => match running.profiled_frame() {
                 Ok(true) => {}
                 Ok(false) => event_loop.exit(),
@@ -239,6 +249,10 @@ impl<B: NativeBackend> Running<B> {
 
         match event {
             WindowEvent::Resized(_) => true,
+            WindowEvent::Occluded(hidden) => {
+                self.hidden = *hidden;
+                !hidden
+            }
             WindowEvent::ModifiersChanged(modifiers) => {
                 self.controls.modifiers(modifiers.state());
                 false
@@ -253,6 +267,10 @@ impl<B: NativeBackend> Running<B> {
                     self.picking.hover(map, at);
                 }
                 self.controls.cursor(map, at)
+            }
+            WindowEvent::CursorLeft { .. } => {
+                self.picking.leave();
+                false
             }
             WindowEvent::MouseInput { state, button, .. } => {
                 self.pressed(*button, *state);
@@ -277,13 +295,13 @@ impl<B: NativeBackend> Running<B> {
             WindowEvent::KeyboardInput {
                 event:
                     KeyEvent {
-                        physical_key: PhysicalKey::Code(KeyCode::KeyN),
+                        logical_key: Key::Character(written),
                         state,
                         repeat,
                         ..
                     },
                 ..
-            } => {
+            } if written.eq_ignore_ascii_case("n") && !self.controls.is_shortcut() => {
                 if *state == ElementState::Pressed && !repeat {
                     self.night = !self.night;
                     map.set_sun(light(self.night, self.center));
@@ -367,7 +385,11 @@ impl<B: NativeBackend> Running<B> {
                     return;
                 }
                 if touch.phase == TouchPhase::Cancelled {
+                    // The system took the gesture back: neither a click nor a pan that goes on
                     self.picking.cancel();
+                    self.map.grab();
+
+                    return;
                 }
                 if self.picking.release(&mut self.map, (at.x, at.y)) {
                     self.controls.click(
@@ -446,6 +468,7 @@ impl<B: NativeBackend> Running<B> {
 
         self.map
             .resize(B::window_size(&self.window, &self.surface, ratio), ratio);
+        self.opening.add_read(&mut self.map)?;
         self.map.draw_frame(Some(&self.surface))?;
 
         Ok(())
