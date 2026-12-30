@@ -9,8 +9,9 @@
  * it (`ready`).
  */
 
-import { MinimapControl, NavigationControl, PLAN_STYLES, ScaleControl, SearchControl, type StyleLayer } from 'isard';
+import { PLAN_STYLES, type StyleLayer } from 'isard';
 import { defineIsardMap } from 'isard/element';
+import { MinimapControl, NavigationControl, ScaleControl, SearchControl } from 'isard/ui';
 import { mapElement } from '../../shared/page.ts';
 
 defineIsardMap();

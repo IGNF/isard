@@ -4,7 +4,8 @@
  * table of `EXT_structural_metadata` in 1.1); the layer tinted by a color (`setStyle({ color })`), or each building
  * colored by its height (`setStyle({ featureColor })`: a thematic map, the color of each feature from its properties).
  */
-import { GeoMap, Popup } from 'isard';
+import { GeoMap } from 'isard';
+import { Popup } from 'isard/ui';
 import { element } from '../shared/page.ts';
 import { heightColor, heightLegend } from '../shared/tiles3d.ts';
 

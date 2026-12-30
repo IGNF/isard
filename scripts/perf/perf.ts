@@ -65,7 +65,7 @@ const LOAD_MS = 8000;
 const DRAG_MS = 6000;
 /** Left alone after the drag, its frames drawn counted */
 const IDLE_MS = 3000;
-/** Waited before: the drag's inertia ends (`ui/interaction.ts`: about 1.5 s), its frames not idle */
+/** Waited before: the drag's inertia ends (`map/gestures.ts`: about 1.5 s), its frames not idle */
 const SETTLE_MS = 2000;
 /** The width of the label column */
 const LABEL = 20;

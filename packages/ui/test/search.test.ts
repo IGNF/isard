@@ -1,12 +1,12 @@
 /** The search bar on a page: the coordinates typed, the suggestions as the service answers or fails */
 import { afterEach, expect, mock, spyOn, test } from 'bun:test';
-import { getCrs } from '../../src/geodesy/geodesy.api.ts';
-import type { GeocodedPlace } from '../../src/services/services.api.ts';
-import type { FakeElement } from '../shared/fakes.ts';
-import { mapHarness } from '../shared/map-harness.ts';
+import { getCrs } from '../../typescript/src/geodesy/geodesy.api.ts';
+import type { GeocodedPlace } from '../../typescript/src/services/services.api.ts';
+import type { FakeElement } from '../../typescript/test/shared/fakes.ts';
+import { mapHarness } from '../../typescript/test/shared/map-harness.ts';
 
 const { create } = await mapHarness();
-const { SearchControl, typedCoordinates } = await import('../../src/ui/search.ts');
+const { SearchControl, typedCoordinates } = await import('../src/search.ts');
 
 const LOOKED_UP_MS = 300;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

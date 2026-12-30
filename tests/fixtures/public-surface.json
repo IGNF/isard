@@ -30,6 +30,8 @@
     "./projections",
     "./react",
     "./three",
+    "./ui",
+    "./ui/react",
     "./vite"
   ],
   "attributes": [
@@ -305,18 +307,6 @@
       },
       "ControlPosition": "type = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'",
       "ControlSpec": "type = ({ type: 'navigation'; position?: ControlPosition; } & NavigationOptions) | ({ type: 'scale'; position?: ControlPosition; } & ScaleOptions) | ({ type: 'search'; position?: ControlPosition; } & SearchOptions) | ({ type: 'coordinates'; position?: ControlPosition; } & CoordinatesOptions) | ({ type: 'minimap'; position?: ControlPosition; } & MinimapOptions) | ({ type: 'time'; position?: ControlPosition; } & TimeControlOptions) | ({ type: 'attribution'; position?: ControlPosition; } & AttributionOptions)",
-      "CoordinatesControl": {
-        "": "class",
-        "onAdd": "(map: GeoMap) => HTMLElement",
-        "onRemove": "() => void",
-        "static new": "new (options?: CoordinatesOptions): CoordinatesControl"
-      },
-      "CoordinatesOptions": {
-        "": "interface",
-        "crs?": "CrsLike | 'MGRS' | 'UTM'",
-        "decimals?": "number",
-        "label?": "string"
-      },
       "Crs": {
         "": "class",
         "forward": "(lonLat: [ number, number ]) => [ number, number ]",
@@ -953,6 +943,7 @@
         "keepOnTop": "(layer: Layer) => void",
         "lineOfSight": "(ends: LineOfSightEnds, options?: { timeout?: number | undefined; }) => Promise<LineOfSightResult>",
         "load": "(spec: DescribedLayer) => Promise<Loaded>",
+        "localMatrix": "([lon, lat]: [ lon: number, lat: number ], altitude?: number) => Float32Array",
         "memory": "() => MapMemory",
         "metersPerPixel": "(point?: Point) => number | undefined",
         "moveLayer": "(layer: Layer, before: Layer | undefined) => void",
@@ -1499,6 +1490,14 @@
         "lonLat": "LonLat | undefined",
         "point": "Point"
       },
+      "MapListeners": {
+        "": "class<E = MapEvents>",
+        "clear": "() => void",
+        "emit": "<K extends keyof E>(type: K, event: E[K]) => void",
+        "has": "(type: keyof E) => boolean",
+        "on": "<K extends keyof E>(type: K, listener: (event: E[K]) => void) => () => void",
+        "static new": "new <E = MapEvents>(): MapListeners<E>"
+      },
       "MapMemory": {
         "": "interface",
         "budget": "number",
@@ -1579,45 +1578,6 @@
         "getPlacement": "() => Required<XRPlacement>",
         "setPlacement": "(placement: XRPlacement) => void"
       },
-      "Marker": {
-        "": "class",
-        "addTo": "(map: GeoMap) => this",
-        "getElement": "() => HTMLElement",
-        "getHeight": "() => number",
-        "getLonLat": "() => LonLat",
-        "getPopup": "() => Popup | undefined",
-        "isDraggable": "() => boolean",
-        "on": "<K extends keyof MarkerEvents>(type: K, listener: (event: MarkerEvents[K]) => void) => () => void",
-        "position": "(size: Point) => void",
-        "remove": "() => this",
-        "setDraggable": "(draggable: boolean) => this",
-        "setHeight": "(height: number, base?: number) => this",
-        "setLonLat": "(lonLat: LonLat) => this",
-        "setOffset": "(offset: Point) => this",
-        "setPopup": "(popup: Popup | undefined) => this",
-        "static new": "new (options?: MarkerOptions): Marker",
-        "togglePopup": "() => this"
-      },
-      "MarkerEvent": {
-        "": "interface",
-        "lonLat": "LonLat",
-        "target": "Marker"
-      },
-      "MarkerEvents": {
-        "": "interface",
-        "drag": "MarkerEvent",
-        "dragend": "MarkerEvent",
-        "dragstart": "MarkerEvent"
-      },
-      "MarkerOptions": {
-        "": "interface",
-        "anchor?": "Anchor",
-        "className?": "string",
-        "draggable?": "boolean",
-        "element?": "HTMLElement",
-        "height?": "number",
-        "offset?": "Point"
-      },
       "MgrsGrid": {
         "": "interface",
         "readonly labels": "SymbolLayer<MgrsGridLabel> | undefined",
@@ -1643,18 +1603,12 @@
         "lonLat": "LonLat",
         "precision": "number"
       },
-      "MinimapControl": {
-        "": "class",
-        "onAdd": "(map: GeoMap) => HTMLElement",
-        "onRemove": "() => void",
-        "static new": "new (options?: MinimapOptions): MinimapControl"
-      },
-      "MinimapOptions": {
+      "MinimapCamera": {
         "": "interface",
-        "basemap?": "Basemap",
-        "color?": "string",
-        "size?": "number",
-        "zoomOffset?": "number"
+        "bearing": "number",
+        "center": "LonLat",
+        "pitch": "number",
+        "zoom": "number"
       },
       "ModelAnimation": {
         "": "interface",
@@ -1746,19 +1700,6 @@
         "altitude": "number",
         "heading": "number",
         "lonLat": "LonLat"
-      },
-      "NavigationControl": {
-        "": "class",
-        "onAdd": "(map: GeoMap) => HTMLElement",
-        "onRemove": "() => void",
-        "static new": "new (options?: NavigationOptions): NavigationControl"
-      },
-      "NavigationOptions": {
-        "": "interface",
-        "north?": "CrsLike",
-        "showCompass?": "boolean",
-        "showZoom?": "boolean",
-        "visualizePitch?": "boolean"
       },
       "NetworkLayer": {
         "": "class",
@@ -1880,27 +1821,6 @@
       },
       "Overlap": "type = boolean | 'allow' | 'ignore'",
       "PLAN_STYLES": "const: { readonly standard: \"https://data.geopf.fr/annexes/ressources/vectorTiles/styles/PLAN.IGN/standard.json\"; readonly grey: \"https://data.geopf.fr/annexes/ressources/vectorTiles/styles/PLAN.IGN/gris.json\"; }",
-      "Panel": {
-        "": "class",
-        "addTo": "(map: GeoMap) => this",
-        "getElement": "() => HTMLElement",
-        "getLonLat": "() => LonLat",
-        "position": "(viewport: Point) => void",
-        "remove": "() => this",
-        "resize": "() => this",
-        "setLonLat": "(lonLat: LonLat) => this",
-        "setPlacement": "(placement: Partial<Pick<PanelOptions, 'width' | 'heading' | 'pitch' | 'height'>>) => this",
-        "static new": "new (options: PanelOptions): Panel"
-      },
-      "PanelOptions": {
-        "": "interface",
-        "className?": "string",
-        "element": "HTMLElement",
-        "heading?": "number",
-        "height?": "number",
-        "pitch?": "number",
-        "width": "number"
-      },
       "Panorama": {
         "": "interface",
         "heading": "number",
@@ -2168,39 +2088,11 @@
         "outside?": "boolean | undefined",
         "polygons": "Geometry | FeatureData"
       },
-      "Popup": {
-        "": "class",
-        "addTo": "(map: GeoMap) => this",
-        "getElement": "() => HTMLElement",
-        "getHeight": "() => number",
-        "getLonLat": "() => LonLat",
-        "isOpen": "() => boolean",
-        "on": "<K extends keyof PopupEvents>(type: K, listener: (event: PopupEvents[K]) => void) => () => void",
-        "position": "(size: Point) => void",
-        "remove": "() => this",
-        "setDOMContent": "(node: Node) => this",
-        "setHTML": "(html: string) => this",
-        "setHeight": "(height: number) => this",
-        "setLonLat": "(lonLat: LonLat) => this",
-        "setOffset": "(offset: Point) => this",
-        "setText": "(text: string) => this",
-        "static new": "new (options?: PopupOptions): Popup"
-      },
-      "PopupEvents": {
-        "": "interface",
-        "close": "{ target: Popup; }",
-        "open": "{ target: Popup; }"
-      },
-      "PopupOptions": {
-        "": "interface",
-        "anchor?": "Anchor",
-        "className?": "string",
-        "closeButton?": "boolean",
-        "closeOnClick?": "boolean",
-        "maxWidth?": "string",
-        "offset?": "Point"
-      },
       "Position": "type = [ lon: number, lat: number, ...rest: number[] ]",
+      "Positioned": {
+        "": "interface",
+        "position": "(size: Point) => void"
+      },
       "ProjectedImage": {
         "": "type of the class",
         "attach": "(engine: Engine) => void",
@@ -2346,34 +2238,15 @@
         "readonly path": "[ lon: number, lat: number ][]"
       },
       "RouteOptimization": "type = 'fastest' | 'shortest'",
-      "ScaleControl": {
-        "": "class",
-        "onAdd": "(map: GeoMap) => HTMLElement",
-        "onRemove": "() => void",
-        "static new": "new (options?: ScaleOptions): ScaleControl"
-      },
-      "ScaleOptions": {
+      "ScaleBarShown": {
         "": "interface",
-        "maxWidth?": "number"
+        "length": "number",
+        "width": "number"
       },
       "SceneHost": {
         "": "interface",
         "forget": "(item: InScene) => void",
         "requestRender": "() => void"
-      },
-      "SearchControl": {
-        "": "class",
-        "onAdd": "(map: GeoMap) => HTMLElement",
-        "onRemove": "() => void",
-        "static new": "new (options?: SearchOptions): SearchControl"
-      },
-      "SearchOptions": {
-        "": "interface",
-        "crs?": "CrsLike",
-        "geocode?": "(text: string, signal: AbortSignal) => Promise<GeocodedPlace[]>",
-        "maxResults?": "number",
-        "onSelect?": "(place: GeocodedPlace, map: GeoMap) => void",
-        "placeholder?": "string"
       },
       "ShaderAttribute": {
         "": "interface",
@@ -2808,21 +2681,6 @@
         "pointSize?": "number | undefined",
         "time?": "FeatureTime | undefined"
       },
-      "TimeControl": {
-        "": "class",
-        "onAdd": "(map: GeoMap) => HTMLElement",
-        "onRemove": "() => void",
-        "static new": "new (options?: TimeControlOptions): TimeControl"
-      },
-      "TimeControlOptions": {
-        "": "interface",
-        "format?": "(time: Date) => string",
-        "hold?": "number | undefined",
-        "loop?": "boolean | undefined",
-        "range?": "[ start: Date | number, end: Date | number ] | undefined",
-        "speed?": "number | undefined",
-        "steps?": "readonly (Date | number)[] | undefined"
-      },
       "TimedField": {
         "": "interface",
         "field": "FlowField",
@@ -3221,13 +3079,15 @@
         "hand": "'left' | 'right' | 'none'",
         "lonLat?": "LonLat"
       },
+      "addStyle": "const: (doc: Document, key: string, css: string) => void",
       "archiveDescription": "const: (url: string) => Promise<ArchiveDescription>",
       "basicStyle": "const: (source: { url?: string; tiles?: string[]; minzoom?: number; maxzoom?: number; }, layers: readonly string[]) => Promise<Style>",
       "batiments3d": "const: (options?: Partial<Tiles3dOptions>) => Tiles3dOptions",
       "bdtopoBuildings": "const: (box: [ number, number, number, number ], options?: Partial<ExtrusionOptions<BdTopoBuilding>> & { defaultHeight?: number; signal?: AbortSignal; }) => Promise<ExtrusionOptions<BdTopoBuilding>>",
       "bdtopoRoofs": "const: (defaultHeight?: number) => Pick<ExtrusionOptions<BdTopoBuilding>, 'height' | 'roof' | 'roofHeight'>",
       "circleRing": "const: ([lon, lat]: LonLat, radius: number, points?: number) => Position[]",
-      "controlOf": "const: (spec: ControlSpec) => { control: Control; position: ControlPosition; }",
+      "controlButton": "const: (className: string, label: string, icon: string, onClick: () => void) => HTMLButtonElement",
+      "coordinatesText": "const: (label: string, geographic: boolean, x: number, y: number, decimals: number) => string[]",
       "crsOfWkt": "const: (wkt: string, options?: { axisOrder?: boolean; }) => CrsLike | undefined",
       "flightLevel": "const: (level: number) => number",
       "fromMgrs": "const: (text: string) => MgrsPosition",
@@ -3250,6 +3110,9 @@
       "lengthLabel": "const: (metres: number) => string",
       "lidarHd": "const: (options?: Partial<PointCloudOptions>) => PointCloudOptions",
       "lidarHdFiles": "const: { readonly lidarHd: true; }",
+      "mgrsCoordinatesText": "const: (lonLat: LonLat) => string[]",
+      "minimapOutline": "const: (west: number, south: number, east: number, north: number) => Float64Array",
+      "minimapView": "const: (lonLat: LonLat, zoom: number, zoomOffset: number) => MinimapCamera",
       "ogcCollections": "const: (url: string, options?: { signal?: AbortSignal; }) => Promise<OgcCollection[]>",
       "ogcFeatures": "const: <P = Properties>(url: string, collection: string, options?: { bbox?: [ west: number, south: number, east: number, north: number ]; filter?: string | undefined; filterLang?: 'cql2-text' | 'cql2-json'; crs?: string | undefined; properties?: string[] | undefined; count?: number; pageSize?: number; signal?: AbortSignal; }) => Promise<FeatureCollection<P>>",
       "ogcMapTiles": "const: (url: string, options?: { tileMatrixSet?: string | undefined; attribution?: string | undefined; signal?: AbortSignal; }) => Promise<OgcMapTiles>",
@@ -3268,19 +3131,22 @@
       "parseWmtsGrid": "const: (xml: string, layer: string, options?: { matrixSet?: string | undefined; }) => Promise<TileMatrixSet>",
       "photoModel": "const: (image: Uint8Array, shape: Partial<PhotoShape>) => Uint8Array<ArrayBuffer>",
       "polarStereographic": "const: (polarStereographicParameters: PolarStereographicParameters) => Crs",
+      "prepareServices": "const: () => void",
       "rangeRings": "const: (center: LonLat, radii: readonly number[], label?: (radius: number) => string) => { rings: { type: 'FeatureCollection'; features: Feature<{ radius: number; label: string; }>[]; }; labels: { type: 'FeatureCollection'; features: Feature<{ radius: number; label: string; }>[]; }; }",
       "registerCrs": "const: (name: string, definition: string | Crs | ApplicationCrs) => void",
       "reproject": "const: <P>(data: FeatureData<P>, from?: CrsLike) => FeatureCollection<P>",
       "roundLength": "const: (metres: number) => number",
+      "scaleBar": "const: (metresPerPixel: number, maxWidth: number) => ScaleBarShown",
       "setAllowedOrigins": "const: (origins?: readonly string[], options?: AllowedOriginsOptions) => void",
       "setRequestHeaders": "const: (prefix: string, headers?: Record<string, string>) => void",
       "squareId": "const: (utm: Pick<Utm, 'zone' | 'easting' | 'northing'>) => string",
+      "stepAtOrBefore": "const: (steps: Float64Array, time: Date | number) => number",
       "sunPosition": "const: (time: Date | number, lonLat: LonLat) => SunPosition",
       "toMgrs": "const: (lonLat: LonLat, precision?: number) => string",
       "toUtm": "const: (lonLat: LonLat, zone?: number) => Utm",
       "transverseMercator": "const: (transverseMercatorParameters: TransverseMercatorParameters) => Crs",
       "treeKind": "const: (properties: Properties) => TreeKind",
-      "typedCoordinates": "const: (text: string, crs?: CrsLike) => GeocodedPlace | undefined",
+      "utmCoordinatesText": "const: (lonLat: LonLat) => string[]",
       "utmZone": "const: (lonLat: LonLat) => number",
       "vpcFiles": "const: (vpc: string | VirtualPointCloud, options?: Partial<PointCloudOptions>) => PointCloudOptions",
       "wmtsCapabilities": "const: (url: string, options?: { signal?: AbortSignal; }) => Promise<WmtsCapabilities>",
@@ -3679,6 +3545,7 @@
         "keepOnTop": "(layer: Layer) => void",
         "lineOfSight": "(ends: LineOfSightEnds, options?: { timeout?: number | undefined; }) => Promise<LineOfSightResult>",
         "load": "(spec: DescribedLayer) => Promise<Loaded>",
+        "localMatrix": "([lon, lat]: [ lon: number, lat: number ], altitude?: number) => Float32Array",
         "memory": "() => MapMemory",
         "metersPerPixel": "(point?: Point) => number | undefined",
         "moveLayer": "(layer: Layer, before: Layer | undefined) => void",
@@ -3926,99 +3793,10 @@
         "onResize?": "(event: MapEvents['resize']) => void",
         "onTime?": "(event: MapEvents['time']) => void"
       },
-      "Marker": "const: (props: MarkerProps) => ReactNode",
-      "MarkerHandle": {
-        "": "type of the class",
-        "addTo": "(map: GeoMap) => this",
-        "getElement": "() => HTMLElement",
-        "getHeight": "() => number",
-        "getLonLat": "() => LonLat",
-        "getPopup": "() => Popup | undefined",
-        "isDraggable": "() => boolean",
-        "on": "<K extends keyof MarkerEvents>(type: K, listener: (event: MarkerEvents[K]) => void) => () => void",
-        "position": "(size: Point) => void",
-        "remove": "() => this",
-        "setDraggable": "(draggable: boolean) => this",
-        "setHeight": "(height: number, base?: number) => this",
-        "setLonLat": "(lonLat: LonLat) => this",
-        "setOffset": "(offset: Point) => this",
-        "setPopup": "(popup: Popup | undefined) => this",
-        "togglePopup": "() => this"
-      },
-      "MarkerProps": {
-        "": "interface",
-        "anchor?": "Anchor",
-        "base?": "number",
-        "children?": "ReactNode",
-        "className?": "string",
-        "draggable?": "boolean",
-        "height?": "number",
-        "icon?": "ReactNode",
-        "lonLat": "LonLat",
-        "offset?": "Point",
-        "onDrag?": "(lonLat: LonLat) => void",
-        "onDragEnd?": "(lonLat: LonLat) => void",
-        "onDragStart?": "(lonLat: LonLat) => void"
-      },
-      "Panel": "const: (props: PanelProps) => ReactNode",
-      "PanelHandle": {
-        "": "type of the class",
-        "addTo": "(map: GeoMap) => this",
-        "getElement": "() => HTMLElement",
-        "getLonLat": "() => LonLat",
-        "position": "(viewport: Point) => void",
-        "remove": "() => this",
-        "resize": "() => this",
-        "setLonLat": "(lonLat: LonLat) => this",
-        "setPlacement": "(placement: Partial<Pick<PanelOptions, 'width' | 'heading' | 'pitch' | 'height'>>) => this"
-      },
-      "PanelProps": {
-        "": "interface",
-        "children?": "ReactNode",
-        "className?": "string",
-        "heading?": "number",
-        "height?": "number",
-        "lonLat": "LonLat",
-        "pitch?": "number",
-        "width": "number"
-      },
       "Panoramas": "const: ({ enter, onLoad, ...options }: PanoramasProps) => ReactNode",
       "PanoramasProps": "type = PanoramaOptions & { enter?: { index?: number; near?: LonLat; }; onLoad?: (panoramas: PanoramasHandle) => void; }",
       "Photo": "const: ({ onLayer, ...options }: PhotoProps) => ReactNode",
       "PhotoProps": "type = PhotoOptions & { onLayer?: (layer: ModelLayer) => void; }",
-      "Popup": "const: (props: PopupProps) => ReactNode",
-      "PopupHandle": {
-        "": "type of the class",
-        "addTo": "(map: GeoMap) => this",
-        "getElement": "() => HTMLElement",
-        "getHeight": "() => number",
-        "getLonLat": "() => LonLat",
-        "isOpen": "() => boolean",
-        "on": "<K extends keyof PopupEvents>(type: K, listener: (event: PopupEvents[K]) => void) => () => void",
-        "position": "(size: Point) => void",
-        "remove": "() => this",
-        "setDOMContent": "(node: Node) => this",
-        "setHTML": "(html: string) => this",
-        "setHeight": "(height: number) => this",
-        "setLonLat": "(lonLat: LonLat) => this",
-        "setOffset": "(offset: Point) => this",
-        "setText": "(text: string) => this"
-      },
-      "PopupProps": {
-        "": "interface",
-        "anchor?": "Anchor",
-        "children?": "ReactNode",
-        "className?": "string",
-        "closeButton?": "boolean",
-        "closeOnClick?": "boolean",
-        "height?": "number",
-        "lonLat?": "LonLat",
-        "maxWidth?": "string",
-        "offset?": "Point",
-        "onClose?": "() => void",
-        "onOpen?": "() => void",
-        "open?": "boolean"
-      },
       "Source": {
         "": "interface<T>",
         "load": "(signal: AbortSignal, map: GeoMap | undefined) => Promise<T>",
@@ -4117,6 +3895,272 @@
         "member?": "number | undefined",
         "u?": "string | undefined",
         "v?": "string | undefined"
+      }
+    },
+    "isard/ui": {
+      "ControlSpec": "type = ({ type: 'navigation'; position?: ControlPosition; } & NavigationOptions) | ({ type: 'scale'; position?: ControlPosition; } & ScaleOptions) | ({ type: 'search'; position?: ControlPosition; } & SearchOptions) | ({ type: 'coordinates'; position?: ControlPosition; } & CoordinatesOptions) | ({ type: 'minimap'; position?: ControlPosition; } & MinimapOptions) | ({ type: 'time'; position?: ControlPosition; } & TimeControlOptions) | ({ type: 'attribution'; position?: ControlPosition; } & AttributionOptions)",
+      "CoordinatesControl": {
+        "": "class",
+        "onAdd": "(map: GeoMap) => HTMLElement",
+        "onRemove": "() => void",
+        "static new": "new (options?: CoordinatesOptions): CoordinatesControl"
+      },
+      "CoordinatesOptions": {
+        "": "interface",
+        "crs?": "CrsLike | 'MGRS' | 'UTM'",
+        "decimals?": "number",
+        "label?": "string"
+      },
+      "Marker": {
+        "": "class",
+        "addTo": "(map: GeoMap) => this",
+        "getElement": "() => HTMLElement",
+        "getHeight": "() => number",
+        "getLonLat": "() => LonLat",
+        "getPopup": "() => Popup | undefined",
+        "isDraggable": "() => boolean",
+        "on": "<K extends keyof MarkerEvents>(type: K, listener: (event: MarkerEvents[K]) => void) => () => void",
+        "position": "(size: Point) => void",
+        "remove": "() => this",
+        "setDraggable": "(draggable: boolean) => this",
+        "setHeight": "(height: number, base?: number) => this",
+        "setLonLat": "(lonLat: LonLat) => this",
+        "setOffset": "(offset: Point) => this",
+        "setPopup": "(popup: Popup | undefined) => this",
+        "static new": "new (options?: MarkerOptions): Marker",
+        "togglePopup": "() => this"
+      },
+      "MarkerEvent": {
+        "": "interface",
+        "lonLat": "LonLat",
+        "target": "Marker"
+      },
+      "MarkerEvents": {
+        "": "interface",
+        "drag": "MarkerEvent",
+        "dragend": "MarkerEvent",
+        "dragstart": "MarkerEvent"
+      },
+      "MarkerOptions": {
+        "": "interface",
+        "anchor?": "Anchor",
+        "className?": "string",
+        "draggable?": "boolean",
+        "element?": "HTMLElement",
+        "height?": "number",
+        "offset?": "Point"
+      },
+      "MinimapControl": {
+        "": "class",
+        "onAdd": "(map: GeoMap) => HTMLElement",
+        "onRemove": "() => void",
+        "static new": "new (options?: MinimapOptions): MinimapControl"
+      },
+      "MinimapOptions": {
+        "": "interface",
+        "basemap?": "Basemap",
+        "color?": "string",
+        "size?": "number",
+        "zoomOffset?": "number"
+      },
+      "NavigationControl": {
+        "": "class",
+        "onAdd": "(map: GeoMap) => HTMLElement",
+        "onRemove": "() => void",
+        "static new": "new (options?: NavigationOptions): NavigationControl"
+      },
+      "NavigationOptions": {
+        "": "interface",
+        "north?": "CrsLike",
+        "showCompass?": "boolean",
+        "showZoom?": "boolean",
+        "visualizePitch?": "boolean"
+      },
+      "Panel": {
+        "": "class",
+        "addTo": "(map: GeoMap) => this",
+        "getElement": "() => HTMLElement",
+        "getLonLat": "() => LonLat",
+        "position": "(viewport: Point) => void",
+        "remove": "() => this",
+        "resize": "() => this",
+        "setLonLat": "(lonLat: LonLat) => this",
+        "setPlacement": "(placement: Partial<Pick<PanelOptions, 'width' | 'heading' | 'pitch' | 'height'>>) => this",
+        "static new": "new (options: PanelOptions): Panel"
+      },
+      "PanelOptions": {
+        "": "interface",
+        "className?": "string",
+        "element": "HTMLElement",
+        "heading?": "number",
+        "height?": "number",
+        "pitch?": "number",
+        "width": "number"
+      },
+      "Popup": {
+        "": "class",
+        "addTo": "(map: GeoMap) => this",
+        "getElement": "() => HTMLElement",
+        "getHeight": "() => number",
+        "getLonLat": "() => LonLat",
+        "isOpen": "() => boolean",
+        "on": "<K extends keyof PopupEvents>(type: K, listener: (event: PopupEvents[K]) => void) => () => void",
+        "position": "(size: Point) => void",
+        "remove": "() => this",
+        "setDOMContent": "(node: Node) => this",
+        "setHTML": "(html: string) => this",
+        "setHeight": "(height: number) => this",
+        "setLonLat": "(lonLat: LonLat) => this",
+        "setOffset": "(offset: Point) => this",
+        "setText": "(text: string) => this",
+        "static new": "new (options?: PopupOptions): Popup"
+      },
+      "PopupEvents": {
+        "": "interface",
+        "close": "{ target: Popup; }",
+        "open": "{ target: Popup; }"
+      },
+      "PopupOptions": {
+        "": "interface",
+        "anchor?": "Anchor",
+        "className?": "string",
+        "closeButton?": "boolean",
+        "closeOnClick?": "boolean",
+        "maxWidth?": "string",
+        "offset?": "Point"
+      },
+      "ScaleControl": {
+        "": "class",
+        "onAdd": "(map: GeoMap) => HTMLElement",
+        "onRemove": "() => void",
+        "static new": "new (options?: ScaleOptions): ScaleControl"
+      },
+      "ScaleOptions": {
+        "": "interface",
+        "maxWidth?": "number"
+      },
+      "SearchControl": {
+        "": "class",
+        "onAdd": "(map: GeoMap) => HTMLElement",
+        "onRemove": "() => void",
+        "static new": "new (options?: SearchOptions): SearchControl"
+      },
+      "SearchOptions": {
+        "": "interface",
+        "crs?": "CrsLike",
+        "geocode?": "(text: string, signal: AbortSignal) => Promise<GeocodedPlace[]>",
+        "maxResults?": "number",
+        "onSelect?": "(place: GeocodedPlace, map: GeoMap) => void",
+        "placeholder?": "string"
+      },
+      "TimeControl": {
+        "": "class",
+        "onAdd": "(map: GeoMap) => HTMLElement",
+        "onRemove": "() => void",
+        "static new": "new (options?: TimeControlOptions): TimeControl"
+      },
+      "TimeControlOptions": {
+        "": "interface",
+        "format?": "(time: Date) => string",
+        "hold?": "number | undefined",
+        "loop?": "boolean | undefined",
+        "range?": "[ start: Date | number, end: Date | number ] | undefined",
+        "speed?": "number | undefined",
+        "steps?": "readonly (Date | number)[] | undefined"
+      },
+      "controlOf": "const: (spec: ControlSpec) => { control: Control; position: ControlPosition; }",
+      "typedCoordinates": "const: (text: string, crs?: CrsLike) => GeocodedPlace | undefined",
+      "typedCoordinates(crs: CrsLike)": {}
+    },
+    "isard/ui/react": {
+      "Marker": "const: (props: MarkerProps) => ReactNode",
+      "MarkerHandle": {
+        "": "type of the class",
+        "addTo": "(map: GeoMap) => this",
+        "getElement": "() => HTMLElement",
+        "getHeight": "() => number",
+        "getLonLat": "() => LonLat",
+        "getPopup": "() => Popup | undefined",
+        "isDraggable": "() => boolean",
+        "on": "<K extends keyof MarkerEvents>(type: K, listener: (event: MarkerEvents[K]) => void) => () => void",
+        "position": "(size: Point) => void",
+        "remove": "() => this",
+        "setDraggable": "(draggable: boolean) => this",
+        "setHeight": "(height: number, base?: number) => this",
+        "setLonLat": "(lonLat: LonLat) => this",
+        "setOffset": "(offset: Point) => this",
+        "setPopup": "(popup: Popup | undefined) => this",
+        "togglePopup": "() => this"
+      },
+      "MarkerProps": {
+        "": "interface",
+        "anchor?": "Anchor",
+        "base?": "number",
+        "children?": "ReactNode",
+        "className?": "string",
+        "draggable?": "boolean",
+        "height?": "number",
+        "icon?": "ReactNode",
+        "lonLat": "LonLat",
+        "offset?": "Point",
+        "onDrag?": "(lonLat: LonLat) => void",
+        "onDragEnd?": "(lonLat: LonLat) => void",
+        "onDragStart?": "(lonLat: LonLat) => void"
+      },
+      "Panel": "const: (props: PanelProps) => ReactNode",
+      "PanelHandle": {
+        "": "type of the class",
+        "addTo": "(map: GeoMap) => this",
+        "getElement": "() => HTMLElement",
+        "getLonLat": "() => LonLat",
+        "position": "(viewport: Point) => void",
+        "remove": "() => this",
+        "resize": "() => this",
+        "setLonLat": "(lonLat: LonLat) => this",
+        "setPlacement": "(placement: Partial<Pick<PanelOptions, 'width' | 'heading' | 'pitch' | 'height'>>) => this"
+      },
+      "PanelProps": {
+        "": "interface",
+        "children?": "ReactNode",
+        "className?": "string",
+        "heading?": "number",
+        "height?": "number",
+        "lonLat": "LonLat",
+        "pitch?": "number",
+        "width": "number"
+      },
+      "Popup": "const: (props: PopupProps) => ReactNode",
+      "PopupHandle": {
+        "": "type of the class",
+        "addTo": "(map: GeoMap) => this",
+        "getElement": "() => HTMLElement",
+        "getHeight": "() => number",
+        "getLonLat": "() => LonLat",
+        "isOpen": "() => boolean",
+        "on": "<K extends keyof PopupEvents>(type: K, listener: (event: PopupEvents[K]) => void) => () => void",
+        "position": "(size: Point) => void",
+        "remove": "() => this",
+        "setDOMContent": "(node: Node) => this",
+        "setHTML": "(html: string) => this",
+        "setHeight": "(height: number) => this",
+        "setLonLat": "(lonLat: LonLat) => this",
+        "setOffset": "(offset: Point) => this",
+        "setText": "(text: string) => this"
+      },
+      "PopupProps": {
+        "": "interface",
+        "anchor?": "Anchor",
+        "children?": "ReactNode",
+        "className?": "string",
+        "closeButton?": "boolean",
+        "closeOnClick?": "boolean",
+        "height?": "number",
+        "lonLat?": "LonLat",
+        "maxWidth?": "string",
+        "offset?": "Point",
+        "onClose?": "() => void",
+        "onOpen?": "() => void",
+        "open?": "boolean"
       }
     },
     "isard/vite": {

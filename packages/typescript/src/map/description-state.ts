@@ -13,9 +13,9 @@ import type { GeoMap } from '../map.ts';
 import { collisionSettings, DEFAULTS, defaultBackground, defaultBasemap } from '../settings.ts';
 import type { MapDescription } from '../types.api.ts';
 import type { GeoMapOptions } from '../types.ts';
-import { type ControlSpec, controlOf } from '../ui/control-spec.ts';
-import type { Control } from '../ui/controls.ts';
 import { sameJson } from '../util/same.ts';
+import type { Control } from './control.ts';
+import { type ControlSpec, type DescribedControl, makeControls, widgetsModule } from './described-controls.ts';
 import { type DescribedLayer, type Downloads, dataUrl, downloaded, type Loaded, loadSpec } from './layer-spec.ts';
 
 /** The camera's settings of a description */
@@ -142,17 +142,24 @@ export class DescriptionState {
   private given = 0;
   /** The descriptions' layers brought to the map one description after the other, the last given last */
   private layering: Promise<void> = Promise.resolve();
-  private controls: { spec: ControlSpec; control: Control }[] = [];
+  /** The controls on the map */
+  private controls: DescribedControl[] = [];
+  /** Those of the last description, on the map once `isard/ui` is loaded */
+  private describedControls: readonly ControlSpec[] = [];
+  /** The description of those on the map: the same array as `describedControls` once they are placed */
+  private placedControls: readonly ControlSpec[] = this.describedControls;
   /** The credits the map placed by itself (`attributionControl`): left to a described one */
   private defaultCredits: Control | undefined;
 
   constructor(private readonly map: GeoMap) {}
 
   /** The options the map was made with, its credits placed by itself, its described controls */
-  started(options: GeoMapOptions, credits: Control | undefined, controls: { spec: ControlSpec; control: Control }[]) {
+  started(options: GeoMapOptions, credits: Control | undefined, controls: DescribedControl[]) {
     this.scene = sceneOf(withPreset(options));
     this.defaultCredits = credits;
     this.controls = controls;
+    this.describedControls = controls.map((c) => c.spec);
+    this.placedControls = this.describedControls;
   }
 
   /** A layer added from its description, last */
@@ -179,13 +186,13 @@ export class DescriptionState {
       pitch,
       bearing,
       layers: this.entries.map((e) => e.spec),
-      controls: this.controls.map((c) => c.spec),
+      controls: [...this.describedControls],
     };
   }
 
   /** The map brought to another description, only what changed applied: its scene at once, its layers after those of the
    * descriptions given before; resolves once they are there. A layer that cannot be read rejects, the layers left as
-   * they were */
+   * they were; a control that cannot be made rejects too, the controls left as they were, once the layers are done */
   async setSpec(given: MapDescription): Promise<void> {
     const next = withPreset(given);
     const scene = sceneOf(next);
@@ -193,16 +200,23 @@ export class DescriptionState {
     applyScene(this.map, this.scene, scene);
     this.scene = scene;
     this.moveCamera(next);
-    this.setControls(next.controls ?? []);
 
     this.given += 1;
 
     const { given: turn } = this;
+    const placed = this.setControls(next.controls ?? []);
     const brought = this.layering.then(() => this.setLayers(next.layers ?? [], turn));
 
     // A failure is this call's: the next description is brought all the same
     this.layering = brought.catch(() => undefined);
-    await brought;
+
+    // Both are over when the call is, failed or not
+    const failures = (await Promise.allSettled([brought, placed])).flatMap((result) =>
+      result.status === 'rejected' ? [result.reason] : [],
+    );
+
+    if (failures.length > 1) throw new AggregateError(failures, failures.map(String).join('; '));
+    if (failures.length > 0) throw failures[0];
   }
 
   private moveCamera(next: MapDescription): void {
@@ -214,30 +228,43 @@ export class DescriptionState {
     if (Object.keys(moved).length > 0) this.map.setCamera(moved);
   }
 
-  /** The controls replaced when their description changed */
-  private setControls(specs: readonly ControlSpec[]): void {
-    if (
-      sameJson(
-        this.controls.map((c) => c.spec),
-        specs,
-      )
-    ) {
-      return;
+  /** The controls replaced when their description changed: at once if there are none or `isard/ui`, which makes them,
+   * is loaded; else once it is, those of a description given meanwhile taking their place */
+  private async setControls(given: readonly ControlSpec[]): Promise<void> {
+    // A copy: which description is the last one is told by its array, one an application may give twice
+    const specs = sameJson(this.describedControls, given) ? this.describedControls : [...given];
+
+    this.describedControls = specs;
+
+    try {
+      const widgets = specs.length > 0 ? (widgetsModule.loaded ?? (await widgetsModule.load())) : undefined;
+
+      // Another description given meanwhile, or these placed by a call that gave the same
+      if (this.describedControls !== specs || this.placedControls === specs) return;
+      this.placeControls(makeControls(widgets, specs));
+      this.placedControls = specs;
+    } catch (error) {
+      // Those on the map stand: the same description given again is tried again
+      this.placedControls = this.controls.map((c) => c.spec);
+      if (this.describedControls === specs) this.describedControls = this.placedControls;
+      throw error;
     }
+  }
+
+  /** Puts these controls in the place of those of the description before */
+  private placeControls(controls: DescribedControl[]): void {
     this.controls.forEach(({ control }) => {
       this.map.removeControl(control);
     });
     // A described credits' control takes the place of the map's own
-    if (this.defaultCredits && specs.some((spec) => spec.type === 'attribution')) {
+    if (this.defaultCredits && controls.some(({ spec }) => spec.type === 'attribution')) {
       this.map.removeControl(this.defaultCredits);
       this.defaultCredits = undefined;
     }
-    this.controls = specs.map((spec) => {
-      const { control, position } = controlOf(spec);
-
-      this.map.addControl(control, position);
-
-      return { spec, control };
+    this.controls = [];
+    controls.forEach((described) => {
+      this.map.addControl(described.control, described.position);
+      this.controls.push(described);
     });
   }
 

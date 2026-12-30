@@ -4,7 +4,8 @@
  * ground, their stems down to it
  * (`Marker`'s `height`). Placed after each frame by a CSS 3D transform from the camera.
  */
-import { GeoMap, Marker, Panel } from 'isard';
+import { GeoMap } from 'isard';
+import { Marker, Panel } from 'isard/ui';
 import { element } from '../shared/page.ts';
 
 const map = await GeoMap.create(element('map'), {

@@ -9,8 +9,9 @@
  * `options`, the map awaited from it (`ready`).
  */
 
-import { OPENFREEMAP_STYLES, Popup } from 'isard';
+import { OPENFREEMAP_STYLES } from 'isard';
 import { defineIsardMap } from 'isard/element';
+import { Popup } from 'isard/ui';
 import { mapElement } from '../../shared/page.ts';
 
 /** A feature's name, else its height (a building's) */

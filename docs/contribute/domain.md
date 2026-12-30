@@ -97,7 +97,8 @@ are found from the code.
 ### 4. The base holds only what every trade uses
 
 Besides the trades, the SDK has a base: the map's shell (`map.ts`, `map/`: the frame loop, the events, the engines, the
-canvas, the layer stack, the workers' pool), the layers' base (`layers/`), the overlays and controls (`ui/`), the
+canvas, the layer stack, the workers' pool), the layers' base (`layers/`), the entries of
+`isard/ui` (`ui/`: the widgets themselves are `packages/ui`), the
 bindings (`react/`, `bind/`, `element.ts`), the workers' entry points (`workers/`: each job of the workers
 lives in its trade's `worker/` folder, `cartography/worker/`, `city/worker/`, as does each task of the task workers,
 `lidar/worker/` and `weather/worker/` included), the decoding
@@ -223,7 +224,7 @@ the trade when it has one there.
 | **imagery** | Panoramas, photos, Panoramax, videos and their KLV, images thrown from where they were taken | `src/imagery/` | `crates/domain/layers/src/imagery` | city, geodesy |
 | **defense** | Military symbols and tactical graphics (isard/military) | `src/defense/` | `crates/domain/layers/src/defense` | cartography, data |
 | **analysis** | Lines of sight, viewsheds, clipping volumes, the wind through a city's streets | `src/analysis/` | `crates/domain/analysis` | geodesy |
-| *base* | What every trade uses: the map's shell, the layers' base, the overlays and controls, the bindings, the workers, the style expressions, the decoding plumbing, the helpers | `src/bind/`, `src/decoding/`, `src/layers/`, `src/map/`, `src/react/`, `src/style/`, `src/ui/`, `src/util/`, `src/wasm/`, `src/workers/`, the files at the root of `src/` | `crates/domain/layers/src/backdrop.rs`, `crates/domain/layers/src/custom`, `crates/domain/layers/src/layered_map`, `crates/domain/layers/src/maplibre_style` | |
+| *base* | What every trade uses: the map's shell, the layers' base, the entries of the widgets (`packages/ui`), the bindings, the workers, the style expressions, the decoding plumbing, the helpers | `src/bind/`, `src/decoding/`, `src/layers/`, `src/map/`, `src/react/`, `src/style/`, `src/ui/`, `src/util/`, `src/wasm/`, `src/workers/`, the files at the root of `src/` | `crates/domain/layers/src/backdrop.rs`, `crates/domain/layers/src/custom`, `crates/domain/layers/src/layered_map`, `crates/domain/layers/src/maplibre_style` | |
 
 <!-- trades: end -->
 
@@ -306,7 +307,7 @@ not in git.
 - **Drawing**: `bindings/engine/src/camera.rs` (set, moved, following the relief), `bindings/engine/src/engine/view.rs`
   (the frame's view, written once a frame).
 - **API and data**: `map.api.ts` (`getCamera`, `setCamera`, `easeTo`, `flyTo`, `fitBounds`…, from
-  `crates/domain/map/src/navigation/api.rs`), `ui/interaction.ts` (reads the mouse, touch and keyboard events and hands
+  `crates/domain/map/src/navigation/api.rs`), `map/gestures.ts` (reads the mouse, touch and keyboard events and hands
   the raw values over), `util/geo.ts` (Web Mercator on the page and in the workers).
 - **From the command line**: `apps/tools/src/tiles.rs` (`isard tiles`: the tiles a camera chooses).
 

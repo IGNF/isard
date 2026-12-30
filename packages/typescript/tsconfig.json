@@ -3,8 +3,20 @@
   "compilerOptions": {
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": [],
-    "jsx": "react-jsx"
+    "jsx": "react-jsx",
+    "paths": {
+      "isard": ["../typescript/src/index.ts"],
+      "isard/react": ["../typescript/src/react/index.ts"],
+      "isard/ui": ["../ui/src/index.ts"]
+    }
   },
   "include": ["src"],
-  "exclude": ["src/workers", "src/cartography/worker", "src/city/worker", "src/lidar/worker", "src/weather/worker"]
+  "exclude": [
+    "src/ui",
+    "src/workers",
+    "src/cartography/worker",
+    "src/city/worker",
+    "src/lidar/worker",
+    "src/weather/worker"
+  ]
 }

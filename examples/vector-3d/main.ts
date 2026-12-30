@@ -5,7 +5,8 @@
  * labels over them (`labels()`). A click picks a
  * building, a road or a park and names its style layer.
  */
-import { GeoMap, OPENFREEMAP_STYLES, Popup } from 'isard';
+import { GeoMap, OPENFREEMAP_STYLES } from 'isard';
+import { Popup } from 'isard/ui';
 import { element } from '../shared/page.ts';
 
 /** A feature's name, else its height (a building's) */

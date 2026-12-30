@@ -20,7 +20,7 @@
  */
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { $ } from 'bun';
 import { EMBEDDED, MODULES } from './modules.ts';
 import { checkSizes } from './size.ts';
@@ -159,6 +159,52 @@ const bundle = async (
  * them one by one with the rest, and nothing the page loads imports them */
 const WORKER_ONLY_MODULES = ['decoding/task-runner', 'decoding/vector-tiles-module', 'decoding/compiled-by-layer'];
 
+/** The files under `folder`, their paths from it */
+const filesUnder = (folder: string): string[] =>
+  readdirSync(folder, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => relative(folder, join(entry.parentPath, entry.name)));
+
+/** What `packages/ui` and the map's package import of each other by its name, by its module in `dist` */
+const OWN_ENTRIES: Record<string, string> = {
+  isard: 'index.js',
+  'isard/react': 'react/index.js',
+  'isard/ui': 'ui/index.js',
+};
+
+/** Puts what tsc made of a package's sources (`compiled`) in `target`, a folder of `dist`. isard's own entries are
+ * imported there by their path, not by their name: a page that loads the package from a CDN, without a bundler nor an
+ * import map, cannot resolve `isard/ui`. The documentation comments (lines starting with `*`) keep the name */
+const placeModules = (compiled: string, target: string, dist: string): void => {
+  filesUnder(compiled).forEach((file) => {
+    const [from, to] = [join(compiled, file), join(target, file)];
+    const text = readFileSync(from, 'utf8');
+
+    mkdirSync(dirname(to), { recursive: true });
+
+    if (file.endsWith('.map')) {
+      const map: { sources: string[] } = JSON.parse(text);
+      const sources = map.sources.map((source) => relative(dirname(to), join(dirname(from), source)));
+
+      writeFileSync(to, JSON.stringify({ ...map, sources }));
+
+      return;
+    }
+    writeFileSync(
+      to,
+      text.replace(/^\s*\/?\*.*$|(from |import\()(['"])(isard(?:\/[a-z/]+)?)\2/gm, (whole, before, quote, name) => {
+        const entry = OWN_ENTRIES[name];
+
+        if (!entry) return whole;
+
+        const path = relative(dirname(to), join(dist, entry));
+
+        return `${before}${quote}${path.startsWith('.') ? path : `./${path}`}${quote}`;
+      }),
+    );
+  });
+};
+
 /** The package: its modules as they are (an application's bundler keeps what it uses), the engine's bindings, the
  * workers bundled (loaded by URL, they must stand alone) and the engine next to them */
 const buildPackage = async (): Promise<void> => {
@@ -166,6 +212,14 @@ const buildPackage = async (): Promise<void> => {
 
   rmSync(dist, { recursive: true, force: true });
   await $`bunx tsc -p ${pkg}/tsconfig.build.json`;
+
+  // The map's sources and the widgets' (`packages/ui`), compiled together since each imports the other's types: the
+  // widgets go in `dist/ui`
+  const compiled = join(dist, '.tsc');
+
+  placeModules(join(compiled, 'typescript/src'), dist, dist);
+  placeModules(join(compiled, 'ui/src'), join(dist, 'ui'), dist);
+  rmSync(compiled, { recursive: true });
   mkdirSync(join(dist, 'wasm'), { recursive: true });
   [...MODULES.map(({ name }) => name), ...[...EMBEDDED].map((name) => `${name}_wasm`)].forEach((name) => {
     copyFileSync(join(root, bindings, `${name}.js`), join(dist, `wasm/${name}.js`));

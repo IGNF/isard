@@ -4,7 +4,8 @@
  * an `#opacity` slider; a click on the map adds an observer, a pin drags, its popup removes it. On surfaces, an observer
  * clicked or dragged onto a roof or a mesh stands on it.
  */
-import { type GeoMap, type LonLat, Marker, Popup, type ViewshedOptions } from 'isard';
+import type { GeoMap, LonLat, ViewshedOptions } from 'isard';
+import { Marker, Popup } from 'isard/ui';
 import { element } from './page.ts';
 
 /** What an observer's popup sets */

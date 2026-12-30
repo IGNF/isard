@@ -7,7 +7,8 @@
  * BD TOPO attributes (`pickFeature`). The camera tilts up to the
  * horizon (`maxPitch: 85`).
  */
-import { batiments3d, GeoMap, isStreet, OPENFREEMAP_STYLES, Popup } from 'isard';
+import { batiments3d, GeoMap, isStreet, OPENFREEMAP_STYLES } from 'isard';
+import { Popup } from 'isard/ui';
 import { buildingTable, publicLabels } from '../shared/batiments-3d.ts';
 import { element } from '../shared/page.ts';
 

@@ -1,7 +1,9 @@
 /** A map in React: the default basemap (OpenFreeMap's Positron, OpenStreetMap data), the navigation control, a marker
  * with its popup */
-import { type GeoMap, type LonLat, NavigationControl } from 'isard';
-import { Control, IsardMap, Marker, Popup } from 'isard/react';
+import type { GeoMap, LonLat } from 'isard';
+import { Control, IsardMap } from 'isard/react';
+import { NavigationControl } from 'isard/ui';
+import { Marker, Popup } from 'isard/ui/react';
 import { useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';

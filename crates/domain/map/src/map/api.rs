@@ -479,7 +479,7 @@ pub enum CelestialBody {
 /// at creation only
 #[api(
     interface,
-    types = "map/layer-spec.ts: DescribedLayer; ui/control-spec.ts: ControlSpec; ui/controls.ts: AttributionOptions"
+    types = "map/layer-spec.ts: DescribedLayer; map/described-controls.ts: ControlSpec; map/attribution-control.ts: AttributionOptions"
 )]
 pub struct GeoMapOptions {
     /// The camera the map starts with, what it leaves out the default's

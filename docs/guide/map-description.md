@@ -47,7 +47,7 @@ Each control is its `type`, the corner it goes in (`position`: `'top-left'`, `'t
 | `'time'` | `TimeControl` | the map's time ([Time](./time)) |
 | `'attribution'` | `AttributionControl` | the credits, bottom right by default; listed, it takes the place of `attributionControl`'s |
 
-A control of your own is added with `map.addControl(control, position)`.
+They are made by [`isard/ui`](./overlays), loaded only for a map that lists some. A control of your own is added with `map.addControl(control, position)`.
 
 ## As JSON
 
@@ -121,6 +121,7 @@ const map = await GeoMap.create(element, JSON.parse(localStorage.getItem('map') 
   in the description's order.
 
 The files are read before the layers change: one that cannot be read rejects, the layers left as they were. A
+control of an unknown type rejects as well: the controls stay as they were, the layers change all the same. A
 description given while another is still being applied comes after it, and the map ends as the last one says.
 
 ```ts

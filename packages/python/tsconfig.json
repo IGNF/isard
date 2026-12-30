@@ -6,6 +6,8 @@
     "customConditions": ["isard-source"],
     "paths": {
       "isard": ["../typescript/src/index.ts"],
+      "isard/ui": ["../ui/src/index.ts"],
+      "isard/react": ["../typescript/src/react/index.ts"],
       "isard/*": ["../typescript/src/*.ts"]
     }
   },

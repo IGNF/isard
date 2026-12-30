@@ -4,8 +4,9 @@
  * `{time}` in its URL the period's layer), the time control runs the clock over 76 years (`<Control>` of a
  * `TimeControl`, `play` once the map is there).
  */
-import { IGN_ATTRIBUTION, TimeControl } from 'isard';
+import { IGN_ATTRIBUTION } from 'isard';
 import { Control, IsardMap, Layer } from 'isard/react';
+import { TimeControl } from 'isard/ui';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';
 import { CAMERA, HOLD, label, ORTHOS, START, STEPS } from '../../shared/time-series.ts';

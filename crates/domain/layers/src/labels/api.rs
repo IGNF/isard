@@ -172,7 +172,7 @@ pub enum Overlap {
     base = "SymbolLayerBase",
     file = "cartography/symbols.api.ts",
     converters = "./symbols.ts",
-    types = "cartography/glyphs.ts: DEFAULT_FONT; ui/overlay.ts: Anchor"
+    types = "cartography/glyphs.ts: DEFAULT_FONT; map/anchor.ts: Anchor"
 )]
 impl SymbolLayer {
     /// Replaces the features; their labels are made again

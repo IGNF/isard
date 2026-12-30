@@ -3,11 +3,17 @@
  * flying to the one picked. A combobox for screen readers: arrows move in the list, Enter picks, Escape closes.
  */
 
-import { type CrsLike, fromMgrs, getCrs } from '../geodesy/geodesy.api.ts';
-import type { GeoMap } from '../map.ts';
-import { prepareServices } from '../services/module.ts';
-import { type GeocodedPlace, geoplateformeGeocode } from '../services/services.api.ts';
-import type { Control } from './controls.ts';
+import {
+  type Control,
+  type CrsLike,
+  fromMgrs,
+  type GeocodedPlace,
+  type GeoMap,
+  geoplateformeGeocode,
+  getCrs,
+  prepareServices,
+} from 'isard';
+import { styleWidgets } from './style-sheet.ts';
 
 export interface SearchOptions {
   /** The places of a text (default: the Géoplateforme's geocoding, France) */
@@ -80,6 +86,8 @@ export class SearchControl implements Control {
   }
 
   onAdd(map: GeoMap): HTMLElement {
+    styleWidgets(map);
+
     const { geocode, onSelect = flyThere, placeholder = 'Search a place', maxResults = 8 } = this.options;
     const lookUp = geocode ?? ((text: string, signal: AbortSignal) => geoplateformeGeocode(text, { signal }));
     const element = document.createElement('div');

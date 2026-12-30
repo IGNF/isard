@@ -42,7 +42,8 @@ export default defineConfig({ plugins: [isard()] });
 A map fills its element: give it a size. Its children are the layers and overlays drawn on it.
 
 ```tsx
-import { IsardMap, Layer, Marker, Popup } from 'isard/react';
+import { IsardMap, Layer } from 'isard/react';
+import { Marker, Popup } from 'isard/ui/react';
 
 export function Map({ routes }: { routes: GeoJSON.FeatureCollection }) {
   return (

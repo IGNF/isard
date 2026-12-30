@@ -1,9 +1,7 @@
 /** The time control: the map's time shown, a button to run or stop its clock, a slider over its range */
 
-import { stepAtOrBefore } from '../map/module.api.ts';
-import type { GeoMap } from '../map.ts';
-import type { ClockOptions } from '../types.ts';
-import type { Control } from './controls.ts';
+import { type ClockOptions, type Control, type GeoMap, stepAtOrBefore } from 'isard';
+import { styleWidgets } from './style-sheet.ts';
 
 export interface TimeControlOptions extends ClockOptions {
   /** The time as the control shows it (default the date and the hour in the page's language) */
@@ -32,6 +30,8 @@ export class TimeControl implements Control {
   }
 
   onAdd(map: GeoMap): HTMLElement {
+    styleWidgets(map);
+
     const { format = dateAndHour, speed, range, loop, steps, hold } = this.options;
     const element = document.createElement('div');
     const button = document.createElement('button');

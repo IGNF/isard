@@ -6,6 +6,8 @@ import { mapHarness } from '../shared/map-harness.ts';
 import { callsOf } from './engine-calls.ts';
 
 const { GeoMap, create, fetchMock } = await mapHarness();
+const ui = await import('isard/ui');
+const { widgetsModule } = await import('../../src/map/described-controls.ts');
 const { LineLayer } = await import('../../src/data/features.api.ts');
 
 const passthrough = fetchMock.getMockImplementation();
@@ -277,5 +279,94 @@ describe('setSpec, files read and descriptions following each other', () => {
     expect(map.toSpec().quality).toBe('low');
     await map.setSpec({});
     expect(map.toSpec().quality ?? 'high').toBe('high');
+  });
+});
+
+describe("setSpec's controls, `isard/ui` still loading", () => {
+  /** `isard/ui` not there yet, until `arrive` (or `fail`) */
+  const loading = () => {
+    const { promise, resolve, reject } = Promise.withResolvers<typeof ui>();
+
+    widgetsModule.loaded = undefined;
+    spyOn(widgetsModule, 'load').mockReturnValue(promise);
+
+    return { arrive: () => resolve(ui), fail: () => reject(new Error('offline')) };
+  };
+  const scale = [{ type: 'scale' as const }];
+
+  test('said at once by `toSpec`, placed once it is there; the layers do not wait', async () => {
+    const { map } = await create();
+    const { arrive } = loading();
+    const onAdd = spyOn(ui.ScaleControl.prototype, 'onAdd');
+    const given = map.setSpec({ controls: scale, layers: [{ type: 'lines', id: 'rivers', data: line(2) }] });
+
+    expect(map.toSpec().controls).toEqual(scale);
+    await Bun.sleep(5);
+    expect(map.toSpec().layers).toHaveLength(1);
+    expect(onAdd).not.toHaveBeenCalled();
+    arrive();
+    await given;
+    expect(onAdd).toHaveBeenCalledTimes(1);
+  });
+
+  test('a description given meanwhile decides; the same one waits with the first', async () => {
+    const { map } = await create();
+    const { arrive } = loading();
+    const onAdd = spyOn(ui.ScaleControl.prototype, 'onAdd');
+    const [first, none] = [map.setSpec({ controls: scale }), map.setSpec({ controls: [] })];
+
+    await none;
+
+    const [again, same] = [map.setSpec({ controls: scale }), map.setSpec({ controls: scale })];
+    const over: string[] = [];
+
+    void same.then(() => over.push('same'));
+    await Bun.sleep(5);
+    expect(over).toEqual([]);
+    arrive();
+    await Promise.all([first, again, same]);
+    expect(onAdd).toHaveBeenCalledTimes(1);
+  });
+
+  test('a load that fails rejects each call that waits for it, and is tried again', async () => {
+    const { map } = await create();
+    const { fail } = loading();
+    const given = [map.setSpec({ controls: scale }), map.setSpec({ controls: scale })];
+
+    fail();
+    expect((await Promise.allSettled(given)).map((r) => r.status)).toEqual(['rejected', 'rejected']);
+    expect(map.toSpec().controls).toEqual([]);
+    await map.setSpec({ controls: [] });
+
+    const { arrive } = loading();
+
+    arrive();
+    await map.setSpec({ controls: scale });
+    expect(map.toSpec().controls).toEqual(scale);
+  });
+
+  test('a map destroyed meanwhile is given none', async () => {
+    const { map } = await create();
+    const { arrive } = loading();
+    const onAdd = spyOn(ui.ScaleControl.prototype, 'onAdd');
+    const given = map.setSpec({ controls: scale });
+
+    map.destroy();
+    arrive();
+    await given.catch(() => undefined);
+    expect(onAdd).not.toHaveBeenCalled();
+  });
+
+  test('a control of an unknown type rejects, those there kept', async () => {
+    const { map } = await create({ controls: scale });
+    const onRemove = spyOn(ui.ScaleControl.prototype, 'onRemove');
+
+    await expect(map.setSpec({ controls: [{ type: 'compass' } as never] })).rejects.toThrow('compass');
+    expect(map.toSpec().controls).toEqual(scale);
+    expect(onRemove).not.toHaveBeenCalled();
+    // The next descriptions are none the worse
+    await map.setSpec({ controls: scale });
+    await map.setSpec({ controls: [] });
+    expect(onRemove).toHaveBeenCalledTimes(1);
   });
 });

@@ -4,8 +4,9 @@
  * the grid's kilometres (`addCrsGrid`), the pointer's coordinates in it, the compass facing its north. Another
  * territory, another page (`?territory=reunion`): the map made in its projection.
  */
-import { CoordinatesControl, GeoMap, NavigationControl } from 'isard';
+import { GeoMap } from 'isard';
 import { IGN_ATTRIBUTION } from 'isard/geoplateforme';
+import { CoordinatesControl, NavigationControl } from 'isard/ui';
 import { TERRITORIES, territoryOf } from '../shared/overseas.ts';
 import { element } from '../shared/page.ts';
 

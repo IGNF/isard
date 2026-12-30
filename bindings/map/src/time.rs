@@ -37,7 +37,7 @@ pub fn sun_night(altitude: f64) -> f64 {
 
 /// The step of a series (`steps`, sorted from the earliest) shown at `time`: the index of the last one at or before it,
 /// of the first before them all; -1 for no steps
-#[cfg_attr(isard_api, api(function, module = "map", internal))]
+#[cfg_attr(isard_api, api(function, module = "map"))]
 #[wasm_bindgen(js_name = stepAtOrBefore)]
 #[must_use]
 pub fn step_at_or_before(steps: &[f64], time: f64) -> i32 {

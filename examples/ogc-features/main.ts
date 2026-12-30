@@ -4,7 +4,8 @@
  * CQL2 filter, Part 3: `art = 'Gemeinde' AND ueboname = 'Kleve'`), its pages followed by their `next` links
  * (`ogcFeatures`); drawn as fills and their outlines, a municipality clicked giving its properties.
  */
-import { GeoMap, ogcFeatures, Popup } from 'isard';
+import { GeoMap, ogcFeatures } from 'isard';
+import { Popup } from 'isard/ui';
 import { COLLECTION, DISTRICTS, MUNICIPALITY_COLOR, municipalitiesOf, NRW, NRW_CADASTRE } from '../shared/ogcapi.ts';
 import { element } from '../shared/page.ts';
 

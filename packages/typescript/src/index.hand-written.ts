@@ -1,5 +1,5 @@
 /**
- * The public names of the hand-written web host: the DOM's controls and overlays, the map and what is not declared in
+ * The public names of the hand-written web host: what a control or an overlay stands on, the map and what is not declared in
  * Rust yet. The package's entry (`index.ts`, made by `bun run api`) exports them all beside the generated files'
  * names: a line leaves this file when its module becomes generated.
  */
@@ -71,6 +71,11 @@ export type { QuadCorner, QuadCorners } from './imagery/scene-images.ts';
 export type { CanvasFrame, CustomFrame, CustomLayerInterface } from './layers/custom.ts';
 export { CustomLayer } from './layers/custom.ts';
 export { Layer } from './layers/layers.ts';
+export type { Anchor } from './map/anchor.ts';
+export { AttributionControl, type AttributionOptions } from './map/attribution-control.ts';
+export { type Control, type ControlPosition, controlButton } from './map/control.ts';
+export type { ControlSpec } from './map/described-controls.ts';
+export { MapListeners } from './map/events.ts';
 export type { FollowedLayer, FollowedWfs } from './map/follow.ts';
 export type { HoverPicking } from './map/hover-pick.ts';
 export type { InScene, SceneHost } from './map/in-scene.ts';
@@ -83,8 +88,11 @@ export type {
   LoadedLayerSpec,
   WithDataUrl,
 } from './map/layer-spec.ts';
+export type { Positioned } from './map/overlay-host.ts';
+export { addStyle } from './map/style-sheet.ts';
 export type { MapXRSession, XROptions, XRPlacement, XRSelectEvent } from './map/xr.ts';
 export { GeoMap } from './map.ts';
+export { prepareServices } from './services/module.ts';
 export type {
   Json,
   RasterSource,
@@ -93,32 +101,6 @@ export type {
 } from './style/style.ts';
 export { interpolate } from './style/values.ts';
 export type { Filled } from './types.ts';
-export { type ControlSpec, controlOf } from './ui/control-spec.ts';
-export {
-  AttributionControl,
-  type AttributionOptions,
-  type Control,
-  type ControlPosition,
-  NavigationControl,
-  type NavigationOptions,
-} from './ui/controls.ts';
-export { CoordinatesControl, type CoordinatesOptions } from './ui/coordinates.ts';
-export { MinimapControl, type MinimapOptions } from './ui/minimap.ts';
-export {
-  type Anchor,
-  Marker,
-  type MarkerEvent,
-  type MarkerEvents,
-  type MarkerOptions,
-  Panel,
-  type PanelOptions,
-  Popup,
-  type PopupEvents,
-  type PopupOptions,
-} from './ui/overlay.ts';
-export { ScaleControl, type ScaleOptions } from './ui/scale.ts';
-export { SearchControl, type SearchOptions, typedCoordinates } from './ui/search.ts';
-export { TimeControl, type TimeControlOptions } from './ui/time.ts';
 export { type AllowedOriginsOptions, setAllowedOrigins, setRequestHeaders } from './util/requests.ts';
 export type {
   Camera,

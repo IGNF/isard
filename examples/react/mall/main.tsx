@@ -13,12 +13,12 @@ import {
   Labels,
   Layer,
   type LayerHandles,
-  Popup,
   useMap,
   useMapEvent,
   useSource,
   VectorTiles,
 } from 'isard/react';
+import { Popup } from 'isard/ui/react';
 import { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {

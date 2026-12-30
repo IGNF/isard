@@ -8,8 +8,8 @@
  * it (`ready`).
  */
 
-import { Popup } from 'isard';
 import { defineIsardMap } from 'isard/element';
+import { Popup } from 'isard/ui';
 import { element, mapElement } from '../../shared/page.ts';
 import { heightColor, heightLegend } from '../../shared/tiles3d.ts';
 

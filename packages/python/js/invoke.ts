@@ -8,7 +8,11 @@
  * `{ $callback }` a function telling the app of its calls, `{ property, default }` a function of a feature's
  * properties. What the call gives back is kept under `handle` and answered as plain data.
  */
-import * as isard from 'isard';
+import * as map from 'isard';
+import * as ui from 'isard/ui';
+
+/** What Python names in one place, the map's entry and the widgets' (`m.new("Marker")`) */
+const isard = { ...map, ...ui };
 
 /** A JavaScript expression of the app's (`{ $js }`), `isard` and `map` in its scope */
 export const evaluate = (code: string, map: unknown): unknown =>
@@ -17,6 +21,7 @@ export const evaluate = (code: string, map: unknown): unknown =>
 /** isard's entry points, loaded when a call asks for one */
 const MODULES: Record<string, () => Promise<object>> = {
   isard: async () => isard,
+  'isard/ui': async () => ui,
   'isard/geoplateforme': () => import('isard/geoplateforme'),
   'isard/formats': () => import('isard/formats'),
   'isard/projections': () => import('isard/projections'),

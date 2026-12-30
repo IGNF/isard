@@ -54,7 +54,12 @@ describe('the sandbox bricks', () => {
         ...options,
         noEmit: true,
         baseUrl: root,
-        paths: { isard: [join(source, 'index.ts')], 'isard/*': [join(source, '*.ts')] },
+        paths: {
+          isard: [join(source, 'index.ts')],
+          'isard/ui': [join(root, 'packages/ui/src/index.ts')],
+          'isard/react': [join(source, 'react/index.ts')],
+          'isard/*': [join(source, '*.ts')],
+        },
         noUnusedLocals: false,
       },
       host,

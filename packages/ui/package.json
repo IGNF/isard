@@ -1,0 +1,14 @@
+{
+  "name": "isard-ui",
+  "private": true,
+  "description": "The widgets around isard's map, delivered in the isard package as isard/ui and isard/ui/react (scripts/build/build.ts)",
+  "license": "MIT",
+  "type": "module",
+  "devDependencies": {
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.1.0",
+    "isard": "workspace:*",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}

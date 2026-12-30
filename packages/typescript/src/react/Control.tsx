@@ -1,11 +1,11 @@
 /** `<Control>`: a control in a corner of the map */
 
 import { type ReactNode, useEffect } from 'react';
-import type { Control as ControlHandle, ControlPosition } from '../ui/controls.ts';
+import type { Control as ControlHandle, ControlPosition } from '../map/control.ts';
 import { useMap } from './context.ts';
 
 export interface ControlProps {
-  /** `new NavigationControl()`, `new AttributionControl()` or yours: keep it in a memo (another one replaces it) */
+  /** `new NavigationControl()` (`isard/ui`), `new AttributionControl()` or yours: keep it in a memo (another one replaces it) */
   control: ControlHandle;
   /** Default 'top-right' */
   position?: ControlPosition;

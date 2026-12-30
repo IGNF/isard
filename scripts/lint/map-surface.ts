@@ -31,6 +31,7 @@ const HAND_WRITTEN: Record<string, readonly string[]> = {
     'attachOverlay',
     'detachOverlay',
     'positionOverlay',
+    'localMatrix',
     'getGestures',
     'setGestures',
     'on',
