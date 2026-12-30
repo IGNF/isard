@@ -18,15 +18,14 @@ export interface DescribedControl {
 /** What `isard/ui` exports */
 export type Widgets = typeof import('isard/ui');
 
-const state: { widgets?: Widgets } = {};
+/** `isard/ui` in the page: `loaded` once a map has asked for it */
+export const widgetsModule: { loaded: Widgets | undefined; load: () => Promise<Widgets> } = {
+  loaded: undefined,
+  load: async () => {
+    widgetsModule.loaded ??= await import('isard/ui');
 
-/** `isard/ui`, once a map has loaded it */
-export const loadedWidgets = (): Widgets | undefined => state.widgets;
-
-export const loadWidgets = async (): Promise<Widgets> => {
-  state.widgets ??= await import('isard/ui');
-
-  return state.widgets;
+    return widgetsModule.loaded;
+  },
 };
 
 /** The controls of `specs`, each with its corner, on no map yet; one of an unknown type throws */

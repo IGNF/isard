@@ -43,7 +43,7 @@ import { createCanvas, labelCanvas, watchPixelRatio } from './map/canvas.ts';
 import { Clock } from './map/clock.ts';
 import type { Control, ControlPosition } from './map/control.ts';
 import { Credits } from './map/credits.ts';
-import { loadWidgets, makeControls, type Widgets } from './map/described-controls.ts';
+import { makeControls, type Widgets, widgetsModule } from './map/described-controls.ts';
 import { DescriptionState } from './map/description-state.ts';
 import { MapEngines } from './map/engines.ts';
 import { MapListeners } from './map/events.ts';
@@ -200,7 +200,7 @@ export class GeoMap extends GeoMapApi {
     preparePageDecoder(options);
     const [bindings, widgets] = await Promise.all([
       loadEngine(engineUrl(options)),
-      options.controls?.length ? loadWidgets() : undefined,
+      options.controls?.length ? widgetsModule.load() : undefined,
     ]);
     const map = new GeoMap(container, options, bindings.Engine);
 

@@ -1,11 +1,9 @@
 /** The zoom buttons and the compass. */
 
 import { type Control, type CrsLike, controlButton, type GeoMap } from 'isard';
+import { RAD } from './angles.ts';
 import { defined } from './defined.ts';
 import { styleWidgets } from './style-sheet.ts';
-
-/** Radians of a degree */
-const RAD = Math.PI / 180;
 
 const svg = (body: string) =>
   `<svg width="29" height="29" viewBox="0 0 29 29" fill="currentColor" aria-hidden="true">${body}</svg>`;

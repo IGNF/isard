@@ -121,6 +121,7 @@ const map = await GeoMap.create(element, JSON.parse(localStorage.getItem('map') 
   in the description's order.
 
 The files are read before the layers change: one that cannot be read rejects, the layers left as they were. A
+control of an unknown type rejects as well: the controls stay as they were, the layers change all the same. A
 description given while another is still being applied comes after it, and the map ends as the last one says.
 
 ```ts

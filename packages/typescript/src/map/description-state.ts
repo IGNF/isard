@@ -15,13 +15,7 @@ import type { MapDescription } from '../types.api.ts';
 import type { GeoMapOptions } from '../types.ts';
 import { sameJson } from '../util/same.ts';
 import type { Control } from './control.ts';
-import {
-  type ControlSpec,
-  type DescribedControl,
-  loadedWidgets,
-  loadWidgets,
-  makeControls,
-} from './described-controls.ts';
+import { type ControlSpec, type DescribedControl, makeControls, widgetsModule } from './described-controls.ts';
 import { type DescribedLayer, type Downloads, dataUrl, downloaded, type Loaded, loadSpec } from './layer-spec.ts';
 
 /** The camera's settings of a description */
@@ -152,6 +146,8 @@ export class DescriptionState {
   private controls: DescribedControl[] = [];
   /** Those of the last description, on the map once `isard/ui` is loaded */
   private describedControls: readonly ControlSpec[] = [];
+  /** Their placing: over, or waiting for `isard/ui` */
+  private placing: Promise<void> = Promise.resolve();
   /** The credits the map placed by itself (`attributionControl`): left to a described one */
   private defaultCredits: Control | undefined;
 
@@ -195,7 +191,7 @@ export class DescriptionState {
 
   /** The map brought to another description, only what changed applied: its scene at once, its layers after those of the
    * descriptions given before; resolves once they are there. A layer that cannot be read rejects, the layers left as
-   * they were */
+   * they were; a control that cannot be made rejects too, the controls left as they were, once the layers are done */
   async setSpec(given: MapDescription): Promise<void> {
     const next = withPreset(given);
     const scene = sceneOf(next);
@@ -212,7 +208,11 @@ export class DescriptionState {
 
     // A failure is this call's: the next description is brought all the same
     this.layering = brought.catch(() => undefined);
-    await Promise.all([brought, placed]);
+
+    // Both are over when the call is, failed or not
+    const failure = (await Promise.allSettled([placed, brought])).find((result) => result.status === 'rejected');
+
+    if (failure) throw failure.reason;
   }
 
   private moveCamera(next: MapDescription): void {
@@ -226,17 +226,26 @@ export class DescriptionState {
 
   /** The controls replaced when their description changed: at once if there are none or `isard/ui`, which makes them,
    * is loaded; else once it is, those of a description given meanwhile taking their place */
-  private async setControls(specs: readonly ControlSpec[]): Promise<void> {
-    if (sameJson(this.describedControls, specs)) return;
+  private setControls(specs: readonly ControlSpec[]): Promise<void> {
+    // A copy: which description is the last one is told by its array, one an application may give twice
+    if (!sameJson(this.describedControls, specs)) this.placing = this.replaceControls([...specs]);
+
+    return this.placing;
+  }
+
+  private async replaceControls(specs: readonly ControlSpec[]): Promise<void> {
     this.describedControls = specs;
 
     try {
-      const widgets = specs.length > 0 ? (loadedWidgets() ?? (await loadWidgets())) : undefined;
+      const widgets = specs.length > 0 ? (widgetsModule.loaded ?? (await widgetsModule.load())) : undefined;
 
       if (this.describedControls === specs) this.placeControls(makeControls(widgets, specs));
     } catch (error) {
       // Those on the map stand: the same description given again is tried again
-      if (this.describedControls === specs) this.describedControls = this.controls.map((c) => c.spec);
+      if (this.describedControls === specs) {
+        this.describedControls = this.controls.map((c) => c.spec);
+        this.placing = Promise.resolve();
+      }
       throw error;
     }
   }
