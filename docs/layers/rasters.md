@@ -154,7 +154,8 @@ requests of its URL (a `blob:` URL of a dropped file is read whole, it is local)
 index on its level and position, in the `tiles` table or in the tables of a deduplicated file (`map` and `images`, or
 Planetiler's `tiles_shallow` and `tiles_data`); a `tiles` view over other tables is an error. Its overflow pages are
 read in one request. Rows are counted from the south, as the format says, and gzipped vector tiles are ungzipped. A
-server ignoring ranges has the whole file read once.
+server ignoring ranges has the whole file read once, up to 64 MB; over that, an error. A file (MBTiles, PMTiles,
+GeoPackage or COG) replaced on its server while the page is open is read with its old index until the page is reloaded.
 
 `map.addMbtiles({ url, kind, style, opacity, size, attribution })` reads the `metadata` table first. `format: pbf` gives
 vector tiles, read in the map's workers (`mbtiles://` style sources) and drawn with `style`, or by default `basicStyle`

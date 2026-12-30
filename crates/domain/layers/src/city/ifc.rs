@@ -105,6 +105,8 @@ pub struct Placing {
     pub crs: Option<String>,
     /// Its site's longitude, latitude (degrees) and elevation (metres)
     pub site: Option<[f64; 3]>,
+    /// Where that longitude, latitude and elevation are in the file's frame (metres): its site's placement
+    pub site_origin: [f64; 3],
     /// Its true north in its plan
     pub north: Option<[f64; 2]>,
 }
@@ -473,6 +475,14 @@ impl Document {
 
             Some([lon?, lat?, site.get(11).number().unwrap_or(0.0) * unit])
         });
+        // The site's latitude and longitude are those of its placement's origin. Its placement is in the file's frame:
+        // a project has none
+        let site_origin = first("IFCSITE").and_then(|site| {
+            let placement = file.follow(file.follow(site.get(5))?.get(1))?;
+            let location = file.follow(placement.get(0))?;
+
+            Some([0, 1, 2].map(|i| location.get(0).items().get(i).and_then(Value::number).unwrap_or(0.0) * unit))
+        });
         let north = file
             .ids("IFCGEOMETRICREPRESENTATIONCONTEXT")
             .filter_map(|id| file.entity(id))
@@ -492,6 +502,7 @@ impl Document {
             map,
             crs,
             site,
+            site_origin: site_origin.unwrap_or_default(),
             north,
         }
     }
@@ -601,6 +612,8 @@ pub fn place(placing: &Placing) -> Option<Place> {
     let [nx, ny] = placing.north.unwrap_or([0.0, 1.0]);
     let heading = -bearing(nx, ny);
     let (sin, cos) = heading.to_radians().sin_cos();
+    let [site_x, site_y, site_z] = placing.site_origin;
+    let (x, y, z) = (x - site_x, y - site_y, z - site_z);
     // The origin's offset from the site's, in metres, the plan turned to the north
     let (east, north) = (x * cos + y * sin, -x * sin + y * cos);
     let metres_per_degree = Body::EARTH.metres_per_degree();
@@ -819,6 +832,24 @@ mod tests {
         );
         assert!((model.placing.unit - 0.001).abs() < 1e-15);
         assert_eq!(model.placing.site, None);
+    }
+
+    #[test]
+    fn a_site_s_position_is_that_of_its_placement() {
+        let file = FILE.replace(
+            "ENDSEC;\nEND-ISO",
+            "#90=IFCCARTESIANPOINT((500000.,200000.,3000.));\n#91=IFCAXIS2PLACEMENT3D(#90,$,$);\n\
+             #92=IFCLOCALPLACEMENT($,#91);\n\
+             #93=IFCSITE('s',$,'Site',$,$,#92,$,$,.ELEMENT.,(45,0,0),(5,0,0),100000.,$,$);\nENDSEC;\nEND-ISO",
+        );
+        let placing = Document::read(file.as_bytes()).unwrap().model().unwrap().placing;
+        let origin = place(&placing).unwrap();
+        let metres = Body::EARTH.metres_per_degree();
+
+        assert_eq!(placing.site_origin, [500.0, 200.0, 3.0]);
+        assert!((origin.lon_lat.x - (5.0 - 500.0 / (metres * 45f64.to_radians().cos()))).abs() < 1e-9);
+        assert!((origin.lon_lat.y - (45.0 - 200.0 / metres)).abs() < 1e-9);
+        assert_eq!(origin.elevation, 97.0);
     }
 
     #[test]

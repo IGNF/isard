@@ -65,7 +65,8 @@ impl VolumeMesh {
     }
 }
 
-/// The rings of `polygons` cut into edges of `step` (Mercator) at most, their closing point dropped
+/// The rings of `polygons` cut into edges of `step` (Mercator) at most (`Polygons::rings` gives them without their
+/// closing point)
 fn densified(polygons: &Polygons, step: f64) -> (Vec<DVec2>, Vec<u32>, Vec<u32>) {
     let mut points = Vec::new();
     let mut ring_start = Vec::new();
@@ -164,6 +165,46 @@ mod tests {
             },
             &[7],
         )
+    }
+
+    #[test]
+    fn a_corridor_that_turns_back_has_its_ceiling_over_its_whole_width() {
+        use super::super::shapes::corridor;
+        use isard_geodesy::{body::Body, crs::mercator};
+
+        let line = [0.0, 0.1, 0.0].map(|lon| DVec2::new(lon, 45.0));
+        let ring = corridor(&Body::EARTH, &line, 1000.0);
+        let points: Vec<DVec2> = ring[..ring.len() - 1].iter().map(|p| mercator(p.x, p.y)).collect();
+        let mesh = volume_mesh(
+            &Polygons {
+                points: &points,
+                ring_start: &[0, points.len() as u32],
+                polygon_start: &[0, 1],
+            },
+            &[0],
+        );
+        let covered = |lon: f64, lat: f64| {
+            let p = mercator(lon, lat) - mesh.origin;
+
+            mesh.indices.as_chunks::<3>().0.iter().any(|t| {
+                let corners = t.map(|i| &mesh.vertices[i as usize]);
+                let [a, b, c] = corners.map(|v| DVec2::new(f64::from(v.hi[0]), f64::from(v.hi[1])));
+                let sides = [
+                    (b - a).perp_dot(p - a),
+                    (c - b).perp_dot(p - b),
+                    (a - c).perp_dot(p - c),
+                ];
+
+                corners.iter().all(|v| v.level > 0.5)
+                    && (sides.iter().all(|&s| s >= 0.0) || sides.iter().all(|&s| s <= 0.0))
+                    && (b - a).perp_dot(c - a).abs() > 1e-14
+            })
+        };
+
+        // 400 m on each side, in the middle and near where it turns
+        for lon in [0.05, 0.09] {
+            assert!(covered(lon, 45.0036) && covered(lon, 44.9964), "{lon}");
+        }
     }
 
     #[test]

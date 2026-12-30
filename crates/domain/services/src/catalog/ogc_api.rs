@@ -4,6 +4,7 @@
 //! not Web Mercator read by `isard-layers::xyz::tile_matrix_set` (the two composed by the services module).
 
 use crate::{ServiceError, get_json, unreadable};
+use isard_graphic_engine::formats::html::plain_text;
 use isard_system::{Fetch, url};
 use serde::{Deserialize, Serialize};
 
@@ -208,7 +209,7 @@ pub struct OgcTileset {
     pub max_zoom: u32,
     /// Whether its tiles are images or vector tiles
     pub data_type: OgcDataType,
-    /// Its credits, when it says
+    /// Its credits, when it says, reduced to text (`plain_text`)
     pub attribution: Option<String>,
     /// Where it is not in Web Mercator, its tile matrix set's URL (its `tiling-scheme` link)
     pub tiling_scheme: Option<String>,
@@ -321,7 +322,7 @@ pub fn read_tileset(json: &[u8], asked: &str, tile_matrix_set: Option<&str>) -> 
         min_zoom: levels.iter().copied().min().unwrap_or(0),
         max_zoom: levels.iter().copied().max().unwrap_or(22),
         data_type,
-        attribution: answer.attribution,
+        attribution: answer.attribution.as_deref().map(plain_text),
         tiling_scheme,
         limits,
     }))
@@ -423,6 +424,17 @@ mod tests {
             panic!("listed")
         };
         assert_eq!(url, "https://a.org/c/tiles/AdV_25832");
+    }
+
+    #[test]
+    fn a_tileset_s_credits_cannot_run_in_the_page() {
+        let json = br#"{"tileMatrixSetId":"WebMercatorQuad","attribution":"IGN <img src=x onerror=alert(1)>&copy;",
+            "links":[{"rel":"item","type":"image/png","href":"/t/{tileMatrix}/{tileRow}/{tileCol}"}]}"#;
+        let TilesetAnswer::Tileset(tileset) = read_tileset(json, "https://a.org/tiles", None).unwrap() else {
+            panic!("a tileset")
+        };
+
+        assert_eq!(tileset.attribution.as_deref(), Some("IGN &copy;"));
     }
 
     #[test]

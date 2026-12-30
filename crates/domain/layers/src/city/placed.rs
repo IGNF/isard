@@ -14,7 +14,7 @@ use crate::maplibre_style::expression::{Context, Name, Properties};
 use crate::maplibre_style::value::Value;
 use crate::mvt::{GeometryType, TileFeature, TileLayer};
 use glam::DVec2;
-use isard_geodesy::body::Body;
+use isard_geodesy::crs::web_mercator_metres_at;
 use isard_map::camera::tiles::TileId;
 use std::f64::consts::PI;
 
@@ -40,9 +40,8 @@ pub struct Placed {
 #[must_use]
 pub fn tile_metres(tile: TileId) -> f64 {
     let n = f64::from(tile.z).exp2();
-    let y = (f64::from(tile.y) + 0.5) / n;
 
-    Body::EARTH.circumference() * (PI * (1.0 - 2.0 * y)).sinh().atan().cos() / n
+    web_mercator_metres_at((f64::from(tile.y) + 0.5) / n) / n
 }
 
 /// Longitude and latitude (degrees) of a point of tile `tile`, in its units (`extent` across)

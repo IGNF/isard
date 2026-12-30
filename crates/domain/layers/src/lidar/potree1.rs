@@ -101,8 +101,21 @@ pub fn parse(bytes: &[u8]) -> Result<Potree1, String> {
             // A loop, not a collect into a Result: the engine holds this parser, its size counts
             let mut attributes = Vec::with_capacity(names.len());
 
-            for name in names.iter().map(|n| n.as_str().unwrap_or("")) {
-                attributes.push(attribute(name).ok_or_else(|| format!("a Potree attribute {name}: not read"))?);
+            for given in names {
+                // A name, or since 1.8 an object of a name and a size
+                let name = given.as_str().or_else(|| given["name"].as_str()).unwrap_or("");
+                let sized = || {
+                    Some((
+                        Kind::Other,
+                        given["size"].as_u64().and_then(|size| size.try_into().ok())?,
+                    ))
+                };
+
+                attributes.push(
+                    attribute(name)
+                        .or_else(sized)
+                        .ok_or_else(|| format!("a Potree attribute {name}: not read"))?,
+                );
             }
 
             if !attributes.contains(&(Kind::Position, 12)) {
@@ -300,6 +313,20 @@ mod tests {
         assert!(parse(old.as_bytes()).is_err());
         assert!(parse(other.as_bytes()).unwrap_err().contains("CURVATURE"));
         assert!(parse(br#"{"version":"2.0"}"#).is_err());
+
+        // 1.8: each attribute an object, one not known passed over by its size
+        let mut objects: Value = serde_json::from_slice(CLOUD).unwrap();
+
+        objects["version"] = Value::from("1.8");
+        objects["pointAttributes"] = serde_json::json!([
+            { "name": "POSITION_CARTESIAN", "size": 12, "elements": 3, "elementSize": 4, "type": "int32" },
+            { "name": "curvature", "size": 8, "elements": 1, "elementSize": 8, "type": "double" },
+        ]);
+        let Nodes::Binary(layout) = parse(&serde_json::to_vec(&objects).unwrap()).unwrap().nodes else {
+            panic!("interleaved nodes")
+        };
+
+        assert_eq!(layout.attributes, [(Kind::Position, 12), (Kind::Other, 8)]);
         let mut laz: Value = serde_json::from_slice(CLOUD).unwrap();
 
         laz["pointAttributes"] = Value::from("LAZ");

@@ -48,9 +48,9 @@ impl TileContent {
     }
 
     /// Its splats as the scene draws them, in their order along `direction` and sorted again where the view turned
-    /// from theirs (`SplatPiece::prepare`), what their sorts and projections hold counted in its memory
+    /// from theirs (`SplatPiece::prepare`)
     pub(super) fn prepare_splats(&mut self, gpu: &dyn Gpu, direction: [f32; 3]) {
-        self.bytes += prepare_pieces(&mut self.tile.splats, gpu, direction);
+        prepare_pieces(&mut self.tile.splats, gpu, direction);
     }
 
     /// Its Gaussian splats

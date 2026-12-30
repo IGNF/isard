@@ -1,6 +1,7 @@
 //! The container of a Batched 3D Model: its header and feature table (`RTC_CENTER`), its batch table, its glTF binary.
 //! Every length is checked against the bytes before it is read.
 
+use super::table::FeatureTable;
 use glam::DVec3;
 use isard_graphic_engine::formats::bytes::index;
 use isard_graphic_engine::formats::bytes::{slice, trim_padding, u32_at};
@@ -36,28 +37,18 @@ fn b3dm_glb(bytes: &[u8]) -> Result<(&[u8], DVec3, Option<BatchTable>), String> 
 
     if feature_json > 0 {
         let text = slice(bytes, 28, feature_json).ok_or("truncated feature table")?;
-        let table: Value = serde_json::from_slice(trim_padding(text)).map_err(|e| e.to_string())?;
+        let json: Value = serde_json::from_slice(trim_padding(text)).map_err(|e| e.to_string())?;
+        let binary = slice(bytes, 28 + feature_json, feature_binary).ok_or("truncated feature table")?;
 
-        batch_length = index(&table["BATCH_LENGTH"]).unwrap_or(0);
+        batch_length = index(&json["BATCH_LENGTH"]).unwrap_or(0);
 
-        let center = &table["RTC_CENTER"];
+        let table = FeatureTable {
+            json,
+            binary,
+            count: batch_length,
+        };
 
-        if let Some([x, y, z]) = center.as_array().map(Vec::as_slice) {
-            rtc = DVec3::new(
-                x.as_f64().unwrap_or(0.0),
-                y.as_f64().unwrap_or(0.0),
-                z.as_f64().unwrap_or(0.0),
-            );
-        } else if !center.is_null() {
-            // In the feature table's binary body: three f32
-            let binary = slice(bytes, 28 + feature_json, feature_binary).ok_or("truncated feature table")?;
-            let b = index(&center["byteOffset"])
-                .and_then(|offset| slice(binary, offset, 12))
-                .ok_or("RTC_CENTER out of the feature table")?;
-            let f = |i: usize| f64::from(f32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]));
-
-            rtc = DVec3::new(f(0), f(4), f(8));
-        }
+        rtc = table.global::<3>("RTC_CENTER")?.map_or(DVec3::ZERO, DVec3::from);
     }
 
     let glb = [feature_json, feature_binary, batch_json, batch_binary]

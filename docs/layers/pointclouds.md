@@ -56,8 +56,8 @@ The heads, the hierarchy pages and the chunks are fetched and decoded in the dec
 module (its downloads and the LAZ decoder, the `laz` crate, Apache-2.0), some 84 KB gzipped, downloaded with the first
 point cloud; the engines do not hold it. With `workers: false` the page runs the same tasks itself. A server that
 turns requests away for their number (`429`, `503`) slows the cloud's requests down: none for a second, then fewer at
-once; the Géoplateforme, which allows 10 requests a second, is asked 8 times a second at most
-(`requestsPerSecond`).
+once; the Géoplateforme, which allows 10 requests a second, is asked 8 times a second at most, as
+is any cloud given in several files (`requestsPerSecond` for another number).
 
 Natively (the same Rust crates without a browser: the [native application](https://github.com/IGNF/isard/tree/main/apps/native)),
 a cloud is read the same way, COPC, EPT and Potree (2.0, 1.x) alike: its head, its hierarchy pages and its nodes by

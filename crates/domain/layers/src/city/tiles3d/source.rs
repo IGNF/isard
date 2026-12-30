@@ -179,7 +179,8 @@ impl Tiles3dSource {
         }
     }
 
-    /// The content of tile `key` to load (the first one isard reads), none for an empty tile
+    /// The content of tile `key` to load (the first one isard reads), none for an empty tile. The
+    /// streaming counts one request a tile: several contents would take a task merging them, as a composite's are
     #[must_use]
     pub fn content(&self, key: u64) -> Option<&Content> {
         let contents = &self.tiles[key as usize].contents;

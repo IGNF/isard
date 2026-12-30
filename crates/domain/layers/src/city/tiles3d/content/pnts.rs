@@ -84,38 +84,8 @@ pub fn decode(bytes: &[u8], transform: &DMat4, draco: &[draco::Geometry]) -> Res
             .iter()
             .map(|p| p.map(f64::from).into())
             .collect()
-    } else if let Some(b) = table.semantic("POSITION", 12)? {
-        b.as_chunks::<12>()
-            .0
-            .iter()
-            .map(|e| {
-                DVec3::new(
-                    f64::from(f32_at(e, 0)),
-                    f64::from(f32_at(e, 4)),
-                    f64::from(f32_at(e, 8)),
-                )
-            })
-            .collect()
-    } else if let Some(b) = table.semantic("POSITION_QUANTIZED", 6)? {
-        let offset = table
-            .global::<3>("QUANTIZED_VOLUME_OFFSET")?
-            .ok_or("pnts without QUANTIZED_VOLUME_OFFSET")?;
-        let scale = table
-            .global::<3>("QUANTIZED_VOLUME_SCALE")?
-            .ok_or("pnts without QUANTIZED_VOLUME_SCALE")?;
-        let (offset, scale) = (DVec3::from(offset), DVec3::from(scale));
-
-        b.as_chunks::<6>()
-            .0
-            .iter()
-            .map(|e| {
-                let q = [0, 2, 4].map(|i| f64::from(u16::from_le_bytes([e[i], e[i + 1]])) / 65535.0);
-
-                offset + DVec3::from(q) * scale
-            })
-            .collect()
     } else {
-        return Err("pnts without positions".into());
+        table.positions()?
     };
     let world: Vec<DVec3> = local.iter().map(|&p| to_world.transform_point3(p)).collect();
     let colors = colors(&table, geometry)?;

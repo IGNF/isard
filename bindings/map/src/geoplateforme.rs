@@ -22,8 +22,8 @@ pub fn wms_template(layers: &str, format: &str, styles: &str, crs: &str) -> Stri
     geoplateforme::wms_template(layers, format, styles, crs)
 }
 
-/// The levels of one of the Géoplateforme's tile matrix sets the map knows without its capabilities: the deepest of a
-/// Web Mercator set (`PM`, `PM_0_18`), the first and the deepest of a Lambert-93 set of 5 or 10 cm (`2154_10cm_6_20`);
+/// The levels of one of the Géoplateforme's tile matrix sets the map knows without its capabilities: the first and the
+/// deepest of a Web Mercator set (`PM`, `PM_0_18`) or of a Lambert-93 set of 5 or 10 cm (`2154_10cm_6_20`);
 /// none for another, whose grid only its capabilities give
 #[cfg_attr(isard_api, api(function, module = "map", internal, returns = "MatrixSetLevels"))]
 #[wasm_bindgen(js_name = geoplateformeMatrixSet)]
@@ -31,7 +31,7 @@ pub fn wms_template(layers: &str, format: &str, styles: &str, crs: &str) -> Stri
 pub fn matrix_set(name: &str) -> Vec<f64> {
     // A record crosses as the numbers of its fields: the facade makes the object
     match geoplateforme::matrix_set(name) {
-        Some(MatrixSet::Mercator { deepest }) => vec![0.0, f64::from(deepest), 0.0],
+        Some(MatrixSet::Mercator { first, deepest }) => vec![f64::from(first), f64::from(deepest), 0.0],
         Some(MatrixSet::Lambert93 { first, deepest }) => vec![f64::from(first), f64::from(deepest), 1.0],
         None => Vec::new(),
     }

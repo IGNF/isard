@@ -18,10 +18,11 @@
 //! (`Source::weight`). A file cut by the index's cells is one node, under the cell that read it first: the cells that
 //! read it after grow its footprint, and the box of the cell holding it, so that it is reached wherever it shows.
 
-use super::copc::{Entry as PageEntry, Info, Key, MAX_PAGE, Page};
+use super::copc::{Entry as PageEntry, Info, Key, Page};
 use super::files::PointCloudFile;
 use super::files::lidar_hd::{INDEX_ZOOM, LIDAR_HD_FILE_SIDE};
 use super::frame::{self, Units};
+use crate::xyz::reprojection::eastward;
 use glam::DVec3;
 use isard_geodesy::body::{self as geodesy, Body};
 use isard_geodesy::crs::lon_lat;
@@ -338,6 +339,8 @@ impl PointCloudSource {
         let mut children = Vec::new();
 
         for PointCloudFile { url, bbox } in files {
+            let bbox = eastward(bbox);
+
             if let Some(&file) = self.by_url.get(&url) {
                 self.grow_footprint(file, bbox);
                 continue;
@@ -696,7 +699,7 @@ fn page_nodes(file: usize, top: Key, entries: &[PageEntry]) -> Result<BTreeMap<K
     nodes.insert(top, empty(top));
     for e in entries.iter().filter(|e| e.key.within(&top) && !under_page(&e.key)) {
         let kind = match e.count {
-            -1 if e.key != top && e.size > 0 && u64::from(e.size) <= MAX_PAGE => EntryKind::Page {
+            -1 if e.key != top && e.size > 0 => EntryKind::Page {
                 file,
                 key: e.key,
                 page: Page {
@@ -1037,6 +1040,20 @@ mod tests {
     }
 
     #[test]
+    fn a_page_too_large_stays_a_page_for_its_request_to_say_so() {
+        let mut source = PointCloudSource::new(Files::One("paris.copc.laz".into()));
+        let page = source.read_head(0, paris(), METRES, inverse).unwrap()[0].key;
+        let large = PageEntry {
+            size: 5 << 20,
+            ..entry(key(1, 1), -1)
+        };
+        let root = source.read_page(page, &[entry(key(0, 0), 10), large], inverse).unwrap()[0].key;
+        let deeper = children(&source, root)[0].key;
+
+        assert!(matches!(source.content(deeper), Some(Content::Page { .. })));
+    }
+
+    #[test]
     fn a_key_out_of_the_octree_is_an_error_whatever_the_format() {
         let page_of = |entries: Result<Vec<PageEntry>, String>| {
             let mut source = PointCloudSource::new(Files::One("cloud".into()));
@@ -1179,5 +1196,14 @@ mod tests {
         // Once its head is read, a file's footprint measures as its root
         assert!((source.volume(footprints[0].key).error - 6.802_721).abs() < 1e-6);
         assert!(source.volume(footprints[0].key).oriented.is_none());
+    }
+
+    #[test]
+    fn a_file_across_the_antimeridian_stands_there() {
+        let mut source = PointCloudSource::new(Files::Vpc("fiji.vpc".into()));
+        let vpc = roots(&source)[0];
+        let footprint = source.read_files(vpc.key, vec![file("a.laz", [179.9, -17.0, -179.9, -16.9])])[0].key;
+
+        assert!((source.volume(footprint).center.x - 180.0).abs() < 1e-9);
     }
 }

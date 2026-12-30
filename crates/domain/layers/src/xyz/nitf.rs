@@ -41,7 +41,7 @@ const KEPT_BLOCK_BYTES: usize = 36 << 20;
 const KEPT_BLOCKS: usize = 1024;
 
 /// The deepest level a tile is asked at: a tile there averages 2¹² × 2¹² pixels into each of its own, an image a million
-/// pixels across in one tile
+/// pixels across in one tile. Deeper, the sums of a tile's pixels would pass their `u32`: 255 × 4¹² is the last to fit
 const MAX_LEVEL: u8 = 12;
 
 /// The unit square placed on the map by its four corners (longitudes and latitudes: top left, top right, bottom

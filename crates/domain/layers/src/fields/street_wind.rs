@@ -386,8 +386,10 @@ pub struct StreetWindLayer {
     streets: Streets,
     /// The wind far away (m/s towards the east and the north): the weights of each square's two flows
     wind: (f64, f64),
-    /// The square shown or asked for; none below street level
+    /// The square solved or asked for; none below street level, nor once it failed
     square: Option<Square>,
+    /// The square whose flows are shown, until another's or none
+    shown: Option<Square>,
     /// The task solving it, until its flows arrive
     asked: Option<u32>,
     /// After a failure, no square asked for before this time (ms, the host's clock)
@@ -405,6 +407,7 @@ impl StreetWindLayer {
             streets: Streets::default(),
             wind: (0.0, 0.0),
             square: None,
+            shown: None,
             asked: None,
             retry_at: f64::NEG_INFINITY,
             failures: 0,
@@ -414,10 +417,9 @@ impl StreetWindLayer {
     /// Where it reads its buildings and how it solves them: the square solved again at the next frame
     pub fn set_streets(&mut self, streets: Streets, tasks: &mut HostedTasks) {
         self.cancel(tasks);
-        if let Some(square) = self.square.take()
-            && streets.style.is_empty()
-        {
-            self.clear(square);
+        self.square = None;
+        if streets.style.is_empty() {
+            self.clear();
         }
         self.retry_at = f64::NEG_INFINITY;
         self.streets = streets;
@@ -469,12 +471,10 @@ impl StreetWindLayer {
         let (x, y) = (camera.center.x, camera.center.y);
 
         if !self.at_street_level(camera) {
-            if let Some(square) = self.square.take() {
-                self.cancel(tasks);
-                self.clear(square);
-                changed = true;
-            }
-            return Ok(changed);
+            self.square = None;
+            self.cancel(tasks);
+
+            return Ok(self.clear() || changed);
         }
 
         // Half the square in Mercator, at the view's latitude
@@ -554,14 +554,20 @@ impl StreetWindLayer {
         // A basis on a new grid starts from the weights of a field alone: the wind far away mixed in again
         self.flow.set_basis(field(flows.east), field(flows.north));
         self.flow.set_weights(self.wind.0, self.wind.1);
+        self.shown = self.square;
     }
 
-    /// Nothing shown any more of the square solved
-    fn clear(&mut self, square: Square) {
+    /// Nothing shown any more; whether something was
+    fn clear(&mut self) -> bool {
+        let Some(square) = self.shown.take() else {
+            return false;
+        };
         let [west, north, ..] = square.bounds;
         let none = no_field(west, north);
 
         self.flow.set_basis(none.clone(), none);
+
+        true
     }
 
     /// The task in flight no longer wanted
@@ -825,6 +831,31 @@ mod tests {
         assert!(layer.follow(&mut tasks, &street, 1000.0).is_err());
         // Failed again: twice as long
         assert_eq!(layer.retry_at(), 3000.0);
+    }
+
+    #[test]
+    fn the_square_shown_is_cleared_below_street_level_though_the_next_one_failed() {
+        let mut tasks = HostedTasks::default();
+
+        tasks.set_host(Box::new(Held::default()));
+
+        let mut layer = layer(&mut tasks);
+        let mut camera = Camera::new(2.3, 48.8, 16.0);
+        let flow = || (vec![1.0; 300 * 300], vec![0.0; 300 * 300]);
+
+        layer.follow(&mut tasks, &camera, 0.0).unwrap();
+        layer.asked = None;
+        layer.show(StreetFlows {
+            east: flow(),
+            north: flow(),
+        });
+        camera.center.x += 2e-5;
+        // No host any more: the next square fails
+        assert!(layer.follow(&mut HostedTasks::default(), &camera, 1.0).is_err());
+
+        camera.zoom = 12.0;
+        assert_eq!(layer.follow(&mut tasks, &camera, 2.0), Ok(true));
+        assert_eq!(layer.shown, None);
     }
 
     #[test]
