@@ -59,7 +59,7 @@
     "@puppeteer/browsers": "3.3.3",
     "@types/bun": "^1.5.0",
     "@types/pngjs": "6.0.5",
-    "ajv": "8.20.0",
+    "ajv": "8.21.0",
     "binaryen": "^132.0.0",
     "draco3dgltf": "^1.5.9",
     "meshoptimizer": "^1.3.0",

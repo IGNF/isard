@@ -405,7 +405,7 @@ mod tests {
 
     #[test]
     fn a_friendly_infantry_platoon_has_milsymbols_size_and_anchor() {
-        // milsymbol 3.0.6, `new ms.Symbol('SFGPUCI----D---', { size: 100 })`: 158 × 135.5, anchor (79, 81.5)
+        // milsymbol 3.0.7, `new ms.Symbol('SFGPUCI----D---', { size: 100 })`: 158 × 135.5, anchor (79, 81.5)
         let symbol = layout("SFGPUCI----D---", &Fields::read("{}"), None).unwrap();
 
         assert_eq!((symbol.width, symbol.height), (158.0, 135.5));
@@ -417,7 +417,7 @@ mod tests {
 
     #[test]
     fn a_headquarters_stands_on_the_foot_of_its_staff() {
-        // milsymbol 3.0.6, 'SHGPUCA---AH---': 152 × 292, anchor (4, 288)
+        // milsymbol 3.0.7, 'SHGPUCA---AH---': 152 × 292, anchor (4, 288)
         let symbol = layout("SHGPUCA---AH---", &Fields::read("{}"), None).unwrap();
 
         assert_eq!((symbol.width, symbol.height), (152.0, 292.0));
@@ -429,7 +429,7 @@ mod tests {
 
     #[test]
     fn a_designation_widens_the_box_and_keeps_the_anchor() {
-        // milsymbol 3.0.6, 'SFGPUCI----D---' with uniqueDesignation 'A': 208.67 × 153.5, anchor (129.67, 81.5).
+        // milsymbol 3.0.7, 'SFGPUCI----D---' with uniqueDesignation 'A': 208.67 × 153.5, anchor (129.67, 81.5).
         // Left of the frame, the designation's width as milsymbol counts it (23 × 40 / 30) and 20 units of room;
         // below, the box goes down to the fourth line
         let symbol = layout("SFGPUCI----D---", &Fields::read(r#"{"uniqueDesignation":"A"}"#), None).unwrap();
