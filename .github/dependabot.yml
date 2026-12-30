@@ -7,7 +7,9 @@
 # - the Rust toolchain (rust-toolchain.toml), raised by hand;
 # - TypeScript's next major version, until TypeDoc supports it;
 # - iTowns, measured by the benchmark (apps/bench): a fixed version to compare against, raised by hand with new
-#   measurements.
+#   measurements;
+# - draco-core, milsymbol, ts-json-schema-generator's next major version and the mobile application's packages: their
+#   reasons below.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -52,6 +54,10 @@ updates:
       # The mobile application's: the versions its Expo release is made for (expo/bundledNativeModules.json)
       - dependency-name: react-native
       - dependency-name: react-native-webview
+      - dependency-name: react-native-safe-area-context
+      # Raised by hand: its symbols are copied for the Rust (scripts/dev/military-symbols.ts), checked against it
+      # (scripts/test/military-symbols-fixture.ts) and recorded for the visual tests (`--record military`)
+      - dependency-name: milsymbol
     groups:
       bun:
         update-types: [minor, patch]
