@@ -53,9 +53,9 @@
  * - The exit code says whether the measure was taken, not its verdict: 0 with a WORSE row too, 1 when an example gave no
  *   number, a page threw or a build failed.
  */
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { cpus, homedir, loadavg, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { $ } from 'bun';
 import { readArgs } from '../shared/args.ts';
 import { takeMeasureLock } from '../shared/measure-lock.ts';
@@ -468,7 +468,11 @@ const prepareMain = async (root: string, kind: string, base = 'origin/main') => 
   const wanted = `${commit} ${kind}`;
 
   mkdirSync(CACHE, { recursive: true });
-  if (existsSync(MAIN) && (await $`git -C ${MAIN} rev-parse --git-dir`.nothrow().quiet()).exitCode !== 0) {
+  // Another repository around it, or none, would answer git in its place: only a worktree of its own is reused, since
+  // what it holds is thrown away below
+  const top = await $`git -C ${MAIN} rev-parse --show-toplevel`.nothrow().quiet();
+
+  if (existsSync(MAIN) && top.stdout.toString().trim() !== join(realpathSync(CACHE), basename(MAIN))) {
     rmSync(MAIN, { recursive: true, force: true });
   }
   if (!existsSync(MAIN)) {

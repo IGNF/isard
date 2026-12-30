@@ -403,6 +403,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The npm package's generated files are under `dist/generated/` (`dist/wasm/*` is `dist/generated/wasm/*`). The entry
+  points, the `.wasm` files and the workers keep their URLs: only a page that loads an inner file by its URL changes.
 - Setting a vector tile layer's constant opacity, its translation or an unchanged value no longer computes the tiles'
   styles again. The tiles no longer carry the data of a drawing of fills that no layer used.
 - `klvCamera` and `klvCameraAt` throw what `groundAt` throws, taken for an unknown altitude before. `readGrids`

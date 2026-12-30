@@ -2,7 +2,7 @@
  * Everything generated of the package is in `packages/typescript/src/generated/`, and nothing there is written by hand.
  * A file says which it is by the header its generator writes: `bun run api`'s (wasm-facade), wasm-bindgen's, or the
  * build's for a module's bytes. The folder is not in git: a file written by hand there would be lost, and a generated
- * one elsewhere read as code to maintain. No build needed: without the folder, only the rest of the sources is checked.
+ * one elsewhere read as code to maintain. The `.ts`, `.tsx` and `.js` files only: the others hold no such header. No build needed: without the folder, only the rest of the sources is checked.
  *
  *   bun scripts/lint/generated-folder.ts    lists the files out of place and fails if there is one (`bun run lint`)
  */

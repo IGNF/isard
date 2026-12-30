@@ -72,8 +72,8 @@ export type { ShapefileParts } from './data/files.ts';
 export type { GeoArrowTable } from './data/geoarrow.ts';
 export { reproject } from './data/reproject.ts';
 export { WEB_IFC } from './decoding/tasks.ts';
-// The names the generated files export; those of the code written by hand follow. A name in both would be taken from
-// the list below, without an error
+// The names of the generated files. The other lines export the code written by hand: a name also written in one of them
+// wins over the generated one, without an error
 export * from './generated/index.ts';
 export type {
   NetworkStats,

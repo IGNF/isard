@@ -50,9 +50,8 @@ packages/typescript/src/
   geodesy/      the CRSs, UTM and MGRS (generated/geodesy/geodesy.ts, from bindings/geodesy: the class Crs, getCrs,
                 registerCrs, gridNorth, over the geodesy module, module.ts), a WKT's CRS (wkt.ts, crsOfWkt)
   data/         the features and their layers (features.ts: fills, lines, circles, under generated/data/features.ts,
-  from
-                isard_layers::feature_layers::api), their columns and GeoArrow, a file given by its URL (files.ts); the
-                formats themselves are read in Rust (bindings/features)
+                from isard_layers::feature_layers::api), their columns and GeoArrow, a file given by its URL
+                (files.ts); the formats themselves are read in Rust (bindings/features)
   networks/     the network layer
   relief/       the geoid's height, the ground shaders; the relief's tiles are the engine's
   weather/      the wind read from images; the grid module's tasks (worker/)
@@ -89,8 +88,8 @@ packages/typescript/test/ the same folders, a test per module mostly; shared/: t
 packages/typescript/vite.js the Vite plugin (isard/vite)
 ```
 
-A file ending in `.api.ts` is made by `bun run api` from the Rust declarations at each build, and is not in git
-([the skill `generated-api`](https://github.com/IGNF/isard/blob/main/.agents/skills/generated-api/SKILL.md)).
+The files of `packages/typescript/src/generated/` are made at each build, by `bun run api` from the Rust declarations
+and by wasm-bindgen (`wasm/`), and are not in git ([the skill `generated-api`](https://github.com/IGNF/isard/blob/main/.agents/skills/generated-api/SKILL.md)).
 
 The crates of `crates/domain` and `crates/technique` have no GPU and no I/O of their own: they are tested natively. The
 package is tested by `bun test`.

@@ -1,7 +1,7 @@
 /**
  * What the package's entries export of the generated files. `generated/index.ts` names what `isard` does: the classes
  * of the layers, their options and styles, the declared types, the modules' functions. A class or a type declared in
- * Rust is thus public without a line of TypeScript. `projections.api.ts`, `formats.ts`, `geoplateforme.ts` and
+ * Rust is thus public without a line of TypeScript. `projections.ts`, `formats.ts`, `geoplateforme.ts` and
  * `military.ts` (`ENTRIES`) do the same for the other entries, from the declarations that name them
  * (`entry = "projections"`). The entries themselves (`packages/typescript/src/index.ts`, `projections.ts`…) are written
  * by hand: their documentation, these names (`export *`), then the web host's.

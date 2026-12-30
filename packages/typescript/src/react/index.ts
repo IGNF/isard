@@ -1,8 +1,11 @@
 /**
- * Isard in React: the map, its layers, markers, popups, panels and effects as components, created when they mount,
- * updated by the least their props need and removed when they unmount.
+ * Isard in React: the map, its layers and effects as components, created when they mount, updated by the least their props
+ * need and removed when they unmount. The markers, popups and panels are in `isard/ui/react`.
  *
  * ```tsx
+ * import { Geometry, IsardMap, Labels, Layer, Trees, VectorTiles } from 'isard/react';
+ * import { Marker, Popup } from 'isard/ui/react';
+ *
  * <IsardMap preset="ign-3d" center={[2.35, 48.85]} zoom={15} style={{ height: 400 }}>
  *   <VectorTiles style={OPENFREEMAP_STYLES.liberty}>
  *     <Geometry roofs="generated" />

@@ -173,7 +173,7 @@ describe('patterns', () => {
           data: 'plan: PlanData',
           options: 'PlanOptions',
           prepare: 'planDashes',
-          converters: './plan.ts',
+          converters: 'defense/plan.ts',
           host: 'addImage',
           file: 'defense/plan.ts',
         },
@@ -195,6 +195,7 @@ describe('patterns', () => {
     const written = typescript.outputs({ api: grouped, config, options: {} }).find((o) => o.path.endsWith('plan.ts'));
     const text = (written?.text ?? '').replace(/\s+/g, ' ');
 
+    expect(text).toContain("from '../../defense/plan.ts'");
     expect(text).toContain('export interface PlanOptions { /** CSS pixels */ lineWidth?: number; }');
     expect(text).toContain('readonly lines: LineLayer<PlanProperties>;');
     expect(text).toContain(

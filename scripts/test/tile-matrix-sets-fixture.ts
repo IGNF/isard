@@ -27,7 +27,7 @@ const { ogcMapTiles, ogcTiles, parseTileMatrixSet, parseWmtsGrid } = await impor
   join(sdk, 'generated/services/services.ts')
 );
 
-setServicesUrl(new URL(join(sdk, 'wasm/isard_services_bg.wasm'), 'file://'));
+setServicesUrl(new URL(join(sdk, 'generated/wasm/isard_services_bg.wasm'), 'file://'));
 await servicesModule();
 
 /** A value as JSON writes it, an unbounded size left out */
