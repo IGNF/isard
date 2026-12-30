@@ -356,6 +356,23 @@ describe("setSpec's controls, `isard/ui` still loading", () => {
     expect(map.toSpec().controls).toEqual([]);
   });
 
+  test('a control that fails as it is placed too, the description left that of those on the map', async () => {
+    const { map } = await create();
+    const { arrive } = loading();
+
+    spyOn(ui.ScaleControl.prototype, 'onAdd').mockImplementationOnce(() => {
+      throw new Error('no room');
+    });
+
+    const given = [map.setSpec({ controls: scale }), map.setSpec({ controls: scale })];
+
+    arrive();
+    expect((await Promise.allSettled(given)).map((r) => r.status)).toEqual(['rejected', 'rejected']);
+    expect(map.toSpec().controls).toEqual([]);
+    await map.setSpec({ controls: scale });
+    expect(map.toSpec().controls).toEqual(scale);
+  });
+
   test('a map destroyed meanwhile is given none', async () => {
     const { map } = await create();
     const { arrive } = loading();

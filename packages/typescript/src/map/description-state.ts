@@ -146,8 +146,8 @@ export class DescriptionState {
   private controls: DescribedControl[] = [];
   /** Those of the last description, on the map once `isard/ui` is loaded */
   private describedControls: readonly ControlSpec[] = [];
-  /** The description of those on the map: the same array as `describedControls` once they are placed */
-  private placedControls: readonly ControlSpec[] = this.describedControls;
+  /** The last placing of controls: of which description, and its end */
+  private placing: { specs: readonly ControlSpec[]; done: Promise<void> } = { specs: [], done: Promise.resolve() };
   /** The credits the map placed by itself (`attributionControl`): left to a described one */
   private defaultCredits: Control | undefined;
 
@@ -159,7 +159,6 @@ export class DescriptionState {
     this.defaultCredits = credits;
     this.controls = controls;
     this.describedControls = controls.map((c) => c.spec);
-    this.placedControls = this.describedControls;
   }
 
   /** A layer added from its description, last */
@@ -228,32 +227,32 @@ export class DescriptionState {
     if (Object.keys(moved).length > 0) this.map.setCamera(moved);
   }
 
-  /** The controls replaced when their description changed: at once if there are none or `isard/ui`, which makes them,
-   * is loaded; else once it is, those of a description given meanwhile taking their place */
-  private async setControls(given: readonly ControlSpec[]): Promise<void> {
+  /** The controls replaced when their description changed; the same description given again waits for the first one's
+   * placing, and fails with it */
+  private setControls(given: readonly ControlSpec[]): Promise<void> {
+    if (sameJson(this.describedControls, given)) {
+      return this.placing.specs === this.describedControls ? this.placing.done : Promise.resolve();
+    }
+
     // A copy: which description is the last one is told by its array, one an application may give twice
-    const specs = sameJson(this.describedControls, given) ? this.describedControls : [...given];
+    const specs = [...given];
 
     this.describedControls = specs;
+    this.placing = { specs, done: this.replaceControls(specs) };
 
+    return this.placing.done;
+  }
+
+  /** At once if there are no controls or `isard/ui`, which makes them, is loaded; else once it is, those of a
+   * description given meanwhile taking their place */
+  private async replaceControls(specs: readonly ControlSpec[]): Promise<void> {
     try {
       const widgets = specs.length > 0 ? (widgetsModule.loaded ?? (await widgetsModule.load())) : undefined;
 
-      // Placed by a call that gave the same
-      if (this.placedControls === specs) return;
-
-      const controls = makeControls(widgets, specs);
-
-      // Another description given meanwhile
-      if (this.describedControls !== specs) return;
-      this.placeControls(controls);
-      this.placedControls = specs;
+      if (this.describedControls === specs) this.placeControls(makeControls(widgets, specs));
     } catch (error) {
-      // Those on the map stand: the same description given again is tried again
-      if (this.describedControls === specs) {
-        this.placedControls = this.controls.map((c) => c.spec);
-        this.describedControls = this.placedControls;
-      }
+      // The description is of those on the map: the refused one, given again, is tried again
+      if (this.describedControls === specs) this.describedControls = this.controls.map((c) => c.spec);
       throw error;
     }
   }

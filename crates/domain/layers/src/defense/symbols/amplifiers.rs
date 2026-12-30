@@ -286,7 +286,7 @@ mod tests {
 
     #[test]
     fn a_text_is_as_wide_as_milsymbol_counts_it() {
-        // milsymbol 3.0.6's strWidth("A1é", 40, 20): (23 + 19 + 28.5) × 40 / 30 + 20
+        // milsymbol 3.0.7's strWidth("A1é", 40, 20): (23 + 19 + 28.5) × 40 / 30 + 20
         assert!((width("A1é", 40.0, 20.0) - 114.0).abs() < 1e-9);
         assert!(width("", 40.0, 20.0).abs() < f64::EPSILON);
     }
