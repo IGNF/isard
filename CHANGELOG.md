@@ -269,6 +269,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- `setFilter(layer, filter)` and `getFilter(layer)` on a vector layer (Python: `set_filter`), as MapLibre's: the
+  features a style layer draws, changed after its creation. Panoramax's photos and sequences are filtered with it by
+  date or kind (360° or flat).
+
+- `terrain: { url: 'https://…/mnt.gpkg' }`: a GeoPackage's elevations (the tiled gridded coverage extension, OGC
+  17-066r1) as the relief or one of its `sources`, read by range requests in their own CRS; `format: 'geopackage'` for a
+  URL without the extension.
+
 - `addSplats` and `isard splat-tiles` read SOG version 3, which `splat-transform` writes by default, beside version 2,
   and files whose zip entries are deflated.
 
@@ -370,15 +378,26 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 - The examples *3D Tiles in Draco* and, with both grids side by side, *Lambert-93*.
 
-- `setFilter(layer, filter)` and `getFilter(layer)` on a vector layer (Python: `set_filter`), as MapLibre's: the
-  features a style layer draws, changed after its creation. Panoramax's photos and sequences are filtered with it by
-  date or kind (360° or flat).
-
-- `terrain: { url: 'https://…/mnt.gpkg' }`: a GeoPackage's elevations (the tiled gridded coverage extension, OGC
-  17-066r1) as the relief or one of its `sources`, read by range requests in their own CRS; `format: 'geopackage'` for a
-  URL without the extension.
-
 ### Changed
+
+- In a tilted view, the texts along lines (street and river names) lie on the ground, as MapLibre draws them, instead of
+  facing the screen: a street running away from the camera shows its name where it had no room for it. A style that says
+  `text-pitch-alignment: viewport` keeps them facing the screen. Towards the horizon, where the ground is too flat to
+  read, they no longer show.
+
+- Natively, the network's cache follows HTTP (RFC 9111) instead of giving back any answer it holds, whatever its age:
+  `Cache-Control` (`max-age`, `no-store`, `no-cache`, `must-revalidate`, `stale-while-revalidate`), `Expires`, `Age` and
+  `Vary` are read, an expired answer is asked again with its `ETag` and `Last-Modified`, a stale one is given while it
+  is asked again, and offline the answer kept is given unless its server forbids it. An answer without a lifetime is
+  fresh for a tenth of the time since its last change, or for an hour. A range of a file that changed since is asked
+  again, one reached through a redirect is kept no longer than the redirect allows, and a server that fails or takes more
+  than a second does not hold up what is kept. The disk cache holds 1 GB and deletes its least recently used entries; an
+  answer larger than an eighth of it is not kept, and a write that fails is reported once.
+  `Network::new` without a folder keeps its answers in memory (64 MB); `Network::with_cache` takes the application's
+  own `Cache` (a new port of `isard-system`), a `native::cache::DiskCache` of another budget, or none
+  (`isard-native --no-cache`). `Request::reload` goes past the cache natively too. The files of the cache before are
+  neither read nor deleted: delete the folder once (`~/Library/Caches/isard-native`, `~/.cache/isard-native`,
+  `%LOCALAPPDATA%\isard-native`) to get their space back.
 
 - `isard reproject` averages the source's pixels when the target's are coarser, instead of reading the four around each
   center, and weighs the other neighbours beside a pixel without data, as `gdalwarp` does; colors weigh by their alpha,
@@ -481,26 +500,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - An XML file (KML, GPX, COLLADA, a WMTS's capabilities) not in UTF-8 is refused wherever its other bytes are, a comment
   or an attribute's name too, with the error `cannot decode input using UTF-8`: only those in what is read counted.
 
-- Natively, the network's cache follows HTTP (RFC 9111) instead of giving back any answer it holds, whatever its age:
-  `Cache-Control` (`max-age`, `no-store`, `no-cache`, `must-revalidate`, `stale-while-revalidate`), `Expires`, `Age` and
-  `Vary` are read, an expired answer is asked again with its `ETag` and `Last-Modified`, a stale one is given while it
-  is asked again, and offline the answer kept is given unless its server forbids it. An answer without a lifetime is
-  fresh for a tenth of the time since its last change, or for an hour. A range of a file that changed since is asked
-  again, one reached through a redirect is kept no longer than the redirect allows, and a server that fails or takes more
-  than a second does not hold up what is kept. The disk cache holds 1 GB and deletes its least recently used entries; an answer
-  larger than an eighth of it is not kept, and a write that fails is reported once.
-  `Network::new` without a folder keeps its answers in memory (64 MB); `Network::with_cache` takes the application's
-  own `Cache` (a new port of `isard-system`), a `native::cache::DiskCache` of another budget, or none
-  (`isard-native --no-cache`). `Request::reload` goes past the cache natively too. The files of the cache before are
-  neither read nor deleted: delete the folder once (`~/Library/Caches/isard-native`, `~/.cache/isard-native`,
-  `%LOCALAPPDATA%\isard-native`) to get their space back.
-
 ### Fixed
-
-- In a tilted view, the texts along lines (street and river names) lie on the ground, as MapLibre draws them, instead of
-  facing the screen: a street running away from the camera shows its name where it had no room for it. A style that says
-  `text-pitch-alignment: viewport` keeps them facing the screen. Towards the horizon, where the ground is too flat to
-  read, they no longer show.
 
 - Dashed lines of a MapLibre style with `line-cap: square` keep their dashes at their length, as MapLibre does: each
   was half a width longer at both ends, which filled the short gaps.
@@ -993,14 +993,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - A GeoTIFF whose longitudes go on past ±180° (across the antimeridian, or from 0° to 360°), or a Web Mercator one past
   the world's edge, shows on both sides of the antimeridian: its part past 180° was missing. A tile that crosses the
   image's own edge still shows one side of it (the world's single tile at zoom 0).
+- `elevationAt`, the labels and the models on the ground: on a slope, the altitude no longer jumps from an elevation tile
+  to the next of the same level (some ten metres on a steep one): the neighbouring tile is read too, as MapLibre does.
+  The `ln2` operator of MapLibre's expressions is read.
 - `GeoMap.metersPerPixel` gives the map's scale over a relief too: measured between two points of a slope, it could be
   several times too large, which gave the scale bar and the steps of the CRS and MGRS grids now one value, now another.
 - A CRS's or an MGRS grid is fitted again when the map is resized and once it has loaded, not only when it moves.
 - The labels of a vector tile whose task failed are asked for again though the map stays still; natively, a panorama
   waiting for the relief under it is placed again at the end of its wait at the latest.
-- `elevationAt`, the labels and the models on the ground: on a slope, the altitude no longer jumps from an elevation tile
-  to the next of the same level (some ten metres on a steep one): the neighbouring tile is read too, as MapLibre does.
-  The `ln2` operator of MapLibre's expressions is read.
 
 ## [2.38.1] - 2026-11-23
 
