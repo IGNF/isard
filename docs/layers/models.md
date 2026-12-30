@@ -257,7 +257,8 @@ position of its origin, its height above the sea and the heading of its north. F
 projected CRS is one isard knows (the UTM zones, Lambert-93, the CC zones, or one named by `registerCrs`): exact, the
 conversion's rotation and scale applied (the project's unit, millimetres or feet, taken into account) and the grid's
 convergence added to the heading (`from: 'map'`). Else from its `IfcSite`'s latitude and longitude, turned by its true
-north (`from: 'site'`: as precise as the file's site, often approximate). It stands on the ground; with
+north (`from: 'site'`: as precise as the file's site, often approximate). The property sets an IFC2X3 file holds its
+conversion in (`ePSet_MapConversion`), `IfcMapConversionScaled` and `IfcRigidOperation` are not read. It stands on the ground; with
 `altitudeReference: 'sea'`, at the place's elevation: several files of one project placed this way fit together (see
 the [georeferenced BIM scene](../examples/ifc-scene)). With `instances` given, they put it where they say, as for any
 model. A file that does not say where it stands is drawn nowhere without them.

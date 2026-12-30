@@ -38,8 +38,8 @@ pub fn circle(body: &Body, center: DVec2, radius: f64, points: usize) -> Vec<DVe
     ring
 }
 
-/// A line's corridor `width` metres across on `body`, a closed ring: its sides offset and joined (mitered, a miter at most twice
-/// the half width), its ends round; each point's offset laid out in metres east and north of it, at its own latitude. A
+/// A line's corridor `width` metres across on `body`, a closed ring: its sides offset and joined (mitered, beveled
+/// where the miter would pass twice the half width), its ends round; each point's offset laid out in metres east and north of it, at its own latitude. A
 /// point repeated in a row counts once. A single point: its circle
 #[must_use]
 pub fn corridor(body: &Body, line: &[DVec2], width: f64) -> Vec<DVec2> {
@@ -68,16 +68,23 @@ pub fn corridor(body: &Body, line: &[DVec2], width: f64) -> Vec<DVec2> {
     let side = |side: f64| -> Vec<DVec2> {
         line.iter()
             .enumerate()
-            .map(|(i, &p)| {
+            .flat_map(|(i, &p)| {
                 let into = i.max(1);
                 let out = i.min(end - 1);
                 let before = direction(line[into - 1], line[into], p);
                 let after = direction(line[out], line[out + 1], p);
                 let normal = DVec2::new(-(before.y + after.y), before.x + after.x).normalize_or_zero();
                 let cos = normal.x * -before.y + normal.y * before.x;
-                let miter = half / cos.abs().max(0.5);
 
-                moved(p, side * normal * miter)
+                if cos < 0.5 {
+                    // A bevel, a corner square to each segment: a capped miter would come closer than the half width
+                    vec![
+                        moved(p, side * half * before.perp()),
+                        moved(p, side * half * after.perp()),
+                    ]
+                } else {
+                    vec![moved(p, side * normal * half / cos)]
+                }
             })
             .collect()
     };
@@ -328,6 +335,9 @@ mod tests {
         ];
 
         assert!(holds_at(&out_and_back, point(0.05, 45.001)));
+        // 400 m aside, 800 m before it turns back
+        assert!(holds_at(&out_and_back, point(0.09, 45.0036)));
+        assert!(holds_at(&out_and_back, point(0.09, 44.9964)));
         assert!(holds_at(&crossing, point(0.05, 45.0)));
         assert!(!holds_at(&crossing, point(0.075, 45.025)), "the middle of the loop");
     }

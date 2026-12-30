@@ -110,6 +110,7 @@ pub(super) fn merge(meshes: Vec<Mesh>) -> Result<Mesh, String> {
         features = features.saturating_add(count);
     }
     out.properties = Properties::joined(tables);
+    // Each tile's palette is its own, and a tile is drawn at rest
     out.rig = None;
 
     Ok(out)

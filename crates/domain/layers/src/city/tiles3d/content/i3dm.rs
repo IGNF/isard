@@ -5,7 +5,7 @@
 //! (else its index). The glTF embedded only: one by URL is an error.
 
 use super::b3dm::BatchTable;
-use super::table::{FeatureTable, Kind, f32_at, oct_decode};
+use super::table::{FeatureTable, Kind, f32_at, oct_decode, vec3_at};
 use glam::{DMat3, DMat4, DVec3};
 use isard_geodesy::body;
 use isard_graphic_engine::formats::bytes::{index, slice, trim_padding, u32_at};
@@ -33,15 +33,6 @@ pub struct Instances<'a> {
     pub batch: Option<BatchTable>,
 }
 
-/// Three f32 at byte `i`
-fn vec3_at(b: &[u8], i: usize) -> DVec3 {
-    DVec3::new(
-        f64::from(f32_at(b, i)),
-        f64::from(f32_at(b, i + 4)),
-        f64::from(f32_at(b, i + 8)),
-    )
-}
-
 /// The rotation of east-north-up at an ECEF position, on WGS 84
 fn east_north_up(p: DVec3) -> DMat3 {
     let [east, north, up] = body::enu_at(p);
@@ -67,31 +58,7 @@ pub fn parse(bytes: &[u8]) -> Result<Instances<'_>, String> {
     let end = u32_at(bytes, 8)?.min(bytes.len());
     let glb = bytes.get(start..end).ok_or("truncated i3dm")?;
     let rtc = table.global::<3>("RTC_CENTER")?.map_or(DVec3::ZERO, DVec3::from);
-    let positions: Vec<DVec3> = if let Some(b) = table.semantic("POSITION", 12)? {
-        (0..n).map(|i| vec3_at(b, i * 12)).collect()
-    } else if let Some(b) = table.semantic("POSITION_QUANTIZED", 6)? {
-        let offset = DVec3::from(
-            table
-                .global::<3>("QUANTIZED_VOLUME_OFFSET")?
-                .ok_or("i3dm without QUANTIZED_VOLUME_OFFSET")?,
-        );
-        let scale = DVec3::from(
-            table
-                .global::<3>("QUANTIZED_VOLUME_SCALE")?
-                .ok_or("i3dm without QUANTIZED_VOLUME_SCALE")?,
-        );
-
-        b.as_chunks::<6>()
-            .0
-            .iter()
-            .map(|e| {
-                offset
-                    + DVec3::from([0, 2, 4].map(|i| f64::from(u16::from_le_bytes([e[i], e[i + 1]])) / 65535.0)) * scale
-            })
-            .collect()
-    } else {
-        return Err("i3dm without positions".into());
-    };
+    let positions = table.positions()?;
     let oct = |name: &str| -> Result<Option<Vec<DVec3>>, String> {
         Ok(table.semantic(name, 4)?.map(|b| {
             b.as_chunks::<4>()
@@ -126,6 +93,7 @@ pub fn parse(bytes: &[u8]) -> Result<Instances<'_>, String> {
 
                     DMat3::from_cols(r, u, r.cross(u))
                 }
+                // As CesiumJS: at the position in the tile's frame, the tile's transform left out
                 _ if east_north => east_north_up(rtc + p),
                 _ => DMat3::IDENTITY,
             };

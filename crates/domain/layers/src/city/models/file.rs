@@ -99,18 +99,11 @@ pub fn decode(bytes: &[u8]) -> Result<Mesh, String> {
 pub async fn download_and_decode<F: Fetch<Body: IntoBytes>>(fetch: &F, input: &[u8]) -> Output {
     let (format, url) = ModelFormat::read_task_input(input)?;
 
-    if format == ModelFormat::Ifc {
-        return Err(format!(
-            "{url}: IFC models are read on the web only (by web-ifc), not natively"
-        ));
-    }
-
-    let body = download(fetch, url).await?.ok_or_else(|| format!("{url}: not found"))?;
+    let body = async || download(fetch, url).await?.ok_or_else(|| format!("{url}: not found"));
     let mesh = match format {
-        ModelFormat::Glb => decode(&body),
-        ModelFormat::Collada => decode_collada(fetch, url, &body, &HashMap::<_, _>::new()).await,
-        // Refused before its download
-        ModelFormat::Ifc => Err("IFC: no geometry reader natively".to_owned()),
+        ModelFormat::Glb => decode(&body().await?),
+        ModelFormat::Collada => decode_collada(fetch, url, &body().await?, &HashMap::<_, _>::new()).await,
+        ModelFormat::Ifc => Err("IFC models are read on the web only (by web-ifc), not natively".to_owned()),
     };
 
     Ok(mesh.map_err(|e| format!("{url}: {e}"))?.to_words())
