@@ -890,10 +890,10 @@ export class GeoMap extends GeoMapApi {
     return handles;
   }
 
-  /** @internal `setTerrain`: its COGs read by the page's workers, its credits kept */
+  /** @internal `setTerrain`: its files (COGs, GeoPackages) read by the page's workers, its credits kept */
   protected sendTerrain(terrain: boolean | TerrainModel | TerrainOptions | undefined): void {
     const t = terrainSettings(terrain);
-    const credits = this.engine.setTerrain(t?.options, [], t?.cogs ?? []);
+    const credits = this.engine.setTerrain(t?.options, [], t?.fileGrids ?? []);
 
     this.settings.terrain = t && { ...t, attributions: credits };
     this.credits.changed();

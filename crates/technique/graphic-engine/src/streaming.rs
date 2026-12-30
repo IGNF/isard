@@ -269,6 +269,12 @@ impl<C> Streaming<C> {
         self.tree.content(node).is_some()
     }
 
+    /// Whether the content of `node` is out of date (`invalidate`): it stays until its new one is there
+    #[must_use]
+    pub fn is_out_of_date(&self, node: u32) -> bool {
+        self.state(node).is_some_and(|s| s.stale)
+    }
+
     /// Whether a request for `node` is in flight. Its content will then be kept once there (`loaded`)
     #[must_use]
     pub fn awaits(&self, node: u32) -> bool {

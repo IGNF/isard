@@ -34,7 +34,8 @@ export interface VectorLayerStyleInput {
 
 /** A vector layer's style as the application changed it (`getStyle`) */
 export interface VectorLayerStyle {
-  /** The style layers drawn, in order, their properties as set (`setPaintProperty`, `setLayoutProperty`) */
+  /** The style layers drawn, in order, their properties and their filter as set (`setPaintProperty`,
+   * `setLayoutProperty`, `setFilter`) */
   readonly layers: readonly StyleLayer[];
 }
 
@@ -90,7 +91,11 @@ export abstract class VectorLayerBase extends Layer {
 
   protected abstract applySettings(engine: Engine, id: number): void;
   protected abstract applyProperties(engine: Engine, id: number): void;
-  protected abstract propertiesSet(layer: string): Record<'paint' | 'layout', Record<string, Json>>;
+  protected abstract propertiesSet(layer: string): {
+    paint: Record<string, Json>;
+    layout: Record<string, Json>;
+    filter: Json | undefined;
+  };
 
   /** @internal Resolved once the style is loaded and sent to the engine */
   get styled(): Promise<void> {
@@ -109,8 +114,8 @@ export abstract class VectorLayerBase extends Layer {
   }
 
   /** Its style as the application changed it: the style layers drawn, in order, with the properties set
-   * (`setPaintProperty`, `setLayoutProperty`; a property set to `null` back to its default); no layers before the
-   * style is loaded (`ready`) */
+   * (`setPaintProperty`, `setLayoutProperty`; a property set to `null` back to its default) and the filters
+   * (`setFilter`); no layers before the style is loaded (`ready`) */
   getStyle(): VectorLayerStyle {
     if (this.changedStyle) return this.changedStyle;
 
@@ -118,8 +123,16 @@ export abstract class VectorLayerBase extends Layer {
       Object.fromEntries(Object.entries({ ...base, ...set }).filter(([, value]) => value !== null));
     const layers = (this.style?.layers ?? []).map((layer): StyleLayer => {
       const set = this.propertiesSet(layer.id);
+      const { filter: styleFilter, ...unfiltered } = layer;
+      // A filter set to `null` is none, not the style's
+      const filter = set.filter === undefined ? styleFilter : set.filter;
+      const changed = {
+        ...unfiltered,
+        paint: merged(layer.paint, set.paint),
+        layout: merged(layer.layout, set.layout),
+      };
 
-      return { ...layer, paint: merged(layer.paint, set.paint), layout: merged(layer.layout, set.layout) };
+      return filter === undefined || filter === null ? changed : { ...changed, filter };
     });
 
     this.changedStyle = { layers };
@@ -177,6 +190,14 @@ export abstract class VectorLayerBase extends Layer {
     if (set && name in set) return set[name] ?? undefined;
 
     return this.style?.layers.find((l) => l.id === layer)?.[group]?.[name];
+  }
+
+  /** @internal The one value style layer `layer` has in `group`: as set (`set`), else as the style has it; undefined:
+   * none (set to `null` too) */
+  protected valueOf(set: ReadonlyMap<string, Json>, group: 'filter', layer: string): Json | undefined {
+    if (set.has(layer)) return set.get(layer) ?? undefined;
+
+    return this.style?.layers.find((l) => l.id === layer)?.[group] ?? undefined;
   }
 
   /** @internal Streams its tiles from now on, as `loading` says (called again: a new reach, its tiles kept) */

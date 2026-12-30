@@ -233,7 +233,7 @@ impl PageGrid {
                 isard_layers::xyz::cog::Colors::over(&values, rgba)
             });
 
-            return Some(std::rc::Rc::new(Grid::of_cog(matrices, extent, crs, colors)));
+            return Some(std::rc::Rc::new(Grid::of_file(matrices, extent, crs, colors)));
         }
 
         Some(std::rc::Rc::new(Grid::new(matrices, bounds, crs)))
@@ -375,14 +375,14 @@ impl RasterHost for Browser {
             .map_err(|_| FetchFailure::Transient)
     }
 
-    async fn cog_values(request: &TileRequest<'_>) -> Result<(Vec<f32>, (u32, u32)), FetchFailure> {
+    async fn file_values(request: &TileRequest<'_>) -> Result<isard_layers::xyz::cog::TileValues, FetchFailure> {
         let tile = archived(request, &JsValue::from_str("values")).await?;
         let field =
             |name: &str| js_sys::Reflect::get(&tile, &JsValue::from_str(name)).map_err(|_| FetchFailure::Transient);
         let values: js_sys::Float32Array = field("values")?.dyn_into().map_err(|_| FetchFailure::Transient)?;
         let side = |name: &str| field(name).map(|v| v.as_f64().unwrap_or(0.0) as u32);
 
-        Ok((values.to_vec(), (side("width")?, side("height")?)))
+        Ok((values.to_vec().into(), (side("width")?, side("height")?)))
     }
 }
 

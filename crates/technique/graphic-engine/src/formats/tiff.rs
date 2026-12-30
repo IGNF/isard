@@ -39,7 +39,10 @@ mod tag {
     pub const BITS: u16 = 258;
     pub const COMPRESSION: u16 = 259;
     pub const PHOTOMETRIC: u16 = 262;
+    pub const STRIP_OFFSETS: u16 = 273;
     pub const SAMPLES: u16 = 277;
+    pub const ROWS_PER_STRIP: u16 = 278;
+    pub const STRIP_COUNTS: u16 = 279;
     pub const PLANAR: u16 = 284;
     pub const PREDICTOR: u16 = 317;
     pub const COLOR_MAP: u16 = 320;
@@ -284,6 +287,24 @@ impl Directory {
             tile,
             offsets: whole(tag::TILE_OFFSETS),
             counts: whole(tag::TILE_COUNTS),
+        })
+    }
+
+    /// The image's tiles, or its strips as tiles of its width; None for an image without either
+    #[must_use]
+    pub fn tiles_or_strips(&self) -> Option<Tiles> {
+        let (width, height) = (self.first(tag::WIDTH, 0.0) as u32, self.first(tag::HEIGHT, 0.0) as u32);
+        // Without the rows of a strip, a single one
+        let rows = (self.first(tag::ROWS_PER_STRIP, f64::from(height)) as u32).min(height);
+        let whole = |tag| self.numbers(tag).iter().map(|&n| n as u64).collect();
+
+        self.tiles().or_else(|| {
+            (width > 0 && rows > 0).then(|| Tiles {
+                size: (width, height),
+                tile: (width, rows),
+                offsets: whole(tag::STRIP_OFFSETS),
+                counts: whole(tag::STRIP_COUNTS),
+            })
         })
     }
 

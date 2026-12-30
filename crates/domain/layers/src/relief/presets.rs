@@ -9,7 +9,8 @@ use super::dted;
 use super::encodings::Encoding;
 use super::source::{Altitudes, ReliefSource, Source};
 use crate::vector_tiles::known_styles;
-use crate::xyz::cog::is_cog;
+use crate::xyz::archive::geopackage::elevations::{self, is_geopackage};
+use crate::xyz::cog::{self, is_cog};
 use glam::DVec2;
 use isard_geodesy::body::Body;
 use serde::Deserialize;
@@ -53,7 +54,8 @@ pub enum TerrainModel {
     Ign,
 }
 
-/// A file of altitudes read whole or by ranges rather than as tiles: a Cloud-Optimized GeoTIFF, a DTED cell
+/// A file of altitudes read whole or by ranges rather than as tiles: a Cloud-Optimized GeoTIFF, a DTED cell, a
+/// `GeoPackage`
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 #[cfg_attr(isard_api, api(union, rename_all = "lowercase"))]
@@ -62,6 +64,8 @@ pub enum TerrainFormat {
     Cog,
     /// A DTED cell
     Dted,
+    /// A `GeoPackage`'s elevations: its first table of the tiled gridded coverage extension (OGC 17-066r1), in metres
+    Geopackage,
 }
 
 /// How tiles encode their altitudes: `'float32'`, raw little-endian floats (`image/x-bil;bits=32`, an `ArcGIS` raw
@@ -100,17 +104,18 @@ pub struct TerrainSource {
     /// The index of the application's loader that reads it, among those given with the options
     #[cfg_attr(isard_api, api(internal))]
     pub loader: Option<usize>,
-    /// The index of a COG's grid, among those given with the options (what reads its file's head)
+    /// The index of the grid of a COG or a `GeoPackage`, among those given with the options (what reads its file's head)
     #[cfg_attr(isard_api, api(internal))]
-    pub cog: Option<usize>,
+    pub file_grid: Option<usize>,
     /// Altitudes of 256 × 256 tiles in `encoding`: a WMS `GetMap` URL with {bbox} (EPSG:3857 on the Earth, the body's
     /// Mercator metres elsewhere: the sphere of its radius), a tile URL with {z}, {x} and {y}, or an `ArcGIS` image
     /// service (a URL ending in `/ImageServer`), asked for raw altitudes in the body's Mercator, or a Cloud-Optimized
     /// GeoTIFF (`.tif`, `.tiff`: its first sample, metres, read by range requests in any CRS), or a DTED cell (`.dt0`,
-    /// `.dt1`, `.dt2`: levels 0 to 2, read whole; one degree, `sources` for several) (default: the `model`'s; on the
+    /// `.dt1`, `.dt2`: levels 0 to 2, read whole; one degree, `sources` for several), or a `GeoPackage` (`.gpkg`: its
+    /// first table of elevations, metres, read by range requests in its own CRS) (default: the `model`'s; on the
     /// Moon and Mars, NASA's Trek LOLA and MOLA models)
     pub url: Option<String>,
-    /// The CRS of a COG `url` whose CRS is not built in (`proj4('EPSG:2056')`, or a name registered); read by the page
+    /// The CRS of a COG or `GeoPackage` `url` whose CRS is not built in (`proj4('EPSG:2056')`, or a name registered); read by the page
     #[cfg_attr(isard_api, api(ts = "CrsLike"))]
     #[serde(skip)]
     pub crs: Option<String>,
@@ -333,17 +338,22 @@ fn model(options: &TerrainSource, body: &Body) -> Result<Resolution, String> {
     let format = options
         .format
         .or_else(|| dted::is_dted(&url).then_some(TerrainFormat::Dted))
-        .or_else(|| is_cog(&url).then_some(TerrainFormat::Cog));
+        .or_else(|| is_cog(&url).then_some(TerrainFormat::Cog))
+        .or_else(|| is_geopackage(&url).then_some(TerrainFormat::Geopackage));
 
     match format {
-        Some(TerrainFormat::Cog) => match options.cog {
-            Some(cog) => Ok(Resolution {
-                altitudes: Altitudes::Cog(cog, url),
+        Some(file @ (TerrainFormat::Cog | TerrainFormat::Geopackage)) => match options.file_grid {
+            Some(grid) => Ok(Resolution {
+                altitudes: Altitudes::File {
+                    grid,
+                    tiles: tiles_of_file(file, &url),
+                    url,
+                },
                 max_z: options.max_zoom.unwrap_or(MAX_LEVEL),
                 geoid: false,
                 credits: None,
             }),
-            None => Err(format!("a COG relief without its grid ({url})")),
+            None => Err(format!("a relief of a file without its grid ({url})")),
         },
         // A DTED cell: read whole, its tiles sampled from it
         Some(TerrainFormat::Dted) => Ok(Resolution {
@@ -392,6 +402,14 @@ fn model(options: &TerrainSource, body: &Body) -> Result<Resolution, String> {
                 credits: preset.map(|(_, credits)| credits.to_owned()),
             })
         }
+    }
+}
+
+/// The template of the tiles of the file at `url`, of a `format` read in its own grid
+fn tiles_of_file(format: TerrainFormat, url: &str) -> String {
+    match format {
+        TerrainFormat::Geopackage => elevations::template(url),
+        _ => cog::template(url),
     }
 }
 
@@ -475,13 +493,16 @@ mod tests {
         let options = TerrainOptions {
             source: TerrainSource {
                 url: Some("https://e.fr/dem.tif".into()),
-                cog: Some(0),
+                file_grid: Some(0),
                 ..TerrainSource::default()
             },
             ..TerrainOptions::default()
         };
         let resolved = resolve(&options, &Body::EARTH).expect("resolved");
 
-        assert!(matches!(resolved.source.sources()[0].altitudes, Altitudes::Cog(0, _)));
+        assert!(matches!(
+            resolved.source.sources()[0].altitudes,
+            Altitudes::File { grid: 0, .. }
+        ));
     }
 }

@@ -172,7 +172,7 @@ impl RasterHost for Scripted {
     }
 
     #[expect(clippy::unused_async_trait_impl, reason = "no COG among the tests' sources")]
-    async fn cog_values(_: &TileRequest<'_, Abort>) -> Result<(Vec<f32>, (u32, u32)), FetchFailure> {
+    async fn file_values(_: &TileRequest<'_, Abort>) -> Result<super::cog::TileValues, FetchFailure> {
         Err(FetchFailure::Missing)
     }
 }

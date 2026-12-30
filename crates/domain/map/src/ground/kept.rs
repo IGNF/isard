@@ -152,7 +152,9 @@ impl KeptAltitudes {
         tops
     }
 
-    /// Altitude (metres) at a Mercator point, from the finest elevation tile loaded there; None if none is
+    /// Altitude (metres) at a Mercator point, from the finest elevation tile loaded there; None if none is. Near the
+    /// tile's edge its neighbours are read too, as `MapLibre` does (`DEMData.backfillBorder`): no step from a tile to the
+    /// next on a slope. A neighbour not loaded at that level leaves the tile's own edge
     #[must_use]
     pub fn altitude(&self, m: DVec2) -> Option<f64> {
         if !m.is_finite() {
@@ -169,29 +171,57 @@ impl KeptAltitudes {
             let Some(heights) = self.slots.get(&tile).map(|kept| &*kept.heights) else {
                 continue;
             };
-            return Some(bilinear(heights, tile, m));
+            let side = KEPT_SIDE as i32;
+
+            return Some(interpolate(tile, m, |x, y| {
+                let beside = |v: i32| i32::from(v >= side) - i32::from(v < 0);
+                let (dx, dy) = (beside(x), beside(y));
+                let kept = if (dx, dy) == (0, 0) {
+                    Some(heights)
+                } else {
+                    // Past the last column, the first: the world goes round
+                    let column = (tile.x + n as u32).wrapping_add_signed(dx) % n as u32;
+
+                    tile.y
+                        .checked_add_signed(dy)
+                        .and_then(|row| self.slots.get(&TileId::new(z, column, row)))
+                        .map(|kept| &*kept.heights)
+                };
+
+                match kept {
+                    Some(kept) => sample(kept, x - dx * side, y - dy * side),
+                    None => sample(heights, x, y),
+                }
+            }));
         }
 
         None
     }
 }
 
-/// Altitude at a Mercator point of `tile` from its kept copy (`KEPT_SIDE`² altitudes, rows from the north):
-/// bilinear, the samples at the cell centers
+/// Altitude at a Mercator point of `tile` from its kept copy alone (`KEPT_SIDE`² altitudes, rows from the north):
+/// bilinear, the samples at the cell centers, the edge's one past them
 #[must_use]
 pub fn bilinear(kept: &[f32], tile: TileId, m: DVec2) -> f64 {
-    let n = f64::from(1u32 << tile.z);
-    let side = KEPT_SIDE as f64;
-    let p = ((m * n - DVec2::new(f64::from(tile.x), f64::from(tile.y))) * side - 0.5)
-        .clamp(DVec2::ZERO, DVec2::splat(side - 1.0));
-    let (i, f) = (p.floor(), p - p.floor());
-    let at = |x: f64, y: f64| {
-        let (x, y) = ((x as usize).min(KEPT_SIDE - 1), (y as usize).min(KEPT_SIDE - 1));
+    interpolate(tile, m, |x, y| sample(kept, x, y))
+}
 
-        f64::from(kept[y * KEPT_SIDE + x])
-    };
-    let top = at(i.x, i.y) * (1.0 - f.x) + at(i.x + 1.0, i.y) * f.x;
-    let bottom = at(i.x, i.y + 1.0) * (1.0 - f.x) + at(i.x + 1.0, i.y + 1.0) * f.x;
+/// The altitude of column `x` and row `y` of a kept copy, the edge's outside it
+fn sample(kept: &[f32], x: i32, y: i32) -> f64 {
+    let within = |v: i32| v.clamp(0, KEPT_SIDE as i32 - 1) as usize;
+
+    f64::from(kept[within(y) * KEPT_SIDE + within(x)])
+}
+
+/// Bilinear interpolation at a Mercator point of `tile` between the four altitudes around it, given by `at` from their
+/// column and row in the tile's kept copy (-1 or `KEPT_SIDE` in the tile beside it)
+fn interpolate(tile: TileId, m: DVec2, at: impl Fn(i32, i32) -> f64) -> f64 {
+    let n = f64::from(1u32 << tile.z);
+    let p = (m * n - DVec2::new(f64::from(tile.x), f64::from(tile.y))) * KEPT_SIDE as f64 - 0.5;
+    let (i, f) = (p.floor(), p - p.floor());
+    let (x, y) = (i.x as i32, i.y as i32);
+    let top = at(x, y) * (1.0 - f.x) + at(x + 1, y) * f.x;
+    let bottom = at(x, y + 1) * (1.0 - f.x) + at(x + 1, y + 1) * f.x;
 
     top * (1.0 - f.y) + bottom * f.y
 }
@@ -294,6 +324,42 @@ mod tests {
     }
 
     #[test]
+    fn a_slope_goes_on_from_a_tile_to_the_next() {
+        let mut cache = KeptAltitudes::new(0, 20);
+        let side = KEPT_SIDE as f64;
+        // One metre a column and ten a row, over the four tiles around the middle of the world
+        let slope = |x: u32, y: u32| -> Box<[f32]> {
+            (0..KEPT_SIDE * KEPT_SIDE)
+                .map(|k| {
+                    (x as usize * KEPT_SIDE + k % KEPT_SIDE + 10 * (y as usize * KEPT_SIDE + k / KEPT_SIDE)) as f32
+                })
+                .collect()
+        };
+        let at = |column: f64, row: f64| DVec2::new(column + 0.5, row + 0.5) / (4.0 * side);
+        let edge = 2.0 * side - 0.5;
+
+        cache.install(TileId::new(2, 1, 1), slope(1, 1).into());
+        // Alone, the tile's last column and row to its edge
+        assert_eq!(cache.altitude(at(edge - 0.1, 40.0)), Some(63.0 + 400.0));
+
+        for (x, y) in [(2, 1), (1, 2), (2, 2)] {
+            cache.install(TileId::new(2, x, y), slope(x, y).into());
+        }
+
+        for (column, row) in [
+            (edge, 40.0),
+            (edge - 0.3, 40.0),
+            (edge + 0.3, 40.0),
+            (40.0, edge + 0.2),
+            (edge, edge),
+        ] {
+            let h = cache.altitude(at(column, row)).unwrap();
+
+            assert!((h - column - 10.0 * row).abs() < 1e-6, "{column}, {row}: {h}");
+        }
+    }
+
+    #[test]
     fn altitudes_wrap_across_the_antimeridian() {
         let mut cache = KeptAltitudes::new(0, 20);
         // Two tiles at the ends of the world, west at 100 m, east at 900 m
@@ -309,6 +375,8 @@ mod tests {
         // Just west of it, on the copy before
         assert_eq!(cache.altitude(DVec2::new(-0.01, y)), Some(900.0));
         assert_eq!(cache.altitude(DVec2::new(0.99, y)), Some(900.0));
+        // On it, halfway between them
+        assert_eq!(cache.altitude(DVec2::new(1.0, y)), Some(500.0));
         assert_eq!(cache.altitude(DVec2::new(f64::NAN, y)), None);
         assert_eq!(cache.altitude(DVec2::new(f64::INFINITY, y)), None);
     }
