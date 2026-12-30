@@ -596,14 +596,13 @@ mod tests {
 
         let before = c.view();
         // A ground point 1000 m up, off the center: where it shows before and after the center's altitude changes
-        let p = before.position(c.center + DVec2::new(150.0, -90.0) / before.world_size, 0.0)
-            + DVec3::Z * 1000.0 * before.vertical;
+        let place = c.center + DVec2::new(150.0, -90.0) / before.world_size;
         let screen = |c: &Camera, view: &View| {
-            let m = c.center + DVec2::new(p.x, p.y) / before.world_size + before.center - c.center;
-            let q = view.position(m, 0.0) + DVec3::Z * 1000.0 * view.vertical;
-            let clip = view.view_proj * q.extend(1.0);
+            let (at, _) = view
+                .screen_point(place, 1000.0, 0.0, (c.width, c.height))
+                .expect("in front of the camera");
 
-            DVec2::new(clip.x / clip.w, clip.y / clip.w)
+            at
         };
         let a = screen(&c, &before);
 
@@ -612,7 +611,7 @@ mod tests {
         let after = c.view();
         let b = screen(&c, &after);
 
-        assert!((a - b).length() * c.width < 0.05, "{a} {b}");
+        assert!((a - b).length() < 0.01, "{a} {b}");
         assert!((c.elevation - 950.0).abs() < 1e-9);
     }
 
@@ -1115,16 +1114,13 @@ mod tests {
     #[test]
     fn turning_around_a_point_keeps_it_on_screen() {
         // A roof 60 m up, off the center of a tilted camera over ground at 35 m: turned and tilted around, it stays put
-        // (to a hundredth of a pixel: the metres per Mercator unit follow the latitude of the center as it moves)
         let screen = |c: &Camera, m: DVec2, altitude: f64| {
-            let view = c.view();
-            let p = view.position(m, 0.0) + DVec3::Z * altitude * view.vertical;
-            let clip = view.view_proj * p.extend(1.0);
+            let (at, _) = c
+                .view()
+                .screen_point(m, altitude, 0.0, (c.width, c.height))
+                .expect("in front of the camera");
 
-            DVec2::new(
-                f64::midpoint(clip.x / clip.w, 1.0) * c.width,
-                (1.0 - clip.y / clip.w) / 2.0 * c.height,
-            )
+            at
         };
         let mut c = camera();
 
@@ -1158,18 +1154,34 @@ mod tests {
             .into_iter()
             .flat_map(|x| [min.y, max.y].map(|y| DVec2::new(x, y)))
             .flat_map(|m| [fit.bottom, fit.top].map(|h| (m, h)))
-            .map(|(m, h)| {
-                let p = view.position(m, 0.0);
-                let clip = view.view_proj * DVec4::new(p.x, p.y, p.z + h * view.vertical, 1.0);
-
-                (clip.w > 0.0).then(|| {
-                    DVec2::new(
-                        f64::midpoint(clip.x / clip.w, 1.0) * c.width,
-                        f64::midpoint(-clip.y / clip.w, 1.0) * c.height,
-                    )
-                })
-            })
+            .map(|(m, h)| view.screen_point(m, h, 0.0, (c.width, c.height)).map(|(at, _)| at))
             .collect()
+    }
+
+    #[test]
+    fn a_tall_box_over_a_whole_country_is_framed_with_its_top() {
+        // France under 200 km of air: the top of its north, by the scale there, still within the padding
+        let fit = FitBox {
+            west: -5.0,
+            south: 42.0,
+            east: 8.0,
+            north: 51.0,
+            bottom: 0.0,
+            top: 200_000.0,
+        };
+        let mut c = Camera::new(2.0, 46.0, 5.0);
+
+        (c.width, c.height) = (1200.0, 800.0);
+
+        let framed = c.fitted(fit, [20.0; 4], 0.0, 0.0, 0.0).expect("a box");
+        // How far the nearest corner is from the padding: none past it, one on it
+        let nearest = corners_on_screen(&framed, fit)
+            .into_iter()
+            .map(|at| at.expect("in front of the camera"))
+            .flat_map(|at| [at.x - 20.0, 1180.0 - at.x, at.y - 20.0, 780.0 - at.y])
+            .fold(f64::INFINITY, f64::min);
+
+        assert!((0.0..0.1).contains(&nearest), "{nearest} px");
     }
 
     #[test]

@@ -145,7 +145,7 @@ impl View {
     pub fn measure_volume(&self, frustum: &Frustum, volume: &Volume) -> Option<Seen> {
         // The height of the ground at the view's center, which a volume on the ground stands at
         let ground = if volume.on_ground {
-            self.lift / self.pixels_per_metre(volume.center.y)
+            self.lift / self.vertical
         } else {
             0.0
         };

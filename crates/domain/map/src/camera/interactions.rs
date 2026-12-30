@@ -5,7 +5,8 @@ use super::{Camera, MAX_LAT};
 use glam::DVec2;
 use isard_geodesy::crs::{lon_lat, mercator};
 
-/// Times the height of the new center is taken again by `settle_elevation`: each divides the error by some hundreds
+/// Times the height of the new center is taken again by `settle_elevation`: each divides the error by a hundred at
+/// least, up to the greatest pitch
 const SLIDE_STEPS: usize = 3;
 
 impl Camera {
@@ -97,7 +98,8 @@ impl Camera {
         let (east, north) = (east * turn_cos + north * turn_sin, north * turn_cos - east * turn_sin);
 
         self.center = view.plane_mercator(DVec2::new(pivot_at.x + east, pivot_at.y - north));
-        self.elevation = (pivot_height + up) / view.vertical;
+        // By the scale at the new center, which the next view places it by
+        self.elevation = (pivot_height + up) / view.pixels_per_metre_at(self.center);
         self.clamp();
     }
 
@@ -238,8 +240,7 @@ mod tests {
 
             camera.settle_elevation(950.0);
             for (a, b) in before.iter().zip(shown(&camera)) {
-                // Web Mercator's scale follows the latitude of the center: a few hundredths of a pixel
-                assert!((*a - b).length() < 0.1, "{:?}: {a} {b}", camera.plane);
+                assert!((*a - b).length() < 1e-3, "{:?}: {a} {b}", camera.plane);
             }
         }
     }
@@ -254,8 +255,35 @@ mod tests {
 
             let after = on_screen(&camera, &camera.view(), pivot, altitude);
 
-            assert!((before - after).length() < 0.1, "{:?}: {before} {after}", camera.plane);
+            assert!((before - after).length() < 1e-3, "{:?}: {before} {after}", camera.plane);
         }
+    }
+
+    #[test]
+    fn mountains_far_from_the_center_stay_on_screen_as_the_camera_turns_or_settles() {
+        // The whole Alps in view: some degrees of latitude, over which the scale of heights changes by several percent
+        let mut camera = Camera::new(7.0, 44.0, 7.5);
+
+        (camera.width, camera.height, camera.pitch) = (1200.0, 800.0, 40.0);
+        camera.elevation = 3000.0;
+
+        let (pivot, altitude) = (mercator(8.0, 46.5), 4500.0);
+        let shown = |camera: &Camera| on_screen(camera, &camera.view(), pivot, altitude);
+        let before = shown(&camera);
+
+        camera.rotate_around(pivot, altitude, 120.0, 10.0);
+        assert!(
+            (shown(&camera) - before).length() < 1e-3,
+            "turned: {before} {}",
+            shown(&camera)
+        );
+
+        camera.settle_elevation(500.0);
+        assert!(
+            (shown(&camera) - before).length() < 1e-3,
+            "settled: {before} {}",
+            shown(&camera)
+        );
     }
 
     #[test]

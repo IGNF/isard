@@ -7,8 +7,8 @@ use isard_geodesy::crs::{lon_lat, longitude_near};
 use isard_geodesy::projection::Projection;
 
 /// Times at most the height of the surface at an altitude is taken again where a ray meets it, on the plane
-/// (`Camera::ground_at`): each divides the error by some hundreds, a ray grazing the ground needs a few
-const PLANE_STEPS: usize = 6;
+/// (`Camera::ground_at`): two or three are enough for most rays, a ray grazing the ground needs more
+const PLANE_STEPS: usize = 32;
 
 /// Root of `f` (3 unknowns, 3 equations in pixels) from `start` by Newton's method, the Jacobian by finite steps of
 /// `step` (about a pixel's worth of each unknown); None if it does not come within a thousandth of a pixel
@@ -96,7 +96,8 @@ impl Camera {
 
             Some(view.plane_mercator(DVec2::new(p.x, p.y)))
         };
-        // The height taken at the center, then where the ray met it, and again until it no longer changes
+        // The height taken at the center, then where the ray met it, and again until it no longer changes; None where it
+        // never settles, in the last pixel under the horizon
         let plane = || {
             let mut h = at_center;
 
@@ -110,7 +111,7 @@ impl Camera {
                 h = there;
             }
 
-            on_plane(h)
+            None
         };
 
         if f >= 1.0 {
