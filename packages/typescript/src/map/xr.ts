@@ -292,7 +292,7 @@ const webGpuPresenter = async (
         viewport.width,
         viewport.height,
         // The engine takes OpenGL's depth, a WebGPU session gives WebGPU's
-        ...webglDepth(view.projectionMatrix),
+        ...Array.from(view.projectionMatrix, webglDepth(view.projectionMatrix)),
         ...view.transform.inverse.matrix,
       ]);
       const layers = Uint32Array.from(images, ({ image }) => image.getViewDescriptor().baseArrayLayer ?? 0);

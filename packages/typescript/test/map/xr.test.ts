@@ -462,7 +462,7 @@ describe('immersive session', () => {
       0,
     ];
 
-    webglDepth(webGpu).forEach((value, k) => {
+    Array.from(webGpu, webglDepth(webGpu)).forEach((value, k) => {
       expect(value).toBeCloseTo(openGl[k] ?? Number.NaN, 9);
     });
   });

@@ -8,7 +8,7 @@
 //! - `geoplateforme`: the Géoplateforme's WMTS and WMS layers as tile templates, its raster basemaps
 //!   (`isard_layers::xyz::geoplateforme`)
 //! - `style`: a style's values read one at a time (`cssColor`, `valueAtZoom`, `zoomStops`)
-//! - `template`: whether a raster's URL is a COG's or a GeoPackage's
+//! - `template`: whether a raster's URL is a COG's or a `GeoPackage`'s
 //! - `time`: a series of steps (`stepAtOrBefore`), the sun's position (`sunPosition`)
 //! - `widgets`: what the SDK's controls show (`scaleBar`, `lengthLabel`; `isard_widgets`)
 

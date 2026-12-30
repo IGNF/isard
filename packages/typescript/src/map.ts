@@ -1360,7 +1360,9 @@ export class GeoMap extends GeoMapApi {
    * of the frame (`frame.matrixAt`); under `before` if given. A three.js scene: `isard/three`
    */
   addCustomLayer(layer: CustomLayerInterface, options: { before?: Layer } = {}): CustomLayer {
-    const custom = new CustomLayer(this, layer, (lon, lat, altitude) => this.engines.customMatrix(lon, lat, altitude));
+    const custom = new CustomLayer(this, layer, this, (lon, lat, altitude) =>
+      this.engines.customMatrix(lon, lat, altitude),
+    );
 
     return this.place(custom, options.before);
   }

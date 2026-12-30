@@ -65,7 +65,6 @@ Engine.modelFeature
 Engine.modelIfc
 Engine.modelInstance
 Engine.networkStats
-Engine.pan
 Engine.patternPlaces
 Engine.placedArrived
 Engine.placedFailed

@@ -1,7 +1,7 @@
 /** The page's own WebGPU drawing as a layer, called in every frame with the map's matrices and targets */
 
 import type { GeoMap } from '../map.ts';
-import type { LonLat, Point } from '../types.ts';
+import type { LayerHost, LonLat, Point } from '../types.ts';
 import { webglDepth } from '../util/clip-depth.ts';
 import { report } from '../util/report.ts';
 import type { Camera, CanvasTarget, CustomTarget, Engine } from '../wasm/isard_webgpu.js';
@@ -99,12 +99,13 @@ export class CustomLayer extends Layer {
 
   /** @internal */
   constructor(
-    private readonly owner: GeoMap,
+    map: LayerHost,
     /** The application's object */
     readonly implementation: CustomLayerInterface,
+    private readonly owner: GeoMap,
     matrix: CustomMatrix,
   ) {
-    super(owner);
+    super(map);
     this.matrix = matrix;
   }
 
@@ -169,7 +170,11 @@ export class CustomLayer extends Layer {
   private readonly drawCanvas = (target: CanvasTarget): HTMLCanvasElement | OffscreenCanvas | undefined => {
     try {
       return this.implementation.renderCanvas?.({
-        matrixAt: (lonLat, altitude = 0) => Float32Array.from(webglDepth(this.matrixAt(lonLat, altitude))),
+        matrixAt: (lonLat, altitude = 0) => {
+          const matrix = this.matrixAt(lonLat, altitude);
+
+          return matrix.map(webglDepth(matrix));
+        },
         camera: target.camera,
         width: target.width,
         height: target.height,
