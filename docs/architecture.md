@@ -194,7 +194,7 @@ nor in the WebAssembly module):
 The raster tile loader (`setTileLoader`, `TileLoaderLike`: `decodeImage`, `decodePixels`, `abort`) is the page's port of
 the same kind: the tiles whose edges or pixels are read are decoded in the page's workers.
 
-The native application is a host of the same crates: a pool of threads makes its HTTPS requests, with a cache on disk,
+The native application is a host of the same crates: a pool of threads makes its HTTPS requests, with an HTTP cache on disk,
 and others decode its images and run the tasks the page gives its workers, through the same code. Each answer wakes the
 event loop, which runs the engine's tasks and asks for a frame, one a display refresh at most, as a page's. It draws
 through wgpu, or on Metal without it (`--backend metal`). Its tests draw scenes headless and compare them with their

@@ -73,6 +73,14 @@ fn without_dots(path: &str) -> String {
     format!("{root}{}", kept.join("/"))
 }
 
+/// The scheme and the server of `url` (`https://host:8080`), empty when it names none
+#[must_use]
+pub fn origin(url: &str) -> &str {
+    let server = Parts::of(url).authority;
+
+    server.map_or("", |server| &url[..url.find("//").map_or(0, |i| i + 2) + server.len()])
+}
+
 /// `uri` resolved against `base`, the URL of the document holding it, as a browser does (RFC 3986, 5.2.2): as it is
 /// with a scheme, else what it leaves out taken from `base`. A `\\` in its path is read as `/` (tilesets written on
 /// Windows)
@@ -285,6 +293,11 @@ mod tests {
         assert_eq!(
             resolve("https://h.org/a/t.vpc?k=1", "x.copc.laz"),
             "https://h.org/a/x.copc.laz"
+        );
+        assert_eq!(resolve("https://h.org/a/t", "//o.org/x"), "https://o.org/x");
+        assert_eq!(
+            resolve("https://h.org/a/t", "/login?next=https://o.org"),
+            "https://h.org/login?next=https://o.org"
         );
     }
 

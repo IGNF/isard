@@ -1264,6 +1264,7 @@ dependencies = [
 name = "isard-system"
 version = "2.38.1"
 dependencies = [
+ "criterion",
  "image",
  "js-sys",
  "objc2 0.6.5",

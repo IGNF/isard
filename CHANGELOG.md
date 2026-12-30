@@ -380,6 +380,20 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- Natively, the network's cache follows HTTP (RFC 9111) instead of giving back any answer it holds, whatever its age:
+  `Cache-Control` (`max-age`, `no-store`, `no-cache`, `must-revalidate`, `stale-while-revalidate`), `Expires`, `Age` and
+  `Vary` are read, an expired answer is asked again with its `ETag` and `Last-Modified`, a stale one is given while it
+  is asked again, and offline the answer kept is given unless its server forbids it. An answer without a lifetime is
+  fresh for a tenth of the time since its last change, or for an hour. A range of a file that changed since is asked
+  again, one reached through a redirect is kept no longer than the redirect allows, and a server that fails or takes more
+  than a second does not hold up what is kept. The disk cache holds 1 GB and deletes its least recently used entries; an answer
+  larger than an eighth of it is not kept, and a write that fails is reported once.
+  `Network::new` without a folder keeps its answers in memory (64 MB); `Network::with_cache` takes the application's
+  own `Cache` (a new port of `isard-system`), a `native::cache::DiskCache` of another budget, or none
+  (`isard-native --no-cache`). `Request::reload` goes past the cache natively too. The files of the cache before are
+  neither read nor deleted: delete the folder once (`~/Library/Caches/isard-native`, `~/.cache/isard-native`,
+  `%LOCALAPPDATA%\isard-native`) to get their space back.
+
 - `isard reproject` averages the source's pixels when the target's are coarser, instead of reading the four around each
   center, and weighs the other neighbours beside a pixel without data, as `gdalwarp` does; colors weigh by their alpha,
   and a mean that falls on the no-data value moves to the value beside it. Four bands are RGBA only where the file
