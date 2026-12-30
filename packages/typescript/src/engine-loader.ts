@@ -9,46 +9,19 @@ import type { GeoMapOptions } from './types.ts';
 import { absoluteUrl } from './util/absolute-url.ts';
 import { compileModule } from './util/compile.ts';
 import { touchScreen } from './util/device.ts';
-import type {
-  Camera,
-  checkNetwork,
-  circleRing,
-  Engine,
-  FeatureExpressions,
-  isStreet,
-  isWoodland,
-  lampHead,
-  lampLight,
-  loadVectorStyle,
-  StyleRasters,
-  tileKeyBounds,
-  treeInstances,
-  treeSpacing,
-} from './wasm/isard_webgpu.js';
+import type { Camera, Engine } from './wasm/isard_webgpu.js';
 
 /** The class of the engine: made asynchronously, its device asked for (it has no constructor); its statics */
 export type EngineClass = Pick<typeof Engine, 'customMatrix' | 'geoidHeight'> & {
   create: (canvas: HTMLCanvasElement, redraw: () => void, antialias?: boolean) => Promise<Engine>;
 };
 
-/** The engine loaded: its compiled module and its class */
-export interface Bindings {
+/** The engine loaded: its compiled module, its class, and the module's calls that need no engine (a map's device may be
+ * lost meanwhile) */
+export type Bindings = Omit<typeof import('./wasm/isard_webgpu.js'), 'Engine'> & {
   module: WebAssembly.Module;
   Engine: EngineClass;
-  /** The module's calls that need no engine (a map's device may be lost meanwhile) */
-  loadVectorStyle: typeof loadVectorStyle;
-  StyleRasters: typeof StyleRasters;
-  FeatureExpressions: typeof FeatureExpressions;
-  isStreet: typeof isStreet;
-  tileKeyBounds: typeof tileKeyBounds;
-  isWoodland: typeof isWoodland;
-  treeSpacing: typeof treeSpacing;
-  treeInstances: typeof treeInstances;
-  lampHead: typeof lampHead;
-  lampLight: typeof lampLight;
-  circleRing: typeof circleRing;
-  checkNetwork: typeof checkNetwork;
-}
+};
 
 /**
  * isard draws through WebGPU only: rejects, before the engine is downloaded, where the browser gives no adapter (no
@@ -230,22 +203,7 @@ export const loadEngine = (url: string | URL): Promise<Bindings> => {
 
     await bindings.default({ module_or_path: module });
 
-    loaded = {
-      module,
-      Engine: bindings.Engine as unknown as EngineClass,
-      loadVectorStyle: bindings.loadVectorStyle,
-      StyleRasters: bindings.StyleRasters,
-      FeatureExpressions: bindings.FeatureExpressions,
-      isStreet: bindings.isStreet,
-      tileKeyBounds: bindings.tileKeyBounds,
-      isWoodland: bindings.isWoodland,
-      treeSpacing: bindings.treeSpacing,
-      treeInstances: bindings.treeInstances,
-      lampHead: bindings.lampHead,
-      lampLight: bindings.lampLight,
-      circleRing: bindings.circleRing,
-      checkNetwork: bindings.checkNetwork,
-    };
+    loaded = { ...bindings, module, Engine: bindings.Engine as unknown as EngineClass };
 
     return loaded;
   })().catch((error: unknown) => {
@@ -408,9 +366,18 @@ export const startTaskPool = (
   );
 
 /** The engine of a map that has none, destroyed or while its device is lost: every method a no-op returning
- * undefined, but the camera (the last one set: the next engine takes it) and the bounds, which late callers read */
+ * undefined, but the camera (the last one set: the next engine takes it) and the answers their callers read at once,
+ * empty: a method whose result is indexed or walked without a test needs its own here */
 export const destroyedEngine = (camera: Camera): Engine => {
   const state = { camera };
+  const answers: Partial<Engine> = {
+    bounds: () => [-180, -85, 180, 85],
+    memory: () => new Float64Array(),
+    gpuTimings: () => new Float64Array(),
+    stats: () => [],
+    // What stands behind the camera: a `Panel` hides
+    localMatrix: () => new Float32Array(16),
+  };
 
   return new Proxy(
     {},
@@ -427,9 +394,8 @@ export const destroyedEngine = (camera: Camera): Engine => {
             state.camera = { ...state.camera, ...Object.fromEntries(given) };
           };
         }
-        if (name === 'bounds') return () => [-180, -85, 180, 85];
 
-        return () => undefined;
+        return Reflect.get(answers, name) ?? (() => undefined);
       },
     },
   ) as Engine;
