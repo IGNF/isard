@@ -22,7 +22,7 @@ metal = ["dep:naga", "naga/msl-out", "dep:objc2", "dep:objc2-foundation", "dep:o
 [dependencies]
 # The version wgpu uses: the same parsing and validation of the WGSL as wgpu's; the modules' resources read from it
 # (`reflect`), the modules translated to Metal's language on Metal
-naga = { version = "=30.0.2", features = ["wgsl-in"], optional = true }
+naga = { version = "=31.0.1", features = ["wgsl-in"], optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # The browser's WebGPU
