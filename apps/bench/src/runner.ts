@@ -522,7 +522,7 @@ button.onclick = async () => {
   window.benchResults = rounds.map((r) => r.results);
 };
 
-// The scenario's title and description, and the link to the other one
+// The scenario's title and description, and the links to the others
 element('title', HTMLHeadingElement).textContent = SPEC.title;
 element('description', HTMLParagraphElement).textContent = SPEC.description;
 

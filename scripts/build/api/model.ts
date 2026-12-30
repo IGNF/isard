@@ -16,7 +16,6 @@ export {
   joined,
   kebab,
   lowerFirst,
-  NONE,
   type Param,
   type Signature,
   snake,

@@ -53,7 +53,7 @@ export const SCENES: Record<SceneName, Scene> = {
 /** The IGN's Bâtiments 3D, through the benchmark's server: its own answers the pages of a few origins only */
 export const BUILDINGS = `${location.origin}/proxy/bat3/tileset.json`;
 
-/** Their color by their height to the eaves (`hauteur`, metres): the same ramp for both engines */
+/** Their color by their height to the eaves (`hauteur`, metres): the same ramp for every engine */
 export const buildingColor = (height: unknown): string => {
   const h = typeof height === 'number' ? height : 0;
 
@@ -69,7 +69,7 @@ export const buildingColor = (height: unknown): string => {
 export const LIDAR =
   'https://data.geopf.fr/telechargement/download/LiDARHD-NUALID/NUALHD_1-0__LAZ_LAMB93_KE_2025-06-06/LHD_FXX_0652_6862_PTS_LAMB93_IGN69.copc.laz';
 
-/** What both engines draw of the points: their budget, size (CSS pixels) and screen-space error */
+/** What every engine draws of the points: their budget, size (CSS pixels) and screen-space error */
 export const POINTS = { budget: 2_000_000, size: 2, error: 1.5 };
 
 /** The relief's layers for iTowns, as its Géoplateforme examples set them: the SRTM3 far away, the RGE ALTI (HIGHRES,

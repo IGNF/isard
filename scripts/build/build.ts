@@ -63,9 +63,9 @@ const strip = profile ? ['-g'] : ['--strip-debug', '--strip-producers'];
 const wasmOpt = join(root, 'node_modules/.bin/wasm-opt');
 const optimized: Promise<unknown>[] = [];
 
-for (const { name, crate, cargo, bindgen = [], why } of MODULES) {
+for (const { name, crate, bindgen = [], why } of MODULES) {
   console.log(`── ${name}: ${why}`);
-  await $`cargo build ${cargo} --target wasm32-unknown-unknown --release`;
+  await $`cargo build -p ${crate.replaceAll('_', '-')} --target wasm32-unknown-unknown --release`;
   await $`wasm-bindgen --target web ${bindgen} --out-dir ${bindings} --out-name ${name} target/wasm32-unknown-unknown/release/${crate}.wasm`;
   // Not started yet: Bun runs a `$` command once it is awaited, so all of them run at once after the last module
   optimized.push($`bun --bun ${wasmOpt} -O3 ${features} ${strip} ${wasmOf(name)} -o ${wasmOf(name)}`);

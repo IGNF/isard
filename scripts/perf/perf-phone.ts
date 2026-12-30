@@ -22,7 +22,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import puppeteer, { type CDPSession, KnownDevices } from 'puppeteer-core';
 import { readArgs } from '../shared/args.ts';
-import { proxyFlags, systemChrome } from '../shared/chrome.ts';
+import { gpuFlags, proxyFlags, systemChrome } from '../shared/chrome.ts';
 import { takeMeasureLock } from '../shared/measure-lock.ts';
 import { serveFiles } from '../shared/server.ts';
 
@@ -63,7 +63,7 @@ const browser = await puppeteer.launch({
   executablePath: systemChrome(),
   args: [
     '--no-sandbox',
-    '--enable-unsafe-webgpu',
+    ...gpuFlags(undefined),
     '--ignore-gpu-blocklist',
     // One renderer process: the page's
     '--renderer-process-limit=1',

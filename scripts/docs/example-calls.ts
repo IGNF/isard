@@ -15,7 +15,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import puppeteer, { type Target } from 'puppeteer-core';
 import { readArgs } from '../shared/args.ts';
-import { proxyFlags, systemChrome } from '../shared/chrome.ts';
+import { gpuFlags, proxyFlags, systemChrome } from '../shared/chrome.ts';
 import { serveFiles } from '../shared/server.ts';
 
 const root = join(import.meta.dir, '../..');
@@ -119,7 +119,7 @@ const bundled = (source: string) =>
 const { origin, stop } = serveFiles(root);
 const browser = await puppeteer.launch({
   executablePath: systemChrome(),
-  args: ['--no-sandbox', '--enable-unsafe-webgpu', '--ignore-gpu-blocklist', ...proxyFlags()],
+  args: ['--no-sandbox', ...gpuFlags(undefined), '--ignore-gpu-blocklist', ...proxyFlags()],
   defaultViewport: { width: 1024, height: 640, deviceScaleFactor: 1 },
 });
 

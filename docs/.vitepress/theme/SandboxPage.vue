@@ -177,7 +177,9 @@ const compiled = async (): Promise<Record<string, string>> => {
   return Object.fromEntries([...outputs, ...json]);
 };
 
-/** A new page for the run, in place of the last; its blobs revoked when it goes */
+/** A new page for the run, in place of the last; its blobs revoked when it goes. It has the site's origin (no `sandbox`
+ * attribute): its modules are blobs of this page. The site holds no session nor secret, and a link's code runs only once
+ * Run is pressed */
 const replaceFrame = (title: string, page: string, made: string[]) => {
   const next = document.createElement('iframe');
 

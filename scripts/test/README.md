@@ -17,6 +17,9 @@
 | `public-surface.ts` | its header | the package's public names, compared by `public-surface.test.ts` |
 | `vector-pick-fixture.ts` | `bun run test:pick` (after `bun run build`; `--write` records it again) | the vector tiles' picking contract (`tests/fixtures/vector-pick.json`): the feature `pickFeature` gives at fixed points of the `vector` and `vector-3d` examples; checks by default; run by `bun run check --visual` and the CI's first visual runner |
 | `check.ts` | `bun run check [steps] [--visual]` | the CI's checks in their order, each run whatever the last gave (the fuzz targets, cargo-deny and the bill of materials are the CI's alone) |
+| `geopackage-elevations-fixture.py` | its header | GeoPackages of elevations written and read back by GDAL, for the tests of isard's reader |
+| `fixture-corrections.ts`, `proj.ts`, `installed-version.ts`, `maplibre-views.ts` | used by the recorders and `maplibre.ts` | the corrected values of recorded fixtures, the release of PROJ and of an npm package for their provenance, the views compared with MapLibre |
+| `engine-exports.test.ts` | `bun test scripts/test` | the engine's exports against the list `tests/fixtures/engine-exports.txt` |
 
 Reading the output:
 

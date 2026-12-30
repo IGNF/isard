@@ -143,7 +143,7 @@ export type ViewerMessage =
   | { type: 'error'; message: string; id?: string };
 
 /** A message over `postMessage`: tagged, so that other messages of the page are left alone */
-export type PostedMessage = (HostMessage | ViewerMessage) & { isard: 1 };
+export type PostedMessage = (HostMessage | ViewerMessage) & { isard: typeof PROTOCOL_VERSION };
 
 /** An object, its members still to check */
 export const isRecord = (value: unknown): value is Record<string, unknown> =>

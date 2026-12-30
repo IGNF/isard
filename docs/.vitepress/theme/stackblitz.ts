@@ -32,7 +32,7 @@ const field = (form: HTMLFormElement, name: string, value: string) => {
 };
 
 /** The project's URL on the site, for a link's `href` and to know whether there is one */
-export const projectUrl = (slug: string, version: StackBlitzVersion): string =>
+const projectUrl = (slug: string, version: StackBlitzVersion): string =>
   withBase(`/stackblitz/${slug}/${version}.json`);
 
 /** Posts an example's project to StackBlitz (its POST API: no SDK), in a new tab */

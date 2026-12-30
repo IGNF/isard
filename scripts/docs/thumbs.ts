@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import puppeteer from 'puppeteer-core';
 import { EXAMPLES } from '../../docs/examples/catalog.ts';
 import { readArgs } from '../shared/args.ts';
-import { proxyFlags, systemChrome } from '../shared/chrome.ts';
+import { gpuFlags, proxyFlags, systemChrome } from '../shared/chrome.ts';
 import { serveFiles } from '../shared/server.ts';
 
 const root = join(import.meta.dir, '../..');
@@ -49,7 +49,7 @@ const browser = await puppeteer.launch({
   executablePath: systemChrome(),
   headless: true,
   args: [
-    '--enable-unsafe-webgpu',
+    ...gpuFlags(undefined),
     '--ignore-gpu-blocklist',
     '--hide-scrollbars',
     `--window-size=${WIDTH},${HEIGHT}`,

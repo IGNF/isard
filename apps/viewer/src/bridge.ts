@@ -3,7 +3,14 @@
  * (an iframe's parent, a webview) or `window.isardViewer.send`; messages to the host by POST, `postMessage` and the
  * listeners of `window.isardViewer.on`.
  */
-import { type HostMessage, isHostMessage, isRecord, type PostedMessage, type ViewerMessage } from './protocol.ts';
+import {
+  type HostMessage,
+  isHostMessage,
+  isRecord,
+  type PostedMessage,
+  PROTOCOL_VERSION,
+  type ViewerMessage,
+} from './protocol.ts';
 
 type Listener = (message: ViewerMessage) => void;
 
@@ -35,7 +42,7 @@ export class Bridge {
   ) {
     this.http = options.http;
     window.isardViewer = {
-      protocol: 1,
+      protocol: PROTOCOL_VERSION,
       send: (message) => this.receive(message),
       on: (type, listener) => {
         const set = this.listeners.get(type) ?? new Set<Listener>();
@@ -52,7 +59,7 @@ export class Bridge {
 
       const data = event.data;
 
-      if (!isRecord(data) || data.isard !== 1) return;
+      if (!isRecord(data) || data.isard !== PROTOCOL_VERSION) return;
 
       const { isard: _, ...message } = data;
 
@@ -95,8 +102,9 @@ export class Bridge {
     }
     const opener: Window | null = window.opener;
 
-    if (window.parent !== window) window.parent.postMessage({ isard: 1, ...message } satisfies PostedMessage, '*');
-    else opener?.postMessage({ isard: 1, ...message } satisfies PostedMessage, '*');
+    if (window.parent !== window)
+      window.parent.postMessage({ isard: PROTOCOL_VERSION, ...message } satisfies PostedMessage, '*');
+    else opener?.postMessage({ isard: PROTOCOL_VERSION, ...message } satisfies PostedMessage, '*');
     [message.type, '*'].forEach((type) => {
       this.listeners.get(type)?.forEach((listener) => {
         try {

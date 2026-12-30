@@ -51,6 +51,9 @@ export const checkUnusedModules = async (): Promise<boolean> => {
     .map((file) => file.replace(/^wasm\/(.*)_wasm\.js$/, '$1'))
     .sort();
   const unused = held.filter((name) => !CALLED_BY_A_MAP.includes(name));
+  // A map always calls its own module: not found, the search looked for the wrong files
+  if (!held.includes('isard_map')) throw new Error(`isard_map not found among the embedded modules of ${dist}`);
+
   const gzip = (Bun.gzipSync(Buffer.from(bundle), { level: 9 }).length / 1024).toFixed(1);
 
   console.log(`import { GeoMap } alone: ${gzip} KB gzipped, embedded modules: ${held.join(', ')}`);

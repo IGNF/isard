@@ -15,7 +15,7 @@ import { $ } from 'bun';
 
 const root = join(import.meta.dir, '../..');
 
-/** The crates without GPU, browser or I/O: the domain's and the graphic engine, drawn by any backend */
+/** The crates without GPU, browser or I/O: the domain's, the data and the graphic engine, drawn by any backend */
 const PURE = [
   'isard-geodesy',
   'isard-map',
@@ -24,6 +24,7 @@ const PURE = [
   'isard-widgets',
   'isard-analysis',
   'isard-graphic-engine',
+  'isard-data',
 ];
 /** What they never depend on */
 const FORBIDDEN =

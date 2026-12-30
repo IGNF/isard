@@ -161,14 +161,4 @@ writeFileSync(join(root, 'tests/fixtures/tactical.json'), `${JSON.stringify(fixt
 // As the repository formats its JSON
 Bun.spawnSync(['bunx', 'biome', 'format', '--write', 'tests/fixtures/tactical.json'], { cwd: root });
 
-// The time of the example's plan, to compare with the port's
-const plan = GRAPHICS as Omit<Case, 'what'>[];
-const rounds = 20_000;
-const start = performance.now();
-
-for (let i = 0; i < rounds; i++) {
-  for (const graphic of plan) tacticalGraphic(graphic.sidc, graphic.points, graphic.options);
-}
-console.log(
-  `${fixture.graphics.length} cases written; the example's plan (${plan.length} graphics): ${(((performance.now() - start) / rounds) * 1000).toFixed(2)} µs`,
-);
+console.log(`${fixture.graphics.length} cases written`);
