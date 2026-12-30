@@ -520,7 +520,7 @@ mod tests {
             } else {
                 DVec3::Z
             };
-            let p = base + up * 900.0 * view.vertical;
+            let p = base + up * 900.0 * view.pixels_per_metre_at(m);
             let clip = view.view_proj * p.extend(1.0);
             let (x, y) = (
                 f64::midpoint(clip.x / clip.w, 1.0) * c.width,
@@ -636,8 +636,6 @@ mod tests {
             assert!(f > 0.05 && f < 0.95, "zoom {zoom} pitch {pitch}: {f}");
 
             for altitude in [0.0, 2000.0] {
-                let h = altitude * view.vertical;
-
                 for (x, y) in [
                     (800.0, 450.0),
                     (20.0, 880.0),
@@ -655,7 +653,8 @@ mod tests {
                         assert!(lowest > altitude, "zoom {zoom} pitch {pitch} at ({x}, {y}): missed");
                         continue;
                     };
-                    let p = view.surface(m, h);
+                    let per_metre = view.pixels_per_metre_at(m);
+                    let p = view.surface(m, altitude * per_metre);
                     let clip = view.view_proj * p.extend(1.0);
                     let screen = DVec2::new(
                         (clip.x / clip.w + 1.0) * c.width / 2.0,
@@ -665,10 +664,10 @@ mod tests {
 
                     assert!(error < 0.05, "zoom {zoom} pitch {pitch} at ({x}, {y}): {error} px");
 
-                    let found = Camera::altitude_of(&view, view.surface(m, h + 500.0 * view.vertical));
+                    let found = Camera::altitude_of(&view, view.surface(m, (altitude + 500.0) * per_metre));
 
                     // Within a hundredth of a pixel
-                    assert!((found - altitude - 500.0).abs() * view.vertical < 0.01, "{found} m");
+                    assert!((found - altitude - 500.0).abs() * per_metre < 0.01, "{found} m");
                 }
             }
         }

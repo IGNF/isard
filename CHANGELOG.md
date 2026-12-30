@@ -521,6 +521,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- On a flat map, the altitudes read back from the screen (a point clicked on the relief, a measure, the ground under the
+  cursor) are right far north or south of the view's center: they were read by the scale at the center, 1 % off some
+  50 km from Paris, 5 to 9 % at the ends of a view of the whole of France.
+
 - Dashed lines of a MapLibre style with `line-cap: square` keep their dashes at their length, as MapLibre does: each
   was half a width longer at both ends, which filled the short gaps.
 

@@ -6,6 +6,10 @@ use glam::{DMat3, DVec2, DVec3, DVec4};
 use isard_geodesy::crs::{lon_lat, longitude_near};
 use isard_geodesy::projection::Projection;
 
+/// Times at most the height of the surface at an altitude is taken again where a ray meets it, on the plane
+/// (`Camera::ground_at`): each divides the error by some hundreds, a ray grazing the ground needs a few
+const PLANE_STEPS: usize = 6;
+
 /// Root of `f` (3 unknowns, 3 equations in pixels) from `start` by Newton's method, the Jacobian by finite steps of
 /// `step` (about a pixel's worth of each unknown); None if it does not come within a thousandth of a pixel
 fn newton(start: DVec3, step: DVec3, f: impl Fn(DVec3) -> DVec3) -> Option<DVec3> {
@@ -64,10 +68,12 @@ impl Camera {
     #[must_use]
     pub fn ground_at(&self, view: &View, x: f64, y: f64, altitude: f64) -> Option<DVec2> {
         let (a, b) = self.ray(view, x, y);
-        let h = altitude * view.vertical;
+        // The surface's height (pixels) at a point: on Web Mercator's plane, it grows with the latitude
+        let height_at = |m: DVec2| altitude * view.pixels_per_metre_at(m);
+        let at_center = altitude * view.vertical;
         let f = view.globe.factor;
         let sphere = || {
-            let (d, c, r) = (b - a, view.sphere_center(), view.globe.radius + h);
+            let (d, c, r) = (b - a, view.sphere_center(), view.globe.radius + at_center);
             let (qa, qb, qc) = (d.dot(d), 2.0 * d.dot(a - c), (a - c).length_squared() - r * r);
             let disc = qb * qb - 4.0 * qa * qc;
 
@@ -79,7 +85,7 @@ impl Camera {
 
             (t >= 0.0).then(|| view.sphere_to_mercator(a + d * t))
         };
-        let plane = || {
+        let on_plane = |h: f64| {
             let t = (a.z - h) / (a.z - b.z);
 
             if !(0.0..=1.0).contains(&t) || b.z >= a.z {
@@ -89,6 +95,22 @@ impl Camera {
             let p = a + (b - a) * t;
 
             Some(view.plane_mercator(DVec2::new(p.x, p.y)))
+        };
+        // The height taken at the center, then where the ray met it, and again until it no longer changes
+        let plane = || {
+            let mut h = at_center;
+
+            for _ in 0..PLANE_STEPS {
+                let m = on_plane(h)?;
+                let there = height_at(m);
+
+                if (there - h).abs() < 1e-4 {
+                    return Some(m);
+                }
+                h = there;
+            }
+
+            on_plane(h)
         };
 
         if f >= 1.0 {
@@ -106,10 +128,12 @@ impl Camera {
             plane().or_else(sphere)
         }?;
         let d = b - a;
-        let t = (view.surface(start, h) - a).dot(d) / d.length_squared();
+        let t = (view.surface(start, height_at(start)) - a).dot(d) / d.length_squared();
         let scale = DVec3::new(1.0 / view.world_size, 1.0 / view.world_size, 1.0 / d.length());
         let solved = newton(DVec3::new(start.x, start.y, t), scale, |u| {
-            view.surface(DVec2::new(u.x, u.y), h) - (a + d * u.z)
+            let m = DVec2::new(u.x, u.y);
+
+            view.surface(m, height_at(m)) - (a + d * u.z)
         });
 
         if let Some(u) = solved.filter(|u| u.z >= 0.0) {
@@ -151,17 +175,25 @@ impl Camera {
     }
 
     /// The ground point (Mercator) a point of the local frame stands over, and its altitude above it (metres,
-    /// exaggeration included): up the sphere's normal, the plane's vertical, or while blending their blend
+    /// exaggeration included): up the sphere's normal, the plane's vertical, or while blending their blend; by the
+    /// scale at that ground point's latitude, as the shaders place heights
     #[must_use]
     pub fn stand(view: &View, p: DVec3) -> (DVec2, f64) {
+        let (under, height) = Self::stand_in_pixels(view, p);
+
+        (under, height / view.pixels_per_metre_at(under))
+    }
+
+    /// `stand`, the height in pixels of the local frame
+    fn stand_in_pixels(view: &View, p: DVec3) -> (DVec2, f64) {
         let f = view.globe.factor;
         let sphere = || {
             (
                 view.sphere_to_mercator(p),
-                (p.distance(view.sphere_center()) - view.globe.radius) / view.vertical,
+                p.distance(view.sphere_center()) - view.globe.radius,
             )
         };
-        let plane = || (view.plane_mercator(DVec2::new(p.x, p.y)), p.z / view.vertical);
+        let plane = || (view.plane_mercator(DVec2::new(p.x, p.y)), p.z);
 
         if f >= 1.0 {
             return sphere();
@@ -170,14 +202,14 @@ impl Camera {
             return plane();
         }
 
-        // While blending, from the nearer one (unknowns: the ground point and the height in pixels)
-        let (start, h) = if f >= 0.5 { sphere() } else { plane() };
+        // While blending, from the nearer one (unknowns: the ground point and the height)
+        let (start, height) = if f >= 0.5 { sphere() } else { plane() };
         let scale = DVec3::new(1.0 / view.world_size, 1.0 / view.world_size, 1.0);
 
-        newton(DVec3::new(start.x, start.y, h * view.vertical), scale, |u| {
+        newton(DVec3::new(start.x, start.y, height), scale, |u| {
             view.surface(DVec2::new(u.x, u.y), u.z) - p
         })
-        .map_or((start, h), |u| (DVec2::new(u.x, u.y), u.z / view.vertical))
+        .map_or((start, height), |u| (DVec2::new(u.x, u.y), u.z))
     }
 
     /// The longitudes and latitudes the view covers (west, south, east, north, degrees): its edges' ground points at
