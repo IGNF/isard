@@ -1,9 +1,9 @@
 //! The map's camera methods of the public API (`map.setCamera`, `flyTo`, `fitBounds`…), declared once for every
 //! binding: each one the engine's call behind it, which takes the page's values as they are (`Partial<Camera>`, the
 //! options) and moves the camera through the navigation. Never compiled: wasm-facade reads it (`wasm-facade.toml`),
-//! isard's TypeScript target writes the methods into `GeoMap`'s generated base (`map.api.ts`) and the structs below
-//! (`Camera`, `FlyToOptions`…) as TypeScript interfaces (`types.api.ts`, which the engine's declarations import);
-//! a `keywords` struct's fields are also the Python methods' keywords.
+//! isard's TypeScript target writes the methods into `GeoMap`'s generated base (`generated/map.ts`) and the structs
+//! below (`Camera`, `FlyToOptions`…) as TypeScript interfaces (`generated/types.ts`, which the engine's declarations
+//! import); a `keywords` struct's fields are also the Python methods' keywords.
 
 /// `GeoMap`'s camera
 #[api(class, map_methods)]

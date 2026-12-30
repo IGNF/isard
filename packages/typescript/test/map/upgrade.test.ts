@@ -4,7 +4,7 @@
  */
 import { beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import type { Feature } from '../../src/data/features.ts';
-import { lidarHd, vpcFiles } from '../../src/lidar/pointclouds.api.ts';
+import { lidarHd, vpcFiles } from '../../src/generated/lidar/pointclouds.ts';
 import type { GeoMapOptions, MapEvents } from '../../src/types.ts';
 import { FakeEngine, GpuFakeEngine } from '../shared/fakes.ts';
 import { mapHarness } from '../shared/map-harness.ts';

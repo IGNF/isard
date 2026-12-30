@@ -1,8 +1,8 @@
 //! The page's geometry drawn with its own WGSL (`map.addShaderLayer`) in the public API, declared once for every
 //! binding: its options, its settings, its attributes, uniforms and textures by name. Never compiled: wasm-facade reads
-//! it (`wasm-facade.toml`), isard's TypeScript target writes the class from it (`layers/shader.api.ts`); the page's
-//! values become the engine's in `layers/shader.ts` (`converters`). The textures and uniforms are a ground layer's
-//! (`relief::api`).
+//! it (`wasm-facade.toml`), isard's TypeScript target writes the class from it (`generated/layers/shader.ts`); the
+//! page's values become the engine's in `layers/shader.ts` (`converters`). The textures and uniforms are a ground
+//! layer's (`relief::api`).
 
 /// The page's geometry drawn with its own WGSL among the layers (see `ShaderLayerOptions`); under `before` if given
 #[api(
@@ -14,8 +14,8 @@
     deps = "map: GeoMap",
     engine_add = "addShaderLayer",
     creation = "shaderCreation",
-    file = "layers/shader.api.ts",
-    converters = "./shader.ts",
+    file = "layers/shader.ts",
+    converters = "layers/shader.ts",
     types = "types.ts: LonLat"
 )]
 impl ShaderLayer {

@@ -2,8 +2,8 @@
  * (`labelFeatures`, tested in `isard_layers::labels::features`); made again when their style changes */
 import { describe, expect, spyOn, test } from 'bun:test';
 import { Icons } from '../../src/cartography/icons.ts';
-import { SymbolLayer, type SymbolOptions } from '../../src/cartography/symbols.api.ts';
 import { type Feature, parseColor } from '../../src/data/features.ts';
+import { SymbolLayer, type SymbolOptions } from '../../src/generated/cartography/symbols.ts';
 import '../shared/loaded-engine.ts';
 import { fakeAtlases } from './fake-atlases.ts';
 

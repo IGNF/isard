@@ -1,17 +1,17 @@
-/** The hand-written part of the photos and videos in the scene (`imagery/projected-image.api.ts`,
- * `imagery/video.api.ts`, declared in Rust): a photo read once into an image bitmap (at most `LARGEST` pixels a side,
- * as the GPU takes it), a video's element and its frames copied as they come (through a canvas where the device copies
- * no video: Firefox), a drone video's metadata downloaded, and the converters sending their places and images to the engine,
- * where each is one layer (`addSceneImage`). */
+/** The hand-written part of the photos and videos in the scene (`generated/imagery/projected-image.ts`,
+ * `generated/imagery/video.ts`, declared in Rust): a photo read once into an image bitmap (at most `LARGEST` pixels a
+ * side, as the GPU takes it), a video's element and its frames copied as they come (through a canvas where the device
+ * copies no video: Firefox), a drone video's metadata downloaded, and the converters sending their places and images to
+ * the engine, where each is one layer (`addSceneImage`). */
 
+import type { KlvFrame, ProjectorCamera } from '../generated/imagery/module.ts';
+import type { ProjectedImageOptions } from '../generated/imagery/projected-image.ts';
+import type { VideoOptions } from '../generated/imagery/video.ts';
+import type { Engine } from '../generated/wasm/isard_webgpu.js';
 import { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
 import { fetchOk } from '../util/fetch.ts';
 import { checkUrl } from '../util/requests.ts';
-import type { Engine } from '../wasm/isard_webgpu.js';
-import type { KlvFrame, ProjectorCamera } from './module.api.ts';
-import type { ProjectedImageOptions } from './projected-image.api.ts';
-import type { VideoOptions } from './video.api.ts';
 
 /** A corner of a quad in space: where it stands, and metres above the ground under the quad's middle (default 0) */
 export type QuadCorner = [lon: number, lat: number, height?: number];

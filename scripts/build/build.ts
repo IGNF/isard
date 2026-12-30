@@ -27,7 +27,7 @@ import { checkSizes } from './size.ts';
 import { checkUnusedModules } from './unused-modules.ts';
 
 const pkg = 'packages/typescript';
-const bindings = `${pkg}/src/wasm`;
+const bindings = `${pkg}/src/generated/wasm`;
 
 const root = join(import.meta.dir, '../..');
 const bin = join(process.env.CARGO_HOME ?? join(homedir(), '.cargo'), 'bin');
@@ -220,14 +220,17 @@ const buildPackage = async (): Promise<void> => {
   placeModules(join(compiled, 'typescript/src'), dist, dist);
   placeModules(join(compiled, 'ui/src'), join(dist, 'ui'), dist);
   rmSync(compiled, { recursive: true });
-  mkdirSync(join(dist, 'wasm'), { recursive: true });
+  mkdirSync(join(dist, 'generated/wasm'), { recursive: true });
   [...MODULES.map(({ name }) => name), ...[...EMBEDDED].map((name) => `${name}_wasm`)].forEach((name) => {
-    copyFileSync(join(root, bindings, `${name}.js`), join(dist, `wasm/${name}.js`));
+    copyFileSync(join(root, bindings, `${name}.js`), join(dist, `generated/wasm/${name}.js`));
 
     // Without `Symbol.dispose` (ES2025 lib), which fails the type check of applications on an older lib
     const declarations = readFileSync(join(root, bindings, `${name}.d.ts`), 'utf8');
 
-    writeFileSync(join(dist, `wasm/${name}.d.ts`), declarations.replace(/^\s*\[Symbol\.dispose\]\(\): void;\n/gm, ''));
+    writeFileSync(
+      join(dist, `generated/wasm/${name}.d.ts`),
+      declarations.replace(/^\s*\[Symbol\.dispose\]\(\): void;\n/gm, ''),
+    );
   });
   // After tsc: the workers it emitted module by module (imported for their types) are replaced by their bundles,
   // their modules leaving their declarations alone

@@ -1,7 +1,7 @@
 /** A swipe between layers (`GeoMap.setSwipe`) as the engine takes it */
 
+import type { SwipeOptions } from '../generated/types.ts';
 import type { Layer } from '../layers/layers.ts';
-import type { SwipeOptions } from '../types.api.ts';
 
 /** The ids of the layers the engine has */
 const idsOf = (layers: readonly Layer[] = []): Uint32Array =>

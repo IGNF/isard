@@ -7,11 +7,11 @@
  *
  *   bun scripts/test/public-surface.ts           (writes the file; --check: fail if it is not current)
  *
- * The generated files (`*.api.ts`) are read as the hand-written ones: run `bun run api` first. Documentation is not
- * part of the surface, nor the order of the members, nor the file a name is declared in: moving a type from a
- * hand-written file to a generated one changes nothing here, which is what the file is for (hand-written
- * TypeScript may be replaced by generated code, the surface kept). Python's surface is frozen the
- * same way by `packages/python/tests/test_surface.py`.
+ * The generated files (`src/generated/`) are read as the hand-written ones: run `bun run api` first. Documentation is
+ * not part of the surface, nor the order of the members, nor the file a name is declared in: moving a type from a
+ * hand-written file to a generated one changes nothing here, which is what the file is for (hand-written TypeScript may
+ * be replaced by generated code, the surface kept). Python's surface is frozen the same way by
+ * `packages/python/tests/test_surface.py`.
  */
 
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -231,14 +231,15 @@ const unexportedProps = (checker: ts.TypeChecker, exported: ts.Symbol[]): Record
   return found;
 };
 
-/** The keys of `ATTRIBUTES` (`element.api.ts`, generated): what `observedAttributes` lists */
+/** The keys of `ATTRIBUTES` (`generated/element.ts`, generated): what `observedAttributes` lists */
 const attributesOf = (checker: ts.TypeChecker, source: ts.SourceFile): string[] => {
   const table = source.statements
     .filter(ts.isVariableStatement)
     .flatMap((s) => [...s.declarationList.declarations])
     .find((d) => d.name.getText() === 'ATTRIBUTES');
 
-  if (!table) throw new Error('element.api.ts no longer has its ATTRIBUTES table: say here where the attributes are');
+  if (!table)
+    throw new Error('generated/element.ts no longer has its ATTRIBUTES table: say here where the attributes are');
 
   return checker
     .getPropertiesOfType(checker.getTypeAtLocation(table))
@@ -272,7 +273,7 @@ export const surface = (): Surface => {
   return {
     about: ABOUT,
     subpaths,
-    attributes: attributesOf(checker, sourceOf(join(PACKAGE, 'src/element.api.ts'))),
+    attributes: attributesOf(checker, sourceOf(join(PACKAGE, 'src/generated/element.ts'))),
     entries,
   };
 };

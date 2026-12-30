@@ -1,8 +1,9 @@
 //! The point cloud layer of the public API (`map.addPointCloud`), declared once for every binding: its options (its
 //! style's fields among them), its style, its questions to the engine, the files of a cloud cut in tiles and the
 //! ready-made options (`lidarHd`, `vpcFiles`). Never compiled: wasm-facade reads it (`wasm-facade.toml`), isard's
-//! TypeScript target writes the class from it (`lidar/pointclouds.api.ts`). The engine reads the rest: the format by the
-//! URL, the files of a VPC or of `LiDAR HD`, the requests' rate (`layer::Opened`), the style (`style::PointCloudStyle`)
+//! TypeScript target writes the class from it (`generated/lidar/pointclouds.ts`). The engine reads the rest: the format
+//! by the URL, the files of a VPC or of `LiDAR HD`, the requests' rate (`layer::Opened`), the style
+//! (`style::PointCloudStyle`)
 
 /// A point cloud: a COPC file (LAZ 1.4 with an octree, read by HTTP range requests, as the IGN distributes `LiDAR HD`),
 /// many of them (a survey cut in tiles, opened as the camera moves: `files`, or a Virtual Point Cloud listing them,
@@ -16,9 +17,9 @@
     options = "PointCloudOptions",
     deps = "map: GeoMap",
     engine_add = "addPointCloud",
-    file = "lidar/pointclouds.api.ts",
-    converters = "../geodesy/page-crs.ts",
-    types = "geodesy/geodesy.api.ts: CrsLike; wasm/isard_webgpu.js: PointCloudStats, PointCloudInfo, PointCloudPoint"
+    file = "lidar/pointclouds.ts",
+    converters = "geodesy/page-crs.ts",
+    types = "generated/geodesy/geodesy.ts: CrsLike; generated/wasm/isard_webgpu.js: PointCloudStats, PointCloudInfo, PointCloudPoint"
 )]
 impl PointCloudLayer {
     /// How its points are drawn and loaded; a change gives some of it, the rest kept. Its classes' colors and its ramp

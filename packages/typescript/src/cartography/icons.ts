@@ -7,8 +7,8 @@
  * (`isard_graphic_engine::scene::text::layout_icon`).
  */
 
-import type { ImageOptions } from '../types.api.ts';
-import type { DecodeSheet, Engine, LoadedVectorStyle } from '../wasm/isard_webgpu.js';
+import type { ImageOptions } from '../generated/types.ts';
+import type { DecodeSheet, Engine, LoadedVectorStyle } from '../generated/wasm/isard_webgpu.js';
 
 /** RGBA pixels, straight alpha, row after row */
 export interface Pixels {

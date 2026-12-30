@@ -1,9 +1,9 @@
 /** The layers on the map: lines in space, rasters draped, map.add, removal */
 
 import { describe, expect, test } from 'bun:test';
-import { VectorLayer } from '../../src/cartography/vectors.api.ts';
 import { VectorTiles } from '../../src/cartography/vectortiles.ts';
 import type { Feature, FeatureCollection, Position } from '../../src/data/features.ts';
+import { VectorLayer } from '../../src/generated/cartography/vectors.ts';
 import type { Layer } from '../../src/layers/layers.ts';
 import type { Drape } from '../../src/types.ts';
 import type { FakeEngine } from '../shared/fakes.ts';

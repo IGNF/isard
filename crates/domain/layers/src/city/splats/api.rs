@@ -1,6 +1,6 @@
 //! What `map.addSplats` takes, declared once for every binding. Never compiled: wasm-facade reads it
-//! (`wasm-facade.toml`), isard's TypeScript target writes it next to the 3D Tiles layer it makes (`city/tiles3d.api.ts`).
-//! Its placing fields are read by `Placement`, which gives their defaults.
+//! (`wasm-facade.toml`), isard's TypeScript target writes it next to the 3D Tiles layer it makes
+//! (`generated/city/tiles3d.ts`). Its placing fields are read by `Placement`, which gives their defaults.
 
 /// How a file of splats is placed (`map.addSplats`)
 #[api(options)]

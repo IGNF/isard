@@ -2575,7 +2575,7 @@
     {
       "api": {
         "interface": true,
-        "types": "cartography/raster.api.ts: RasterLayer"
+        "types": "generated/cartography/raster.ts: RasterLayer"
       },
       "doc": "A raster layer draped on a 3D layer's faces (3D Tiles, extrusions, a vector tiles layer's buildings, models), as\nCesium's imagery on 3D Tiles: each point of a face takes the raster's color where it stands (its longitude and\nlatitude, whatever its height)",
       "fields": [
@@ -2666,10 +2666,10 @@
       "api": {
         "class": true,
         "component": "Effect",
-        "converters": "./effect.ts",
+        "converters": "map/effect.ts",
         "engine_add": "addEffect",
         "engine_remove": "removeEffect",
-        "file": "map/effect.api.ts",
+        "file": "map/effect.ts",
         "method": "addEffect",
         "options": "EffectOptions",
         "scene_object": true
@@ -2781,14 +2781,14 @@
       "api": {
         "base": "ExtrusionLayerBase",
         "class": true,
-        "converters": "./extrusions.ts",
+        "converters": "city/extrusions.ts",
         "deps": "map: GeoMap",
-        "file": "city/extrusions.api.ts",
+        "file": "city/extrusions.ts",
         "method": "addExtrusions",
         "options": "ExtrusionOptions",
         "rows": "polygons",
         "style": "ExtrusionStyle",
-        "types": "city/extrusions.ts: PolygonArrays, TileKey; networks/network.api.ts: NetworkLayer"
+        "types": "city/extrusions.ts: PolygonArrays, TileKey; generated/networks/network.ts: NetworkLayer"
       },
       "deps": [
         {
@@ -3190,7 +3190,7 @@
     },
     {
       "api": {
-        "file": "data/files.api.ts",
+        "file": "data/files.ts",
         "interface": true,
         "types": "data/files.ts: ShapefileParts"
       },
@@ -3268,7 +3268,7 @@
     },
     {
       "api": {
-        "file": "data/files.api.ts",
+        "file": "data/files.ts",
         "rename_all": "lowercase",
         "union": true
       },
@@ -4031,7 +4031,7 @@
         "deps": "map: GeoMap",
         "description": "flow",
         "engine_add": "addFlow",
-        "file": "weather/flow.api.ts",
+        "file": "weather/flow.ts",
         "map_layer": true,
         "method": "addFlow",
         "options": "FlowOptions",
@@ -4683,7 +4683,7 @@
           "api": {
             "ts": "string | URL"
           },
-          "doc": "The folder isard's files are served from: every `isard_*_bg.wasm` of the package's `dist/wasm`, and its worker,\n`decoder.worker.js`. One option for a bundler that moves them, the `…Url` options below for each one. `isard/vite` sets it for the whole page; default next to the module",
+          "doc": "The folder isard's files are served from: every `isard_*_bg.wasm` of the package's `dist`, and its worker,\n`decoder.worker.js`. One option for a bundler that moves them, the `…Url` options below for each one. `isard/vite` sets it for the whole page; default next to the module",
           "name": "assets_url",
           "type": "Option<Page>"
         },
@@ -5091,12 +5091,12 @@
     {
       "api": {
         "class": true,
-        "converters": "./ground.ts",
+        "converters": "relief/ground.ts",
         "creation": "groundCreation",
         "deps": "map: GeoMap",
         "description": "ground",
         "engine_add": "addGround",
-        "file": "relief/ground.api.ts",
+        "file": "relief/ground.ts",
         "map_layer": true,
         "method": "addGround",
         "options": "GroundOptions",
@@ -6641,7 +6641,7 @@
     {
       "api": {
         "interface": true,
-        "types": "layers/layers.ts: Layer; wasm/isard_webgpu.js: NetworkStats, PointCloudStats, RasterLayerStats, Tiles3dStats"
+        "types": "layers/layers.ts: Layer; generated/wasm/isard_webgpu.js: NetworkStats, PointCloudStats, RasterLayerStats, Tiles3dStats"
       },
       "doc": "A layer as it was at the end of the report: its kind, its mean GPU time a frame (ms, where measured), the GPU\nmemory it holds (bytes) and its counters (its `stats()`, the raster layers' `GeoMap.stats`)",
       "fields": [
@@ -7011,7 +7011,7 @@
     },
     {
       "api": {
-        "file": "defense/provider.api.ts",
+        "file": "defense/provider.ts",
         "interface": true
       },
       "doc": "A military symbol's image as its provider drew it",
@@ -7120,15 +7120,15 @@
     {
       "api": {
         "class": true,
-        "converters": "./symbols.ts",
-        "file": "defense/symbols.api.ts",
+        "converters": "defense/symbols.ts",
+        "file": "defense/symbols.ts",
         "generics": "P = Properties",
         "host": "addImage",
         "layer_group": "addMilitarySymbols",
         "options": "MilitarySymbolOptions",
         "placement": true,
         "prepare": "militaryIcons",
-        "types": "cartography/symbols.api.ts: SymbolLayer; data/features.ts: FeatureData, Styled; types.api.ts: Overlap; util/geojson.ts: Properties; defense/provider.api.ts: MilitarySymbolProvider"
+        "types": "generated/cartography/symbols.ts: SymbolLayer; data/features.ts: FeatureData, Styled; generated/types.ts: Overlap; util/geojson.ts: Properties; generated/defense/provider.ts: MilitarySymbolProvider"
       },
       "doc": "Points drawn as their military symbols (APP-6, MIL-STD-2525): their layer, its icons the images the provider drew\nfor their codes, placed as labels are (decluttered, standing at their height, their anchor on their point)",
       "kind": "class",
@@ -7316,12 +7316,12 @@
     {
       "api": {
         "class": true,
-        "converters": "./model-numbers.ts",
+        "converters": "city/model-numbers.ts",
         "creation": "modelFile",
         "deps": "map: GeoMap",
         "description": "models",
         "engine_add": "addModels",
-        "file": "city/models.api.ts",
+        "file": "city/models.ts",
         "map_layer": true,
         "method": "addModels",
         "options": "ModelOptions",
@@ -7702,16 +7702,16 @@
     {
       "api": {
         "class": true,
-        "converters": "./network.ts",
+        "converters": "networks/network.ts",
         "creation": "networkGeometry",
         "deps": "map: GeoMap",
         "description": "network",
         "engine_add": "addNetwork",
-        "file": "networks/network.api.ts",
+        "file": "networks/network.ts",
         "map_layer": true,
         "method": "addNetwork",
         "options": "NetworkOptions",
-        "types": "wasm/isard_webgpu.js: NetworkStats"
+        "types": "generated/wasm/isard_webgpu.js: NetworkStats"
       },
       "deps": [
         {
@@ -8377,14 +8377,14 @@
       "api": {
         "base": "PanoramasBase",
         "class": true,
-        "converters": "./panoramas.ts",
+        "converters": "imagery/panoramas.ts",
         "deps": "map: GeoMap",
         "engine_add": "addPanoramas",
-        "file": "imagery/panoramas.api.ts",
+        "file": "imagery/panoramas.ts",
         "map_layer": true,
         "method": "addPanoramas",
         "options": "PanoramaOptions",
-        "types": "imagery/module.api.ts: PanoramaPhoto"
+        "types": "generated/imagery/module.ts: PanoramaPhoto"
       },
       "deps": [
         {
@@ -8498,7 +8498,7 @@
     {
       "api": {
         "interface": true,
-        "types": "imagery/module.api.ts: PhotoShape"
+        "types": "generated/imagery/module.ts: PhotoShape"
       },
       "doc": "The options of `GeoMap.addPhoto`: a photo standing where it was taken, facing its way, its surface's shape\n(`PhotoShape`: flat or 360°, field of view, height, distance) made by isard's Rust (`isard-layers::imagery::photo`)",
       "fields": [
@@ -8891,15 +8891,15 @@
     {
       "api": {
         "class": true,
-        "converters": "../geodesy/page-crs.ts",
+        "converters": "geodesy/page-crs.ts",
         "deps": "map: GeoMap",
         "description": "pointcloud",
         "engine_add": "addPointCloud",
-        "file": "lidar/pointclouds.api.ts",
+        "file": "lidar/pointclouds.ts",
         "map_layer": true,
         "method": "addPointCloud",
         "options": "PointCloudOptions",
-        "types": "geodesy/geodesy.api.ts: CrsLike; wasm/isard_webgpu.js: PointCloudStats, PointCloudInfo, PointCloudPoint"
+        "types": "generated/geodesy/geodesy.ts: CrsLike; generated/wasm/isard_webgpu.js: PointCloudStats, PointCloudInfo, PointCloudPoint"
       },
       "deps": [
         {
@@ -9318,14 +9318,14 @@
       "api": {
         "base": "ProjectedImageBase",
         "class": true,
-        "converters": "./scene-images.ts",
+        "converters": "imagery/scene-images.ts",
         "deps": "map: GeoMap",
         "engine_add": "addSceneImage",
-        "file": "imagery/projected-image.api.ts",
+        "file": "imagery/projected-image.ts",
         "map_layer": true,
         "method": "addProjectedImage",
         "options": "ProjectedImageOptions",
-        "types": "imagery/module.api.ts: ProjectorCamera"
+        "types": "generated/imagery/module.ts: ProjectorCamera"
       },
       "deps": [
         {
@@ -9765,16 +9765,16 @@
       "api": {
         "base": "RasterLayerBase",
         "class": true,
-        "converters": "./raster.ts",
+        "converters": "cartography/raster.ts",
         "credits": "attribution",
         "deps": "map: GeoMap",
         "description": "raster",
         "engine_add": "addRaster",
-        "file": "cartography/raster.api.ts",
+        "file": "cartography/raster.ts",
         "map_layer": true,
         "method": "addRaster",
         "options": "RasterOptions",
-        "types": "util/color.ts: Ramp; geodesy/geodesy.api.ts: CrsLike; cartography/raster.ts: EngineSource",
+        "types": "util/color.ts: Ramp; generated/geodesy/geodesy.ts: CrsLike; cartography/raster.ts: EngineSource",
         "values": "engineValues"
       },
       "deps": [
@@ -10071,7 +10071,7 @@
     {
       "api": {
         "interface": true,
-        "types": "cartography/raster.api.ts: RasterLayer"
+        "types": "generated/cartography/raster.ts: RasterLayer"
       },
       "doc": "A raster layer shown where another one's tiles are (`RasterMask`)",
       "fields": [
@@ -10501,12 +10501,12 @@
     {
       "api": {
         "class": true,
-        "converters": "./shader.ts",
+        "converters": "layers/shader.ts",
         "creation": "shaderCreation",
         "deps": "map: GeoMap",
         "description": "shader",
         "engine_add": "addShaderLayer",
-        "file": "layers/shader.api.ts",
+        "file": "layers/shader.ts",
         "map_layer": true,
         "method": "addShaderLayer",
         "options": "ShaderLayerOptions",
@@ -11052,7 +11052,7 @@
         "deps": "map: GeoMap",
         "description": "streetWind",
         "engine_add": "addStreetWind",
-        "file": "weather/street-wind.api.ts",
+        "file": "weather/street-wind.ts",
         "map_layer": true,
         "method": "addStreetWind",
         "options": "StreetWindOptions",
@@ -11410,9 +11410,9 @@
       "api": {
         "base": "SymbolLayerBase",
         "class": true,
-        "converters": "./symbols.ts",
+        "converters": "cartography/symbols.ts",
         "deps": "map: GeoMap",
-        "file": "cartography/symbols.api.ts",
+        "file": "cartography/symbols.ts",
         "method": "addSymbols",
         "options": "SymbolOptions",
         "rows": "points",
@@ -11908,10 +11908,10 @@
       "api": {
         "class": true,
         "data": "graphic: TacticalGraphic",
-        "file": "defense/graphics.api.ts",
+        "file": "defense/graphics.ts",
         "layer_group": "addTacticalGraphics",
         "options": "TacticalGraphicsOptions",
-        "types": "cartography/symbols.api.ts: SymbolLayer; data/features.api.ts: FillLayer, LineLayer; defense/module.api.ts: TacticalGraphic, TacticalProperties"
+        "types": "generated/cartography/symbols.ts: SymbolLayer; generated/data/features.ts: FillLayer, LineLayer; generated/defense/module.ts: TacticalGraphic, TacticalProperties"
       },
       "doc": "Tactical graphics (`tacticalGraphic`, `mergeTactical`) on the map: their arrows filled, their lines in their\ncolors (dashed when planned), their labels in their colors on a white halo",
       "kind": "class",
@@ -12645,16 +12645,16 @@
       "api": {
         "base": "Tiles3dLayerBase",
         "class": true,
-        "converters": "./tiles3d.ts",
+        "converters": "city/tiles3d.ts",
         "deps": "map: GeoMap",
         "description": "tiles3d",
         "engine_add": "addTiles3d",
-        "file": "city/tiles3d.api.ts",
+        "file": "city/tiles3d.ts",
         "map_layer": true,
         "method": "addTiles3d",
         "options": "Tiles3dOptions",
         "python": "description",
-        "types": "wasm/isard_webgpu.js: Tiles3dStats",
+        "types": "generated/wasm/isard_webgpu.js: Tiles3dStats",
         "values": "engineValues"
       },
       "deps": [
@@ -13955,14 +13955,14 @@
       "api": {
         "base": "VideoBase",
         "class": true,
-        "converters": "./scene-images.ts",
+        "converters": "imagery/scene-images.ts",
         "deps": "map: GeoMap",
         "engine_add": "addSceneImage",
-        "file": "imagery/video.api.ts",
+        "file": "imagery/video.ts",
         "map_layer": true,
         "method": "addVideo",
         "options": "VideoOptions",
-        "types": "imagery/module.api.ts: ProjectorCamera, KlvFrame; imagery/scene-images.ts: QuadCorners"
+        "types": "generated/imagery/module.ts: ProjectorCamera, KlvFrame; imagery/scene-images.ts: QuadCorners"
       },
       "deps": [
         {
@@ -14356,9 +14356,9 @@
       "api": {
         "base": "VolumeLayerBase",
         "class": true,
-        "converters": "./volumes.ts",
+        "converters": "city/volumes.ts",
         "deps": "map: GeoMap",
-        "file": "city/volumes.api.ts",
+        "file": "city/volumes.ts",
         "method": "addVolumes",
         "options": "VolumeOptions",
         "rows": "polygons",
@@ -15589,7 +15589,7 @@
         "function": true,
         "internal": true,
         "module": "map",
-        "returns": "import('../services/services.api.ts').TileMatrixSet | undefined"
+        "returns": "import('../services/services.ts').TileMatrixSet | undefined"
       },
       "async": false,
       "doc": "The Géoplateforme's Lambert-93 tile matrix set `name` of 5 or 10 cm (`2154_10cm_6_20`), as `addRaster`'s `grid`\ntakes it (`TileMatrixSet`); undefined for another set. Made as a plain object, not through JSON: the map module\nstays without `serde_json` (`scripts/build/size.ts`)",
@@ -15765,7 +15765,7 @@
     {
       "api": {
         "callback": "MilitarySymbolProvider",
-        "file": "defense/provider.api.ts"
+        "file": "defense/provider.ts"
       },
       "async": false,
       "doc": "The application's military symbols, the contract \"SIDC → image\": the image of the symbol `sidc` (15 letters or 20\ndigits), `size` pixels across its frame, with its `fields` beside its code (`uniqueDesignation`,\n`higherFormation`… as the provider names them). Undefined for a code it does not draw: the symbol is absent.\nAsked once per symbol a layer shows, the image kept among the map's. `milsymbolProvider` makes one of milsymbol",

@@ -2,12 +2,12 @@
  * (`basicStyle`), both made by the archives module (`isard-layers`' `xyz::archive::layer`, `vector_tiles::basic_style`)
  * on the page */
 
+import type { RasterLayer } from '../generated/cartography/raster.ts';
+import type { ArchiveOptions } from '../generated/types.ts';
+import { basicStyle as basicStyleOf, archiveLayer as layerOfArchive } from '../generated/wasm/isard_archives.js';
 import type { GeoMap } from '../map.ts';
 import { isStyle, type Style } from '../style/style.ts';
-import type { ArchiveOptions } from '../types.api.ts';
-import { basicStyle as basicStyleOf, archiveLayer as layerOfArchive } from '../wasm/isard_archives.js';
 import { archiveUrl, withArchives } from './archives.ts';
-import type { RasterLayer } from './raster.api.ts';
 import type { VectorTiles } from './vectortiles.ts';
 
 /** A style made by the archives module, checked */

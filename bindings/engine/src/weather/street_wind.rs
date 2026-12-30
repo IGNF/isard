@@ -1,4 +1,4 @@
-//! The street wind layer on wgpu: its page API (`StreetWindLayer` of `weather/street-wind.api.ts`, generated from
+//! The street wind layer on wgpu: its page API (`StreetWindLayer` of `generated/weather/street-wind.ts`, generated from
 //! `isard_layers::fields::api`). The layer itself is `isard_layers::fields::street_wind`: a flow layer whose square of
 //! streets follows the view (`follow`, in each frame before the flows step), solved by its task on the page's decoding
 //! workers through the `Tasks` port (`setTasks`), its flows taken back in a frame after they arrived.

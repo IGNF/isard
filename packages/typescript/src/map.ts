@@ -13,9 +13,7 @@ import { seaOf } from './cartography/basemaps.ts';
 import { withPreset } from './cartography/geoplateforme.ts';
 import { Glyphs } from './cartography/glyphs.ts';
 import { Icons, type Pixels, readPixels } from './cartography/icons.ts';
-import { SymbolLayer } from './cartography/symbols.api.ts';
 import { VectorTiles, type VectorTilesOptions } from './cartography/vectortiles.ts';
-import { ModelLayer } from './city/models.api.ts';
 import type { GeometryKind } from './data/columns.ts';
 import type { Feature, Properties } from './data/features.ts';
 import type { FeatureFileRead, FeatureFileSource } from './data/files.ts';
@@ -34,7 +32,15 @@ import {
   servicesUrl,
   vectorTilesUrl,
 } from './engine-loader.ts';
-import { type CrsLike, getCrs } from './geodesy/geodesy.api.ts';
+import { SymbolLayer } from './generated/cartography/symbols.ts';
+import { ModelLayer } from './generated/city/models.ts';
+import { type CrsLike, getCrs } from './generated/geodesy/geodesy.ts';
+import { addSpec, type LayerSpec } from './generated/map/layer-descriptions.ts';
+import { checkBasemap, type QualitySettings, qualitySettings } from './generated/map/module.ts';
+import { GeoMapApi } from './generated/map.ts';
+import type { FollowWfsOptions, ImageOptions, MapDescription } from './generated/types.ts';
+import { LayerRank, MapChange, MapModel } from './generated/wasm/isard_map.js';
+import type { Camera, Engine, LabelAtlases, PickHit } from './generated/wasm/isard_webgpu.js';
 import { arrange, arrangeOne } from './layers/arrange.ts';
 import { CustomLayer, type CustomLayerInterface } from './layers/custom.ts';
 import type { Layer } from './layers/layers.ts';
@@ -52,17 +58,13 @@ import { FrameLoop, type Step } from './map/frame-loop.ts';
 import { DEFAULT_GESTURES, Interaction, NO_GESTURES } from './map/gestures.ts';
 import { HoverPick, type HoverPicking, pickOnce } from './map/hover-pick.ts';
 import type { InScene, SceneHost } from './map/in-scene.ts';
-import { addSpec, type LayerSpec } from './map/layer-descriptions.api.ts';
 import { type DescribedLayer, type Loaded, loadAll, loadSpec } from './map/layer-spec.ts';
-import { checkBasemap, type QualitySettings, qualitySettings } from './map/module.api.ts';
 import { mapModule } from './map/module.ts';
 import { OverlayHost, type Positioned } from './map/overlay-host.ts';
 import { record, reportReader } from './map/report.ts';
 import { type MapXRSession, startXR, type XROptions, xrSupported } from './map/xr.ts';
-import { GeoMapApi } from './map.api.ts';
 import { setServicesUrl } from './services/module.ts';
 import { defaultBasemap, mapSettings, planeCode, type Settings, terrainSettings } from './settings.ts';
-import type { FollowWfsOptions, ImageOptions, MapDescription } from './types.api.ts';
 import type {
   Basemap,
   ClipVolume,
@@ -85,10 +87,8 @@ import type {
 import { touchScreen } from './util/device.ts';
 import { report } from './util/report.ts';
 import { onRequestRules, sendRules } from './util/requests.ts';
-import { LayerRank, MapChange, MapModel } from './wasm/isard_map.js';
-import type { Camera, Engine, LabelAtlases, PickHit } from './wasm/isard_webgpu.js';
 
-export type { LayerSpec } from './map/layer-descriptions.api.ts';
+export type { LayerSpec } from './generated/map/layer-descriptions.ts';
 
 /** Where a map of the Earth opens without a camera given: Saint-Mandé, the IGN's home, its streets in view; of another
  * body, all of it */

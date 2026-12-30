@@ -8,11 +8,11 @@
  */
 
 import { type Answer, moduleReady, type Running, setModules, textureFormats } from '../../decoding/task-modules.ts';
-import initDraco, { type DracoGeometry, decodeDraco } from '../../wasm/isard_draco.js';
-import initKtx2, * as ktx2Module from '../../wasm/isard_ktx2.js';
-import initSog, * as sogModule from '../../wasm/isard_sog.js';
-import type { TaskHandOver, TaskOutput } from '../../wasm/isard_tiles3d.js';
-import initTiles3d, * as tiles3dModule from '../../wasm/isard_tiles3d.js';
+import initDraco, { type DracoGeometry, decodeDraco } from '../../generated/wasm/isard_draco.js';
+import initKtx2, * as ktx2Module from '../../generated/wasm/isard_ktx2.js';
+import initSog, * as sogModule from '../../generated/wasm/isard_sog.js';
+import type { TaskHandOver, TaskOutput } from '../../generated/wasm/isard_tiles3d.js';
+import initTiles3d, * as tiles3dModule from '../../generated/wasm/isard_tiles3d.js';
 
 /** The 3D Tiles and glTF module, loaded once, given the page's request rules for its downloads */
 export const tiles3dReady = (): Promise<unknown> => moduleReady('tiles3d', initTiles3d, tiles3dModule);

@@ -1,6 +1,6 @@
 //! Values of a style the page reads one at a time, or once a layer (`isard_layers::maplibre_style`,
 //! `isard_layers::feature_layers`): a CSS color, zoom stops at a zoom. The functions are declared for
-//! `bun run api`, which writes the SDK's (`map/module.api.ts`).
+//! `bun run api`, which writes the SDK's (`generated/map/module.ts`).
 
 use isard_graphic_engine::scene::stops::{self, Stops};
 use isard_layers::maplibre_style::color::parse_css_color;

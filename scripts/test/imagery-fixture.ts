@@ -21,7 +21,7 @@ const src = join(before, 'packages/typescript/src');
 const { klvCamera, klvCameraAt, parseKlv } = await import(join(src, 'imagery/klv.ts'));
 const { cameraNumbers } = await import(join(src, 'imagery/video.ts'));
 const { loadPanoramas, photoCamera } = await import(join(src, 'imagery/panoramas.ts'));
-const { getCrs, gridNorth } = await import(join(src, 'geodesy/geodesy.api.ts'));
+const { getCrs, gridNorth } = await import(join(src, 'generated/geodesy/geodesy.ts'));
 
 // KLV ----------------------------------------------------------------------------------------------------------------
 

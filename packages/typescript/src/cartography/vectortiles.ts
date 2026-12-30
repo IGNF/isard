@@ -13,22 +13,27 @@
  */
 
 import { ExtrusionLayerBase } from '../city/extrusions.ts';
-import type { ModelLayer } from '../city/models.api.ts';
 import { newLayerKey, type TaskPool } from '../decoding/task-pool.ts';
 import type { TaskAsked } from '../decoding/tasks.ts';
+import type { SymbolLayer } from '../generated/cartography/symbols.ts';
+import { VectorLayer, type VectorsOptions } from '../generated/cartography/vectors.ts';
+import {
+  OPENFREEMAP_STYLES,
+  PLAN_STYLES,
+  styleAttribution,
+  VECTOR_BASEMAPS,
+} from '../generated/cartography/vectortiles/styles.ts';
+import type { ModelLayer } from '../generated/city/models.ts';
+import type { FurnitureOptions, LabelsOptions, LampsOptions, TreesOptions } from '../generated/types.ts';
 import type { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
 import type { Style, StyleLayer } from '../style/style.ts';
-import type { FurnitureOptions, LabelsOptions, LampsOptions, TreesOptions } from '../types.api.ts';
 import { decodeSheet } from './icons.ts';
-import type { SymbolLayer } from './symbols.api.ts';
-import { VectorLayer, type VectorsOptions } from './vectors.api.ts';
 import { VectorLayerBase } from './vectors.ts';
 import { VectorLayerCompanions } from './vectortiles/companions.ts';
 import type { PlacementLayers, VectorTilesContext } from './vectortiles/context.ts';
 import { furniture, lamps, trees } from './vectortiles/models.ts';
 import { keptLayers, type LoadedStyle, loadVectorStyle } from './vectortiles/style.ts';
-import { OPENFREEMAP_STYLES, PLAN_STYLES, styleAttribution, VECTOR_BASEMAPS } from './vectortiles/styles.api.ts';
 
 /** Which of the style's symbol layers `layers`, the application's function, keeps (`keptLayers`). Its failure is
  * reported here */

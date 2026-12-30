@@ -1,7 +1,7 @@
 //! The model layer of the public API (`map.addModels`), declared once for every binding: its options, its settings and
 //! the engine's calls behind them. Never compiled: wasm-facade reads it (`wasm-facade.toml`), isard's TypeScript target
-//! writes the class from it (`city/models.api.ts`); the numbers the engine takes are made by `city/model-numbers.ts`
-//! (`converters`).
+//! writes the class from it (`generated/city/models.ts`); the numbers the engine takes are made by
+//! `city/model-numbers.ts` (`converters`).
 
 /// A model (glTF, COLLADA, IFC) drawn at positions, in one instanced draw; `pickFeature` gives the feature's index (an
 /// IFC model's element, with its properties)
@@ -15,8 +15,8 @@
     engine_add = "addModels",
     creation = "modelFile",
     release,
-    file = "city/models.api.ts",
-    converters = "./model-numbers.ts"
+    file = "city/models.ts",
+    converters = "city/model-numbers.ts"
 )]
 impl ModelLayer {
     /// Where and how each instance stands; set again: moved, added, removed, the file staying on the GPU. Undefined:

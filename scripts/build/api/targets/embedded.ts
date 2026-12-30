@@ -1,14 +1,14 @@
 /**
  * The embedded modules' functions in the SDK: each `#[wasm_bindgen]` function of `bindings/geodesy` declared with
- * `api(function, module = "geodesy")`, written in `geodesy/geodesy.api.ts` as a function that makes the module ready
- * (`geodesy()`, compiled the first time) then calls it; those of `bindings/geodesy-texts` (`module = "geodesy-texts"`)
- * the same way on their own module (`geodesyTexts()`); those of `bindings/map` (`module = "map"`) in `map/module.api.ts`
- * on the map module (`mapModule()`), those of `bindings/imagery` (`module = "imagery"`) in `imagery/module.api.ts` on
- * the imagery module (`imageryModule()`), those of `bindings/panoramax` (`module = "panoramax"`) in
- * `imagery/panoramax.api.ts` on the Panoramax module (`panoramaxModule()`), those of `bindings/defense`
- * (`module = "defense"`) in `defense/module.api.ts` on the defense module (`defenseModule()`); and the records they
- * take and give (`api(record)`), a record of another file imported from it, and the names a record's field is one of
- * (an enum `api(union, module = "…")`, a type of its own).
+ * `api(function, module = "geodesy")`, written in `generated/geodesy/geodesy.ts` as a function that makes the module
+ * ready (`geodesy()`, compiled the first time) then calls it; those of `bindings/geodesy-texts` (`module =
+ * "geodesy-texts"`) the same way on their own module (`geodesyTexts()`); those of `bindings/map` (`module = "map"`) in
+ * `generated/map/module.ts` on the map module (`mapModule()`), those of `bindings/imagery` (`module = "imagery"`) in
+ * `generated/imagery/module.ts` on the imagery module (`imageryModule()`), those of `bindings/panoramax` (`module =
+ * "panoramax"`) in `generated/imagery/panoramax.ts` on the Panoramax module (`panoramaxModule()`), those of
+ * `bindings/defense` (`module = "defense"`) in `generated/defense/module.ts` on the defense module (`defenseModule()`);
+ * and the records they take and give (`api(record)`), a record of another file imported from it, and the names a
+ * record's field is one of (an enum `api(union, module = "…")`, a type of its own).
  *
  * isard's conventions, read from the declaration:
  * - two parameters `lon`, `lat` one after the other are one `lonLat: LonLat`;
@@ -38,13 +38,15 @@
  *   application's object a point at a time (`many`) or through that function.
  */
 
-import { basename } from 'node:path';
+import { basename, dirname } from 'node:path';
 import type { Output, Param, Signature, Target } from 'wasm-facade';
 import {
   type Api,
   camel,
   type Declared,
+  GENERATED,
   HEADER,
+  importsFrom,
   joined,
   lowerFirst,
   text,
@@ -64,53 +66,53 @@ const MODULES: Record<string, { glue: string; as: string; ready: string; file: s
   defense: { glue: '../wasm/isard_defense.js', as: 'defenseWasm', ready: 'defenseModule', file: 'defense' },
 };
 
-/** The files written: where, what their header says, where `LonLat` comes from, the hand-written types their
+/** The files written: where, what their header says, the module `LonLat` comes from, the hand-written types their
  * declarations name (`types`, an import) */
 const FILES: Record<string, { path: string; about: string[]; lonLat: string; types?: string }> = {
   geodesy: {
-    path: 'packages/typescript/src/geodesy/geodesy.api.ts',
+    path: `${GENERATED}/geodesy/geodesy.ts`,
     about: [
       'The functions of the geodesy modules (bindings/geodesy, bindings/geodesy-texts on crates/domain/geodesy): each makes',
       'its module ready, compiled from the package the first time (`geodesy/module.ts`), then calls it',
     ],
     // The public LonLat from its own module, not `types.ts`: the workers import this file
-    lonLat: './lon-lat.ts',
+    lonLat: 'geodesy/lon-lat.ts',
   },
   map: {
-    path: 'packages/typescript/src/map/module.api.ts',
+    path: `${GENERATED}/map/module.ts`,
     about: [
       "The functions of the map module (bindings/map on crates/domain/map): the map's time, each making the module ready,",
       'compiled from the package the first time (`map/module.ts`), then calling it',
     ],
-    lonLat: '../types.ts',
+    lonLat: 'types.ts',
   },
   imagery: {
-    path: 'packages/typescript/src/imagery/module.api.ts',
+    path: `${GENERATED}/imagery/module.ts`,
     about: [
       "The functions of the imagery module (bindings/imagery on crates/domain/layers' imagery): a drone video's metadata",
       "and the panoramas' walk, each making the module ready, compiled from the package the first time",
       '(`imagery/module.ts`), then calling it',
     ],
-    lonLat: '../types.ts',
+    lonLat: 'types.ts',
   },
   panoramax: {
-    path: 'packages/typescript/src/imagery/panoramax.api.ts',
+    path: `${GENERATED}/imagery/panoramax.ts`,
     about: [
       "The functions of the Panoramax module (bindings/panoramax on crates/domain/layers' imagery::panoramax): its photos",
       'and sequences read from its STAC API, each making the module ready, compiled from the package the first time',
       '(`imagery/module.ts`), then calling it',
     ],
-    lonLat: '../types.ts',
+    lonLat: 'types.ts',
   },
   defense: {
-    path: 'packages/typescript/src/defense/module.api.ts',
+    path: `${GENERATED}/defense/module.ts`,
     about: [
       "The functions of the defense module (bindings/defense on crates/domain/layers' defense): a military plan's tactical",
       'graphics, each making the module ready, compiled from the package the first time (`defense/module.ts`), then',
       'calling it',
     ],
-    lonLat: '../types.ts',
-    types: "import type { FeatureCollection, Position } from '../data/features.ts';",
+    lonLat: 'types.ts',
+    types: "import type { FeatureCollection, Position } from '../../data/features.ts';",
   },
 };
 
@@ -530,7 +532,8 @@ const likeFunctions = (api: Api, cls: Declared): string[] => {
 
 const moduleFile = (api: Api, file: string): string => {
   const modules = Object.values(MODULES).filter((m) => m.file === file);
-  const { about, lonLat, types } = FILES[file] ?? { about: [], lonLat: '' };
+  const { path, about, lonLat, types } = FILES[file] ?? { path: '', about: [], lonLat: '' };
+  const fromHere = importsFrom(path);
   const ours = api.items.filter((item) => MODULES[text(item.api.module) ?? '']?.file === file);
   const records = ours.filter((item) => item.kind === 'struct' && item.api.record);
   const unions = ours.filter((item) => item.kind === 'enum' && item.api.union);
@@ -565,8 +568,8 @@ const moduleFile = (api: Api, file: string): string => {
     '',
     ...modules.map(({ glue, as }) => `import * as ${as} from '${glue}';`),
     ...(types ? [types] : []),
-    `import type { LonLat } from '${lonLat}';`,
-    `import { ${[...(classes.length > 0 ? ['inChunks', 'lastPoint'] : []), ...modules.map(({ ready }) => ready)].join(', ')} } from './module.ts';`,
+    `import type { LonLat } from '${fromHere(lonLat)}';`,
+    `import { ${[...(classes.length > 0 ? ['inChunks', 'lastPoint'] : []), ...modules.map(({ ready }) => ready)].join(', ')} } from '${fromHere(`${basename(dirname(path))}/module.ts`)}';`,
     ...Object.entries(FILES)
       .filter(([other]) => importsOf(other).length > 0)
       .map(([other, { path }]) => `import type { ${importsOf(other).join(', ')} } from './${basename(path)}';`),

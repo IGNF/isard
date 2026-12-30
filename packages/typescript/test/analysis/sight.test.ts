@@ -1,6 +1,6 @@
 /** Lines of sight: the wait for the engine's measure, the lines drawn given to it as the page wrote them */
 import { describe, expect, test } from 'bun:test';
-import type { LineOfSightOptions, LineOfSightResult } from '../../src/types.api.ts';
+import type { LineOfSightOptions, LineOfSightResult } from '../../src/generated/types.ts';
 import { FakeEngine } from '../shared/fakes.ts';
 import { mapHarness } from '../shared/map-harness.ts';
 

@@ -1,11 +1,11 @@
 /**
  * Test doubles: the WebAssembly engine module (mocked once for the whole test run, configured per test through
  * `wasm`), a minimal DOM and a manual frame scheduler. Import this file before importing (dynamically) a module that
- * loads the engine (`../src/wasm/isard_webgpu.js`).
+ * loads the engine (`../src/generated/wasm/isard_webgpu.js`).
  */
 import { mock } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import type { LineOfSightResult } from '../../src/types.api.ts';
+import type { LineOfSightResult } from '../../src/generated/types.ts';
 import {
   type Camera,
   checkNetwork,
@@ -15,7 +15,7 @@ import {
   initSync,
   loadVectorStyle,
   type PickResult,
-} from '../../src/wasm/isard_webgpu.js';
+} from '../../src/generated/wasm/isard_webgpu.js';
 import { fakeAtlases } from '../cartography/fake-atlases.ts';
 
 type Call = [name: string, args: unknown[]];
@@ -330,7 +330,7 @@ export class FakeStyleRasters {
  * ramp */
 const computed = { checkNetwork, FeatureExpressions, loadVectorStyle };
 
-initSync({ module: readFileSync(new URL('../../src/wasm/isard_webgpu_bg.wasm', import.meta.url)) });
+initSync({ module: readFileSync(new URL('../../src/generated/wasm/isard_webgpu_bg.wasm', import.meta.url)) });
 
 const bindings = (Engine: typeof FakeEngine) => () => ({
   ...computed,
@@ -338,7 +338,7 @@ const bindings = (Engine: typeof FakeEngine) => () => ({
   Engine,
   StyleRasters: FakeStyleRasters,
 });
-mock.module('../../src/wasm/isard_tiles3d.js', () => ({
+mock.module('../../src/generated/wasm/isard_tiles3d.js', () => ({
   default: (input?: unknown) => tiles3dWasm.init(input),
   runTiles3dTask: (...args: Parameters<ModuleTask>) => tiles3dWasm.runTiles3dTask(...args),
   runModelTask: (...args: Parameters<ModelTask>) => tiles3dWasm.runModelTask(...args),
@@ -347,14 +347,14 @@ mock.module('../../src/wasm/isard_tiles3d.js', () => ({
   setUrlCheck: (check?: ((url: string) => boolean) | null) => tiles3dWasm.setUrlCheck(check),
 }));
 
-mock.module('../../src/wasm/isard_webgpu.js', bindings(GpuFakeEngine));
+mock.module('../../src/generated/wasm/isard_webgpu.js', bindings(GpuFakeEngine));
 
 /** The Draco module (`isard_draco.js`, the decoder alone): a request's geometry, one point */
 export const dracoWasm = {
   init: mock(async (_input?: unknown) => ({})),
   decodeDraco: mock((_request: unknown) => ({ mesh: 0, primitive: 0, positions: new Float32Array(3) })),
 };
-mock.module('../../src/wasm/isard_draco.js', () => ({
+mock.module('../../src/generated/wasm/isard_draco.js', () => ({
   default: (input?: unknown) => dracoWasm.init(input),
   decodeDraco: (request: unknown) => dracoWasm.decodeDraco(request),
 }));
@@ -374,8 +374,8 @@ const decoderModule = (fake: ReturnType<typeof withDecoder>) => () => ({
   runTiles3dTask: (...args: Parameters<ModuleTask>) => fake.runTiles3dTask(...args),
   runModelTask: (...args: Parameters<ModelTask>) => fake.runModelTask(...args),
 });
-mock.module('../../src/wasm/isard_ktx2.js', decoderModule(ktx2Wasm));
-mock.module('../../src/wasm/isard_sog.js', decoderModule(sogWasm));
+mock.module('../../src/generated/wasm/isard_ktx2.js', decoderModule(ktx2Wasm));
+mock.module('../../src/generated/wasm/isard_sog.js', decoderModule(sogWasm));
 /** The COLLADA module of the workers, configurable per test: a document decoded into two words, without images */
 export const colladaWasm = {
   init: mock(async (_input?: unknown) => ({})),
@@ -387,7 +387,7 @@ export const colladaWasm = {
     },
   ),
 };
-mock.module('../../src/wasm/isard_collada.js', () => ({
+mock.module('../../src/generated/wasm/isard_collada.js', () => ({
   default: (input?: unknown) => colladaWasm.init(input),
   runColladaTask: (url: string, content: Uint8Array, images: Record<string, string>, signal: AbortSignal) =>
     colladaWasm.runColladaTask(url, content, images, signal),
@@ -441,7 +441,7 @@ class FakeIfcFile {
     ifcWasm.free();
   }
 }
-mock.module('../../src/wasm/isard_ifc.js', () => ({
+mock.module('../../src/generated/wasm/isard_ifc.js', () => ({
   default: (input?: unknown) => ifcWasm.init(input),
   IfcFile: FakeIfcFile,
 }));
@@ -467,7 +467,7 @@ const moduleOf = (fakes: typeof pointsWasm) => ({
   setRequestHeaders: (...args: Parameters<typeof fakes.setRequestHeaders>) => fakes.setRequestHeaders(...args),
   setUrlCheck: (check?: ((url: string) => boolean) | null) => fakes.setUrlCheck(check),
 });
-mock.module('../../src/wasm/isard_potree.js', () => moduleOf(potreeWasm));
+mock.module('../../src/generated/wasm/isard_potree.js', () => moduleOf(potreeWasm));
 
 // The tasks a page without workers loads by URL (`decoder.page.js`, a file the build makes beside the module):
 // here, their source
@@ -479,7 +479,7 @@ Bun.plugin({
     }));
   },
 });
-mock.module('../../src/wasm/isard_points.js', () => moduleOf(pointsWasm));
+mock.module('../../src/generated/wasm/isard_points.js', () => moduleOf(pointsWasm));
 
 // ── DOM ──
 

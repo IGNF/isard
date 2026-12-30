@@ -1,5 +1,5 @@
 //! What a raster's URL says of its file, for the SDK: the functions declared for `bun run api`, which writes the SDK's
-//! (`map/module.api.ts`)
+//! (`generated/map/module.ts`)
 
 use wasm_bindgen::prelude::*;
 

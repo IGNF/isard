@@ -4,8 +4,8 @@
  * (its URL, its grid, its nodes). Free of any framework.
  */
 
+import { LAYER_CREATION_KEYS, LAYER_OWN_SETTERS, LAYER_STYLE_KEYS } from '../generated/map/layer-descriptions.ts';
 import type { Layer } from '../layers/layers.ts';
-import { LAYER_CREATION_KEYS, LAYER_OWN_SETTERS, LAYER_STYLE_KEYS } from '../map/layer-descriptions.api.ts';
 import type { GeoMap, LayerSpec } from '../map.ts';
 
 /** A layer as a binding describes it: the options of `map.add`, and the values of its features or nodes

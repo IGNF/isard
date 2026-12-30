@@ -16,15 +16,15 @@ import {
   type Size,
   type Styled,
 } from '../data/features.ts';
+import type { SymbolStyle } from '../generated/cartography/symbols.ts';
+import type { Overlap } from '../generated/types.ts';
+import type { Engine, FeatureLabels } from '../generated/wasm/isard_webgpu.js';
 import { Layer } from '../layers/layers.ts';
 import { listOf, stops, styleValues } from '../style/values.ts';
-import type { Overlap } from '../types.api.ts';
 import type { LayerHost } from '../types.ts';
 import { isRecord } from '../util/guards.ts';
-import type { Engine, FeatureLabels } from '../wasm/isard_webgpu.js';
 import type { Glyphs } from './glyphs.ts';
 import type { Icon, Icons } from './icons.ts';
-import type { SymbolStyle } from './symbols.api.ts';
 
 /** Where a label may stand (degrees), as the engine reads it: the lists left out are empty */
 interface Places {
@@ -214,9 +214,9 @@ const relabels = <P>(before: SymbolStyle<P>, after: SymbolStyle<P>): boolean =>
   );
 
 /**
- * What the symbol layer (`SymbolLayer`, declared in Rust, `symbols.api.ts`) does on the page: its style evaluated for
- * each feature (its values may be functions of the feature), the labels shaped by the engine with the map's glyphs and
- * their icons laid out (`labelFeatures`), then handed to the engine, which places them every frame
+ * What the symbol layer (`SymbolLayer`, declared in Rust, `generated/cartography/symbols.ts`) does on the page: its
+ * style evaluated for each feature (its values may be functions of the feature), the labels shaped by the engine with
+ * the map's glyphs and their icons laid out (`labelFeatures`), then handed to the engine, which places them every frame
  */
 export abstract class SymbolLayerBase<P = Properties> extends Layer {
   protected style: SymbolStyle<P>;

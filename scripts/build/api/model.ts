@@ -28,8 +28,11 @@ export {
   wrap,
 } from 'wasm-facade';
 
+/** How each generated file starts, whatever it is made from (`scripts/lint/generated-folder.ts` tells them by it) */
+export const MADE_BY = 'Made by `bun run api`';
+
 /** What a generated file says it is */
-export const HEADER = 'Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit';
+export const HEADER = `${MADE_BY} from the Rust declarations (scripts/build/api.json): not to edit`;
 
 /** An enum's variants as the page writes them: wasm-facade's names, or in kebab case (`rename_all = "kebab-case"`,
  * which wasm-facade does not know: `TerrainTiles` is `'terrain-tiles'`) */
@@ -39,7 +42,7 @@ export const variantsOf = (declared: Declared): string[] =>
     : variantNames(declared);
 
 /** The enums the facade names as types of their own (`api(union)`, not a module's): `type TerrainModel = 'ign' | …`,
- * written in `types.api.ts`; the other enums are written out where they are used */
+ * written in `generated/types.ts`; the other enums are written out where they are used */
 export const namedUnions = (api: Api): Declared[] =>
   api.items.filter((item) => item.kind === 'enum' && item.api.union === true && item.api.module === undefined);
 
@@ -72,8 +75,11 @@ export const tsPrimitive = (rust: string): string | undefined => {
   return rust === 'bool' ? 'boolean' : undefined;
 };
 
-/** The sources of the SDK, where the generated TypeScript is */
+/** The sources of the SDK: written by hand, but for their folder `generated/` */
 export const SOURCES = 'packages/typescript/src';
+
+/** Where all the generated TypeScript is, under paths that mirror the trades'; nothing there is written by hand */
+export const GENERATED = `${SOURCES}/generated`;
 
 /** How the file at `from` names the one at `to` in an import (`../types.ts`), both paths from the repository's root */
 export const relativeImport = (from: string, to: string): string => {
@@ -82,7 +88,8 @@ export const relativeImport = (from: string, to: string): string => {
   return found.startsWith('.') ? found : `./${found}`;
 };
 
-/** How the generated file at `path` names another module of the SDK's sources (`../types.ts`) */
+/** How the generated file at `path` names another module of the SDK's sources: a hand-written one by its path under
+ * them (`types.ts`), a generated one under `generated/` (`generated/types.ts`) */
 export const importsFrom =
   (path: string) =>
   (module: string): string =>

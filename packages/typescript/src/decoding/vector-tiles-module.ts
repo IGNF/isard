@@ -4,14 +4,14 @@
  * (`cartography/worker/vectors.ts`) and the placed things' (`city/worker/placed.ts`), whose compiled styles
  * `compiled-by-layer.ts` keeps */
 
-import { CallsInFlight } from '../util/calls-in-flight.ts';
-import { requestRules, sendRules } from '../util/requests.ts';
 import initVectorTiles, {
   __wbg_reset_state,
   setKeptBytes,
   setRequestHeaders,
   setUrlCheck,
-} from '../wasm/isard_vector_tiles.js';
+} from '../generated/wasm/isard_vector_tiles.js';
+import { CallsInFlight } from '../util/calls-in-flight.ts';
+import { requestRules, sendRules } from '../util/requests.ts';
 import { keptBytes, moduleReady } from './task-modules.ts';
 import type { Priority, SharedModule } from './tasks.ts';
 

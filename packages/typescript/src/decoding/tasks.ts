@@ -9,9 +9,9 @@
 import type { CogRead, CogTile } from '../cartography/archives.ts';
 import type { GeometryKind } from '../data/columns.ts';
 import type { FeatureFileRead, FeatureFileSource } from '../data/files.ts';
+import type { CompressedTexture, TextureFormats } from '../generated/wasm/isard_tiles3d.js';
 import type { AskAgain } from '../util/fetch.ts';
 import type { RequestRules } from '../util/requests.ts';
-import type { CompressedTexture, TextureFormats } from '../wasm/isard_tiles3d.js';
 
 /** Fetch priority of a request (`fetch`'s `priority`, a hint to the browser) */
 export type Priority = 'high' | 'low' | 'auto';

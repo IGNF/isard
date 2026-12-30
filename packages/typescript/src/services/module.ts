@@ -3,16 +3,16 @@
  * altitudes and catalogs and reads their answers; the page downloads them in between, with its own `fetch` and request
  * rules (`answers`). Fetched from its file and compiled as it streams the first time a service is asked, or before:
  * when a search box is focused, or at idle once its map has drawn (`prepareServices`). A page that asks none never
- * loads it. The SDK's functions over it are generated (`services.api.ts`); the features asked page by page (a WFS, OGC
- * API - Features) gathered here into one collection (`featureCollection`).
+ * loads it. The SDK's functions over it are generated (`generated/services/services.ts`); the features asked page by
+ * page (a WFS, OGC API - Features) gathered here into one collection (`featureCollection`).
  */
 
 import { servicesUrl } from '../engine-loader.ts';
+import type * as Services from '../generated/wasm/isard_services.js';
 import { compileModule } from '../util/compile.ts';
 import { httpError, request } from '../util/fetch.ts';
 import type { Feature, FeatureCollection, Properties } from '../util/geojson.ts';
 import { whenPageIdle } from '../util/when-page-idle.ts';
-import type * as Services from '../wasm/isard_services.js';
 
 /** Where the module is (`setServicesUrl`), and the module once loaded or being loaded */
 const state: { url?: string | URL; loading?: Promise<typeof Services> | undefined; ready?: typeof Services } = {};
@@ -32,7 +32,7 @@ export const servicesReady = (): typeof Services | undefined => state.ready;
 export const servicesModule = (): Promise<typeof Services> => {
   state.loading ??= Promise.all([
     compileModule(servicesModuleUrl(), 'the services module'),
-    import('../wasm/isard_services.js'),
+    import('../generated/wasm/isard_services.js'),
   ]).then(
     ([module, services]) => {
       services.initSync({ module });

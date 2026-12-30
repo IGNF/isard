@@ -16,10 +16,10 @@ import {
   type Styled,
 } from '../data/features.ts';
 import { loadedEngine } from '../engine-loader.ts';
-import { valueAtZoom, zoomStops } from '../map/module.api.ts';
+import { valueAtZoom, zoomStops } from '../generated/map/module.ts';
+import type { FeatureExpressions } from '../generated/wasm/isard_webgpu.js';
 import { isRecord } from '../util/guards.ts';
 import { Lru } from '../util/lru.ts';
-import type { FeatureExpressions } from '../wasm/isard_webgpu.js';
 import { warnOfUnsupported } from './unsupported.ts';
 
 /** The features a style is evaluated for */

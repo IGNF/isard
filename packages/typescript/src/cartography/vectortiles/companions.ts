@@ -7,16 +7,16 @@
  * result to the engine.
  */
 
-import type { Tiles3dLayer } from '../../city/tiles3d.api.ts';
 import { loadedEngine } from '../../engine-loader.ts';
+import type { RasterLayer } from '../../generated/cartography/raster.ts';
+import { VectorLayerCompanionsApi, type VectorsOptions } from '../../generated/cartography/vectors.ts';
+import type { Tiles3dLayer } from '../../generated/city/tiles3d.ts';
+import type { Engine, TaskHost } from '../../generated/wasm/isard_webgpu.js';
 import type { StyleLayer } from '../../style/style.ts';
 import { warnOfUnsupported } from '../../style/unsupported.ts';
 import type { Drape } from '../../types.ts';
 import { latitude, longitude } from '../../util/geo.ts';
 import { report } from '../../util/report.ts';
-import type { Engine, TaskHost } from '../../wasm/isard_webgpu.js';
-import type { RasterLayer } from '../raster.api.ts';
-import { VectorLayerCompanionsApi, type VectorsOptions } from '../vectors.api.ts';
 import type { VectorLayerBase } from '../vectors.ts';
 import type { VectorTilesContext } from './context.ts';
 import { InFlight } from './in-flight.ts';

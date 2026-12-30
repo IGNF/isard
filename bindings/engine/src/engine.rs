@@ -28,10 +28,11 @@ use wasm_bindgen::prelude::*;
 
 // The camera and what its methods take are declared once in `isard_map::navigation::api` (an IFC model's summary in
 // `isard_layers::city::models::api`, a point cloud's files in `isard_layers::lidar::api`), written by `bun run api`
-// into the SDK's `types.api.ts` next to this module's folder (`src/wasm/`, `dist/wasm/`), exported again from here
+// into the SDK's `generated/types.ts` next to this module's folder (`src/generated/wasm/`, `dist/generated/wasm/`),
+// exported again from here
 #[wasm_bindgen(typescript_custom_section)]
 const TYPES: &str = r#"
-import type { AnimationOptions, AtmosphereOptions, Camera, CelestialBody, ClipVolume, FirstPersonView, FitBoundsOptions, FitBox, FlyToOptions, Grid, IfcElement, IfcSummary, PointCloudFiles, PointCloudFilesSource } from '../types.api.js';
+import type { AnimationOptions, AtmosphereOptions, Camera, CelestialBody, ClipVolume, FirstPersonView, FitBoundsOptions, FitBox, FlyToOptions, Grid, IfcElement, IfcSummary, PointCloudFiles, PointCloudFilesSource } from '../types.js';
 export type { AnimationOptions, Camera, FirstPersonView, FitBoundsOptions, FitBox, FlyToOptions, IfcElement, IfcSummary, PointCloudFiles, PointCloudFilesSource };
 "#;
 

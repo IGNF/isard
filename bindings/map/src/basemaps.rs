@@ -1,5 +1,5 @@
 //! The map's basemaps by name (`isard_layers::xyz::basemaps`) for the SDK: the functions declared for `bun run api`,
-//! which writes the SDK's (`map/module.api.ts`); `cartography/basemaps.ts` reads them for `setBasemap`
+//! which writes the SDK's (`generated/map/module.ts`); `cartography/basemaps.ts` reads them for `setBasemap`
 
 use isard_layers::xyz::basemaps;
 use wasm_bindgen::prelude::*;

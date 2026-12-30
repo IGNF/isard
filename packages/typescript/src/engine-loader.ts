@@ -4,12 +4,12 @@
  */
 
 import { TaskPool } from './decoding/task-pool.ts';
-import { qualitySettings } from './map/module.api.ts';
+import { qualitySettings } from './generated/map/module.ts';
+import type { Camera, Engine } from './generated/wasm/isard_webgpu.js';
 import type { GeoMapOptions } from './types.ts';
 import { absoluteUrl } from './util/absolute-url.ts';
 import { compileModule } from './util/compile.ts';
 import { touchScreen } from './util/device.ts';
-import type { Camera, Engine } from './wasm/isard_webgpu.js';
 
 /** The class of the engine: made asynchronously, its device asked for (it has no constructor); its statics */
 export type EngineClass = Pick<typeof Engine, 'customMatrix' | 'geoidHeight'> & {
@@ -18,7 +18,7 @@ export type EngineClass = Pick<typeof Engine, 'customMatrix' | 'geoidHeight'> & 
 
 /** The engine loaded: its compiled module, its class, and the module's calls that need no engine (a map's device may be
  * lost meanwhile) */
-export type Bindings = Omit<typeof import('./wasm/isard_webgpu.js'), 'Engine'> & {
+export type Bindings = Omit<typeof import('./generated/wasm/isard_webgpu.js'), 'Engine'> & {
   module: WebAssembly.Module;
   Engine: EngineClass;
 };
@@ -199,7 +199,7 @@ export const loadEngine = (url: string | URL): Promise<Bindings> => {
 
   const loading = (async () => {
     // The bindings by dynamic import: an application bundles them with the engine's first map
-    const [module, bindings] = await Promise.all([compileEngine(url), import('./wasm/isard_webgpu.js')]);
+    const [module, bindings] = await Promise.all([compileEngine(url), import('./generated/wasm/isard_webgpu.js')]);
 
     await bindings.default({ module_or_path: module });
 

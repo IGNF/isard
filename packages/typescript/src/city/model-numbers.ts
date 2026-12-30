@@ -1,8 +1,9 @@
-/** What a model layer's engine calls take (`city/models.api.ts`, generated from the Rust declarations): its file's URL,
- * its instances packed and their paths, its glow, its highlight, its clip, its storeys shown; an instance's position,
- * an IFC model's summary and elements read back */
+/** What a model layer's engine calls take (`generated/city/models.ts`, generated from the Rust declarations): its
+ * file's URL, its instances packed and their paths, its glow, its highlight, its clip, its storeys shown; an instance's
+ * position, an IFC model's summary and elements read back */
 
 import type { ModelGiven } from '../decoding/tasks.ts';
+import type { ModelOptions } from '../generated/city/models.ts';
 import type {
   IfcElement,
   IfcSummary,
@@ -11,12 +12,11 @@ import type {
   ModelHighlight,
   ModelInstance,
   ModelPosition,
-} from '../types.api.ts';
+} from '../generated/types.ts';
+import type { Engine } from '../generated/wasm/isard_webgpu.js';
 import { absoluteUrl } from '../util/absolute-url.ts';
 import { parseColor } from '../util/color.ts';
 import type { Feature } from '../util/geojson.ts';
-import type { Engine } from '../wasm/isard_webgpu.js';
-import type { ModelOptions } from './models.api.ts';
 
 /** The numbers of instances for the engine: longitude, latitude, altitude, heading, pitch, roll, scale */
 const instanceNumbers = (instances: readonly ModelInstance[]): Float64Array => {

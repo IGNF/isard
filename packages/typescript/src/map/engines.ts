@@ -17,11 +17,11 @@ import {
 import type { TaskPool } from '../decoding/task-pool.ts';
 import { MODEL_TASKS, type ModelTask, modelUrl } from '../decoding/tasks.ts';
 import { defaultWorkerCount, type EngineClass, startTaskPool } from '../engine-loader.ts';
+import type { Engine, TaskHost } from '../generated/wasm/isard_webgpu.js';
 import type { ReadsCogTile, Settings } from '../settings.ts';
 import { applySettings, type NitfTiles } from '../settings.ts';
 import type { GeoMapOptions } from '../types.ts';
 import { absoluteUrl } from '../util/absolute-url.ts';
-import type { Engine, TaskHost } from '../wasm/isard_webgpu.js';
 import { withXrAdapters } from './xr.ts';
 
 /** What making the engine and its workers needs */

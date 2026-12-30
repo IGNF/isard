@@ -1,12 +1,13 @@
 /**
  * The layer a map's description names whose options are still written by hand (`city/trees.ts`): its description, how the
- * map adds it, the keys its `setStyle` takes. The declared layers' are generated (`map/layer-descriptions.api.ts`).
+ * map adds it, the keys its `setStyle` takes. The declared layers' are generated
+ * (`generated/map/layer-descriptions.ts`).
  */
 
-import type { ModelLayer } from '../city/models.api.ts';
+import type { ModelLayer } from '../generated/city/models.ts';
+import type { TreeOptions } from '../generated/types.ts';
 import type { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
-import type { TreeOptions } from '../types.api.ts';
 
 /** The hand-written layers by their type and the options of their `add…` method */
 export type HandWrittenLayerSpec<P = Record<string, unknown>> = { type: 'trees' } & TreeOptions<P>;

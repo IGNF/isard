@@ -528,7 +528,7 @@ pub struct GeoMapOptions {
     /// A preset of map options (`IGN_PRESETS`: `'ign'`, `'ign-3d'`, `'ign-ortho-3d'`), the other options over it
     #[api(attribute, ts = "'ign' | 'ign-3d' | 'ign-ortho-3d'")]
     pub preset: Option<Page>,
-    /// The folder isard's files are served from: every `isard_*_bg.wasm` of the package's `dist/wasm`, and its worker,
+    /// The folder isard's files are served from: every `isard_*_bg.wasm` of the package's `dist`, and its worker,
     /// `decoder.worker.js`. One option for a bundler that moves them, the `…Url` options below for each one. `isard/vite` sets it for the whole page; default next to the module
     #[api(ts = "string | URL")]
     pub assets_url: Option<Page>,
@@ -687,8 +687,8 @@ pub struct SwipeOptions {
     options = "EffectOptions",
     engine_add = "addEffect",
     engine_remove = "removeEffect",
-    file = "map/effect.api.ts",
-    converters = "./effect.ts",
+    file = "map/effect.ts",
+    converters = "map/effect.ts",
     component = "Effect"
 )]
 impl Effect {
@@ -813,7 +813,7 @@ pub struct MapReportOptions {
 /// memory it holds (bytes) and its counters (its `stats()`, the raster layers' `GeoMap.stats`)
 #[api(
     interface,
-    types = "layers/layers.ts: Layer; wasm/isard_webgpu.js: NetworkStats, PointCloudStats, RasterLayerStats, Tiles3dStats"
+    types = "layers/layers.ts: Layer; generated/wasm/isard_webgpu.js: NetworkStats, PointCloudStats, RasterLayerStats, Tiles3dStats"
 )]
 pub struct MapReportLayer {
     /// Its handle

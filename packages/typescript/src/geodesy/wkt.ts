@@ -11,7 +11,7 @@ import {
   lambertConformalConic,
   readWkt,
   transverseMercator,
-} from './geodesy.api.ts';
+} from '../generated/geodesy/geodesy.ts';
 
 /** Longitudes and latitudes written latitude first */
 const LAT_LON: ApplicationCrs = { forward: ([lon, lat]) => [lat, lon], inverse: ([lat, lon]) => [lon, lat] };

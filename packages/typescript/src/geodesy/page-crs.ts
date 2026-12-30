@@ -12,7 +12,7 @@ import {
   getCrs,
   inverseMany,
   isKnownCrs,
-} from './geodesy.api.ts';
+} from '../generated/geodesy/geodesy.ts';
 
 /** A file's CRS as the engine takes it: its x, y pairs back to longitudes, latitudes (degrees), and its EPSG code */
 export interface PageCrs {

@@ -4,7 +4,7 @@
  * which answers before the engine is loaded.
  */
 
-import { cssColor } from '../map/module.api.ts';
+import { cssColor } from '../generated/map/module.ts';
 
 export type Rgba = [r: number, g: number, b: number, a: number];
 

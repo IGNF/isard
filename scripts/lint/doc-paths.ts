@@ -6,9 +6,9 @@
  * file's own folder or one above it (a crate's tests from the crate). A file moved or renamed without its mentions fails
  * here rather than leaving a reader on a dead path. A path with a placeholder (`crates/<crate>/`, `*`) is a pattern, not a path, what a command writes
  * (`tests/visual/out` and `report`, the site's `docs/public/live`, `sandbox` and `stackblitz`, a build's `dist` and
- * the package's `src/wasm`) is not there before it runs, and the CHANGELOG is history: none is checked. A path under
- * `.claude/` always fails, even where it exists: that folder is local to a machine and out of git, so a clone never
- * has it, and a reader sent there finds nothing.
+ * the package's `src/generated`) is not there before it runs, and the CHANGELOG is history: none is checked. A path
+ * under `.claude/` always fails, even where it exists: that folder is local to a machine and out of git, so a clone
+ * never has it, and a reader sent there finds nothing.
  *
  *   bun scripts/lint/doc-paths.ts
  */
@@ -24,7 +24,7 @@ const PATH =
 const LOCAL = /(?<![\w./@-])\.claude\/[\w./-]+/g;
 /** What a command writes, absent until it runs */
 const WRITTEN =
-  /^(tests\/visual\/(out|report)|docs\/public\/(live|sandbox|stackblitz)|integrations\/qgis\/isard_viewer\/viewer)\b|\/(dist|src\/wasm)(\/|$)/;
+  /^(tests\/visual\/(out|report)|docs\/public\/(live|sandbox|stackblitz)|integrations\/qgis\/isard_viewer\/viewer)\b|\/(dist|src\/generated)(\/|$)/;
 
 /** The files under a folder whose names match */
 const filesOf = (dir: string, matches: RegExp): string[] =>

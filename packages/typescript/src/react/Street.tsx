@@ -1,9 +1,9 @@
 /** Street level in React: a photo standing where it was taken (`<Photo>`), panoramas to walk through (`<Panoramas>`),
- * each while mounted (the eye at street level, `<FirstPerson>`, is generated: `components.api.tsx`) */
+ * each while mounted (the eye at street level, `<FirstPerson>`, is generated: `generated/react/components.tsx`) */
 
 import { type ReactNode, useContext, useEffect } from 'react';
-import type { ModelLayer } from '../city/models.api.ts';
-import type { PanoramaOptions, Panoramas as PanoramasHandle } from '../imagery/panoramas.api.ts';
+import type { ModelLayer } from '../generated/city/models.ts';
+import type { PanoramaOptions, Panoramas as PanoramasHandle } from '../generated/imagery/panoramas.ts';
 import type { LonLat, PhotoOptions } from '../types.ts';
 import { SwipeContext, useMap, useStableOptions } from './context.ts';
 import { useLoaded, useLoadedEvent } from './sources.ts';

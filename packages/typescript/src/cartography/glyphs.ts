@@ -5,8 +5,8 @@
  * (`isard_layers::labels::features`). From OpenFreeMap's fonts by default.
  */
 
+import type { Engine } from '../generated/wasm/isard_webgpu.js';
 import { httpError, mayPass, request } from '../util/fetch.ts';
-import type { Engine } from '../wasm/isard_webgpu.js';
 
 /** OpenFreeMap's fonts, those of its styles (Noto Sans Regular, Bold, Italic) */
 export const GLYPHS_URL = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';

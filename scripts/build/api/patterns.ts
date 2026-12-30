@@ -140,9 +140,9 @@ export interface FeatureLayer {
   rows: string;
   add: Call & { name: string };
   set: Call & { name: string };
-  /** Its own module (`file`, the volumes': `city/volumes.api.ts`) over its hand-written base there (`base`, in its
-   * converters' module `converters`), which reads its data and sends it; otherwise written in `data/features.api.ts`
-   * over the generated `FeatureLayer` */
+  /** Its own module (`file`, the volumes': `generated/city/volumes.ts`) over its hand-written base there (`base`, in
+   * its converters' module `converters`), which reads its data and sends it; otherwise written in
+   * `generated/data/features.ts` over the generated `FeatureLayer` */
   file: string | undefined;
   classBase: string | undefined;
   converters: string | undefined;
@@ -342,7 +342,7 @@ export type LayerCreation =
 export interface MapLayer {
   name: string;
   doc: string;
-  /** Its file under the SDK's sources, and its converters' module, relative to it */
+  /** Its file under `generated/`, and its converters' module, under the SDK's sources */
   file: string;
   converters: string;
   deps: Dependency[];
@@ -417,7 +417,7 @@ export interface GroupLayer {
 export interface LayerGroup {
   name: string;
   doc: string;
-  /** The function adding it, its file under the SDK's sources, its type parameters (`generics`) */
+  /** The function adding it, its file under `generated/`, its type parameters (`generics`) */
   function: string;
   file: string;
   generics: string | undefined;
@@ -508,7 +508,7 @@ export interface ElementAttribute {
 }
 
 /** A struct the methods take or return as an object (`keywords`: Python's keywords too; `interface`), its
- * TypeScript interface written in `types.api.ts` */
+ * TypeScript interface written in `generated/types.ts` */
 export type Interface = Declared & { kind: 'struct' };
 
 export interface Setting {

@@ -1,13 +1,13 @@
 /**
- * The hand-written part of the street-level panoramas (`imagery/panoramas.api.ts`, declared in Rust): their files read
- * once added, the panorama shown and its images downloaded, the walk's clicks, keys and wheel listened to on the map.
- * The engine holds the set as one layer (`addPanoramas`), the panorama shown in it (`setPanorama`, `setPanoramaImage`);
- * the walk's choices (the nearest, the next ahead, the eye's height) are `isard-layers::imagery` through the imagery
- * module. Either the oriented images of a vehicle's cameras around each of its positions (Stereopolis, the iTowns
- * immersive examples: their positions and attitudes as GeoJSON points, Lambert-93 by default, altitudes NGF-IGN69
- * raised by the RAF20 geoid onto the IGN relief; the calibration of the cameras as JSON; the images from a URL template
- * with `{cameraId}` and `{panoId}`), or 360° photos (`photos`: one equirectangular image each, where it was taken and
- * the way its middle faces: Panoramax's).
+ * The hand-written part of the street-level panoramas (`generated/imagery/panoramas.ts`, declared in Rust): their files
+ * read once added, the panorama shown and its images downloaded, the walk's clicks, keys and wheel listened to on the
+ * map. The engine holds the set as one layer (`addPanoramas`), the panorama shown in it (`setPanorama`,
+ * `setPanoramaImage`); the walk's choices (the nearest, the next ahead, the eye's height) are `isard-layers::imagery`
+ * through the imagery module. Either the oriented images of a vehicle's cameras around each of its positions
+ * (Stereopolis, the iTowns immersive examples: their positions and attitudes as GeoJSON points, Lambert-93 by default,
+ * altitudes NGF-IGN69 raised by the RAF20 geoid onto the IGN relief; the calibration of the cameras as JSON; the images
+ * from a URL template with `{cameraId}` and `{panoId}`), or 360° photos (`photos`: one equirectangular image each,
+ * where it was taken and the way its middle faces: Panoramax's).
  *
  * ```ts
  * const panoramas = map.addPanoramas({ url, orientationsUrl, calibrationUrl });
@@ -15,12 +15,7 @@
  * await panoramas.show(panoramas.nearest([2.3345, 48.8505])?.index ?? 0);
  * ```
  */
-import { geoidByDefault, gridNorth, inverseMany } from '../geodesy/geodesy.api.ts';
-import { Layer } from '../layers/layers.ts';
-import type { GeoMap } from '../map.ts';
-import type { LonLat } from '../types.ts';
-import { fetchOk } from '../util/fetch.ts';
-import type { Engine } from '../wasm/isard_webgpu.js';
+import { geoidByDefault, gridNorth, inverseMany } from '../generated/geodesy/geodesy.ts';
 import {
   type PanoramaPhoto,
   panoramaAhead,
@@ -30,8 +25,13 @@ import {
   panoramasToTrueNorth,
   readPanoramaCalibrations,
   readPanoramaOrientations,
-} from './module.api.ts';
-import type { PanoramaOptions } from './panoramas.api.ts';
+} from '../generated/imagery/module.ts';
+import type { PanoramaOptions } from '../generated/imagery/panoramas.ts';
+import type { Engine } from '../generated/wasm/isard_webgpu.js';
+import { Layer } from '../layers/layers.ts';
+import type { GeoMap } from '../map.ts';
+import type { LonLat } from '../types.ts';
+import { fetchOk } from '../util/fetch.ts';
 
 /** A panorama: where it is and which way the vehicle faced */
 export interface Panorama {

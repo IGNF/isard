@@ -9,7 +9,7 @@
  * part), the styles each feature's properties, picking a feature by its index and the export its GeoJSON.
  */
 
-import { type ApplicationCrs, type Crs, inverseMany } from '../geodesy/geodesy.api.ts';
+import { type ApplicationCrs, type Crs, inverseMany } from '../generated/geodesy/geodesy.ts';
 import { latitude, longitude, mercatorX, mercatorY } from '../util/geo.ts';
 import type { Feature, Geometry, Position, Properties } from '../util/geojson.ts';
 import { reproject } from './reproject.ts';

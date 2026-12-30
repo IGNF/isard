@@ -1,5 +1,5 @@
 {
-  "about": "The vector styles isard knows by name and their credits, the one place they are written: read by isard-layers (vector_tiles::known_styles, the native app's basemap) and generated as the SDK's constants OPENFREEMAP_STYLES, PLAN_STYLES, VECTOR_BASEMAPS, OPENFREEMAP_ATTRIBUTION, IGN_ATTRIBUTION and styleAttribution (scripts/build/api/targets/typescript.ts, cartography/vectortiles/styles.api.ts). Edit this file, then `bun run build`.",
+  "about": "The vector styles isard knows by name and their credits, the one place they are written: read by isard-layers (vector_tiles::known_styles, the native app's basemap) and generated as the SDK's constants OPENFREEMAP_STYLES, PLAN_STYLES, VECTOR_BASEMAPS, OPENFREEMAP_ATTRIBUTION, IGN_ATTRIBUTION and styleAttribution (scripts/build/api/targets/typescript.ts, generated/cartography/vectortiles/styles.ts). Edit this file, then `bun run build`.",
   "credits": {
     "OPENFREEMAP_ATTRIBUTION": {
       "doc": "Credits of OpenFreeMap's basemaps, as its TileJSON gives them",

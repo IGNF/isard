@@ -6,19 +6,19 @@
  * `bindings/services`.
  */
 
-import type { ExtrusionOptions } from '../city/extrusions.api.ts';
+import type { RasterOptions } from '../generated/cartography/raster.ts';
+import { IGN_ATTRIBUTION } from '../generated/cartography/vectortiles/styles.ts';
+import type { ExtrusionOptions } from '../generated/city/extrusions.ts';
 import {
   geoplateformeGrid,
   geoplateformeMatrixSet,
   geoplateformeWmsTemplate,
   geoplateformeWmtsTemplate,
-} from '../map/module.api.ts';
-import { geoplateformeWfs } from '../services/services.api.ts';
+} from '../generated/map/module.ts';
+import { geoplateformeWfs } from '../generated/services/services.ts';
 import type { Style } from '../style/style.ts';
 import type { GeoMapOptions } from '../types.ts';
 import { defined } from '../util/defined.ts';
-import type { RasterOptions } from './raster.api.ts';
-import { IGN_ATTRIBUTION } from './vectortiles/styles.api.ts';
 
 export { IGN_ATTRIBUTION };
 

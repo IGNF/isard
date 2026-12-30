@@ -12,10 +12,10 @@ import {
   type TaskRequest,
 } from '../../src/decoding/tasks.ts';
 import { loadVectorTilesModule, recoverFromTrap } from '../../src/decoding/vector-tiles-module.ts';
+import type { RoofMode } from '../../src/generated/types.ts';
+import initVectorTiles, { VectorTileTaskStyle } from '../../src/generated/wasm/isard_vector_tiles.js';
 import { setServicesUrl } from '../../src/services/module.ts';
 import type { StyleLayer } from '../../src/style/style.ts';
-import type { RoofMode } from '../../src/types.api.ts';
-import initVectorTiles, { VectorTileTaskStyle } from '../../src/wasm/isard_vector_tiles.js';
 import { setGlobals } from '../shared/fakes.ts';
 import { unpacked } from '../shared/packed-tile.ts';
 import { type TaskFlags, taskInput } from '../shared/vector-tile-task.ts';
@@ -143,7 +143,9 @@ const requestsAfterModules = server.mock.calls.length;
 // with it
 tiles.set(
   'https://t/isard_vector_tiles_bg.wasm',
-  new Uint8Array(await Bun.file(new URL('../../src/wasm/isard_vector_tiles_bg.wasm', import.meta.url)).arrayBuffer()),
+  new Uint8Array(
+    await Bun.file(new URL('../../src/generated/wasm/isard_vector_tiles_bg.wasm', import.meta.url)).arrayBuffer(),
+  ),
 );
 
 beforeEach(() => {
@@ -710,7 +712,7 @@ describe('trees', () => {
     // The regrid module, loaded from beside the vector tiles module with the first such tile
     tiles.set(
       'https://t/isard_regrid_bg.wasm',
-      await Bun.file(new URL('../../src/wasm/isard_regrid_bg.wasm', import.meta.url)).bytes(),
+      await Bun.file(new URL('../../src/generated/wasm/isard_regrid_bg.wasm', import.meta.url)).bytes(),
     );
     // Longitudes and latitudes, level 0 alone, as an OGC API - Tiles tileset: its source as `ogcSource` gives it to a
     // style, the services module loaded from the same server
@@ -718,7 +720,7 @@ describe('trees', () => {
 
     tiles.set(
       'https://t/isard_services_bg.wasm',
-      await Bun.file(new URL('../../src/wasm/isard_services_bg.wasm', import.meta.url)).bytes(),
+      await Bun.file(new URL('../../src/generated/wasm/isard_services_bg.wasm', import.meta.url)).bytes(),
     );
     setServicesUrl('https://t/isard_services_bg.wasm');
     tiles.set(
@@ -1041,7 +1043,7 @@ describe("the map's other layers", () => {
   test("a NITF image's tile: the NITF module loaded from beside the vector tiles module, the picture of the tile", async () => {
     const file = async (path: string) => new Uint8Array(await Bun.file(new URL(path, import.meta.url)).arrayBuffer());
 
-    tiles.set('https://t/isard_nitf_bg.wasm', await file('../../src/wasm/isard_nitf_bg.wasm'));
+    tiles.set('https://t/isard_nitf_bg.wasm', await file('../../src/generated/wasm/isard_nitf_bg.wasm'));
     tiles.set('https://f/rgb.ntf', await file('../../../../tests/fixtures/nitf/rgb.ntf'));
 
     const answer = await ask({ task: 'nitfTile', url: 'nitf://https://f/rgb.ntf/0/0/0/0', priority: 'auto' });

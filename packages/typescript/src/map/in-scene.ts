@@ -1,7 +1,7 @@
-/** What the effects and the followed WFS share (`map/effect.api.ts`, `map/follow.ts`): what the map gives them and asks of
- * them, given again to a new engine. */
+/** What the effects and the followed WFS share (`generated/map/effect.ts`, `map/follow.ts`): what the map gives them
+ * and asks of them, given again to a new engine. */
 
-import type { Engine } from '../wasm/isard_webgpu.js';
+import type { Engine } from '../generated/wasm/isard_webgpu.js';
 
 /** An effect or a followed WFS, given again to a new engine */
 export interface InScene {

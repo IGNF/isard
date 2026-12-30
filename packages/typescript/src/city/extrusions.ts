@@ -19,13 +19,13 @@ import {
   readsProperties,
   styleJson,
 } from '../data/features.ts';
+import type { ExtrusionStyle } from '../generated/city/extrusions.ts';
+import type { NetworkLayer } from '../generated/networks/network.ts';
+import type { Engine } from '../generated/wasm/isard_webgpu.js';
 import { Layer, sendDrape } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
-import type { NetworkLayer } from '../networks/network.api.ts';
 import { type FeatureList, styleValues } from '../style/values.ts';
 import type { Drape } from '../types.ts';
-import type { Engine } from '../wasm/isard_webgpu.js';
-import type { ExtrusionStyle } from './extrusions.api.ts';
 
 /** Key of a tile of extrusions (see `ExtrusionLayer.setTile`) */
 export type TileKey = string | number;
@@ -68,7 +68,7 @@ const DATA = Symbol('data');
 
 /** What the extrusion layer keeps and sends to the engine: its buildings by tile, each tile a batch of the engine, the
  * network coloring them, the raster draped on their roofs; its public methods are the generated `ExtrusionLayer`'s
- * (`extrusions.api.ts`) */
+ * (`generated/city/extrusions.ts`) */
 export abstract class ExtrusionLayerBase<P = Properties> extends Layer {
   private readonly tiles = new Map<TileKey | typeof DATA, Tile<P>>();
   private nextBatch = 1;

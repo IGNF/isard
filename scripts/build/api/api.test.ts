@@ -112,7 +112,7 @@ describe('patterns', () => {
   test("a flattened struct's fields: options its presets name, the struct extended partly", () => {
     const pins = model.mapLayers[0];
     const big = pins?.presets.find((p) => p.name === 'bigPins');
-    const written = typescript.outputs({ api, config, options: {} }).find((o) => o.path.endsWith('pins.api.ts'));
+    const written = typescript.outputs({ api, config, options: {} }).find((o) => o.path.endsWith('pins.ts'));
 
     expect(big?.values.map((v) => [v.name, v.value])).toContainEqual(['tint', "'red'"]);
     expect(written?.text).toContain('export interface PinOptions extends Partial<PinLook>, Placement {');
@@ -139,9 +139,9 @@ describe('patterns', () => {
     });
     bare.items = bare.items.filter((item) => !item.api.preset);
 
-    const written = typescript.outputs({ api: bare, config, options: {} }).find((o) => o.path.endsWith('pins.api.ts'));
+    const written = typescript.outputs({ api: bare, config, options: {} }).find((o) => o.path.endsWith('pins.ts'));
 
-    expect(written?.text).not.toContain("from './pin-numbers.ts'");
+    expect(written?.text).not.toContain('pin-numbers.ts');
   });
 
   test('a group of feature layers: its options, its layers added with their ready-made options, setData and remove', () => {
@@ -175,7 +175,7 @@ describe('patterns', () => {
           prepare: 'planDashes',
           converters: './plan.ts',
           host: 'addImage',
-          file: 'defense/plan.api.ts',
+          file: 'defense/plan.ts',
         },
         methods: [
           {
@@ -192,9 +192,7 @@ describe('patterns', () => {
       },
     );
 
-    const written = typescript
-      .outputs({ api: grouped, config, options: {} })
-      .find((o) => o.path.endsWith('plan.api.ts'));
+    const written = typescript.outputs({ api: grouped, config, options: {} }).find((o) => o.path.endsWith('plan.ts'));
     const text = (written?.text ?? '').replace(/\s+/g, ' ');
 
     expect(text).toContain('export interface PlanOptions { /** CSS pixels */ lineWidth?: number; }');
@@ -262,7 +260,7 @@ describe('patterns', () => {
 
     const written = typescript
       .outputs({ api: declared, config, options: {} })
-      .find((o) => o.path.endsWith('/types.api.ts'));
+      .find((o) => o.path.endsWith('/types.ts'));
     const text = (written?.text ?? '').replace(/\s+/g, ' ');
 
     expect(text).toContain("export type Zone = 'world' | 'EPSG:2154' | Pixel;");
@@ -498,8 +496,8 @@ describe("a class of the page's own WGSL", () => {
         options: 'PaintOptions',
         engine_add: 'addPaint',
         creation: 'paintCreation',
-        file: 'city/paint.api.ts',
-        converters: './paint.ts',
+        file: 'city/paint.ts',
+        converters: 'city/paint.ts',
       },
       methods: [
         {
@@ -547,8 +545,8 @@ describe("a class of the page's own WGSL", () => {
         options: 'VeilOptions',
         engine_add: 'addVeil',
         engine_remove: 'removeVeil',
-        file: 'map/veil.api.ts',
-        converters: './veil.ts',
+        file: 'map/veil.ts',
+        converters: 'map/veil.ts',
         component: 'Veil',
       },
       methods: [
@@ -569,7 +567,7 @@ describe("a class of the page's own WGSL", () => {
   const file = (end: string): string => outputs.find((o) => o.path.endsWith(end))?.text ?? '';
 
   test('its dictionaries entry by entry, a place its creation takes, a change nothing keeps', () => {
-    const paint = file('city/paint.api.ts');
+    const paint = file('city/paint.ts');
 
     expect(paint).toContain('setInk(name: string, ink: number): void {');
     expect(paint).toMatch(/isard: no ink .* declared for this paint layer/);
@@ -582,7 +580,7 @@ describe("a class of the page's own WGSL", () => {
   });
 
   test('the keys of its description its setters take: entry by entry, or several at once', () => {
-    const descriptions = file('map/layer-descriptions.api.ts');
+    const descriptions = file('map/layer-descriptions.ts');
 
     expect(descriptions).toContain("inks: { each: 'setInk' }");
     expect(descriptions).toContain("height: { setter: 'setPlace', given: (spec) => [spec.place, spec.height] }");
@@ -592,13 +590,13 @@ describe("a class of the page's own WGSL", () => {
   });
 
   test('a scene object: given again to a new engine, its component made anew by its creation alone', () => {
-    const veil = file('map/veil.api.ts');
+    const veil = file('map/veil.ts');
 
     expect(veil).toContain('this.#id = engine.addVeil(this.options.code, this.options.order ?? 0);');
     expect(veil).toContain('this.#engine?.removeVeil(this.#id);');
-    expect(file('map.api.ts')).toContain('return this.addToScene(new Veil(this.scene, options));');
-    expect(file('react/components.api.tsx')).toContain('}, [map, code, order]);');
-    expect(file('react/components.api.tsx')).toContain('added?.setShown(shown);');
+    expect(file('map.ts')).toContain('return this.addToScene(new Veil(this.scene, options));');
+    expect(file('react/components.tsx')).toContain('}, [map, code, order]);');
+    expect(file('react/components.tsx')).toContain('added?.setShown(shown);');
   });
 });
 
@@ -639,30 +637,28 @@ describe("the package's entry", () => {
     ]);
   });
 
-  test('another entry names what the declarations give it, then its hand-written part', () => {
+  test('another entry names what the declarations give it', () => {
     const pins = structuredClone(api);
 
     pins.items.push({ kind: 'function', name: 'read_pins', doc: '', api: { function: true, entry: 'formats' } });
 
-    const entry = entryFile(pins, 'formats', [{ path: 'packages/typescript/src/city/pins.api.ts', text }]);
+    const entry = entryFile(pins, 'formats', [{ path: 'packages/typescript/src/generated/city/pins.ts', text }]);
 
     expect(entry.split('\n').filter((line) => line.startsWith('export'))).toEqual([
-      "export { readPins } from './city/pins.api.ts';",
-      "export * from './formats.hand-written.ts';",
+      "export { readPins } from './city/pins.ts';",
     ]);
   });
 
-  test("the entry names each generated file's public names, types apart, then the hand-written host's", () => {
+  test("the entry names each generated file's public names, types apart", () => {
     const entry = indexFile([
-      { path: 'packages/typescript/src/city/pins.api.ts', text },
-      { path: 'packages/typescript/src/element.api.ts', text: 'export const SETTING_NUMBERS = [];' },
+      { path: 'packages/typescript/src/generated/city/pins.ts', text },
+      { path: 'packages/typescript/src/generated/element.ts', text: 'export const SETTING_NUMBERS = [];' },
       { path: 'packages/python/src/isard_map/_map_api.py', text: 'class MapApi: ...' },
     ]);
 
     expect(entry.split('\n').filter((line) => line.startsWith('export'))).toEqual([
-      "export type { PinOptions } from './city/pins.api.ts';",
-      "export { PinLayer, readPins } from './city/pins.api.ts';",
-      "export * from './index.hand-written.ts';",
+      "export type { PinOptions } from './city/pins.ts';",
+      "export { PinLayer, readPins } from './city/pins.ts';",
     ]);
   });
 });

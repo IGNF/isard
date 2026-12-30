@@ -14,7 +14,7 @@ type Keys = Record<string, readonly [kind: Kind, meaning: string]>;
 /** On a struct, an enum, a function, or the empty enum a class is declared by */
 const ITEM: Keys = {
   class: ['flag', 'its methods, in the `impl` below it, are declared too'],
-  file: ['text', 'the file written, under `packages/typescript/src`'],
+  file: ['text', 'the file written, under `packages/typescript/src/generated`'],
   module: ['text', 'the wasm module it is of (`embedded.ts`, `services.ts`), not of the engine'],
   entry: ['text', "the package's entry exporting it (`projections`: `isard/projections`), else the main one"],
   name: ['text', 'its name in TypeScript, when not its own'],
@@ -34,7 +34,10 @@ const ITEM: Keys = {
   js_class: ['text', 'the class of the page it stands for'],
   like: ['text', 'the type of what may stand for the class'],
   like_doc: ['text', "`like`'s documentation"],
-  types: ['text', 'the SDK\'s types it names, by module: `"types.ts: A, B; util/color.ts: C"`'],
+  types: [
+    'text',
+    'the SDK\'s types it names, by module (under `packages/typescript/src`): `"types.ts: A, B; util/color.ts: C"`',
+  ],
   generics: ['text', 'its type parameters'],
 
   // Layers and what the map draws
@@ -44,7 +47,7 @@ const ITEM: Keys = {
   defaults: ['text', "the constant holding a style's defaults"],
   deps: ['text', 'what its constructor takes first: `"map: GeoMap"`'],
   base: ['text', 'the hand-written class it extends'],
-  converters: ['text', 'the module of the functions its values go through'],
+  converters: ['text', 'the module of the functions its values go through, under `packages/typescript/src`'],
   engine_add: ['text', "the engine's call adding it, its parameters named as the options"],
   engine_set: ['text', "the engine's call replacing its geometry"],
   engine_remove: ['text', "the engine's call removing it"],

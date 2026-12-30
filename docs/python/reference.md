@@ -70,9 +70,9 @@ gestures: Which gestures move the camera and how fast (`Gestures`; default all, 
 aria_label: Accessible name of the map, read by screen readers (default 'Map')
 preset: A preset of map options (`IGN_PRESETS`: `'ign'`, `'ign-3d'`, `'ign-ortho-3d'`), the other options over
     it
-assets_url: The folder isard's files are served from: every `isard_*_bg.wasm` of the package's `dist/wasm`,
-    and its worker, `decoder.worker.js`. One option for a bundler that moves them, the `…Url` options below
-    for each one. `isard/vite` sets it for the whole page; default next to the module
+assets_url: The folder isard's files are served from: every `isard_*_bg.wasm` of the package's `dist`, and its
+    worker, `decoder.worker.js`. One option for a bundler that moves them, the `…Url` options below for each
+    one. `isard/vite` sets it for the whole page; default next to the module
 webgpu_wasm_url: Where to load the engine on WebGPU from (`isard_webgpu_bg.wasm`), when a bundler does not
     resolve the default URL
 points_wasm_url: Where the decoding workers load the point cloud module from (`isard_points_bg.wasm`, the LAZ

@@ -1,8 +1,8 @@
 /** A WFS followed, the page's half: what the engine is told of each tile's answer (its choice of tiles is Rust's,
  * `isard_layers::feature_layers::follow`) */
 import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
+import type { Engine } from '../../src/generated/wasm/isard_webgpu.js';
 import { type FollowedLayer, WfsFollow } from '../../src/map/follow.ts';
-import type { Engine } from '../../src/wasm/isard_webgpu.js';
 import { mapHarness } from '../shared/map-harness.ts';
 
 const { fetchMock, create } = await mapHarness();

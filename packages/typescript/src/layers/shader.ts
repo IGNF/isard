@@ -1,9 +1,9 @@
-/** The page's values of a shader layer (`layers/shader.api.ts`) as the engine takes them */
+/** The page's values of a shader layer (`generated/layers/shader.ts`) as the engine takes them */
 
-import type { GroundTexture, GroundUniform, ShaderAttribute } from '../types.api.ts';
+import type { ShaderLayerOptions } from '../generated/layers/shader.ts';
+import type { GroundTexture, GroundUniform, ShaderAttribute } from '../generated/types.ts';
+import type { Engine } from '../generated/wasm/isard_webgpu.js';
 import type { LonLat } from '../types.ts';
-import type { Engine } from '../wasm/isard_webgpu.js';
-import type { ShaderLayerOptions } from './shader.api.ts';
 import { bytesOf, numbersOf, regionValues, type TextureRegion, textureValues, uniformTypes } from './wgsl-values.ts';
 
 /** What a shader layer is made with and keeps: its code, its uniforms' types, how it is drawn */

@@ -10,11 +10,11 @@ import {
   gridNorth,
   isGeographic,
   registerCrs,
-} from '../../src/geodesy/geodesy.api.ts';
+} from '../../src/generated/geodesy/geodesy.ts';
+import embedded from '../../src/generated/wasm/isard_geodesy_wasm.js';
 import { bytesOfBase64 } from '../../src/util/base64.ts';
 import { RAD } from '../../src/util/geo.ts';
 import { isRecord } from '../../src/util/guards.ts';
-import embedded from '../../src/wasm/isard_geodesy_wasm.js';
 
 /** A reference point of `tests/fixtures/crs.json`: EPSG code, longitude, latitude (degrees), easting, northing (metres),
  * the meridians' convergence (degrees), from PROJ (`cargo run -p isard-tools -- proj-check --write`) */
@@ -204,8 +204,8 @@ describe('CRS names as tests/fixtures/crs-names.json recorded them', async () =>
     registered: (NameState & { register: string; found: boolean })[];
   };
   // The query makes Bun load wasm-bindgen's glue again, instantiated on a memory of its own: its registry empty
-  const apart = '../../src/wasm/isard_geodesy.js?names';
-  const glue = (await import(apart)) as typeof import('../../src/wasm/isard_geodesy.js');
+  const apart = '../../src/generated/wasm/isard_geodesy.js?names';
+  const glue = (await import(apart)) as typeof import('../../src/generated/wasm/isard_geodesy.js');
 
   glue.initSync({ module: new WebAssembly.Module(bytesOfBase64(embedded ?? '')) });
 

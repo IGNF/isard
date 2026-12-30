@@ -8,11 +8,11 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { FeatureCollection, Properties } from '../data/features.ts';
-import type { FeatureFile } from '../data/files.api.ts';
+import type { FeatureFile } from '../generated/data/files.ts';
+import type { ogcFeatures as ogcFeaturesOf } from '../generated/services/services.ts';
+import type { TimedField, WindComponents } from '../generated/types.ts';
 import { download } from '../map/layer-spec.ts';
 import type { GeoMap } from '../map.ts';
-import type { ogcFeatures as ogcFeaturesOf } from '../services/services.api.ts';
-import type { TimedField, WindComponents } from '../types.api.ts';
 import { useMap } from './context.ts';
 
 /** Something a component loads: `$source` tells two sources apart (the same key, the same thing loaded), `load` loads
@@ -49,7 +49,7 @@ export const wfs = <P = Properties>(
   options: { count?: number; srsName?: string } = {},
 ): Source<FeatureCollection<P>> =>
   source(`wfs:${JSON.stringify([typeName, box, options])}`, async (signal) => {
-    const { geoplateformeWfs } = await import('../services/services.api.ts');
+    const { geoplateformeWfs } = await import('../generated/services/services.ts');
 
     return geoplateformeWfs<P>(typeName, box, { ...options, signal });
   });
@@ -61,7 +61,7 @@ export const ogcFeatures = <P = Properties>(
   options: Omit<NonNullable<Parameters<typeof ogcFeaturesOf>[2]>, 'signal'> = {},
 ): Source<FeatureCollection<P>> =>
   source(`ogcFeatures:${JSON.stringify([url, collection, options])}`, async (signal) => {
-    const { ogcFeatures: load } = await import('../services/services.api.ts');
+    const { ogcFeatures: load } = await import('../generated/services/services.ts');
 
     return load<P>(url, collection, { ...options, signal });
   });

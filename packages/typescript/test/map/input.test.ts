@@ -1,7 +1,7 @@
 /** The map under the fingers, the keys and the pointer: touch gestures, the keyboard, hover and picking */
 import { describe, expect, mock, test } from 'bun:test';
+import type { PickResult } from '../../src/generated/wasm/isard_webgpu.js';
 import type { Point } from '../../src/types.ts';
-import type { PickResult } from '../../src/wasm/isard_webgpu.js';
 import { mapHarness } from '../shared/map-harness.ts';
 
 const { frames, create, canvasOf, GeoMap } = await mapHarness();

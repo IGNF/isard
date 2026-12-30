@@ -1,7 +1,7 @@
 //! The SDK's coordinate reference systems, declared for `bun run api`, which writes their TypeScript
-//! (`geodesy/geodesy.api.ts`): the class `Crs` (a point at a time, its two numbers left in `out` with no allocation,
-//! or an array of points converted in place, one call for all of them), the CRSs' names (built in, or registered by
-//! the application), the projections made from their parameters.
+//! (`generated/geodesy/geodesy.ts`): the class `Crs` (a point at a time, its two numbers left in `out` with no
+//! allocation, or an array of points converted in place, one call for all of them), the CRSs' names (built in, or
+//! registered by the application), the projections made from their parameters.
 
 use glam::DVec2;
 use isard_geodesy::crs::{

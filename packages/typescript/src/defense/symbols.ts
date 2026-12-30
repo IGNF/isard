@@ -1,15 +1,16 @@
 /**
- * The military symbols' images (`addMilitarySymbols`, `defense/symbols.api.ts`), the page's side: the application's
- * provider called for the images the layer misses, each handed to the map's images. Which images are missing, their
- * names, the size asked and each feature's icon are the defense module's (`isard-layers::defense::symbol_images`).
+ * The military symbols' images (`addMilitarySymbols`, `generated/defense/symbols.ts`), the page's side: the
+ * application's provider called for the images the layer misses, each handed to the map's images. Which images are
+ * missing, their names, the size asked and each feature's icon are the defense module's
+ * (`isard-layers::defense::symbol_images`).
  */
 
 import { type FeatureData, featuresOf } from '../data/features.ts';
+import type { MilitarySymbolOptions } from '../generated/defense/symbols.ts';
+import { MilitarySymbolImages } from '../generated/wasm/isard_defense.js';
 import type { GeoMap } from '../map.ts';
 import { listOf, styleValues } from '../style/values.ts';
-import { MilitarySymbolImages } from '../wasm/isard_defense.js';
 import { defenseModule } from './module.ts';
-import type { MilitarySymbolOptions } from './symbols.api.ts';
 
 /** A feature's icon in the symbols' layer: its image among the map's (empty: none), its offset in CSS pixels */
 export interface MilitaryIcon {

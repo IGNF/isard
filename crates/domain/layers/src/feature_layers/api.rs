@@ -2,8 +2,8 @@
 //! binding: what every one of them takes (`FeatureLayerStyle`) and does once added (`FeatureLayer`: its data replaced,
 //! its style changed, its features read back as GeoJSON), each one's style and options, the data they take
 //! (`FeatureLayerData`, a file `FeatureFile`), and the map's WFS followed (`followWfs`). Never compiled: wasm-facade
-//! reads it (`wasm-facade.toml`), isard's TypeScript target writes the classes from it (`data/features.api.ts`) over
-//! their hand-written base (`data/features.ts`: the data as the page keeps it, the style sent to the engine).
+//! reads it (`wasm-facade.toml`), isard's TypeScript target writes the classes from it (`generated/data/features.ts`)
+//! over their hand-written base (`data/features.ts`: the data as the page keeps it, the style sent to the engine).
 //!
 //! The types these declarations are written with, as Rust says them (isard's targets name them in TypeScript,
 //! `scripts/build/api/model.ts`): `Styled<T>` a value for all the features or one for each (a function of its
@@ -120,7 +120,7 @@ pub enum FeatureLayerData {
 
 /// A file of features a layer reads off the page: at a URL, its bytes, or a Shapefile's parts. The layer starts empty
 /// and draws its features once read. Written in a module of its own (`file`): the decoding workers read it
-#[api(interface, file = "data/files.api.ts", types = "data/files.ts: ShapefileParts")]
+#[api(interface, file = "data/files.ts", types = "data/files.ts: ShapefileParts")]
 pub struct FeatureFile {
     /// Its URL; a Shapefile's: its zip archive, or its `.shp`, the `.dbf`, `.prj` and `.cpg` beside it fetched too
     pub url: Option<String>,
@@ -150,7 +150,7 @@ pub struct FeatureFile {
 }
 
 /// The formats of the files the feature layers read (`isard_data::features::formats`)
-#[api(union, rename_all = "lowercase", file = "data/files.api.ts")]
+#[api(union, rename_all = "lowercase", file = "data/files.ts")]
 pub enum FeatureFileFormat {
     Geojson,
     Kml,

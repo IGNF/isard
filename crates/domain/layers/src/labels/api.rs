@@ -1,8 +1,8 @@
 //! The symbol layer of the public API (`map.addSymbols`), declared once for every binding: its style, its options, what
 //! it does once added (its features replaced, its style changed and read back). Never compiled: wasm-facade reads it
-//! (`wasm-facade.toml`), isard's TypeScript target writes the class from it (`cartography/symbols.api.ts`) over its
-//! hand-written base (`cartography/symbols.ts`: the style evaluated for each feature, the labels shaped by the engine,
-//! `isard_layers::labels::features`, which places them every frame).
+//! (`wasm-facade.toml`), isard's TypeScript target writes the class from it (`generated/cartography/symbols.ts`) over
+//! its hand-written base (`cartography/symbols.ts`: the style evaluated for each feature, the labels shaped by the
+//! engine, `isard_layers::labels::features`, which places them every frame).
 
 /// A symbol layer's style: what its labels say and how they look, their icons, how they meet the other labels
 #[api(style)]
@@ -170,8 +170,8 @@ pub enum Overlap {
     method = "addSymbols",
     rows = "points",
     base = "SymbolLayerBase",
-    file = "cartography/symbols.api.ts",
-    converters = "./symbols.ts",
+    file = "cartography/symbols.ts",
+    converters = "cartography/symbols.ts",
     types = "cartography/glyphs.ts: DEFAULT_FONT; map/anchor.ts: Anchor"
 )]
 impl SymbolLayer {

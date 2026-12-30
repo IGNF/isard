@@ -1,17 +1,18 @@
 /**
- * The 3D Tiles layer's base, under its class generated from the Rust declaration (`city/tiles3d.api.ts`): its error
- * scaled by the map's quality, its features' colors; and the converters of its settings and of the engine's answers.
+ * The 3D Tiles layer's base, under its class generated from the Rust declaration (`generated/city/tiles3d.ts`): its
+ * error scaled by the map's quality, its features' colors; and the converters of its settings and of the engine's
+ * answers.
  */
 
 import type { Feature } from '../data/features.ts';
+import type { SplatsOptions, Tiles3dOptions } from '../generated/city/tiles3d.ts';
+import type { Tiles3dStyle } from '../generated/types.ts';
+import type { Engine } from '../generated/wasm/isard_webgpu.js';
 import { Layer } from '../layers/layers.ts';
 import { rgb } from '../settings.ts';
-import type { Tiles3dStyle } from '../types.api.ts';
 import type { FeatureColor, FitBox, LayerHost } from '../types.ts';
 import { absoluteUrl } from '../util/absolute-url.ts';
 import { parseColor } from '../util/color.ts';
-import type { Engine } from '../wasm/isard_webgpu.js';
-import type { SplatsOptions, Tiles3dOptions } from './tiles3d.api.ts';
 
 /** The engine's colors of a tile's features from a `featureColor`: RGBA bytes for each (alpha 0: the layer's color),
  * the CSS colors parsed once each */

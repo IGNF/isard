@@ -1,6 +1,6 @@
 //! The coordinates control's text (`isard_widgets::coordinates`) for the SDK: the functions declared for `bun run api`,
-//! which writes the SDK's (`geodesy/geodesy.api.ts`); `ui/coordinates.ts` shows what they write. Here rather than in
-//! the map module: the control always converts through a CRS, which has this module compiled at the page's idle
+//! which writes the SDK's (`generated/geodesy/geodesy.ts`); `ui/coordinates.ts` shows what they write. Here rather than
+//! in the map module: the control always converts through a CRS, which has this module compiled at the page's idle
 //! (`geodesy/module.ts`), and UTM and MGRS are written here already
 
 use isard_widgets::coordinates::CoordinatesText;

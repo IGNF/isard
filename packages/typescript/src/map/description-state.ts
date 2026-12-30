@@ -8,9 +8,9 @@
 import { applyLayerChange, type BoundLayerSpec, type LayerChange, layerChange } from '../bind/layers.ts';
 import { withPreset } from '../cartography/geoplateforme.ts';
 import { VectorTiles } from '../cartography/vectortiles.ts';
+import type { MapDescription } from '../generated/types.ts';
 import { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
-import type { MapDescription } from '../types.api.ts';
 import type { GeoMapOptions } from '../types.ts';
 import { sameJson } from '../util/same.ts';
 import type { Control } from './control.ts';

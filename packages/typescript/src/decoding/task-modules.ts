@@ -4,9 +4,9 @@
  * texture formats the GPU reads; the task's number, its abort signal and its way to answer before its end.
  */
 
+import type { TextureFormats } from '../generated/wasm/isard_tiles3d.js';
 import { fetchOk } from '../util/fetch.ts';
 import { type RequestRules, type RulesTaker, requestRules, sendRules, setRequestRules } from '../util/requests.ts';
-import type { TextureFormats } from '../wasm/isard_tiles3d.js';
 import { LEAST_KEPT_BYTES, type TaskModules, type TaskResult } from './tasks.ts';
 
 /** A task running: its number, the signal its cancellation aborts, and `more` to answer before its end (an IFC

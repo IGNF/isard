@@ -1,6 +1,6 @@
 //! A calibrated panorama set's files read (`isard_layers::imagery::read`) for the SDK's panoramas: the orientations and
 //! the cameras' calibration, read once when the panoramas are added; a 360° photo's camera. They cross as JSON, the
-//! facade reading them back (`imagery/module.api.ts`)
+//! facade reading them back (`generated/imagery/module.ts`)
 
 use isard_layers::imagery::read::{self, CameraCalibration};
 use wasm_bindgen::prelude::*;

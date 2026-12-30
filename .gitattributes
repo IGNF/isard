@@ -3,3 +3,7 @@
 
 # CHANGELOG.md: every branch adds to [Unreleased]; merged by entries, not by lines (scripts/release/changelog-merge.ts, `bun run setup:git`)
 CHANGELOG.md merge=changelog
+
+# Everything generated of the package, nothing by hand (scripts/lint/generated-folder.ts); out of git today, folded in a
+# diff the day a file of it is committed
+packages/typescript/src/generated/** linguist-generated

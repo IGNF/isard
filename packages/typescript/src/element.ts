@@ -6,12 +6,12 @@
  * whole API; its events are DOM events, `isard-<event>` (`isard-load`, `isard-moveend`, `isard-click`…).
  */
 
-import { ATTRIBUTES, EVENTS } from './element.api.ts';
+import { ATTRIBUTES, EVENTS } from './generated/element.ts';
+import type { Camera } from './generated/wasm/isard_webgpu.js';
 import { isLiveOption, LIVE_OPTIONS } from './map/live-options.ts';
 import { addStyle } from './map/style-sheet.ts';
 import { GeoMap } from './map.ts';
 import type { GeoMapOptions, LonLat, MapEvents } from './types.ts';
-import type { Camera } from './wasm/isard_webgpu.js';
 
 type Attribute = keyof typeof ATTRIBUTES;
 

@@ -1,6 +1,6 @@
 //! The network layer of the public API (`map.addNetwork`), declared once for every binding: its options (its style's
 //! fields among them), its values, costs, edge widths and style, its counts. Never compiled: wasm-facade reads it
-//! (`wasm-facade.toml`), isard's TypeScript target writes the class from it (`networks/network.api.ts`); the page
+//! (`wasm-facade.toml`), isard's TypeScript target writes the class from it (`generated/networks/network.ts`); the page
 //! projects its nodes (`networks/network.ts`, `converters`). The engine reads the style (`style::NetworkStyle`)
 
 /// Line network colored by a value per node (travel time, water depth…); `setValues` recolors it in one texture
@@ -14,9 +14,9 @@
     deps = "map: GeoMap",
     engine_add = "addNetwork",
     creation = "networkGeometry",
-    file = "networks/network.api.ts",
-    converters = "./network.ts",
-    types = "wasm/isard_webgpu.js: NetworkStats"
+    file = "networks/network.ts",
+    converters = "networks/network.ts",
+    types = "generated/wasm/isard_webgpu.js: NetworkStats"
 )]
 impl NetworkLayer {
     /// One value per node, in node order; negative (or 1e30 and above) = unreached. Undefined: every node unreached.

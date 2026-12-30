@@ -1,7 +1,6 @@
 target/
 node_modules/
 **/dist/
-packages/typescript/src/wasm/
 # JetBrains: only the shared Biome settings are versioned
 .idea/*
 !.idea/biome.xml
@@ -33,14 +32,7 @@ tests/visual/python/
 
 # One tool's own folder, per machine; the skills and agents every tool reads are versioned in .agents/
 .claude/
-# Made by `bun run api` (wasm-facade) from the Rust declarations at each build; scripts/build/api.json, their contract,
-# stays in git
-packages/typescript/src/**/*.api.ts
-packages/typescript/src/**/*.api.tsx
-packages/typescript/src/index.ts
-packages/typescript/src/projections.ts
-packages/typescript/src/formats.ts
-packages/typescript/src/geoplateforme.ts
-packages/typescript/src/military.ts
-packages/typescript/src/react/index.ts
+# Generated at each build: the TypeScript by `bun run api` (wasm-facade) from the Rust declarations, the modules' bindings
+# (`generated/wasm/`) by wasm-bindgen. scripts/build/api.json, the declarations' contract, stays in git
+packages/typescript/src/generated/
 packages/python/src/isard_map/_map_api.py

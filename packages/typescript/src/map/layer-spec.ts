@@ -1,15 +1,15 @@
 /** A layer described by its type and options, as an application's configuration gives it, and the map adding it. */
 
-import type { RasterLayer } from '../cartography/raster.api.ts';
 import type { VectorTiles } from '../cartography/vectortiles.ts';
+import type { RasterLayer } from '../generated/cartography/raster.ts';
+import { type FeatureLayerType, isFeatureLayerSpec } from '../generated/map/feature-layers.ts';
+import { addSpec, type LayerSpec } from '../generated/map/layer-descriptions.ts';
+import type { ArchiveOptions, GeoPackageOptions, NitfOptions } from '../generated/types.ts';
 import type { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
-import type { ArchiveOptions, GeoPackageOptions, NitfOptions } from '../types.api.ts';
 import type { PhotoOptions } from '../types.ts';
 import { fetchOk } from '../util/fetch.ts';
 import { type FeatureData, isFeatureData } from '../util/geojson.ts';
-import { type FeatureLayerType, isFeatureLayerSpec } from './feature-layers.api.ts';
-import { addSpec, type LayerSpec } from './layer-descriptions.api.ts';
 
 /** The layers read from a file or a server before they are added: `map.load` waits for them (`addPmtiles`,
  * `addMbtiles`, `addGeoPackage`, `addNitf`, `addPhoto`) */

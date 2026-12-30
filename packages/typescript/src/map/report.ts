@@ -5,27 +5,27 @@
  * with what to do about it), the layers named by their place in the recording; here they get their handles back.
  */
 
-import { RasterLayer } from '../cartography/raster.api.ts';
-import { SymbolLayer } from '../cartography/symbols.api.ts';
-import { VectorLayer } from '../cartography/vectors.api.ts';
-import { ExtrusionLayer } from '../city/extrusions.api.ts';
-import { ModelLayer } from '../city/models.api.ts';
-import { Tiles3dLayer } from '../city/tiles3d.api.ts';
-import { VolumeLayer } from '../city/volumes.api.ts';
-import { CircleLayer, FillLayer, LineLayer } from '../data/features.api.ts';
+import { RasterLayer } from '../generated/cartography/raster.ts';
+import { SymbolLayer } from '../generated/cartography/symbols.ts';
+import { VectorLayer } from '../generated/cartography/vectors.ts';
+import { ExtrusionLayer } from '../generated/city/extrusions.ts';
+import { ModelLayer } from '../generated/city/models.ts';
+import { Tiles3dLayer } from '../generated/city/tiles3d.ts';
+import { VolumeLayer } from '../generated/city/volumes.ts';
+import { CircleLayer, FillLayer, LineLayer } from '../generated/data/features.ts';
+import { ShaderLayer } from '../generated/layers/shader.ts';
+import { PointCloudLayer } from '../generated/lidar/pointclouds.ts';
+import { NetworkLayer } from '../generated/networks/network.ts';
+import { GroundLayer } from '../generated/relief/ground.ts';
+import { analyseRecording, initSync } from '../generated/wasm/isard_report.js';
+import type { RasterLayerStats } from '../generated/wasm/isard_webgpu.js';
+import { FlowLayer } from '../generated/weather/flow.ts';
+import { StreetWindLayer } from '../generated/weather/street-wind.ts';
 import { CustomLayer } from '../layers/custom.ts';
 import type { Layer } from '../layers/layers.ts';
-import { ShaderLayer } from '../layers/shader.api.ts';
-import { PointCloudLayer } from '../lidar/pointclouds.api.ts';
-import { NetworkLayer } from '../networks/network.api.ts';
-import { GroundLayer } from '../relief/ground.api.ts';
 import type { MapGpuTimings, MapMemory, MapReport, MapReportCause, MapReportLayer } from '../types.ts';
 import { loadedOnce } from '../util/compile.ts';
 import { recordRequests } from '../util/request-timing.ts';
-import { analyseRecording, initSync } from '../wasm/isard_report.js';
-import type { RasterLayerStats } from '../wasm/isard_webgpu.js';
-import { FlowLayer } from '../weather/flow.api.ts';
-import { StreetWindLayer } from '../weather/street-wind.api.ts';
 import type { DrawnFrame } from './frame-loop.ts';
 
 /** What the report needs of its map */

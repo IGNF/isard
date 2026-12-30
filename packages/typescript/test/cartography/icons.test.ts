@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { decodeSheet, type Icon, Icons, type Pixels } from '../../src/cartography/icons.ts';
-import type { Engine, LoadedVectorStyle } from '../../src/wasm/isard_webgpu.js';
+import type { Engine, LoadedVectorStyle } from '../../src/generated/wasm/isard_webgpu.js';
 import { setGlobals } from '../shared/fakes.ts';
 import { fakeAtlases } from './fake-atlases.ts';
 

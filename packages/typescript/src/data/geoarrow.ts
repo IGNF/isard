@@ -10,10 +10,10 @@
  * value.
  */
 
+import { type GeoArrowColumn, geoArrowColumn } from '../generated/wasm/isard_features.js';
 import { concatenated } from '../util/concatenated.ts';
 import type { Properties } from '../util/geojson.ts';
 import { isRecord } from '../util/guards.ts';
-import { type GeoArrowColumn, geoArrowColumn } from '../wasm/isard_features.js';
 import {
   type AttributeColumn,
   FeatureColumns,

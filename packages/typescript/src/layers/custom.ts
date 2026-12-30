@@ -1,10 +1,10 @@
 /** The page's own WebGPU drawing as a layer, called in every frame with the map's matrices and targets */
 
+import type { Camera, CanvasTarget, CustomTarget, Engine } from '../generated/wasm/isard_webgpu.js';
 import type { GeoMap } from '../map.ts';
 import type { LayerHost, LonLat, Point } from '../types.ts';
 import { webglDepth } from '../util/clip-depth.ts';
 import { report } from '../util/report.ts';
-import type { Camera, CanvasTarget, CustomTarget, Engine } from '../wasm/isard_webgpu.js';
 import { Layer } from './layers.ts';
 
 /** What a custom layer gets to draw a frame (`CustomLayerInterface.render`) */

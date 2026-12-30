@@ -1,10 +1,10 @@
 /**
- * The package's entry, `packages/typescript/src/index.ts`: every name the generated files export (`*.api.ts`: the
- * classes of the layers, their options and styles, the declared types, the modules' functions), and the hand-written
- * web host's public names (`index.hand-written.ts`: the DOM's controls and overlays, the layers not declared yet). A
- * class or a type declared in Rust is thus public without a line of TypeScript. And the package's other entries
- * (`ENTRIES`: `projections.ts`, `formats.ts`, `geoplateforme.ts`, `military.ts`), each from the declarations that name
- * it (`entry = "projections"`).
+ * What the package's entries export of the generated files. `generated/index.ts` names what `isard` does: the classes
+ * of the layers, their options and styles, the declared types, the modules' functions. A class or a type declared in
+ * Rust is thus public without a line of TypeScript. `projections.api.ts`, `formats.ts`, `geoplateforme.ts` and
+ * `military.ts` (`ENTRIES`) do the same for the other entries, from the declarations that name them
+ * (`entry = "projections"`). The entries themselves (`packages/typescript/src/index.ts`, `projections.ts`…) are written
+ * by hand: their documentation, these names (`export *`), then the web host's.
  *
  * What a generated file exports for the SDK's own use stays out: a declaration whose documentation starts with
  * `@internal` (its Rust declaration says `internal`), a generated base class, the files of the other entries
@@ -13,96 +13,31 @@
  */
 
 import type { Context, Output, Target } from 'wasm-facade';
-import { type Api, camel, type Declared, HEADER, joined, text } from '../model.ts';
+import { type Api, camel, type Declared, GENERATED, HEADER, joined, text } from '../model.ts';
 import { embeddedModules } from './embedded.ts';
 import { services } from './services.ts';
 import { typescript } from './typescript.ts';
 
-const SOURCES = 'packages/typescript/src';
-const PATH = `${SOURCES}/index.ts`;
-
-/** The package's documentation, shown by the editors and at the top of its declarations */
-const ABOUT = [
-  '/**',
-  ' * isard: a WebGPU map engine for large, interactive data layers, labels and 3D Tiles.',
-  ' *',
-  ' * ```ts',
-  " * import { GeoMap } from 'isard';",
-  " * import { Marker, NavigationControl, Popup } from 'isard/ui';",
-  ' * const map = await GeoMap.create(container, { center: [2.4246, 48.8457], zoom: 13 });',
-  ' * const network = map.addNetwork({ nodes, edges, max: 1800, contour: 300 });',
-  " * map.on('hover', ({ lonLat }) => lonLat && network.setValues(travelTimes(lonLat)));",
-  " * map.addTiles3d({ url: 'https://…/tileset.json' });",
-  ' * map.addControl(new NavigationControl());',
-  " * new Marker().setLonLat([2.4246, 48.8457]).setPopup(new Popup({ offset: [0, -34] }).setText('Here')).addTo(map);",
-  ' * ```',
-  ' */',
-];
+const PATH = `${GENERATED}/index.ts`;
 
 /** The generated files this entry leaves to another one, or to the SDK itself */
 const OTHER_ENTRIES = [
   /^defense\//,
-  /^element\.api\.ts$/,
-  /^map\.api\.ts$/,
-  /^map\/live-options\.api\.ts$/,
-  /^cartography\/vectortiles\/styles\.api\.ts$/,
+  /^element\.ts$/,
+  /^map\.ts$/,
+  /^map\/live-options\.ts$/,
+  /^cartography\/vectortiles\/styles\.ts$/,
 ];
 
 /**
- * The package's other entries (`isard/projections`…), each a file beside `index.ts`: its documentation, the generated
- * files it takes whole (`files`), and the names whose Rust declaration says `entry = "<its name>"`; then its
- * hand-written part (`<entry>.hand-written.ts`)
+ * The package's other entries (`isard/projections`…): each takes the names whose Rust declaration says
+ * `entry = "<its name>"`, and the generated files it takes whole (`files`)
  */
-const ENTRIES: Record<string, { about: string[]; files?: RegExp }> = {
-  projections: {
-    about: [
-      '/**',
-      ' * `isard/projections`: coordinate reference systems (Lambert-93, the CC zones, UTM, or any proj4 converter), GeoJSON',
-      ' * reprojected into longitudes and latitudes, and the tile grids of rasters served in another projection.',
-      ' *',
-      ' * ```ts',
-      " * import { reproject, wmtsGrid } from 'isard/projections';",
-      " * map.addFills({ data: reproject(parcels, 'EPSG:2154') });",
-      " * map.addRaster({ url, grid: await wmtsGrid(capabilitiesUrl, 'PLANIGNV2.L93', { matrixSet: '2154_10cm_6_20' }) });",
-      ' * ```',
-      ' */',
-    ],
-  },
-  formats: {
-    about: [
-      '/**',
-      " * `isard/formats`: a `.prj`'s CRS (`crsOfWkt`) and a video's KLV metadata (`parseKlv`). The feature layers read their",
-      " * files themselves: `map.addLines({ data: { url: 'track.gpx', format: 'gpx' } })` (GeoJSON, KML, GPX, CSV, TopoJSON,",
-      " * Shapefile), the models layer its COLLADA and IFC models (`map.addModels({ url, format: 'collada' })`).",
-      ' */',
-    ],
-  },
-  geoplateforme: {
-    about: [
-      "/** `isard/geoplateforme`: the Géoplateforme's data (IGN, France), from the cartography trade, and its services */",
-    ],
-  },
-  military: {
-    about: [
-      '/**',
-      ' * `isard/military` (#266): military symbols and tactical graphics. Points drawn as the standard symbols of their code',
-      " * (APP-6, MIL-STD-2525), their images asked of the application's provider (the contract `MilitarySymbolProvider`:",
-      ' * a symbol code and a size in, an image and its anchor out); the lines and areas of a plan (boundaries, phase lines,',
-      ' * axes of advance, areas) from their code and control points.',
-      ' *',
-      " * On the web the provider is milsymbol (MIT), the application's (`npm install milsymbol`), handed over by",
-      " * `milsymbolProvider`: isard imports none, so it comes from the application's bundle (on a closed network too).",
-      ' *',
-      " *   import ms from 'milsymbol';",
-      ' *',
-      " *   import { addMilitarySymbols, addTacticalGraphics, milsymbolProvider, tacticalGraphic } from 'isard/military';",
-      ' *',
-      ' *   addMilitarySymbols(map, { provider: milsymbolProvider(ms), data: units, sidc: (p) => p.sidc });',
-      " *   addTacticalGraphics(map, tacticalGraphic('10032500211101000000', [[5.6, 45.1], [5.8, 45.3]]));",
-      ' */',
-    ],
-    files: /^defense\//,
-  },
+const ENTRIES: Record<string, { files?: RegExp }> = {
+  projections: {},
+  formats: {},
+  geoplateforme: {},
+  military: { files: /^defense\// },
 };
 
 /** The names a declaration is written under in TypeScript: a function's (a callback's type), a record's, a class's
@@ -122,14 +57,14 @@ const namesOf = (declared: Declared): string[] => {
     : [named ?? declared.name];
 };
 
-/** An entry's file: what the generated files export of its names, then its hand-written part */
+/** What an entry exports of the generated files: the names it takes of each */
 export const entryFile = (api: Api, entry: string, generated: Output[]): string => {
-  const { about, files } = ENTRIES[entry] ?? { about: [] };
+  const { files } = ENTRIES[entry] ?? {};
   const tagged = new Set(api.items.filter((item) => item.api.entry === entry).flatMap(namesOf));
 
   return joined([
     `// ${HEADER}`,
-    ...about,
+    `/** The generated names \`isard/${entry}\` exports (\`${entry}.ts\`) */`,
     '',
     ...generatedFiles(generated).flatMap(({ file, text: written }) =>
       exportsOf(
@@ -137,7 +72,6 @@ export const entryFile = (api: Api, entry: string, generated: Output[]): string 
         publicNames(written).filter((e) => files?.test(file) || tagged.has(e.name)),
       ),
     ),
-    `export * from './${entry}.hand-written.ts';`,
   ]);
 };
 
@@ -178,22 +112,21 @@ export const exportsOf = (file: string, names: Exported[]): string[] => {
   ];
 };
 
-/** The generated files of the SDK's sources, by their path under them, in order */
+/** The generated files of the SDK, by their path under `generated/`, in order */
 const generatedFiles = (generated: Output[]): { file: string; text: string }[] =>
   generated
-    .filter((o) => o.path.startsWith(`${SOURCES}/`) && o.path.endsWith('.api.ts'))
-    .map((o) => ({ file: o.path.slice(SOURCES.length + 1), text: o.text }))
+    .filter((o) => o.path.startsWith(`${GENERATED}/`) && o.path.endsWith('.ts'))
+    .map((o) => ({ file: o.path.slice(GENERATED.length + 1), text: o.text }))
     .sort((a, b) => (a.file < b.file ? -1 : 1));
 
 export const indexFile = (generated: Output[]): string =>
   joined([
     `// ${HEADER}`,
-    ...ABOUT,
+    '/** The generated names `isard` exports (`index.ts`) */',
     '',
     ...generatedFiles(generated)
       .filter(({ file }) => !OTHER_ENTRIES.some((other) => other.test(file)))
       .flatMap(({ file, text: written }) => exportsOf(file, publicNames(written))),
-    "export * from './index.hand-written.ts';",
   ]);
 
 export const index: Target = {
@@ -204,7 +137,7 @@ export const index: Target = {
     return [
       { path: PATH, text: indexFile(generated) },
       ...Object.keys(ENTRIES).map((entry) => ({
-        path: `${SOURCES}/${entry}.ts`,
+        path: `${GENERATED}/${entry}.ts`,
         text: entryFile(context.api, entry, generated),
       })),
     ];

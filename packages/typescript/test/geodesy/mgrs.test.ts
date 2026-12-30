@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { typedCoordinates } from 'isard/ui';
 import { addMgrsGrid, type MgrsGridHost } from '../../src/cartography/coordinate-grids.ts';
 import type { Feature } from '../../src/data/features.ts';
-import { fromMgrs, fromUtm, latitudeBand, toMgrs, toUtm, utmZone } from '../../src/geodesy/geodesy.api.ts';
+import { fromMgrs, fromUtm, latitudeBand, toMgrs, toUtm, utmZone } from '../../src/generated/geodesy/geodesy.ts';
 import type { LonLat } from '../../src/types.ts';
 
 /**
@@ -70,7 +70,7 @@ describe('UTM and MGRS', () => {
 const host = (bounds: [number, number, number, number], perPixel: number) => {
   const data: { lines: Feature[][]; labels: Feature<{ text: string }>[][] } = { lines: [], labels: [] };
   const map = {
-    coordinateGridsUrl: new URL('../../src/wasm/isard_coordinate_grids_bg.wasm', import.meta.url),
+    coordinateGridsUrl: new URL('../../src/generated/wasm/isard_coordinate_grids_bg.wasm', import.meta.url),
     getBounds: () => bounds,
     metersPerPixel: () => perPixel,
     addLines: (o: { data: Feature[] }) => {

@@ -109,13 +109,13 @@ export const MODULES: { name: string; crate: string; bindgen?: string[]; why: st
     name: 'isard_geodesy',
     crate: 'isard_bindings_geodesy',
     // Embedded in the package as base64 (below), not a file next to the bundles
-    why: "the SDK's CRSs (`geodesy/geodesy.api.ts`) on crates/domain/geodesy, through bindings/geodesy, compiled at the first CRS's conversion",
+    why: "the SDK's CRSs (`generated/geodesy/geodesy.ts`) on crates/domain/geodesy, through bindings/geodesy, compiled at the first CRS's conversion",
   },
   {
     name: 'isard_geodesy_texts',
     crate: 'isard_bindings_geodesy_texts',
     // Embedded in the package as base64 (below), not a file next to the bundles
-    why: 'MGRS, the .prj reading and the proj4 definitions of the SDK (`geodesy/geodesy.api.ts`) on crates/domain/geodesy, through bindings/geodesy-texts, compiled at their first call',
+    why: 'MGRS, the .prj reading and the proj4 definitions of the SDK (`generated/geodesy/geodesy.ts`) on crates/domain/geodesy, through bindings/geodesy-texts, compiled at their first call',
   },
   {
     name: 'isard_features',
@@ -127,25 +127,25 @@ export const MODULES: { name: string; crate: string; bindgen?: string[]; why: st
     name: 'isard_map',
     crate: 'isard_bindings_map',
     // Embedded in the package as base64 (below), not a file next to the bundles
-    why: "the map kept across its engines (`MapModel`: the layers' drawing order, the clock, the sun), its series of steps and the sun's position (`map/clock.ts`, `map/module.api.ts`) on crates/domain/map, through bindings/map, compiled with the first map",
+    why: "the map kept across its engines (`MapModel`: the layers' drawing order, the clock, the sun), its series of steps and the sun's position (`map/clock.ts`, `generated/map/module.ts`) on crates/domain/map, through bindings/map, compiled with the first map",
   },
   {
     name: 'isard_imagery',
     crate: 'isard_bindings_imagery',
     // Embedded in the package as base64 (below), not a file next to the bundles
-    why: "a drone video's KLV metadata and its cameras, the panoramas' walk (`imagery/module.api.ts`) on crates/domain/layers, through bindings/imagery, compiled at their first call",
+    why: "a drone video's KLV metadata and its cameras, the panoramas' walk (`generated/imagery/module.ts`) on crates/domain/layers, through bindings/imagery, compiled at their first call",
   },
   {
     name: 'isard_panoramax',
     crate: 'isard_bindings_panoramax',
     // Embedded in the package as base64 (below), not a file next to the bundles
-    why: "Panoramax's photos and sequences read from its STAC API through the page's fetch (`imagery/panoramax.api.ts`) on crates/domain/layers, through bindings/panoramax, compiled at the first Panoramax call",
+    why: "Panoramax's photos and sequences read from its STAC API through the page's fetch (`generated/imagery/panoramax.ts`) on crates/domain/layers, through bindings/panoramax, compiled at the first Panoramax call",
   },
   {
     name: 'isard_defense',
     crate: 'isard_bindings_defense',
     // Embedded in the package as base64 (below), not a file next to the bundles
-    why: "a military plan's tactical graphics (`defense/module.api.ts`) on crates/domain/layers, through bindings/defense, compiled at their first call",
+    why: "a military plan's tactical graphics (`generated/defense/module.ts`) on crates/domain/layers, through bindings/defense, compiled at their first call",
   },
   {
     name: 'isard_services',

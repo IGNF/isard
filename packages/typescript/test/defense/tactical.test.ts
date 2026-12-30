@@ -11,7 +11,7 @@ import {
   type TacticalProperties,
   tacticalGraphic,
   tacticalKind,
-} from '../../src/defense/module.api.ts';
+} from '../../src/generated/defense/module.ts';
 
 interface TacticalFixture {
   tolerances: { degrees: number };

@@ -4,9 +4,9 @@
  * `map.pick` (`pickOnce`).
  */
 
+import type { Engine, PickResult } from '../generated/wasm/isard_webgpu.js';
 import type { Layer } from '../layers/layers.ts';
 import type { Point } from '../types.ts';
-import type { Engine, PickResult } from '../wasm/isard_webgpu.js';
 
 /** Frames a picking waits for its answer at most (usually one or two) */
 const MAX_POLLS = 30;

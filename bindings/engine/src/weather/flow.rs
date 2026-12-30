@@ -1,7 +1,7 @@
-//! The flow layer on wgpu: its page API (`FlowLayer` of `fields/flow.api.ts`, generated from `isard_layers::fields::api`).
-//! The layer itself is `isard_layers::fields::layer` (its fields at their times, its particles and trails in
-//! `isard_graphic_engine`), drawn from its list by the renderer, stepped in each frame while it plays
-//! (`ViewHost::play`).
+//! The flow layer on wgpu: its page API (`FlowLayer` of `generated/weather/flow.ts`, generated from
+//! `isard_layers::fields::api`). The layer itself is `isard_layers::fields::layer` (its fields at their times, its
+//! particles and trails in `isard_graphic_engine`), drawn from its list by the renderer, stepped in each frame while it
+//! plays (`ViewHost::play`).
 
 use crate::engine::Engine;
 #[cfg(target_arch = "wasm32")]

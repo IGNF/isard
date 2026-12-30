@@ -1,5 +1,5 @@
 //! UTM and MGRS (`isard_geodesy::mgrs`) for the SDK: each function declared for `bun run api`, which writes the SDK's
-//! (`geodesy/geodesy.api.ts`), a position given as `[lon, lat]` there.
+//! (`generated/geodesy/geodesy.ts`), a position given as `[lon, lat]` there.
 
 use isard_geodesy::mgrs::{self, Hemisphere, Utm};
 use js_sys::Array;

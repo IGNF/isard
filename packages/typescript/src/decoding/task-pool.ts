@@ -15,12 +15,12 @@
 import type { CogRead, CogTile } from '../cartography/archives.ts';
 import type { GeometryKind } from '../data/columns.ts';
 import type { FeatureFileRead, FeatureFileSource } from '../data/files.ts';
+import type { TextureFormats } from '../generated/wasm/isard_tiles3d.js';
+import type { TileLoaderLike } from '../generated/wasm/isard_webgpu.js';
 import { compileModule } from '../util/compile.ts';
 import { errorAskingAgain } from '../util/fetch.ts';
 import { REQUEST_CHANNEL } from '../util/request-timing.ts';
 import { hasRules, onRequestRules, requestRules } from '../util/requests.ts';
-import type { TextureFormats } from '../wasm/isard_tiles3d.js';
-import type { TileLoaderLike } from '../wasm/isard_webgpu.js';
 import {
   closeBitmaps,
   type DecodedImage,

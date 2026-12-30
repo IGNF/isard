@@ -1,7 +1,8 @@
 //! The volume layer of the public API (`map.addVolumes`), declared once for every binding: its style, its options and
 //! its questions (`at`, `along`). Never compiled: wasm-facade reads it (`wasm-facade.toml`), isard's TypeScript target
-//! writes the class from it (`city/volumes.api.ts`) over its hand-written base (`city/volumes.ts`: the features handed
-//! to the engine in longitudes and latitudes, their floors and ceilings, a track's points with the relief under them).
+//! writes the class from it (`generated/city/volumes.ts`) over its hand-written base (`city/volumes.ts`: the features
+//! handed to the engine in longitudes and latitudes, their floors and ceilings, a track's points with the relief under
+//! them).
 
 /// A volume's style: its color, its floor and ceiling, a point's circle and a line's corridor, the edges' outline
 #[api(style)]
@@ -52,8 +53,8 @@ pub struct VolumeStyle {
     method = "addVolumes",
     rows = "polygons",
     base = "VolumeLayerBase",
-    file = "city/volumes.api.ts",
-    converters = "./volumes.ts",
+    file = "city/volumes.ts",
+    converters = "city/volumes.ts",
     types = "city/volumes.ts: VolumeStretch"
 )]
 impl VolumeLayer {

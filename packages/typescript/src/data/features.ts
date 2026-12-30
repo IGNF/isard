@@ -1,25 +1,27 @@
 /**
  * Feature layers: lines, circles and fills from GeoJSON or a GeoArrow table, kept in columns (`data/columns.ts`),
  * styled per feature. Their public methods are declared in Rust (`isard_layers::feature_layers::api`) and written in
- * `features.api.ts` over the base here (`FeatureLayerBase`): the data as the page keeps it, the style sent to the
- * engine. A style value is a constant, zoom stops (`[[zoom, value], …]`, linear in between, as MapLibre's
+ * `generated/data/features.ts` over the base here (`FeatureLayerBase`): the data as the page keeps it, the style sent
+ * to the engine. A style value is a constant, zoom stops (`[[zoom, value], …]`, linear in between, as MapLibre's
  * `interpolate linear zoom`), or a function of the feature returning either, evaluated once per feature when the data
  * or the style change (once for all when it is the same for all): the engine keeps the result in textures, and
  * restyling, recoloring by values or filtering never touches the geometry.
  */
 
-import type { ApplicationCrs, Crs, CrsLike } from '../geodesy/geodesy.api.ts';
+import type { FeatureLayerStyle } from '../generated/data/features.ts';
+import type { FeatureFile } from '../generated/data/files.ts';
+import type { ApplicationCrs, Crs, CrsLike } from '../generated/geodesy/geodesy.ts';
+import type { FeatureLayerData } from '../generated/types.ts';
+import type { Engine } from '../generated/wasm/isard_webgpu.js';
 import { prepareGeodesy } from '../geodesy/module.ts';
 import { crsOfWkt } from '../geodesy/wkt.ts';
 import { Layer } from '../layers/layers.ts';
 import type { Json } from '../style/style.ts';
-import type { FeatureLayerData } from '../types.api.ts';
 import type { LayerHost } from '../types.ts';
 import { parseColor, type Ramp } from '../util/color.ts';
 import type { Feature, FeatureCollection, FeatureData, Geometry, Position, Properties } from '../util/geojson.ts';
 import { isRecord } from '../util/guards.ts';
 import { report } from '../util/report.ts';
-import type { Engine } from '../wasm/isard_webgpu.js';
 import {
   circleArrays,
   FeatureColumns,
@@ -35,8 +37,6 @@ import {
   rowsGeometry,
   toMercator,
 } from './columns.ts';
-import type { FeatureLayerStyle } from './features.api.ts';
-import type { FeatureFile } from './files.api.ts';
 import type { FeatureFileRead } from './files.ts';
 import { type GeoArrowTable, geoArrowColumns, isGeoArrowTable } from './geoarrow.ts';
 import { crsOf, projectedCrs, reproject } from './reproject.ts';
@@ -170,7 +170,7 @@ export const polygonGeometry = (features: readonly Feature<unknown>[], crs?: Crs
 const GEOMETRY_KINDS = { circles: 'points', fills: 'polygons', lines: 'lines', volumes: 'polygons' } as const;
 
 /** What every feature layer keeps and sends to the engine: its data (`D`, read into its rows `R`), its style, its
- * values; its public methods are the generated `FeatureLayer`'s (`features.api.ts`) */
+ * values; its public methods are the generated `FeatureLayer`'s (`generated/data/features.ts`) */
 export abstract class FeatureLayerBase<
   P,
   S extends FeatureLayerStyle<P>,

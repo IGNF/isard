@@ -1,9 +1,9 @@
 //! The flow layer of the public API (`map.addFlow`), declared once for every binding: its options, its settings and
 //! the engine's calls behind them, and the map's methods that make its fields (`windFields`, `windAt`). Never compiled:
 //! wasm-facade reads it (`wasm-facade.toml`), isard's TypeScript target writes the class from it
-//! (`weather/flow.api.ts`). The engine does the rest: the fields read at the layer's time or the map's
+//! (`generated/weather/flow.ts`). The engine does the rest: the fields read at the layer's time or the map's
 //! (`layer::FlowLayer`), the particles stepped in each frame while it plays. The street wind layer
-//! (`map.addStreetWind`, `weather/street-wind.api.ts`) is a flow layer whose square of streets follows the view
+//! (`map.addStreetWind`, `generated/weather/street-wind.ts`) is a flow layer whose square of streets follows the view
 //! (`street_wind::StreetWindLayer`).
 
 /// Particles carried by a field of velocities (a wind's, a current's east and north components on a grid of longitudes
@@ -17,7 +17,7 @@
     options = "FlowOptions",
     deps = "map: GeoMap",
     engine_add = "addFlow",
-    file = "weather/flow.api.ts",
+    file = "weather/flow.ts",
     types = "util/color.ts: Ramp"
 )]
 impl FlowLayer {
@@ -111,7 +111,7 @@ pub struct FlowOptions {
     options = "StreetWindOptions",
     deps = "map: GeoMap",
     engine_add = "addStreetWind",
-    file = "weather/street-wind.api.ts",
+    file = "weather/street-wind.ts",
     types = "util/color.ts: Ramp"
 )]
 impl StreetWindLayer {

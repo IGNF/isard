@@ -1,14 +1,14 @@
 /** VectorTiles: its style resolved (TileJSON, raster sources), its layers and workers, its tiles drawn as geometry */
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import type { VectorLayer } from '../../src/cartography/vectors.api.ts';
 import { patternPlaces } from '../../src/cartography/vectortiles/companions.ts';
 import { VectorTiles } from '../../src/cartography/vectortiles.ts';
 import type { TaskPlace } from '../../src/decoding/task-pool.ts';
 import type { TaskAsked, TaskName, TaskResult, TileVectors } from '../../src/decoding/tasks.ts';
 import { forgetEngines } from '../../src/engine-loader.ts';
+import type { VectorLayer } from '../../src/generated/cartography/vectors.ts';
+import type { Engine, TaskHost } from '../../src/generated/wasm/isard_webgpu.js';
 import type { GeoMap } from '../../src/map.ts';
 import type { Style } from '../../src/style/style.ts';
-import type { Engine, TaskHost } from '../../src/wasm/isard_webgpu.js';
 import { setGlobals } from '../shared/fakes.ts';
 import { loadFakeEngine } from '../shared/loaded-engine.ts';
 import { inputTile, taskInput } from '../shared/vector-tile-task.ts';

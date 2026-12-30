@@ -2,8 +2,8 @@
 //! the page, exposed to JavaScript. Embedded in the package as the map module is, and compiled at the first call that
 //! needs it (`packages/typescript/src/defense/module.ts`), so that a page without a military plan compiles none of
 //! it. Only the JavaScript boundary is here: the control points, the options and the graphics cross as JSON, the
-//! facade reading them back (`defense/module.api.ts`); the images a layer of military symbols asked its provider for
-//! are kept here (`MilitarySymbolImages`, read by `defense/symbols.ts`).
+//! facade reading them back (`generated/defense/module.ts`); the images a layer of military symbols asked its provider
+//! for are kept here (`MilitarySymbolImages`, read by `defense/symbols.ts`).
 
 use isard_layers::defense::symbol_images::{Symbol, SymbolImages};
 use isard_layers::defense::tactical::{self, TacticalGraphic, TacticalOptions};

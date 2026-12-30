@@ -5,7 +5,7 @@
  */
 
 import { type Answer, moduleReady, type Running } from '../../decoding/task-modules.ts';
-import initGrid, * as gridModule from '../../wasm/isard_grid.js';
+import initGrid, * as gridModule from '../../generated/wasm/isard_grid.js';
 
 export const runFieldTask = async (
   task: 'grids' | 'streetWind',

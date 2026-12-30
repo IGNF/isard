@@ -12,11 +12,11 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { SymbolLayer } from '../cartography/symbols.api.ts';
 import type { VectorTiles as VectorTilesHandle, VectorTilesOptions } from '../cartography/vectortiles.ts';
-import type { ModelLayer } from '../city/models.api.ts';
+import type { SymbolLayer } from '../generated/cartography/symbols.ts';
+import type { ModelLayer } from '../generated/city/models.ts';
+import type { FurnitureOptions, LabelsOptions, LampsOptions, TreesOptions } from '../generated/types.ts';
 import type { Layer as LayerHandle } from '../layers/layers.ts';
-import type { FurnitureOptions, LabelsOptions, LampsOptions, TreesOptions } from '../types.api.ts';
 import { MapContext, useStableOptions, VectorTilesContext } from './context.ts';
 
 export interface VectorTilesProps extends VectorTilesOptions {

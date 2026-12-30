@@ -5,17 +5,17 @@
  * into the layer's columns (`FollowedTiles`, one feature once by its id).
  */
 
-import { ExtrusionLayer } from '../city/extrusions.api.ts';
 import { FeatureColumns, type GeometryKind } from '../data/columns.ts';
-import type { CircleLayer, FillLayer, LineLayer } from '../data/features.api.ts';
 import { type Properties, readColumns } from '../data/features.ts';
 import { featuresModule, KIND_NUMBERS, takenOut } from '../data/files.ts';
+import { ExtrusionLayer } from '../generated/city/extrusions.ts';
+import type { CircleLayer, FillLayer, LineLayer } from '../generated/data/features.ts';
+import type { FollowWfsOptions } from '../generated/types.ts';
+import { FollowedTiles } from '../generated/wasm/isard_features.js';
+import type { Engine } from '../generated/wasm/isard_webgpu.js';
 import { prepareGeodesy } from '../geodesy/module.ts';
-import type { FollowWfsOptions } from '../types.api.ts';
 import { fetchOk } from '../util/fetch.ts';
 import { report } from '../util/report.ts';
-import { FollowedTiles } from '../wasm/isard_features.js';
-import type { Engine } from '../wasm/isard_webgpu.js';
 import type { InScene } from './in-scene.ts';
 
 /** A WFS followed. Its features are the layer's (`layer.features()`, an extrusion layer's `properties()`); `stop` lets

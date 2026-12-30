@@ -5,8 +5,8 @@
  */
 
 import { type Answer, moduleReady, type Running } from '../../decoding/task-modules.ts';
-import initPoints, * as pointsModule from '../../wasm/isard_points.js';
-import initPotree, * as potreeModule from '../../wasm/isard_potree.js';
+import initPoints, * as pointsModule from '../../generated/wasm/isard_points.js';
+import initPotree, * as potreeModule from '../../generated/wasm/isard_potree.js';
 
 export const runPointCloud = async (input: Uint8Array<ArrayBuffer>, { signal }: Running): Promise<Answer> => {
   await moduleReady('points', initPoints, pointsModule);

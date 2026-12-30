@@ -18,9 +18,9 @@ import {
   layerChange,
   rebuildBoundLayer,
 } from '../bind/layers.ts';
+import type { LayerHandles } from '../generated/react/components.tsx';
 import type { Layer as LayerHandle } from '../layers/layers.ts';
 import type { LayerSpec } from '../map.ts';
-import type { LayerHandles } from './components.api.tsx';
 import { MapContext, SwipeContext, useRank } from './context.ts';
 
 export type LayerType = LayerSpec['type'];

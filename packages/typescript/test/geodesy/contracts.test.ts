@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { addCrsGrid, addMgrsGrid } from '../../src/cartography/coordinate-grids.ts';
 import type { Feature } from '../../src/data/features.ts';
-import { fromMgrs, fromUtm, getCrs, gridNorth, toMgrs, toUtm, utmZone } from '../../src/geodesy/geodesy.api.ts';
+import { fromMgrs, fromUtm, getCrs, gridNorth, toMgrs, toUtm, utmZone } from '../../src/generated/geodesy/geodesy.ts';
 import { crsOfWkt } from '../../src/geodesy/wkt.ts';
 
 const read = <T>(name: string): T =>
@@ -206,7 +206,7 @@ const host = (bounds: Bounds, perPixel: number) => {
     };
   };
   const map = {
-    coordinateGridsUrl: new URL('../../src/wasm/isard_coordinate_grids_bg.wasm', import.meta.url),
+    coordinateGridsUrl: new URL('../../src/generated/wasm/isard_coordinate_grids_bg.wasm', import.meta.url),
     getBounds: () => bounds,
     metersPerPixel: () => perPixel,
     addLines: layer('lines'),

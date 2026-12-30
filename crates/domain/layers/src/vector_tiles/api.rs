@@ -2,7 +2,7 @@
 //! settings and the style properties set by style layer (MapLibre's `setPaintProperty`, `setLayoutProperty`), the
 //! engine's calls behind them, and its companions written by hand in TypeScript (`host`). Never
 //! compiled: wasm-facade reads it (`wasm-facade.toml`), isard's TypeScript target writes the class from it
-//! (`cartography/vectors.api.ts`), over its hand-written base (`cartography/vectors.ts`).
+//! (`generated/cartography/vectors.ts`), over its hand-written base (`cartography/vectors.ts`).
 
 /// The fills, lines and buildings of a MapLibre style drawn as geometry, tile by tile, instead of into the images of a
 /// raster layer: sharp at any zoom and pitch, on the relief, picked by feature, restyled without cutting the tiles

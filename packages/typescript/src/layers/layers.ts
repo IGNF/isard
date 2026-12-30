@@ -1,8 +1,8 @@
 /** The base of the handles of the layers added to a map: its id in the engine, created again after a device
  * loss with the same handle; its companions, its place, its removal */
 
+import type { Engine } from '../generated/wasm/isard_webgpu.js';
 import type { Drape, LayerHost } from '../types.ts';
-import type { Engine } from '../wasm/isard_webgpu.js';
 
 /** How often a layer's wait asks the engine again (`Layer.until`), ms: a few frames */
 const WAIT_STEP_MS = 100;

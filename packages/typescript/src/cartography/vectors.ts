@@ -1,19 +1,19 @@
 /**
- * The vector layer's hand-written base (`VectorLayer`, generated in `vectors.api.ts` from its declaration in
- * `isard_layers::vector_tiles::api`): the fills and lines of a MapLibre style drawn as geometry, tile by tile
- * (`VectorTiles.vectors`). The workers cut each vector tile into polygons and lines and style its features; the engine
- * draws the style's layers in their order, each over its zoom range.
+ * The vector layer's hand-written base (`VectorLayer`, generated in `generated/cartography/vectors.ts` from its
+ * declaration in `isard_layers::vector_tiles::api`): the fills and lines of a MapLibre style drawn as geometry, tile by
+ * tile (`VectorTiles.vectors`). The workers cut each vector tile into polygons and lines and style its features; the
+ * engine draws the style's layers in their order, each over its zoom range.
  */
 
-import type { Tiles3dLayer } from '../city/tiles3d.api.ts';
 import type { Feature } from '../data/features.ts';
 import type { TileVectors } from '../decoding/tasks.ts';
+import type { VectorLayerCompanionsApi, VectorsOptions } from '../generated/cartography/vectors.ts';
+import type { Tiles3dLayer } from '../generated/city/tiles3d.ts';
+import type { RoofMode } from '../generated/types.ts';
+import type { Engine, TaskHost } from '../generated/wasm/isard_webgpu.js';
 import { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
 import type { Json, StyleLayer } from '../style/style.ts';
-import type { RoofMode } from '../types.api.ts';
-import type { Engine, TaskHost } from '../wasm/isard_webgpu.js';
-import type { VectorLayerCompanionsApi, VectorsOptions } from './vectors.api.ts';
 import type { VectorTiles } from './vectortiles.ts';
 
 /** The properties of a picked feature, with the style layer that drew it */
@@ -51,10 +51,9 @@ export interface VectorTileLoading {
 }
 
 /**
- * The hand-written part of `VectorLayer` (`vectors.api.ts`, generated from its Rust declaration): its id in the engine,
- * its style as loaded and how its tiles stream, its visibility, what it reads back (its
- * style as changed, its tiles drawn, a picked feature). Its companions (`VectorLayerCompanions`) come from its
- * `VectorTiles`.
+ * The hand-written part of `VectorLayer` (`generated/cartography/vectors.ts`, generated from its Rust declaration): its
+ * id in the engine, its style as loaded and how its tiles stream, its visibility, what it reads back (its style as
+ * changed, its tiles drawn, a picked feature). Its companions (`VectorLayerCompanions`) come from its `VectorTiles`.
  */
 export abstract class VectorLayerBase extends Layer {
   /** @internal Its tiles stream as far as the view goes, whatever the quality's reach: the mask of a raster layer, which

@@ -1,7 +1,7 @@
 /** Military symbols: each code asked once of the provider, its image among the map's, placed by its anchor */
 import { describe, expect, test } from 'bun:test';
-import type { SymbolOptions } from '../../src/cartography/symbols.api.ts';
 import type { Feature } from '../../src/data/features.ts';
+import type { SymbolOptions } from '../../src/generated/cartography/symbols.ts';
 import { addMilitarySymbols, type MilitarySymbolProvider, milsymbolProvider } from '../../src/military.ts';
 import '../shared/loaded-engine.ts';
 

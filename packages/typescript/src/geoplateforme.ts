@@ -1,5 +1,4 @@
-/** The hand-written part of `isard/geoplateforme` (the entry itself, `geoplateforme.ts`, is made by `bun run api`):
- * the Géoplateforme's data of the cartography trade */
+/** `isard/geoplateforme`: the Géoplateforme's data (IGN, France), from the cartography trade, and its services */
 
 export {
   type BdTopoBuilding,
@@ -12,3 +11,4 @@ export {
   type IgnPreset,
   LIDAR_HD_FOOTPRINTS,
 } from './cartography/geoplateforme.ts';
+export * from './generated/geoplateforme.ts';

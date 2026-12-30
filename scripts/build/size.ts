@@ -104,8 +104,8 @@ export const BUDGETS = {
   // 174.1 KB measured, a vector tileset in another grid included (isard-geodesy's built-in projections)
   'isard_services_bg.wasm': 182.8,
   /** The geodesy module (bindings/geodesy on crates/domain/geodesy: the CRSs' projections and their names,
-   * `geodesy/geodesy.api.ts` on it), embedded in base64 in a module of the package and compiled at its first CRS, with
-   * its bindings */
+   * `generated/geodesy/geodesy.ts` on it), embedded in base64 in a module of the package and compiled at its first CRS,
+   * with its bindings */
   // 41.8 KB measured
   isard_geodesy: 43.9,
   /** The geodesy texts module (bindings/geodesy-texts on crates/domain/geodesy: MGRS written and read, a .prj's CRS,
@@ -141,17 +141,17 @@ export const BUDGETS = {
    * embedded in base64 in a module of the package and compiled at its first call, with its bindings */
   // The tactical graphics, and the images a layer of military symbols asks its provider for
   isard_defense: 102.2,
-  /** The package's modules (every .js under dist, its folders included, but the workers and the bindings in dist/wasm,
-   * budgets of their own), all together; each gzipped on its own here, smaller minified in an application's bundle, and many in it
-   * only when imported */
+  /** The package's modules (every .js under dist, its folders included, but the workers and the bindings in
+   * dist/generated/wasm, budgets of their own), all together; each gzipped on its own here, smaller minified in an
+   * application's bundle, and many in it only when imported */
   // 292.5 KB measured
   modules: 307,
   /** The engine's JavaScript bindings through WebGPU and the point cloud module's (wasm-bindgen), their doc comments
    * included: wasm-bindgen copies them as JSDoc */
   // 55.5 KB measured
   bindings: 58.3,
-  /** The other modules' bindings in dist/wasm (wasm-bindgen): the grid module's, and those the workers bundle a copy of
-   * (3D Tiles, SOG, Potree, vector tiles, Draco, KTX2) */
+  /** The other modules' bindings in dist/generated/wasm (wasm-bindgen): the grid module's, and those the workers bundle
+   * a copy of (3D Tiles, SOG, Potree, vector tiles, Draco, KTX2) */
   // 79.0 KB measured
   'other bindings': 83,
   /** The decoding worker (3D Tiles, glTF, COPC), with the bindings of the modules it runs */
@@ -188,7 +188,8 @@ const measure = (files: string[]): { raw: number; gzip: number } =>
 
 const kb = (bytes: number) => `${(bytes / 1024).toFixed(1)} KB`;
 
-/** Prints the modules' gzipped size folder by folder (`.` the top level), so that a growth shows where it is */
+/** Prints the modules' gzipped size folder by folder (`.` the top level, `generated` all the generated ones), so that a
+ * growth shows where it is */
 const printFolders = (modules: string[]) => {
   const folderOf = (file: string) => (file.includes('/') ? file.slice(0, file.indexOf('/')) : '.');
   const folders = [...new Set(modules.map(folderOf))].sort();
@@ -209,15 +210,19 @@ const FIRST_BINDINGS = ['isard_webgpu', 'isard_points'];
 /** Prints the sizes against their budgets; false if one is over, or if a file shipped has none */
 export const checkSizes = (): boolean => {
   const modules = [...new Bun.Glob('**/*.js').scanSync(dist)]
-    .filter((file) => !file.endsWith('.worker.js') && file !== 'decoder.page.js' && !file.startsWith('wasm/'))
+    .filter((file) => !file.endsWith('.worker.js') && file !== 'decoder.page.js' && !file.startsWith('generated/wasm/'))
     .sort();
   const beside = MODULES.filter(({ name }) => !EMBEDDED.has(name)).map(({ name }) => name);
   const groups: Record<string, string[]> = {
     ...Object.fromEntries(beside.map((name) => [`${name}_bg.wasm`, [`${name}_bg.wasm`]])),
-    ...Object.fromEntries([...EMBEDDED].map((name) => [name, [`wasm/${name}_wasm.js`, `wasm/${name}.js`]])),
+    ...Object.fromEntries(
+      [...EMBEDDED].map((name) => [name, [`generated/wasm/${name}_wasm.js`, `generated/wasm/${name}.js`]]),
+    ),
     modules,
-    bindings: FIRST_BINDINGS.map((name) => `wasm/${name}.js`),
-    'other bindings': beside.filter((name) => !FIRST_BINDINGS.includes(name)).map((name) => `wasm/${name}.js`),
+    bindings: FIRST_BINDINGS.map((name) => `generated/wasm/${name}.js`),
+    'other bindings': beside
+      .filter((name) => !FIRST_BINDINGS.includes(name))
+      .map((name) => `generated/wasm/${name}.js`),
     'decoder.worker.js': ['decoder.worker.js'],
     'decoder.page.js': ['decoder.page.js'],
   };

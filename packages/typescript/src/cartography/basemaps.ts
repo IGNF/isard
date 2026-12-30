@@ -1,10 +1,10 @@
 /** The basemaps by name: the Géoplateforme's rasters (IGN, France), the sea's color under each (both declared in Rust)
  * and the credits of the sources */
 
-import { basemapSea, rasterBasemapLook, rasterBasemapTemplate } from '../map/module.api.ts';
+import type { RasterOptions } from '../generated/cartography/raster.ts';
+import { IGN_ATTRIBUTION, OPENFREEMAP_ATTRIBUTION } from '../generated/cartography/vectortiles/styles.ts';
+import { basemapSea, rasterBasemapLook, rasterBasemapTemplate } from '../generated/map/module.ts';
 import type { BasemapName } from '../types.ts';
-import type { RasterOptions } from './raster.api.ts';
-import { IGN_ATTRIBUTION, OPENFREEMAP_ATTRIBUTION } from './vectortiles/styles.api.ts';
 
 export { IGN_ATTRIBUTION, OPENFREEMAP_ATTRIBUTION };
 

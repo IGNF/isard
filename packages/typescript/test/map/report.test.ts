@@ -105,7 +105,7 @@ describe('a report recorded', () => {
       // The GPU timing is off again: nothing records any more
       expect(timing).toEqual([true, false]);
 
-      return reportReader(new URL('../../src/wasm/isard_report_bg.wasm', import.meta.url));
+      return reportReader(new URL('../../src/generated/wasm/isard_report_bg.wasm', import.meta.url));
     };
 
     const report = await record(map, 0.3);

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { type BdTopoBuilding, bdtopoRoofs } from '../../src/cartography/geoplateforme.ts';
-import { geoplateformeWfs } from '../../src/services/services.api.ts';
+import { geoplateformeWfs } from '../../src/generated/services/services.ts';
 import { loadServices } from '../shared/services.ts';
 
 await loadServices();

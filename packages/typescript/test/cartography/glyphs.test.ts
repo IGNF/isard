@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { Glyphs } from '../../src/cartography/glyphs.ts';
-import type { Engine } from '../../src/wasm/isard_webgpu.js';
+import type { Engine } from '../../src/generated/wasm/isard_webgpu.js';
 
 /** An engine recording the ranges it is given: font, first code point, byte length (undefined: none) */
 const recording = () => {

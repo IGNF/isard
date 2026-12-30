@@ -1,6 +1,6 @@
 //! The Géoplateforme's rasters (`isard_layers::xyz::geoplateforme`) for the SDK: the functions declared for
-//! `bun run api`, which writes the SDK's (`map/module.api.ts`); `cartography/geoplateforme.ts` makes raster options of
-//! them, `cartography/basemap-layers.ts` adds the basemaps
+//! `bun run api`, which writes the SDK's (`generated/map/module.ts`); `cartography/geoplateforme.ts` makes raster
+//! options of them, `cartography/basemap-layers.ts` adds the basemaps
 
 use isard_layers::xyz::geoplateforme::{self, Basemap, HILLSHADE, MatrixSet};
 use wasm_bindgen::prelude::*;
@@ -47,7 +47,7 @@ pub fn matrix_set(name: &str) -> Vec<f64> {
         module = "map",
         internal,
         // A record of the services module's file
-        returns = "import('../services/services.api.ts').TileMatrixSet | undefined"
+        returns = "import('../services/services.ts').TileMatrixSet | undefined"
     )
 )]
 #[wasm_bindgen(js_name = geoplateformeGrid)]

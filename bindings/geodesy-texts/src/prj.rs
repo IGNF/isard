@@ -1,6 +1,6 @@
 //! What a `.prj` (any WKT CRS) says (`isard_geodesy::file_crs::read_prj`), declared for `bun run api`, which writes the
-//! SDK's `readWkt` (`geodesy/geodesy.api.ts`); `crsOfWkt` (`geodesy/wkt.ts`) makes its projection with the geodesy
-//! module.
+//! SDK's `readWkt` (`generated/geodesy/geodesy.ts`); `crsOfWkt` (`geodesy/wkt.ts`) makes its projection with the
+//! geodesy module.
 
 use isard_geodesy::file_crs::{Method, WktCrs, read_prj};
 use wasm_bindgen::prelude::*;

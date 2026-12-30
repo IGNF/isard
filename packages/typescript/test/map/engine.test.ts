@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Feature } from '../../src/data/features.ts';
-import type { TaskHost } from '../../src/wasm/isard_webgpu.js';
+import type { TaskHost } from '../../src/generated/wasm/isard_webgpu.js';
 import { type FakeEngine, FakeResizeObserver, ifcWasm, taskOutput, tiles3dWasm, wasm } from '../shared/fakes.ts';
 import { mapHarness } from '../shared/map-harness.ts';
 

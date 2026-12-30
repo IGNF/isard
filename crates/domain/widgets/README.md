@@ -19,6 +19,6 @@ coordinate grids of `isard-layers` read too: neither `isard-map` nor `isard-laye
 ([the architecture decisions](../../../docs/contribute/decisions.md), "Ten crates").
 
 Who uses it: the SDK's controls through the map module (`bindings/map`, `isard_map_bg.wasm`, compiled with the first
-map), whose declarations generate `scaleBar`, `roundLength`, `lengthLabel` and the minimap's functions (`map/module.api.ts`),
-and through the geodesy texts module (`bindings/geodesy-texts`) for the coordinates' text. The other controls
-(attribution, markers and popups, search) compute nothing worth sharing: they are the SDK's.
+map), whose declarations generate `scaleBar`, `roundLength`, `lengthLabel` and the minimap's functions
+(`generated/map/module.ts`), and through the geodesy texts module (`bindings/geodesy-texts`) for the coordinates' text.
+The other controls (attribution, markers and popups, search) compute nothing worth sharing: they are the SDK's.

@@ -2,20 +2,21 @@
  * The geodesy module (`bindings/geodesy` on `crates/domain/geodesy`): the projections of the built-in CRSs, the same
  * code the engine places its flat views with and the command line prepares data with. Its bytes are embedded in the
  * package (`wasm/isard_geodesy_wasm.js`, some 42 KB gzipped) and compiled the first time a CRS needs them
- * (`geodesy()`), so that `getCrs`, `reproject` and the rest (`geodesy/geodesy.api.ts`, generated) stay synchronous,
- * without a URL to resolve, and a map without a CRS never pays for them. The page alone uses it: no worker loads it.
+ * (`geodesy()`), so that `getCrs`, `reproject` and the rest (`generated/geodesy/geodesy.ts`, generated) stay
+ * synchronous, without a URL to resolve, and a map without a CRS never pays for them. The page alone uses it: no worker
+ * loads it.
  *
  * MGRS, the `.prj` reading and the proj4 definitions' (`registerCrs`) are a second module (`bindings/geodesy-texts`,
  * `wasm/isard_geodesy_texts_wasm.js`), embedded the same way and compiled at their first call (`geodesyTexts()`), so
  * that a CRS's first conversion compiles the projections alone.
  */
 
+import { initSync, out } from '../generated/wasm/isard_geodesy.js';
+import { fromMgrs, initSync as initTexts, readWkt, toMgrs } from '../generated/wasm/isard_geodesy_texts.js';
+import embeddedTexts from '../generated/wasm/isard_geodesy_texts_wasm.js';
+import embedded from '../generated/wasm/isard_geodesy_wasm.js';
 import { bytesOfBase64 as decode } from '../util/base64.ts';
 import { whenPageIdle } from '../util/when-page-idle.ts';
-import { initSync, out } from '../wasm/isard_geodesy.js';
-import { fromMgrs, initSync as initTexts, readWkt, toMgrs } from '../wasm/isard_geodesy_texts.js';
-import embeddedTexts from '../wasm/isard_geodesy_texts_wasm.js';
-import embedded from '../wasm/isard_geodesy_wasm.js';
 
 /** The module compiled, and its memory */
 const state: { module?: WebAssembly.Module; memory?: WebAssembly.Memory; view?: Float64Array } = {};

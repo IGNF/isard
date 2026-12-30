@@ -1,8 +1,8 @@
-── packages/typescript/src/element.api.ts
+── packages/typescript/src/generated/element.ts
 // Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit
 /** `<isard-map>`'s attributes (`element.ts` takes them in) */
 
-import type { GeoMapOptions, MapEvents } from './types.api.ts';
+import type { GeoMapOptions, MapEvents } from './types.ts';
 
 /** Each attribute: the option it gives, how its text is read (a number, a position `lon,lat`, a flag that may be a
  * name, text), and whether a change moves the camera rather than gives the option again */

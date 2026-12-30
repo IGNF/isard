@@ -10,9 +10,10 @@ import { cogGrid } from './cartography/cog-grid.ts';
 import { geoPackageGrid } from './cartography/geopackage.ts';
 import { isNitfTile } from './cartography/nitf.ts';
 import type { Priority } from './decoding/tasks.ts';
+import { isCog, isGeoPackage } from './generated/map/module.ts';
+import type { TerrainModel, TerrainOptions, TerrainSource } from './generated/types.ts';
+import type { Engine } from './generated/wasm/isard_webgpu.js';
 import { keptCopy } from './map/kept.ts';
-import { isCog, isGeoPackage } from './map/module.api.ts';
-import type { TerrainModel, TerrainOptions, TerrainSource } from './types.api.ts';
 import type {
   AtmosphereOptions,
   Basemap,
@@ -28,7 +29,6 @@ import { parseCssColor } from './util/color.ts';
 import { touchScreen } from './util/device.ts';
 import { askAgainOf } from './util/fetch.ts';
 import { requestRules, sendRules } from './util/requests.ts';
-import type { Engine } from './wasm/isard_webgpu.js';
 
 /** Reads a COG's tile for the engine (`cartography/archives.ts`, `cogTile`): in the map's workers when it has some */
 export type ReadsCogTile = (

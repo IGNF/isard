@@ -4,8 +4,8 @@
  * frame, so the values computed for it are drawn in the same frame), 'render', and 'idle' once everything is loaded.
  */
 
+import type { Camera, Engine } from '../generated/wasm/isard_webgpu.js';
 import type { Point } from '../types.ts';
-import type { Camera, Engine } from '../wasm/isard_webgpu.js';
 import type { MapListeners } from './events.ts';
 
 /** A step of an application's own animation (`map.animate`) at `now` (ms, the frame's time): false once done. The

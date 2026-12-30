@@ -1,7 +1,16 @@
 /**
- * The public names of the hand-written web host: what a control or an overlay stands on, the map and what is not declared in
- * Rust yet. The package's entry (`index.ts`, made by `bun run api`) exports them all beside the generated files'
- * names: a line leaves this file when its module becomes generated.
+ * isard: a WebGPU map engine for large, interactive data layers, labels and 3D Tiles.
+ *
+ * ```ts
+ * import { GeoMap } from 'isard';
+ * import { Marker, NavigationControl, Popup } from 'isard/ui';
+ * const map = await GeoMap.create(container, { center: [2.4246, 48.8457], zoom: 13 });
+ * const network = map.addNetwork({ nodes, edges, max: 1800, contour: 300 });
+ * map.on('hover', ({ lonLat }) => lonLat && network.setValues(travelTimes(lonLat)));
+ * map.addTiles3d({ url: 'https://…/tileset.json' });
+ * map.addControl(new NavigationControl());
+ * new Marker().setLonLat([2.4246, 48.8457]).setPopup(new Popup({ offset: [0, -34] }).setText('Here')).addTo(map);
+ * ```
  */
 
 export type { LineOfSight } from './analysis/sight.ts';
@@ -63,6 +72,19 @@ export type { ShapefileParts } from './data/files.ts';
 export type { GeoArrowTable } from './data/geoarrow.ts';
 export { reproject } from './data/reproject.ts';
 export { WEB_IFC } from './decoding/tasks.ts';
+// The names the generated files export; those of the code written by hand follow. A name in both would be taken from
+// the list below, without an error
+export * from './generated/index.ts';
+export type {
+  NetworkStats,
+  PickHit,
+  PickResult,
+  PointCloudInfo,
+  PointCloudPoint,
+  PointCloudStats,
+  RasterLayerStats,
+  Tiles3dStats,
+} from './generated/wasm/isard_webgpu.js';
 export type { LonLat } from './geodesy/lon-lat.ts';
 export { crsOfWkt } from './geodesy/wkt.ts';
 export type { Panorama } from './imagery/panoramas.ts';
@@ -79,7 +101,7 @@ export { MapListeners } from './map/events.ts';
 export type { FollowedLayer, FollowedWfs } from './map/follow.ts';
 export type { HoverPicking } from './map/hover-pick.ts';
 export type { InScene, SceneHost } from './map/in-scene.ts';
-export type { HandWrittenLayerSpec } from './map/layer-descriptions.hand-written.ts';
+export type { HandWrittenLayerSpec } from './map/layer-descriptions.ts';
 export type {
   DescribedLayer,
   FeatureType,
@@ -102,14 +124,3 @@ export type {
 export { interpolate } from './style/values.ts';
 export type { Filled } from './types.ts';
 export { type AllowedOriginsOptions, setAllowedOrigins, setRequestHeaders } from './util/requests.ts';
-export type {
-  Camera,
-  NetworkStats,
-  PickHit,
-  PickResult,
-  PointCloudInfo,
-  PointCloudPoint,
-  PointCloudStats,
-  RasterLayerStats,
-  Tiles3dStats,
-} from './wasm/isard_webgpu.js';

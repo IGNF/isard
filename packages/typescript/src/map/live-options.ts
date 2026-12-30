@@ -3,10 +3,10 @@
  * element) and `map.setSpec` apply when one changes. The others (`body`, `preset`, `interactive`, the URLs…) are read at creation only
  */
 import { withPreset } from '../cartography/geoplateforme.ts';
+import { LIVE_SETTINGS } from '../generated/map/live-options.ts';
 import type { GeoMap } from '../map.ts';
 import { defaultBackground, defaultBasemap } from '../settings.ts';
 import type { GeoMapOptions } from '../types.ts';
-import { LIVE_SETTINGS } from './live-options.api.ts';
 
 type Apply = (map: GeoMap, options: GeoMapOptions) => void;
 

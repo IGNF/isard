@@ -9,9 +9,9 @@ import { CompiledByLayer } from '../../decoding/compiled-by-layer.ts';
 import type { Answer, Running } from '../../decoding/task-modules.ts';
 import type { Priority, TaskAsked } from '../../decoding/tasks.ts';
 import { type ReadTile, withModule } from '../../decoding/vector-tiles-module.ts';
+import { downloadTile, runVectorTileTask, VectorTileTaskStyle } from '../../generated/wasm/isard_vector_tiles.js';
 import { warnOfUnsupported } from '../../style/unsupported.ts';
 import { Lru } from '../../util/lru.ts';
-import { downloadTile, runVectorTileTask, VectorTileTaskStyle } from '../../wasm/isard_vector_tiles.js';
 import { tileBytes as archivedTileBytes } from '../archives.ts';
 import { isRegriddedTile, regriddedTile } from '../regrid.ts';
 

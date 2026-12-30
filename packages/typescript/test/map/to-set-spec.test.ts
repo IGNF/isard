@@ -8,7 +8,7 @@ import { callsOf } from './engine-calls.ts';
 const { GeoMap, create, fetchMock } = await mapHarness();
 const ui = await import('isard/ui');
 const { widgetsModule } = await import('../../src/map/described-controls.ts');
-const { LineLayer } = await import('../../src/data/features.api.ts');
+const { LineLayer } = await import('../../src/generated/data/features.ts');
 
 const passthrough = fetchMock.getMockImplementation();
 const routes = new Map<string, () => Response | Promise<Response>>();

@@ -1,8 +1,9 @@
 //! The Panoramax module (`isard_panoramax_bg.wasm`): Panoramax's photos and sequences (`isard_layers::imagery::panoramax`)
 //! for the SDK, read from its STAC API through the page's `fetch` (`isard-system::web`, with the page's request rules),
-//! each answer crossing as JSON, the facade reading it back (`imagery/panoramax.api.ts`). Embedded in the package and
-//! compiled at the first Panoramax call (`packages/typescript/src/imagery/module.ts`), apart from the imagery module so
-//! that a panorama set, a drone video or a photo compiles neither the web fetch, its promises nor these readers
+//! each answer crossing as JSON, the facade reading it back (`generated/imagery/panoramax.ts`). Embedded in the package
+//! and compiled at the first Panoramax call (`packages/typescript/src/imagery/module.ts`), apart from the imagery
+//! module so that a panorama set, a drone video or a photo compiles neither the web fetch, its promises nor these
+//! readers
 
 use isard_layers::imagery::panoramax::{self, Picture, SequenceOptions};
 use isard_system::web::Browser;

@@ -6,8 +6,7 @@
  * does with the columns (their CRS, Mercator) is in `features.ts`.
  */
 
-import { bytesOfBase64 } from '../util/base64.ts';
-import { fetchOk, httpError, request } from '../util/fetch.ts';
+import type { FeatureFile } from '../generated/data/files.ts';
 import {
   type FileFeatures,
   initSync,
@@ -15,10 +14,11 @@ import {
   readShapefile,
   readsEncoding,
   shapefileInZip,
-} from '../wasm/isard_features.js';
-import embedded from '../wasm/isard_features_wasm.js';
+} from '../generated/wasm/isard_features.js';
+import embedded from '../generated/wasm/isard_features_wasm.js';
+import { bytesOfBase64 } from '../util/base64.ts';
+import { fetchOk, httpError, request } from '../util/fetch.ts';
 import type { AttributeColumn, GeometryKind } from './columns.ts';
-import type { FeatureFile } from './files.api.ts';
 
 /** A Shapefile's parts given one by one (files dropped together): its `.shp`, and as far as given its attributes
  * (`.dbf`), CRS (`.prj`'s WKT) and encoding (`.cpg`: `UTF-8`, `1252`, any label the browser decodes) */

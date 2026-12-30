@@ -1,5 +1,5 @@
 //! The map's quality for the SDK (`isard_graphic_engine::streaming::quality`): what a level draws, declared for
-//! `bun run api`, which writes the SDK's (`map/module.api.ts`); the level chosen and 'auto' are the map's
+//! `bun run api`, which writes the SDK's (`generated/map/module.ts`); the level chosen and 'auto' are the map's
 //! (`MapModel.setQuality`)
 
 use isard_graphic_engine::streaming::quality::Quality;

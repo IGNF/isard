@@ -1,6 +1,6 @@
 //! A drone video's metadata (`isard_layers::imagery::klv`, MISB ST 0601) for the SDK: its packets read, a packet's
 //! camera, the camera at a time of the video. The packets and the cameras cross as JSON, the facade reading them back
-//! (`imagery/module.api.ts`)
+//! (`generated/imagery/module.ts`)
 
 use std::cell::RefCell;
 

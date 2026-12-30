@@ -1,10 +1,10 @@
 //! The images in the scene of the public API (`map.addProjectedImage`, `map.addVideo`, `map.addPanoramas`), declared
 //! once for every binding: their options, their settings and the engine's calls behind them. Never compiled:
 //! wasm-facade reads it (`wasm-facade.toml`), isard's TypeScript target writes the classes from it
-//! (`imagery/projected-image.api.ts`, `imagery/video.api.ts`, `imagery/panoramas.api.ts`) over their hand-written bases
-//! (`imagery/scene-images.ts`: the photo read into an image, the `<video>` element and its frames;
-//! `imagery/panoramas.ts`: the panoramas' files read, their images downloaded, the walk's clicks, keys and wheel), which
-//! also hold their converters. Each is one layer of the engine: an image thrown from a camera or laid on a quad
+//! (`generated/imagery/projected-image.ts`, `generated/imagery/video.ts`, `generated/imagery/panoramas.ts`) over their
+//! hand-written bases (`imagery/scene-images.ts`: the photo read into an image, the `<video>` element and its frames;
+//! `imagery/panoramas.ts`: the panoramas' files read, their images downloaded, the walk's clicks, keys and wheel),
+//! which also hold their converters. Each is one layer of the engine: an image thrown from a camera or laid on a quad
 //! (`addSceneImage`), a set of panoramas showing one at a time (`addPanoramas`).
 
 /// Throws a photo onto the scene from the camera that took it, as it saw it (an oblique aerial photo, a terrestrial
@@ -19,9 +19,9 @@
     deps = "map: GeoMap",
     engine_add = "addSceneImage",
     base = "ProjectedImageBase",
-    file = "imagery/projected-image.api.ts",
-    converters = "./scene-images.ts",
-    types = "imagery/module.api.ts: ProjectorCamera"
+    file = "imagery/projected-image.ts",
+    converters = "imagery/scene-images.ts",
+    types = "generated/imagery/module.ts: ProjectorCamera"
 )]
 impl ProjectedImage {
     /// The camera that took it: moved, or turned
@@ -66,9 +66,9 @@ pub struct ProjectedImageOptions {
     deps = "map: GeoMap",
     engine_add = "addSceneImage",
     base = "VideoBase",
-    file = "imagery/video.api.ts",
-    converters = "./scene-images.ts",
-    types = "imagery/module.api.ts: ProjectorCamera, KlvFrame; imagery/scene-images.ts: QuadCorners"
+    file = "imagery/video.ts",
+    converters = "imagery/scene-images.ts",
+    types = "generated/imagery/module.ts: ProjectorCamera, KlvFrame; imagery/scene-images.ts: QuadCorners"
 )]
 impl Video {
     /// The bytes of its metadata (MISB ST 0601: the video's own MPEG-TS file or a stream of KLV packets alone), as
@@ -142,9 +142,9 @@ pub struct VideoOptions {
     deps = "map: GeoMap",
     engine_add = "addPanoramas",
     base = "PanoramasBase",
-    file = "imagery/panoramas.api.ts",
-    converters = "./panoramas.ts",
-    types = "imagery/module.api.ts: PanoramaPhoto"
+    file = "imagery/panoramas.ts",
+    converters = "imagery/panoramas.ts",
+    types = "generated/imagery/module.ts: PanoramaPhoto"
 )]
 impl Panoramas {
     /// 0 to 1
@@ -194,7 +194,7 @@ impl PhotoMethods {
 
 /// The options of `GeoMap.addPhoto`: a photo standing where it was taken, facing its way, its surface's shape
 /// (`PhotoShape`: flat or 360°, field of view, height, distance) made by isard's Rust (`isard-layers::imagery::photo`)
-#[api(interface, types = "imagery/module.api.ts: PhotoShape")]
+#[api(interface, types = "generated/imagery/module.ts: PhotoShape")]
 pub struct PhotoOptions {
     /// Where the photo goes among the layers
     #[api(flatten, ts = "Placement")]

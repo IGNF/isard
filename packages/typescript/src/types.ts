@@ -1,15 +1,15 @@
-/** Public types of the `isard` package: those declared in Rust (`types.api.ts`), and the two only TypeScript can say, a
- * type over another's fields (`Filled`) and what the page's layers ask of their map (`LayerHost`) */
+/** Public types of the `isard` package: those declared in Rust (`generated/types.ts`), and the two only TypeScript can
+ * say, a type over another's fields (`Filled`) and what the page's layers ask of their map (`LayerHost`) */
 
 import type { GeometryKind } from './data/columns.ts';
 import type { FeatureFileRead, FeatureFileSource } from './data/files.ts';
+import type { QualitySettings } from './generated/map/module.ts';
+import type { Engine } from './generated/wasm/isard_webgpu.js';
 import type { Layer } from './layers/layers.ts';
 import type { Clock } from './map/clock.ts';
-import type { QualitySettings } from './map/module.api.ts';
-import type { Engine } from './wasm/isard_webgpu.js';
 
+export type * from './generated/types.ts';
 export type { LonLat } from './geodesy/lon-lat.ts';
-export type * from './types.api.ts';
 
 /** An object of options with every one of them given (a getter's answer, the defaults filled in) */
 export type Filled<T> = { [K in keyof T]-?: Exclude<T[K], undefined> };

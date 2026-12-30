@@ -1,14 +1,14 @@
-── packages/typescript/src/data/features.api.ts
+── packages/typescript/src/generated/data/features.ts
 // Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit
 /** The feature layers declared in Rust: their styles and options, their defaults, what they all do, their layers */
 
-import type { GeoMap } from '../map.ts';
-import type { FeatureLayerData } from '../types.api.ts';
-import type { FeatureTime, Placement } from '../types.ts';
-import type { Ramp } from '../util/color.ts';
-import type { Feature, FeatureCollection, Properties } from '../util/geojson.ts';
+import type { GeoMap } from '../../map.ts';
+import type { FeatureLayerData } from '../types.ts';
+import type { FeatureTime, Placement } from '../../types.ts';
+import type { Ramp } from '../../util/color.ts';
+import type { Feature, FeatureCollection, Properties } from '../../util/geojson.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
-import type { FeatureRows } from './columns.ts';
+import type { FeatureRows } from '../../data/columns.ts';
 import {
   convertValue,
   engineArrays,
@@ -18,7 +18,7 @@ import {
   rowsOf,
   type Size,
   type Styled,
-} from './features.ts';
+} from '../../data/features.ts';
 
 /** What every layer's style has */
 export interface BaseStyle<P = Properties> {
@@ -125,14 +125,14 @@ export class DotLayer<P = Properties> extends FeatureLayer<P, DotStyle<P>> {
 }
 
 
-── packages/typescript/src/map/feature-layers.api.ts
+── packages/typescript/src/generated/map/feature-layers.ts
 // Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit
 /** The declared feature layers of every trade, as the map adds them: `map.add`'s descriptions and dispatch, the
  * bindings' keys */
 
-import type { MarkLayer, MarkOptions } from '../cartography/marks.api.ts';
-import type { DotLayer, DotOptions } from '../data/features.api.ts';
-import type { Properties } from '../util/geojson.ts';
+import type { MarkLayer, MarkOptions } from '../cartography/marks.ts';
+import type { DotLayer, DotOptions } from '../data/features.ts';
+import type { Properties } from '../../util/geojson.ts';
 
 /** The declared feature layers' types */
 export type FeatureLayerType = 'dots' | 'marks';
@@ -175,20 +175,20 @@ export const addFeatureLayer = <P>(
 };
 
 
-── packages/typescript/src/map/layer-descriptions.api.ts
+── packages/typescript/src/generated/map/layer-descriptions.ts
 // Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit
 /** The layers a map's description names, by type: `map.add`'s dispatch, the keys the bindings and `map.setSpec`
  * compare */
 
-import type { PinOptions } from '../city/pins.api.ts';
-import type { Layer } from '../layers/layers.ts';
-import type { GeoMap } from '../map.ts';
-import { addFeatureLayer, type FeatureLayerSpec, isFeatureLayerSpec } from './feature-layers.api.ts';
+import type { PinOptions } from '../city/pins.ts';
+import type { Layer } from '../../layers/layers.ts';
+import type { GeoMap } from '../../map.ts';
+import { addFeatureLayer, type FeatureLayerSpec, isFeatureLayerSpec } from './feature-layers.ts';
 import {
   addHandWritten,
   HAND_WRITTEN_STYLE_KEYS,
   type HandWrittenLayerSpec,
-} from './layer-descriptions.hand-written.ts';
+} from '../../map/layer-descriptions.ts';
 
 /** A layer by its type and the options of its `add…` method (`GeoMap.add`) */
 export type LayerSpec<P = Record<string, unknown>> =
@@ -235,14 +235,14 @@ export const addSpec = <P = Record<string, unknown>>(map: GeoMap, spec: LayerSpe
   }
 };
 
-── packages/typescript/src/cartography/marks.api.ts
+── packages/typescript/src/generated/cartography/marks.ts
 // Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit
 /** MarkLayer, declared in Rust: its style and options, their defaults, its class over its base */
 
-import type { GeoMap } from '../map.ts';
-import type { FeatureData, Styled } from '../data/features.ts';
-import type { Properties } from '../util/geojson.ts';
-import { MarkLayerBase } from './marks.ts';
+import type { GeoMap } from '../../map.ts';
+import type { FeatureData, Styled } from '../../data/features.ts';
+import type { Properties } from '../../util/geojson.ts';
+import { MarkLayerBase } from '../../cartography/marks.ts';
 
 /** A mark layer's style */
 export interface MarkStyle<P = Properties> {
@@ -297,21 +297,21 @@ export class MarkLayer<P = Properties> extends MarkLayerBase<P> {
 }
 
 
-── packages/typescript/src/map.api.ts
+── packages/typescript/src/generated/map.ts
 // Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit
 /** GeoMap's methods made from the Rust declarations: the feature layers it adds, its settings' setters and getters, its camera */
 
 import {
   DotLayer,
   type DotOptions,
-} from './data/features.api.ts';
-import { MarkLayer, type MarkOptions } from './cartography/marks.api.ts';
-import type { Layer } from './layers/layers.ts';
-import { PinLayer, type PinOptions, type FlagOptions } from './city/pins.api.ts';
-import { flagOptions } from './city/pin-numbers.ts';
-import type { GeoMap } from './map.ts';
-import { rgb, type Settings } from './settings.ts';
-import type { Camera, FlyToOptions } from './types.api.ts';
+} from './data/features.ts';
+import { MarkLayer, type MarkOptions } from './cartography/marks.ts';
+import type { Layer } from '../layers/layers.ts';
+import { PinLayer, type PinOptions, type FlagOptions } from './city/pins.ts';
+import { flagOptions } from '../city/pin-numbers.ts';
+import type { GeoMap } from '../map.ts';
+import { rgb, type Settings } from '../settings.ts';
+import type { Camera, FlyToOptions } from './types.ts';
 import type { MapModel } from './wasm/isard_map.js';
 import type { Engine } from './wasm/isard_webgpu.js';
 
@@ -406,13 +406,13 @@ export abstract class GeoMapApi {
 
 }
 
-── packages/typescript/src/map/live-options.api.ts
+── packages/typescript/src/generated/map/live-options.ts
 // Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit
 /** The settings' options a map takes again after its creation (`map/live-options.ts` takes them in) */
 
-import type { GeoMap } from '../map.ts';
-import type { GeoMapOptions } from '../types.ts';
-import type { GeoMapSettings } from '../types.api.ts';
+import type { GeoMap } from '../../map.ts';
+import type { GeoMapOptions } from '../../types.ts';
+import type { GeoMapSettings } from '../types.ts';
 
 export const LIVE_SETTINGS: { [K in keyof GeoMapSettings]: (map: GeoMap, options: GeoMapOptions) => void } = {
   maxTilt: (map, o) => map.setMaxTilt(o.maxTilt ?? 60),
@@ -424,7 +424,7 @@ export const LIVE_SETTINGS: { [K in keyof GeoMapSettings]: (map: GeoMap, options
   },
 };
 
-── packages/typescript/src/types.api.ts
+── packages/typescript/src/generated/types.ts
 // Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit
 /** Types made from the Rust declarations: the map's settings (`GeoMapOptions` extends them), the
  * objects the map's methods take and return (its camera's), a map's description */
@@ -524,9 +524,9 @@ export interface GeoMapEvents {
   time: { time: Date; playing: boolean };
 }
 
-── packages/typescript/src/cartography/vectortiles/styles.api.ts
+── packages/typescript/src/generated/cartography/vectortiles/styles.ts
 // Made by `bun run api` from crates/domain/layers/data/vector-styles.json: not to edit
-import type { Style } from '../../style/style.ts';
+import type { Style } from '../../../style/style.ts';
 
 /** Credits of some styles */
 export const SOME_ATTRIBUTION = "<a href=\"https://example.org\">Example</a>";
@@ -549,16 +549,16 @@ export const styleAttribution = (style: string | Style): string | undefined => {
   return undefined;
 };
 
-── packages/typescript/src/city/pins.api.ts
+── packages/typescript/src/generated/city/pins.ts
 // Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit
 /** A layer the map adds, declared in Rust: its options and its class, its settings kept and sent to the engine */
 
-import type { GeoMap } from '../map.ts';
-import { Layer } from '../layers/layers.ts';
-import type { Placement } from '../types.ts';
-import type { Halo, PinFiles, PinInverse, PinLook, PinClass } from '../types.api.ts';
+import type { GeoMap } from '../../map.ts';
+import { Layer } from '../../layers/layers.ts';
+import type { Placement } from '../../types.ts';
+import type { Halo, PinFiles, PinInverse, PinLook, PinClass } from '../types.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
-import { sendSize, sendIcons, sendBox, allStand, pinOf, extentOf, filesOfIndex, pageInverse } from './pin-numbers.ts';
+import { sendSize, sendIcons, sendBox, allStand, pinOf, extentOf, filesOfIndex, pageInverse } from '../../city/pin-numbers.ts';
 
 /** What `addPins` takes */
 export interface PinOptions extends Partial<PinLook>, Placement {
@@ -692,20 +692,20 @@ export class PinLayer extends Layer {
   }
 }
 
-── packages/typescript/src/cartography/vectors.api.ts
+── packages/typescript/src/generated/cartography/vectors.ts
 // Made by `bun run api` from the Rust declarations (scripts/build/api.json): not to edit
 /** The layers made by another object than the map, declared in Rust: their options, their companions, their class
  * over its hand-written base (`vectors.ts`) */
 
-import type { Tiles3dLayer, Tiles3dOptions } from '../city/tiles3d.api.ts';
-import type { GeoMap } from '../map.ts';
-import type { VectorTiles } from './vectortiles.ts';
-import { sendDrape } from '../layers/layers.ts';
-import type { Json, StyleLayer } from '../style/style.ts';
-import type { RoofMode } from '../types.api.ts';
-import type { Drape, Placement } from '../types.ts';
+import type { Tiles3dLayer, Tiles3dOptions } from '../city/tiles3d.ts';
+import type { GeoMap } from '../../map.ts';
+import type { VectorTiles } from '../../cartography/vectortiles.ts';
+import { sendDrape } from '../../layers/layers.ts';
+import type { Json, StyleLayer } from '../../style/style.ts';
+import type { RoofMode } from '../types.ts';
+import type { Drape, Placement } from '../../types.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
-import { VectorLayerBase } from './vectors.ts';
+import { VectorLayerBase } from '../../cartography/vectors.ts';
 
 /** What `vectors` takes */
 export interface VectorsOptions extends Placement {

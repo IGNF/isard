@@ -11,10 +11,10 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { VectorLayer } from '../cartography/vectors.api.ts';
-import type { Tiles3dOptions } from '../city/tiles3d.api.ts';
+import type { VectorLayer } from '../generated/cartography/vectors.ts';
+import type { Tiles3dOptions } from '../generated/city/tiles3d.ts';
+import type { RoofMode } from '../generated/types.ts';
 import type { Json, Style, StyleLayer } from '../style/style.ts';
-import type { RoofMode } from '../types.api.ts';
 import type { Drape } from '../types.ts';
 import { MapContext, SwipeContext, useRank, useStableOptions, VectorTilesContext } from './context.ts';
 import { VectorTiles } from './VectorTiles.tsx';

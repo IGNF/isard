@@ -1,6 +1,6 @@
 /**
- * What the map's generated readers (`map.api.ts`, a map method's `convert`) make of the engine's answers: its numbers
- * made the objects the public API gives.
+ * What the map's generated readers (`generated/map.ts`, a map method's `convert`) make of the engine's answers: its
+ * numbers made the objects the public API gives.
  */
 import type { LonLat } from '../geodesy/lon-lat.ts';
 

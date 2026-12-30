@@ -6,8 +6,8 @@
  */
 import { describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
-import type { FeatureFile } from '../../src/data/files.api.ts';
-import { getCrs } from '../../src/geodesy/geodesy.api.ts';
+import type { FeatureFile } from '../../src/generated/data/files.ts';
+import { getCrs } from '../../src/generated/geodesy/geodesy.ts';
 import { crsOfWkt } from '../../src/geodesy/wkt.ts';
 import type { Position } from '../../src/util/geojson.ts';
 import { mapHarness } from '../shared/map-harness.ts';

@@ -164,9 +164,15 @@ const foldersOf = (dir: string): string[] =>
 /** The SDK's sources: the imports between trade folders checked */
 const typescriptSources = (table: Table): Tree => {
   const src = join(root, 'packages/typescript/src');
+  const generated = join(src, 'generated');
+  // The trades' folders again under `generated/`, once `bun run api` has written them (`wasm/`: the modules' bindings)
+  const generatedFolders = existsSync(generated) ? foldersOf(generated).filter((folder) => folder !== 'wasm') : [];
   const tradeOfFolder = new Map(Object.entries(table.trades).map(([name, trade]) => [trade.ts, name]));
   const tradeOf = (file: string) => {
-    const path = relative(src, file).split('/');
+    // A generated file is of the trade its path under `generated/` names
+    const path = relative(src, file)
+      .replace(/^generated\//, '')
+      .split('/');
 
     return path.length > 1 ? tradeOfFolder.get(path[0] ?? '') : undefined;
   };
@@ -187,7 +193,7 @@ const typescriptSources = (table: Table): Tree => {
 
   return {
     name: 'packages/typescript/src',
-    folders: foldersOf(src),
+    folders: [...new Set([...foldersOf(src), ...generatedFolders])],
     base: table.base.src,
     folderOf: (trade) => trade.ts,
     edges,

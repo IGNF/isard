@@ -2,7 +2,7 @@
 //! page's engines. A layer keeps its place and its rank, the clock its time and the sun its setting while the engine
 //! drawing them is made again (after a GPU loss, or from the placeholder the map starts on): nothing is replayed. The
 //! page tells the engine the order after each change (`Engine.setLayerOrder`). The map's generated methods of time
-//! (`map.api.ts`) call this object; each change returns what it changed (`MapChange`), which the page then tells
+//! (`generated/map.ts`) call this object; each change returns what it changed (`MapChange`), which the page then tells
 //! (the `'time'` event, the layers following the time, the sun's light to the engine): a call back into the page from
 //! here would find this object still borrowed.
 
