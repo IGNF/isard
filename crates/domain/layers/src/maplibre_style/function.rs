@@ -190,13 +190,19 @@ fn zoom_and_property(function: &Json, stops: &[(&Json, Json)], interpolated: boo
         }
     }
 
+    // The base is the zoom's: the property is read linearly between two stops
+    // (<https://github.com/maplibre/maplibre-style-spec/blob/v23.0.0/src/function/index.ts>, `featureFunctions`)
+    let of_zoom_stop = match function {
+        Json::Object(entries) => Json::Object(entries.iter().filter(|(key, _)| key != "base").cloned().collect()),
+        _ => function.clone(),
+    };
     let step = !interpolated;
     let mut curve = if step {
         vec![text("step"), Json::Array(vec![text("zoom")])]
     } else {
         vec![
             interpolate_operator(function),
-            Json::Array(vec![text("linear")]),
+            self::curve(function),
             Json::Array(vec![text("zoom")]),
         ]
     };
@@ -204,7 +210,7 @@ fn zoom_and_property(function: &Json, stops: &[(&Json, Json)], interpolated: boo
     for (zoom, of_zoom) in zooms {
         push_stop(
             &mut curve,
-            (zoom, of_property(function, &property, &of_zoom, interpolated)),
+            (zoom, of_property(&of_zoom_stop, &property, &of_zoom, interpolated)),
             step,
         );
     }

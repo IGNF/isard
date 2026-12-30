@@ -14,6 +14,7 @@ use crate::maplibre_style::filter::Filter;
 use crate::maplibre_style::json::Json;
 use crate::maplibre_style::tile_properties::{TileProperties, key_indices};
 use crate::maplibre_style::value::Value;
+use crate::maplibre_style::{visible, zoom_range};
 use crate::mvt::{GeometryType, TileFeature, TileLayer, polygons};
 use glam::DVec2;
 use isard_geodesy::crs::lon_lat;
@@ -250,7 +251,6 @@ impl LabelStyle {
 
 impl CompiledLayer {
     fn compile(index: usize, json: &Json, compiler: &mut Compiler) -> Self {
-        let number = |key: &str, fallback: f64| json.get(key).and_then(Json::as_f64).unwrap_or(fallback);
         let layout = json.get("layout");
         let field = |key: &str, compiler: &mut Compiler| match layout.and_then(|l| l.get(key)) {
             None | Some(Json::Null) => None,
@@ -282,6 +282,8 @@ impl CompiledLayer {
             }
         }
 
+        let [min_zoom, max_zoom] = zoom_range(json);
+
         Self {
             index,
             source_layer: json
@@ -290,9 +292,9 @@ impl CompiledLayer {
                 .unwrap_or_default()
                 .to_owned(),
             filter: Filter::compile(json.get("filter"), compiler),
-            visible: layout.and_then(|l| l.get("visibility")).and_then(Json::as_str) != Some("none"),
-            min_zoom: number("minzoom", 0.0),
-            max_zoom: number("maxzoom", 24.0),
+            visible: visible(json),
+            min_zoom,
+            max_zoom,
             text,
             icon,
             values: Values {

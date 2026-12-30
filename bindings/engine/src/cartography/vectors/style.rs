@@ -69,7 +69,7 @@ pub fn load_vector_style(
             .map_err(|e| error(&e.to_string()))?;
 
         for error in &loaded.unread {
-            isard_system::platform::warn(&format!("isard: a raster source of the style left out: {error}"));
+            isard_system::platform::warn(&format!("isard: a source of the style left out: {error}"));
         }
 
         let loaded = if flat_buildings {

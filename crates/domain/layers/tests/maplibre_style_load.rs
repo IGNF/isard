@@ -69,6 +69,7 @@ fn kind(error: &LoadError) -> &'static str {
         LoadError::Fetch(..) | LoadError::Missing(_) => "fetch",
         LoadError::NotAStyle(_) => "not-a-style",
         LoadError::NotATileJson(_) => "not-a-tilejson",
+        LoadError::SecondVectorSource(_) => "second-vector-source",
         LoadError::NoVectorSource => "no-vector-source",
         LoadError::NoTiles(_) => "no-tiles",
         LoadError::Archive(..) => "archive",
@@ -149,6 +150,18 @@ fn a_raster_source_s_tilejson_is_read_and_one_that_fails_leaves_only_its_layers_
     );
     assert_eq!(loaded.unread, [LoadError::Missing("https://a/gone.json".to_owned())]);
     assert_eq!(loaded.layers().len(), 2);
+}
+
+#[test]
+fn a_vector_source_after_the_first_is_said_to_be_left_out() {
+    let style = r#"{"version": 8, "sources": {
+        "a": {"type": "vector", "tiles": ["https://a/{z}/{x}/{y}"]},
+        "b": {"type": "vector", "tiles": ["https://b/{z}/{x}/{y}"]}
+    }, "layers": []}"#;
+    let loaded = block_on(load_style(&Recorded::new(), &NoArchives, StyleInput::Text(style))).expect("the style");
+
+    assert_eq!(loaded.source, "a");
+    assert_eq!(loaded.unread, [LoadError::SecondVectorSource("b".to_owned())]);
 }
 
 #[test]

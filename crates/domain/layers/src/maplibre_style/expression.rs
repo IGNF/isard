@@ -249,6 +249,9 @@ pub struct NumberFormat {
 /// `Intl.NumberFormat`)
 pub type WriteNumber = fn(f64, &NumberFormat) -> String;
 
+/// Most digits after the point `number-format` writes, as `Intl.NumberFormat`
+const MOST_DIGITS: f64 = 100.0;
+
 /// A number rounded to its most digits (3 by default), then written with its fewest, its thousands not grouped whatever
 /// the locale
 #[must_use]
@@ -256,7 +259,9 @@ pub fn plain_number(number: f64, format: &NumberFormat) -> String {
     let least = format.least_digits.unwrap_or(0);
     let most = format.most_digits.unwrap_or(3).max(least);
     let scale = 10f64.powi(most as i32);
-    let mut text = number_text((number * scale).round() / scale);
+    let rounded = (number * scale).round() / scale;
+    // Past the digits a number holds, it is itself
+    let mut text = number_text(if rounded.is_finite() { rounded } else { number });
     let digits = text.find('.').map_or(0, |dot| text.len() - dot - 1);
 
     if digits < least {
@@ -268,6 +273,9 @@ pub fn plain_number(number: f64, format: &NumberFormat) -> String {
 
     text
 }
+
+/// The deepest zoom of a MapLibre style
+const DEEPEST_ZOOM: f64 = 24.0;
 
 /// Compiles the expressions of a style: the property names they read, the operators it does not know
 #[derive(Debug, Default)]
@@ -357,9 +365,11 @@ const OPERATORS: &[&str] = &[
     "var",
 ];
 
-/// MapLibre's operators isard does not know: a list headed by one is an expression that gives no value (reported), not
+/// MapLibre's operators (and `number-format`'s options) isard does not know: a list headed by one is an expression that gives no value (reported), not
 /// a literal
 const MAPLIBRE_ONLY: &[&str] = &[
+    "number-format currency",
+    "number-format unit",
     "properties",
     "semiliteral",
     "pitch",
@@ -527,12 +537,23 @@ impl Compiler {
             "image" => *self.boxed(arg(0)),
             "number-format" => {
                 let option = |key: &str| arg(1).and_then(|o| o.get(key));
-                let digits = |key: &str| option(key).and_then(Json::as_f64).map(|n| n.max(0.0) as usize);
+                let digits = |key: &str| {
+                    option(key)
+                        .and_then(Json::as_f64)
+                        .map(|n| n.clamp(0.0, MOST_DIGITS) as usize)
+                };
                 let format = NumberFormat {
                     locale: option("locale").and_then(Json::as_str).map(str::to_owned),
                     least_digits: digits("min-fraction-digits"),
                     most_digits: digits("max-fraction-digits"),
                 };
+
+                // Written as a plain number, which is said
+                for style in ["currency", "unit"] {
+                    if option(style).is_some() {
+                        self.unsupported.insert(format!("number-format {style}"));
+                    }
+                }
 
                 E::NumberFormat(self.boxed(arg(0)), format, self.write_number.unwrap_or(plain_number))
             }
@@ -920,7 +941,7 @@ impl Expression {
 
     /// The zooms a value of the zoom alone is sampled at to follow it as a curve, linear between them: its
     /// `interpolate` stops, its `step` stops and just before each, and each whole zoom between the first and the last
-    /// (0 alone for a constant). An exponential or cubic interpolation is followed linearly between whole zooms
+    /// (0 alone for a constant), up to `DEEPEST_ZOOM`. An exponential or cubic interpolation is followed linearly between whole zooms
     #[must_use]
     pub fn zoom_stops(&self) -> Vec<f64> {
         let mut zooms = Vec::new();
@@ -935,7 +956,9 @@ impl Expression {
         if zooms.is_empty() {
             zooms.push(0.0);
         } else {
-            zooms.extend((low.ceil() as i32..=high.floor() as i32).map(f64::from));
+            let whole = |zoom: f64| zoom.clamp(0.0, DEEPEST_ZOOM) as i32;
+
+            zooms.extend((whole(low.ceil())..=whole(high.floor())).map(f64::from));
         }
         zooms.sort_by(f64::total_cmp);
         zooms.dedup();
@@ -1578,6 +1601,74 @@ mod tests {
             ),
             "3.00"
         );
+    }
+
+    #[test]
+    fn sizes_written_in_a_style_stay_bounded() {
+        let compile = |json: &str| {
+            let mut compiler = Compiler::default();
+            let expression = compiler.value(&Json::parse(json).expect("JSON"));
+
+            (expression, compiler.unsupported)
+        };
+        let text = |json: &str| {
+            let (expression, _) = compile(json);
+            let ctx = Context {
+                zoom: 0.0,
+                geometry_type: crate::mvt::GeometryType::Point,
+                id: None,
+                properties: &NoProperties,
+            };
+
+            expression.evaluate(&ctx).text().into_owned()
+        };
+
+        assert_eq!(text(r#"["number-format", 1, {"min-fraction-digits": 1e6}]"#).len(), 102);
+        assert_eq!(
+            text(r#"["number-format", 1.5e300, {"max-fraction-digits": 400}]"#),
+            "1.5e+300"
+        );
+
+        let (expression, _) = compile(r#"["interpolate", ["linear"], ["zoom"], 22, 0, 1e6, 1]"#);
+
+        assert_eq!(expression.zoom_stops(), [22.0, 23.0, 24.0, 1e6]);
+        assert!(
+            compile(r#"["number-format", 5, {"currency": "EUR"}]"#)
+                .1
+                .contains("number-format currency")
+        );
+    }
+
+    /// Every property 50
+    struct FiftyEverywhere;
+
+    impl Properties for FiftyEverywhere {
+        fn get(&self, _: &Name) -> Option<Value<'_>> {
+            Some(Value::Number(50.0))
+        }
+
+        fn get_text(&self, _: &str) -> Option<Value<'_>> {
+            Some(Value::Number(50.0))
+        }
+    }
+
+    #[test]
+    fn a_function_of_the_zoom_and_a_property_keeps_its_base_for_the_zoom() {
+        // MapLibre's `createFunction` gives 51 at zoom 10
+        let function = Json::parse(
+            r#"{"property":"n","base":2,"stops":[[{"zoom":10,"value":0},1],[{"zoom":10,"value":100},101]]}"#,
+        )
+        .expect("JSON");
+        let mut compiler = Compiler::default();
+        let expression = compiler.property(&function, true);
+        let ctx = Context {
+            zoom: 10.0,
+            geometry_type: crate::mvt::GeometryType::Point,
+            id: None,
+            properties: &FiftyEverywhere,
+        };
+
+        assert_eq!(expression.evaluate(&ctx).number(), 51.0);
     }
 
     #[test]
