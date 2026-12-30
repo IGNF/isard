@@ -45,7 +45,7 @@ interest, road shields with their numbers, one-way arrows along the roads, an ic
 (`icon-text-fit`); their size, anchor, offset, rotation, overlaps and optional parts follow the style. Symbols along
 lines are placed every `symbol-spacing`, a text following the line's bends (`line-center`: once, at its middle);
 `symbol-sort-key` says which are placed first, in each tile. Not read: `text-max-angle`, `text-padding`, `icon-padding`,
-and the sort keys of fills, lines and circles. Past the source's deepest level, a style's layers of the deeper zooms show (points of interest at 17). Once the same
+and the sort keys of fills, lines and circles. Right-to-left texts (Arabic, Hebrew) are neither reordered nor their letters joined: they do not read correctly. Past the source's deepest level, a style's layers of the deeper zooms show (points of interest at 17). Once the same
 `vectorTiles()` raises its buildings (`vectors()` with a `fill-extrusion` layer), the labels hide
 behind them, and a label in a building (a shop, a museum) stands on its roof (the style's `fill-extrusion-height`);
 `labels({ occluded: true })` for buildings raised by another `vectorTiles()` of the same style. A layer of the tiles

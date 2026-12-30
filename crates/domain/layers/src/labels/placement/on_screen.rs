@@ -396,6 +396,10 @@ fn wrapped(angle: f64) -> f64 {
     (angle + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI
 }
 
+/// Each glyph takes its box on screen, where `MapLibre` puts circles along the line
+/// (<https://github.com/maplibre/maplibre-gl-js/blob/v5.0.0/src/symbol/collision_index.ts>): the grid holds one kind of
+/// shape.
+///
 /// Places a curved text whose anchor is at `at` on screen, its line's points at `points` there, at its `scale` (on the
 /// `ground` if it lies there: `at`, the points and the scale then measured on it): each
 /// glyph at its distance from the anchor along the line, turned with it, read left to right (the other way along a

@@ -160,7 +160,7 @@ SVG needs (anti-aliasing, the non-zero rule, miter joins, dashes).
 
 - the direction arrow, and the fields' options beside the texts (`country_flag`, `signature`, `stack`);
 - the conditions (damaged, destroyed, full to capacity) of either form;
-- MIL-STD-2525E and APP-6E's codes (versions 13 and above, the 30-digit form), the dismounted individuals (27), the
+- MIL-STD-2525E and APP-6E's codes (versions 13 and above), the dismounted individuals (27), the
   signals intelligence and cyberspace sets (50 to 60);
 - a function or an entity milsymbol does not know (milsymbol draws a question mark);
 - milsymbol's options: APP-6's variants of the few icons that differ from MIL-STD-2525's (the tables are milsymbol's

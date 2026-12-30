@@ -5,7 +5,8 @@ and the graphics of a plan: boundaries, phase lines, axes of advance and areas. 
 either form:
 
 - **Letters** (MIL-STD-2525B and C, APP-6B): 15 characters, as `SFGPUCI----E---`.
-- **Digits** (MIL-STD-2525D and E, APP-6D and E): 20 digits, as `10031000151211000000`.
+- **Digits** (MIL-STD-2525D and E, APP-6D and E): 20 digits, as `10031000151211000000`; 10 more may
+  follow (30 in all), which change nothing in a tactical graphic.
 
 ## Symbols
 
@@ -75,7 +76,7 @@ addTacticalGraphics(map, plan, { width: 2.5 }); // and fillOpacity (0.35), textS
 
 | Graphic | Letters (function) | Digits (symbol set 25, entity) | Drawn |
 |---|---|---|---|
-| Boundary | `GLB---` | `110100` | the line, its echelon at its middle (the digits' amplifier, or `echelon`) |
+| Boundary | `GLB---` | `110100` (not its subtypes, `110101` to `110103`) | the line, its echelon at its middle (the digits' amplifier, or `echelon`) |
 | Phase line | `GLP---` | `140300` | the line, `PL name` at both ends |
 | Axis of advance, main attack | `OLAGM-` | `151403` | an arrow from the first point to the last, filled |
 | Axis of advance, supporting attack | `OLAGS-` | `151404` | the same, outlined |
