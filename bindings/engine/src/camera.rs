@@ -60,18 +60,6 @@ impl Engine {
         self.map_view.layered.map.nav.camera.set_max_pitch(max);
     }
 
-    /// Drags the ground from one screen point to another (CSS pixels); in relief, the ground point grabbed stays
-    /// under the cursor
-    pub fn pan(&mut self, x0: f64, y0: f64, x1: f64, y1: f64) {
-        let (ground, probes) = (ground!(self), probes!(self, Some(&mut self.map_view.probe)));
-
-        self.map_view
-            .layered
-            .map
-            .nav
-            .pan((&ground, &probes), DVec2::new(x0, y0), DVec2::new(x1, y1));
-    }
-
     /// Turns and tilts, in degrees: around the pivot if one is set (`setPivot`), else around the screen center
     pub fn rotate(&mut self, bearing: f64, pitch: f64) {
         self.map_view.layered.map.nav.rotate(bearing, pitch);

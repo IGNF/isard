@@ -48,7 +48,7 @@ impl Engine {
 #[wasm_bindgen]
 impl Engine {
     /// Pool of the decoding workers: their `decodeImage` and `abort` (`TileLoaderLike`), for the raster tiles whose
-    /// edges are read (the orthophotos padded with white, `raster::blank`)
+    /// edges are read (the orthophotos padded with white, `isard_layers::xyz::blank`)
     #[cfg(target_arch = "wasm32")]
     #[wasm_bindgen(js_name = setTileLoader)]
     pub fn set_tile_loader(&mut self, #[wasm_bindgen(unchecked_param_type = "TileLoaderLike | null")] loader: JsValue) {

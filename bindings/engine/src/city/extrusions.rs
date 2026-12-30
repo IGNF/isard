@@ -2,6 +2,7 @@
 //! (`isard_layers::city::extrusion`), drawn from its list by the renderer.
 
 use crate::engine::Engine;
+use isard_graphic_engine::renderer::feature_tables::NO_VALUE;
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::city::extrusion;
 pub use isard_layers::city::extrusion::ExtrusionLayer;
@@ -84,10 +85,14 @@ impl Engine {
 
     /// Colors an extrusion layer by the node values of network layer `network` (undefined: by its own values): each
     /// block takes min(value(A) + cost from A, value(B) + cost from B) from its anchors (`setExtrusionAnchors`),
-    /// through the layer's ramp, up to `max` (above: its own color)
+    /// through the layer's ramp, up to `max` (above: its own color; `Infinity`, which a shader's comparisons need not
+    /// keep: up to what the engine reads as no value)
     #[wasm_bindgen(js_name = linkExtrusionNetwork)]
     pub fn link_extrusion_network(&mut self, id: u32, network: Option<u32>, max: f32) {
-        let values = network.and_then(|n| self.layer::<NetworkLayer>(n).map(|l| (n, l.values().clone(), max)));
+        let values = network.and_then(|n| {
+            self.layer::<NetworkLayer>(n)
+                .map(|l| (n, l.values().clone(), max.min(NO_VALUE)))
+        });
 
         if let Some(layer) = self.layer_mut::<ExtrusionLayer>(id) {
             layer.link(values);

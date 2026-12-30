@@ -214,7 +214,7 @@ impl Engine {
 
         let group = self.wgpu.device.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("view"),
-            layout: &self.view_binding.layout,
+            layout: &self.shared.view_layout,
             entries: &[wgpu::BindGroupEntry {
                 binding: 0,
                 resource: self.shared.memory.objects().buffer(uniforms).as_entire_binding(),
