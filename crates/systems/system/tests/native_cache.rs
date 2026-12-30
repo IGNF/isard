@@ -467,6 +467,11 @@ fn a_range_of_a_file_that_changed_is_not_given() {
     assert_eq!(range(12..19).as_deref(), Some("other 2"), "the file changed");
     assert_eq!(range(0..6).as_deref(), Some("head 2"));
     assert_eq!(server.last_asked("range").as_deref(), Some("bytes=0-5"));
+    assert_eq!(
+        server.last_asked("accept-encoding").as_deref(),
+        Some("identity"),
+        "a piece of a file"
+    );
     assert_eq!(server.last_asked("if-none-match").as_deref(), Some("\"1\""));
     assert_eq!(range(0..6).as_deref(), Some("head 2"), "kept");
     assert_eq!(range(6..12), None, "of the earlier version, and the server is gone");

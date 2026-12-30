@@ -37,7 +37,7 @@ const LARGEST_SHARE: u64 = 8;
 /// named as this cache names them are ever deleted.
 ///
 /// The key itself is not checked: two URLs of one hash, one chance in 10¹⁰ among 40,000 entries, would give each
-/// other's answers. Processes sharing the folder each count what they write alone, so that together they may pass the
+/// other's answers. The hash resists chance, not intent: the cache trusts the URLs it is given. Processes sharing the folder each count what they write alone, so that together they may pass the
 /// budget until one of them trims it
 pub struct DiskCache(Arc<Folder>);
 

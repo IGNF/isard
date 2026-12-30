@@ -4,7 +4,7 @@
 //! The caller gives the time: the map's clock drives the video (as Cesium's `VideoSynchronizer` does), so a video
 //! plays, pauses and loops with the map, and a frame is thrown from the camera its metadata gives at that same time.
 //! A browser's `<video>` element has its own clock and gives its frames to the GPU itself: the page does not use this
-//! port.
+//! port. Only Apple's decoder is written (`native::video`): the port is where those of other systems go.
 
 use std::fmt;
 
