@@ -4,7 +4,8 @@
  * style and the basemap through props. Removing a stop unmounts its marker.
  */
 import type { Basemap, LonLat } from 'isard';
-import { IsardMap, Layer, Marker, Popup } from 'isard/react';
+import { IsardMap, Layer } from 'isard/react';
+import { Marker, Popup } from 'isard/ui/react';
 import { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';

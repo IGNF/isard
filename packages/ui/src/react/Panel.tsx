@@ -1,11 +1,11 @@
 /** `<Panel>`: JSX standing in 3D at a position */
 
+import type { LonLat } from 'isard';
+import { useMap } from 'isard/react';
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import type { LonLat } from '../types.ts';
-import { Panel as PanelHandle, type PanelOptions } from '../ui/overlay.ts';
-import { defined } from '../util/defined.ts';
-import { useMap } from './context.ts';
+import { defined } from '../helpers.ts';
+import { Panel as PanelHandle, type PanelOptions } from '../overlay.ts';
 
 export interface PanelProps extends Omit<PanelOptions, 'element'> {
   lonLat: LonLat;

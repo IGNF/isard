@@ -6,8 +6,9 @@
  * (`ready`).
  */
 
-import { CoordinatesControl, fromMgrs, SearchControl, toMgrs } from 'isard';
+import { fromMgrs, toMgrs } from 'isard';
 import { defineIsardMap } from 'isard/element';
+import { CoordinatesControl, SearchControl } from 'isard/ui';
 import { POSITION } from '../../shared/mgrs.ts';
 import { mapElement } from '../../shared/page.ts';
 

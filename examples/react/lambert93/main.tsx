@@ -5,9 +5,10 @@
  * layers reproject it); a GPX file: a boat trip down the Seine and its bridges. Lambert-93's grid and rectangle,
  * shaded, beside Web Mercator's grid: the two grids part away from Paris, the rectangle bends.
  */
-import { CoordinatesControl, type Feature, NavigationControl, type Properties } from 'isard';
+import type { Feature, Properties } from 'isard';
 import { geoplateformeWmts, IGN_ATTRIBUTION } from 'isard/geoplateforme';
 import { Control, gpx, IsardMap, Layer, useMap, useSource, wfs } from 'isard/react';
+import { CoordinatesControl, NavigationControl } from 'isard/ui';
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';

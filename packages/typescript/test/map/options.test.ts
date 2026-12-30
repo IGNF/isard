@@ -1,7 +1,7 @@
 /** The map's options as the engine gets them: defaults, quality, terrain, bodies, basemaps and their credits, zoom range */
 import { describe, expect, spyOn, test } from 'bun:test';
+import type { ControlSpec } from 'isard/ui';
 import type { AtmosphereOptions, ClipVolume } from '../../src/types.ts';
-import type { ControlSpec } from '../../src/ui/control-spec.ts';
 import { FakeElement, FakeEngine, TERRAIN_CREDITS } from '../shared/fakes.ts';
 import { mapHarness } from '../shared/map-harness.ts';
 
@@ -591,7 +591,7 @@ describe("the tiles of files' failures", () => {
 describe("where a map's files are served from", () => {
   test("a map without `assetsUrl` leaves the services' module where another map set it; a minimap takes its map's", async () => {
     const { servicesModuleUrl } = await import('../../src/services/module.ts');
-    const { MinimapControl } = await import('../../src/ui/minimap.ts');
+    const { MinimapControl } = await import('isard/ui');
     const { map } = await create({ assetsUrl: 'https://cdn.test/isard/' });
 
     expect(String(servicesModuleUrl())).toStartWith('https://cdn.test/isard/');

@@ -5,11 +5,17 @@
 
 import type { GeoMap } from '../map.ts';
 import type { Point } from '../types.ts';
-import type { Control, ControlPosition } from '../ui/controls.ts';
-import type { Positioned } from '../ui/overlay.ts';
-import { injectStyle } from '../ui/style.ts';
+import type { Control, ControlPosition } from './control.ts';
+import { injectStyle } from './style-sheet.ts';
 
 const CORNERS: readonly ControlPosition[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
+
+/** An element over the map that follows a position (a marker, a popup, one of the application's:
+ * `GeoMap.attachOverlay`) */
+export interface Positioned {
+  /** Places it for the current camera; `size` is the canvas size in CSS pixels */
+  position(size: Point): void;
+}
 
 /** The map's container: its canvas, the element of the markers and popups over it, the corners of the controls */
 export class OverlayHost {

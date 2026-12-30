@@ -3,8 +3,9 @@
  * (`projection="EPSG:3413"`), its grid in kilometres (from `useMap`), the pointer's coordinates in it, the compass
  * facing its north.
  */
-import { CoordinatesControl, NavigationControl } from 'isard';
+
 import { Control, IsardMap, useMap } from 'isard/react';
+import { CoordinatesControl, NavigationControl } from 'isard/ui';
 import { useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';

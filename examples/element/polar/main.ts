@@ -5,8 +5,9 @@
  * As a web component: `<isard-map>` in the page (index.html), its options as attributes (`projection` among them),
  * the map awaited from it (`ready`).
  */
-import { CoordinatesControl, NavigationControl } from 'isard';
+
 import { defineIsardMap } from 'isard/element';
+import { CoordinatesControl, NavigationControl } from 'isard/ui';
 import { mapElement } from '../../shared/page.ts';
 import { POLAR } from '../../shared/polar.ts';
 

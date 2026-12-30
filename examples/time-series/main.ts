@@ -4,7 +4,8 @@
  * its URL the period's layer), the time control steps the clock through the periods, each shown in turn (`TimeControl`'s `steps`, `play`); each period's
  * tiles drawn over the last until they are all there.
  */
-import { GeoMap, IGN_ATTRIBUTION, TimeControl } from 'isard';
+import { GeoMap, IGN_ATTRIBUTION } from 'isard';
+import { TimeControl } from 'isard/ui';
 import { element } from '../shared/page.ts';
 import { CAMERA, HOLD, label, ORTHOS, START, STEPS } from '../shared/time-series.ts';
 

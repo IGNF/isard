@@ -47,7 +47,7 @@ Each control is its `type`, the corner it goes in (`position`: `'top-left'`, `'t
 | `'time'` | `TimeControl` | the map's time ([Time](./time)) |
 | `'attribution'` | `AttributionControl` | the credits, bottom right by default; listed, it takes the place of `attributionControl`'s |
 
-A control of your own is added with `map.addControl(control, position)`.
+They are made by [`isard/ui`](./overlays), loaded only for a map that lists some. A control of your own is added with `map.addControl(control, position)`.
 
 ## As JSON
 

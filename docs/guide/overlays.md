@@ -1,12 +1,13 @@
 # Markers, popups, controls
 
 HTML elements placed over the map, moved after every frame (they follow the relief), hidden behind the camera and past
-the globe's horizon. The wheel zooms the map over them.
+the globe's horizon. The wheel zooms the map over them. They are in `isard/ui`, written on the map's public API: an
+application that shows none downloads none.
 
 ## Markers
 
 ```ts
-import { Marker, Popup } from 'isard';
+import { Marker, Popup } from 'isard/ui';
 
 const marker = new Marker({ draggable: true, anchor: 'bottom' })
   .setLonLat([2.4246, 48.8457])
@@ -37,7 +38,7 @@ objects of three.js. It faces `heading` (degrees clockwise from north), leans ba
 `height` metres above the ground:
 
 ```ts
-import { Panel } from 'isard';
+import { Panel } from 'isard/ui';
 
 const video = document.createElement('video');
 video.src = 'camera.webm';
@@ -51,7 +52,7 @@ is read once it is on the page (`resize()` reads it again). See [3D panels](../e
 ## Controls
 
 ```ts
-import { NavigationControl } from 'isard';
+import { NavigationControl } from 'isard/ui';
 
 map.addControl(new NavigationControl({ visualizePitch: true }), 'bottom-right');
 ```
@@ -75,6 +76,9 @@ map.addControl(new MinimapControl(), 'bottom-right');
 See [Globe IGN](../examples/globe-ign). A control is any object with `onAdd(map)` returning an element and `onRemove(map)`. Controls stack from their corner
 inward; the attribution is added by the map, with the credits of the basemap, hillshade and relief in use
 (`attributionControl: false` to remove it, or `{ compact, customAttribution }`).
+
+An element of yours that follows a position is an object with `position(size)`, given to `map.attachOverlay(item,
+element)`: called after every frame, it places the element with `map.project`, or in 3D with `map.localMatrix`.
 
 ```ts
 class TiltButton {

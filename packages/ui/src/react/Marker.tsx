@@ -1,11 +1,12 @@
 /** `<Marker>`: an element at a position, the default pin or JSX, its `<Popup>` opened by its click */
 
+import type { Anchor, LonLat, Point } from 'isard';
+import { useMap } from 'isard/react';
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import type { LonLat, Point } from '../types.ts';
-import { type Anchor, Marker as MarkerHandle } from '../ui/overlay.ts';
-import { defined } from '../util/defined.ts';
-import { MarkerContext, useMap } from './context.ts';
+import { defined } from '../helpers.ts';
+import { Marker as MarkerHandle } from '../overlay.ts';
+import { MarkerContext } from './marker-context.ts';
 
 export interface MarkerProps {
   lonLat: LonLat;

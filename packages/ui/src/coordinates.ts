@@ -1,15 +1,15 @@
 /** The coordinates under the pointer in a CRS (Lambert-93 by default), written in a corner, copied by a click */
 
 import {
+  type Control,
   type CrsLike,
   coordinatesText,
+  type GeoMap,
   getCrs,
   mgrsCoordinatesText,
   utmCoordinatesText,
-} from '../geodesy/geodesy.api.ts';
-import type { GeoMap } from '../map.ts';
-import type { Control } from './controls.ts';
-
+} from 'isard';
+import { styleWidgets } from './style-sheet.ts';
 export interface CoordinatesOptions {
   /** The CRS of the coordinates (default `'EPSG:2154'`, Lambert-93); `'EPSG:4326'`: longitude and latitude; `'MGRS'`:
    * an MGRS position (`31U DQ 48252 11954`); `'UTM'`: the zone's (`31N 448252 5411954`) */
@@ -30,6 +30,8 @@ export class CoordinatesControl implements Control {
   }
 
   onAdd(map: GeoMap): HTMLElement {
+    styleWidgets(map);
+
     const name = this.options.crs ?? 'EPSG:2154';
     const military = name === 'MGRS' || name === 'UTM';
     const crs = getCrs(military ? 'EPSG:4326' : name);

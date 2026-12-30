@@ -5,7 +5,8 @@ than in degrees. isard writes and reads both, draws the MGRS grid, shows the poi
 search box flies to one.
 
 ```ts
-import { CoordinatesControl, fromMgrs, SearchControl, toMgrs, toUtm } from 'isard';
+import { fromMgrs, toMgrs, toUtm } from 'isard';
+import { CoordinatesControl, SearchControl } from 'isard/ui';
 
 map.addMgrsGrid(); // zones and bands, then the 100 km squares named, then 10 km and 1 km lines
 map.addControl(new CoordinatesControl({ crs: 'MGRS' }), 'bottom-left'); // or 'UTM'; a click copies it

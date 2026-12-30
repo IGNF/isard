@@ -6,6 +6,7 @@ import { mapHarness } from '../shared/map-harness.ts';
 import { callsOf } from './engine-calls.ts';
 
 const { GeoMap, create, fetchMock } = await mapHarness();
+const { ScaleControl } = await import('isard/ui');
 const { LineLayer } = await import('../../src/data/features.api.ts');
 
 const passthrough = fetchMock.getMockImplementation();
@@ -74,6 +75,28 @@ describe('toSpec', () => {
 });
 
 describe('setSpec', () => {
+  test('of two descriptions given one after the other, the last one decides the controls', async () => {
+    const { map } = await create();
+    const addControl = spyOn(map, 'addControl');
+    const first = map.setSpec({ ...map.toSpec(), controls: [{ type: 'scale' }] });
+
+    await Promise.all([first, map.setSpec({ ...map.toSpec(), controls: [] })]);
+
+    expect(addControl).not.toHaveBeenCalled();
+    expect(map.toSpec().controls).toEqual([]);
+  });
+
+  test('a map destroyed while its controls load is given none', async () => {
+    const { map } = await create();
+    const onAdd = spyOn(ScaleControl.prototype, 'onAdd');
+    const given = map.setSpec({ ...map.toSpec(), controls: [{ type: 'scale' }] });
+
+    map.destroy();
+    await given.catch(() => undefined);
+
+    expect(onAdd).not.toHaveBeenCalled();
+  });
+
   test('a style changed: the same layer restyled, nothing made anew', async () => {
     const { map } = await create({ layers: [{ type: 'lines', id: 'rivers', data: line(2), color: '#36c' }] });
     const setStyle = spyOn(LineLayer.prototype, 'setStyle');

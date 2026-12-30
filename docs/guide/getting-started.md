@@ -104,7 +104,8 @@ Each file also has its own option (`webgpuWasmUrl`, `pointsWasmUrl`, `tiles3dWas
 `isard/react` gives the map, its layers, markers, popups and panels as components:
 
 ```tsx
-import { IsardMap, Layer, Marker, Popup } from 'isard/react';
+import { IsardMap, Layer } from 'isard/react';
+import { Marker, Popup } from 'isard/ui/react';
 
 <IsardMap preset="ign-3d" center={[2.3499, 48.8566]} zoom={15} style={{ height: 480 }}>
   <Layer type="lines" data={routes} color="#0057b8" width={3} />

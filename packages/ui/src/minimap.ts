@@ -3,13 +3,9 @@
  * a click on it takes the map there.
  */
 
-import type { FeatureCollection } from '../data/features.ts';
-import { minimapOutline, minimapView } from '../map/module.api.ts';
-import { GeoMap } from '../map.ts';
-import type { Basemap } from '../types.ts';
-import { defined } from '../util/defined.ts';
-import type { Control } from './controls.ts';
-
+import { type Basemap, type Control, type FeatureCollection, GeoMap, minimapOutline, minimapView } from 'isard';
+import { defined } from './helpers.ts';
+import { styleWidgets } from './style-sheet.ts';
 export interface MinimapOptions {
   /** Its basemap (default 'ign-plan-grey', light under the outline) */
   basemap?: Basemap;
@@ -42,6 +38,8 @@ export class MinimapControl implements Control {
   }
 
   onAdd(map: GeoMap): HTMLElement {
+    styleWidgets(map);
+
     const { basemap, zoomOffset, size, color } = this.options;
     const element = document.createElement('div');
     const state: { mini?: GeoMap; removed: boolean; offs: (() => void)[] } = { removed: false, offs: [] };

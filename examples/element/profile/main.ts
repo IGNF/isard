@@ -9,8 +9,9 @@
  * it (`ready`).
  */
 
-import { type FeatureCollection, type LonLat, Marker } from 'isard';
+import type { FeatureCollection, LonLat } from 'isard';
 import { defineIsardMap } from 'isard/element';
+import { Marker } from 'isard/ui';
 import { element, mapElement } from '../../shared/page.ts';
 import {
   CHART,

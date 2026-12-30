@@ -11,8 +11,9 @@
  * `options`, the map awaited from it (`ready`).
  */
 
-import { batiments3d, isStreet, OPENFREEMAP_STYLES, Popup } from 'isard';
+import { batiments3d, isStreet, OPENFREEMAP_STYLES } from 'isard';
 import { defineIsardMap } from 'isard/element';
+import { Popup } from 'isard/ui';
 import { buildingTable, publicLabels } from '../../shared/batiments-3d.ts';
 import { element, mapElement } from '../../shared/page.ts';
 

@@ -10,9 +10,10 @@
  * `options`, the map awaited from it (`ready`).
  */
 
-import { CoordinatesControl, NavigationControl, type RasterLayer } from 'isard';
+import type { RasterLayer } from 'isard';
 import { defineIsardMap } from 'isard/element';
 import { geoplateformeWfs, geoplateformeWmts, IGN_ATTRIBUTION } from 'isard/geoplateforme';
+import { CoordinatesControl, NavigationControl } from 'isard/ui';
 import { element, mapElement } from '../../shared/page.ts';
 
 const view = mapElement();

@@ -4,7 +4,8 @@
  * (`addCrsGrid`), straight in it; the pointer's coordinates in it; the compass facing its north. The data stays Web
  * Mercator's: past 85° of latitude, the pole left blank.
  */
-import { CoordinatesControl, GeoMap, NavigationControl } from 'isard';
+import { GeoMap } from 'isard';
+import { CoordinatesControl, NavigationControl } from 'isard/ui';
 import { element } from '../shared/page.ts';
 import { CAMERA, POLAR } from '../shared/polar.ts';
 

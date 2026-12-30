@@ -266,6 +266,11 @@ and, from them, its GPU buffers relative to an origin and its style texels (`cra
 filters and `time` each feature's properties; picking a feature by its index (`featureAt`); the export its GeoJSON
 (`toGeoJson`). The vector tiles and 3D Tiles keep their own direct path, decoded in the workers for the GPU.
 
+The widgets around the map (`isard/ui`: buttons, scale, search, coordinates, minimap, time, markers, popups, panels) are
+`packages/ui`, delivered in the same npm package. They import `isard` as an application does, never a file of the map's
+package, so that a web team changes them without touching the map. The map loads them itself in one case, a description
+that names some (`controls`). The gestures, the corners the controls go in and the credits stay with the map.
+
 `isard/react` (`src/react/`) is a binding over the same handles: each component adds its layer or overlay when it
 mounts, sends the least its props need when they change, and removes it when it unmounts. What a framework binding
 needs to decide (which props a layer takes again, which ones make it anew, the order of the layers) is free of React in

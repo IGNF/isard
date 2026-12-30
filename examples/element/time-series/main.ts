@@ -6,8 +6,9 @@
  * As a web component: `<isard-map>` in the page (index.html), its simple options as attributes, the map awaited from
  * it (`ready`).
  */
-import { IGN_ATTRIBUTION, TimeControl } from 'isard';
+import { IGN_ATTRIBUTION } from 'isard';
 import { defineIsardMap } from 'isard/element';
+import { TimeControl } from 'isard/ui';
 import { mapElement } from '../../shared/page.ts';
 import { HOLD, label, ORTHOS, START, STEPS } from '../../shared/time-series.ts';
 

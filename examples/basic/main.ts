@@ -1,6 +1,7 @@
 /** A map: the default basemap (OpenFreeMap's Positron, OpenStreetMap data), the navigation control, a marker with its
  * popup */
-import { GeoMap, Marker, NavigationControl, Popup } from 'isard';
+import { GeoMap } from 'isard';
+import { Marker, NavigationControl, Popup } from 'isard/ui';
 import { element } from '../shared/page.ts';
 
 const VINCENNES: [number, number] = [2.4358, 48.8427];

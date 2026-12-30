@@ -1,7 +1,8 @@
 # Markers, popups, panels
 
 Their content is JSX, rendered by a portal into the element the map positions: state, events and context of the
-application work in it as anywhere.
+application work in it as anywhere. `Marker`, `Popup` and `Panel` are imported from `isard/ui/react`, `Control` from
+`isard/react`.
 
 ## Marker
 
@@ -59,4 +60,4 @@ const navigation = useMemo(() => new NavigationControl({ visualizePitch: true })
 <Control control={navigation} position="top-right" />
 ```
 
-A control in a corner of the map (`NavigationControl`, `AttributionControl` or yours), removed with its component.
+A control in a corner of the map (`NavigationControl` from `isard/ui`, `AttributionControl` from `isard`, or yours), removed with its component.

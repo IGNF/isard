@@ -8,7 +8,7 @@ use wasm_bindgen::prelude::*;
 
 /// What a scale bar shows (`scaleBar`)
 #[cfg(isard_api)]
-#[api(record, module = "map", internal)]
+#[api(record, module = "map")]
 pub struct ScaleBarShown {
     /// Metres, 1, 2 or 5 times a power of ten; NaN where the view sees no ground
     length: f64,
@@ -18,7 +18,7 @@ pub struct ScaleBarShown {
 
 /// The longest round length that fits in `maxWidth` CSS pixels where a pixel covers `metresPerPixel`, and its width;
 /// both NaN where the view sees no ground (`metresPerPixel` NaN, or not positive)
-#[cfg_attr(isard_api, api(function, module = "map", internal, returns = "ScaleBarShown"))]
+#[cfg_attr(isard_api, api(function, module = "map", returns = "ScaleBarShown"))]
 #[wasm_bindgen(js_name = scaleBar)]
 #[must_use]
 pub fn scale_bar(metres_per_pixel: f64, max_width: f64) -> Vec<f64> {
@@ -44,7 +44,7 @@ pub fn length_label(metres: f64) -> String {
 
 /// What the minimap looks at (`minimapView`), a camera for its map
 #[cfg(isard_api)]
-#[api(record, module = "map", internal)]
+#[api(record, module = "map")]
 pub struct MinimapCamera {
     /// The map's centre
     #[api(ts = "LonLat")]
@@ -59,7 +59,7 @@ pub struct MinimapCamera {
 
 /// The minimap's camera for a map centred on `lonLat` at `zoom`: the same centre `zoomOffset` levels out (not under
 /// 0), flat and north up
-#[cfg_attr(isard_api, api(function, module = "map", internal, returns = "MinimapCamera"))]
+#[cfg_attr(isard_api, api(function, module = "map", returns = "MinimapCamera"))]
 #[wasm_bindgen(js_name = minimapView)]
 #[must_use]
 pub fn minimap_view(lon: f64, lat: f64, zoom: f64, zoom_offset: f64) -> Vec<f64> {
@@ -71,7 +71,7 @@ pub fn minimap_view(lon: f64, lat: f64, zoom: f64, zoom_offset: f64) -> Vec<f64>
 
 /// The outline of what a map shows on the minimap, from its bounds: the rectangle's corners walked round from the
 /// south-west and closed, five longitude and latitude pairs one after the other
-#[cfg_attr(isard_api, api(function, module = "map", internal))]
+#[cfg_attr(isard_api, api(function, module = "map"))]
 #[wasm_bindgen(js_name = minimapOutline)]
 #[must_use]
 pub fn minimap_outline(west: f64, south: f64, east: f64, north: f64) -> Vec<f64> {

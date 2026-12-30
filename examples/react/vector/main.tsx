@@ -5,7 +5,8 @@
  * (`<VectorGeometry>`): sharp at any zoom, recolored without cutting the tiles again, a river picked by a click.
  */
 import type { LonLat, StyleLayer, VectorLayer } from 'isard';
-import { Geometry, IsardMap, Popup, useMap, useMapEvent, VectorGeometry, VectorTiles } from 'isard/react';
+import { Geometry, IsardMap, useMap, useMapEvent, VectorGeometry, VectorTiles } from 'isard/react';
+import { Popup } from 'isard/ui/react';
 import { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';

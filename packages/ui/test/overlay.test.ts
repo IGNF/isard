@@ -1,12 +1,13 @@
 /** Markers and popups on a map: where their element stands, the stem of a raised marker, its drag, what opens and closes
  * a popup. The stand-in elements have no layout: what the browser draws of them is the visual tests' */
 import { describe, expect, mock, test } from 'bun:test';
-import type { Anchor, MarkerEvent } from '../../src/ui/overlay.ts';
-import { FakeElement, type FakeEngine } from '../shared/fakes.ts';
-import { mapHarness } from '../shared/map-harness.ts';
+import type { Anchor } from 'isard';
+import { FakeElement, type FakeEngine } from '../../typescript/test/shared/fakes.ts';
+import { mapHarness } from '../../typescript/test/shared/map-harness.ts';
+import type { MarkerEvent } from '../src/overlay.ts';
 
 const { frames, create } = await mapHarness();
-const { Marker, Popup } = await import('../../src/ui/overlay.ts');
+const { Marker, Popup } = await import('../src/overlay.ts');
 
 /** A map on which a degree is 10 pixels, right and down, and a metre of height one pixel up: the inverse of the
  * stand-in engine's `ground` */

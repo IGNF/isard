@@ -14,7 +14,7 @@ fn texts(text: CoordinatesText) -> Vec<String> {
 /// The coordinates control's texts for a position in a CRS, `[shown, copied]`: after `label` if one,
 /// `X 652 000  Y 6 862 000` (or `lon …  lat …` if `geographic`), and `652000 6862000`, `decimals` decimals each; a dash
 /// and nothing to copy where the position is not finite
-#[cfg_attr(isard_api, api(function, module = "geodesy-texts", internal))]
+#[cfg_attr(isard_api, api(function, module = "geodesy-texts"))]
 #[wasm_bindgen(js_name = coordinatesText)]
 #[must_use]
 pub fn coordinates_text(label: &str, geographic: bool, x: f64, y: f64, decimals: u32) -> Vec<String> {
@@ -23,7 +23,7 @@ pub fn coordinates_text(label: &str, geographic: bool, x: f64, y: f64, decimals:
 
 /// The coordinates control's texts for a position in UTM, `[shown, copied]`: `UTM 31N 447924 5412136` and
 /// `31N 447924 5412136`; `UTM –` and nothing to copy out of 80° S to 84° N
-#[cfg_attr(isard_api, api(function, module = "geodesy-texts", internal))]
+#[cfg_attr(isard_api, api(function, module = "geodesy-texts"))]
 #[wasm_bindgen(js_name = utmCoordinatesText)]
 #[must_use]
 pub fn utm_coordinates_text(lon: f64, lat: f64) -> Vec<String> {
@@ -32,7 +32,7 @@ pub fn utm_coordinates_text(lon: f64, lat: f64) -> Vec<String> {
 
 /// The coordinates control's texts for a position in MGRS to the metre, `[shown, copied]`:
 /// `MGRS 31U DQ 47923 12135` and `31U DQ 47923 12135`; `MGRS –` and nothing to copy out of 80° S to 84° N
-#[cfg_attr(isard_api, api(function, module = "geodesy-texts", internal))]
+#[cfg_attr(isard_api, api(function, module = "geodesy-texts"))]
 #[wasm_bindgen(js_name = mgrsCoordinatesText)]
 #[must_use]
 pub fn mgrs_coordinates_text(lon: f64, lat: f64) -> Vec<String> {

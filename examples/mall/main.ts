@@ -6,7 +6,8 @@
  * a `height`). A floor, the walls or the names hidden to look inside; a click tells what is there. The features' style
  * is in `indoor.ts`, shared with the React version.
  */
-import { type FeatureCollection, GeoMap, OPENFREEMAP_STYLES, Popup } from 'isard';
+import { type FeatureCollection, GeoMap, OPENFREEMAP_STYLES } from 'isard';
+import { Popup } from 'isard/ui';
 import { element } from '../shared/page.ts';
 import {
   CAMERA,

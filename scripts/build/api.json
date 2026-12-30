@@ -4577,7 +4577,7 @@
     {
       "api": {
         "interface": true,
-        "types": "map/layer-spec.ts: DescribedLayer; ui/control-spec.ts: ControlSpec; ui/controls.ts: AttributionOptions"
+        "types": "map/layer-spec.ts: DescribedLayer; map/described-controls.ts: ControlSpec; map/attribution-control.ts: AttributionOptions"
       },
       "doc": "The options of `GeoMap.create`: the camera, the settings (each one's setter changes it afterwards) and what is set\nat creation only",
       "fields": [
@@ -7152,7 +7152,6 @@
     },
     {
       "api": {
-        "internal": true,
         "module": "map",
         "record": true
       },
@@ -10352,7 +10351,6 @@
     },
     {
       "api": {
-        "internal": true,
         "module": "map",
         "record": true
       },
@@ -11419,7 +11417,7 @@
         "options": "SymbolOptions",
         "rows": "points",
         "style": "SymbolStyle",
-        "types": "cartography/glyphs.ts: DEFAULT_FONT; ui/overlay.ts: Anchor"
+        "types": "cartography/glyphs.ts: DEFAULT_FONT; map/anchor.ts: Anchor"
       },
       "deps": [
         {
@@ -14974,7 +14972,6 @@
     {
       "api": {
         "function": true,
-        "internal": true,
         "module": "geodesy-texts"
       },
       "async": false,
@@ -15745,7 +15742,6 @@
     {
       "api": {
         "function": true,
-        "internal": true,
         "module": "geodesy-texts"
       },
       "async": false,
@@ -15799,7 +15795,6 @@
     {
       "api": {
         "function": true,
-        "internal": true,
         "module": "map"
       },
       "async": false,
@@ -15831,7 +15826,6 @@
     {
       "api": {
         "function": true,
-        "internal": true,
         "module": "map",
         "returns": "MinimapCamera"
       },
@@ -16987,7 +16981,6 @@
     {
       "api": {
         "function": true,
-        "internal": true,
         "module": "map",
         "returns": "ScaleBarShown"
       },
@@ -17040,7 +17033,6 @@
     {
       "api": {
         "function": true,
-        "internal": true,
         "module": "map"
       },
       "async": false,
@@ -17317,7 +17309,6 @@
     {
       "api": {
         "function": true,
-        "internal": true,
         "module": "geodesy-texts"
       },
       "async": false,

@@ -7,7 +7,8 @@
     "inlineSources": true,
     "stripInternal": true,
     "rewriteRelativeImportExtensions": true,
-    "outDir": "dist",
-    "rootDir": "src"
-  }
+    "outDir": "dist/.tsc",
+    "rootDir": ".."
+  },
+  "include": ["src", "../ui/src"]
 }

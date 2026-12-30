@@ -3,8 +3,9 @@
  * 10 km and 1 km lines labelled with their kilometres closer in; the pointer's position in MGRS (a click copies it);
  * the search box reading one as well as a place's name; a position read with `fromMgrs` and written with `toMgrs`.
  */
-import { CoordinatesControl, fromMgrs, SearchControl, toMgrs } from 'isard';
+import { fromMgrs, toMgrs } from 'isard';
 import { Control, IsardMap, Layer, useMap } from 'isard/react';
+import { CoordinatesControl, SearchControl } from 'isard/ui';
 import { useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
 import { CAMERA, POSITION } from '../../shared/mgrs.ts';

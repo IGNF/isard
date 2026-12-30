@@ -1,15 +1,9 @@
 /** A control described by its type and options, as a map's description gives it, and the control it makes. */
 
-import {
-  AttributionControl,
-  type AttributionOptions,
-  type Control,
-  type ControlPosition,
-  NavigationControl,
-  type NavigationOptions,
-} from './controls.ts';
+import { AttributionControl, type AttributionOptions, type Control, type ControlPosition } from 'isard';
 import { CoordinatesControl, type CoordinatesOptions } from './coordinates.ts';
 import { MinimapControl, type MinimapOptions } from './minimap.ts';
+import { NavigationControl, type NavigationOptions } from './navigation.ts';
 import { ScaleControl, type ScaleOptions } from './scale.ts';
 import { SearchControl, type SearchOptions } from './search.ts';
 import { TimeControl, type TimeControlOptions } from './time.ts';

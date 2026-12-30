@@ -5,7 +5,8 @@
  * transform from the camera.
  */
 import type { LonLat } from 'isard';
-import { IsardMap, Marker, Panel } from 'isard/react';
+import { IsardMap } from 'isard/react';
+import { Marker, Panel } from 'isard/ui/react';
 import { createRoot } from 'react-dom/client';
 import { element } from '../../shared/page.ts';
 

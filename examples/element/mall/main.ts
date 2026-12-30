@@ -10,8 +10,9 @@
  * `options`, the map awaited from it (`ready`).
  */
 
-import { type FeatureCollection, OPENFREEMAP_STYLES, Popup } from 'isard';
+import { type FeatureCollection, OPENFREEMAP_STYLES } from 'isard';
 import { defineIsardMap } from 'isard/element';
+import { Popup } from 'isard/ui';
 import {
   CAMERA,
   CATEGORIES,

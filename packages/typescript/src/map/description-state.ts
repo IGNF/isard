@@ -13,9 +13,9 @@ import type { GeoMap } from '../map.ts';
 import { collisionSettings, DEFAULTS, defaultBackground, defaultBasemap } from '../settings.ts';
 import type { MapDescription } from '../types.api.ts';
 import type { GeoMapOptions } from '../types.ts';
-import { type ControlSpec, controlOf } from '../ui/control-spec.ts';
-import type { Control } from '../ui/controls.ts';
 import { sameJson } from '../util/same.ts';
+import type { Control } from './control.ts';
+import { type ControlSpec, type DescribedControl, placeControls, widgetsFor } from './described-controls.ts';
 import { type DescribedLayer, type Downloads, dataUrl, downloaded, type Loaded, loadSpec } from './layer-spec.ts';
 
 /** The camera's settings of a description */
@@ -142,14 +142,14 @@ export class DescriptionState {
   private given = 0;
   /** The descriptions' layers brought to the map one description after the other, the last given last */
   private layering: Promise<void> = Promise.resolve();
-  private controls: { spec: ControlSpec; control: Control }[] = [];
+  private controls: DescribedControl[] = [];
   /** The credits the map placed by itself (`attributionControl`): left to a described one */
   private defaultCredits: Control | undefined;
 
   constructor(private readonly map: GeoMap) {}
 
   /** The options the map was made with, its credits placed by itself, its described controls */
-  started(options: GeoMapOptions, credits: Control | undefined, controls: { spec: ControlSpec; control: Control }[]) {
+  started(options: GeoMapOptions, credits: Control | undefined, controls: DescribedControl[]) {
     this.scene = sceneOf(withPreset(options));
     this.defaultCredits = credits;
     this.controls = controls;
@@ -193,12 +193,12 @@ export class DescriptionState {
     applyScene(this.map, this.scene, scene);
     this.scene = scene;
     this.moveCamera(next);
-    this.setControls(next.controls ?? []);
 
     this.given += 1;
 
     const { given: turn } = this;
-    const brought = this.layering.then(() => this.setLayers(next.layers ?? [], turn));
+    const placed = this.setControls(next.controls ?? [], turn);
+    const brought = Promise.all([this.layering, placed]).then(() => this.setLayers(next.layers ?? [], turn));
 
     // A failure is this call's: the next description is brought all the same
     this.layering = brought.catch(() => undefined);
@@ -214,8 +214,12 @@ export class DescriptionState {
     if (Object.keys(moved).length > 0) this.map.setCamera(moved);
   }
 
-  /** The controls replaced when their description changed */
-  private setControls(specs: readonly ControlSpec[]): void {
+  /** The controls replaced when their description changed, once `isard/ui` that makes them is loaded; those of a
+   * description given meanwhile stand */
+  private async setControls(specs: readonly ControlSpec[], turn: number): Promise<void> {
+    const widgets = await widgetsFor(specs);
+
+    if (turn !== this.given) return;
     if (
       sameJson(
         this.controls.map((c) => c.spec),
@@ -232,13 +236,7 @@ export class DescriptionState {
       this.map.removeControl(this.defaultCredits);
       this.defaultCredits = undefined;
     }
-    this.controls = specs.map((spec) => {
-      const { control, position } = controlOf(spec);
-
-      this.map.addControl(control, position);
-
-      return { spec, control };
-    });
+    this.controls = widgets ? placeControls(this.map, widgets, specs) : [];
   }
 
   /** Each layer kept, changed or made anew, the others removed, the new added; then all in the description's order. What

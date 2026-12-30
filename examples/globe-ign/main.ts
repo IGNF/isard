@@ -5,15 +5,8 @@
  * map goes (a `fill-extrusion` layer of the same vector tiles); a scale, a minimap, the navigation buttons and a search of the
  * Géoplateforme's places.
  */
-import {
-  GeoMap,
-  MinimapControl,
-  NavigationControl,
-  PLAN_STYLES,
-  ScaleControl,
-  SearchControl,
-  type StyleLayer,
-} from 'isard';
+import { GeoMap, PLAN_STYLES, type StyleLayer } from 'isard';
+import { MinimapControl, NavigationControl, ScaleControl, SearchControl } from 'isard/ui';
 import { element } from '../shared/page.ts';
 
 const map = await GeoMap.create(element('map'), {

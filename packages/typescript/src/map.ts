@@ -38,21 +38,25 @@ import { type CrsLike, getCrs } from './geodesy/geodesy.api.ts';
 import { arrange, arrangeOne } from './layers/arrange.ts';
 import { CustomLayer, type CustomLayerInterface } from './layers/custom.ts';
 import type { Layer } from './layers/layers.ts';
+import { AttributionControl } from './map/attribution-control.ts';
 import { createCanvas, labelCanvas, watchPixelRatio } from './map/canvas.ts';
 import { Clock } from './map/clock.ts';
+import type { Control, ControlPosition } from './map/control.ts';
 import { Credits } from './map/credits.ts';
+import { placeControls, type Widgets, widgetsFor } from './map/described-controls.ts';
 import { DescriptionState } from './map/description-state.ts';
 import { MapEngines } from './map/engines.ts';
 import { MapListeners } from './map/events.ts';
 import { type FollowedLayer, type FollowedWfs, WfsFollow } from './map/follow.ts';
 import { FrameLoop, type Step } from './map/frame-loop.ts';
+import { DEFAULT_GESTURES, Interaction, NO_GESTURES } from './map/gestures.ts';
 import { HoverPick, type HoverPicking, pickOnce } from './map/hover-pick.ts';
 import type { InScene, SceneHost } from './map/in-scene.ts';
 import { addSpec, type LayerSpec } from './map/layer-descriptions.api.ts';
 import { type DescribedLayer, type Loaded, loadAll, loadSpec } from './map/layer-spec.ts';
 import { checkBasemap, type QualitySettings, qualitySettings } from './map/module.api.ts';
 import { mapModule } from './map/module.ts';
-import { OverlayHost } from './map/overlay-host.ts';
+import { OverlayHost, type Positioned } from './map/overlay-host.ts';
 import { record, reportReader } from './map/report.ts';
 import { type MapXRSession, startXR, type XROptions, xrSupported } from './map/xr.ts';
 import { GeoMapApi } from './map.api.ts';
@@ -78,10 +82,6 @@ import type {
   TerrainModel,
   TerrainOptions,
 } from './types.ts';
-import { controlOf } from './ui/control-spec.ts';
-import { AttributionControl, type Control, type ControlPosition } from './ui/controls.ts';
-import { DEFAULT_GESTURES, Interaction, NO_GESTURES } from './ui/interaction.ts';
-import type { Positioned } from './ui/overlay.ts';
 import { touchScreen } from './util/device.ts';
 import { report } from './util/report.ts';
 import { onRequestRules, sendRules } from './util/requests.ts';
@@ -142,7 +142,7 @@ export class GeoMap extends GeoMapApi {
   private readonly overlays: OverlayHost;
   /** @internal */
   protected readonly settings: Settings;
-  /** @internal The folder its files are served from (`GeoMapOptions.assetsUrl`), for a map made beside it (a minimap) */
+  /** The folder its files are served from (`GeoMapOptions.assetsUrl`), for a map made beside it (a minimap) */
   readonly assetsUrl: string | URL | undefined;
   /** @internal Where the workers load the grid module from (`isard_grid_bg.wasm`) */
   readonly gridUrl: string;
@@ -198,11 +198,11 @@ export class GeoMap extends GeoMapApi {
     await requireWebGpu();
 
     preparePageDecoder(options);
-    const bindings = await loadEngine(engineUrl(options));
+    const [bindings, widgets] = await Promise.all([loadEngine(engineUrl(options)), widgetsFor(options.controls)]);
     const map = new GeoMap(container, options, bindings.Engine);
 
     try {
-      await map.start(options);
+      await map.start(options, widgets);
     } catch (error) {
       // An option the engine refuses, no device, a layer that cannot be read: nothing of the map stays in the page
       map.destroy();
@@ -221,10 +221,10 @@ export class GeoMap extends GeoMapApi {
 
   /** Its controls, its engine made, then its description's `layers`. What may refuse an option is here, not in the
    * constructor: a map half made has no one to destroy it */
-  private async start(options: GeoMapOptions): Promise<void> {
+  private async start(options: GeoMapOptions, widgets: Widgets | undefined): Promise<void> {
     const layers = options.layers ?? [];
 
-    this.addControls(options);
+    this.addControls(options, widgets);
     // Its device asked for: the map started on a placeholder meanwhile, its layers created on the engine once it is
     // there (as after a device loss)
     this.adopt(
@@ -325,7 +325,7 @@ export class GeoMap extends GeoMapApi {
   }
 
   /** The credits, unless the description's controls place them, and these controls */
-  private addControls(options: GeoMapOptions): void {
+  private addControls(options: GeoMapOptions, widgets: Widgets | undefined): void {
     const attribution = options.attributionControl ?? true;
     const controls = options.controls ?? [];
     const credits =
@@ -335,13 +335,7 @@ export class GeoMap extends GeoMapApi {
 
     if (credits) this.addControl(credits, 'bottom-right');
 
-    const described = controls.map((spec) => {
-      const { control, position } = controlOf(spec);
-
-      this.addControl(control, position);
-
-      return { spec, control };
-    });
+    const described = widgets ? placeControls(this, widgets, controls) : [];
 
     this.#description.started(options, credits, described);
   }
@@ -1055,6 +1049,12 @@ export class GeoMap extends GeoMapApi {
     return this.engine.metersPerPixel(x, y);
   }
 
+  /** The matrix (16 numbers, column-major, WebGL's clip space) of the local frame at a position and an altitude: metres,
+   * x east, y north, z up; for the last frame drawn. An element of the page is placed in 3D with it (`Panel`) */
+  localMatrix([lon, lat]: [lon: number, lat: number], altitude = 0): Float32Array {
+    return this.engine.localMatrix(lon, lat, altitude);
+  }
+
   /** The camera's gestures now (`Gestures`): each one on or off, their speeds */
   getGestures(): Filled<Gestures> {
     return this.interaction?.gestures ?? { ...DEFAULT_GESTURES, ...NO_GESTURES };
@@ -1070,9 +1070,10 @@ export class GeoMap extends GeoMapApi {
 
   // ── Overlays and controls ──
 
-  /** Adds a control in a corner of the map; controls stack from the corner inward */
+  /** Adds a control in a corner of the map; controls stack from the corner inward. Nothing to do on a destroyed map
+   * (one whose described controls were still loading) */
   addControl(control: Control, position: ControlPosition = 'top-right'): this {
-    this.overlays.addControl(control, position);
+    if (!this.gone) this.overlays.addControl(control, position);
 
     return this;
   }
@@ -1083,17 +1084,18 @@ export class GeoMap extends GeoMapApi {
     return this;
   }
 
-  /** @internal Shows a marker or popup, placed after every frame from now on */
+  /** Shows an element over the map that follows a position (as the markers of `isard/ui` do): `item.position` is called
+   * now, then after every frame drawn */
   attachOverlay(item: Positioned, element: HTMLElement): void {
     this.overlays.attach(item, element);
   }
 
-  /** @internal */
+  /** Takes it off the map */
   detachOverlay(item: Positioned, element: HTMLElement): void {
     this.overlays.detach(item, element);
   }
 
-  /** @internal Places one overlay now (it moved), without drawing a frame */
+  /** Places one overlay now (it moved), without drawing a frame */
   positionOverlay(item: Positioned): void {
     this.overlays.position(item);
   }

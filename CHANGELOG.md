@@ -7,6 +7,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Breaking changes
 
+- **The widgets are in `isard/ui`**, in the same npm package: `NavigationControl`, `ScaleControl`, `SearchControl`,
+  `CoordinatesControl`, `MinimapControl`, `TimeControl`, `Marker`, `Popup`, `Panel`, `typedCoordinates`, `controlOf` and
+  their types are imported from `isard/ui`, no longer from `isard`; the React components `Marker`, `Popup` and `Panel`
+  from `isard/ui/react`, no longer from `isard/react`. `AttributionControl`, the `Control` interface and
+  `isard/react`'s `Control` do not move, nor do the `controls` option, `<isard-map>` and Python: a map described with
+  controls loads `isard/ui` by itself. `map.setSpec` places them once it is loaded, before its layers.
+
 - Python: `m.add(kind, handle, id='…')`, with data the page holds, raises `ValueError`: the id was ignored. Keep the
   layer returned.
 
@@ -268,6 +275,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   (`prop` or `js` instead), and `values` with data the page holds a `ValueError`: both were ignored.
 
 ### Added
+
+- What `isard/ui` is written with is public, for a control or an overlay of yours: `map.attachOverlay`, `detachOverlay`,
+  `positionOverlay` and `Positioned`, `map.localMatrix`, `map.assetsUrl`, `controlButton`, `addStyle`, `MapListeners`,
+  `prepareServices`, `scaleBar`, `minimapView`, `minimapOutline`, `stepAtOrBefore`, `coordinatesText`,
+  `utmCoordinatesText`, `mgrsCoordinatesText`.
 
 - `setFilter(layer, filter)` and `getFilter(layer)` on a vector layer (Python: `set_filter`), as MapLibre's: the
   features a style layer draws, changed after its creation. Panoramax's photos and sequences are filtered with it by

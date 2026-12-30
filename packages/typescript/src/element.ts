@@ -8,9 +8,9 @@
 
 import { ATTRIBUTES, EVENTS } from './element.api.ts';
 import { isLiveOption, LIVE_OPTIONS } from './map/live-options.ts';
+import { addStyle } from './map/style-sheet.ts';
 import { GeoMap } from './map.ts';
 import type { GeoMapOptions, LonLat, MapEvents } from './types.ts';
-import { addStyle } from './ui/style.ts';
 import type { Camera } from './wasm/isard_webgpu.js';
 
 type Attribute = keyof typeof ATTRIBUTES;
