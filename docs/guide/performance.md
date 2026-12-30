@@ -104,7 +104,7 @@ not need it. `antialias: false` (MapLibre's default) is set at creation:
 const map = await GeoMap.create(element, { antialias: false });
 ```
 
-geo-reach (issue #138), the network of Île-de-France with a halo 46 px wide at zoom 12, on an Intel UHD (TGL GT1),
+An IGN application (issue #138), the network of Île-de-France with a halo 46 px wide at zoom 12, on an Intel UHD (TGL GT1),
 1864 × 943: its camera moves at 21 – 22 fps (95th percentile 133 ms, frames up to 433 ms) multisampled, 53 fps
 (95th percentile 33 ms) without; at zoom 12 over Paris, a still camera draws a frame in 117 ms against 33. A network's
 halo is besides drawn at half the resolution and laid over the frame (on flat ground, outside a swipe), its values
@@ -112,7 +112,7 @@ worked out at its vertices: a quarter of its pixels to blend, its blur the same.
 
 ## Measured
 
-geo-reach, an accessibility map of the French regions with their transit networks, on MapLibre and on Isard (a
+An IGN application, an accessibility map of the French regions with their transit networks, on MapLibre and on Isard (a
 trial branch), on an Intel UHD (TGL GT1), Chromium, 1280 × 800:
 
 | | MapLibre | Isard |
@@ -193,7 +193,7 @@ plays with each engine in turn, in a 1280 × 800 frame. Each result names the ve
 | Engine | Setup |
 |---|---|
 | Isard | this repository |
-| iTowns 2.46.1-next.74 | the version of junn-apps, with 3d-tiles-renderer 0.5.3 forced as junn-apps does (`overrides`): with its own 0.4.28 the 3D Tiles queue never starts |
+| iTowns 2.46.1-next.74 | the version of an IGN application, with 3d-tiles-renderer 0.5.3 forced as that application does (`overrides`): with its own 0.4.28 the 3D Tiles queue never starts |
 | 3DTilesRendererJS 0.5.3 | ortho through `XYZTilesOverlay` on a `GeneratedSurfacePlugin` ellipsoid, continuous rendering as in its examples (the Lille photomesh only) |
 | CesiumJS | `CesiumWidget` without Cesium ion: the ortho through `WebMapTileServiceImageryProvider`, the relief through a `CustomHeightmapTerrainProvider` reading the same grids as iTowns (no COPC: not in the LiDAR HD) |
 | Horizon | Siradel's engine (C++ in WebAssembly, WebGL2, MIT): the ortho and the RGE ALTI through its WMTS provider, in the relief only (its 3D Tiles are 1.0 only: Bâtiments 3D, 1.1, refused; the Lille mesh's tileset read but none of its tiles requested, no error said; no COPC); it tells no loading state, so a view is complete when its downloads, the page's and its threads', have been quiet for a second (`network.ts`), and it does not count its 3D tiles drawn |

@@ -198,7 +198,8 @@ Mercator's plane at street level). A zoom level has the metres per pixel of Web 
 latitude of origin (46.5° for Lambert-93), wherever the view goes. The picking, the coordinates under the pointer and
 the camera's moves work on that plane; `map.projected(point)` gives the easting and northing under a screen point (in
 the map's conic projection, or the CRS asked for). glTF models, 3D Tiles, point clouds and the page's custom layers
-stand on it turned by the meridians' convergence where they are, at its scale.
+stand on it turned by the meridians' convergence where they are, at its scale. The bearing counts from the grid's north:
+at bearing 0 the CRS's northing goes up the screen, as on a paper map in that projection.
 
 Its limits: a raster served in Lambert-93 is reprojected into Web Mercator's tiles, then placed on the plane
 (resampled twice, a little softer than in its own grid); the view goes no farther out than zoom 3, nor than some 115°

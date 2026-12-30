@@ -90,4 +90,4 @@ A parser of downloaded bytes gets its target:
 2. Add a `[[bin]]` for it to `Cargo.toml`.
 3. Put a few small valid inputs in `seeds/<name>/`.
 4. Add `<name>` to the matrix of `fuzz.yml`.
-5. List it in the crate's README.
+5. List it in the table above.

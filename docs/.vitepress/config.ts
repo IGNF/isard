@@ -149,6 +149,7 @@ export default defineConfigWithTheme<ThemeConfig>({
             { text: 'Architecture decisions, and why', link: '/contribute/decisions' },
             { text: 'Changing the geodesy', link: '/contribute/geodesy' },
             { text: 'The host contract (draft)', link: '/contribute/host-contract' },
+            { text: 'Debugging, and one test', link: '/contribute/debugging' },
             { text: 'Visual tests', link: '/contribute/visual-tests' },
             { text: 'A pull request', link: '/contribute/pull-request' },
           ],

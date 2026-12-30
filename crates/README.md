@@ -49,7 +49,8 @@ layout, the tests inline, every `unsafe` justified), and:
 
 - Visibility says who reads an item: `pub(super)` its parent module only (the parts of a folder), `pub(crate)` the
   rest of the crate, `pub` what leaves it. A module is `foo.rs` next to its `foo/` folder, never a `mod.rs`.
-- Errors are `Result<_, String>` inside the crates, a `JsValue` at the boundary with JavaScript (`#[wasm_bindgen]`
+- An error the caller only reports is a `String`; where the caller acts on it (a retry, an absence), it is an enum of the
+  module (`FetchError`). At the boundary with JavaScript, a `JsValue` at the boundary with JavaScript (`#[wasm_bindgen]`
   methods); a layer that cannot load says so in the console (`isard_system::platform::warn`) rather than failing the
   frame.
 - Anything read from the network is checked before it is used or allocated: a malformed tile or file is an error,

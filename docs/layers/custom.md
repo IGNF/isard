@@ -190,7 +190,7 @@ device, or with `renderer: 'webgl'` through its `WebGLRenderer` in a canvas of i
 
 ```ts
 import { addThreeLayer } from 'isard/three';
-import { HemisphereLight, Mesh, MeshLambertMaterial, Scene, TorusKnotGeometry } from 'three';
+import { HemisphereLight, type Intersection, Mesh, MeshLambertMaterial, Scene, TorusKnotGeometry } from 'three';
 
 const anchor: [number, number] = [2.4225, 48.8452];
 const scene = new Scene();
