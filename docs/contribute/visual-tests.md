@@ -15,6 +15,8 @@ the repository. A change that moves pixels shows here, before it is merged.
 - The test waits until the map is done (no request, no worker job and no frame for a while), then compares the map's
   canvas with `tests/visual/baseline/<example>.png` (pixelmatch): more than 0.5 % of pixels differing fails. An
   example on a closed network also fails if it reaches another origin than it allows.
+- Chrome plays Safari 26, the oldest browser supported, on one point: it refuses a WebGPU limit Safari 26 does not know
+  (`scripts/test/visual/safari-limits.ts`), for a refused device is no map at all.
 - Each example's Python and web component versions are drawn too and compared with the TypeScript version's
   picture: `<example>.python`, `<example>.element`. A change made in one version
   only fails, naming the version that drifted. The Python versions' states are made once before the tests, with

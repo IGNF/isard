@@ -258,6 +258,33 @@ fn a_nitf_image_whose_data_is_said_longer_than_the_file_is_looked_for_in_the_fil
 }
 
 #[test]
+fn a_nitf_jpeg_block_whose_height_comes_after_its_image_has_no_pixels() {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../tests/fixtures/nitf/jpeg.ntf");
+    let mut bytes = std::fs::read(path).expect("the test image");
+    let file = File::parse(&bytes).expect("a whole file");
+    let image = file.images[0].as_ref().expect("an image");
+    // The frame's header (SOF0): its marker, its length on two bytes, its precision, its height on two bytes
+    let frame = bytes
+        .windows(2)
+        .position(|two| two == [0xff, 0xc0])
+        .expect("a baseline JPEG");
+
+    assert!(image.block_pixels(&bytes, 0).is_some());
+
+    let height = [bytes[frame + 5], bytes[frame + 6]];
+    let end = frame
+        + bytes[frame..]
+            .windows(2)
+            .position(|two| two == [0xff, 0xd9])
+            .expect("its end");
+
+    // No height in the header, but in a DNL marker once the image is over
+    bytes[frame + 5..frame + 7].fill(0);
+    bytes.splice(end..end, [0xff, 0xdc, 0, 4, height[0], height[1]]);
+    assert_eq!(image.block_pixels(&bytes, 0), None);
+}
+
+#[test]
 fn nsif_is_read_as_nitf_and_a_version_not_read_is_named() {
     let (bytes, _) = nitf_image();
     let named = |name: &[u8; 9]| {

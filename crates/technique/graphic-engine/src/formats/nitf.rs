@@ -781,6 +781,10 @@ impl Image {
         let block_size = bounds::decoded_size(&[self.block_width, self.block_height, 4]).ok()?;
 
         bounds::decoded_size(&[width, height, 4]).ok()?;
+        // A height told after the image (a DNL marker) is 0 here: the decoder would make room for its tallest image
+        if width == 0 || height == 0 {
+            return None;
+        }
 
         let pixels = decoder.decode().ok()?;
 
