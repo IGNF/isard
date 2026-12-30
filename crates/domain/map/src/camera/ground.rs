@@ -97,7 +97,7 @@ impl Camera {
             Some(view.plane_mercator(DVec2::new(p.x, p.y)))
         };
         // The height taken at the center, then where the ray met it, and again until it no longer changes; None where it
-        // never settles, in the last pixel under the horizon
+        // never settles, in the last pixels under the horizon
         let plane = || {
             let mut h = at_center;
 

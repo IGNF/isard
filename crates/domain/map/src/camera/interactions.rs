@@ -5,8 +5,8 @@ use super::{Camera, MAX_LAT};
 use glam::DVec2;
 use isard_geodesy::crs::{lon_lat, mercator};
 
-/// Times the height of the new center is taken again by `settle_elevation`: each divides the error by a hundred at
-/// least, up to the greatest pitch
+/// Times the height of the new center is taken again by `settle_elevation`: each divides the error by some tens
+/// at least, up to the greatest pitch
 const SLIDE_STEPS: usize = 3;
 
 impl Camera {
