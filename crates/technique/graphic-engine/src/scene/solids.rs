@@ -3,6 +3,8 @@
 //! are in glTF's axes (y up, z the model's front, x its left), so that a model made of them is read as a decoded glTF
 //! is.
 
+use glam::DVec3;
+
 /// A point: x, y, z
 pub type Point = [f64; 3];
 
@@ -76,15 +78,9 @@ impl Solid {
 
     /// A triangle added, unless it has no area
     fn face(&mut self, [a, b, c]: [Point; 3]) {
-        let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-        let v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-        let normal = [
-            u[1] * v[2] - u[2] * v[1],
-            u[2] * v[0] - u[0] * v[2],
-            u[0] * v[1] - u[1] * v[0],
-        ];
+        let [p, q, r] = [a, b, c].map(DVec3::from);
 
-        if normal.iter().any(|&n| n != 0.0) {
+        if (q - p).cross(r - p) != DVec3::ZERO {
             self.triangles.push([a, b, c]);
         }
     }
@@ -107,15 +103,9 @@ mod tests {
 
     /// How far the normal of a triangle points away from `inside`
     fn outward([a, b, c]: [Point; 3], inside: Point) -> f64 {
-        let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-        let v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-        let normal = [
-            u[1] * v[2] - u[2] * v[1],
-            u[2] * v[0] - u[0] * v[2],
-            u[0] * v[1] - u[1] * v[0],
-        ];
+        let [a, b, c, inside] = [a, b, c, inside].map(DVec3::from);
 
-        (0..3).map(|i| normal[i] * (a[i] - inside[i])).sum()
+        (b - a).cross(c - a).dot(a - inside)
     }
 
     #[test]
