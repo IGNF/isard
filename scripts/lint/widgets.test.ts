@@ -6,6 +6,7 @@ test("a widget imports isard by its name and its own folder, not a file of the m
 import { RAD } from '../helpers.ts';
 import { fetchBytes } from '../../../typescript/src/util/requests.ts';
 import maplibre from 'maplibre-gl';
+import '../../../typescript/src/map.ts';
 `;
 
   expect(outOfPlace('react/Marker.tsx', text)).toEqual([
