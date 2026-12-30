@@ -2,7 +2,7 @@
 //! `MapLibre`'s glyph ranges), with a halo, and their icons (a style's sprite, the application's images). Their glyphs
 //! and icons are packed in the map's atlases by the renderer (`isard_graphic_engine::renderer::glyph_atlas`); the
 //! labels, their placement against the collision grid the symbol layers share (from the top layer down) and their
-//! fading are `placement`'s; this draws each glyph and icon as an instanced quad facing the screen
+//! fading are `placement`'s; this draws each glyph and icon as an instanced quad, facing the screen or lying on the ground
 //! (`Material::Symbols`, `symbols.wgsl`). In relief a label stands on the ground, and the hills hide it; on the globe,
 //! a label past its horizon is not placed.
 //!
@@ -364,8 +364,9 @@ impl TiledLabels {
 
     /// The tiles whose labels show for the tiles `drawn` (their keys), the source's tiles going down to
     /// `source_level`: each tile drawn deeper than `level` (the map's zoom, floored) gives way to its tile at that
-    /// level, as `MapLibre`'s `coveringTiles` never takes a source's tiles deeper than the map's zoom (the drawn tiles go
-    /// deeper near the camera, `REFINE_PIXELS`). The tiles cut from one source tile all at one level, its deepest
+    /// level, for the density of labels its style was made for (the drawn tiles go deeper near the camera,
+    /// `REFINE_PIXELS`; `MapLibre`'s own go a little deeper there too in a tilted view, which isard's labels do not
+    /// follow). The tiles cut from one source tile all at one level, its deepest
     /// there (a shallower one gives way to its tiles at that level): `MapLibre` places an overscaled tile's symbols as
     /// one tile evaluated at one zoom, and the labels of one source tile are placed in its order (`join`), which only
     /// holds for lists cut at the same zoom. In `MapLibre`'s placement order: the deepest level first (the tiles near

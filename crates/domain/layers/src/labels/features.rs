@@ -197,6 +197,7 @@ fn style_of(label: &Json) -> Candidate {
         along: None,
         path: None,
         text_along: matches!(label.get("alongLine"), Some(Json::Bool(true))),
+        text_on_ground: matches!(label.get("alongLine"), Some(Json::Bool(true))),
         text_optional: matches!(label.get("textOptional"), Some(Json::Bool(true))),
         repeat: None,
         icon: label.get("icon").map(icon_of),

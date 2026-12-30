@@ -104,7 +104,7 @@ pub fn build(anchors: &[f64], boxes: &[f32], styles: &[f32], quads: &[f32], path
             // A flag that is not a number is none; a curved text needs its line
             let flags = style[FLAGS].clamp(0.0, 65535.0) as u32;
             let flags = if path.is_empty() {
-                flags & !flag::TEXT_CURVED
+                flags & !(flag::TEXT_CURVED | flag::TEXT_ON_GROUND)
             } else {
                 flags
             };

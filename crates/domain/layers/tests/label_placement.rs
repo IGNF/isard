@@ -74,7 +74,8 @@ fn arrays() -> Arrays {
             1 | 4 => flag::TEXT | flag::TEXT_ALONG,
             2 => flag::TEXT | flag::ICON | flag::TEXT_OPTIONAL,
             3 => flag::TEXT | flag::TEXT_ALLOW_OVERLAP,
-            5 => flag::TEXT | flag::TEXT_ALONG | flag::TEXT_CURVED,
+            5 if i % 12 == 5 => flag::TEXT | flag::TEXT_ALONG | flag::TEXT_CURVED,
+            5 => flag::TEXT | flag::TEXT_ALONG | flag::TEXT_CURVED | flag::TEXT_ON_GROUND,
             _ => flag::TEXT,
         } as f32;
         if along {

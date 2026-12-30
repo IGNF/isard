@@ -254,7 +254,8 @@ Text labels and icons from GeoJSON: at points, at the middle of lines, at the ce
 ` breaks lines) or runs with their own scale and font; empty: no label
         font: A font of the map's glyphs (default `Noto Sans Regular`; also Bold and Italic with the default glyphs)
         size: CSS pixels, or zoom stops (default 12)
-        placement: `'point'` (default): horizontal text; `'line'`: along the line at its middle, kept upright
+        placement: `'point'` (default): horizontal text; `'line'`: along the line at its middle, read left to right,
+            lying on the ground in a tilted view (a text without an icon)
         color: CSS color of the text (default `#000`)
         halo_color: CSS color of the halo around the text (default `#fff`)
         halo_width: CSS pixels (default 0)

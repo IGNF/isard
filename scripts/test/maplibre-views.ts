@@ -9,6 +9,9 @@ export interface View {
   bearing?: number;
 }
 
+/** The IGN's grey style (`ign-plan-grey-vector`) */
+const IGN_GREY = 'https://data.geopf.fr/annexes/ressources/vectorTiles/styles/PLAN.IGN/gris.json';
+
 /** The views compared: the visual cases whose labels come from a basemap, at their example's first camera
  * (`maplibre-views.test.ts` fails when an example has moved) */
 export const VIEWS: Record<string, View> = {
@@ -27,5 +30,7 @@ export const VIEWS: Record<string, View> = {
   'vector-3d': { style: 'liberty', center: [2.3376, 48.8606], zoom: 16.2, pitch: 65, bearing: 30 },
   'vector-night': { style: 'liberty', center: [2.3322, 48.8705], zoom: 16.4, pitch: 70, bearing: -20 },
   'wind-streets': { style: 'liberty', center: [2.3376, 48.8606], zoom: 16.4, pitch: 55, bearing: 30 },
+  network: { style: IGN_GREY, center: [2.425, 48.846], zoom: 15 },
+  buildings: { style: IGN_GREY, center: [2.4225, 48.8452], zoom: 16.4, pitch: 60, bearing: -25 },
   xr: { style: 'liberty', center: [2.3488, 48.8534], zoom: 16, pitch: 60, bearing: -20 },
 };

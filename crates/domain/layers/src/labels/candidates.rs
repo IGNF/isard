@@ -112,6 +112,8 @@ pub struct Candidate {
     pub path: Option<Vec<DVec2>>,
     /// Its text runs along the line (`symbol-placement: line`, `text-rotation-alignment` not `viewport`)
     pub text_along: bool,
+    /// Its text along the line lies on the ground (`lies_on_ground`), else it faces the screen
+    pub text_on_ground: bool,
     /// The icon shown without the text where the text does not fit
     pub text_optional: bool,
     /// A text along a line: CSS pixels within which it is not shown where the same text shows (half its
@@ -813,6 +815,19 @@ fn texts_of(layer: &CompiledLayer, ctx: &Context<'_>) -> Option<(String, String)
     Some((text, image))
 }
 
+/// Whether a text along a line lies on the ground (`text-pitch-alignment`): for `auto`, where it turns with the map
+/// (`text-rotation-alignment`, itself `map` for `auto` along a line), as MapLibre resolves both
+fn lies_on_ground(layer: &CompiledLayer, ctx: &Context<'_>) -> bool {
+    match layer.values.text("text-pitch-alignment", ctx, "auto").as_ref() {
+        "map" => true,
+        "viewport" => false,
+        _ => matches!(
+            layer.values.text("text-rotation-alignment", ctx, "auto").as_ref(),
+            "auto" | "map"
+        ),
+    }
+}
+
 /// A feature's label in its layer's style terms, without its text, its icon's image or its place
 fn style_of(layer: &CompiledLayer, ctx: &Context<'_>, on_line: bool, text_along: bool) -> Candidate {
     let values = &layer.values;
@@ -848,6 +863,7 @@ fn style_of(layer: &CompiledLayer, ctx: &Context<'_>, on_line: bool, text_along:
         along: None,
         path: None,
         text_along,
+        text_on_ground: text_along && lies_on_ground(layer, ctx),
         text_optional: values.truthy("text-optional", ctx),
         repeat: None,
         icon: Some(icon),

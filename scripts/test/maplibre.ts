@@ -11,8 +11,6 @@
  * Put the picture next to isard's (`tests/visual/out/visual.playwright.ts-<name>/<name>-actual.png`, after a
  * `bun run test:visual <name>`). MapLibre comes from the benchmark's dependencies (`apps/bench`, `bun install` there).
  * The views and their cameras: `maplibre-views.ts`.
- * The IGN's styles do not draw from the fixtures (their sprites and glyphs are not recorded): compare those against
- * main instead.
  */
 
 import { existsSync, mkdirSync } from 'node:fs';
@@ -50,7 +48,22 @@ const pageOf = (view: View): string => {
 </head><body><div id="map"></div><script type="module">
 import * as maplibregl from '/maplibre-gl.mjs';
 
-window.map = new maplibregl.Map(${JSON.stringify(options)});
+const options = ${JSON.stringify(options)};
+const style = await (await fetch(options.style)).json();
+
+// The IGN's styles give their source's tiles and a description of it, which is not recorded: its tiles, and their
+// deepest level isard asks for (vector-style-sources.json), are enough
+Object.values(style.sources).forEach((source) => {
+  if (!source.tiles || !source.url) return;
+  delete source.url;
+  source.maxzoom = 14;
+});
+window.map = new maplibregl.Map({
+  ...options,
+  style,
+  // A family without its weight: the regular one, as isard asks for it (label_font) and as it is recorded
+  transformRequest: (url) => ({ url: url.replace('Sans Pro/', 'Sans Pro Regular/').replace('Sans%20Pro/', 'Sans%20Pro%20Regular/') }),
+});
 window.map.once('idle', () => { window.done = true; });
 </script></body></html>`;
 };
