@@ -37,6 +37,19 @@ use filter::Filter;
 use json::Json;
 use std::fmt;
 
+/// Whether a style layer is shown (its `visibility`)
+pub(crate) fn visible(layer: &json::Json) -> bool {
+    let visibility = layer.get("layout").and_then(|layout| layout.get("visibility"));
+
+    visibility.and_then(json::Json::as_str) != Some("none")
+}
+
+/// The zooms a style layer shows from and up to (`minzoom`, `maxzoom`), every one by default
+pub(crate) fn zoom_range(layer: &json::Json) -> [f64; 2] {
+    [("minzoom", 0.0), ("maxzoom", 24.0)]
+        .map(|(key, fallback)| layer.get(key).and_then(json::Json::as_f64).unwrap_or(fallback))
+}
+
 /// What a style layer draws, as the vector tiles draw it: a background as a fill, a `fill-extrusion` as buildings
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Drawn {

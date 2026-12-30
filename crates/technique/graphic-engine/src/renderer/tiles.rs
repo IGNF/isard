@@ -53,10 +53,8 @@ pub struct ReadyTile<'a> {
     pub vertices: &'a [u8],
     /// Their triangles
     pub indices: &'a [u32],
-    /// Per sublayer: its top cap, then the rest of its prism (indices)
-    pub fill_ranges: Vec<[(u32, u32); 2]>,
-    /// Whether the prisms were built (the fills drawn in relief)
-    pub prism: bool,
+    /// Per sublayer, its fills' triangles (first and end among the indices)
+    pub fill_ranges: Vec<(u32, u32)>,
     /// Line pieces with their bends (`PIECE_BYTES` each), as bytes
     pub pieces: &'a [u8],
     /// Feature and length of each line
@@ -105,10 +103,8 @@ pub struct UploadedTile {
     pub fill_vertices: Buffer,
     /// Their triangles
     pub fill_indices: Buffer,
-    /// Per sublayer: its top cap, then the rest of its prism (indices)
-    pub fill_ranges: Vec<[(u32, u32); 2]>,
-    /// Whether its fills' prisms are built (drawn in relief)
-    pub prism: bool,
+    /// Per sublayer, its fills' triangles (first and end among the indices)
+    pub fill_ranges: Vec<(u32, u32)>,
     /// Its line pieces (`PIECE_BYTES` each)
     pub pieces: Buffer,
     /// The table of its lines: each one's feature and length
@@ -163,7 +159,6 @@ impl UploadedTile {
             fill_vertices: gpu.buffer(BufferUse::Vertices, ready.vertices),
             fill_indices: gpu.buffer(BufferUse::Indices, bytemuck::cast_slice(ready.indices)),
             fill_ranges: ready.fill_ranges.clone(),
-            prism: ready.prism,
             pieces: gpu.buffer(BufferUse::Instances, ready.pieces),
             line_table,
             line_ranges: ready.line_ranges.clone(),
@@ -183,7 +178,7 @@ impl UploadedTile {
     /// The fill range of sublayer `s`: its triangles
     #[must_use]
     pub fn sublayer_fills(&self, s: usize) -> (u32, u32) {
-        self.fill_ranges.get(s).map_or((0, 0), |&[top, _]| top)
+        self.fill_ranges.get(s).copied().unwrap_or_default()
     }
 
     /// What its buffers hold on the GPU (bytes)
@@ -615,7 +610,6 @@ mod tests {
             vertices: &[],
             indices: &[],
             fill_ranges: Vec::new(),
-            prism: false,
             pieces: &[],
             line_table: &[],
             line_ranges: Vec::new(),

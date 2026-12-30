@@ -1,8 +1,8 @@
 //! Domain · networks — how a network is drawn: the style the page gives (`NetworkStyle`) and the numbers its lines
 //! and halo are drawn by each frame (`LineStyle`); does not know the GPU.
 
+use crate::feature_layers::style::ramp_of;
 use crate::maplibre_style::color::parse_css_color;
-use isard_graphic_engine::renderer::feature_tables::RAMP_TEXELS;
 use isard_graphic_engine::scene::stops::Stops;
 use serde::Deserialize;
 
@@ -122,29 +122,51 @@ impl NetworkStyle {
         }
     }
 
-    /// Its ramp as `RAMP_TEXELS` RGBA texels from 0 to its maximum (a stop that is not a CSS color black); none
-    /// without one: the default ramp serves
+    /// Its ramp as `RAMP_TEXELS` RGBA texels from 0 to its maximum (a stop that is not a CSS color black), the first
+    /// color held down to 0 and the last up to the maximum; none without one: the default ramp serves
     #[must_use]
     pub fn ramp_texels(&self) -> Option<Vec<u8>> {
-        let stops: Vec<(f64, [f64; 4])> = self
+        let mut stops: Vec<(f64, &str)> = self
             .ramp
             .as_ref()?
             .iter()
-            .map(|(value, css)| {
-                (
-                    *value,
-                    parse_css_color(css).map_or([0.0, 0.0, 0.0, 1.0], |color| color.0),
-                )
-            })
+            .map(|(value, css)| (value.clamp(0.0, 1.0), css.as_str()))
             .collect();
 
-        Some(isard_data::style::ramp_texels(&stops, RAMP_TEXELS))
+        stops.sort_by(|a, b| a.0.total_cmp(&b.0));
+        // `ramp_of` spreads its texels from the lowest stop to the highest
+        if let (Some(&(_, first)), Some(&(_, last))) = (stops.first(), stops.last()) {
+            stops.insert(0, (0.0, first));
+            stops.push((1.0, last));
+        }
+
+        Some(ramp_of(stops.into_iter()))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use isard_graphic_engine::renderer::feature_tables::RAMP_TEXELS;
+
+    #[test]
+    fn a_ramp_that_stops_short_keeps_its_colors_at_their_fractions() {
+        let style = NetworkStyle::from_json(r##"{"ramp":[[0.9,"#ff0000"],[0.2,"#00ff00"],[0.5,"#ffff00"]]}"##)
+            .expect("a style");
+        let texels = style.ramp_texels().expect("a ramp");
+        let at = |fraction: f64| {
+            let texel = (fraction * (RAMP_TEXELS - 1) as f64).round() as usize * 4;
+
+            [texels[texel], texels[texel + 1], texels[texel + 2]]
+        };
+
+        assert_eq!(
+            [at(0.0), at(0.1), at(0.95), at(1.0)],
+            [[0, 255, 0], [0, 255, 0], [255, 0, 0], [255, 0, 0]]
+        );
+        // The yellow at half of the maximum, within a texel
+        assert!(at(0.5)[0] > 250 && at(0.5)[1] > 250, "{:?}", at(0.5));
+    }
 
     #[test]
     fn the_page_s_defaults_are_these() {

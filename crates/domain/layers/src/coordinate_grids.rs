@@ -98,8 +98,3 @@ fn ticks(low: f64, high: f64, spacing: f64) -> impl Iterator<Item = f64> {
 
     (0..count as u64).map(move |i| (first + i as f64) * spacing)
 }
-
-/// `Math.round` as JavaScript rounds: halves up
-fn round_half_up(value: f64) -> f64 {
-    (value + 0.5).floor()
-}

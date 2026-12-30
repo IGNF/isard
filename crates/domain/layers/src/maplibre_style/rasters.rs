@@ -33,14 +33,13 @@ impl StyleRasters {
         let mut compiler = Compiler::default();
         let shown: Vec<RasterLayer> = layers
             .iter()
-            .filter(|layer| kind(layer) == "raster" && !hidden(layer))
+            .filter(|layer| kind(layer) == "raster" && super::visible(layer))
             .filter_map(|layer| {
                 let source = layer.get("source")?.as_str()?;
-                let zoom = |key: &str, fallback: f64| layer.get(key).and_then(Json::as_f64).unwrap_or(fallback);
 
                 sources.iter().any(|known| known == source).then(|| RasterLayer {
                     source: source.to_owned(),
-                    zooms: [zoom("minzoom", 0.0), zoom("maxzoom", 24.0)],
+                    zooms: super::zoom_range(layer),
                     opacity: super::compiled(layer.get("paint"), "raster-opacity", &mut compiler),
                 })
             })
@@ -109,15 +108,6 @@ impl StyleRasters {
             })
             .collect()
     }
-}
-
-/// Whether a style layer is hidden (`visibility`)
-fn hidden(layer: &Json) -> bool {
-    layer
-        .get("layout")
-        .and_then(|layout| layout.get("visibility"))
-        .and_then(Json::as_str)
-        == Some("none")
 }
 
 #[cfg(test)]

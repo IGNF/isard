@@ -214,7 +214,7 @@ describe('vectors', () => {
       state.host?.start(
         'vectors',
         id,
-        taskInput(state.version, [z, x, y], { deepest: 18, prism: true, withSource: true, restyle }),
+        taskInput(state.version, [z, x, y], { deepest: 18, withSource: true, restyle }),
         tileKey(z - d, x >> d, y >> d),
         urgent,
       );

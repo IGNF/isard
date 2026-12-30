@@ -270,7 +270,8 @@ MapLibre expression of them, as a JSON description holds it: `["get", "color"]`,
 (`["==", ["get", "kind"], "river"]`). The expressions are evaluated once per feature, on its properties, its
 `["geometry-type"]` (`Point`, `LineString`, `Polygon`, a multi geometry's as its parts') and its `["id"]` (a whole
 number, or a text that writes one, as MapLibre keeps them; else none), by the evaluator of the vector basemaps'
-styles: a size that follows the zoom is given as stops (`[[10, 1], [16, 6]]`), not with `["zoom"]`. As in MapLibre, a
+styles: a size that follows the zoom is given as stops (`[[10, 1], [16, 6]]`), not with `["zoom"]` (it reads 0,
+which the console says). As in MapLibre, a
 feature without a property the expression needs (`["get", "size"]`, `["*", ["get", "lanes"], 2]`, `["<", ["get",
 "lanes"], 2]`) takes the style's default value (a circle's radius of 5), and a filter leaves it out. `["*",
 ["coalesce", ["get", "lanes"], 1], 2]` gives it a value of its own.

@@ -1,7 +1,7 @@
 //! The backdrop's settings as the page gives them: the body the map is drawn on (`GeoMapOptions.body`) with its halo and
 //! the color of its globe, the atmosphere over the plane (`GeoMapOptions.atmosphere`), their defaults filled in.
 
-use super::{Atmosphere, EARTH_COLOR, HALO, halo};
+use super::{Atmosphere, EARTH_COLOR, HALO, NO_HALO};
 use crate::maplibre_style::color::parse_css_color;
 use isard_geodesy::body::Body;
 use serde::Deserialize;
@@ -79,7 +79,7 @@ impl CelestialBody {
             },
             Given::Named(Name::Moon) => Self {
                 body: Body::MOON,
-                halo: halo(None),
+                halo: NO_HALO,
                 color: rgb("body: color", MOON_COLOR)?,
             },
             Given::Named(Name::Mars) => Self {
@@ -125,7 +125,7 @@ impl BodyOptions {
             halo: match &self.atmosphere {
                 Some(Air::Earth(true)) => HALO,
                 Some(Air::Colored(color)) => css_halo(color)?,
-                Some(Air::Earth(false)) | None => halo(None),
+                Some(Air::Earth(false)) | None => NO_HALO,
             },
             color: rgb("body: color", self.color.as_deref().unwrap_or(BODY_COLOR))?,
         })
@@ -182,7 +182,7 @@ fn rgb(option: &str, css: &str) -> Result<[f32; 3], String> {
 
 /// The halo of a CSS color, its alpha the halo's strength
 fn css_halo(css: &str) -> Result<[f32; 4], String> {
-    color("body: atmosphere", css).map(|color| halo(Some(&color)))
+    color("body: atmosphere", css).map(|halo| halo.map(|channel| channel.clamp(0.0, 1.0)))
 }
 
 #[cfg(test)]

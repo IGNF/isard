@@ -86,8 +86,8 @@ flowchart TB
   engine: the engine takes what they decode. The tiles' loading state (`isard_graphic_engine::streaming::budgets`) and vertices
   (`isard_graphic_engine::renderer::meshes::vertices::points`) are shared there too.
 - In `crates/domain/layers`, shared with the workers' modules and tested natively, the base: the line layers' pieces
-  (`isard_graphic_engine::scene::polylines`); the layers' anchor is `isard_graphic_engine::renderer::overlay`, the fills' prisms
-  (`isard_graphic_engine::scene::prisms`; their picking in `isard_graphic_engine::scene::shapes`), the raster tiles' pool and a 3D tile's drape rows are
+  (`isard_graphic_engine::scene::polylines`); the layers' anchor is `isard_graphic_engine::renderer::overlay`, the heights the fills span
+  (`isard_graphic_engine::scene::fill_heights`; their picking in `isard_graphic_engine::scene::shapes`), the raster tiles' pool and a 3D tile's drape rows are
   `isard_graphic_engine::renderer::pages`, the relief's altitudes `isard_layers::relief`; and each trade's folder: the labels, their placement and fading (`isard_layers::labels::placement::Labels`:
   the engine uploads what it holds), the vector tiles' sublayers' translation and patterns' origin
   (`isard_layers::vector_tiles::style_layers`), the extruded blocks (`city::extrusion`), the

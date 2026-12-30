@@ -45,7 +45,7 @@ interest, road shields with their numbers, one-way arrows along the roads, an ic
 (`icon-text-fit`); their size, anchor, offset, rotation, overlaps and optional parts follow the style. Symbols along
 lines are placed every `symbol-spacing`, a text following the line's bends (`line-center`: once, at its middle);
 `symbol-sort-key` says which are placed first, in each tile. Not read: `text-max-angle`, `text-padding`, `icon-padding`,
-and the sort keys of fills, lines and circles. Past the source's deepest level, a style's layers of the deeper zooms show (points of interest at 17). Once the same
+and the sort keys of fills, lines and circles. Right-to-left texts (Arabic, Hebrew) are neither reordered nor their letters joined: they do not read correctly. `line-cap`, `line-join` and `line-miter-limit` are read for the whole layer, not per feature; `coalesce` keeps its first image even if the sprite lacks it; only the first vector source of a style is drawn. Not evaluated, and said in the console: `array`, `object`, `split`, `join`, `within`, `distance`, `feature-state`, `global-state`, `line-progress`, `heatmap-density`, `interpolate-oklab`, `interpolate-oklch`, the `currency` and `unit` of `number-format`. Past the source's deepest level, a style's layers of the deeper zooms show (points of interest at 17). Once the same
 `vectorTiles()` raises its buildings (`vectors()` with a `fill-extrusion` layer), the labels hide
 behind them, and a label in a building (a shop, a museum) stands on its roof (the style's `fill-extrusion-height`);
 `labels({ occluded: true })` for buildings raised by another `vectorTiles()` of the same style. A layer of the tiles
@@ -450,7 +450,7 @@ Mercator metres (its half circumference, π × radius, at the edges of the world
 
 The relief of a body sets what may rise into view: `BodyOptions.relief`, the lowest and highest altitudes of its ground
 (the Moon: -9.2 to 10.8 km, the South Pole-Aitken basin to the Selenean summit; Mars: -8.3 to 21.3 km, Hellas to
-Olympus Mons; the Earth: -450 m to 8.9 km, the Dead Sea to Everest; ±1 % of the radius for a body of your own). It bounds the layers in view, the prisms of draped fills, what
+Olympus Mons; the Earth: -450 m to 8.9 km, the Dead Sea to Everest; ±1 % of the radius for a body of your own). It bounds the layers in view, the heights draped fills span, what
 counts as no-data (below it), the horizon of the globe; and since 20 km of relief show from much further away on a body
 of a few thousand kilometres, the relief starts at a coarser level than on the Earth (3 on the Moon and Mars, 6 on the Earth). The examples fly to Tycho and Copernicus, Olympus Mons and Valles Marineris (`#tycho`, `#olympus-mons`… in
 their URL). There is no hillshade computed from the relief: the mosaics carry the Sun's own shading, and Trek's shaded

@@ -4,8 +4,9 @@
 //! (on the roof of a building under them, when asked), lines labelled every `symbol-spacing`: the texts at `MapLibre`'s
 //! places (`getAnchors`, the lines of one text joined first), icons alone from half a spacing in, isard's own; polygons
 //! at their pole of inaccessibility. Checked against
-//! the TypeScript written first (`tests/fixtures/label-candidates.json`, `tests/label_candidates.rs`).
+//! the candidates recorded in `tests/fixtures/label-candidates.json` (`tests/label_candidates.rs`).
 
+use crate::city::in_rings;
 use crate::labels::pole::pole_of_inaccessibility;
 use crate::maplibre_style::color::{Color, parse_css_color};
 use crate::maplibre_style::expression::{Compiler, Context, Expression, Properties};
@@ -13,6 +14,7 @@ use crate::maplibre_style::filter::Filter;
 use crate::maplibre_style::json::Json;
 use crate::maplibre_style::tile_properties::{TileProperties, key_indices};
 use crate::maplibre_style::value::Value;
+use crate::maplibre_style::{visible, zoom_range};
 use crate::mvt::{GeometryType, TileFeature, TileLayer, polygons};
 use glam::DVec2;
 use isard_geodesy::crs::lon_lat;
@@ -249,7 +251,6 @@ impl LabelStyle {
 
 impl CompiledLayer {
     fn compile(index: usize, json: &Json, compiler: &mut Compiler) -> Self {
-        let number = |key: &str, fallback: f64| json.get(key).and_then(Json::as_f64).unwrap_or(fallback);
         let layout = json.get("layout");
         let field = |key: &str, compiler: &mut Compiler| match layout.and_then(|l| l.get(key)) {
             None | Some(Json::Null) => None,
@@ -281,6 +282,8 @@ impl CompiledLayer {
             }
         }
 
+        let [min_zoom, max_zoom] = zoom_range(json);
+
         Self {
             index,
             source_layer: json
@@ -289,9 +292,9 @@ impl CompiledLayer {
                 .unwrap_or_default()
                 .to_owned(),
             filter: Filter::compile(json.get("filter"), compiler),
-            visible: layout.and_then(|l| l.get("visibility")).and_then(Json::as_str) != Some("none"),
-            min_zoom: number("minzoom", 0.0),
-            max_zoom: number("maxzoom", 24.0),
+            visible: visible(json),
+            min_zoom,
+            max_zoom,
             text,
             icon,
             values: Values {
@@ -452,12 +455,15 @@ fn resolve_tokens(text: &str, properties: &dyn Properties) -> String {
     out
 }
 
-/// The font of a label from the first of its `text-font`: a family without its weight takes the regular one (`Noto
+/// The font of a label from the first of its `text-font`, the only one read: `MapLibre` asks for the whole list as one
+/// name, which a server of static files has no folder for. A family without its weight takes the regular one (`Noto
 /// Sans` is `Noto Sans Regular`). isard's own choice: `MapLibre` asks for the name as it is, and the glyph servers,
 /// which name their fonts with the weight, have no file for a family alone
 #[must_use]
 pub fn label_font(font: &str) -> String {
-    let weights = ["Regular", "Bold", "Italic", "Semibold", "Light", "Medium", "Black"];
+    let weights = [
+        "Regular", "Bold", "Italic", "Semibold", "Light", "Medium", "Black", "Thin", "Heavy", "Book",
+    ];
 
     if weights.iter().any(|w| font.contains(w)) {
         font.to_owned()
@@ -633,23 +639,11 @@ fn box_of(points: &[[i32; 2]]) -> [DVec2; 2] {
 /// Whether a point is inside rings (even-odd: the holes left out). A ring whose box does not hold the point is crossed
 /// an even number of times, if at all: left out
 fn inside<'a>(rings: impl Iterator<Item = &'a Ring<'a>>, p: DVec2) -> bool {
-    let mut odd = false;
     let holding = rings
         .filter(|(_, [lo, hi])| p.cmpge(*lo).all() && p.cmple(*hi).all())
-        .map(|(points, _)| points);
+        .map(|(points, _)| *points);
 
-    for ring in holding {
-        for i in 0..ring.len() {
-            let j = if i == 0 { ring.len() - 1 } else { i - 1 };
-            let (a, b) = (as_point(ring[i]), as_point(ring[j]));
-
-            if (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x {
-                odd = !odd;
-            }
-        }
-    }
-
-    odd
+    in_rings(holding, p.into())
 }
 
 fn as_point([x, y]: [i32; 2]) -> DVec2 {
@@ -959,7 +953,7 @@ fn in_order<'a>(layer: &CompiledLayer, data: &'a TileLayer, keys: &[Option<u32>]
     let mut features: Vec<TileFeature<'a>> = data.features().collect();
 
     if layer.values.get("symbol-sort-key").is_some() {
-        features.sort_by_cached_key(|feature| {
+        let key_of = |feature: &TileFeature| {
             let properties = TileProperties {
                 layer: data,
                 tags: feature.tags(),
@@ -967,38 +961,20 @@ fn in_order<'a>(layer: &CompiledLayer, data: &'a TileLayer, keys: &[Option<u32>]
             };
             let ctx = context_of(*feature, &properties, zoom);
 
-            SortKey(layer.values.number("symbol-sort-key", &ctx, 0.0))
-        });
+            layer.values.number("symbol-sort-key", &ctx, 0.0)
+        };
+        let mut keyed: Vec<(f64, TileFeature)> = features.into_iter().map(|f| (key_of(&f), f)).collect();
+
+        keyed.sort_by(|a, b| a.0.total_cmp(&b.0));
+        features = keyed.into_iter().map(|(_, feature)| feature).collect();
     }
 
     features
 }
 
-/// A `symbol-sort-key`, in the order of the numbers
-struct SortKey(f64);
-
-impl Ord for SortKey {
-    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        self.0.total_cmp(&other.0)
-    }
-}
-
-impl PartialOrd for SortKey {
-    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-impl PartialEq for SortKey {
-    fn eq(&self, other: &Self) -> bool {
-        self.cmp(other).is_eq()
-    }
-}
-
-impl Eq for SortKey {}
-
 /// The centroid of the largest of polygons, given by their outer rings (closed, any unit). None without one that has an
-/// area
+/// area. The vector tiles' polygons are labelled at their pole of inaccessibility (`pole_of_inaccessibility`), which reads
+/// an outline some tens of times: here all of a layer's polygons are read at once, whole, when its data is set
 pub(super) fn largest_center(rings: &[Vec<DVec2>]) -> Option<DVec2> {
     let mut largest = (0.0, None);
 

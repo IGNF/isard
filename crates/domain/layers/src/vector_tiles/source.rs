@@ -7,6 +7,7 @@
 //!   level, its features' points scaled into its units. The one place of that arithmetic, for the styles of a tile
 //!   (`styles`) and its cut (`cut`).
 
+use super::styles::TileAt;
 use glam::DVec2;
 use isard_graphic_engine::spatial::Node;
 use isard_graphic_engine::streaming::Source;
@@ -86,6 +87,19 @@ pub struct Deeper {
 }
 
 impl Deeper {
+    /// Where tile `at` is in its source tile, `extent` tile units across
+    #[must_use]
+    pub fn of(at: &TileAt, extent: f64) -> Self {
+        let levels = u32::from(at.z.saturating_sub(at.source_max_zoom));
+        let within = (1 << levels) - 1;
+
+        Self {
+            levels,
+            offset: (at.x & within, at.y & within),
+            extent,
+        }
+    }
+
     /// A point of the source tile in this tile's units
     #[must_use]
     pub fn point(&self, [x, y]: [i32; 2]) -> DVec2 {

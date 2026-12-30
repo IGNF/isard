@@ -1,6 +1,6 @@
 //! A symbol identification code (SIDC) read in either form, for the tactical graphics and the symbols alike:
 //! MIL-STD-2525C's letters (up to 15, `SFGPUCI----D---`) or the 20 digits of MIL-STD-2525D and APP-6D
-//! (`10031000151211000000`).
+//! (`10031000151211000000`), which 10 more may follow (`130310001412110000000000000000`).
 
 /// A symbol code, upper case and of its full length
 pub(crate) enum Sidc {
@@ -17,8 +17,9 @@ impl Sidc {
     pub(crate) fn read(sidc: &str) -> Option<Self> {
         let code = sidc.trim().to_ascii_uppercase();
 
-        if code.len() == 20 && code.bytes().all(|byte| byte.is_ascii_digit()) {
-            return Some(Self::Digits(code));
+        // The 10 digits that may follow (their country, their originator's use) change nothing drawn here
+        if matches!(code.len(), 20 | 30) && code.bytes().all(|byte| byte.is_ascii_digit()) {
+            return Some(Self::Digits(code[..20].to_owned()));
         }
 
         let letters = code.len() <= 15
@@ -48,6 +49,12 @@ mod tests {
     fn twenty_digits_are_a_numeric_code() {
         assert!(matches!(Sidc::read("10031000151211000000"), Some(Sidc::Digits(_))));
         assert!(Sidc::read("1003100015121100000000").is_none());
+
+        let Some(Sidc::Digits(code)) = Sidc::read("100310001512110000000000000000") else {
+            panic!("a code of 30 digits");
+        };
+
+        assert_eq!(code, "10031000151211000000");
         assert!(Sidc::read("").is_none());
     }
 }

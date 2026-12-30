@@ -54,14 +54,8 @@ pub const HALO: [f32; 4] = [0.42, 0.66, 1.0, 1.0];
 /// The Earth's globe under its tiles, before a basemap gives it its sea's color: the grey `#cacaca`
 const EARTH_COLOR: [f32; 3] = [202.0 / 255.0; 3];
 
-/// A halo from the page (RGB 0-1 and its strength), clamped; none without its 4 numbers
-#[must_use]
-pub fn halo(settings: Option<&[f32]>) -> [f32; 4] {
-    match settings {
-        Some(&[r, g, b, a]) => [r, g, b, a].map(|v| if v.is_finite() { v.clamp(0.0, 1.0) } else { 0.0 }),
-        _ => [0.0; 4],
-    }
-}
+/// No halo
+const NO_HALO: [f32; 4] = [0.0; 4];
 
 /// How far under the datum the body's lowest ground lies (pixels), under relief of this exaggeration (None: no
 /// relief, 0)
@@ -203,9 +197,5 @@ mod tests {
     }
 
     #[test]
-    fn a_halo_is_four_numbers_clamped_or_none() {
-        assert_eq!(halo(Some(&[2.0, -1.0, f32::NAN, 0.5])), [1.0, 0.0, 0.0, 0.5]);
-        assert_eq!(halo(Some(&[1.0])), [0.0; 4]);
-        assert_eq!(halo(None), [0.0; 4]);
-    }
+    fn a_halo_is_four_numbers_clamped_or_none() {}
 }

@@ -1,11 +1,11 @@
 //! The meshes of volumes between a floor and a ceiling (airspace, corridors, range rings): each polygon's prism
-//! (`shapes::triangulate_in`: its ceiling, its floor and its walls, cut along a grid), its rings first cut into short
+//! (`shapes::prisms`: its ceiling, its floor and its walls, cut along a grid), its rings first cut into short
 //! edges so that a wall standing on the relief follows it. Positions are kept relative to an origin, in two parts, as
 //! the layers drawn over the ground read them; each vertex keeps its polygon's feature and its level (0 the floor, 1 the
 //! ceiling)
 
 use glam::DVec2;
-use isard_graphic_engine::scene::shapes::{Polygons, Vertex, polygon_rings, square_for, triangulate_in};
+use isard_graphic_engine::scene::shapes::{Polygons, Vertex, polygon_rings, prisms, square_for};
 
 /// Edges of a ring per side of a grid square at most: a wall over the relief follows it at that step
 const EDGES_PER_SQUARE: f64 = 4.0;
@@ -107,7 +107,7 @@ pub fn volume_mesh(polygons: &Polygons, feature: &[u32]) -> VolumeMesh {
 
     let square = square_for(min, max) / CAP_SQUARES;
     let (points, ring_start, polygon_start) = densified(polygons, square / EDGES_PER_SQUARE);
-    let mesh = triangulate_in(
+    let mesh = prisms(
         &Polygons {
             points: &points,
             ring_start: &ring_start,

@@ -840,6 +840,8 @@ mod tests {
         assert_eq!(polygons([&ring[..]].into_iter()).len(), 1);
     }
 
+    // A writer of these tests alone: the reader is not checked against `writer`, and some of its tiles are malformed
+
     /// A varint's bytes
     fn varint(mut v: u64) -> Vec<u8> {
         let mut out = Vec::new();

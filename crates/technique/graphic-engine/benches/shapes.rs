@@ -81,10 +81,12 @@ fn fill_triangulation(c: &mut Criterion) {
     let square = shapes::square_for(min, max);
     let mut group = c.benchmark_group("shapes 2.5k polygons");
 
-    group.bench_function("triangulated", |b| b.iter(|| shapes::triangulate(black_box(&polygons))));
+    group.bench_function("triangulated", |b| {
+        b.iter(|| shapes::triangulate(black_box(&polygons), shapes::SQUARE));
+    });
     group.bench_function("cut finer and chunked", |b| {
         b.iter(|| {
-            let mut mesh = shapes::triangulate_in(black_box(&polygons), square);
+            let mut mesh = shapes::triangulate(black_box(&polygons), square);
 
             shapes::chunk(&mut mesh, square)
         });
@@ -115,7 +117,7 @@ fn pentagons(n: u32) -> (Vec<DVec2>, Vec<u32>, Vec<u32>) {
 }
 
 fn fill_memory(c: &mut Criterion) {
-    // 100,000 pentagons: 500,000 points. What a fill layer of them uploads, flat and in relief
+    // 100,000 pentagons: 500,000 points. What a fill layer of them uploads
     let (points, ring_start, polygon_start) = pentagons(100_000);
     let polygons = Polygons {
         points: &points,
@@ -124,18 +126,15 @@ fn fill_memory(c: &mut Criterion) {
     };
     let (min, max) = (points[0], *points.last().unwrap_or(&points[0]));
     let square = shapes::square_for(min.min(max), min.max(max));
-    let mesh = shapes::triangulate_in(&polygons, square);
+    let mesh = shapes::triangulate(&polygons, square);
     let vertex = size_of::<shapes::Vertex>();
     let mb = |bytes: usize| bytes as f64 / 1e6;
 
     println!(
-        "fill mesh of 100k pentagons: prism {} vertices, {} indices ({:.1} MB); flat {} vertices, {} indices ({:.1} MB)",
+        "fill mesh of 100k pentagons: {} vertices, {} indices ({:.1} MB)",
         mesh.vertices.len(),
         mesh.indices.len(),
         mb(mesh.vertices.len() * vertex + mesh.indices.len() * 4),
-        mesh.top_vertices,
-        mesh.top,
-        mb(mesh.top_vertices * vertex + mesh.top * 4),
     );
 
     let mut group = c.benchmark_group("shapes 100k pentagons");
@@ -143,7 +142,7 @@ fn fill_memory(c: &mut Criterion) {
     group.sample_size(10);
     group.bench_function("triangulated and chunked", |b| {
         b.iter(|| {
-            let mut mesh = shapes::triangulate_in(black_box(&polygons), square);
+            let mut mesh = shapes::triangulate(black_box(&polygons), square);
 
             shapes::chunk(&mut mesh, square)
         });

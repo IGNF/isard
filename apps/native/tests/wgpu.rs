@@ -2773,16 +2773,11 @@ fn set_vector_tile(
         },
         start: line_start,
     };
-    let mesh = vector_tiles::tessellate(&fills, &lines, false);
+    let mesh = vector_tiles::tessellate(&fills, &lines);
     let pairs = |ranges: &[(u32, u32)]| ranges.iter().flat_map(|&(a, b)| [a, b]).collect::<Vec<_>>();
-    let fill_ranges: Vec<u32> = mesh
-        .fill_ranges
-        .iter()
-        .flat_map(|&[(a, b), (c, d)]| [a, b, c, d])
-        .collect();
+    let fill_ranges = pairs(&mesh.fill_ranges);
 
     let packed = isard_layers::vector_tiles::packed::Packed {
-        prism: mesh.prism,
         restyled: false,
         labels_later: false,
         styles: &[],

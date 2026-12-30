@@ -156,7 +156,8 @@ fn write_string(f: &mut fmt::Formatter<'_>, text: &str) -> fmt::Result {
     f.write_str(&quoted)
 }
 
-/// A text written between quotes, its quotes, backslashes and control characters escaped (the runs between them whole)
+/// A text written between quotes, its quotes, backslashes and control characters escaped as `JSON.stringify` does (the
+/// runs between them whole). Written here: `serde_json`'s writer weighs on the vector tiles module
 pub(crate) fn push_string(out: &mut String, text: &str) {
     out.push('"');
 
@@ -169,6 +170,8 @@ pub(crate) fn push_string(out: &mut String, text: &str) {
             b'\n' => "\\n",
             b'\r' => "\\r",
             b'\t' => "\\t",
+            0x08 => "\\b",
+            0x0c => "\\f",
             byte if byte < 0x20 => &format!("\\u{byte:04x}"),
             _ => continue,
         };

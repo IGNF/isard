@@ -108,28 +108,23 @@ pub fn check_count(what: &str, given: Option<&[f32]>, expected: usize) -> Result
     }
 }
 
-/// The costs as uploaded (two per edge, for `edges` edges at most): not a number or past `CLOSED`, closed
+/// The costs as uploaded: not a number or past `CLOSED`, closed
 #[must_use]
-pub fn clamp_costs(costs: &[f32], edges: usize) -> Vec<f32> {
+pub fn clamp_costs(costs: &[f32]) -> Vec<f32> {
     costs
         .iter()
-        .take(edges * 2)
         .map(|&c| if c.is_nan() { CLOSED } else { c.min(CLOSED) })
         .collect()
 }
 
-/// The width factor of each of `edges` edges as uploaded: those given, 1 for the others (and one at least)
+/// The width factor of each of `edges` edges as uploaded: those given (one an edge, `check_count`), else 1. One at least,
+/// for a table without edges
 #[must_use]
 pub fn edge_scales(given: Option<&[f32]>, edges: usize) -> Vec<f32> {
-    let mut all = vec![1.0f32; edges.max(1)];
-
-    if let Some(s) = given {
-        let n = s.len().min(all.len());
-
-        all[..n].copy_from_slice(&s[..n]);
+    match given {
+        Some(given) if !given.is_empty() => given.to_vec(),
+        _ => vec![1.0; edges.max(1)],
     }
-
-    all
 }
 
 /// The ramp used without one given: green to red, five stops
@@ -223,10 +218,11 @@ mod tests {
 
     #[test]
     fn costs_not_numbers_are_closed() {
-        let c = clamp_costs(&[1.0, f32::NAN, f32::INFINITY, 2.0, 9.0], 2);
+        let c = clamp_costs(&[1.0, f32::NAN, f32::INFINITY, 2.0]);
 
         assert_eq!(c, vec![1.0, CLOSED, CLOSED, 2.0]);
-        assert_eq!(edge_scales(Some(&[2.0]), 3), vec![2.0, 1.0, 1.0]);
+        assert_eq!(edge_scales(Some(&[2.0, 3.0]), 2), vec![2.0, 3.0]);
+        assert_eq!(edge_scales(None, 2), vec![1.0, 1.0]);
         assert_eq!(edge_scales(None, 0), vec![1.0]);
     }
 

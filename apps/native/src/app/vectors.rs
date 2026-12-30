@@ -282,7 +282,7 @@ pub fn loaded_style<'a>(http: &Shared, style: &'a OnceLock<Option<LoadedStyle>>)
             block_on(load_style(&requests, &NoArchives, StyleInput::Url(&url)))
                 .inspect(|loaded| {
                     for error in &loaded.unread {
-                        isard_system::platform::warn(&format!("the basemap: a raster source left out: {error}"));
+                        isard_system::platform::warn(&format!("the basemap: a source left out: {error}"));
                     }
                 })
                 .inspect_err(|error| isard_system::platform::warn(&format!("the basemap: {url}: {error}")))

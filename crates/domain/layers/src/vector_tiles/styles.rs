@@ -234,10 +234,11 @@ fn replaced(
 }
 
 /// Whether a feature of this type is drawn by a layer drawing `drawn`: lines from lines and polygons' rings, circles
-/// from points (`MapLibre` also draws one at each vertex of a line or a polygon), fills and buildings from polygons
+/// from points (`MapLibre` also draws one at each vertex of a line or a polygon), fills and buildings from polygons; a
+/// feature whose type the tile does not say is not drawn, as the specification allows
 fn draws(drawn: Drawn, t: GeometryType) -> bool {
     match drawn {
-        Drawn::Line => t != GeometryType::Point,
+        Drawn::Line => matches!(t, GeometryType::Line | GeometryType::Polygon),
         Drawn::Circle => t == GeometryType::Point,
         Drawn::Fill | Drawn::Extrusion => t == GeometryType::Polygon,
         Drawn::Background => false,
@@ -382,11 +383,7 @@ pub fn style_tile(style: &Style, layers: &[TileLayer], at: TileAt) -> StyledTile
         layers,
         at,
         source,
-        deeper: Deeper {
-            levels: levels_past,
-            offset: (at.x - (source.1 << levels_past), at.y - (source.2 << levels_past)),
-            extent: 0.0,
-        },
+        deeper: Deeper::of(&at, 0.0),
         zoom,
         zooms: style_zooms(zoom, f64::from(deepest), style.last_stops),
         last: if at.z >= deepest { LAST_ZOOM } else { zoom },
@@ -417,62 +414,19 @@ mod tests {
     use super::*;
     use isard_data::style::{Circle, Extrusion, Fill, Line};
 
-    // ── A small MVT writer: a layer of features, each its type, its properties and its point lists ──
+    use crate::mvt::Value as Prop;
+    use crate::mvt::writer::LayerWriter;
 
-    fn varint(mut v: u64) -> Vec<u8> {
-        let mut out = Vec::new();
-
-        loop {
-            let byte = (v & 0x7f) as u8;
-
-            v >>= 7;
-            if v == 0 {
-                out.push(byte);
-
-                return out;
-            }
-            out.push(byte | 0x80);
-        }
-    }
-
-    fn field(number: u32, bytes: &[u8]) -> Vec<u8> {
-        let mut out = varint(u64::from(number) << 3 | 2);
-
-        out.extend(varint(bytes.len() as u64));
-        out.extend(bytes);
-
-        out
-    }
-
-    fn number_field(number: u32, value: u64) -> Vec<u8> {
-        let mut out = varint(u64::from(number) << 3);
-
-        out.extend(varint(value));
-
-        out
-    }
-
-    fn zigzag(n: i32) -> u64 {
-        u64::from(((n << 1) ^ (n >> 31)) as u32)
-    }
-
-    /// A property's value: a string, or a number
-    enum Prop<'a> {
-        Text(&'a str),
-        Number(f64),
-    }
-
-    /// A feature: its type (1 point, 2 line, 3 polygon), its properties, its point lists (a polygon's rings closed by
-    /// `ClosePath`)
+    /// A feature: its type, its properties, its point lists
     struct Feature<'a> {
-        kind: u64,
+        kind: GeometryType,
         properties: Vec<(&'a str, Prop<'a>)>,
         lists: Vec<Vec<[i32; 2]>>,
     }
 
     fn polygon<'a>(properties: Vec<(&'a str, Prop<'a>)>, ring: [[i32; 2]; 4]) -> Feature<'a> {
         Feature {
-            kind: 3,
+            kind: GeometryType::Polygon,
             properties,
             lists: vec![ring.to_vec()],
         }
@@ -484,60 +438,14 @@ mod tests {
 
     /// A layer of `features`, 4096 tile units across
     fn layer(name: &str, features: &[Feature]) -> Vec<u8> {
-        let mut keys: Vec<&str> = Vec::new();
-        let mut values: Vec<Vec<u8>> = Vec::new();
-        let mut body = field(1, name.as_bytes());
+        let (mut layer, mut tile) = (LayerWriter::default(), Vec::new());
 
         for f in features {
-            let mut tags = Vec::new();
-
-            for (key, value) in &f.properties {
-                let k = keys.iter().position(|k| k == key).unwrap_or_else(|| {
-                    keys.push(key);
-                    keys.len() - 1
-                });
-                let encoded = match value {
-                    Prop::Text(s) => field(1, s.as_bytes()),
-                    Prop::Number(n) => [varint(3 << 3 | 1), n.to_le_bytes().to_vec()].concat(),
-                };
-
-                values.push(encoded);
-                tags.extend(varint(k as u64));
-                tags.extend(varint((values.len() - 1) as u64));
-            }
-
-            let mut geometry = Vec::new();
-            let mut cursor = [0, 0];
-
-            for list in &f.lists {
-                for (i, &[x, y]) in list.iter().enumerate() {
-                    if i == 0 {
-                        geometry.extend(varint(1 | 1 << 3));
-                    } else if i == 1 {
-                        geometry.extend(varint(2 | ((list.len() - 1) as u64) << 3));
-                    }
-                    geometry.extend(varint(zigzag(x - cursor[0])));
-                    geometry.extend(varint(zigzag(y - cursor[1])));
-                    cursor = [x, y];
-                }
-                if f.kind == 3 {
-                    geometry.extend(varint(7 | 1 << 3));
-                }
-            }
-
-            let feature = [field(2, &tags), number_field(3, f.kind), field(4, &geometry)].concat();
-
-            body.extend(field(2, &feature));
+            layer.feature(None, f.kind, f.properties.iter().copied(), &f.lists);
         }
-        for key in keys {
-            body.extend(field(3, key.as_bytes()));
-        }
-        for value in values {
-            body.extend(field(4, &value));
-        }
-        body.extend(number_field(5, 4096));
+        layer.finish(name, 4096, &mut tile);
 
-        field(3, &body)
+        tile
     }
 
     /// The styles of tile `z`/`x`/`y` (read from `bytes`, its source's deepest level 14) under the style `layers`
@@ -561,10 +469,17 @@ mod tests {
     }
 
     #[test]
+    fn a_feature_of_no_type_is_not_drawn() {
+        for drawn in [Drawn::Fill, Drawn::Line, Drawn::Circle, Drawn::Extrusion] {
+            assert!(!draws(drawn, GeometryType::Unknown));
+        }
+    }
+
+    #[test]
     fn a_tile_s_features_styled_layer_after_layer_a_background_once() {
         let road = Feature {
-            kind: 2,
-            properties: vec![("name", Prop::Text("A1"))],
+            kind: GeometryType::Line,
+            properties: vec![("name", Prop::String("A1"))],
             lists: vec![vec![[0, 1024], [8192, 1024]]],
         };
         let bytes = [
@@ -735,7 +650,7 @@ mod tests {
         let bytes = layer(
             "poi",
             &[Feature {
-                kind: 1,
+                kind: GeometryType::Point,
                 properties: Vec::new(),
                 lists: vec![vec![[1024, 2048]]],
             }],
@@ -773,7 +688,7 @@ mod tests {
         let style = r#"[{ "id": "minor", "type": "line", "source-layer": "roads", "paint": {
             "line-width": ["interpolate", ["exponential", 1.55], ["zoom"], 13, 1.8, 20, 20] } }]"#;
         let road = Feature {
-            kind: 2,
+            kind: GeometryType::Line,
             properties: Vec::new(),
             lists: vec![vec![[0, 0], [4096, 4096]]],
         };
@@ -856,8 +771,8 @@ mod tests {
     #[test]
     fn a_building_s_height_and_base_its_landmarks_and_those_3d_buildings_replace() {
         let poi = Feature {
-            kind: 1,
-            properties: vec![("class", Prop::Text("museum"))],
+            kind: GeometryType::Point,
+            properties: vec![("class", Prop::String("museum"))],
             lists: vec![vec![[1500, 1500]]],
         };
         let bytes = [
@@ -905,7 +820,7 @@ mod tests {
         let bytes = layer(
             "route",
             &[Feature {
-                kind: 2,
+                kind: GeometryType::Line,
                 properties: Vec::new(),
                 lists: vec![vec![[0, 0], [10, 10]]],
             }],

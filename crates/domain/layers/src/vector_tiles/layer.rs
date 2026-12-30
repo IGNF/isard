@@ -26,7 +26,8 @@ use std::collections::HashMap;
 pub enum Restyle {
     /// Their rules alone (a visibility, dashes), which the engine follows at each frame: the tiles stay as they are
     Rules,
-    /// Their features' styles evaluated again, tile by tile, their geometry kept
+    /// Their features' styles evaluated again, tile by tile, their geometry kept. A color or a width is written per
+    /// feature whether it depends on the feature or not, one path in the shader: changing it rewrites the tiles' tables
     Styles,
     /// The tiles cut again: an outline added or taken away, or another filter, is features more or less in each
     Recut,
@@ -205,6 +206,18 @@ impl VectorTileLayer {
     pub fn set_property(&mut self, group: Group, id: &str, name: &str, value: Json) -> Result<Restyle, String> {
         let layer = self.style_layer_mut(id)?;
         let properties = layer.get(group.key()).cloned().unwrap_or(Json::Object(Vec::new()));
+        let former = properties.get(name).unwrap_or(&Json::Null);
+
+        if *former == value {
+            return Ok(Restyle::Rules);
+        }
+
+        // An opacity the same for all the features of the layer is in its rule, else in its features' styles
+        let reads_feature = [former, &value].map(|json| Compiler::default().property(json, true).reads_feature());
+        let own_opacity = layer
+            .get("type")
+            .and_then(Json::as_str)
+            .is_some_and(|kind| name.strip_prefix(kind) == Some("-opacity"));
         // An outline of its own is lines cut from the fill: they appear or go, or only change color
         let outlined = [properties.get(name).is_some(), value != Json::Null];
         let properties = if value == Json::Null {
@@ -218,6 +231,10 @@ impl VectorTileLayer {
         Ok(match (group, name) {
             (Group::Layout, "visibility" | "line-cap" | "line-join" | "line-miter-limit")
             | (Group::Paint, "line-dasharray") => Restyle::Rules,
+            (Group::Paint, name) if name.ends_with("-translate") || name.ends_with("-translate-anchor") => {
+                Restyle::Rules
+            }
+            (Group::Paint, _) if own_opacity && reads_feature == [false, false] => Restyle::Rules,
             (Group::Paint, "fill-outline-color") if outlined == [true, true] => Restyle::Styles,
             (Group::Paint, "fill-outline-color" | "fill-antialias") => Restyle::Recut,
             _ => Restyle::Styles,
@@ -440,6 +457,18 @@ impl VectorTileTasks {
         self.restyle = nodes;
     }
 
+    /// Starts `task` as `id` on `host`: a tile always on the worker of its source tile, which keeps that tile's bytes
+    fn start(host: &mut Box<dyn Tasks>, id: u32, task: VectorTileTask, max_zoom: u8, priority: Priority) {
+        let [z, x, y] = task.source_tile(max_zoom);
+
+        host.start(Task {
+            id,
+            input: task.to_bytes(),
+            affinity: Some(tile_key(u8::try_from(z).unwrap_or(u8::MAX), x, y)),
+            priority,
+        });
+    }
+
     /// Hands `work` (the last frames' work of the layer's streaming) to its tasks: tiles to prepare (the most wanted
     /// first, each with its source tile's bytes unless the layer `holds_source` already), tasks cancelled, tiles let
     /// go (freed here, after the frame that drew them last), then the tiles to restyle (`key`: a node's key in the
@@ -460,20 +489,9 @@ impl VectorTileTasks {
             version,
             key,
             deepest,
-            prism: false,
             with_source: false,
             restyle: false,
             labels_alone: false,
-        };
-        let start = |host: &mut Box<dyn Tasks>, node: u32, task: VectorTileTask, urgent: bool| {
-            let [z, x, y] = task.source_tile(max_zoom);
-
-            host.start(Task {
-                id: node,
-                input: task.to_bytes(),
-                affinity: Some(tile_key(u8::try_from(z).unwrap_or(u8::MAX), x, y)),
-                priority: if urgent { Priority::High } else { Priority::Auto },
-            });
         };
 
         for node in work.cancel {
@@ -490,15 +508,14 @@ impl VectorTileTasks {
             let held = holds_source(task.source_tile(max_zoom));
 
             self.asked_under.insert(load.node, version);
-            start(
-                host,
-                load.node,
-                VectorTileTask {
-                    with_source: !held,
-                    ..task
-                },
-                load.urgent,
-            );
+
+            let task = VectorTileTask {
+                with_source: !held,
+                ..task
+            };
+            let priority = if load.urgent { Priority::High } else { Priority::Auto };
+
+            Self::start(host, load.node, task, max_zoom, priority);
         }
         // A tile's restyle replaces a restyle of it still in flight (a task of the same id). It would replace a cut too:
         // a tile awaited is restyled once its cut came, if it was asked under an older style (`arrived`)
@@ -513,7 +530,7 @@ impl VectorTileTasks {
                 ..task_of(key(node))
             };
 
-            start(host, node, task, false);
+            Self::start(host, node, task, max_zoom, Priority::Auto);
         }
     }
 
@@ -528,19 +545,12 @@ impl VectorTileTasks {
             version,
             key,
             deepest,
-            prism: false,
             with_source: false,
             restyle: false,
             labels_alone: true,
         };
-        let [z, x, y] = task.source_tile(max_zoom);
 
-        host.start(Task {
-            id,
-            input: task.to_bytes(),
-            affinity: Some(tile_key(u8::try_from(z).unwrap_or(u8::MAX), x, y)),
-            priority: Priority::Auto,
-        });
+        Self::start(host, id, task, max_zoom, Priority::Auto);
 
         true
     }
@@ -612,6 +622,21 @@ mod tests {
     }
 
     #[test]
+    fn a_change_of_the_rule_alone_leaves_the_tiles_as_they_are() {
+        let mut layer = layer();
+        let mut set =
+            |name: &str, value: &str| layer.set_property(Group::Paint, "road", name, Json::parse(value).expect("JSON"));
+
+        assert_eq!(set("line-translate", "[4, 0]"), Ok(Restyle::Rules));
+        assert_eq!(set("line-opacity", "0.5"), Ok(Restyle::Rules));
+        assert_eq!(set("line-opacity", r#"["get", "opacity"]"#), Ok(Restyle::Styles));
+        assert_eq!(set("line-opacity", "0.5"), Ok(Restyle::Styles));
+        assert_eq!(set("line-color", r##""#123456""##), Ok(Restyle::Styles));
+        // The value it has
+        assert_eq!(set("line-color", r##""#123456""##), Ok(Restyle::Rules));
+    }
+
+    #[test]
     fn a_change_asks_its_rules_its_styles_or_a_new_cut() {
         let mut layer = layer();
         let red = Json::String("red".to_owned());
@@ -634,7 +659,12 @@ mod tests {
             Ok(Restyle::Recut)
         );
         assert_eq!(
-            layer.set_property(Group::Paint, "water", "fill-outline-color", red.clone()),
+            layer.set_property(
+                Group::Paint,
+                "water",
+                "fill-outline-color",
+                Json::String("green".to_owned())
+            ),
             Ok(Restyle::Styles)
         );
         assert_eq!(
@@ -646,7 +676,7 @@ mod tests {
         assert!(
             layer
                 .task_style()
-                .contains(r#""paint":{"fill-color":"red","fill-outline-color":"red"}"#)
+                .contains(r#""paint":{"fill-color":"red","fill-outline-color":"green"}"#)
         );
     }
 

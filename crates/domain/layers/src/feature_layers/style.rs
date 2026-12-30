@@ -40,6 +40,15 @@ pub fn ramp_of<'a>(stops: impl Iterator<Item = (f64, &'a str)>) -> Vec<u8> {
     ramp_texels(&stops, RAMP_TEXELS)
 }
 
+/// Whether an expression holds `["zoom"]`
+fn asks_for_zoom(json: &Json) -> bool {
+    let Json::Array(items) = json else {
+        return false;
+    };
+
+    matches!(items.as_slice(), [Json::String(operator)] if operator == "zoom") || items.iter().any(asks_for_zoom)
+}
+
 /// How a value of the style is given
 #[derive(Debug)]
 pub enum Binding<T> {
@@ -436,6 +445,13 @@ impl FeatureStyle {
             visible: !matches!(style.get("visible"), Some(Json::Bool(false))),
         };
 
+        // Evaluated once per feature, at zoom 0: said, as an operator isard does not know
+        if let Json::Object(entries) = &style
+            && entries.iter().any(|(_, value)| asks_for_zoom(value))
+        {
+            compiler.unsupported.insert("zoom".to_owned());
+        }
+
         Ok(Self {
             look,
             keep,
@@ -672,6 +688,20 @@ impl StyledFeatures {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_style_following_the_zoom_by_an_expression_is_warned_about() {
+        let warned = |width: &str| {
+            FeatureStyle::parse("lines", &format!(r#"{{"width":{width}}}"#))
+                .expect("a style")
+                .unsupported_warnings(&mut BTreeSet::new())
+                .len()
+        };
+
+        assert_eq!(warned(r#"["interpolate",["linear"],["zoom"],10,1,16,6]"#), 1);
+        assert_eq!(warned("[[10,1],[16,6]]"), 0);
+        assert_eq!(warned(r#"["get","zoom"]"#), 0);
+    }
 
     #[test]
     fn a_feature_s_own_geometry_type_and_id_are_read_the_layer_s_kind_without_them() {

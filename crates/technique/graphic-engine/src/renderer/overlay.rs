@@ -37,8 +37,6 @@ pub struct Anchor {
     pub exaggeration: f32,
     /// The first handle of its features in the picking pass
     pub pick_base: u32,
-    /// The bottom and top of a vector tile's prisms (metres)
-    pub heights: (f64, f64),
     /// Its draped raster's: its first cell's corner from the origin, cells per unit and level + 1; the first cell, on
     /// every face or not; the opacity and the saturation. Zeros without one
     pub raster: [[f32; 4]; 3],
@@ -79,12 +77,8 @@ impl AnchorUniforms {
             viewport: [(anchor.viewport.0 / 2.0) as f32, (anchor.viewport.1 / 2.0) as f32],
             horizon: camera.horizon,
             page: [x as f32, y as f32, f64::from(1u32 << level) as f32, anchor.exaggeration],
-            bias: [
-                bias as f32,
-                anchor.pick_base as f32,
-                anchor.heights.0 as f32,
-                anchor.heights.1 as f32,
-            ],
+            // Two numbers, padded to a `vec4`
+            bias: [bias as f32, anchor.pick_base as f32, 0.0, 0.0],
             raster,
             raster_first,
             raster_style,
@@ -220,8 +214,6 @@ pub struct Overlay {
     drape: Drape,
     raster: Drape,
     binds: Binds,
-    /// The bottom and top of a vector tile's prisms (metres), written with the anchor
-    pub heights: (f64, f64),
     /// The first handle of its features in the picking pass (the features of a layer's batches or tiles before)
     pub pick_base: u32,
 }
@@ -237,7 +229,6 @@ impl Overlay {
             drape: Drape::default(),
             raster: Drape::default(),
             binds: [None; 4],
-            heights: (0.0, 0.0),
             pick_base: 0,
         }
     }
@@ -294,7 +285,6 @@ impl Overlay {
             page: (self.drape.first, self.drape.level),
             exaggeration: relief.map_or(0.0, |relief| relief.exaggeration),
             pick_base: self.pick_base,
-            heights: self.heights,
             raster: raster_uniforms(&self.raster, origin, raster),
         };
 
@@ -315,7 +305,6 @@ impl Overlay {
             page: ((0, 0), 0),
             exaggeration: 0.0,
             pick_base: self.pick_base,
-            heights: (0.0, 0.0),
             raster: [[0.0; 4]; 3],
         };
         let flat = LayerCamera {

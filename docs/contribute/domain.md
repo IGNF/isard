@@ -357,7 +357,7 @@ skill `add-a-worker-message`). A raster on its own grid gives the engine that gr
 ### Geometry
 
 - **Computation**: `crates/technique/graphic-engine/src/scene/` (`shapes`: polygons triangulated and cut along a grid;
-  `pieces`, `polylines`: lines; `prisms`: how high a square's prisms reach over the relief; `clip`: rings and lines cut to
+  `pieces`, `polylines`: lines; `fill_heights`: how high a square's fills reach over the relief; `clip`: rings and lines cut to
   a tile; `simplify`), `crates/domain/layers/src/city/extrusion.rs` (extrusions and their roofs),
   `crates/domain/layers/src/networks/` (a network's levels of detail, its style),
   `crates/domain/layers/src/vector_tiles/` (a vector tile read, styled, cut and made ready for the GPU in one task, for

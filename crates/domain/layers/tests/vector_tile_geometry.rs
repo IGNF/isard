@@ -133,8 +133,7 @@ fn a_tile_s_geometry_is_the_former_cut_s() {
             Some("flat") => RoofMode::Flat,
             _ => RoofMode::Data,
         };
-        let prism = case["prism"].as_bool().unwrap_or_default();
-        let tile = prepare(&style, &bytes, at, roofs, prism).expect("a tile");
+        let tile = prepare(&style, &bytes, at, roofs).expect("a tile");
         let (fills, lines, circles, mesh) = (&tile.cut.fills, &tile.cut.lines, &tile.cut.circles, &tile.mesh);
         let geometry = json!({
             "fills.points": fingerprint(&fills.points),
@@ -157,17 +156,11 @@ fn a_tile_s_geometry_is_the_former_cut_s() {
             "sublayer": fingerprint(&tile.cut.sublayer),
             "styles": fingerprint(&tile.styled.styles.to_floats()),
         });
-        let fill_ranges: Vec<u32> = mesh
-            .fill_ranges
-            .iter()
-            .flat_map(|&[(a, b), (c, d)]| [a, b, c, d])
-            .collect();
         let bytes_of = |b: &[u8]| fingerprint(b);
         let mesh = json!({
             "vertices": bytes_of(bytemuck::cast_slice(&mesh.vertices)),
             "indices": fingerprint(&mesh.indices),
-            "fillRanges": fingerprint(&fill_ranges),
-            "prism": mesh.prism,
+            "fillRanges": fingerprint(&pairs(&mesh.fill_ranges)),
             "pieces": bytes_of(bytemuck::cast_slice(&mesh.pieces)),
             "lineTable": fingerprint(&mesh.line_table),
             "lineRanges": fingerprint(&pairs(&mesh.line_ranges)),
