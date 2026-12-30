@@ -7,6 +7,7 @@
 
 pub mod drawn;
 
+use super::{HIDDEN, VISIBLE};
 use glam::{DVec2, DVec3};
 use isard_geodesy::crs::{longitude_near, mercator};
 use isard_graphic_engine::renderer::outlines::Band;
@@ -20,10 +21,6 @@ use serde_json::Value;
 
 /// Observers at most
 pub const OBSERVERS: usize = 16;
-/// The color of what is seen, without one given
-const VISIBLE: &str = "#2f9e44";
-/// The color of what is hidden, without one given
-const HIDDEN: &str = "#e03131";
 /// CSS pixels across the cones' outline
 const OUTLINE_WIDTH: f32 = 2.5;
 

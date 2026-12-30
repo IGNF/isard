@@ -110,13 +110,13 @@ impl<'a> Definition<'a> {
         })
     }
 
-    /// The ellipsoid, if the datum is taken as WGS 84. Of PROJ's named datums, only these three are on its ellipsoid
-    /// or GRS 80
+    /// The ellipsoid, if the datum is taken as WGS 84. Of PROJ's named datums, only these two are: GGRS87, on
+    /// GRS 80 as well, is hundreds of metres away
     fn ellipsoid(&self) -> Result<Ellipsoid, Proj4Error> {
         let datum = self.text("datum");
         let named = match (datum, self.text("ellps")) {
             (Some("WGS84"), _) | (None, Some("WGS84")) => Some(Ellipsoid::WGS84),
-            (Some("NAD83" | "GGRS87"), _) | (None, Some("GRS80")) => Some(Ellipsoid::GRS80),
+            (Some("NAD83"), _) | (None, Some("GRS80")) => Some(Ellipsoid::GRS80),
             (Some(_), _) | (None, Some(_)) => None,
             (None, None) => self.axes()?,
         };

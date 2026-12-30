@@ -30,7 +30,7 @@ impl Attitude {
     /// The attitude of a rotation made as `rotation` makes it. With M = Ry(a) · Rx(b) · Rz(c): M₁₂ = −sin b,
     /// M₁₀ / M₁₁ = tan c, M₀₂ / M₂₂ = tan a (rows, columns)
     #[must_use]
-    pub fn from_rotation(m: DMat3) -> Self {
+    pub(crate) fn from_rotation(m: DMat3) -> Self {
         let at = |row: usize, column: usize| m.col(column)[row];
 
         Self {

@@ -560,7 +560,7 @@ impl<A> Registry<A> {
 
     /// What a name was registered as, if it was
     #[must_use]
-    pub fn registered(&self, name: &str) -> Option<Named<&A>> {
+    pub(crate) fn registered(&self, name: &str) -> Option<Named<&A>> {
         let key = Self::key(name);
 
         self.named

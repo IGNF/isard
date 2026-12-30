@@ -150,15 +150,28 @@ fn code_of_text(text: &str) -> Option<u32> {
 
 /// Whether a file's altitudes are above the geoid unless the page says: in Lambert-93 (NGF-IGN69, NGF-IGN78 in
 /// Corsica) and the CC zones, or in a WKT whose altitudes are those a geoid grid lifts, by their EPSG code or their
-/// name (`data/geoid/grids.json`: Réunion 1989, Guadeloupe 1988…), or that names IGN69 or NGF
+/// name (`data/geoid/grids.json`: Réunion 1989, Guadeloupe 1988…), or that names IGN69 or NGF. A vertical CRS the WKT
+/// names decides over the code: Lambert-93 with heights above the ellipsoid is not lifted
 #[must_use]
 pub fn geoid_by_default(code: Option<u32>, wkt: Option<&str>) -> bool {
-    code.is_some_and(|c| matches!(c, 2154 | 9793 | 9794 | 3942..=3950 | 9822..=9830 | 9842..=9850))
-        || wkt.is_some_and(|text| {
-            contains(text, "IGN69")
-                || contains(text, "NGF")
-                || vertical(&wkt::parse_all(text)).is_some_and(is_lifted_by_a_geoid_grid)
-        })
+    if let Some(text) = wkt {
+        if contains(text, "IGN69") || contains(text, "NGF") {
+            return true;
+        }
+        if let Some(vertical) = vertical(&wkt::parse_all(text)).filter(|vertical| is_named(vertical)) {
+            return is_lifted_by_a_geoid_grid(vertical);
+        }
+    }
+
+    // The conic grids built in are France's, but the polar ones
+    code.and_then(Conic::from_epsg).is_some_and(|conic| !conic.is_polar())
+}
+
+/// Whether a vertical CRS says which one it is: some files only write that they have one ("unknown", "unnamed")
+fn is_named(vertical: &Node) -> bool {
+    let name = vertical.name().map(key).unwrap_or_default();
+
+    vertical.epsg_code().is_some() || !["", "unknown", "unnamed"].contains(&name.as_str())
 }
 
 /// Whether a vertical CRS's altitudes are those a geoid grid lifts
@@ -572,7 +585,23 @@ mod tests {
             r#"VERTCS["WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],UNIT["Meter",1.0]]"#,
         ] {
             assert!(!geoid_by_default(None, Some(vertical)), "{vertical}");
+            assert!(!geoid_by_default(Some(2154), Some(vertical)), "Lambert-93, {vertical}");
         }
+    }
+
+    #[test]
+    fn french_grids_are_above_the_geoid_unless_the_file_names_other_heights() {
+        // Lambert-93 and a CC zone of each realization; a polar grid, UTM and longitudes are not France's
+        for code in [2154, 9793, 9794, 3942, 3950, 9822, 9830, 9842, 9850] {
+            assert!(geoid_by_default(Some(code), None), "{code}");
+        }
+        for code in [3413, 32631, 4326] {
+            assert!(!geoid_by_default(Some(code), None), "{code}");
+        }
+
+        let unnamed = r#"VERT_CS["unknown",VERT_DATUM["unknown",2005],UNIT["metre",1]]"#;
+
+        assert!(geoid_by_default(Some(2154), Some(unnamed)));
     }
 
     #[test]

@@ -8,6 +8,7 @@
 //! origins and the exceptions' zones match the `mgrs` library (`proj4js/mgrs`).
 
 use crate::coordinate_text;
+use crate::crs::wrap_degrees;
 use crate::projection::{Ellipsoid, Transverse};
 use glam::DVec2;
 use std::fmt;
@@ -97,6 +98,9 @@ impl std::error::Error for MgrsError {}
 /// The UTM zone of a position, Norway's and Svalbard's exceptions included
 #[must_use]
 pub fn utm_zone(lon: f64, lat: f64) -> u32 {
+    // A longitude past 180° brought back, for the exceptions as for the strips
+    let lon = wrap_degrees(lon);
+
     if (56.0..64.0).contains(&lat) && (3.0..12.0).contains(&lon) {
         return 32;
     }
@@ -109,7 +113,7 @@ pub fn utm_zone(lon: f64, lat: f64) -> u32 {
         };
     }
 
-    // The 6° strips from 180° W, a longitude past 180° brought back
+    // The 6° strips from 180° W
     let strip = ((lon + 180.0).rem_euclid(360.0) / 6.0).floor() as u32 + 1;
 
     strip.min(60)
@@ -411,6 +415,9 @@ mod tests {
         assert_eq!(utm_zone(2.29, 48.86), 31);
         assert_eq!(utm_zone(5.33, 60.39), 32);
         assert_eq!(utm_zone(15.0, 78.0), 33);
+        // The same places, their longitudes a turn further
+        assert_eq!(utm_zone(365.33, 60.39), 32);
+        assert_eq!(utm_zone(375.0, 78.0), 33);
         assert_eq!(utm_zone(180.0, 0.0), 1);
         assert_eq!(utm_zone(-180.0, 0.0), 1);
         assert_eq!(utm_zone(179.99, 0.0), 60);
