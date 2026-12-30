@@ -8,8 +8,8 @@
 # - TypeScript's next major version, until TypeDoc supports it;
 # - iTowns, measured by the benchmark (apps/bench): a fixed version to compare against, raised by hand with new
 #   measurements;
-# - draco-core, wgpu and naga, milsymbol, ts-json-schema-generator's next major version and the mobile application's packages: their
-#   reasons below.
+# - draco-core, milsymbol, the next major versions of wgpu, naga and ts-json-schema-generator, and the mobile
+#   application's packages: their reasons below.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -31,9 +31,13 @@ updates:
       - dependency-name: web-sys
       # wgpu 31 asks every browser for limits Safari 26 does not know: no device there (#823, waiting)
       - dependency-name: wgpu
+        update-types: [version-update:semver-major]
       - dependency-name: wgpu-types
+        update-types: [version-update:semver-major]
       - dependency-name: wgpu-naga-bridge
+        update-types: [version-update:semver-major]
       - dependency-name: naga
+        update-types: [version-update:semver-major]
       # Its version is written whole in Cargo.toml: 2.7.1 decodes 2 % slower, raised by hand with a new measurement
       - dependency-name: draco-core
     groups:
