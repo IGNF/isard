@@ -10,6 +10,7 @@
  * value.
  */
 
+import { concatenated } from '../util/concatenated.ts';
 import type { Properties } from '../util/geojson.ts';
 import { isRecord } from '../util/guards.ts';
 import { type GeoArrowColumn, geoArrowColumn } from '../wasm/isard_features.js';
@@ -276,17 +277,9 @@ const concat = <T extends Numbers>(parts: readonly T[]): T => {
 
   if (parts.length === 1 && only) return only;
 
-  const out = new (Object.getPrototypeOf(parts[0] ?? new Float64Array(0)).constructor as new (n: number) => T)(
-    parts.reduce((sum, p) => sum + p.length, 0),
-  );
+  const Kind = Object.getPrototypeOf(parts[0] ?? new Float64Array(0)).constructor as new (length: number) => T;
 
-  parts.reduce((at, p) => {
-    out.set(p, at);
-
-    return at + p.length;
-  }, 0);
-
-  return out;
+  return concatenated(Kind, parts);
 };
 
 /** The rows' validity of a column's chunks, undefined without nulls */

@@ -6,6 +6,7 @@
 
 import { type Answer, moduleReady, type Running } from '../../decoding/task-modules.ts';
 import { modelUrl } from '../../decoding/tasks.ts';
+import { concatenated } from '../../util/concatenated.ts';
 import { fetchOk } from '../../util/fetch.ts';
 import { checkUrl } from '../../util/requests.ts';
 import initIfc, { IfcFile } from '../../wasm/isard_ifc.js';
@@ -81,19 +82,6 @@ const webIfc = (base: string): Promise<WebIfcApi> => {
   return loaded;
 };
 
-/** Arrays put one after the other */
-const joined = <T extends Float32Array | Uint32Array>(Kind: new (length: number) => T, parts: readonly T[]): T => {
-  const out = new Kind(parts.reduce((n, p) => n + p.length, 0));
-
-  parts.reduce((at, p) => {
-    out.set(p, at);
-
-    return at + p.length;
-  }, 0);
-
-  return out;
-};
-
 /** The parts of products `products` of an IFC file web-ifc opened (`model`) as web-ifc meshes them: each placed
  * geometry of a product, its product's IFC number, its color, its positions (metres, in the model's y-up frame turned
  * half a turn round y: its north toward +z, glTF's front) and its triangles, one after the other in flat arrays;
@@ -150,8 +138,8 @@ const meshIfc = (api: WebIfcApi, model: number, products: number[]) => {
     colors: Float32Array.from(colors),
     vertexCounts: Uint32Array.from(vertexCounts),
     indexCounts: Uint32Array.from(indexCounts),
-    positions: joined(Float32Array, positions),
-    indices: joined(Uint32Array, indices),
+    positions: concatenated(Float32Array, positions),
+    indices: concatenated(Uint32Array, indices),
     shift: Float64Array.from(api.GetCoordinationMatrix(model).slice(12, 15)),
   };
 };
@@ -170,10 +158,8 @@ export const runIfc = async (input: Uint8Array, base: string, { id, signal, more
   // web-ifc is imported from there
   checkUrl(base);
 
-  // Fetch priority: not yet in TypeScript's lib
-  const init: RequestInit & { priority?: 'high' | 'low' } = { signal, priority: 'high' };
   const [response, api] = await Promise.all([
-    fetchOk(modelUrl(input), init),
+    fetchOk(modelUrl(input), { signal, priority: 'high' }),
     webIfc(base),
     moduleReady('ifc', initIfc),
   ]);

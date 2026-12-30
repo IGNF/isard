@@ -40,7 +40,7 @@ const greyOverValues = async (url: string) => {
 };
 
 /**
- * The grid of a COG as the engine takes it (`addRaster`'s `grid`, `setTerrain`'s `cogs`): read from the file's head
+ * The grid of a COG as the engine takes it (`addRaster`'s `grid`, `setTerrain`'s `fileGrids`): read from the file's head
  * with its first tile (`open`, the file's URL absolute), its CRS's conversions the geodesy module's (`crs`, else the
  * CRS of the EPSG code its keys give), one sample colored by `ramp` (else grey; a relief reads its values: `false`)
  */

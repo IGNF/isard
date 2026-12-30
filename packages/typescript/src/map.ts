@@ -230,9 +230,7 @@ export class GeoMap extends GeoMapApi {
     this.addControls(options, widgets);
     // Its device asked for: the map started on a placeholder meanwhile, its layers created on the engine once it is
     // there (as after a device loss)
-    this.adopt(
-      await this.engines.create(this.canvas, () => this.requestRender(), this.settings, this.engines.nitfTile),
-    );
+    this.adopt(await this.engines.create(this.canvas, () => this.requestRender(), this.settings));
     // In their order, what they read downloaded first
     const loaded = await loadAll(this, layers);
 
@@ -433,8 +431,7 @@ export class GeoMap extends GeoMapApi {
         engine: () => this.engine,
         center: () => this.getCamera().center,
         elevationAt: (lonLat) => this.elevationAt(lonLat),
-        // Along a controller's ray, no screen point: a custom layer's object is not asked for
-        featureAt: (hit) => this.featureHit(hit, [Number.NaN, Number.NaN]),
+        featureAt: (hit) => this.featureHit(hit),
         pause: (paused) => {
           this.#immersive = paused;
           if (!paused) this.requestRender();
@@ -528,7 +525,7 @@ export class GeoMap extends GeoMapApi {
     if (this.gone) return;
 
     const engine = await this.engines
-      .create(this.canvas, () => this.requestRender(), this.settings, this.engines.nitfTile, report)
+      .create(this.canvas, () => this.requestRender(), this.settings, report)
       .catch((error: unknown) => {
         report(new Error('isard: no new WebGPU device after the GPU was lost, the map left blank', { cause: error }));
       });
@@ -1017,14 +1014,14 @@ export class GeoMap extends GeoMapApi {
     return found;
   }
 
-  /** A hit at `point` with its layer handle and feature (a custom layer's: what its `pick` answers there); undefined
-   * if the layer is gone */
-  private featureHit(hit: PickHit, point: Point): FeatureHit | undefined {
+  /** A hit at `point` with its layer handle and feature (a custom layer's: what its `pick` answers there; none
+   * without a point, along a controller's ray); undefined if the layer is gone */
+  private featureHit(hit: PickHit, point?: Point): FeatureHit | undefined {
     const layer = this.layers.find((l) => l.id === hit.layer);
 
     if (!layer) return undefined;
     if (layer instanceof CustomLayer) {
-      const object = layer.pickAt(point);
+      const object = point && layer.pickAt(point);
 
       return { layer, index: hit.index, feature: undefined, ...(object !== undefined && { object }) };
     }
@@ -1253,7 +1250,8 @@ export class GeoMap extends GeoMapApi {
    * An image for the symbol layers' icons (`icon: name`), as MapLibre's `addImage`: its pixels (an image, a canvas,
    * `ImageData`, or RGBA bytes with their size), `pixelRatio` 2 for an image drawn at twice its CSS size; `sdf` for a
    * signed distance field drawn in the `iconColor`; `stretchX`, `stretchY` and `content` for an icon stretched around its
-   * text. An image of the same name is replaced
+   * text. An image of the same name is replaced; it takes a new place in the atlas, the old one lost: not made to be
+   * redrawn again and again
    */
   addImage(
     name: string,
@@ -1362,9 +1360,7 @@ export class GeoMap extends GeoMapApi {
    * of the frame (`frame.matrixAt`); under `before` if given. A three.js scene: `isard/three`
    */
   addCustomLayer(layer: CustomLayerInterface, options: { before?: Layer } = {}): CustomLayer {
-    const custom = new CustomLayer(this, layer, this, (lon, lat, altitude) =>
-      this.engines.customMatrix(lon, lat, altitude),
-    );
+    const custom = new CustomLayer(this, layer, (lon, lat, altitude) => this.engines.customMatrix(lon, lat, altitude));
 
     return this.place(custom, options.before);
   }
