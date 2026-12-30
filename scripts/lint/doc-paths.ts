@@ -37,18 +37,17 @@ const filesOf = (dir: string, matches: RegExp): string[] =>
   });
 
 /** The paths under `.claude/` a text cites, without the punctuation after them */
-export const localPaths = (text: string): string[] =>
-  [...text.matchAll(LOCAL)].map((match) => match[0].replace(/[./]+$/, ''));
+const localPaths = (text: string): string[] => [...text.matchAll(LOCAL)].map((match) => match[0].replace(/[./]+$/, ''));
 
 /** The paths a text cites from the root, without the punctuation after them; the patterns left out */
-export const citedPaths = (text: string): string[] =>
+const citedPaths = (text: string): string[] =>
   [...text.matchAll(PATH)]
     .filter((match) => !/[<*{]/.test(text[(match.index ?? 0) + match[0].length] ?? ''))
     .map((match) => match[0].replace(/[./]+$/, ''))
     .filter((path) => !WRITTEN.test(path));
 
 /** The comment a source opens with: what the file is, and the files it names */
-export const headerOf = (text: string): string =>
+const headerOf = (text: string): string =>
   /^(?:\/\*\*[\s\S]*?\*\/|(?:\/\/!.*\n?)+|"""[\s\S]*?""")/.exec(text)?.[0] ?? '';
 
 /** A header naming a commit to check out cites files as they were there */

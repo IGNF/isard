@@ -47,7 +47,7 @@ separately** (a wasm module downloaded only when the map uses it, like `lidar`, 
 ## 4. The example and the docs
 
 - An example in `examples/<name>/` in **four versions** (TypeScript, React, Python, web component), that
-  the visual tests compare; its network fixtures; its thumbnail.
+  the visual tests compare (React's is only compiled: open it); its network fixtures; its thumbnail.
 - The layer's or format's page in `docs/`, `api.md`, the sidebar (skill `docs-up-to-date`).
 - A public option, setter or getter is declared in Rust and generated (skill `generated-api`): `bun run build` runs
   `bun run api`, which writes the TypeScript facade, React, the web component and Python again; never edit those by

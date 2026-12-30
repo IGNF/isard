@@ -34,14 +34,14 @@ why, links to the neighboring pages, no mention of AI.
 ## 2. A new or changed example
 
 An example has four versions (`examples/<slug>/main.ts`, `examples/react/<slug>/`, `examples/python/<slug>.py`,
-`examples/element/<slug>/`), compared by the visual tests. For the docs:
+`examples/element/<slug>/`); the visual tests compare them, but for React's, which is only compiled. For the docs:
 
 - `docs/examples/<slug>.md`: a paragraph, `<LiveExample slug="…" />`, the `code-group` of the four versions (copy
   the shape of a neighboring page, e.g. `viewshed.md`);
-- `docs/.vitepress/config.ts`: the `examples` array (the sidebar, in the order of the examples page);
-- `docs/examples/index.md`: its line in its category's table (link and one sentence);
-- the thumbnail: `cd apps/mobile && bun run thumbnails <slug>` (`apps/mobile/assets/thumbs/<slug>.jpg`, used by
-  the home page's atlas);
+- `docs/examples/catalog.ts`: its entry (the gallery, the sidebar and the indexes come from there), then
+  `bun run docs:examples`;
+- its thumbnail, `bun run docs:thumbs <slug>` (`docs/public/thumbs/<slug>.webp`); the phone application's,
+  `cd apps/mobile && bun run thumbnails <slug>` (`apps/mobile/assets/thumbs/<slug>.jpg`);
 - a new example: `bun run test:visual <slug> --record` (its fixtures and its baseline; always with the slug:
   without it, recording rewrites the whole set).
 

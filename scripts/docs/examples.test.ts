@@ -2,6 +2,8 @@
 import { describe, expect, test } from 'bun:test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { ACTIONS, STEPS } from '../../docs/.vitepress/theme/example-calls.ts';
+import calls from '../../docs/examples/calls.json';
 import { CATEGORIES, EXAMPLES } from '../../docs/examples/catalog.ts';
 import { INDEX, indexHtml, README, readme } from './examples-index.ts';
 
@@ -31,6 +33,12 @@ describe('the examples catalog', () => {
       expect(CATEGORIES).toContain(category);
       expect(description.length).toBeGreaterThan(0);
     });
+  });
+
+  test('what each calls is said in words on its page', () => {
+    const called = [...new Set(Object.values(calls).flatMap(({ api }) => api))];
+
+    expect(called.filter((name) => !(name in ACTIONS && name in STEPS))).toEqual([]);
   });
 
   test("the examples' index and README written from it (bun run docs:examples)", () => {

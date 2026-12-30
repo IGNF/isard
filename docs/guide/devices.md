@@ -86,7 +86,7 @@ Intel or AMD) and a phone have far less. Which one to cut depends on the map:
 - **Many pixels** (a high-density screen, a phone): `quality: 'medium'` draws at most 1.5 device pixels a CSS pixel,
   `'low'` one. On a phone this is the largest gain, in time and in memory.
 - **Layers drawn many times over the same pixels** (a network's wide halo over a region, translucent fills): this is
-  where multisampling costs the most, each blended pixel written four times. `antialias: false` removes it: geo-reach,
+  where multisampling costs the most, each blended pixel written four times. `antialias: false` removes it: an IGN application,
   the network of Île-de-France with a halo 46 px wide, went from 21 to 53 frames a second on an Intel UHD.
 - **A mostly opaque map** (a basemap, buildings, 3D Tiles): each pixel is written about once, and multisampling costs
   little. Keep it: it smooths the edges of the 3D surfaces.

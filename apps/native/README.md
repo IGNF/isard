@@ -247,9 +247,13 @@ On the web only ([#516](https://github.com/IGNF/isard/issues/516)):
 
 Not shown by this application, though the engine draws them natively: of Liberty's style, only its buildings (in 3D)
 and its labels with their icons, over a raster basemap; its roads, water and land use are not drawn as geometry. The
-SDK's generated roofs and the data of Bâtiments 3D are not offered either.
+SDK's generated roofs and the data of Bâtiments 3D are not offered either. No option sets a raster layer's settings, a
+mask, the swipe or volumes: the picture tests draw them natively (`tests/scenes/wgpu_map.rs`).
 
 ## Its tests
+
+The checks of a pull request run on Linux: the code for Apple's systems (the Metal backend, AVFoundation) is compiled and
+tested on a Mac only, by `cargo test -p isard-native`. Run it before merging a change that reaches it.
 
 `tests/wgpu.rs` draws the native scenes headless through the application's map (`NativeMap`) on wgpu and compares them with `data/pictures/`
 (`ISARD_NATIVE_UPDATE=1` writes them); `tests/metal.rs` draws the same scenes on Metal without wgpu, held to the same

@@ -1,6 +1,8 @@
 # Technique crates
 
-How to draw or compute, without knowing what a map is: no longitude, no date, no data format, no MapLibre style. A
+How to draw or compute, without knowing what a map is: no longitude, no date, no data
+format with a map's meaning, no MapLibre style. The grids of values (`isard-data::grids`) are the exception: their axes may
+be longitudes and latitudes. A
 technique crate depends only on the technique and the systems (`scripts/lint/dependency-rule.ts`); it receives values
 from the domain (a light direction, a delta, typed arrays), never imports it.
 

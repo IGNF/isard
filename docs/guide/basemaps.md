@@ -339,7 +339,8 @@ map.setMaxPitch(78);
 
 What is left out takes isard's own defaults, those written above with `skyHorizonBlend: 0.6` and `horizonFogBlend: 0.7`.
 MapLibre's are `#88C6FC`, `#ffffff`, `#ffffff`, a `skyHorizonBlend` of 0.8 and a `fogGroundBlend` of 0.5: write them
-out to keep a sky made for MapLibre. `horizonFogBlend` is isard's own: how slowly the horizon turns into the fog below it.
+out to keep a sky made for MapLibre. `horizonFogBlend` has isard's own meaning, how slowly the horizon
+turns into the fog below it: MapLibre's `horizon-fog-blend` mixes the two colors, its value does not carry over.
 
 On the globe, stars and an atmosphere halo surround the Earth (`sky: false` to turn them off).
 

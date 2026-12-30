@@ -29,6 +29,9 @@ from the network:
 | The labels' fonts of the symbol layers                                               | tiles.openfreemap.org                | `glyphs`                                                       |
 | web-ifc (IFC models)                                                                | cdn.jsdelivr.net                     | `webIfc`                                                       |
 | The relief (`terrain: true`)                                                         | s3.amazonaws.com                     | `terrain: { url, encoding }`                                   |
+| The relief of the Moon and Mars (`terrain: true`)                                    | trek.nasa.gov                        | `terrain: { url }`                                             |
+| Panoramax's photos (the `panoramax…` functions)                                      | panoramax.ign.fr                     | their `api`                                                    |
+| The IGN's Bâtiments 3D (`batiments3d()`)                                             | prd-ign-mut-bat3.s3.sbg.io.cloud.ovh.net | its `url`                                                  |
 | The Géoplateforme's services (`ign-*` basemaps, the `isard/geoplateforme` functions) | data.geopf.fr                        | the network's own copies, given as a raster's `url` or a style |
 
 isard's own files (its engines, modules and workers, the Draco and KTX2 decoders among them) are served next to its

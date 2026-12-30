@@ -307,7 +307,7 @@ map.addRaster({
 });
 ```
 
-The vector basemaps are drawn this way, in workers. In Python, this needs page-side code: see `js()` in [The whole API](../python/api).
+The vector basemaps are not drawn this way: the engine draws them as geometry ([basemaps](../guide/basemaps)). In Python, this needs page-side code: see `js()` in [The whole API](../python/api).
 
 ## Equirectangular tiles
 

@@ -18,7 +18,7 @@ import pkg from 'isard/package.json' with { type: 'json' };
 import { reproject } from 'isard/projections';
 import { NavigationControl } from 'isard/ui';
 import { Bridge } from './bridge.ts';
-import { Layers, readFeatures } from './layers.ts';
+import { type Entry, Layers, readFeatures } from './layers.ts';
 import {
   type AddMessage,
   type Bounds,
@@ -89,22 +89,25 @@ const fit = (bounds: Bounds, padding = 40, duration = 0): void => {
 /** The host fitted the view itself (a camera, bounds): a file read later does not move it */
 let hostFitted = false;
 
-/** Fits the view to a file's layer once it is read, unless the host fitted it */
-const fitWhenRead = (id: string): void => {
+/** Asks a layer's entry again until `done` finds in it what it waits for, for 30 s at most: its data is still read */
+const askUntil = (id: string, done: (entry: Entry) => boolean): void => {
   const start = Date.now();
   const poll = () => {
     const entry = layers.entries.get(id);
 
-    if (entry?.bounds) {
-      if (!hostFitted) fit(entry.bounds);
-
-      return;
-    }
-    if (entry && !entry.error && Date.now() - start < 30_000) setTimeout(poll, 300);
+    if (entry && !done(entry) && !entry.error && Date.now() - start < 30_000) setTimeout(poll, 300);
   };
 
   poll();
 };
+
+/** Fits the view to a file's layer once it is read, unless the host fitted it */
+const fitWhenRead = (id: string): void =>
+  askUntil(id, ({ bounds }) => {
+    if (bounds && !hostFitted) fit(bounds);
+
+    return bounds !== undefined;
+  });
 
 /** Applies a host message */
 const apply = (message: HostMessage): void => {
@@ -195,7 +198,7 @@ map.on('click', async ({ point, lonLat }) => {
 
 // ── Files ──
 
-/** The ids given, those of the files still being read among them */
+/** The ids given to files still being read */
 const given = new Set<string>();
 
 /** A layer id from a file name, unique */
@@ -342,6 +345,9 @@ const addSource = async (name: string, source: File | string, at?: LonLat): Prom
     }
   } catch (error) {
     report(error instanceof Error ? error.message : String(error), id);
+  } finally {
+    // Read or refused: a layer added holds its id itself, another file may take it otherwise
+    given.delete(id);
   }
 };
 
@@ -354,28 +360,21 @@ const fetchOk = async (url: string): Promise<Response> => {
 };
 
 /** Goes to a point cloud once its head is read */
-const flyToCloud = (id: string): void => {
-  const start = Date.now();
-  const poll = () => {
-    const entry = layers.entries.get(id);
-    const cloud = entry?.handles[0];
+const flyToCloud = (id: string): void =>
+  askUntil(id, (entry) => {
+    const cloud = entry.handles[0];
     const info = cloud instanceof PointCloudLayer ? cloud.info() : undefined;
 
-    if (info) {
-      map.easeTo({ center: info.center, zoom: 16, pitch: 50 }, 800);
+    if (!info) return false;
+    map.easeTo({ center: info.center, zoom: 16, pitch: 50 }, 800);
 
-      const [lon, lat] = info.center;
+    const [lon, lat] = info.center;
 
-      // Some 500 m round its center: what is read first gives no extent
-      if (entry) entry.bounds = [lon - 0.005, lat - 0.005, lon + 0.005, lat + 0.005];
+    // Some 500 m round its center: what is read first gives no extent
+    entry.bounds = [lon - 0.005, lat - 0.005, lon + 0.005, lat + 0.005];
 
-      return;
-    }
-    if (entry && !entry.error && Date.now() - start < 30_000) setTimeout(poll, 300);
-  };
-
-  poll();
-};
+    return true;
+  });
 
 /** A Shapefile's parts dropped together (`.shp`, `.dbf`, `.prj`, `.cpg`): read as one layer */
 const addShapefileParts = async (shp: File, parts: File[]): Promise<void> => {
@@ -399,6 +398,9 @@ const addShapefileParts = async (shp: File, parts: File[]): Promise<void> => {
     if (entry.bounds) fit(entry.bounds);
   } catch (error) {
     report(error instanceof Error ? error.message : String(error), id);
+  } finally {
+    // Read or refused: a layer added holds its id itself, another file may take it otherwise
+    given.delete(id);
   }
 };
 

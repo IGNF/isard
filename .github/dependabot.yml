@@ -13,7 +13,8 @@
 version: 2
 updates:
   - package-ecosystem: github-actions
-    directory: /
+    # The workflows, and the steps they share
+    directories: [/, /.github/actions/setup]
     schedule:
       interval: weekly
     groups:

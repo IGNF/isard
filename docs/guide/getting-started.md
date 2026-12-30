@@ -28,7 +28,7 @@ data that needs it (`isard_tiles3d_bg.wasm`, a 3D tile's content decoded for the
 `isard_ktx2_bg.wasm` decoding Draco geometry and transcoding KTX2 images, loaded with the first of them;
 `isard_points_bg.wasm`, the LAZ decoder of point clouds, and `isard_potree_bg.wasm` for Potree's Brotli nodes;
 `isard_sog_bg.wasm` for SOG splats; `isard_collada_bg.wasm` for COLLADA models; `isard_vector_tiles_bg.wasm`, the vector tiles read, styled and cut; `isard_archives_bg.wasm`
-for the tiles of PMTiles archives and MBTiles files; `isard_nitf_bg.wasm` for NITF files;
+for the tiles of PMTiles archives, MBTiles files, GeoPackages and COGs; `isard_nitf_bg.wasm` for NITF files;
 `isard_grid_bg.wasm`, GRIB2 and NetCDF files, with the first file `map.readGrids` reads or the first streets'
 wind; `isard_coordinate_grids_bg.wasm`, the MGRS grid and the CRS grids, with the first `addMgrsGrid` or `addCrsGrid`; `isard_report_bg.wasm`, the reading of a `map.report()`, with the first one) and one worker, `decoder.worker.js`, which prepares the vector tiles, 3D Tiles, models and point clouds. It draws through WebGPU, which current browsers give on most computers
 ([WebGPU on the computers](./devices#webgpu-on-the-computers)).

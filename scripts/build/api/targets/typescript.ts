@@ -23,7 +23,6 @@ import {
   joined,
   kebab,
   lowerFirst,
-  NONE,
   namedUnions,
   relativeImport,
   text,
@@ -2156,7 +2155,5 @@ export const typescript: Target = {
     ];
   },
 };
-
-export { NONE };
 
 export default typescript;

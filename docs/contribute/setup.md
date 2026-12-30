@@ -28,11 +28,14 @@ git clone git@github.com:IGNF/isard.git      # or https://github.com/IGNF/isard.
 cd isard
 bun install
 bun run setup:git    # once: the merge driver that merges CHANGELOG.md entry by entry
-bun run setup:agents # once: the code assistants' folders linked to .agents (AGENTS.md)
+bun run setup:agents # once, with a code assistant: its folders linked to .agents (AGENTS.md)
 bun run build        # the engine (WebGPU), the modules, the package, the demo, the examples
 bun run test         # the Rust tests, then the package's
 bun run dev          # the demo on http://127.0.0.1:5180, the examples on /examples/
 ```
+
+Before the first build, an editor shows errors everywhere in the TypeScript: the package's entry points, the `*.api.ts`
+and the modules' declarations are made by it and are not in git.
 
 The first build compiles wgpu and the crates: several minutes. The next ones only what changed. The server listens on
 127.0.0.1, not `localhost`: on the IGN network, `localhost` goes through the proxy. Served locally, the examples of the IGN's
@@ -78,4 +81,8 @@ bun run check                      # build, lint, typecheck, test, test:tools, t
 bun run check --visual             # and the visual tests
 ```
 
-`bun run check` ends with a table of what passed. Before a pull request, it is what the checks will say.
+`bun run check` ends with a table of what passed. Before a pull request, it is what the checks will say, but for
+three steps they alone run: the fuzz targets compiled, the dependencies' licences and vulnerabilities (cargo-deny), the bill
+of materials.
+
+One test at a time: [Debugging, and running one test](./debugging#running-one-test).

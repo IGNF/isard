@@ -178,16 +178,18 @@ with `main`'s (`--browser=firefox` in Firefox); the pitfalls met are in `binding
 
 ## The examples' four versions
 
-Each example is written four times: in TypeScript (`examples/<slug>/main.ts`), React (`examples/react/<slug>`),
+Each example is written up to four times: in TypeScript (`examples/<slug>/main.ts`), React (`examples/react/<slug>`),
 Python (`examples/python/<slug>.py`) and as a web component
 (`examples/element/<slug>`: its page with `<isard-map>`, its simple options as attributes, and the TypeScript script
 awaiting the map from it), each as one would write it,
-its values in the code (a reader of the docs sees them where they act). They are kept in step by the visual tests
-(`bun run test:visual`): each example is drawn offline from recorded data, and its Python version (the script's state
+its values in the code (a reader of the docs sees them where they act). What one of them cannot do is left out: no
+Python where the page's own code is the subject (three.js, an immersive session), for instance. All but the React version
+are kept in step by the visual tests (`bun run test:visual`): each example is drawn offline from recorded data, and its Python version (the script's state
 replayed by the notebook widget, its WFS answered from the same recordings) and its web component version are drawn
 too and compared with the TypeScript version's picture. A change of an example made in one version only fails, naming
 the version that drifted (`<slug>.python`, `<slug>.element`). The animated ones (the wind's, drawn at a fixed time in
-TypeScript and its web component only) are left out of the Python comparison.
+TypeScript and its web component only) are left out of the Python comparison. The React version is compiled, not drawn:
+open it after a change of its example (`/examples/react/<slug>/` of `bun run dev`).
 
 An example is listed once, in `docs/examples/catalog.ts` (its title, category, description, the version it came
 with): the gallery of the site, its sidebar, `examples/index.html` and the tables of `examples/README.md` come from

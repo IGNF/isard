@@ -12,6 +12,7 @@ Run together by `bun run lint` (after biome, before Cargo's fmt and clippy); eac
 | `inline-tests.ts` | `bun scripts/lint/inline-tests.ts --check` (without `--check`: moves them back) | Rust unit tests inline at the end of their module |
 | `doc-paths.ts` | `bun scripts/lint/doc-paths.ts` | every path the docs cite from the root (`crates/…`, `packages/…`, `scripts/…`…) exists, or from a README's own folder; none is under `.claude/`, local to a machine |
 | `doc-sizes.ts` | `bun scripts/lint/doc-sizes.ts` | the modules' sizes the docs quote (`docs/architecture.md`, the README) within 10 % of their budgets in `scripts/build/size.ts` |
+| `widgets.ts` | `bun scripts/lint/widgets.ts` | the widgets (`packages/ui`) import isard's public API, React and each other only |
 
 Reading the output: a rule that holds prints one line saying what it checked (`map-surface.ts` prints nothing); one that does not lists each offence
 (the file, what is wrong, what the rule asks) and exits 1. Why each rule: [docs/contribute/domain.md](../../docs/contribute/domain.md).

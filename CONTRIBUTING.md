@@ -55,7 +55,7 @@ table of the trades: [Trades, and where their code lives](https://ideal-adventur
    the package's `test/` (`packages/typescript/test/<trade>/`; the scripts' and the Python widget's beside them, in
    `scripts/` and `packages/python/js/`), the Python ones in `packages/python/tests/`. A new feature comes with its
    tests, its docs page and, when it shows on a map, an example: in its four versions (TypeScript, React, Python, web
-   component), which the visual tests compare (see Develop and release).
+   component), which the visual tests compare but for React's, only compiled (see Develop and release).
 4. Commit messages say what changed, as a sentence; describe the change in `CHANGELOG.md` under `[Unreleased]`.
 
 ## Before merging into `main`

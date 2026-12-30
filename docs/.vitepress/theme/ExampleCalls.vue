@@ -2,6 +2,7 @@
 import { withBase } from 'vitepress';
 import { computed } from 'vue';
 import calls from '../../examples/calls.json';
+import { ACTIONS, STEPS, type Who } from './example-calls.ts';
 
 /** What an example does and where its data comes from, from `docs/examples/calls.json` (`bun run docs:calls`), in
  * words a reader who does not code follows: whether it needs another library than isard, then each function it
@@ -18,198 +19,12 @@ interface Calls {
 
 const props = defineProps<{ slug: string }>();
 
-/** What each function does, in plain words */
-const ACTIONS: Record<string, string> = {
-  'GeoMap.create': 'Opens a map',
-  addCircles: 'Draws points as circles',
-  addCustomLayer: 'Draws its own 3D scene',
-  addExtrusions: 'Raises buildings in 3D',
-  addFills: 'Colors areas',
-  addFlow: 'Animates a wind or a current',
-  addGround: 'Paints the ground with its own shader',
-  addLines: 'Draws lines',
-  addModels: 'Places 3D models',
-  addNetwork: 'Draws a network of roads',
-  addPanoramas: 'Shows street-level panoramas',
-  addPhoto: 'Lays a photo over the scene',
-  addPointCloud: 'Adds a point cloud',
-  addRaster: 'Adds an image layer (photos, maps, relief)',
-  addSplats: 'Places a file of Gaussian splats',
-  addSymbols: 'Writes labels and icons',
-  addTiles3d: 'Adds a 3D city or object',
-  followWfs: 'Follows a WFS as the map moves',
-  readGrids: 'Reads weather data',
-  lidarHdFiles: 'Finds the LiDAR HD files in view',
-  play: "Runs the map's clock",
-  report: 'Measures where the time goes',
-  setTerrain: 'Adds the relief',
-  addStreetWind: 'Computes the wind in the streets',
-  vectorTiles: 'Adds a vector map',
-  vectors: 'Draws the map as shapes (not images)',
-  vpcFiles: 'Reads a virtual point cloud',
-};
-
-/** Who does a step: the page's TypeScript, a worker, the engine on the GPU, or another library */
-type Who = 'page' | 'engine' | 'decoding' | 'gpu' | 'web-ifc' | 'three.js';
-
-/** Each function, step by step: who does what, in plain words */
-const STEPS: Record<string, [Who, string, string?][]> = {
-  'GeoMap.create': [
-    ['page', 'sets up the map, its camera and the mouse and touch gestures'],
-    ['gpu', 'draws the sky, the globe and the ground at each frame'],
-  ],
-  addRaster: [
-    ['page', 'asks the server for the image tiles in view, finer as you zoom in'],
-    ['gpu', 'drapes them over the ground, the relief included'],
-  ],
-  setTerrain: [
-    [
-      'decoding',
-      'downloads the relief tiles and turns their pixels into heights',
-      'decoder.worker.js · relief/terrain.ts',
-    ],
-    ['gpu', 'raises the ground to them, the images draped over'],
-  ],
-  vectorTiles: [
-    ['decoding', 'downloads the vector tiles and reads their style', 'decoder.worker.js · isard_vector_tiles_bg.wasm'],
-  ],
-  vectors: [
-    [
-      'decoding',
-      'cuts the vector tiles into shapes: areas, lines, buildings, labels',
-      'decoder.worker.js · isard-layers · isard_vector_tiles_bg.wasm',
-    ],
-    ['gpu', 'draws the shapes in 3D, sharp at any zoom'],
-  ],
-  addLines: [
-    ['engine', 'turns the lines into strips of triangles'],
-    ['gpu', 'draws them with their width and color'],
-  ],
-  addCircles: [
-    ['engine', 'places one circle at each point'],
-    ['gpu', 'draws them all in one go'],
-  ],
-  addFills: [
-    ['engine', 'cuts the areas into triangles'],
-    ['gpu', 'colors them over the ground'],
-  ],
-  addExtrusions: [
-    ['engine', 'raises each footprint into walls and a roof'],
-    ['gpu', 'draws the buildings with light and shadows'],
-  ],
-  addSymbols: [
-    ['engine', 'places the labels and icons so they do not overlap'],
-    ['gpu', 'draws their text and images'],
-  ],
-  addTiles3d: [
-    [
-      'engine',
-      'reads the tileset and picks the tiles the view needs, coarser far away',
-      'isard-layers in isard_webgpu_bg.wasm',
-    ],
-    [
-      'decoding',
-      'downloads each tile and unpacks it: meshes, compressed geometry and textures',
-      'decoder.worker.js · isard-layers · isard_tiles3d_bg.wasm',
-    ],
-    ['gpu', 'draws the tiles, the finer ones replacing the coarser'],
-  ],
-  addSplats: [
-    [
-      'decoding',
-      'downloads the SOG file and decodes its images into millions of splats',
-      'decoder.worker.js · isard-layers (sog) · isard_sog_bg.wasm',
-    ],
-    ['gpu', 'sorts the splats back to front and blends them'],
-  ],
-  addPointCloud: [
-    [
-      'engine',
-      'reads the index of the file and picks the parts the view needs',
-      'isard-layers (lidar) in isard_webgpu_bg.wasm',
-    ],
-    [
-      'decoding',
-      'downloads each part and decompresses its points (LAZ)',
-      'decoder.worker.js · isard-layers (lidar) · isard_points_bg.wasm',
-    ],
-    ['gpu', 'draws the points with their colors'],
-  ],
-  addModels: [
-    [
-      'decoding',
-      'downloads the 3D models and unpacks them',
-      'decoder.worker.js · isard-layers · isard_tiles3d_bg.wasm',
-    ],
-    ['gpu', 'draws each copy where it is placed'],
-  ],
-  readGrids: [
-    [
-      'decoding',
-      'reads the weather files (GRIB2, NetCDF) into grids of values',
-      'decoder.worker.js · isard-layers · isard_grid_bg.wasm',
-    ],
-    ['gpu', 'colors the map from them'],
-  ],
-  addFlow: [['gpu', 'moves thousands of particles along the wind, on the graphics card']],
-  addGround: [['gpu', "paints the ground with the example's own shader"]],
-  addNetwork: [
-    ['engine', 'cuts the network into pieces it can show or hide quickly'],
-    ['gpu', 'draws the roads with their widths'],
-  ],
-  addPanoramas: [
-    ['page', 'downloads the photos around the camera'],
-    ['gpu', 'draws them as a sphere you look out from'],
-  ],
-  addPhoto: [
-    ['page', 'downloads the photo and the camera it was taken from'],
-    ['gpu', 'projects it onto the scene'],
-  ],
-  addCustomLayer: [['three.js', "draws its own scene with the map's graphics card and camera"]],
-  addStreetWind: [
-    [
-      'decoding',
-      'lays the streets and buildings on a grid and works out the wind between them',
-      'decoder.worker.js · fields/street_wind.rs',
-    ],
-    ['gpu', 'animates it along the streets'],
-  ],
-  lidarHdFiles: [
-    [
-      'decoding',
-      'finds the LiDAR HD files over the view in the vector tiles of their footprints',
-      'isard-layers · lidar/files',
-    ],
-  ],
-  vpcFiles: [
-    [
-      'engine',
-      'reads the virtual point cloud (VPC) and opens the files it gathers in view',
-      'isard-layers · lidar/files',
-    ],
-  ],
-  play: [
-    ['page', 'moves the time on each frame, and tells the layers that follow it', 'map/clock.ts'],
-    [
-      'engine',
-      "shows what follows the time: another time's tiles over the old ones, models along their paths",
-      'isard-bindings-engine · cartography/raster.rs · city/models.rs',
-    ],
-  ],
-  report: [
-    ['page', 'records the frames, the downloads and the stalls for a few seconds', 'map/report.ts'],
-    ['gpu', 'times each layer on the graphics card', 'isard-bindings-engine · engine/timing.rs'],
-    ['page', 'names what holds the map back, and what to do', 'map/report.ts'],
-  ],
-};
-
 /** Who, for the developers: the code that does it (its crate, its file) */
 const WHO: Record<Who, { name: string; code: string }> = {
   page: { name: 'isard', code: 'packages/typescript (TypeScript)' },
   engine: { name: 'isard engine', code: 'isard-bindings-engine + isard-map · isard_webgpu_bg.wasm' },
   gpu: { name: 'graphics card', code: 'isard-bindings-engine · WebGPU' },
   decoding: { name: 'in the background', code: 'decoder.worker.js' },
-  'web-ifc': { name: 'web-ifc', code: 'web-ifc (loaded only when needed)' },
   'three.js': { name: 'three.js', code: 'three (included with the example)' },
 };
 
@@ -333,11 +148,9 @@ const steps = computed(() =>
 .box.step.gpu {
   border-color: var(--vp-c-brand-soft);
 }
-.box.step.basemap,
 .box.step.decoding {
   border-style: dashed;
 }
-.box.step.web-ifc,
 .box.step.three\.js {
   border-color: var(--vp-c-yellow-1);
 }

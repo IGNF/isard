@@ -66,7 +66,7 @@ const HAND_WRITTEN: Record<string, readonly string[]> = {
     'readFeatures',
     'quality',
   ],
-  // Still to declare in Rust (27.7c's leftovers): each one leaves this list once generated
+  // Still to declare in Rust: each one leaves this list once generated
   undeclared: [
     'follow',
     'memory',

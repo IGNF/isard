@@ -8,6 +8,9 @@ asks of its host is behind ports (`isard_layers::xyz::host`, the browser's in `c
 
 ## A frame at a glance
 
+Its seven steps and why they are in that order: [the architecture decisions](../../docs/contribute/decisions.md#the-frame). A
+setter does not ask for a frame when the SDK's generated method does it after calling it (`requestRender`).
+
 ```mermaid
 flowchart TB
   camera["camera moved, tile arrived → redraw"] --> results

@@ -10,7 +10,7 @@ its size budget; the sizes, and when each is loaded, side by side: `docs/archite
 | `isard-bindings-geodesy` | [`geodesy/`](geodesy/) | `isard_geodesy_bg.wasm`, embedded in the package | the SDK's built-in CRSs (`packages/typescript/src/geodesy/module.ts`) on `isard-geodesy`'s projections |
 | `isard-bindings-report` | [`report/`](report/) | `isard_report_bg.wasm`, fetched by the page with the first `GeoMap.report` | what a report recorded read, JSON in and out (`isard-map::report`, `analyseRecording`; `packages/typescript/src/map/report.ts`), so that the engine every page downloads does not hold it |
 | `isard-bindings-services` | [`services/`](services/) | `isard_services_bg.wasm`, fetched by the page with the first service asked, or at idle beside a search box | the SDK's remote services on `isard-services`: their requests written (`…Urls`) and their answers read (`read…`, numbers in a `Float64Array` and texts joined in a string), the page downloading them between the two with its own `fetch`: geocoding, reverse geocoding, routes, isochrones, altitudes, WMTS capabilities, OGC API collections; their SDK functions generated from the declarations here (`services/services.api.ts`) |
-| `isard-bindings-archives` | [`archives/`](archives/) | `isard_archives_bg.wasm`, loaded by the page or a worker with the first `pmtiles://`, `mbtiles://`, `gpkg://` or `cog://` file | the tiles of PMTiles archives, MBTiles files and GeoPackage tile tables read in place by range requests through the `Fetch` port of `isard-system::web` and decompressed (`readArchiveTile`, `describeArchive`, `geoPackageTiles`: `isard-layers::xyz::archive`), a Cloud-Optimized GeoTIFF's grid, images and values (`describeCog`, `readCogTile`, `readCogValues`, `cogValueRange`: `isard-layers::xyz::cog`; the page's request rules: `setRequestHeaders`, `setUrlCheck`) |
+| `isard-bindings-archives` | [`archives/`](archives/) | `isard_archives_bg.wasm`, loaded by the page or a worker with the first `pmtiles://`, `mbtiles://`, `gpkg://` or `cog://` file | the tiles of PMTiles archives, MBTiles files and GeoPackage tile tables read in place by range requests through the `Fetch` port of `isard-system::web` and decompressed (`readArchiveTile`, `describeArchive`, `geoPackageTiles`: `isard-layers::xyz::archive`), a Cloud-Optimized GeoTIFF's grid, images and values (`describeCog`, `readCogTile`, `readFileValues`, `cogValueRange`: `isard-layers::xyz::cog`; the page's request rules: `setRequestHeaders`, `setUrlCheck`) |
 | `isard-bindings-nitf` | [`nitf/`](nitf/) | `isard_nitf_bg.wasm`, loaded by the page or a worker with the first NITF file | the images of a NITF file as raster layers and their tiles (`nitf://`) made from its blocks, JPEG ones included, the file read whole through the `Fetch` port of `isard-system::web` (`nitfLayers`, `readNitfTile`: `isard-layers::xyz::nitf`; the page's request rules: `setRequestHeaders`, `setUrlCheck`) |
 | `isard-bindings-regrid` | [`regrid/`](regrid/) | `isard_regrid_bg.wasm`, loaded by a worker with the first tile of a vector source in another grid | a Web Mercator vector tile made from the tiles of a source in another grid (`regriddedTile`, `isard-layers::vector_tiles::regrid`), the source tiles read by the worker |
 | `isard-bindings-vector-tiles` | [`vector-tiles/`](vector-tiles/) | `isard_vector_tiles_bg.wasm`, loaded by the workers with their first tile | the vector tiles downloaded through the `Fetch` port of `isard-system::web` (`downloadTile`, HTTP, its bytes, aborted by the worker's `AbortSignal`; the page's request rules: `setRequestHeaders`, `setUrlCheck`), read, the tasks of `vectors()` run under the style the engine broadcast (`VectorTileTaskStyle`), each tile prepared for the engine in one call (`runVectorTileTask`: `isard-layers::vector_tiles::task::run`), or its styles alone when the task restyles it |
@@ -39,6 +39,8 @@ its size budget; the sizes, and when each is loaded, side by side: `docs/archite
   result left in the module's memory).
 - One crate per WebAssembly file. Two files loaded at different times (one with the first point cloud, another with the
   first 3D tile) are two crates, so that a page pays only for what it uses.
+- An export without a caller in the TypeScript in git may not be dead: the code generated from the `#[api(…)]`
+  declarations of `crates/` calls it. Look for its name in the `api.rs` files before removing it.
 - Its features, when a crate of `crates/` has one that only matters to this module (the geodesy module turns on
   `isard-geodesy`'s `libm-sincos`).
 
@@ -46,7 +48,8 @@ its size budget; the sizes, and when each is loaded, side by side: `docs/archite
 
 - A computation. A projection, a decoder, a traversal is written in its crate of `crates/` and tested there, natively;
   the binding only calls it. A function that does more than convert its arguments, call the crate and convert the
-  result is in the wrong place.
+  result is in the wrong place. What joins two crates of the domain that do not know each other is the exception
+  (`services/`: a WMTS document read by `isard-services`, made the grid `isard-layers` holds).
 - `wasm-bindgen` in a crate of `crates/`: they stay pure libraries, without a `cdylib` crate type. The exceptions are
   two optional features a binding turns on: `isard-system`'s `web`, the browser's side of the ports, and `isard-rhi`'s
   `wgpu`, WebGPU in the browser.
