@@ -29,7 +29,6 @@ Pitfalls met on Metal:
 
 - a module reading a runtime-sized array's length (the splats' compute) takes a buffer of the storage buffers' sizes:
   naga wants its slot (`sizes_buffer`), else the entry point is not written;
-- `unpack2x16float` needs naga's `SHADER_FLOAT16_IN_FLOAT32`, which Metal has natively (and wgpu gives every device);
 - without CoreGraphics linked, `MTLCreateSystemDefaultDevice` finds no device in a process with no window.
 
 The dependency rule (`scripts/lint/dependency-rule.ts`) holds it to this: without a feature, no GPU API in its tree;
