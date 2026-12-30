@@ -6,4 +6,6 @@ import { mapElement } from '../../shared/page.ts';
 
 defineIsardMap();
 
-await show(await mapElement().ready);
+const map = await mapElement().ready;
+
+await show(map);

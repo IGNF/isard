@@ -32,7 +32,8 @@ const FIELDS: u64 = 1 << 16;
 const FIELD_BYTES: u64 = 128 << 20;
 
 /// The tags of the fields read here
-mod tag {
+#[expect(missing_docs, reason = "each is the field of its name")]
+pub mod tag {
     pub const SUBFILE_TYPE: u16 = 254;
     pub const WIDTH: u16 = 256;
     pub const HEIGHT: u16 = 257;
@@ -53,9 +54,15 @@ mod tag {
     pub const EXTRA_SAMPLES: u16 = 338;
     pub const SAMPLE_FORMAT: u16 = 339;
     pub const JPEG_TABLES: u16 = 347;
+    // `GeoTIFF`'s: where the image is
+    pub const PIXEL_SCALE: u16 = 33550;
+    pub const TIEPOINT: u16 = 33922;
+    pub const TRANSFORMATION: u16 = 34264;
+    pub const GEO_KEYS: u16 = 34735;
+    /// GDAL's value of no data, as text
+    pub const NO_DATA: u16 = 42113;
 
-    /// The fields read: those above, and those that place a `GeoTIFF` and name its missing value
-    /// (`isard_layers::xyz::cog`: pixel scale, tie point, transformation, keys, GDAL's no-data)
+    /// The fields read: those above
     pub const READ: [u16; 25] = [
         SUBFILE_TYPE,
         WIDTH,
@@ -77,11 +84,11 @@ mod tag {
         EXTRA_SAMPLES,
         SAMPLE_FORMAT,
         JPEG_TABLES,
-        33550,
-        33922,
-        34264,
-        34735,
-        42113,
+        PIXEL_SCALE,
+        TIEPOINT,
+        TRANSFORMATION,
+        GEO_KEYS,
+        NO_DATA,
     ];
 }
 

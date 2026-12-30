@@ -46,7 +46,7 @@
  * - noise: what a difference must exceed to count: the spread (largest minus smallest) between the runs of either
  *   side, never under the metric's floor (`METRICS`: what two runs of the same build differ by, a frame's worth).
  * - verdict: within noise, not decided (a difference over the floor, hidden by runs of a side more than twice the floor
- *   apart: run again with `--runs=4`), better, or WORSE (in the metric's bad direction: fewer fps, more milliseconds, more frames
+ *   apart: run again with more `--runs`), better, or WORSE (in the metric's bad direction: fewer fps, more milliseconds, more frames
  *   drawn left alone); `only on main` / `only on the branch` when an example was measured on one side only.
  * - The conclusion: `no path slower`, or each WORSE row. A slower path is understood and fixed, or written in the PR
  *   with its reason.
@@ -287,7 +287,7 @@ const comparison = (rows: Row[]): string => {
   const better = rows.filter((r) => r.verdict === 'better').length;
 
   const undecided = rows.filter((r) => r.verdict === 'not decided').length;
-  const hidden = undecided ? `, ${undecided} not decided: run again with --runs=4` : '';
+  const hidden = undecided ? `, ${undecided} not decided: run again with more --runs` : '';
 
   if (!worse.length) return `no path slower${better ? ` (${better} better)` : ''}${hidden}`;
 

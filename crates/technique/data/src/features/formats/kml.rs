@@ -121,8 +121,17 @@ fn positions(element: Option<&Element>) -> Vec<Position> {
 
 /// The one position of a point: its first tuple, spaces after its commas or not
 fn point(element: Option<&Element>) -> Option<Position> {
-    let first = |text: &str| number(text.split_whitespace().next().unwrap_or(""));
-    let values: Vec<f64> = element?.text.split(',').take(3).map(first).collect();
+    let mut values = Vec::with_capacity(3);
+
+    for part in element?.text.split(',').take(3) {
+        let mut words = part.split_whitespace();
+
+        values.push(number(words.next().unwrap_or("")));
+        // Another tuple starts after a space
+        if words.next().is_some() {
+            break;
+        }
+    }
 
     position(&values)
 }

@@ -173,22 +173,22 @@ mod tests {
 
     #[test]
     fn the_shadows_turn_with_the_true_north_in_a_projected_view() {
-        // At 135° E of this polar grid, up on screen is the south
-        let mut camera = Camera::new(135.0, 75.0, 14.0);
+        // At 135° E of the polar grid, up on screen is the south; in Brittany, Lambert-93's north is 5° off the true one
+        for (code, lon, lat) in [(3413, 135.0, 75.0), (2154, -4.5, 48.4)] {
+            let mut camera = Camera::new(lon, lat, 14.0);
 
-        (camera.width, camera.height) = (800.0, 600.0);
-        camera.plane = isard_geodesy::projection::Projection::from_epsg(3413);
+            (camera.width, camera.height) = (800.0, 600.0);
+            camera.plane = isard_geodesy::projection::Projection::from_epsg(code);
 
-        let view = camera.view();
-        let sun = sunlight(180.0, 30.0, 0.5, 0.0).expect("a sun casting shadows");
-        let eye = sun_view(&view, &sun).eye;
-        // A place to the south, where the sun is
-        let south = view.position(isard_geodesy::crs::mercator(135.0, 74.99), 0.0);
+            let view = camera.view();
+            let sun = sunlight(180.0, 30.0, 0.5, 0.0).expect("a sun casting shadows");
+            let eye = sun_view(&view, &sun).eye;
+            // A place to the south, where the sun is
+            let south = view.position(isard_geodesy::crs::mercator(lon, lat - 0.01), 0.0);
+            let turned = eye.truncate().angle_to(south.truncate()).to_degrees();
 
-        assert!(
-            eye.truncate().normalize().dot(south.truncate().normalize()) > 0.999,
-            "{eye} {south}"
-        );
+            assert!(turned.abs() < 0.5, "{code}: {turned}° off");
+        }
     }
 
     #[test]

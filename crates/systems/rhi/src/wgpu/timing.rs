@@ -65,8 +65,8 @@ impl Pending {
     }
 }
 
-/// The times of the parts of the frames: the query set and the
-/// resolve buffer, the frames waiting for their times, the last frame read
+/// The times of the parts of the frames: the query set and the resolve buffer, the frames waiting for their times, the
+/// last frame read
 pub struct Timing {
     queries: wgpu::QuerySet,
     resolve: wgpu::Buffer,

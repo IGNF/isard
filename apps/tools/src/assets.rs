@@ -7,8 +7,7 @@
 //!   isard assets <folder> --base <the URL it is served at> [--only ifc,fonts,styles] [--last-code 0x24f]
 
 use crate::Args;
-use isard_layers::labels::candidates::DEFAULT_FONT;
-use isard_layers::labels::candidates::layer_fonts;
+use isard_layers::labels::candidates::{DEFAULT_FONT, layer_fonts};
 use isard_layers::labels::glyphs::GLYPHS_URL;
 use isard_layers::maplibre_style::json::Json;
 use isard_layers::maplibre_style::sprites::sprite_file;

@@ -3,11 +3,11 @@ import { GeoMap } from 'isard';
 import { element } from '../shared/page.ts';
 import { show } from './scene.ts';
 
-await show(
-  await GeoMap.create(element('map'), {
-    center: [2.425, 48.846],
-    zoom: 15,
-    basemap: 'ign-plan-grey-vector',
-    projection: 'mercator',
-  }),
-);
+const map = await GeoMap.create(element('map'), {
+  center: [2.425, 48.846],
+  zoom: 15,
+  basemap: 'ign-plan-grey-vector',
+  projection: 'mercator',
+});
+
+await show(map);

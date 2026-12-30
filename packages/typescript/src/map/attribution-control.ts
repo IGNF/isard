@@ -2,7 +2,7 @@
 
 import type { GeoMap } from '../map.ts';
 import { type Control, controlButton } from './control.ts';
-import { creditNodes } from './credit-html.ts';
+import { creditsNodes } from './credit-html.ts';
 
 const INFO =
   '<svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" ' +
@@ -37,7 +37,7 @@ export class AttributionControl implements Control {
     const render = () => {
       const credits = [...map.attributions(), ...(typeof custom === 'string' ? [custom] : custom)];
 
-      inner.replaceChildren(...creditNodes(credits.join(' | ')));
+      inner.replaceChildren(...creditsNodes(credits));
     };
 
     render();

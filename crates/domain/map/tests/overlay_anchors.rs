@@ -4,7 +4,7 @@
 //! `Anchor`, `isard_graphic_engine::renderer::overlay`, the camera given by `visible::layer_camera`), how it looks for
 //! its squares in view (`visible::look`) and the ranges of items those squares hold, in order and nearest first. Views
 //! flat, tilted, turned, on the globe, past the antimeridian and in relief. Read only: the fixture is never
-//! written again; only the heights of the fills' prisms were taken out of it, when the prisms left the engine.
+//! written again.
 
 use glam::DVec2;
 use isard_geodesy::crs::mercator;

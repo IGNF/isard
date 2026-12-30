@@ -1,6 +1,6 @@
 /** The credits' HTML, often a server's: their links kept, nothing that runs in the page */
 import { afterAll, expect, test } from 'bun:test';
-import { creditNodes } from '../../src/map/credit-html.ts';
+import { creditsNodes } from '../../src/map/credit-html.ts';
 import { domGlobals, type FakeElement, Frames, setGlobals, textOf } from '../shared/fakes.ts';
 
 afterAll(setGlobals(domGlobals(new Frames())));
@@ -13,7 +13,7 @@ const written = (node: FakeElement): string => {
 
   return `<${node.localName}${attributes}>${node.children.map(written).join('')}</${node.localName}>`;
 };
-const nodes = (html: string) => creditNodes(html) as unknown as FakeElement[];
+const nodes = (html: string) => creditsNodes([html]) as unknown as FakeElement[];
 const cleaned = (html: string) => nodes(html).map(written).join('');
 
 test('a link is kept, opening in a new tab; the text around it too', () => {
@@ -43,4 +43,12 @@ test('a link that runs a script leads nowhere; one of the page is kept', () => {
   expect(href('<a href="/credits">x</a>')).toBe('/credits');
   expect(href('<a href="mailto:a@b.example">x</a>')).toBe('mailto:a@b.example');
   expect(nodes('<a href="javascript:steal()">OSM</a>').map(textOf)).toEqual(['OSM']);
+});
+
+test('a tag left open in a credit does not take in the next ones', () => {
+  const shown = creditsNodes(['<font>OSM', '<a href="https://osm.example">OSM', 'IGN']) as unknown as FakeElement[];
+
+  expect(shown.map(written).join('')).toBe(
+    ' | <a href="https://osm.example" target="_blank" rel="noopener noreferrer">OSM</a> | IGN',
+  );
 });

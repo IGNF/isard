@@ -27,7 +27,7 @@ rather than all of them.
 ## Looking at one thing
 
 ```sh
-cargo run -q -p isard-tools -- inspect <file>              # a tile or a file as the crates read it
+cargo run -q -p isard-tools -- inspect <file>              # a lidar, weather or 3D Tiles file as the crates read it
 cargo run -q -p isard-tools -- tiles --zoom 15 --pitch 60  # the tiles a camera chooses
 cargo run -q -p isard-tools -- draws                       # a scene's draw lists and the frame's passes, no GPU
 bun run port basic                                         # after a build: an example drawn on the GPU, a picture and its page's errors

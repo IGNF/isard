@@ -899,9 +899,13 @@ impl<'a> Gltf<'a> {
 
             rig.node(index, above, (t.as_vec3(), r.as_quat(), s.as_vec3()))
         });
-        // Without the animations, no tree
+        // Without the animations, no tree of nodes: neither where the node is in it nor its own parts are read
         #[cfg(not(feature = "animation"))]
-        let (at, _) = (above.and(None), rest);
+        let at = {
+            let _ = rest;
+
+            above.and(None)
+        };
 
         if let Some(mesh) = self::index(&node["mesh"]) {
             for (primitive_index, primitive) in self.json["meshes"][mesh]["primitives"]

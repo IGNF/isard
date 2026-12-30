@@ -10,8 +10,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - A striped GeoTIFF whose overviews are tiled (`gdaladdo` on GDAL's default file) is refused with an error. It was
   drawn from its first overview, at half its resolution, without a word. Make it a COG: `gdal_translate -of COG in.tif
   out.tif`.
-- Credits (`attribution`, `customAttribution`, a server's) keep the elements MapLibre allows: links and simple text
-  styles. Scripts, event handlers and `style` attributes are dropped.
+- Credits (`attribution`, `customAttribution`, a server's) keep the elements MapLibre allows: links, images and simple
+  text styles. Scripts, event handlers, `style` attributes and `data:` images are dropped.
 - `ground_offset`, `in_triangle` and `BLEND_STEPS` are no longer declared before a custom layer's WGSL: a shader that
   uses them writes them.
 - **The widgets are in `isard/ui`**, in the same npm package: `NavigationControl`, `ScaleControl`, `SearchControl`,
@@ -405,6 +405,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 - Setting a vector tile layer's constant opacity, its translation or an unchanged value no longer computes the tiles'
   styles again. The tiles no longer carry the data of a drawing of fills that no layer used.
+- `klvCamera` and `klvCameraAt` throw what `groundAt` throws, taken for an unknown altitude before. `readGrids` rejects an
+  argument that is neither a URL, an `ArrayBuffer` nor a `Uint8Array`; it requested the page's own URL.
 - Warnings for `["zoom"]` in a feature layer's style, `currency` and `unit` of `number-format`, and the vector sources
   of a style after the first.
 - `geoplateformeWmts` takes the first level of its matrix set as `minZoom` (`PM_6_16`): no request under it.
@@ -542,7 +544,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - The MGRS grid has Norway's and Svalbard's zones (31V and 32V, 31X to 37X), as the coordinates written by `toMgrs`; a
   view too wide for its step takes a coarser one instead of no lines.
 - A network's color ramp that stops short of 0 or 1 is no longer stretched. Tactical graphics across the antimeridian
-  no longer go round the Earth; 30-digit SIDCs are accepted.
+  no longer go round the Earth; 30-digit SIDCs and those of versions 11 and 12 are drawn.
 - MapLibre styles: the `base` of a function of zoom and property applies to the zoom, an empty filter lets everything
   through, `number-format` digits are bounded. WFS: a parameter given replaces the URL's whatever its case.
 - **Security**: the HTML of a server's attribution (OGC API, a style's sources) could run in the page: it is rebuilt
@@ -551,8 +553,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   limit. An orthographic view keeps its zoom when the relief arrives.
 - On a projected map, the arrow keys move along the screen, the sun's shadows and the viewsheds' cones follow the true
   north.
-- Heights and visibility over a mesh above 2000 m are found. A longitude past 180° gives its UTM zone; a file's own
-  vertical CRS decides whether the geoid applies; panoramas in every French grid take the geoid; `isard heights` says
+- Heights and visibility over a mesh above 2000 m are found, and read within 2 cm (up to 24 cm off before). A longitude past 180° gives its UTM zone; altitudes a
+  file says above the ellipsoid are not lifted by the geoid, in Lambert-93 too; panoramas in every French grid take the geoid; `isard heights` says
   how many points are outside its grids.
 - A relief composed of several sources has no pits along the edge of a source's coverage; one of a single height
   within bounds or a mask is drawn to level 15.

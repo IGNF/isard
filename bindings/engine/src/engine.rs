@@ -86,7 +86,6 @@ pub struct Engine {
     pub(crate) background: [f32; 3],
     /// The mesh every tile of the ground is drawn as, shared by the ground, the globe's base and the polar caps
     pub(crate) grid: Rc<Grid>,
-    /// The frame's view as the ground and the layers read it
     /// The page's effects over the frame (`addEffect`), and whether the WGSL of each compiled, by its id
     effects: isard_graphic_engine::renderer::effects::Effects,
     effects_compiled: Vec<(u32, Rc<Cell<bool>>)>,

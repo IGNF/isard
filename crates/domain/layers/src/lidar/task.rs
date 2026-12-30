@@ -534,7 +534,7 @@ pub async fn download_and_decode<F: Fetch<Body: IntoBytes>>(fetch: &F, input: &[
         Err(Failed::Fetch(FetchError::Refused)) => Loaded::Refused,
         Err(Failed::Fetch(error)) if error.is_throttled() => Loaded::Throttled,
         Err(Failed::Fetch(error)) => return Err(format!("{}: {error}", task.url())),
-        Err(Failed::Decode(why)) => Loaded::Unreadable(why),
+        Err(Failed::Decode(why)) => Loaded::Unreadable(format!("{}: {why}", task.url())),
     };
 
     Ok(loaded.to_words())
@@ -811,6 +811,8 @@ mod tests {
         );
         let output = now(download_and_decode(&answers, &node.to_bytes()));
 
-        assert!(matches!(Loaded::from_output(output), Ok(Loaded::Unreadable(why)) if !why.is_empty()));
+        assert!(
+            matches!(Loaded::from_output(output), Ok(Loaded::Unreadable(why)) if why.starts_with("https://a.test/r.laz: "))
+        );
     }
 }

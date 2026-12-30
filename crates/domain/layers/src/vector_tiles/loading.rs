@@ -215,6 +215,7 @@ impl VectorTileLoading {
             .entry(id)
             .or_insert_with(|| VectorTileStream::new(source, reach));
 
+        debug_assert_eq!(stream.source, source, "a vector tile layer keeps its source");
         stream.reach = reach;
         stream.seen = None;
         if let Some(layer) = layers.layer_of_mut::<VectorLayer>(id) {

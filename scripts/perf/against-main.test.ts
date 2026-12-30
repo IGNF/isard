@@ -113,7 +113,7 @@ describe('compare', () => {
     const row = compare('a', mainThread, [5, 7], [7.2, 7.3]);
 
     expect(row.verdict).toBe('not decided');
-    expect(conclusion([row])).toBe('no path slower, 1 not decided: run again with --runs=4');
+    expect(conclusion([row])).toBe('no path slower, 1 not decided: run again with more --runs');
   });
 
   test('fewer fps is worse, more is better', () => {

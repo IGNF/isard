@@ -1,6 +1,6 @@
 //! A symbol identification code (SIDC) read in either form, for the tactical graphics and the symbols alike:
 //! MIL-STD-2525C's letters (up to 15, `SFGPUCI----D---`) or the 20 digits of MIL-STD-2525D and APP-6D
-//! (`10031000151211000000`), which 10 more may follow (`130310001412110000000000000000`).
+//! (`10031000151211000000`), which 10 more may follow (`100310001512110000000000000000`).
 
 /// A symbol code, upper case and of its full length
 pub(crate) enum Sidc {

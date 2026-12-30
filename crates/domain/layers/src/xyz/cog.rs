@@ -13,20 +13,10 @@ use super::archive::{self, Kind, Ranges};
 use super::reprojection::{Matrix, Plan, SourceCrs};
 use super::template::tile_of_file;
 use isard_graphic_engine::formats::bytes::ReadBytes;
-use isard_graphic_engine::formats::tiff::{self, Decoding, SampleFormat, Samples, Tiles, photometric};
+use isard_graphic_engine::formats::tiff::{self, Decoding, SampleFormat, Samples, Tiles, photometric, tag};
 use isard_graphic_engine::renderer::pages::slots::CELLS;
 use isard_system::{Fetch, FetchError, IntoBytes, Priority};
 use std::rc::Rc;
-
-/// The `GeoTIFF` and GDAL fields read
-mod tag {
-    pub const PIXEL_SCALE: u16 = 33550;
-    pub const TIEPOINT: u16 = 33922;
-    pub const TRANSFORMATION: u16 = 34264;
-    pub const GEO_KEYS: u16 = 34735;
-    /// GDAL's value of no data, as text
-    pub const NO_DATA: u16 = 42113;
-}
 
 /// The `GeoTIFF` keys read
 mod key {

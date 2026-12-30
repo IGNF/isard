@@ -11,8 +11,7 @@ use super::backend::NativeBackend;
 use super::native_map::NativeMap;
 use isard_geodesy::crs::lon_lat;
 use isard_graphic_engine::renderer::graph::timed;
-use isard_map::camera::MAX_PITCH;
-use isard_map::camera::Pose;
+use isard_map::camera::{MAX_PITCH, Pose};
 use isard_map::navigation::Movement;
 use isard_map::navigation::flight::Easing;
 

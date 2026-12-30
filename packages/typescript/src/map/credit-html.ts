@@ -17,9 +17,12 @@ const PROTOCOLS = ['http:', 'https:', 'mailto:'];
 /** Whether a link or an image goes to the web: `javascript:` and `data:` do not. Read by the browser's own parser,
  * which skips the tabs and line breaks a comparison of texts would miss */
 const isWebUrl = (url: string): boolean => {
-  const parsed = URL.parse(url, 'https://page.invalid/');
-
-  return parsed !== null && PROTOCOLS.includes(parsed.protocol);
+  // Not `URL.parse`, which the oldest browsers with WebGPU do not have
+  try {
+    return PROTOCOLS.includes(new URL(url, 'https://page.invalid/').protocol);
+  } catch {
+    return false;
+  }
 };
 
 /** Copies of a parsed node and of what it holds; none for an element that is not allowed */
@@ -49,7 +52,7 @@ const allowedCopies = (node: Node): Node[] => {
 };
 
 /** The nodes of a credit's HTML, its links opening in a new tab */
-export const creditNodes = (html: string): Node[] => {
+const creditNodes = (html: string): Node[] => {
   // The content of a template is parsed without loading its images or running anything
   const template = document.createElement('template');
 
@@ -57,3 +60,8 @@ export const creditNodes = (html: string): Node[] => {
 
   return [...template.content.childNodes].flatMap(allowedCopies);
 };
+
+/** The nodes of the credits, one after the other. Each is parsed alone: a tag left open in one does not take in the
+ * next */
+export const creditsNodes = (credits: readonly string[]): Node[] =>
+  credits.flatMap((credit, i) => [...(i > 0 ? [document.createTextNode(' | ')] : []), ...creditNodes(credit)]);

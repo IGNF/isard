@@ -107,7 +107,7 @@ const removeLoaded = (loaded: Loaded): void => {
 };
 
 /** The scene's settings that changed, each set again (`LIVE_OPTIONS`) to its new value, or to the map's default when it
- * is no longer given; a basemap and its hillshade share a setter, called once */
+ * is no longer given (its `time` then stays); a basemap and its hillshade share a setter, called once */
 const applyScene = (map: GeoMap, prev: Scene, next: Scene): void => {
   const changed = (key: keyof Scene) => !sameJson(prev[key], next[key]);
 

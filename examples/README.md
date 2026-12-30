@@ -11,7 +11,8 @@ package's tests); and as a web component in [`element/`](element/) (`<isard-map>
 versions do less than the TypeScript one (fewer switches, one file instead of two, no form): start from `main.ts` to
 see all an example does.
 
-In Python, `m.add_circles`, `m.add_lines`, `m.add_fills`, `m.add_extrusions`, `m.add_tiles3d` and `m.add("raster", …)`,
+In Python, `m.add_circles`, `m.add_lines`, `m.add_fills`, `m.add_extrusions`, `m.add_symbols`,
+`m.add_volumes`, `m.add_tiles3d` and `m.add("raster", …)`,
 which takes the kind by its name, add a layer kept by its id (`set_data`, replaced when added again). The map's other
 methods (`m.add_raster(…)`, `m.add_models(…)`…) and `m.js.add_…(…)` answer the layer as an object to pass on or to call
 (`set_style`, a swipe), in the order of the other calls.

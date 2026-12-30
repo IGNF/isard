@@ -489,8 +489,9 @@ impl Flow {
         let [vw, vs, ve, vn] = spawn.bounds;
         // The view on the field's copy of the world: across the antimeridian the camera's may be another one
         let turn = (((fw + fe) - (vw + ve)) / 720.0).round() * 360.0;
-        // A view of both ends of the world sees the field whole, wherever it is
-        let (seen_west, seen_east) = if ve - vw >= 360.0 {
+        // A view and a field wider together than the world may meet on two of its copies: born in the whole field, those
+        // off the screen being refused below (`Spawn::sees`)
+        let (seen_west, seen_east) = if (ve - vw) + (fe - fw) > 360.0 {
             (fw, fe)
         } else {
             (vw + turn, ve + turn)
@@ -596,6 +597,8 @@ impl Flow {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::Cell;
+    use std::rc::Rc;
 
     #[test]
     fn the_field_is_read_between_its_points_and_round_the_world() {
@@ -639,6 +642,37 @@ mod tests {
         // Arrays too short or bounds upside down: no field
         assert!(Field::new(3, 3, vec![0.0; 8], vec![0.0; 9], &[0.0, 0.0, 1.0, 1.0]).is_none());
         assert!(Field::new(2, 2, vec![0.0; 4], vec![0.0; 4], &[1.0, 0.0, 0.0, 1.0]).is_none());
+    }
+
+    #[test]
+    fn a_field_met_on_two_copies_of_the_world_has_particles_on_both() {
+        // From 100° E to 100° W, seen from 150° W to 150° E: its west in the view as it is, its east a turn away
+        let mut flow = Flow::new(256, 4, |lon, lat| DVec2::new(lon / 360.0 + 0.5, 0.5 - lat / 180.0));
+
+        flow.field = Field::new(17, 2, vec![5.0; 34], vec![0.0; 34], &[100.0, -20.0, 260.0, -10.0]).unwrap();
+
+        let (west, east) = (Rc::new(Cell::new(0)), Rc::new(Cell::new(0)));
+        let born = (west.clone(), east.clone());
+        let spawn = Spawn {
+            bounds: [-150.0, -20.0, 150.0, -10.0],
+            metres_per_pixel: 1000.0,
+            area: 1e6,
+            radius: 6_378_137.0,
+            sees: Box::new(move |lon, _| {
+                let side = if (100.0..150.0).contains(&lon) {
+                    &born.0
+                } else {
+                    &born.1
+                };
+
+                side.set(side.get() + 1);
+
+                true
+            }),
+        };
+
+        flow.step(SLOT_SECONDS, &spawn, |_, _| ());
+        assert!(west.get() > 0 && east.get() > 0, "{west:?} {east:?}");
     }
 
     #[test]

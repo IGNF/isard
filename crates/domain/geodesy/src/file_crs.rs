@@ -150,16 +150,21 @@ fn code_of_text(text: &str) -> Option<u32> {
 
 /// Whether a file's altitudes are above the geoid unless the page says: in Lambert-93 (NGF-IGN69, NGF-IGN78 in
 /// Corsica) and the CC zones, or in a WKT whose altitudes are those a geoid grid lifts, by their EPSG code or their
-/// name (`data/geoid/grids.json`: Réunion 1989, Guadeloupe 1988…), or that names IGN69 or NGF. A vertical CRS the WKT
-/// names decides over the code: Lambert-93 with heights above the ellipsoid is not lifted
+/// name (`data/geoid/grids.json`: Réunion 1989, Guadeloupe 1988…), or that names IGN69 or NGF. Never those the WKT says
+/// above the ellipsoid, in Lambert-93 too; another geoid's there (EGM2008) are lifted by France's, within a metre
 #[must_use]
 pub fn geoid_by_default(code: Option<u32>, wkt: Option<&str>) -> bool {
     if let Some(text) = wkt {
         if contains(text, "IGN69") || contains(text, "NGF") {
             return true;
         }
-        if let Some(vertical) = vertical(&wkt::parse_all(text)).filter(|vertical| is_named(vertical)) {
-            return is_lifted_by_a_geoid_grid(vertical);
+        if let Some(vertical) = vertical(&wkt::parse_all(text)) {
+            if is_above_the_ellipsoid(vertical) {
+                return false;
+            }
+            if is_lifted_by_a_geoid_grid(vertical) {
+                return true;
+            }
         }
     }
 
@@ -167,11 +172,16 @@ pub fn geoid_by_default(code: Option<u32>, wkt: Option<&str>) -> bool {
     code.and_then(Conic::from_epsg).is_some_and(|conic| !conic.is_polar())
 }
 
-/// Whether a vertical CRS says which one it is: some files only write that they have one ("unknown", "unnamed")
-fn is_named(vertical: &Node) -> bool {
-    let name = vertical.name().map(key).unwrap_or_default();
+/// Whether a vertical CRS's altitudes are above the ellipsoid: ESRI gives it a geodetic datum, WKT1 a vertical datum of
+/// type 2002 (OGC 01-009, 7.3.12: `CS_VD_Ellipsoidal`), others only their name
+fn is_above_the_ellipsoid(vertical: &Node) -> bool {
+    let datum_type = |datum: &Node| datum.values.get(1).and_then(Value::number);
 
-    vertical.epsg_code().is_some() || !["", "unknown", "unnamed"].contains(&name.as_str())
+    vertical.child("DATUM").is_some()
+        || vertical.child("VERT_DATUM").and_then(datum_type) == Some(2002.0)
+        || vertical
+            .name()
+            .is_some_and(|name| contains_ignoring_case(name, "ellips"))
 }
 
 /// Whether a vertical CRS's altitudes are those a geoid grid lifts
@@ -585,9 +595,18 @@ mod tests {
             assert!(geoid_by_default(None, Some(&compound)), "{compound}");
             assert!(geoid_by_default(None, Some(&beside)), "{beside}");
         }
+
+        let egm2008 = r#"VERT_CS["EGM2008 height",VERT_DATUM["EGM2008 geoid",2005],AUTHORITY["EPSG","3855"]]"#;
+
+        assert!(!geoid_by_default(None, Some(egm2008)));
+        assert!(
+            geoid_by_default(Some(2154), Some(egm2008)),
+            "France's geoid, close to it"
+        );
         for vertical in [
-            r#"VERT_CS["EGM2008 height",VERT_DATUM["EGM2008 geoid",2005],AUTHORITY["EPSG","3855"]]"#,
             r#"VERTCS["WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],UNIT["Meter",1.0]]"#,
+            r#"VERT_CS["RGF93",VERT_DATUM["RGF93",2002],UNIT["metre",1]]"#,
+            r#"VERTCRS["Ellipsoidal height",VDATUM["unknown"]]"#,
         ] {
             assert!(!geoid_by_default(None, Some(vertical)), "{vertical}");
             assert!(!geoid_by_default(Some(2154), Some(vertical)), "Lambert-93, {vertical}");

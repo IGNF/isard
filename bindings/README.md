@@ -51,8 +51,6 @@ its size budget; the sizes, and when each is loaded, side by side: `docs/archite
   result is in the wrong place. One exception: `services/` makes a WMTS layer's grid and says which request of an OGC
   tileset follows, since these join `isard-services`, which reads the documents, and `isard-layers`, which holds the
   grids, two crates that do not know each other.
-- An export with no caller in `packages/` may be called by the TypeScript generated from the `#[api(…)]` declarations of
-  `crates/`: search its `js_name` there before removing it.
 - `wasm-bindgen` in a crate of `crates/`: they stay pure libraries, without a `cdylib` crate type. The exceptions are
   two optional features a binding turns on: `isard-system`'s `web`, the browser's side of the ports, and `isard-rhi`'s
   `wgpu`, WebGPU in the browser.

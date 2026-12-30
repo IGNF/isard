@@ -645,16 +645,23 @@ impl<'a> Palette<'a> {
             _ => table(0).zip(table(1)).zip(table(2)).map(|((r, g), b)| [r, g, b]),
         };
 
-        let empty = tables
-            .filter(|tables| {
-                image.rpf_tables.is_some()
-                    && tables
-                        .iter()
-                        .all(|t| t.len() == usize::from(CADRG_EMPTY) + 1 && t.ends_with(&[0]))
-            })
-            .map(|_| CADRG_EMPTY);
+        tables.map_or(
+            Self {
+                tables: None,
+                empty: None,
+            },
+            |tables| Self::of(tables, image.rpf_tables.is_some()),
+        )
+    }
 
-        Self { tables, empty }
+    /// The colors of three tables, a CADRG frame's (`is_cadrg`) or not
+    fn of(tables: [&'a [u8]; 3], is_cadrg: bool) -> Self {
+        let has_empty = |table: &[u8]| table.len() == usize::from(CADRG_EMPTY) + 1 && table.ends_with(&[0]);
+
+        Self {
+            tables: Some(tables),
+            empty: (is_cadrg && tables.into_iter().all(has_empty)).then_some(CADRG_EMPTY),
+        }
     }
 
     fn color(&self, value: u8) -> [u8; 4] {
@@ -831,7 +838,26 @@ impl Image {
 
 #[cfg(test)]
 mod tests {
-    use super::corner;
+    use super::{CADRG_EMPTY, Palette, corner};
+
+    #[test]
+    fn the_value_after_the_216_colors_of_a_cadrg_frame_is_transparent() {
+        let mut table = [7; 217];
+
+        table[216] = 0;
+
+        let of = |table: &'static [u8], rpf| Palette::of([table; 3], rpf);
+        let table: &'static [u8] = Vec::leak(table.to_vec());
+
+        assert_eq!(of(table, true).color(CADRG_EMPTY), [0; 4]);
+        assert_eq!(of(table, true).color(215), [7, 7, 7, 255]);
+        assert_eq!(of(table, false).color(CADRG_EMPTY), [0, 0, 0, 255], "not a CADRG frame");
+        assert_eq!(
+            of(&table[..216], true).color(215),
+            [7, 7, 7, 255],
+            "no value after the colors"
+        );
+    }
 
     #[test]
     fn corners_are_read_in_degrees_minutes_seconds_and_in_decimal_degrees() {

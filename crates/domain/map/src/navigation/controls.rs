@@ -716,37 +716,39 @@ mod tests {
 
     #[test]
     fn a_street_level_eye_flies_where_it_looks_in_a_projected_view() {
-        let mut nav = Navigation::default();
+        // At 135° E of the polar grid its north is the south; in Brittany, Lambert-93's is 5° off the true one
+        for (code, lon, lat) in [(3413, 135.0, 75.0), (2154, -4.5, 48.4)] {
+            let mut nav = Navigation::default();
 
-        (nav.camera.width, nav.camera.height) = (800.0, 600.0);
-        nav.camera.plane = Projection::from_epsg(3413);
+            (nav.camera.width, nav.camera.height) = (800.0, 600.0);
+            nav.camera.plane = Projection::from_epsg(code);
 
-        let at = Pose {
-            lon: 135.0,
-            lat: 75.0,
-            zoom: 0.0,
-            pitch: 90.0,
-            bearing: 0.0,
-        };
+            let at = Pose {
+                lon,
+                lat,
+                zoom: 0.0,
+                pitch: 90.0,
+                bearing: 0.0,
+            };
 
-        nav.set_first_person(at, FirstPerson { height: 2.0, fov: 75.0 }, 0.0);
+            nav.set_first_person(at, FirstPerson { height: 2.0, fov: 75.0 }, 0.0);
 
-        let view = nav.camera.view();
-        let (moved, _) = flown(
-            (at, FirstPerson { height: 2.0, fov: 75.0 }),
-            DVec3::X,
-            1.0,
-            &Body::EARTH,
-            view.convergence(nav.camera.center),
-        );
-        let on_plane = view.position(mercator(moved.lon, moved.lat), 0.0);
+            let view = nav.camera.view();
+            let (moved, _) = flown(
+                (at, FirstPerson { height: 2.0, fov: 75.0 }),
+                DVec3::X,
+                1.0,
+                &Body::EARTH,
+                view.convergence(nav.camera.center),
+            );
+            let on_plane = view.position(mercator(moved.lon, moved.lat), 0.0);
 
-        // Up on the plane (its y south), where a bearing of 0 looks: the grid's north, the south there
-        assert!(moved.lat < at.lat, "{moved:?}");
-        assert!(
-            on_plane.y < 0.0 && on_plane.x.abs() < 1e-3 * on_plane.y.abs(),
-            "{on_plane}"
-        );
+            // Up on the plane (its y south), where a bearing of 0 looks: the grid's north
+            assert!(
+                on_plane.y < 0.0 && on_plane.x.abs() < 1e-3 * on_plane.y.abs(),
+                "{code}: {on_plane}"
+            );
+        }
     }
 
     #[test]

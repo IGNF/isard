@@ -195,7 +195,4 @@ mod tests {
 
         assert_eq!(SKY.fog(&view), (SKY.fog, [far * 0.75, far]));
     }
-
-    #[test]
-    fn a_halo_is_four_numbers_clamped_or_none() {}
 }
