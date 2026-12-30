@@ -1,3 +1,12 @@
+/* Served with the site: a reader's address goes to no other server for a font */
+@font-face {
+  font-family: "Archivo";
+  font-weight: 400 800;
+  font-stretch: 100% 125%;
+  font-display: swap;
+  src: url("./fonts/archivo-latin.woff2") format("woff2");
+}
+
 :root {
   --vp-c-brand-1: #2f6fd1;
   --vp-c-brand-2: #3a7be0;

@@ -7,7 +7,6 @@ import type { ThemeConfig } from './theme/theme-config.ts';
 const referenceSidebar = new URL('../reference/typedoc-sidebar.json', import.meta.url);
 const reference = existsSync(referenceSidebar) ? JSON.parse(readFileSync(referenceSidebar, 'utf8')) : [];
 
-/** The version of the package, shown at the right of the navigation */
 /** Where the site is served: `/isard/` on GitHub Pages under the repository's name, `DOCS_BASE` elsewhere (`/` for a
  * private site, served at the root of its own domain) */
 const base = process.env.DOCS_BASE || '/isard/';
@@ -15,6 +14,7 @@ const base = process.env.DOCS_BASE || '/isard/';
 /** The repository the site links to (its sources, its release notes): `DOCS_REPO` where it is built from another */
 const repo = process.env.DOCS_REPO || 'https://github.com/IGNF/isard';
 
+/** The version of the package, shown at the right of the navigation */
 const { version } = JSON.parse(
   readFileSync(new URL('../../packages/typescript/package.json', import.meta.url), 'utf8'),
 ) as {
@@ -94,16 +94,6 @@ export default defineConfigWithTheme<ThemeConfig>({
   head: [
     ['link', { rel: 'icon', href: `${base}logo.svg`, type: 'image/svg+xml' }],
     ['meta', { name: 'theme-color', content: '#2f6fd1' }],
-    // Archivo, its width axis: the home page's titles set wide, as the names on a map
-    ['link', { rel: 'preconnect', href: 'https://fonts.googleapis.com' }],
-    ['link', { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' }],
-    [
-      'link',
-      {
-        rel: 'stylesheet',
-        href: 'https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap',
-      },
-    ],
   ],
   themeConfig: {
     // Read by the theme's components (the architecture diagram's links to the sources)
@@ -112,7 +102,7 @@ export default defineConfigWithTheme<ThemeConfig>({
     nav: [
       { text: 'Guide', link: '/guide/getting-started', activeMatch: '/(guide/(?!web-component|qgis)|architecture)' },
       {
-        // isard's five platforms, of the same rank: TypeScript the guide's
+        // isard's platforms, of the same rank: TypeScript the guide's
         text: 'Platforms',
         activeMatch: '/(react/|python/|mobile/|guide/(web-component|qgis))',
         items: [
