@@ -108,17 +108,24 @@ fn the_mgrs_grid_as_recorded() {
         let grid = mgrs::lines(&view_of(recorded));
 
         // Far out, the zones of the whole Earth, the same for every view, where the TypeScript drew those in view:
-        // every zone and band it named still named, once each (the change is stated in the CHANGELOG)
+        // every zone and band it named still named, once each, but Svalbard's three it should not have. A meridian a
+        // zone, 8 more where a zone's edges change with the latitude (Norway, Svalbard), the last one at 180° E
         if recorded["spacing"] == 0 {
             let names: Vec<&str> = grid.labels.iter().map(|l| l.text.as_str()).collect();
 
             assert_eq!(
                 (grid.spacing, names.len(), grid.lines().count()),
-                (0.0, 60 * 20, 61 + 20),
+                (0.0, 60 * 20 - 3, 61 + 8 + 20),
                 "{what}"
             );
             for label in recorded["labels"].as_array().unwrap() {
-                assert!(names.contains(&label["text"].as_str().unwrap()), "{what}: {label}");
+                let name = label["text"].as_str().unwrap();
+
+                assert_eq!(
+                    names.contains(&name),
+                    !["32X", "34X", "36X"].contains(&name),
+                    "{what}: {name}"
+                );
             }
             continue;
         }

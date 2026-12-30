@@ -249,12 +249,17 @@ describe('coordinate grids against tests/fixtures/coordinate-grids.json', () => 
 
       expect([view.what, grid.spacing]).toEqual([view.what, view.spacing]);
       // Far out, the zones of the whole Earth, the same for every view, where the TypeScript drew those in view: every
-      // zone and band it named still named, once each
+      // zone and band it named still named, once each, but Svalbard's three it should not have. 8 meridians more than
+      // zones, where a zone's edges change with the latitude (Norway, Svalbard)
       if (view.spacing === 0) {
         const names = labels.map(({ text }) => text);
 
-        expect([view.what, names.length, drawn.lines[0]?.length]).toEqual([view.what, 60 * 20, 61 + 20]);
-        expect(names).toEqual(expect.arrayContaining(view.labels.map(({ text }) => text)));
+        expect([view.what, names.length, drawn.lines[0]?.length]).toEqual([view.what, 60 * 20 - 3, 61 + 8 + 20]);
+        expect(names).toEqual(
+          expect.arrayContaining(
+            view.labels.map(({ text }) => text).filter((text) => !['32X', '34X', '36X'].includes(text)),
+          ),
+        );
         continue;
       }
       expect([view.what, gap(coordinates(drawn.lines[0]), view.lines) < TOLERANCE]).toEqual([view.what, true]);
