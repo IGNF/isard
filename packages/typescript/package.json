@@ -139,7 +139,7 @@
     "@types/react-dom": "^19.1.0",
     "@types/three": "0.188.0",
     "apache-arrow": "21.2.0",
-    "milsymbol": "3.0.6",
+    "milsymbol": "3.0.7",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "^0.188.0"
