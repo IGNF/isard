@@ -233,4 +233,16 @@ describe('KLV metadata against tests/fixtures/klv.json (read by isard-layers too
       });
     });
   });
+
+  test('what the page throws as it gives the relief is thrown, not taken for no relief', () => {
+    const [frame] = fixture.streams.flatMap((stream: { bytes: string }) =>
+      parseKlv(bytes(stream.bytes)).filter((f) => f.frameCenter),
+    );
+    const failing = () => {
+      throw new Error('no relief yet');
+    };
+
+    expect(() => klvCamera(frame, failing)).toThrow('no relief yet');
+    expect(() => klvCameraAt([frame], 0, failing)).toThrow('no relief yet');
+  });
 });

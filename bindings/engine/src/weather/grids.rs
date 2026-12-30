@@ -26,16 +26,18 @@ impl Engine {
     /// decoding worker; `options.signal` aborts it
     #[wasm_bindgen(js_name = readGrids, unchecked_return_type = "Promise<Grid[]>")]
     pub fn read_grids(&mut self, source: &JsValue, options: &JsValue) -> Promise {
+        // A string, or a `URL`
+        let url = source
+            .as_string()
+            .or_else(|| Reflect::get(source, &"href".into()).ok()?.as_string());
         let input = if source.is_instance_of::<js_sys::ArrayBuffer>() || source.is_instance_of::<Uint8Array>() {
             GridsTask::Bytes(Uint8Array::new(source).to_vec())
-        } else {
-            // A string, or a `URL`
-            let url = source
-                .as_string()
-                .or_else(|| Reflect::get(source, &"href".into()).ok()?.as_string())
-                .unwrap_or_default();
-
+        } else if let Some(url) = url {
             GridsTask::Url(against_page(&url))
+        } else {
+            return Promise::reject(
+                &js_sys::Error::new("isard: readGrids takes a URL, an ArrayBuffer or a Uint8Array").into(),
+            );
         };
         let id = next_task_id();
         let signal = Reflect::get(options, &"signal".into()).unwrap_or(JsValue::UNDEFINED);
