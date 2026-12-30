@@ -41,6 +41,7 @@ mod tiles;
 mod warp;
 
 use isard_geodesy::crs::{Crs, epsg_code};
+use isard_geodesy::file_crs;
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -54,7 +55,8 @@ usage:
       (default: as many pixels along its diagonal as the source)
   isard heights <in> <out> --to ellipsoidal|altitude [--crs <crs>]
       Altitudes (NGF-IGN69 and the overseas networks) to heights above the ellipsoid, or back, by the IGN's geoid
-      grids: a GeoJSON's third coordinates, or a GeoTIFF's heights; unchanged out of the grids
+      grids: a GeoJSON's third coordinates, or a GeoTIFF's heights; out of the grids, corrected
+      in part up to 4° from them, then unchanged; the report counts these
   isard attitudes <in> <out> [--crs <crs>] [--geoid on|off]
       A vehicle's panoramas (GeoJSON points, `heading`, `pitch`, `roll` in the CRS's grid) to longitudes and
       latitudes, their attitudes turned to the true north by the meridians' convergence; their altitudes raised to
@@ -67,7 +69,8 @@ usage:
       [--leaf <n>]
       A file of Gaussian splats (SOG) cut into 3D Tiles 1.1 with levels of detail, each tile a glb of
       KHR_gaussian_splatting in SPZ, the scene placed at --position, turned by --heading, scaled by --scale (default
-      1), its up axis --up (default y); a node of more than --leaf splats (default 65536) holds a level of detail
+      1), its up axis --up (default y); a node of more than --leaf splats (default 65536) holds a level of detail.
+      The color of each splat is kept, not its change with the direction it is seen from
   isard assets <folder> --base <url> [--only ifc,fonts,styles] [--last-code <n>]
       The files isard loads from third-party hosts by default gathered into <folder>, for a closed network where it
       is served at --base: web-ifc, the labels' fonts, the known vector styles with their sprites and fonts, the
@@ -283,10 +286,16 @@ fn heights(args: &Args) -> Result<String, String> {
     if is_tiff(input) {
         let mut raster = raster::Raster::read(input, "--crs", args.crs("--crs")?)?;
 
-        warp::heights(&mut raster, heights)?;
+        let outside = warp::heights(&mut raster, heights)?;
+
         raster.write(output)?;
 
-        return Ok(format!("{} × {} heights", raster.width, raster.height));
+        return Ok(format!(
+            "{} × {} heights{}",
+            raster.width,
+            raster.height,
+            outside_the_grids(outside)
+        ));
     }
 
     let mut data = geojson::read(input)?;
@@ -294,11 +303,22 @@ fn heights(args: &Args) -> Result<String, String> {
         Some(crs) => crs,
         None => geojson::crs_of(&data)?.unwrap_or(Named::WGS84),
     };
-    let count = geojson::heights(&mut data, crs, heights);
+    let (count, outside) = geojson::heights(&mut data, crs, heights);
 
     geojson::write(output, &data)?;
 
-    Ok(format!("{count} heights"))
+    Ok(format!("{count} heights{}", outside_the_grids(outside)))
+}
+
+/// What the report of `heights` says of those `count` outside the geoid's grids: nothing without any
+fn outside_the_grids(count: usize) -> String {
+    if count == 0 {
+        return String::new();
+    }
+
+    format!(
+        ", {count} of them outside the geoid's grids: not to be used (corrected in part near a grid, else unchanged)"
+    )
 }
 
 fn attitudes(args: &Args) -> Result<String, String> {
@@ -310,7 +330,7 @@ fn attitudes(args: &Args) -> Result<String, String> {
         None => geojson::crs_of(&data)?.unwrap_or(Named::epsg(2154)?),
     };
     let geoid = match args.option("--geoid") {
-        None => crs.code == 2154,
+        None => file_crs::geoid_by_default(Some(crs.code), None),
         Some("on") => true,
         Some("off") => false,
         Some(other) => return Err(format!("--geoid {other}: on or off")),
@@ -411,7 +431,7 @@ fn main() -> ExitCode {
 mod tests {
     use super::*;
 
-    fn args(words: &[&str]) -> Args {
+    pub(crate) fn args(words: &[&str]) -> Args {
         Args::parse(words.iter().map(|w| (*w).to_owned())).unwrap()
     }
 

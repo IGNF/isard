@@ -528,10 +528,7 @@ pub(crate) fn run(args: &Args) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn args(words: &[&str]) -> Args {
-        Args::parse(words.iter().map(|w| (*w).to_owned())).unwrap()
-    }
+    use crate::tests::args;
 
     #[test]
     fn the_blocks_and_circles_are_drawn_in_the_frame_and_the_camera_s_depth() {

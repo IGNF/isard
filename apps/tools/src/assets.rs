@@ -7,6 +7,7 @@
 //!   isard assets <folder> --base <the URL it is served at> [--only ifc,fonts,styles] [--last-code 0x24f]
 
 use crate::Args;
+use isard_layers::labels::candidates::DEFAULT_FONT;
 use isard_layers::labels::candidates::layer_fonts;
 use isard_layers::labels::glyphs::GLYPHS_URL;
 use isard_layers::maplibre_style::json::Json;
@@ -21,8 +22,8 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 const WEB_IFC: &str = "https://cdn.jsdelivr.net/npm/web-ifc@0.0.78/";
 /// web-ifc's files, as its worker loads them
 const IFC_FILES: [&str; 2] = ["web-ifc-api.js", "web-ifc.wasm"];
-/// The fonts of the symbol layers that name none (TS `DEFAULT_FONT` and its bold and italic, `cartography/glyphs.ts`)
-const LABEL_FONTS: [&str; 3] = ["Noto Sans Regular", "Noto Sans Bold", "Noto Sans Italic"];
+/// The fonts of the symbol layers that name none (`DEFAULT_FONT` and its bold and italic, `cartography/glyphs.ts`)
+const LABEL_FONTS: [&str; 3] = [DEFAULT_FONT, "Noto Sans Bold", "Noto Sans Italic"];
 /// The last character of the fonts' ranges fetched by default: the first 65,536 characters
 const LAST_CODE: u32 = 0xffff;
 /// A sprite's files: their extension, whether they are a high-density screen's, and their suffix in the folder; its
@@ -342,6 +343,7 @@ pub(crate) fn run(args: &Args) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tests::args;
     use std::collections::HashMap;
     use std::sync::Mutex;
 
@@ -385,10 +387,6 @@ mod tests {
         let hosted = gather(&what, &get, &write, &mut |_| ())?;
 
         Ok((hosted, written.into_inner().unwrap()))
-    }
-
-    fn args(words: &[&str]) -> Args {
-        Args::parse(words.iter().map(|w| (*w).to_owned())).unwrap()
     }
 
     #[test]
