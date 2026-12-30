@@ -180,6 +180,10 @@ impl PointCloudLayer {
                     self.fail(self.url_of(node), "nothing there");
                     self.streaming.missing(node);
                 }
+                Ok(Loaded::Unreadable(why)) => {
+                    self.fail(self.url_of(node), &why);
+                    self.streaming.missing(node);
+                }
                 Ok(Loaded::Refused) => self.streaming.missing(node),
                 Ok(Loaded::Throttled) => self.streaming.throttled(node, now),
                 Err(e) => {
@@ -331,7 +335,7 @@ fn node_points(
     key: &Key,
     (offset, size, count): (u64, u32, u32),
 ) -> Result<(String, Option<std::ops::Range<u64>>, Stored), String> {
-    let range = Some(byte_range(offset, u64::from(size).max(1))?);
+    let range = Some(byte_range(offset, u64::from(size))?);
     let file = || cloud.node_url(key, false).unwrap_or_default();
 
     Ok(match &cloud.format {
