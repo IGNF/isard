@@ -13,7 +13,7 @@ use super::memory::{Memory, MetalTexture, Objects, pixel_format};
 use super::pipeline::{Pipeline, pipeline};
 use super::shaders::{Slot, Translated, translate, vertex_buffer};
 use crate::encode::{Attachments, ColorFormat, Commands, ComputePass, PassInto, Pipelines, RenderPass, TimedPart};
-use crate::memory::{Buffer, Group, Image};
+use crate::memory::{Buffer, Group, Image, Wrap};
 use crate::pipeline::{Blend, Compare, STENCIL_CLEAR, Stencil, Step, Topology, Vertices, Winding};
 use crate::reflect::{Dimension, Sample};
 use objc2::rc::Retained;
@@ -22,9 +22,9 @@ use objc2_foundation::{NSRange, NSString};
 use objc2_metal::{
     MTLBlitCommandEncoder, MTLBuffer, MTLClearColor, MTLCommandBuffer, MTLCommandEncoder, MTLCompareFunction,
     MTLComputeCommandEncoder, MTLComputePipelineState, MTLCullMode, MTLDevice, MTLIndexType, MTLLibrary, MTLLoadAction,
-    MTLPixelFormat, MTLRenderCommandEncoder, MTLRenderPassDescriptor, MTLSamplerDescriptor, MTLSamplerMinMagFilter,
-    MTLSamplerMipFilter, MTLSamplerState, MTLScissorRect, MTLSize, MTLStorageMode, MTLStoreAction, MTLTexture,
-    MTLTextureDescriptor, MTLTextureType, MTLTextureUsage, MTLViewport, MTLWinding,
+    MTLPixelFormat, MTLRenderCommandEncoder, MTLRenderPassDescriptor, MTLSamplerAddressMode, MTLSamplerDescriptor,
+    MTLSamplerMinMagFilter, MTLSamplerMipFilter, MTLSamplerState, MTLScissorRect, MTLSize, MTLStorageMode,
+    MTLStoreAction, MTLTexture, MTLTextureDescriptor, MTLTextureType, MTLTextureUsage, MTLViewport, MTLWinding,
 };
 use std::cell::{OnceCell, RefCell};
 use std::ffi::c_void;
@@ -216,14 +216,24 @@ pub fn texture(
         .unwrap_or_else(|| panic!("a texture of {width} × {height}"))
 }
 
+/// Metal's name of a wrap
+const fn address_mode(wrap: Wrap) -> MTLSamplerAddressMode {
+    match wrap {
+        Wrap::Clamp => MTLSamplerAddressMode::ClampToEdge,
+        Wrap::Repeat => MTLSamplerAddressMode::Repeat,
+        Wrap::Mirror => MTLSamplerAddressMode::MirrorRepeat,
+    }
+}
+
 /// What a group leaves empty is bound with: the samplers (the groups bind none) and an empty texture of each kind
 pub struct Defaults {
     device: Retained<ProtocolObject<dyn MTLDevice>>,
     /// An empty texture by what it holds, then by its dimension (`texture`), each made the first time a group leaves
     /// such a binding empty
     textures: [[OnceCell<MetalTexture>; 6]; 4],
-    /// Linear, between the mipmaps of an image that has some (a model's)
-    linear: Retained<ProtocolObject<dyn MTLSamplerState>>,
+    /// Linear, between the mipmaps of an image that has some (a model's), by the number of its wrap along u, then
+    /// along v
+    linear: [[Retained<ProtocolObject<dyn MTLSamplerState>>; 3]; 3],
     /// Compared, nearer or as near: a depth map's (`Slot::Comparison`, the sun's map)
     compare: Retained<ProtocolObject<dyn MTLSamplerState>>,
     /// Of the nearest texel (`Slot::Nearest`)
@@ -238,13 +248,25 @@ impl Defaults {
 
         sampler.setMinFilter(MTLSamplerMinMagFilter::Linear);
         sampler.setMagFilter(MTLSamplerMinMagFilter::Linear);
-        // Between the mipmaps of an image that has some (a model's), as wgpu's models' sampler; one of a single level
-        // read as before
-        sampler.setMipFilter(MTLSamplerMipFilter::Linear);
 
-        let linear = device.newSamplerStateWithDescriptor(&sampler)?;
+        let linear = |u: Wrap, v: Wrap| {
+            let sampler = MTLSamplerDescriptor::new();
 
-        sampler.setMipFilter(MTLSamplerMipFilter::NotMipmapped);
+            sampler.setMinFilter(MTLSamplerMinMagFilter::Linear);
+            sampler.setMagFilter(MTLSamplerMinMagFilter::Linear);
+            sampler.setMipFilter(MTLSamplerMipFilter::Linear);
+            sampler.setSAddressMode(address_mode(u));
+            sampler.setTAddressMode(address_mode(v));
+
+            device.newSamplerStateWithDescriptor(&sampler)
+        };
+        let row = |u: Wrap| {
+            let [clamp, repeat, mirror] = Wrap::ALL.map(|v| linear(u, v));
+
+            Some([clamp?, repeat?, mirror?])
+        };
+        let [clamp, repeat, mirror] = Wrap::ALL.map(row);
+
         // The sun's map read as wgpu's backend compares it: linear, nearer or as near
         sampler.setCompareFunction(MTLCompareFunction::LessEqual);
 
@@ -257,19 +279,19 @@ impl Defaults {
         Some(Self {
             device: device.clone(),
             textures: Default::default(),
-            linear,
+            linear: [clamp?, repeat?, mirror?],
             compare,
             nearest: device.newSamplerStateWithDescriptor(&nearest_sampler)?,
         })
     }
 
-    /// The sampler of a sampler's slot: compared, of the nearest texel, else linear
+    /// The sampler of a sampler's slot: compared, of the nearest texel, else linear, wrapping as its group says
     #[must_use]
-    pub fn sampler(&self, slot: Slot) -> &ProtocolObject<dyn MTLSamplerState> {
+    pub fn sampler(&self, slot: Slot, [u, v]: [Wrap; 2]) -> &ProtocolObject<dyn MTLSamplerState> {
         match slot {
             Slot::Comparison(_) => &self.compare,
             Slot::Nearest(_) => &self.nearest,
-            _ => &self.linear,
+            _ => &self.linear[u.number() as usize][v.number() as usize],
         }
     }
 
@@ -502,7 +524,7 @@ pub fn bind(
                 }
             }
             Slot::Sampler(at) | Slot::Comparison(at) | Slot::Nearest(at) => {
-                let sampler = defaults.sampler(slot);
+                let sampler = defaults.sampler(slot, bound.wrap);
 
                 // SAFETY: a sampler at a sampler slot, compared where the module compares
                 unsafe {
@@ -564,7 +586,7 @@ impl ComputePass<MetalPipelines> for MetalCompute<'_> {
                     // SAFETY: a sampler at a sampler slot
                     unsafe {
                         self.encoder
-                            .setSamplerState_atIndex(Some(self.defaults.sampler(slot)), usize::from(at));
+                            .setSamplerState_atIndex(Some(self.defaults.sampler(slot, bound.wrap)), usize::from(at));
                     }
                 }
             }
