@@ -412,6 +412,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - The map's `error` event (`map.on('error')`, `onMapError` in React, `isard-error` on `<isard-map>`): a layer's tiles or
   file, the relief that could not be loaded, with the layer, the URL and the message, keys and passwords left out. Once
   for a server that is down; the console says it when nobody listens.
+- Pull requests that touch the Rust run the crates' benchmarks against main (`bun run perf:crates`, the Performance
+  workflow), with the tiles a view asks for and the draws of a small scene. The table is in the job's summary; it blocks
+  nothing.
 
 ### Changed
 

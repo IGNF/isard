@@ -44,7 +44,8 @@ table of the trades: [Trades, and where their code lives](https://ideal-adventur
    of the drawing or of the workers (`--headed` to draw in a window, example names to pick them, `--report` with a
    `map.report()` recorded during the drag). `bun run perf:main` does the before and after at once, main built
    apart, on a quiet machine (it refuses while a build, another measure or a game runs), and says
-   whether a path is slower beyond the noise.
+   whether a path is slower beyond the noise. `bun run perf:crates` compares the crates' benchmarks with main's; the
+   Performance workflow runs it on each pull request that touches the Rust, and writes the table in its summary.
 
    The build fails when a WebAssembly module, the package's modules or a worker grows over its size budget
    (`scripts/build/size.ts`): raise it deliberately, with a line saying why.
