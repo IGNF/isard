@@ -91,7 +91,7 @@ impl<H: RasterHost> Grid<H> {
         north: bool,
         size: u32,
         blank: &Rc<[(u32, u64)]>,
-        request: &TileRequest<'_, H::Abort>,
+        request: &TileRequest<'_, H>,
     ) -> Result<Mosaic<H::Image>, FetchFailure> {
         let plan = self
             .reprojection

@@ -24,8 +24,7 @@ pub trait AltitudeSource<H: RasterHost>: Clone + 'static {
     fn altitudes(
         &self,
         tile: TileId,
-        request: &TileRequest<'_, H::Abort>,
-        decoders: &H::Decoders,
+        request: &TileRequest<'_, H>,
     ) -> impl Future<Output = Result<Option<Vec<f32>>, FetchFailure>>;
 
     /// Fills the altitudes a tile has none for, as it enters the pool; `ancestor`: its nearest ancestor loaded and the
@@ -45,8 +44,7 @@ impl<H: RasterHost> AltitudeSource<H> for ImagesOnly {
     async fn altitudes(
         &self,
         _: TileId,
-        _: &TileRequest<'_, H::Abort>,
-        _: &H::Decoders,
+        _: &TileRequest<'_, H>,
     ) -> Result<Option<Vec<f32>>, FetchFailure> {
         match *self {}
     }
@@ -137,11 +135,12 @@ pub async fn attempt<H: RasterHost, A: AltitudeSource<H>>(
         responded: attempt.responded,
         reload: attempt.reload,
         urgent: attempt.urgent,
+        decoders: attempt.decoders,
     };
 
     if let Some(relief) = attempt.relief {
         return relief
-            .altitudes(attempt.tile, &request(), attempt.decoders)
+            .altitudes(attempt.tile, &request())
             .await?
             .map(Pixels::Heights)
             .ok_or(FetchFailure::Missing);
@@ -199,7 +198,7 @@ pub async fn mosaic<H: RasterHost>(
     plan: &Plan,
     sources: &SourceImages<H>,
     blank: &Rc<[(u32, u64)]>,
-    request: &TileRequest<'_, H::Abort>,
+    request: &TileRequest<'_, H>,
 ) -> Result<Mosaic<H::Image>, FetchFailure> {
     request.responded.set(true);
     let decoded = futures_util::future::join_all(plan.sources.iter().map(|source| {

@@ -52,17 +52,17 @@ impl Engine {
     #[cfg(target_arch = "wasm32")]
     #[wasm_bindgen(js_name = setTileLoader)]
     pub fn set_tile_loader(&mut self, #[wasm_bindgen(unchecked_param_type = "TileLoaderLike | null")] loader: JsValue) {
-        self.loader = (!loader.is_null() && !loader.is_undefined()).then_some(loader);
+        self.decoders.images = (!loader.is_null() && !loader.is_undefined()).then_some(loader);
 
         // The raster layers already added: their orthophotos' edges read by these workers
         for (_, slot) in self.map_view.layered.map.layers.iter_mut() {
             if let Some(layer) = isard_layers::xyz::layer::as_raster_mut::<_, crate::host::Platform>(&mut **slot) {
-                layer.set_decoders(self.loader.clone());
+                layer.set_decoders(self.decoders.clone());
             }
         }
         // The relief's PNG tiles decoded into pixels by these workers
         if let Some((terrain, _)) = &mut self.map_view.layered.map.terrain {
-            terrain.set_decoders(self.loader.clone());
+            terrain.set_decoders(self.decoders.clone());
         }
     }
 
