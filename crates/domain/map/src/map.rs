@@ -216,13 +216,17 @@ impl<L: Layer + ?Sized, R: Relief> Map<L, R> {
 }
 
 /// The camera before a frame (`Navigation::follow`), for the page and the native app alike: the application's pitch
-/// and zoom given back, the relief's tops made again as finer relief comes in (`KeptAltitudes::tops`, times its
+/// and zoom given back, the relief's tops made again as finer relief comes in (`KeptAltitudes::tops` and `lows`, times its
 /// exaggeration), the center down to the relief, the eye kept clear of it and of what the `probes` measure
 pub fn follow_camera<R: Relief>(nav: &mut Navigation, terrain: &Option<(R, f32)>, probes: &mut dyn Probes) {
     let tops = || {
         terrain
             .as_ref()
-            .and_then(|(source, exaggeration)| Some(source.kept_altitudes()?.tops(*exaggeration)))
+            .and_then(|(source, exaggeration)| {
+                let kept = source.kept_altitudes()?;
+
+                Some(ReliefTops::new(kept.tops(*exaggeration)).with_lows(kept.lows(*exaggeration)))
+            })
             .unwrap_or_default()
     };
     let relief = terrain

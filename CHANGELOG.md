@@ -418,6 +418,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- Over relief, a tile whose ground is known to stand out of view is no longer downloaded: the selection took the sea's
+  level as the lowest ground under every tile, and a view of a plateau or a summit asked for tiles past its horizon and
+  beside the screen. The same picture of a building at 1,470 m takes 244 requests instead of 434.
+
 - Hiding a whole vector layer (`setVisible(false)`) brings its basemap's labels down from the roofs to the ground; they
   stayed at the height of buildings no longer shown.
 - The visibility, the opacity, the zooms and the filter of lines, circles, fills and volumes change without calling the
