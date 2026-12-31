@@ -1212,6 +1212,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   refusal; the description before, given again, sets the map back.
 - `setData`, or `setTile` on extrusions, with data a function of the style throws for leaves the former data drawn and
   the layer usable; one such tile of buildings kept the layer from being hidden, filtered or styled.
+- `values` described with new `data` are kept (`<Layer>`, `map.setSpec`); they were lost when only the data changed.
 - Hidden vector tiles and hidden labels ask for no tile as the camera moves, unless they mask a shown raster layer.
 - A layer whose first style is refused is not left drawn, and a refused `setStyle` leaves the style as it was, in a
   hidden page too, where it was accepted and failed at the next frame. An error in what waits for a frame no longer
