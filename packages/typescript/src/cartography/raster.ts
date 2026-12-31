@@ -196,6 +196,8 @@ export abstract class RasterLayerBase extends Layer {
     const layer = maskLayer(next);
 
     layer.worksFor = this;
+    // A mask is not a display: it cuts this layer though its vector tiles are hidden
+    layer.setGroupVisible(true);
     layer.wholeView = true;
     layer.setPickable(false);
     this.companions.push(layer);
