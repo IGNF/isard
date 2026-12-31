@@ -224,6 +224,31 @@ describe('labels asked of the engine', () => {
     expect(asked[1]?.images.pin).toMatchObject({ x: 1, y: 1, width: 8, height: 8 });
   });
 
+  test('the place of an icon replaced serves again once its labels are made with the new one', async () => {
+    const atlases = fakeAtlases();
+    const icons = new Icons(() => atlases as never);
+    const { symbols, asked, labelled } = await layer({ icon: (p) => p.icon ?? '' }, icons);
+    const places = new Set<unknown>();
+
+    for (let change = 0; change < 200; change += 1) {
+      icons.add('pin', image(8, 8));
+      await after(labelled(), () => symbols.setData([point('a', 1, 'pin')]));
+      // What follows the labels sent
+      await Promise.resolve();
+      places.add(asked.at(-1)?.images.pin?.x);
+    }
+    expect(places.size).toBe(2);
+
+    // The layer removed, its last icon's place serves too
+    const last = asked.at(-1)?.images.pin?.x;
+
+    symbols.remove();
+    icons.remove('pin');
+    icons.add('a', image(8, 8));
+    icons.add('b', image(8, 8));
+    expect([icons.get('a')?.x, icons.get('b')?.x]).toContain(last as number);
+  });
+
   test('MapLibre expressions of the properties, one value a feature; a filter expression', async () => {
     const icons = new Icons(() => fakeAtlases() as never);
 

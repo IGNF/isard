@@ -164,6 +164,36 @@ describe('workers', () => {
     expect(worker(0).started()).toEqual([a, c, d]);
   });
 
+  test('a worker a large file made outgrow is stopped once idle, the next task starting another there', () => {
+    const tasks = pool(1);
+    const file = tasks.start({ task: 'pointCloud', input: input() }, nobody);
+    const tile = tasks.start({ task: 'pointCloud', input: input() }, nobody);
+
+    worker(0).reply({ type: 'result', id: file, task: 'pointCloud', words, outgrown: true });
+    // Its other task goes to its end
+    expect(worker(0).terminated).toBe(false);
+    worker(0).reply({ type: 'result', id: tile, task: 'pointCloud', words, outgrown: true });
+    expect(worker(0).terminated).toBe(true);
+    expect(FakeWorker.all).toHaveLength(1);
+
+    const next = tasks.start({ task: 'pointCloud', input: input() }, nobody);
+
+    expect(FakeWorker.all).toHaveLength(2);
+    expect(worker(1).started()).toEqual([next]);
+    worker(1).reply({ type: 'result', id: next, task: 'pointCloud', words });
+    expect(worker(1).terminated).toBe(false);
+  });
+
+  test('a worker outgrown that keeps an IFC file is stopped once the file is let go', () => {
+    const tasks = pool(1);
+    const model = tasks.start({ task: 'ifc', input: input() }, nobody);
+
+    worker(0).reply({ type: 'result', id: model, task: 'ifc', words, kept: true, outgrown: true });
+    expect(worker(0).terminated).toBe(false);
+    tasks.forget(model);
+    expect(worker(0).terminated).toBe(true);
+  });
+
   test('the tasks of one affinity key go to the same worker, whatever its load', () => {
     const tasks = pool(3);
     const key = 7n;

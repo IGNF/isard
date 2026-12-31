@@ -173,7 +173,9 @@ impl PointCloudLayer {
                 Ok(Loaded::Files(files)) => self.receive_files(node, Ok(files), now),
                 Ok(Loaded::Vertices(vertices)) => {
                     if let Some(anchor) = request.anchor {
-                        self.queue.push_back((node, vertices, anchor));
+                        let key = self.streaming.tree().key(node);
+
+                        self.queue.push_back((node, key, vertices, anchor));
                     }
                 }
                 Ok(Loaded::Missing) => {
@@ -254,10 +256,11 @@ impl PointCloudLayer {
     }
 
     /// Uploads the first node come from its task through `gpu` in frame `frame`, where its request anchored it (one no
-    /// longer waited for, stopped meanwhile, dropped); whether others still wait
+    /// longer waited for, stopped meanwhile, its node maybe another's since, dropped); whether others still wait
     pub fn upload_next(&mut self, gpu: &dyn Gpu, frame: u64) -> bool {
-        if let Some((node, vertices, anchor)) = self.queue.pop_front()
+        if let Some((node, key, vertices, anchor)) = self.queue.pop_front()
             && self.streaming.awaits(node)
+            && self.streaming.tree().key(node) == key
         {
             self.upload_node(gpu, frame, node, (&vertices, anchor));
         }

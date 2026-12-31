@@ -23,8 +23,8 @@ const GLYPH_PAGE_MAX: u32 = 2048;
 const ICON_FIRST: u32 = 256;
 const ICON_MAX: u32 = 4096;
 
-/// The glyph and icon atlases of a map, shared by its symbol layers. Nothing is let go: a place given stays the glyph's
-/// or the icon's as long as the map lives, so that no label has to be laid out again
+/// The glyph and icon atlases of a map, shared by its symbol layers. A place given stays the glyph's as long as the map
+/// lives, and the icon's until it is removed (`IconAtlas::remove`), so that no label has to be laid out again
 #[derive(Default)]
 pub struct Atlases {
     /// The glyphs of the labels' texts
@@ -66,7 +66,7 @@ impl Atlases {
     }
 }
 
-/// A shelf of a packer: its page (0 for the icons), its top, its height, and the x of its next free place
+/// A shelf of the glyphs' packer: its page, its top, its height, and the x of its next free place
 struct Shelf {
     page: u32,
     y: u32,
@@ -298,14 +298,66 @@ fn rows(page: &[u8], size: u32, (y0, y1): (u32, u32)) -> &[u8] {
     &page[(y0 * size) as usize..(y1 * size) as usize]
 }
 
-/// The icons' atlas: a square of RGBA texels that doubles as it fills
+/// A row of icons of about one height across the atlas, and what is free of it
+struct IconShelf {
+    y: u32,
+    height: u32,
+    /// Its free stretches (x, width), from left to right, none touching the next
+    free: Vec<(u32, u32)>,
+}
+
+impl IconShelf {
+    /// Whether no icon is on it, `size` being the atlas's side
+    fn is_empty(&self, size: u32) -> bool {
+        self.free == [(0, size)]
+    }
+
+    /// The x of a stretch of `width` texels, no longer free. None when it has none that long
+    fn take(&mut self, width: u32) -> Option<u32> {
+        let index = self.free.iter().position(|&(_, free)| free >= width)?;
+        let (x, free) = self.free[index];
+
+        if free == width {
+            self.free.remove(index);
+        } else {
+            self.free[index] = (x + width, free - width);
+        }
+
+        Some(x)
+    }
+
+    /// Frees the stretch of `width` texels at `x`, joined to the free ones it touches. Returns false, changing nothing,
+    /// when some of it is free already
+    fn give_back(&mut self, x: u32, width: u32) -> bool {
+        let next = self.free.partition_point(|&(at, _)| at < x);
+        let end = x + width;
+        let after = self.free.get(next).copied();
+        let before = next.checked_sub(1).map(|index| self.free[index]);
+
+        if after.is_some_and(|(at, _)| at < end) || before.is_some_and(|(at, free)| at + free > x) {
+            return false;
+        }
+
+        let from = before.filter(|&(at, free)| at + free == x).map_or(x, |(at, _)| at);
+        let to = after.filter(|&(at, _)| at == end).map_or(end, |(at, free)| at + free);
+        let joined = next - usize::from(from < x)..next + usize::from(to > end);
+
+        self.free.splice(joined, [(from, to - from)]);
+
+        true
+    }
+}
+
+/// The icons' atlas: a square of RGBA texels that doubles as it fills. The place of an icon removed goes to the next one
+/// that fits there
 pub struct IconAtlas {
     /// Its side
     size: u32,
     data: Vec<u8>,
-    shelves: Vec<Shelf>,
-    /// Rows changed since the last upload: first, end
-    dirty: Option<(u32, u32)>,
+    /// From top to bottom, each starting where the one above ends
+    shelves: Vec<IconShelf>,
+    /// The shelves changed since the last upload: the first row of each, and the row after its last
+    dirty: BTreeMap<u32, u32>,
     /// None: made again at the next upload
     image: Option<Image>,
 }
@@ -316,7 +368,7 @@ impl Default for IconAtlas {
             size: ICON_FIRST,
             data: vec![0; (ICON_FIRST * ICON_FIRST * 4) as usize],
             shelves: Vec::new(),
-            dirty: None,
+            dirty: BTreeMap::new(),
             image: None,
         }
     }
@@ -336,12 +388,22 @@ impl IconAtlas {
         let (x, y) = (left + 1, top + 1);
         let row = (self.size * 4) as usize;
 
+        // The texel of room around it blank: the icon there before may have left its own
+        for edge in [top, top + height + 1] {
+            let at = edge as usize * row + left as usize * 4;
+
+            self.data[at..at + (width as usize + 2) * 4].fill(0);
+        }
+
         for (line, pixels) in rgba
             .chunks_exact((width * 4) as usize)
             .take(height as usize)
             .enumerate()
         {
             let at = (y as usize + line) * row + x as usize * 4;
+
+            self.data[at - 4..at].fill(0);
+            self.data[at + pixels.len()..at + pixels.len() + 4].fill(0);
 
             let (texels, _) = self.data[at..at + pixels.len()].as_chunks_mut::<4>();
             let (colors, _) = pixels.as_chunks::<4>();
@@ -353,11 +415,30 @@ impl IconAtlas {
             }
         }
 
-        let (first, end) = self.dirty.unwrap_or((top, top));
-
-        self.dirty = Some((first.min(top), end.max(top + height + 2)));
-
         Some((x, y))
+    }
+
+    /// Gives back the place (`add`) of an icon of `size` texels that nothing draws any more, for the next icons. Returns
+    /// false when no icon has this place
+    pub fn remove(&mut self, (x, y): (u32, u32), (width, height): (u32, u32)) -> bool {
+        let (Some(left), Some(top)) = (x.checked_sub(1), y.checked_sub(1)) else {
+            return false;
+        };
+        let Ok(index) = self.shelves.binary_search_by_key(&top, |shelf| shelf.y) else {
+            return false;
+        };
+        let shelf = &mut self.shelves[index];
+        let fits = height + 2 <= shelf.height && left + width + 2 <= self.size;
+
+        if !fits || !shelf.give_back(left, width + 2) {
+            return false;
+        }
+        // The rows of the last shelves, once empty, serve any height again
+        while self.shelves.last().is_some_and(|last| last.is_empty(self.size)) {
+            self.shelves.pop();
+        }
+
+        true
     }
 
     /// What a described group binds, and its size (pixels); none before the first upload of an icon
@@ -368,33 +449,43 @@ impl IconAtlas {
             .map(|image| (image.object(), (self.size, self.size)))
     }
 
-    /// A free place of `width` × `height` texels: on a shelf of about its height, or on a new one (the atlas doubled
-    /// when full); none once it cannot grow
+    /// A free place of `width` × `height` texels, its shelf then to upload. It is on a shelf of about its height, else
+    /// on a new one, else on an empty one taller than it needs, else in the atlas doubled. None once it cannot grow
     fn place(&mut self, width: u32, height: u32) -> Option<(u32, u32)> {
         loop {
             let size = self.size;
-
-            if let Some(shelf) = self
+            let bottom = self.shelves.last().map_or(0, |last| last.y + last.height);
+            let mut found = self
                 .shelves
                 .iter_mut()
-                .find(|s| s.height >= height && s.height <= height + 8 && s.x + width <= size)
-            {
-                shelf.x += width;
+                .filter(|shelf| shelf.height >= height && shelf.height <= height + 8)
+                .find_map(|shelf| Some((shelf.take(width)?, shelf.y, shelf.height)));
 
-                return Some((shelf.x - width, shelf.y));
-            }
-
-            let y = self.shelves.last().map_or(0, |last| last.y + last.height);
-
-            if y + height <= size && width <= size {
-                self.shelves.push(Shelf {
-                    page: 0,
-                    y,
+            if found.is_none() && bottom + height <= size && width <= size {
+                self.shelves.push(IconShelf {
+                    y: bottom,
                     height,
-                    x: width,
+                    free: if width < size {
+                        vec![(width, size - width)]
+                    } else {
+                        Vec::new()
+                    },
                 });
+                found = Some((0, bottom, height));
+            }
+            if found.is_none() {
+                found = self
+                    .shelves
+                    .iter_mut()
+                    .filter(|shelf| shelf.height >= height && shelf.is_empty(size))
+                    .find_map(|shelf| Some((shelf.take(width)?, shelf.y, shelf.height)));
+            }
+            if let Some((x, y, shelf_height)) = found {
+                let end = self.dirty.entry(y).or_insert(0);
 
-                return Some((0, y));
+                *end = (*end).max(y + shelf_height);
+
+                return Some((x, y));
             }
             if size * 2 > ICON_MAX {
                 return None;
@@ -410,6 +501,13 @@ impl IconAtlas {
 
         for (row, line) in self.data.chunks_exact(old).enumerate() {
             data[row * size * 4..row * size * 4 + old].copy_from_slice(line);
+        }
+        for shelf in &mut self.shelves {
+            // The shelf goes on to the right, its last free stretch with it
+            match shelf.free.last_mut() {
+                Some((x, free)) if *x + *free == self.size => *free += self.size,
+                _ => shelf.free.push((self.size, self.size)),
+            }
         }
         self.size *= 2;
         self.data = data;
@@ -431,12 +529,21 @@ impl IconAtlas {
 
             gpu.write_region(&image, 0, (0, 0), (size, used), &self.data[..used as usize * row]);
             self.image = Some(image);
-            self.dirty = None;
+            self.dirty.clear();
 
             return Ok(());
         };
 
-        if let Some((y0, y1)) = self.dirty.take() {
+        // The shelves that touch written at once
+        let mut changed: Vec<(u32, u32)> = Vec::new();
+
+        for (y0, y1) in std::mem::take(&mut self.dirty) {
+            match changed.last_mut() {
+                Some((_, end)) if y0 <= *end => *end = y1.max(*end),
+                _ => changed.push((y0, y1)),
+            }
+        }
+        for (y0, y1) in changed {
             gpu.write_region(
                 image,
                 0,
@@ -529,7 +636,7 @@ mod tests {
         let at = (ICON_FIRST as usize + 1) * 4;
 
         assert_eq!(&atlas.data[at..at + 8], &[128, 0, 0, 128, 10, 20, 30, 255]);
-        assert_eq!(atlas.dirty, Some((0, 3)));
+        assert_eq!(atlas.dirty, BTreeMap::from([(0, 3)]));
 
         // An icon larger than the atlas: doubled until it fits, the first one kept where it was
         let large = atlas.add((300, 300), &vec![255; 300 * 300 * 4]);
@@ -541,5 +648,84 @@ mod tests {
 
         assert_eq!(&atlas.data[at..at + 4], &[128, 0, 0, 128]);
         assert_eq!(atlas.add((5000, 1), &vec![0; 5000 * 4]), None);
+    }
+
+    /// The RGBA pixels of an opaque icon of `width` × `height` texels, all `value`
+    fn icon(width: u32, height: u32, value: u8) -> Vec<u8> {
+        [value, value, value, 255].repeat((width * height) as usize)
+    }
+
+    #[test]
+    fn a_day_of_icons_replaced_takes_the_room_of_those_drawn_at_once() {
+        let mut atlas = IconAtlas::default();
+        let mut drawn = std::collections::VecDeque::new();
+
+        // 100 units whose icons change one after the other, their text more or less wide
+        for change in 0..5_000u32 {
+            let size = (120 + change * 7 % 40, 70 + change % 3 * 12);
+            let place = atlas.add(size, &icon(size.0, size.1, 9)).expect("room for each icon");
+
+            drawn.push_back((place, size));
+            if drawn.len() > 100 {
+                let (place, size) = drawn.pop_front().expect("101 are drawn");
+
+                assert!(atlas.remove(place, size));
+            }
+        }
+        // 101 icons of 162 × 96 at most are 1.6 million texels: 2048 is the first side with room for them
+        assert_eq!(atlas.size, 2048);
+
+        for (place, size) in drawn {
+            assert!(atlas.remove(place, size));
+        }
+        assert!(atlas.shelves.is_empty());
+    }
+
+    #[test]
+    fn an_icon_in_a_place_given_back_has_blank_texels_around_it() {
+        let mut atlas = IconAtlas::default();
+        let first = atlas.add((10, 10), &icon(10, 10, 200)).unwrap();
+        let after = atlas.add((10, 10), &icon(10, 10, 100)).unwrap();
+
+        assert!(atlas.remove(first, (10, 10)));
+        // Given back once only
+        assert!(!atlas.remove(first, (10, 10)));
+        assert_eq!(atlas.add((8, 6), &icon(8, 6, 50)), Some(first));
+
+        let texel = |x: u32, y: u32| atlas.data[((y * atlas.size + x) * 4) as usize];
+        let (x, y) = first;
+
+        assert_eq!((texel(x, y), texel(x + 7, y + 5)), (50, 50));
+        assert_eq!((texel(x + 8, y), texel(x, y + 6), texel(x + 8, y + 6)), (0, 0, 0));
+        // Its neighbor as it was
+        assert_eq!(texel(after.0, after.1), 100);
+    }
+
+    #[test]
+    fn a_place_no_icon_has_is_not_given_back() {
+        let mut atlas = IconAtlas::default();
+
+        assert!(!atlas.remove((1, 1), (10, 10)));
+
+        let place = atlas.add((10, 10), &icon(10, 10, 1)).unwrap();
+
+        assert!(!atlas.remove((0, 0), (10, 10)));
+        assert!(!atlas.remove((place.0 + 20, place.1), (10, 10)));
+        assert!(!atlas.remove((place.0, place.1 + 3), (10, 10)));
+        assert!(!atlas.remove(place, (10, 200)));
+        assert!(atlas.remove(place, (10, 10)));
+    }
+
+    #[test]
+    fn an_atlas_that_cannot_grow_puts_an_icon_on_an_empty_taller_shelf() {
+        let mut atlas = IconAtlas::default();
+        let side = ICON_MAX - 2;
+        let tall = atlas.add((side, 1000), &icon(side, 1000, 1)).unwrap();
+        let rest = (side, ICON_MAX - 1002 - 2);
+
+        atlas.add(rest, &icon(rest.0, rest.1, 2)).unwrap();
+        assert_eq!(atlas.add((20, 20), &icon(20, 20, 3)), None);
+        assert!(atlas.remove(tall, (side, 1000)));
+        assert_eq!(atlas.add((20, 20), &icon(20, 20, 3)), Some(tall));
     }
 }

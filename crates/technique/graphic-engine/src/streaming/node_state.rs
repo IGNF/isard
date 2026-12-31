@@ -29,13 +29,16 @@ pub(super) struct NodeState {
     pub(super) kept: bool,
     /// Its children are read for a region besides the view (`Streaming::explore`), so it is asked for and never pruned
     pub(super) explored: bool,
+    /// Its children, read from its content, were let go (`Streaming::forget_read`). It is then not loaded ahead as a
+    /// sibling out of view, or it would be read and let go again without end
+    pub(super) forgotten: bool,
     /// Since when the view wants it (ms), None when the last traversal did not
     pub(super) wanted_since: Option<f64>,
     /// Since when it is unwanted while asked for (ms)
     pub(super) unwanted_since: Option<f64>,
     /// The last traversal split it, as an ancestor of a node it selected. The hysteresis then holds it split
     pub(super) split: bool,
-    /// The last traversal that found it in view
+    /// The last traversal that found it in view, or when a region explored last went through it
     pub(super) visited: u64,
     /// The last traversal that selected it
     pub(super) selected: u64,
@@ -69,6 +72,7 @@ impl Default for NodeState {
             absent: false,
             kept: false,
             explored: false,
+            forgotten: false,
             wanted_since: None,
             unwanted_since: None,
             split: false,

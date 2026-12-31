@@ -13,12 +13,19 @@ import { forgetIfc, ifcProperties, runIfc } from '../city/worker/ifc.ts';
 import { runCollada, runGlb } from '../city/worker/models.ts';
 import { runPlace, setPlacingStyle } from '../city/worker/placed.ts';
 import { prepareTiles3d, runTiles3d } from '../city/worker/tiles3d.ts';
-import { readFeatureFile, transfersOf } from '../data/files.ts';
+import { featuresBytes, readFeatureFile, transfersOf } from '../data/files.ts';
 import { runPointCloud } from '../lidar/worker/points.ts';
 import { askAgainOf } from '../util/fetch.ts';
 import { runFieldTask } from '../weather/worker/fields.ts';
-import { type Answer, type Running, rulesChanged, setModules } from './task-modules.ts';
-import { type TaskAsked, type TaskReply, type TaskRequest, type TaskStart, WEB_IFC } from './tasks.ts';
+import { type Answer, modulesBytes, type Running, rulesChanged, setModules } from './task-modules.ts';
+import {
+  IDLE_MODULES_BYTES,
+  type TaskAsked,
+  type TaskReply,
+  type TaskRequest,
+  type TaskStart,
+  WEB_IFC,
+} from './tasks.ts';
 import { takeVectorTilesModule } from './vector-tiles-module.ts';
 
 /** Where a task's reply goes, with the buffers it transfers: a worker's `postMessage`, or the page's own pool */
@@ -72,6 +79,10 @@ const run = async (asked: TaskAsked, running: Running): Promise<Answer> => {
   }
 };
 
+/** What a task's last reply says of the memory it leaves (`TaskReply`) */
+const memoryLeft = (): { outgrown?: true } =>
+  modulesBytes() + featuresBytes() > IDLE_MODULES_BYTES ? { outgrown: true } : {};
+
 /** A task from its start to its last reply: its result, or an error saying whether it was cancelled */
 const start = async (message: TaskStart, reply: Reply): Promise<void> => {
   const { id } = message;
@@ -85,7 +96,7 @@ const start = async (message: TaskStart, reply: Reply): Promise<void> => {
       more: (part, buffers) => reply({ type: 'result', id, more: true, ...part }, buffers),
     });
 
-    reply({ type: 'result', id, ...result }, transfer);
+    reply({ type: 'result', id, ...result, ...memoryLeft() }, transfer);
   } catch (error) {
     const askAgain = askAgainOf(error);
 
@@ -96,6 +107,7 @@ const start = async (message: TaskStart, reply: Reply): Promise<void> => {
       error: error instanceof Error ? error.message : String(error),
       aborted: controller.signal.aborted,
       ...(askAgain && { askAgain }),
+      ...memoryLeft(),
     });
   } finally {
     controllers.delete(id);

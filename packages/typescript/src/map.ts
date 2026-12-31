@@ -1291,8 +1291,8 @@ export class GeoMap extends GeoMapApi {
    * An image for the symbol layers' icons (`icon: name`), as MapLibre's `addImage`: its pixels (an image, a canvas,
    * `ImageData`, or RGBA bytes with their size), `pixelRatio` 2 for an image drawn at twice its CSS size; `sdf` for a
    * signed distance field drawn in the `iconColor`; `stretchX`, `stretchY` and `content` for an icon stretched around its
-   * text. An image of the same name is replaced; it takes a new place in the atlas, the old one lost: not made to be
-   * redrawn again and again
+   * text. An image of the same name is replaced, and the labels whose icons name it are made again: not made to be
+   * redrawn at each frame
    */
   addImage(
     name: string,

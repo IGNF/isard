@@ -9,6 +9,7 @@
 //! `streaming`'s.
 
 use glam::DVec3;
+use std::collections::HashMap;
 use std::ops::Range;
 
 /// The index of no node: the parent of a root
@@ -61,8 +62,9 @@ pub struct SpatialTree<C> {
     content: Vec<Option<C>>,
     /// The roots: the first slots, set once
     roots: Range<u32>,
-    /// Blocks of slots given back (first and count), reused by a block of children of the same count
-    free: Vec<[u32; 2]>,
+    /// The first slots of the blocks given back, by their count of slots, each reused by a block of children of that
+    /// count
+    free: HashMap<u32, Vec<u32>>,
     /// Nodes in the tree, the free slots apart
     live: usize,
 }
@@ -81,7 +83,7 @@ impl<C> SpatialTree<C> {
             flags: Vec::new(),
             content: Vec::new(),
             roots: 0..0,
-            free: Vec::new(),
+            free: HashMap::new(),
             live: 0,
         }
     }
@@ -240,7 +242,7 @@ impl<C> SpatialTree<C> {
         }
 
         if !block.is_empty() {
-            self.free.push([block.start, block.end - block.start]);
+            self.free.entry(block.end - block.start).or_default().push(block.start);
             self.live -= block.len();
         }
 
@@ -255,8 +257,8 @@ impl<C> SpatialTree<C> {
     /// parent `parent`, their children unknown; the block
     fn push(&mut self, nodes: &[Node], parent: u32) -> Range<u32> {
         let count = nodes.len() as u32;
-        let first = if let Some(index) = self.free.iter().position(|&[_, c]| c == count) {
-            self.free.swap_remove(index)[0]
+        let first = if let Some(first) = self.free.get_mut(&count).and_then(Vec::pop) {
+            first
         } else {
             let first = self.key.len() as u32;
             let end = self.key.len() + nodes.len();

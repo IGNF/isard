@@ -1149,6 +1149,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - `layer.ready` rejects when the GPU is lost and the browser gives no new device, where it never ended.
 - Picking an element of an IFC model whose file was lost with its decoding worker rejects with the reason, where the
   element came without its properties.
+- A map left flying over 3D Tiles made of external tilesets, or over the LiDAR HD, no longer holds every tile it read:
+  past 65,536, those out of view longest are let go and read again when back. Such a tileset stopped refining at a
+  million tiles.
+- Military symbols whose fields change with each `setData` no longer fill the icon atlas: an image no point has any more
+  is removed. An image replaced (`addImage`) or removed (`removeImage`) gives its place back once no label draws it.
+- A worker that read a very large file is stopped once idle, and its memory freed; the next task starts another.
 
 ## [2.38.1] - 2026-11-23
 

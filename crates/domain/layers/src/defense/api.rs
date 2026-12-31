@@ -70,7 +70,7 @@ pub struct MilitarySymbolOptions {
     placement,
     prepare = "militaryIcons",
     converters = "defense/symbols.ts",
-    host = "addImage",
+    host = "addImage, removeImage",
     file = "defense/symbols.ts",
     types = "generated/cartography/symbols.ts: SymbolLayer; data/features.ts: FeatureData, Styled; generated/types.ts: Overlap; util/geojson.ts: Properties; generated/defense/provider.ts: MilitarySymbolProvider"
 )]
