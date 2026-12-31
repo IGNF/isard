@@ -13,7 +13,7 @@ the web implementation of the `Tasks` port of `isard-system`, threads its native
 
 1. **The computation**, in the pure crate of its trade: bytes in, 8-byte words out, a function the native threads call
    too (`isard_layers::vector_tiles::task::run`). Its wasm module exports it in one call (`add-a-wasm-export`), which
-   takes the task's `AbortSignal` if it downloads.
+   takes the task's `AbortSignal` if it downloads. A module of its own: `bindings/README.md`, "Adding a module".
 2. **The task's types**: a variant of `TaskAsked` and one of `TaskResult` in
    `packages/typescript/src/decoding/tasks.ts`. The doc says what the input contains and the unit of each number.
 3. **Its function**, in the `worker/` folder of its trade (`cartography/worker/`, `city/worker/`, `lidar/worker/`,

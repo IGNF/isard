@@ -12,7 +12,7 @@ The shape of the values (typed arrays, class, object, error) is in `wasm-boundar
 The paths below are those of `main`. In the target (workshop of 26/11), the logic goes in the module of its trade or of
 its engine (`isard-map`, `isard-layers::<module>`, `isard-graphic-engine::<module>`), and the exports in
 `isard-bindings`: one crate per separately loaded module in `bindings/` (`bindings/geodesy` today), never a `module`
-feature of a crate of `crates/` (`bindings/README.md`). The page's engine is one of them: its exports are in `bindings/engine` (`isard-bindings-engine`), a module a trade. The rest of the steps does not
+feature of a crate of `crates/` (`bindings/README.md`; a new one: its section "Adding a module"). The page's engine is one of them: its exports are in `bindings/engine` (`isard-bindings-engine`), a module a trade. The rest of the steps does not
 change.
 
 1. **The logic first, outside the export**: in the crates (`crates/`: a method of the map, `crates/domain/map`, or of a layer,

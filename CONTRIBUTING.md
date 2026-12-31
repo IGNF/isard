@@ -47,7 +47,7 @@ table of the trades: [Trades, and where their code lives](https://ideal-adventur
    whether a path is slower beyond the noise.
 
    The build fails when a WebAssembly module, the package's modules or a worker grows over its size budget
-   (`scripts/build/size.ts`): raise it deliberately, with a line saying why.
+   (`scripts/build/modules.ts`, `scripts/build/size.ts`): raise it deliberately, with a line saying why.
 3. Code: English, the conventions of the code around (`biome.json` for TypeScript, `rustfmt.toml` and the workspace
    lints for Rust: every public item documented, every `unsafe` justified). A Rust module's unit tests are inline at the
    end of its file, in `#[cfg(test)] mod tests { use super::*; … }` (`bun run lint` fails on a `tests.rs` under `src/`,

@@ -13,7 +13,7 @@ Run together by `bun run lint` (after biome, before Cargo's fmt and clippy); eac
 | `crate-layout.ts` | `bun scripts/lint/crate-layout.ts` | each crate in Cargo's layout (`src/`, `tests/`, `benches/`, `data/`) |
 | `inline-tests.ts` | `bun scripts/lint/inline-tests.ts --check` (without `--check`: moves them back) | Rust unit tests inline at the end of their module |
 | `doc-paths.ts` | `bun scripts/lint/doc-paths.ts` | every path the docs cite from the root (`crates/…`, `packages/…`, `scripts/…`…) exists, or from a README's own folder; none is under `.claude/`, local to a machine |
-| `doc-sizes.ts` | `bun scripts/lint/doc-sizes.ts` | the modules' sizes the docs quote (`docs/architecture.md`, the README) within 10 % of their budgets in `scripts/build/size.ts` |
+| `wasm-modules.ts` | `bun scripts/lint/wasm-modules.ts` (`--write`: the URLs and the docs' table made again) | each crate of `bindings/` has its row in `scripts/build/modules.ts`, from which the files' URLs in `engine-loader.ts` and the modules' table of `docs/architecture.md` are written; the engine's size in the README within 10 % of its row's |
 | `widgets.ts` | `bun scripts/lint/widgets.ts` | the widgets (`packages/ui`) import isard's public API, React and each other only |
 
 Reading the output: a rule that holds prints one line saying what it checked (`map-surface.ts` prints nothing); one that does not lists each offence

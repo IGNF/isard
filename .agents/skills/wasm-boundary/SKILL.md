@@ -30,7 +30,7 @@ description: "How a value crosses isard's Rust ↔ JavaScript boundary (wasm-bin
 - **The exports live in a binding crate**, one per module in `bindings/` (`bindings/geodesy` for the geodesy module,
   `bindings/engine` for the page's engine, its exports in the module of their trade). A crate of `crates/`
   (geodesy and the rest) never imports `wasm_bindgen`, `js_sys` or `web_sys`. Each module loaded apart is a crate of
-  `bindings/`.
+  `bindings/`, a row of `scripts/build/modules.ts` (`bindings/README.md`, "Adding a module").
 - **The public API is declared in Rust** (the `api` module of its trade (`crates/domain/layers/src/feature_layers/api.rs`), wasm-facade). Do not write by hand in the SDK a
   signature that already exists in Rust.
 - **Too many positional arguments** (more than 6) is the sign of a missing struct: group the arrays of the same

@@ -7,7 +7,7 @@
  * page (a WFS, OGC API - Features) gathered here into one collection (`featureCollection`).
  */
 
-import { servicesUrl } from '../engine-loader.ts';
+import { assetUrl } from '../engine-loader.ts';
 import type * as Services from '../generated/wasm/isard_services.js';
 import { compileModule } from '../util/compile.ts';
 import { httpError, request } from '../util/fetch.ts';
@@ -23,7 +23,7 @@ export const setServicesUrl = (url: string | URL): void => {
 };
 
 /** @internal Where the module is loaded from now */
-export const servicesModuleUrl = (): string | URL => state.url ?? servicesUrl({});
+export const servicesModuleUrl = (): string | URL => state.url ?? assetUrl('isard_services_bg.wasm', undefined);
 
 /** The module if it is ready, without waiting: a service's call then pays no promise to reach it */
 export const servicesReady = (): typeof Services | undefined => state.ready;

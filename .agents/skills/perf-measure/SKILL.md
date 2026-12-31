@@ -76,4 +76,4 @@ Read the profile to know where the limit is: many draws and state changes, milli
 A before / after table per example and per phase: fps and frame interval (median, p95, worst), CPU / frame,
 GPU / frame (and the part that moves), draw calls, long tasks, heap and wasm memory, frames at rest. State the
 machine and the browser. A regression: understand it and fix it, or write it in the PR
-with its reason. Module sizes stay within their budgets (`scripts/build/size.ts`).
+with its reason. Module sizes stay within their budgets (`scripts/build/modules.ts`).

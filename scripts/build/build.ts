@@ -1,9 +1,8 @@
 /**
  * Builds everything, in three stages:
  *
- * 1. The WebAssembly modules (`MODULES`): the Rust engine (through WebGPU) and the workers' modules (point clouds,
- *    3D Tiles, vector tiles, grids, geodesy), each compiled by Cargo, bound by wasm-bindgen and made smaller by
- *    wasm-opt.
+ * 1. The WebAssembly modules, listed in scripts/build/modules.ts: the Rust engine and the modules loaded apart, each
+ *    compiled by Cargo, bound by wasm-bindgen and made smaller by wasm-opt.
  * 2. The bundles, at once: the `isard` package (packages/typescript/dist: module, workers, type declarations), the
  *    demo, the viewer and the examples (bundled together from the package sources); the benchmark too with `--bench`
  *    (iTowns, three.js, MapLibre, CesiumJS, Horizon).
@@ -15,14 +14,14 @@
  *   bun run build:bench        and the benchmark's pages
  *   PROFILE=1 bun run build    the engines keeping their functions' names, for a profile; sizes not checked
  *
- * Reading the output: a `── <module>: <what it is>` line before each module's Cargo output, then the sizes' table
+ * Reading the output: a `── <module>: <when it is loaded>` line before each module's Cargo output, then the sizes' table
  * (scripts/build/size.ts says how to read it).
  */
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { $ } from 'bun';
-import { EMBEDDED, MODULES } from './modules.ts';
+import { crateOf, fileOf, isEmbedded, loadedOf, MODULES } from './modules.ts';
 import { checkSizes } from './size.ts';
 import { checkUnusedModules } from './unused-modules.ts';
 
@@ -34,6 +33,8 @@ const bin = join(process.env.CARGO_HOME ?? join(homedir(), '.cargo'), 'bin');
 process.env.PATH = `${bin}:${process.env.PATH ?? ''}`;
 $.cwd(root);
 
+// A module without its row, or a file not written again from the rows, said before anything is compiled
+await $`bun scripts/lint/wasm-modules.ts`;
 // The bindings made from the Rust declarations first (wasm-facade, `wasm-facade.toml`): not in git, the rest builds on them
 await $`bun run api`;
 
@@ -63,17 +64,20 @@ const strip = profile ? ['-g'] : ['--strip-debug', '--strip-producers'];
 const wasmOpt = join(root, 'node_modules/.bin/wasm-opt');
 const optimized: Promise<unknown>[] = [];
 
-for (const { name, crate, bindgen = [], why } of MODULES) {
-  console.log(`── ${name}: ${why}`);
-  await $`cargo build -p ${crate.replaceAll('_', '-')} --target wasm32-unknown-unknown --release`;
-  await $`wasm-bindgen --target web ${bindgen} --out-dir ${bindings} --out-name ${name} target/wasm32-unknown-unknown/release/${crate}.wasm`;
+for (const module of MODULES) {
+  const { name, bindgen = [] } = module;
+  const crate = crateOf(module);
+
+  console.log(`── ${name}: ${loadedOf(module)}`);
+  await $`cargo build -p ${crate} --target wasm32-unknown-unknown --release`;
+  await $`wasm-bindgen --target web ${bindgen} --out-dir ${bindings} --out-name ${name} target/wasm32-unknown-unknown/release/${crate.replaceAll('-', '_')}.wasm`;
   // Not started yet: Bun runs a `$` command once it is awaited, so all of them run at once after the last module
   optimized.push($`bun --bun ${wasmOpt} -O3 ${features} ${strip} ${wasmOf(name)} -o ${wasmOf(name)}`);
 }
 await Promise.all(optimized);
 // The embedded modules' bytes as modules of the package (`geodesy/module.ts`, `map/module.ts` import them): no file to
 // fetch
-EMBEDDED.forEach((name) => {
+MODULES.filter(isEmbedded).forEach(({ name }) => {
   writeFileSync(
     join(root, bindings, `${name}_wasm.js`),
     `/** ${name}_bg.wasm in base64, made by scripts/build/build.ts */\nexport default '${readFileSync(join(root, wasmOf(name))).toString('base64')}';\n`,
@@ -150,8 +154,8 @@ const bundle = async (
 
   if (failed) throw new AggregateError(failed.logs, `bundling ${entries.join(', ')} failed`);
   mkdirSync(join(root, outdir), { recursive: true });
-  MODULES.filter(({ name }) => !EMBEDDED.has(name)).forEach(({ name }) => {
-    copyFileSync(join(root, wasmOf(name)), join(root, outdir, `${name}_bg.wasm`));
+  MODULES.filter((module) => !isEmbedded(module)).forEach((module) => {
+    copyFileSync(join(root, wasmOf(module.name)), join(root, outdir, fileOf(module)));
   });
 };
 
@@ -221,7 +225,7 @@ const buildPackage = async (): Promise<void> => {
   placeModules(join(compiled, 'ui/src'), join(dist, 'ui'), dist);
   rmSync(compiled, { recursive: true });
   mkdirSync(join(dist, 'generated/wasm'), { recursive: true });
-  [...MODULES.map(({ name }) => name), ...[...EMBEDDED].map((name) => `${name}_wasm`)].forEach((name) => {
+  MODULES.flatMap((module) => [module.name, ...(isEmbedded(module) ? [`${module.name}_wasm`] : [])]).forEach((name) => {
     copyFileSync(join(root, bindings, `${name}.js`), join(dist, `generated/wasm/${name}.js`));
 
     // Without `Symbol.dispose` (ES2025 lib), which fails the type check of applications on an older lib

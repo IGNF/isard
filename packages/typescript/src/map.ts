@@ -20,7 +20,7 @@ import type { FeatureFileRead, FeatureFileSource } from './data/files.ts';
 import { moduleUrl, setModules } from './decoding/task-modules.ts';
 import type { TaskPool } from './decoding/task-pool.ts';
 import {
-  coordinateGridsUrl,
+  assetUrl,
   destroyedEngine,
   destroyedModel,
   type EngineClass,
@@ -28,9 +28,7 @@ import {
   gridUrl,
   loadEngine,
   preparePageDecoder,
-  reportUrl,
   requireWebGpu,
-  servicesUrl,
   vectorTilesUrl,
 } from './engine-loader.ts';
 import { SymbolLayer } from './generated/cartography/symbols.ts';
@@ -166,8 +164,6 @@ export class GeoMap extends GeoMapApi {
   readonly assetsUrl: string | URL | undefined;
   /** @internal Where the workers load the grid module from (`isard_grid_bg.wasm`) */
   readonly gridUrl: string;
-  /** Where the page loads the report module from (`isard_report_bg.wasm`) */
-  private readonly reportUrl: string | URL;
   /** @internal Where the page loads the coordinate grids module from (`isard_coordinate_grids_bg.wasm`) */
   readonly coordinateGridsUrl: string | URL;
   /** The GPU is lost (the WebGPU device): nothing is drawn until a new engine is there */
@@ -286,12 +282,11 @@ export class GeoMap extends GeoMapApi {
     // archives module, loaded from beside the vector tiles module: the first map's
     if (!moduleUrl('vectorTiles')) setModules({ vectorTiles: vectorTilesUrl(options) });
     this.gridUrl = gridUrl(options);
-    this.coordinateGridsUrl = coordinateGridsUrl(options);
-    this.reportUrl = reportUrl(options);
+    this.coordinateGridsUrl = assetUrl('isard_coordinate_grids_bg.wasm', undefined, options.assetsUrl);
     this.assetsUrl = options.assetsUrl;
     // The services' module in the map's assets too: a service asked from this page loads it there. A map given no
     // assets leaves the page's as another map set them
-    if (options.assetsUrl) setServicesUrl(servicesUrl(options));
+    if (options.assetsUrl) setServicesUrl(assetUrl('isard_services_bg.wasm', undefined, options.assetsUrl));
 
     this.basemaps = new BasemapLayers(this);
     this.container = container;
@@ -1089,7 +1084,7 @@ export class GeoMap extends GeoMapApi {
         gpuTimings: () => this.gpuTimings(),
         rasterStats: () => this.stats(),
         memory: () => this.memory(),
-        reader: () => reportReader(this.reportUrl),
+        reader: () => reportReader(assetUrl('isard_report_bg.wasm', undefined, this.assetsUrl)),
       },
       options.seconds,
     );
