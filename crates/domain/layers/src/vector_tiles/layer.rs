@@ -14,6 +14,7 @@ use crate::maplibre_style::expression::Compiler;
 use crate::maplibre_style::filter::Filter;
 use crate::maplibre_style::json::Json;
 use crate::maplibre_style::load::LoadedStyle;
+use crate::maplibre_style::rule::rule;
 use crate::maplibre_style::sprites::{Sprite, sprites_json};
 use isard_data::style::layer::LayerRule;
 use isard_graphic_engine::streaming::Work;
@@ -24,10 +25,11 @@ use std::collections::HashMap;
 /// What a change of a style layer's property asks of the layer's tiles
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Restyle {
-    /// Their rules alone (a visibility, dashes), which the engine follows at each frame: the tiles stay as they are
+    /// Their rules alone (a visibility, dashes, a color or an opacity the same for all the features), which the engine
+    /// follows at each frame: the tiles stay as they are
     Rules,
-    /// Their features' styles evaluated again, tile by tile, their geometry kept. A color or a width is written per
-    /// feature whether it depends on the feature or not, one path in the shader: changing it rewrites the tiles' tables
+    /// Their features' styles evaluated again, tile by tile, their geometry kept: a color that depends on the feature or
+    /// follows the zoom, a width (written per feature whether it depends on it or not)
     Styles,
     /// The tiles cut again: an outline added or taken away, or another filter, is features more or less in each
     Recut,
@@ -226,7 +228,11 @@ impl VectorTileLayer {
             with(&properties, name, value)
         };
 
-        *layer = with(layer, group.key(), properties);
+        let restyled = with(layer, group.key(), properties);
+        // A color the same for all the features, before and after, is in its rule too
+        let own_color = [&*layer, &restyled].map(|layer| rule(layer, false).is_some_and(|rule| rule.color.is_some()));
+
+        *layer = restyled;
 
         Ok(match (group, name) {
             (Group::Layout, "visibility" | "line-cap" | "line-join" | "line-miter-limit")
@@ -235,6 +241,11 @@ impl VectorTileLayer {
                 Restyle::Rules
             }
             (Group::Paint, _) if own_opacity && reads_feature == [false, false] => Restyle::Rules,
+            (Group::Paint, name)
+                if name.ends_with("-color") && !name.contains("stroke") && own_color == [true, true] =>
+            {
+                Restyle::Rules
+            }
             (Group::Paint, "fill-outline-color") if outlined == [true, true] => Restyle::Styles,
             (Group::Paint, "fill-outline-color" | "fill-antialias") => Restyle::Recut,
             _ => Restyle::Styles,
@@ -631,6 +642,8 @@ mod tests {
         assert_eq!(set("line-opacity", "0.5"), Ok(Restyle::Rules));
         assert_eq!(set("line-opacity", r#"["get", "opacity"]"#), Ok(Restyle::Styles));
         assert_eq!(set("line-opacity", "0.5"), Ok(Restyle::Styles));
+        assert_eq!(set("line-color", r##""#123456""##), Ok(Restyle::Rules));
+        assert_eq!(set("line-color", r#"["get", "color"]"#), Ok(Restyle::Styles));
         assert_eq!(set("line-color", r##""#123456""##), Ok(Restyle::Styles));
         // The value it has
         assert_eq!(set("line-color", r##""#123456""##), Ok(Restyle::Rules));
@@ -644,7 +657,7 @@ mod tests {
 
         assert_eq!(
             layer.set_property(Group::Paint, "water", "fill-color", red.clone()),
-            Ok(Restyle::Styles)
+            Ok(Restyle::Rules)
         );
         assert_eq!(
             layer.set_property(Group::Layout, "road", "visibility", none),

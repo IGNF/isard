@@ -11,8 +11,10 @@ struct FeatureLayer {
   opacity_values: vec4<f32>,
   // The ramp: its lowest and highest value, 1 when the layer has one; the zoom
   ramp: vec4<f32>,
-  // The pixel ratio, 1 when the colors follow the zoom (the vector tiles' features)
+  // The pixel ratio, 1 when the colors follow the zoom (the vector tiles' features), 1 when all the features have
+  // `layer_color`
   misc: vec4<f32>,
+  layer_color: vec4<f32>,
 }
 
 @group(2) @binding(0) var<uniform> feature_layer: FeatureLayer;
@@ -80,6 +82,8 @@ fn ramp_color(c: vec4<f32>, v: f32) -> vec4<f32> {
 // Its color (k = 0), through the ramp by its value; its second color (k = 1), the last texel of its style
 fn feature_color(f: u32, k: u32) -> vec4<f32> {
   if (k > 0u) { return style_texel(f, STYLE_TEXELS - 1u); }
+  if (feature_layer.misc.z > 0.5) { return feature_layer.layer_color; }
+
   var c = style_texel(f, 0u);
 
   if (feature_layer.misc.y > 0.5) {

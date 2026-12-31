@@ -146,6 +146,7 @@ pub struct FeatureUniforms {
     opacity_values: [f32; 4],
     ramp: [f32; 4],
     misc: [f32; 4],
+    layer_color: [f32; 4],
 }
 
 impl FeatureUniforms {
@@ -160,7 +161,19 @@ impl FeatureUniforms {
             opacity_values: layer.opacity[1],
             ramp: [lo, hi, on, zoom as f32],
             misc: [pixel_ratio as f32, if zoom_colors { 1.0 } else { 0.0 }, 0.0, 0.0],
+            layer_color: [0.0; 4],
         }
+    }
+
+    /// With `color` for all the features in place of their first one; None: each its own
+    #[must_use]
+    pub fn with_layer_color(mut self, color: Option<[f32; 4]>) -> Self {
+        if let Some(color) = color {
+            self.layer_color = color;
+            self.misc[2] = 1.0;
+        }
+
+        self
     }
 }
 

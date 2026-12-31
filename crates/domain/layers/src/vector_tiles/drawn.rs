@@ -660,13 +660,9 @@ impl VectorLayer {
                 pattern: pattern_origin(center, zoom.floor()),
             };
 
-            features.extend(tiles::slot(&FeatureUniforms::new(
-                zoom,
-                frame.pixel_ratio,
-                &opacity,
-                None,
-                zoom_colors,
-            )));
+            features.extend(tiles::slot(
+                &FeatureUniforms::new(zoom, frame.pixel_ratio, &opacity, None, zoom_colors).with_layer_color(at.color),
+            ));
 
             let translate = ground_translation(at, zoom, bearing);
             let blocks = || {
@@ -1086,12 +1082,13 @@ fn frame_zoom(kind: Kind, zoom: f64) -> f64 {
     }
 }
 
-/// Per sublayer `at` a zoom, whether it shows, and translucent: its opacity, or a translucent color in a tile drawn
-/// (`in_a_tile`: a feature's at either end of its tile's zooms), what overlaps showing through
+/// Per sublayer `at` a zoom, whether it shows, and translucent: its opacity, its color or, when each feature has its own,
+/// one in a tile drawn (`in_a_tile`: at either end of its tile's zooms), what overlaps showing through
 fn shown_translucent<'a>(at: &'a [LayerAtZoom], in_a_tile: &'a [bool]) -> impl Iterator<Item = (bool, bool)> + 'a {
     at.iter().zip(in_a_tile).map(|(at, &in_a_tile)| {
+        let color = at.color.map_or(in_a_tile, |[.., alpha]| alpha < 1.0);
         let translucent =
-            at.shows && matches!(at.kind, Kind::Line | Kind::Fill | Kind::Extrusion) && (at.opacity < 1.0 || in_a_tile);
+            at.shows && matches!(at.kind, Kind::Line | Kind::Fill | Kind::Extrusion) && (at.opacity < 1.0 || color);
 
         (at.shows, translucent)
     })
