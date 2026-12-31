@@ -264,7 +264,7 @@ impl Engine {
     }
 }
 
-/// The center a JavaScript `Partial<Camera>` gives, longitude then latitude; None where it leaves it out. As a pair, or
+/// The center a JavaScript `CameraTarget` gives, longitude then latitude; None where it leaves it out. As a pair, or
 /// as MapLibre's `{ lng, lat }` and `{ lon, lat }`
 #[cfg(target_arch = "wasm32")]
 fn center_request(camera: &JsValue) -> Result<Option<[f64; 2]>, crate::host::Error> {
@@ -284,7 +284,7 @@ fn center_request(camera: &JsValue) -> Result<Option<[f64; 2]>, crate::host::Err
         .ok_or_else(|| "isard: center: [longitude, latitude] or { lng, lat } expected, in degrees".into())
 }
 
-/// The camera a JavaScript `Partial<Camera>` asks for: what it leaves out (or an angle or a zoom that is no number) left
+/// The camera a JavaScript `CameraTarget` asks for: what it leaves out (or an angle or a zoom that is no number) left
 /// out
 #[cfg(target_arch = "wasm32")]
 fn camera_request(camera: &JsValue) -> Result<CameraRequest, crate::host::Error> {
@@ -365,7 +365,7 @@ impl Engine {
     #[wasm_bindgen(js_name = setCamera)]
     pub fn set_camera(
         &mut self,
-        #[wasm_bindgen(unchecked_param_type = "Partial<Camera>")] camera: &JsValue,
+        #[wasm_bindgen(unchecked_param_type = "CameraTarget")] camera: &JsValue,
     ) -> Result<(), crate::host::Error> {
         let pose = camera_request(camera)?.over(self.map_view.layered.map.nav.pose());
 
@@ -383,7 +383,7 @@ impl Engine {
     #[wasm_bindgen(js_name = easeTo)]
     pub fn ease_to(
         &mut self,
-        #[wasm_bindgen(unchecked_param_type = "Partial<Camera>")] camera: &JsValue,
+        #[wasm_bindgen(unchecked_param_type = "CameraMove")] camera: &JsValue,
         #[wasm_bindgen(unchecked_param_type = "number | AnimationOptions | undefined")] options: &JsValue,
     ) -> Result<(), crate::host::Error> {
         let pose = camera_request(camera)?.over(self.map_view.layered.map.nav.pose());
@@ -401,7 +401,7 @@ impl Engine {
     #[wasm_bindgen(js_name = flyTo)]
     pub fn fly_to(
         &mut self,
-        #[wasm_bindgen(unchecked_param_type = "Partial<Camera>")] camera: &JsValue,
+        #[wasm_bindgen(unchecked_param_type = "CameraMove")] camera: &JsValue,
         #[wasm_bindgen(unchecked_param_type = "FlyToOptions | undefined")] options: &JsValue,
     ) -> Result<(), crate::host::Error> {
         let pose = camera_request(camera)?.over(self.map_view.layered.map.nav.pose());

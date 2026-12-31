@@ -37,6 +37,24 @@ export abstract class Layer {
   attach(engine: Engine): void {
     this.#id = -1;
     this.#id = this.create(engine);
+    if (!this.#groupVisible) engine.setLayerGroupVisible(this.#id, false);
+  }
+
+  /** The group it is made by is shown (`setGroupVisible`) */
+  #groupVisible = true;
+
+  /** @internal Shows or hides it with the group it is made by (`VectorTiles.setVisible`): drawn when both it and its
+   * group are shown, its own visibility (`setVisible`) kept */
+  setGroupVisible(visible: boolean): void {
+    if (visible === this.#groupVisible) return;
+    this.#groupVisible = visible;
+    if (this.#id >= 0) this.map.engine.setLayerGroupVisible(this.#id, visible);
+    this.map.requestRender();
+  }
+
+  /** @internal */
+  protected get groupVisible(): boolean {
+    return this.#groupVisible;
   }
 
   /** @internal Forgets its id in an engine that is gone (before the layers are created in a new one) */

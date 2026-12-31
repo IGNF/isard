@@ -243,7 +243,10 @@ export abstract class FeatureLayerBase<
         this.replaceData(data);
       }),
     );
-    this.#reading.catch((error: unknown) => this.map.failed(error, { layer: this, url: given.url }, report));
+    this.#reading.catch((error: unknown) => {
+      // Other data given since: nobody waits for this file
+      if (file === this.#file) this.map.failed(error, { layer: this, url: given.url }, report);
+    });
   }
 
   /** @internal The data as the layer keeps it */
@@ -337,11 +340,7 @@ export abstract class FeatureLayerBase<
 
   /** The rows waiting for a frame, sent as it is about to be drawn */
   readonly #sendWaiting = (): void => {
-    try {
-      if (!this.removed) this.sendRows();
-    } catch (error) {
-      report(error);
-    }
+    if (!this.removed) this.sendRows();
   };
 
   /** @internal Whether the engine waits for the rows: nothing sent of them alone */
@@ -415,12 +414,17 @@ export abstract class FeatureLayerBase<
 
   /** @internal The style sent to the engine (`setStyle`), evaluated there feature by feature; the properties first when
    * it reads them and the engine does not have these rows'. When only the filter or fields read for the whole layer
-   * changed, those alone: the functions of the features' look are not called again */
+   * changed, those alone: the functions of the features' look are not called again. While the rows wait for a frame, only
+   * read by the engine: a style it refuses is an error of the call that gives it, not of that frame */
   protected sendStyle(engine: Engine, id: number, style: S): void {
-    if (this.#rowsWait) return;
-
     const { rows } = this;
     const properties = (index: number) => rows.properties(index);
+
+    if (this.#rowsWait) {
+      engine.checkFeatureStyle(this.kind, styleJson(style, properties, rows.length));
+
+      return;
+    }
 
     if (readsProperties(style) && this.#propertiesSent !== rows) {
       engine.setFeatureProperties(id, propertiesJson(properties, rows.length));

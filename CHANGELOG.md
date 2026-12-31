@@ -405,13 +405,19 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 - The examples *3D Tiles in Draco* and, with both grids side by side, *Lambert-93*.
 - A geometry alone is a layer's `data`, as GeoJSON allows. `GeoMap.create` takes an element's `id`. The camera reads
-  `center: { lng, lat }` and `flyTo({ center, zoom, duration })` as MapLibre writes them.
+  `center: { lng, lat }` and `flyTo({ center, zoom, duration })` as MapLibre writes them (the types `CameraCenter`,
+  `CameraTarget` and `CameraMove`); `getCamera` gives a pair.
 - `setVisible(visible)` on every layer handle, with the option `visible` at creation: 3D Tiles, models, point clouds,
-  rasters, networks, flows, street wind, projected images, videos, panoramas, custom layers and `VectorTiles` had none.
-  A hidden layer is not drawn, not picked and asks for no new tile; it keeps what it holds.
+  rasters, networks, flows, street wind, projected images, videos, panoramas, custom layers (`addCustomLayer`,
+  `addThreeLayer`) and `VectorTiles` had none. A hidden layer is not drawn, not picked and asks for no new tile; it keeps
+  what it holds.
+- `VectorTiles.setVisible` holds for the layers made after it too, and a layer hidden by its own `setVisible` stays
+  hidden when they are shown again; `VectorTiles.getVisible()`, and `visible` on `<VectorTiles>` in React.
 - The map's `error` event (`map.on('error')`, `onMapError` in React, `isard-error` on `<isard-map>`): a layer's tiles or
   file, the relief that could not be loaded, with the layer, the URL and the message, keys and passwords left out. Once
-  for a server that is down; the console says it when nobody listens.
+  for a server that is down; the console says it when nobody listens. Nothing for a layer removed or a file replaced
+  meanwhile. `isard-error` has the same `detail` for a map that could not be created, which was the error alone: read
+  `event.detail.error`.
 - Pull requests that touch the Rust run the crates' benchmarks against main (`bun run perf:crates`, the Performance
   workflow), with the tiles a view asks for and the draws of a small scene. The table is in the job's summary; it blocks
   nothing.
@@ -1181,8 +1187,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `GeoMap.create(element, JSON.parse(JSON.stringify(map.toSpec())))` opens at the same time, under the same sun.
 - After `map.destroy()`, `setTime`, `getTime`, `play`, `setSun` and `setQuality` no longer throw a WebAssembly error,
   nor does a map destroyed by one of its own listeners; adding a layer throws `isard: the map was destroyed`.
-- `gestures` changed in React or by `map.setSpec` is taken.
-- A layer whose first style is refused is not left drawn, and a refused `setStyle` leaves the style as it was.
+- `gestures` changed in React or by `map.setSpec` is taken. An option of `<IsardMap>` written inline
+  (`gestures={{ … }}`) is no longer set again at each render, over the application's own `setGestures`.
+- React: a layer's style, a style layer's paint property or an option of the map that is refused (a color that is none)
+  is told by `onMapError`, else the console, the layer left as it was; it unmounted the whole application.
+- A layer whose first style is refused is not left drawn, and a refused `setStyle` leaves the style as it was, in a
+  hidden page too, where it was accepted and failed at the next frame. An error in what waits for a frame no longer
+  stops that frame.
 - Python: a layer's id given where the layer is expected (`set_swipe(layers=…)`, `before=…`) raises `TypeError`.
 
 ## [2.38.1] - 2026-11-23

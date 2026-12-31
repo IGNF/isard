@@ -2,12 +2,13 @@
 import { expect, mock, spyOn, test } from 'bun:test';
 import { createElement, type ReactNode } from 'react';
 import type { GeoMap } from '../../src/map.ts';
+import type { MapEvents } from '../../src/types.ts';
 import type { FakeEngine } from '../shared/fakes.ts';
 import { mapHarness } from '../shared/map-harness.ts';
 import { mounted } from './react-page.ts';
 
 const { frames, gpu, maps } = await mapHarness();
-const { IsardMap, useMap } = await import('../../src/react/index.ts');
+const { IsardMap, Layer, useMap } = await import('../../src/react/index.ts');
 
 type Props = Parameters<typeof IsardMap>[0];
 
@@ -186,5 +187,66 @@ test('`hoverPicking` is given to the map, taken back with the prop', async () =>
   expect(map.hoverPicking).toBe(hoverPicking);
   await give({});
   expect(map.hoverPicking).toEqual({});
+  await page.unmount();
+});
+
+test('gestures written inline are not set again over those the application set', async () => {
+  const { page, map, give } = await mountedMap({ gestures: { doubleClickZoom: true } });
+
+  map.setGestures({ doubleClickZoom: false });
+  await give({ gestures: { doubleClickZoom: true } });
+  expect(map.getGestures().doubleClickZoom).toBe(false);
+  // Another value is set
+  await give({ gestures: { dragPan: false } });
+  expect(map.getGestures()).toMatchObject({ dragPan: false, doubleClickZoom: true });
+  await page.unmount();
+});
+
+test("a layer's refused color is told as its failure: the map stays, the layer as it was, a good color taken", async () => {
+  const told: MapEvents['error'][] = [];
+  const onMapError = (event: MapEvents['error']) => told.push(event);
+  const layer = (style: object) => createElement(Layer, { type: 'circles', data, onLayer, ...style } as never);
+  const data: never[] = [];
+  const layers: unknown[] = [];
+  const onLayer = (made: unknown) => layers.push(made);
+  const page = mounted();
+  const give = (child: ReactNode) =>
+    page.render(createElement(IsardMap, { ...QUIET, onMapError, onLoad: (map) => maps.push(map) }, child));
+  const color = () => {
+    const engine = maps.at(-1)?.engine as unknown as FakeEngine;
+
+    return JSON.parse(String(engine.last('styleFeatures')?.[2])).color;
+  };
+
+  await give(layer({ color: 'nocolor' }));
+  await settled();
+  // Refused at its creation: told once
+  await give(layer({ color: 'nocolor' }));
+  await give(layer({ color: 'nocolor' }));
+  expect(told.map(({ message }) => message.includes('nocolor'))).toEqual([true]);
+
+  await give(layer({ color: 'red' }));
+  expect(color()).toBe('red');
+  await give(layer({ color: 'nocolor', radius: 9 }));
+  expect(told).toHaveLength(2);
+  expect(told[1]?.layer).toBe(layers[0] as never);
+  // What was refused with the color is given with the next one
+  await give(layer({ color: 'blue', radius: 9 }));
+  expect(layers).toHaveLength(1);
+
+  const engine = maps.at(-1)?.engine as unknown as FakeEngine;
+
+  expect(JSON.parse(String(engine.last('styleFeatures')?.[2]))).toMatchObject({ color: 'blue', radius: 9 });
+  await page.unmount();
+});
+
+test('an option of the map refused is told, the map kept', async () => {
+  const told: string[] = [];
+  const onMapError = ({ message }: MapEvents['error']) => told.push(message);
+  const { page, give } = await mountedMap({ onMapError });
+
+  await give({ onMapError, background: 'nocolor' });
+  expect(told).toHaveLength(1);
+  expect(told[0]).toContain('nocolor');
   await page.unmount();
 });

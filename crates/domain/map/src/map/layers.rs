@@ -26,8 +26,12 @@ pub enum Rank {
 pub struct Layers<T> {
     /// The layers shown, in their order
     entries: Vec<(u32, T)>,
-    /// The layers hidden (`set_visible`), in no order
+    /// The layers hidden (`set_visible`, `set_group_visible`), in no order
     hidden: Vec<(u32, T)>,
+    /// The ids of the layers hidden by themselves (`set_visible`)
+    hidden_alone: Vec<u32>,
+    /// The ids of the layers hidden with the group they are made by (`set_group_visible`)
+    hidden_with_group: Vec<u32>,
     /// The ids of all of them, shown or hidden, bottom first
     order: Vec<u32>,
     /// The ranks of the layers kept on top and of the labels; every other layer is `Rank::Other`
@@ -41,6 +45,8 @@ impl<T> Default for Layers<T> {
         Self {
             entries: Vec::new(),
             hidden: Vec::new(),
+            hidden_alone: Vec::new(),
+            hidden_with_group: Vec::new(),
             order: Vec::new(),
             ranks: Vec::new(),
             next_id: 1,
@@ -86,8 +92,25 @@ impl<T> Layers<T> {
     }
 
     /// Shows layer `id`, or hides it: hidden, it is out of the frame (not streamed, not drawn, not picked) and keeps
-    /// what it holds; shown again, it is back at its place. Whether that changed
+    /// what it holds; shown again, it is back at its place, unless its group is hidden. Whether what the frame shows
+    /// changed
     pub fn set_visible(&mut self, id: u32, visible: bool) -> bool {
+        note_hidden(&mut self.hidden_alone, id, visible);
+
+        self.place_by_visibility(id)
+    }
+
+    /// Shows or hides layer `id` with the group it is made by (the layers of a style's vector tiles), whatever its own
+    /// visibility, which is kept: it is in the frame when both show it. Whether what the frame shows changed
+    pub fn set_group_visible(&mut self, id: u32, visible: bool) -> bool {
+        note_hidden(&mut self.hidden_with_group, id, visible);
+
+        self.place_by_visibility(id)
+    }
+
+    /// Puts layer `id` among those shown or those hidden, as it and its group say; whether it moved
+    fn place_by_visibility(&mut self, id: u32) -> bool {
+        let visible = !self.hidden_alone.contains(&id) && !self.hidden_with_group.contains(&id);
         let from = if visible { &mut self.hidden } else { &mut self.entries };
         let Some(index) = from.iter().position(|(i, _)| *i == id) else {
             return false;
@@ -274,6 +297,14 @@ impl<T> Layers<T> {
     }
 }
 
+/// Notes in `hidden` whether layer `id` is hidden
+fn note_hidden(hidden: &mut Vec<u32>, id: u32, visible: bool) {
+    hidden.retain(|i| *i != id);
+    if !visible {
+        hidden.push(id);
+    }
+}
+
 impl<T: Layer> Layers<T> {
     /// The layers shown, as those of `isard-layers` they are or wrap (`Layer::as_any_mut`) with their ids, in their
     /// drawing order, to change
@@ -286,6 +317,8 @@ impl<T: Layer> Layers<T> {
     pub fn remove(&mut self, id: u32) {
         self.entries.retain(|(i, _)| *i != id);
         self.hidden.retain(|(i, _)| *i != id);
+        self.hidden_alone.retain(|i| *i != id);
+        self.hidden_with_group.retain(|i| *i != id);
         self.order.retain(|i| *i != id);
         self.ranks.retain(|(i, _)| *i != id);
         for (_, layer) in self.all_mut() {
@@ -367,6 +400,22 @@ mod tests {
 
         layers.set_visible(middle, true);
         assert_eq!(shown(&layers), vec![bottom, middle, top]);
+    }
+
+    #[test]
+    fn a_layer_is_in_the_frame_when_it_and_its_group_are_shown() {
+        let mut layers = Layers::default();
+        let [alone, grouped] = [(); 2].map(|()| layers.add(Linked::default()));
+
+        layers.set_visible(grouped, false);
+        assert!(!layers.set_group_visible(grouped, false), "hidden already");
+        assert!(!layers.set_visible(grouped, true), "its group is hidden still");
+        assert_eq!(shown(&layers), vec![alone]);
+
+        layers.set_visible(grouped, false);
+        assert!(!layers.set_group_visible(grouped, true), "hidden by itself still");
+        layers.set_visible(grouped, true);
+        assert_eq!(shown(&layers), vec![alone, grouped]);
     }
 
     #[test]

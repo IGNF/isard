@@ -332,9 +332,17 @@ export abstract class VectorLayerBase extends Layer {
     };
   }
 
-  /** @internal Whether the layer is shown (`setVisible`) */
+  /** @internal Whether the layer is drawn: shown (`setVisible`), and its `VectorTiles` too */
   get visible(): boolean {
-    return this.shown;
+    return this.shown && this.groupVisible;
+  }
+
+  /** @internal What stands with it (its 3D buildings, its style's rasters) follows */
+  override setGroupVisible(visible: boolean): void {
+    super.setGroupVisible(visible);
+    this.whenShown.forEach((follow) => {
+      follow();
+    });
   }
 
   setVisible(visible: boolean): void {

@@ -39,7 +39,6 @@ export { type OgcSource, type OgcSourceOptions, ogcSource } from './cartography/
 export type { VectorFeature, VectorLayerStyle } from './cartography/vectors.ts';
 export { isStreet } from './cartography/vectortiles/companions.ts';
 export type { LoadedStyle } from './cartography/vectortiles/style.ts';
-export type { VectorTilesOptions } from './cartography/vectortiles.ts';
 export { OPENFREEMAP_STYLES, PLAN_STYLES, VectorTiles } from './cartography/vectortiles.ts';
 export type { PolygonArrays, TileKey } from './city/extrusions.ts';
 export { treeKind } from './city/trees.ts';

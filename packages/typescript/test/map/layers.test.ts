@@ -1,6 +1,6 @@
 /** The layers on the map: lines in space, rasters draped, map.add, removal */
 
-import { describe, expect, test } from 'bun:test';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { VectorTiles } from '../../src/cartography/vectortiles.ts';
 import type { Feature, FeatureCollection, Position } from '../../src/data/features.ts';
 import { VectorLayer } from '../../src/generated/cartography/vectors.ts';
@@ -9,7 +9,7 @@ import type { Drape } from '../../src/types.ts';
 import type { FakeEngine } from '../shared/fakes.ts';
 import { mapHarness } from '../shared/map-harness.ts';
 
-const { create, frames, loseDevice, restoreDevice } = await mapHarness();
+const { create, frames, loseDevice, reported, restoreDevice } = await mapHarness();
 
 describe('lines in space', () => {
   const path = (coordinates: Position[]): Feature => ({
@@ -78,6 +78,39 @@ describe('data given while the page is hidden', () => {
     }
   });
 
+  test('a refused style throws at once and is not kept', async () => {
+    const { map, engine } = await create();
+    const layer = map.addCircles({ data: ships([1, 2]), color: 'blue' });
+
+    frames.flush();
+    hide(true);
+    try {
+      layer.setData(ships([3, 4]));
+      expect(() => layer.setStyle({ color: 'nocolor' })).toThrow('nocolor');
+      hide(false);
+      frames.flush();
+      expect(String(engine.last('styleFeatures')?.[2])).toContain('"color":"blue"');
+    } finally {
+      hide(false);
+    }
+  });
+
+  test('an error of what waits for a frame is reported, the frame drawn', async () => {
+    const { map, engine } = await create();
+
+    frames.flush();
+
+    const rendered = engine.args('render').length;
+
+    map.beforeNextFrame(() => {
+      throw new Error('late');
+    });
+    map.requestRender();
+    frames.flush();
+    expect(engine.args('render').length).toBeGreaterThan(rendered);
+    expect(reported.map(String)).toEqual(['Error: late']);
+  });
+
   test('another number of features: the layer made again once, as the frame is drawn', async () => {
     const { map, engine } = await create();
     const layer = map.addCircles({ data: ships([1, 2]) });
@@ -96,6 +129,69 @@ describe('data given while the page is hidden', () => {
     } finally {
       hide(false);
     }
+  });
+});
+
+describe('the layers of vector tiles, shown and hidden together', () => {
+  const style = { version: 8 as const, sources: {}, layers: [] };
+  /** Whether the engine draws a layer: neither it nor its group hidden (`Layers::set_group_visible`) */
+  const groupOf = (engine: FakeEngine, id: number) =>
+    engine
+      .args('setLayerGroupVisible')
+      .filter(([layer]) => layer === id)
+      .at(-1)?.[1] ?? true;
+
+  test('a layer made while they are hidden is hidden too; one hidden alone stays so when they are shown', async () => {
+    const { map, engine } = await create();
+    const tiles = map.vectorTiles({ style });
+    const alone = tiles.vectors();
+
+    alone.setVisible(false);
+    tiles.setVisible(false);
+    expect(tiles.getVisible()).toBe(false);
+
+    const late = tiles.vectors();
+
+    expect([alone, late].map((layer) => groupOf(engine, layer.id))).toEqual([false, false]);
+    tiles.setVisible(true);
+    expect([alone, late].map((layer) => groupOf(engine, layer.id))).toEqual([true, true]);
+    expect(engine.args('setVectorLayerShown').filter(([id]) => id === alone.id)).toEqual([
+      [alone.id, true],
+      [alone.id, false],
+    ]);
+    expect(alone.visible).toBe(false);
+    expect(late.visible).toBe(true);
+  });
+
+  test('hidden from their creation with the option, and in an engine made after a GPU loss', async () => {
+    const { map, engine } = await create();
+    const tiles = map.vectorTiles({ style, visible: false });
+    const layer = tiles.vectors();
+
+    expect(tiles.getVisible()).toBe(false);
+    expect(groupOf(engine, layer.id)).toBe(false);
+    await loseDevice(map);
+    await restoreDevice();
+    expect(groupOf(map.engine as unknown as FakeEngine, layer.id)).toBe(false);
+  });
+});
+
+describe('a pick', () => {
+  test("reads a layer's features once, by the numbers they had when it was asked", async () => {
+    const { map, engine } = await create();
+    const layer = map.addCircles({
+      data: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [2, 48] }, properties: { name: 'a' } }],
+    });
+    const read = spyOn(layer, 'featureAt');
+
+    frames.flush();
+    engine.polls = [{ x: 1, y: 1, hit: { layer: layer.id, index: 0 } }];
+
+    const picked = map.pickFeature([1, 1]);
+
+    frames.run();
+    expect((await picked)?.feature?.properties).toEqual({ name: 'a' });
+    expect(read).not.toHaveBeenCalled();
   });
 });
 

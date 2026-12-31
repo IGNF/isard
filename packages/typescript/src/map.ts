@@ -13,7 +13,7 @@ import { seaOf } from './cartography/basemaps.ts';
 import { withPreset } from './cartography/geoplateforme.ts';
 import { Glyphs } from './cartography/glyphs.ts';
 import { Icons, type Pixels, readPixels } from './cartography/icons.ts';
-import { VectorTiles, type VectorTilesOptions } from './cartography/vectortiles.ts';
+import { VectorTiles } from './cartography/vectortiles.ts';
 import type { GeometryKind } from './data/columns.ts';
 import type { Feature, Properties } from './data/features.ts';
 import type { FeatureFileRead, FeatureFileSource } from './data/files.ts';
@@ -37,7 +37,13 @@ import { type CrsLike, getCrs } from './generated/geodesy/geodesy.ts';
 import { addSpec, type LayerSpec } from './generated/map/layer-descriptions.ts';
 import { checkBasemap, type QualitySettings, qualitySettings } from './generated/map/module.ts';
 import { GeoMapApi } from './generated/map.ts';
-import type { FollowWfsOptions, ImageOptions, MapDescription } from './generated/types.ts';
+import type {
+  CustomLayerOptions,
+  FollowWfsOptions,
+  ImageOptions,
+  MapDescription,
+  VectorTilesOptions,
+} from './generated/types.ts';
 import { LayerRank, MapChange, MapModel } from './generated/wasm/isard_map.js';
 import type { Camera, Engine, LabelAtlases, PickHit } from './generated/wasm/isard_webgpu.js';
 import { arrange, arrangeOne } from './layers/arrange.ts';
@@ -643,9 +649,10 @@ export class GeoMap extends GeoMapApi {
     });
   }
 
-  /** @internal Tells that something could not be loaded: the `error` event, else the console (`say`) */
+  /** @internal Tells that something could not be loaded: the `error` event, else the console (`say`). Nothing for a
+   * layer removed meanwhile: nobody waits for it */
   failed(error: unknown, what: FailedSource = {}, say?: SayFailure): void {
-    if (!this.gone) this.failures.tell(error, what, say);
+    if (!this.gone && !what.layer?.removed) this.failures.tell(error, what, say);
   }
 
   /**
@@ -1174,7 +1181,8 @@ export class GeoMap extends GeoMapApi {
       return { layer, index: hit.index, feature: undefined, ...(object !== undefined && { object }) };
     }
 
-    const read = hasFeatures(layer) ? layer.featureAt(hit.index, hit.node) : undefined;
+    // Read from the layer only when it did not number its features as the pick was asked
+    const read = !numbered && hasFeatures(layer) ? layer.featureAt(hit.index, hit.node) : undefined;
     const feature = numbered ? (numbered(hit.index) as Feature | undefined) : read;
 
     return { layer, index: hit.index, ...(hit.node !== undefined && { node: hit.node }), feature };
@@ -1521,9 +1529,13 @@ export class GeoMap extends GeoMapApi {
    * map's device (`render`), or the page's own WebGL in a canvas the map copies (`renderCanvas`), with the matrices
    * of the frame (`frame.matrixAt`); under `before` if given. A three.js scene: `isard/three`
    */
-  addCustomLayer(layer: CustomLayerInterface, options: { before?: Layer } = {}): CustomLayer {
-    const custom = new CustomLayer(this, layer, this, (lon, lat, altitude) =>
-      this.engines.customMatrix(lon, lat, altitude),
+  addCustomLayer(layer: CustomLayerInterface, options: CustomLayerOptions = {}): CustomLayer {
+    const custom = new CustomLayer(
+      this,
+      layer,
+      this,
+      (lon, lat, altitude) => this.engines.customMatrix(lon, lat, altitude),
+      options.visible ?? true,
     );
 
     return this.place(custom, options.before);
