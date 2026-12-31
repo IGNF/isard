@@ -245,6 +245,26 @@ fn an_mbtiles_file_without_an_index_on_its_levels_has_its_rows_deepest() {
 }
 
 #[test]
+fn an_mbtiles_file_has_no_tile_past_the_levels_it_can_write() {
+    let path = format!(
+        "{}/../../../tests/fixtures/archives/tiles.mbtiles",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let file = Served {
+        bytes: std::fs::read(path).unwrap(),
+        ranges: true,
+        requests: Cell::new(0),
+    };
+
+    for level in [31, 64, 255] {
+        let url = format!("mbtiles://https://h/deep.mbtiles/{level}/0/0");
+        let tile = archive::ArchivedTile::of_url(&url).unwrap();
+
+        assert!(now(archive::tile(&file, &tile, Priority::High)).unwrap().is_none(), "{level}");
+    }
+}
+
+#[test]
 fn a_geopackage_s_tile_tables_read_as_sqlite_answers() {
     let (fixtures, fixture) = fixture("geopackage.json");
     let path = fixture["file"].as_str().expect("file");

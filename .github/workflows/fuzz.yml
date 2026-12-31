@@ -30,6 +30,25 @@ jobs:
         with:
           manifest-path: ./fuzz/Cargo.toml
 
+  # The readers' tests where a usize has 32 bits, as in the browser: the targets below run on 64, where a sum of two
+  # sizes read from a file does not wrap. About 8 minutes, not measured
+  readers-32-bits:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      # The toolchain of rust-toolchain.toml
+      - run: rustup toolchain install && rustup target add i686-unknown-linux-gnu
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # The linker's libraries of 32 bits
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-multilib
+      - run: >-
+          cargo test --target i686-unknown-linux-gnu
+          -p isard-data -p isard-graphic-engine -p isard-layers
+          --features isard-graphic-engine/animation,isard-graphic-engine/draco,isard-graphic-engine/ktx2,isard-graphic-engine/sog
+          --features isard-layers/brotli,isard-layers/draco,isard-layers/fields,isard-layers/laz,isard-layers/sog
+          --lib --test archives --test cog
+
   fuzz:
     runs-on: ubuntu-24.04
     # The build and the run, with room: a hang in a target must not hold the runner for hours

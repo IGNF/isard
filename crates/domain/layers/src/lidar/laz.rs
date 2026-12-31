@@ -33,11 +33,7 @@ pub fn decompress(chunk: &[u8], vlr: &[u8], record_length: usize, count: usize) 
         return Err("LAZ chunks of COPC are layered (point formats 6 to 8)".into());
     }
 
-    let size = usize::try_from(vlr.items_size()).unwrap_or(usize::MAX);
-
-    if size != record_length {
-        return Err(format!("LAZ records of {size} bytes, the header says {record_length}"));
-    }
+    check_record_length(&vlr, record_length)?;
 
     // The chunk's own count, after its first point stored whole: the hierarchy's must be it, else its records would be
     // allocated (up to gigabytes) before a short chunk fails
@@ -65,6 +61,18 @@ pub fn decompress(chunk: &[u8], vlr: &[u8], record_length: usize, count: usize) 
     Ok(out)
 }
 
+/// An error unless the items of a LAZ VLR make records of the header's `record_length` bytes: the points would be cut in
+/// the wrong places
+fn check_record_length(vlr: &LazVlr, record_length: usize) -> Result<(), String> {
+    let size = usize::try_from(vlr.items_size()).unwrap_or(usize::MAX);
+
+    if size == record_length {
+        Ok(())
+    } else {
+        Err(format!("LAZ records of {size} bytes, the header says {record_length}"))
+    }
+}
+
 /// The point records of a whole LAS or LAZ file and their layout: the header's format, record length, scale and
 /// offset; the points after the VLRs, decompressed as its LAZ VLR (`laszip encoded`) says when its format has the
 /// compression bit
@@ -72,7 +80,8 @@ pub fn decompress(chunk: &[u8], vlr: &[u8], record_length: usize, count: usize) 
 /// # Errors
 ///
 /// Errors on a malformed header or VLRs, a point format other than 0 to 3 or 6 to 8, more points than `MAX_POINTS`,
-/// a compressed file without its LAZ VLR, or points that do not decompress (or fall short)
+/// a compressed file without its LAZ VLR or whose VLR says records of another size, or points that do not decompress
+/// (or fall short)
 pub fn decompress_file(bytes: &[u8]) -> Result<(Layout, Vec<u8>), String> {
     let header = Header::parse(bytes)?;
     let layout = Layout::parse(
@@ -108,6 +117,9 @@ pub fn decompress_file(bytes: &[u8]) -> Result<(Layout, Vec<u8>), String> {
         .find(|v| v.user == "laszip encoded" && v.record == 22204)
         .ok_or("a LAZ file without its LAZ VLR")?;
     let vlr = LazVlr::read_from(vlr.data).map_err(|e| format!("LAZ VLR: {e}"))?;
+
+    check_record_length(&vlr, layout.record_length)?;
+
     let mut source = Cursor::new(bytes);
 
     source.set_position(u64::from(header.point_data_offset));
@@ -158,6 +170,15 @@ mod tests {
         // Cut short: an error, not a panic
         assert!(decompress_file(&EPT_NODE[..EPT_NODE.len() - 200]).is_err());
         assert!(decompress_file(&EPT_NODE[..100]).is_err());
+
+        // Records of 34 bytes said (the header's bytes 105 and 106), the LAZ items make 33
+        let mut longer = EPT_NODE.to_vec();
+
+        longer[105] = 34;
+        assert_eq!(
+            decompress_file(&longer).err().as_deref(),
+            Some("LAZ records of 33 bytes, the header says 34")
+        );
 
         // Four million points said, 13 there: an error once they run out
         let mut many = EPT_NODE.to_vec();

@@ -7,7 +7,7 @@
 #[cfg(feature = "draco")]
 use draco_core::{DataType, DecodeLimits, DecoderBuffer, Mesh, MeshDecoder, PointCloud, PointCloudDecoder};
 #[cfg(feature = "draco")]
-use isard_data::bounds::MAX_DECODED_BYTES;
+use isard_data::bounds::{self, MAX_DECODED_BYTES};
 
 /// Bytes of a vertex's position, and of a triangle's indices, as a `Geometry` holds them
 #[cfg(feature = "draco")]
@@ -149,14 +149,19 @@ fn decode_within(request: &Request, bytes: usize) -> Result<Geometry, String> {
     })
 }
 
-/// The attribute of unique id `id`, as f32 for every point
+/// The attribute of unique id `id`, as f32 for every point. The decoder's limits bound the values it stores, which many
+/// points may share: those of all the points are bounded here
 #[cfg(feature = "draco")]
 fn floats(cloud: &PointCloud, id: u32) -> Result<Vec<f32>, String> {
     let attribute = cloud
         .attribute_by_unique_id(id)
         .ok_or_else(|| format!("Draco: no attribute {id}"))?;
 
-    Ok(attribute.read_f32s(cloud.num_points(), usize::from(attribute.num_components())))
+    let (points, components) = (cloud.num_points(), usize::from(attribute.num_components()));
+
+    bounds::decoded_size(&[points, components, size_of::<f32>()]).map_err(|e| format!("Draco: {e}"))?;
+
+    Ok(attribute.read_f32s(points, components))
 }
 
 /// The colors of unique id `id`, from 0 to 1 for every point: integers divided by their type's largest

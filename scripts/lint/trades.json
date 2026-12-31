@@ -49,7 +49,7 @@
       "about": "A model's grids (GRIB2, NetCDF), the wind, the particles carried by a flow",
       "ts": "weather",
       "rust": ["crates/domain/layers/src/fields"],
-      "uses": ["analysis", "data", "geodesy"]
+      "uses": ["analysis", "cartography", "data", "geodesy"]
     },
     "lidar": {
       "about": "Point clouds (COPC, LAZ, EPT, Potree): their formats, their layer, a point picked",
@@ -72,7 +72,7 @@
         "crates/domain/layers/src/vector_tiles",
         "crates/domain/layers/src/xyz"
       ],
-      "uses": ["city", "data", "geodesy", "services", "weather"]
+      "uses": ["city", "data", "geodesy", "services"]
     },
     "imagery": {
       "about": "Panoramas, photos, Panoramax, videos and their KLV, images thrown from where they were taken",

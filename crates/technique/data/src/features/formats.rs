@@ -6,10 +6,12 @@
 //! - `wkb`: Well-Known Binary geometries (a GeoArrow column of WKB, a `GeoPackage`'s blobs)
 //! - `kml`, `gpx`: KML's placemarks, GPX's waypoints, routes and tracks (their XML tree: `xml`)
 //! - `csv`: CSV's rows, their points or their WKT geometries (`wkt`)
+//! - `encoding`: the encodings of the texts of a CSV and a Shapefile
 //! - `shapefile`: a Shapefile's parts, or its zip archive
 //! - `topojson`: a TopoJSON topology's object
 
 pub mod csv;
+mod encoding;
 pub mod geoarrow;
 pub mod geojson;
 pub mod gpx;

@@ -186,6 +186,9 @@ pub fn write_glb(json: &str, bin: &[u8]) -> Vec<u8> {
 ///
 /// Not a glTF 2.0 binary, a chunk cut short, or a JSON chunk that does not parse
 pub fn parse_glb(bytes: &[u8]) -> Result<(Value, &[u8]), String> {
+    if bytes.trim_ascii_start().starts_with(b"{") {
+        return Err("a glTF in JSON (.gltf) is not read: made a binary one (.glb), its buffers and images in it".into());
+    }
     if bytes.get(..4) != Some(b"glTF") || u32_at(bytes, 4)? != 2 {
         return Err("glTF 2.0 binary expected".into());
     }
@@ -1276,6 +1279,9 @@ impl<'a> Gltf<'a> {
     fn targets(&self, primitive: &Value, world: &DMat4, count: usize) -> Result<Vec<Vec<f32>>, String> {
         let list = primitive["targets"].as_array().map_or(&[][..], Vec::as_slice);
 
+        // Those without positions too: each node using the mesh has its own list of them
+        self.spend(list.len())?;
+
         list.iter()
             .map(|target| {
                 let Some(accessor) = index(&target["POSITION"]) else {
@@ -1554,6 +1560,29 @@ mod tests {
         assert_eq!(gltf.cesium_rtc(), DVec3::new(4_190_237.0, 567_154.0, 4_759_047.0));
         // Required, it does not stop the decoding: the positions as stored, the center the caller's
         assert!((vertex(&gltf.mesh(&DMat4::IDENTITY).unwrap(), 1) - DVec3::X).length() < 1e-6);
+    }
+
+    #[test]
+    fn a_gltf_in_json_is_said_to_be_one() {
+        let error = parse_glb(br#" {"asset": {"version": "2.0"}}"#).unwrap_err();
+
+        assert!(error.contains(".gltf") && error.contains(".glb"), "{error}");
+    }
+
+    #[test]
+    fn morph_targets_repeated_by_many_nodes_are_refused() {
+        let bin = f32s(&[0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
+        // 4000 targets without positions, in each of 5000 nodes
+        let json = json!({
+            "asset": {"version": "2.0"},
+            "buffers": [{"byteLength": 36}],
+            "bufferViews": [{"buffer": 0, "byteLength": 36}],
+            "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"}],
+            "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "targets": vec![json!({}); 4000]}]}],
+            "nodes": vec![json!({"mesh": 0}); 5000]
+        });
+
+        assert_eq!(triangle(&json, &bin).err().as_deref(), Some("glTF too large"));
     }
 
     #[test]

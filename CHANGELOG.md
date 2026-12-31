@@ -550,6 +550,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- Data in metres that does not name its CRS (a Lambert-93 GeoJSON or CSV) drew nothing without a word: the console says
+  it once, with the option to give (`crs: 'EPSG:2154'`).
+- A CSV that is not UTF-8 is read as Windows-1252, as a Shapefile's attributes: « Orléans » in a file saved by Excel no
+  longer loses its accent.
+- Damaged or malicious files are refused with an error instead of taking the memory: a zipped Shapefile or a TopoJSON
+  out of proportion with its size, a GRIB2 grid of more than 256 MB, a Draco stream whose points share few values, a
+  COG's tile longer than any tile. A LAZ file whose two record sizes disagree is refused, no longer drawn as noise; so
+  is a GeoTIFF whose pixels have no size.
+- A model given as a `.gltf` (JSON) is said to be one, with what to do.
+
 - A basemap's labels go up on the roofs or down to the ground as soon as its buildings are shown, hidden, added or
   removed; they waited for the camera to stop.
 - The street wind downloads its tiles as the other layers do: given up when the server hangs, asked again when it fails

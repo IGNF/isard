@@ -223,7 +223,7 @@ impl UploadedMesh {
                 },
             );
         }
-        made.feature_count = made.feature_count.max(listed_features as u32);
+        made.count_listed(listed_features);
 
         made
     }
@@ -261,10 +261,16 @@ impl UploadedMesh {
                 },
             );
         }
-        made.feature_count = made.feature_count.max(listed_features as u32);
+        made.count_listed(listed_features);
         made.quantization = Some(quantization);
 
         made
+    }
+
+    /// The features its properties list counted, those no vertex has too, up to the identifiers there are: a file may
+    /// say any number, and each takes its place in the features' table
+    fn count_listed(&mut self, listed: usize) {
+        self.feature_count = self.feature_count.max(listed.min(PICK_ID_MAX as usize) as u32);
     }
 
     /// The textures of a decoded mesh's images added: each image's texture number, none where it was not made
@@ -315,6 +321,14 @@ mod tests {
     fn the_feature_count_is_one_past_the_highest_feature() {
         assert_eq!(feature_bound([0.0, 4.0, f32::NAN, -2.0]), 5);
         assert_eq!(feature_bound([]), 1);
+    }
+
+    #[test]
+    fn the_features_a_file_lists_are_at_most_the_identifiers() {
+        let of = |listed| UploadedMesh::of_quantized(&Numbers::default(), (DVec3::ZERO, &[]), Vec::new(), listed);
+
+        assert_eq!(of(12).feature_count, 12);
+        assert_eq!(of((1 << 31) + 1).feature_count, PICK_ID_MAX);
     }
 
     #[test]

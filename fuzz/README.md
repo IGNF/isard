@@ -37,6 +37,9 @@ flowchart LR
 Not fuzzed yet: the exchange formats of the features (`isard-data::features::formats`: GeoJSON, KML, GPX, CSV, Shapefile,
 GeoArrow), KLV, IFC, PMTiles' directories, Potree's and EPT's files.
 
+The targets run on 64 bits. The browser has 32: the same workflow runs the readers' tests on `i686`
+(`readers-32-bits`), where a sum of two sizes wraps as it does there.
+
 ## Running a target
 
 cargo-fuzz needs a nightly toolchain: this folder pins one (`rust-toolchain.toml`) and has a workspace of its own,
