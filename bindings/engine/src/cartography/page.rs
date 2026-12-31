@@ -410,7 +410,9 @@ async fn archived(request: &TileRequest<'_>, cog: &JsValue) -> Result<JsValue, F
         )
         .and_then(JsCast::dyn_into::<js_sys::Promise>)
         .map_err(|_| FetchFailure::Transient)?;
-    let tile = JsFuture::from(read).await.map_err(|thrown| failure(request.url, &thrown))?;
+    let tile = JsFuture::from(read)
+        .await
+        .map_err(|thrown| failure(request.url, &thrown))?;
 
     if tile.is_undefined() {
         return Err(FetchFailure::Missing);

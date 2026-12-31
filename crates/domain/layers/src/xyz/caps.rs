@@ -202,10 +202,7 @@ async fn cap<H: RasterHost>(
     loop {
         match grid.cap(north, CAP_PX, blank, &request).await {
             Err(
-                FetchFailure::Transient
-                | FetchFailure::Unread(_)
-                | FetchFailure::Throttled
-                | FetchFailure::Refused(_),
+                FetchFailure::Transient | FetchFailure::Unread(_) | FetchFailure::Throttled | FetchFailure::Refused(_),
             ) if !abort.aborted() => {
                 H::sleep(retry_pause(failures)).await;
                 failures = failures.saturating_add(1);

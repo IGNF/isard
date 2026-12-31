@@ -872,4 +872,40 @@ mod tests {
 
         assert_eq!(left, [other]);
     }
+
+    #[test]
+    fn a_hidden_layer_asks_for_its_tiles_while_a_symbol_layer_shows_its_labels() {
+        let gpu = Numbers::default();
+        let mut layers = Layers::<Box<dyn Layer>>::default();
+        let mut vector = VectorLayer::new(&gpu);
+
+        vector.shown = false;
+
+        let id = layers.add(Box::new(vector));
+        let symbols = layers.add(Box::new(crate::labels::layer::SymbolLayer::new(&gpu).unwrap()));
+        let mut loading = VectorTileLoading::default();
+
+        assert!(!asks(&layers, &loading.labels, id), "no labels");
+
+        loading.show_labels_of(id, "[]");
+        loading.set_labels(id, symbols, "");
+        assert!(asks(&layers, &loading.labels, id));
+
+        if let Some(symbols) = layers.layer_of_mut::<crate::labels::layer::SymbolLayer>(symbols) {
+            symbols.labels.style.visible = false;
+        }
+        assert!(!asks(&layers, &loading.labels, id), "its labels hidden too");
+    }
+
+    #[test]
+    fn a_tile_s_failure_is_told_once_until_a_tile_arrived_and_a_minute_passed() {
+        let gpu = Numbers::default();
+        let mut layers = Layers::<VectorLayer>::default();
+        let id = layers.add(VectorLayer::new(&gpu));
+        let mut loading = VectorTileLoading::default();
+
+        loading.add(id, LayerFailures::default());
+        assert!(loading.failed(&mut layers, id, 1, 0.0));
+        assert!(!loading.failed(&mut layers, id, 2, 60_000.0));
+    }
 }

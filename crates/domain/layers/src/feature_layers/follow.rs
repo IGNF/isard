@@ -14,8 +14,8 @@ use isard_graphic_engine::streaming::{Motion, Streaming};
 use isard_map::camera::View;
 use isard_map::camera::tiles::key_tile;
 use isard_map::camera::tiles::{ReliefTops, StreamedTiles, TileMeasure};
-use isard_map::map::failures::LayerFailures;
 use isard_map::ground::pyramid::{MAX_LEVEL, RASTER_PIXELS, XyzSource};
+use isard_map::map::failures::LayerFailures;
 use isard_system::FetchError;
 use isard_system::ports::fetch::has_body;
 use isard_system::retry::{AskAgain, ask_again};
@@ -441,6 +441,17 @@ mod tests {
         for status in [400, 404, 204, 200] {
             assert!(!asked_again(Some(status)), "{status}");
         }
+    }
+
+    #[test]
+    fn a_failure_is_told_again_once_a_tile_arrived_and_a_minute_passed() {
+        let mut follow = buildings(16, 64);
+        let asked = follow.update(&paris(2.3376), &ReliefTops::default(), 0.0).load;
+
+        assert!(follow.failed(asked[0].0, Some(503), 0.0));
+        assert!(!follow.failed(asked[1].0, Some(503), 60_000.0));
+        follow.loaded(asked[2].0);
+        assert!(follow.failed(asked[3].0, Some(503), 60_000.0));
     }
 
     #[test]

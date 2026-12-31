@@ -76,3 +76,42 @@ impl<H: RasterHost> isard_map::map::host::LayerHost for LayersHost<H> {
         self.failures.arrived();
     }
 }
+
+#[cfg(all(test, feature = "native"))]
+mod tests {
+    use super::*;
+    use crate::xyz::scripted::{self, Scripted};
+    use isard_map::map::host::LayerHost;
+
+    #[test]
+    fn a_layer_s_failure_is_on_the_console_again_only_once_something_arrived_and_a_minute_passed() {
+        let host = LayersHost::<Scripted>::new(Rc::new(|| {})).of_layer(3, Failures::default());
+        let before = scripted::said().len();
+        let said = || scripted::said().split_off(before);
+
+        host.failed("HTTP 500", "https://t");
+        scripted::pass(60_000.0);
+        host.failed("HTTP 502", "https://t");
+        assert_eq!(said(), ["HTTP 500"], "nothing arrived");
+
+        host.arrived();
+        host.failed("HTTP 503", "https://t");
+        assert_eq!(said(), ["HTTP 500", "HTTP 503"]);
+    }
+
+    #[test]
+    fn a_layer_s_failure_goes_to_who_listens_with_its_id_and_its_url() {
+        let failures = Failures::default();
+        let host = LayersHost::<Scripted>::new(Rc::new(|| {})).of_layer(3, failures.clone());
+        let told = Rc::new(std::cell::RefCell::new(Vec::new()));
+        let kept = told.clone();
+        let said = scripted::said().len();
+
+        failures.listen(Rc::new(move |failure| {
+            kept.borrow_mut().push((failure.layer, failure.url.to_owned()));
+        }));
+        host.failed("HTTP 500", "https://t");
+        assert_eq!(*told.borrow(), [(3, "https://t".to_owned())]);
+        assert_eq!(scripted::said().len(), said, "the console left alone");
+    }
+}

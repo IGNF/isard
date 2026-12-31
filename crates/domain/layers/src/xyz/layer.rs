@@ -512,7 +512,9 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
 
                 cancelled = abort.aborted();
                 match fetched {
-                    Err(FetchFailure::Transient | FetchFailure::Unread(_)) if attempt + 1 < RETRY_PAUSES_MS.len() && !cancelled => {
+                    Err(FetchFailure::Transient | FetchFailure::Unread(_))
+                        if attempt + 1 < RETRY_PAUSES_MS.len() && !cancelled =>
+                    {
                         H::sleep(*pause).await;
                         cancelled = abort.aborted();
                     }
@@ -1040,6 +1042,61 @@ pub(super) mod tests {
             asked.len()
         );
         assert_eq!(said.len(), 1, "{said:?}");
+    }
+
+    #[test]
+    fn a_layer_whose_source_changes_with_the_time_tells_a_server_down_once() {
+        let mut layer = layer::<Scripted>();
+        let before = scripted::said().len();
+
+        for hour in 0..5 {
+            layer.set_source(format!("https://t/{hour}/{{z}}/{{x}}/{{y}}.png"));
+            layer.say_failure("HTTP 500");
+        }
+        assert_eq!(scripted::said().len() - before, 1);
+    }
+
+    /// Hands `layer` the answer to a request for a tile the view wants
+    fn answered(layer: &mut RasterLayer<Scripted>, pixels: Result<Pixels<Image>, FetchFailure>) {
+        let mut camera = Camera::new(2.35, 48.85, 12.0);
+
+        (camera.width, camera.height) = (1280.0, 800.0);
+        layer
+            .tiles
+            .update(&camera.view(), &ReliefTops::default(), (false, Scripted::now()));
+
+        let (asked, _) = layer.tiles.take_requests();
+        let (load, tile) = asked[0];
+        let abort = crate::xyz::native::Abort::start().expect("an abort");
+
+        layer.requests.insert(load.node, (1, abort));
+        layer.inbox.borrow_mut().push((load.node, 1, tile, pixels));
+        layer.take_arrivals(Scripted::now());
+    }
+
+    #[test]
+    fn a_tile_that_arrives_lets_the_next_failure_be_told_though_it_never_failed_itself() {
+        let mut layer = layer::<Scripted>();
+        let before = scripted::said().len();
+
+        layer.say_failure("a corrupt tile");
+        answered(&mut layer, Ok(Pixels::Empty));
+        scripted::pass(60_000.0);
+        layer.say_failure("a corrupt tile");
+        assert_eq!(scripted::said().len() - before, 2);
+    }
+
+    #[test]
+    fn a_file_the_page_could_not_read_is_told_with_its_reason() {
+        let mut layer = layer::<Scripted>();
+        let why = "nitf://https://h/a.ntf: no isard_nitf_bg.wasm to read it";
+        let before = scripted::said().len();
+
+        answered(&mut layer, Err(FetchFailure::Unread(why.into())));
+        assert_eq!(
+            scripted::said().split_off(before),
+            [format!("isard: {why}; asked again")]
+        );
     }
 
     #[test]
