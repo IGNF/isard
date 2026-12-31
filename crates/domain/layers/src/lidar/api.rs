@@ -87,9 +87,9 @@ pub struct PointCloudOptions {
     /// no limit elsewhere
     #[api(option)]
     pub requests_per_second: Option<f64>,
-    /// How its points are drawn and loaded (`setStyle`), each field an option
     /// Shown (default true); `setVisible` after
     pub visible: Option<bool>,
+    /// How its points are drawn and loaded (`setStyle`), each field an option
     #[api(flatten)]
     pub style: PointCloudStyle,
 }
