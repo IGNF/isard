@@ -403,6 +403,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- `quality: 'auto'` keeps the map fluid when the GPU is busy with another application too. A slow move is drawn with fewer
+  pixels within a second, the still map sharp again; the levels (`'medium'`, `'low'`) come after, and at once when it is
+  the page that is slow. It goes back up by itself once the frames are fast: the `'quality'` event also tells a level up.
 - The npm package's generated files are under `dist/generated/` (`dist/wasm/*` is `dist/generated/wasm/*`). The entry
   points, the `.wasm` files and the workers keep their URLs: only a page that loads an inner file by its URL changes.
 - Setting a vector tile layer's constant opacity, its translation or an unchanged value no longer computes the tiles'
