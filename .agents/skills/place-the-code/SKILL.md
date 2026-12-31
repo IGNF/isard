@@ -16,8 +16,10 @@ Answer each one before moving to the next; the first one that decides gives the 
 1. **Does it touch the outside?** Network, files, real clock, threads, GPU, browser → **systems**: a port (trait,
    without implementation) and its implementations (web, native; a backend of the RHI). Nothing else calls `js_sys`,
    `web_sys`, `std::net`, `std::fs` or a graphics API.
-2. **Does it say *how* to draw or compute, without knowing what a map is?** (no lon/lat, date, MapLibre style, data
-   format) → **technique**. Otherwise → **domain**.
+2. **Does it say *how* to draw or compute, without knowing the map's rules?** (no reference system, service, date,
+   MapLibre style, data format) → **technique**. Otherwise → **domain**. The technique draws in the Web Mercator square and
+   in ECEF; only the grids of values and the flows' particles hold longitudes and latitudes
+   (`docs/contribute/decisions.md`, "The criterion").
 3. **In the domain, what kind?**
 
    Networks and defense are layers.
@@ -32,10 +34,13 @@ Answer each one before moving to the next; the first one that decides gives the 
    | the logic of a widget (compass, scale, attribution), without DOM | `isard-widgets` |
 
 4. **Split.** A notion that has a "how" and a "what" is split in two: the technique draws, the domain decides and
-   sets. Each half exists in **one single** place (the shared notions, below).
+   sets. Each half exists in **one single** place (the shared notions, below). A shader is a "how": it goes in the
+   graphic engine, a trade's too, with its pass. A domain crate brings WGSL only as a material of its own on its geometry
+   (`CustomMaterial`; `docs/contribute/decisions.md`, "Shaders").
 5. **Dependencies downward.** Domain → technique → systems; the technique receives **values** (a light direction, a
    delta, typed arrays), it never imports the domain. Within the domain: map imports neither layers, nor services,
-   nor widgets; an `isard-layers` module imports a neighbour only through an edge of `trades.json`. A crate's level is
+   nor widgets; layers imports neither services nor widgets; an `isard-layers` module imports a neighbour only through an
+   edge of `trades.json` (`scripts/lint/crate-borders.ts`, `scripts/lint/trades.ts`). A crate's level is
    its folder: `crates/domain/`, `crates/technique/`, `crates/systems/`; `scripts/lint/dependency-rule.ts` fails on a
    dependency upward or a crate outside these folders.
 6. **No obvious place?** It is an architecture decision: put it (skill `architecture-decision`), do not create a
@@ -53,7 +58,8 @@ a debugging tool) is not a widget: its value comes from the engine, its display 
 
 "The animation of a GRIB2's clouds, one step per hour": reading the GRIB2 and the field's meaning →
 `layers::fields`; values of each step → `data::grids`; series of steps, clock, factor between two steps →
-`map::time`; delta that moves the clock forward → `graphic-engine::time`; the drawing → `scene` / `renderer`. Five
+`map::time`; the real time of the frame → the port `Clock` of `isard-system`, read by the host and passed down as a
+value (`now`); the drawing → `scene` / `renderer`. Five
 places, no notion twice.
 
 ## Making the place visible to a human
@@ -65,7 +71,7 @@ the rest. Each module therefore starts with a doc header whose first sentence sa
 //! Domain · vector_tiles — the MapLibre style read and evaluated into per-feature rules; does not know how things are drawn.
 ```
 ```ts
-/** Engine · renderer — the tiles' upload queue under a per-frame budget; does not know what a map is. */
+/** Engine · renderer — the tiles' upload queue under a per-frame budget; does not know what the tiles hold. */
 ```
 
 The second half of the sentence says **what the module does not know**: it is what prevents mixing. A module whose
