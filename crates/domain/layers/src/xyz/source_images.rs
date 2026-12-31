@@ -63,13 +63,16 @@ impl<H: RasterHost> SourceImages<H> {
     }
 }
 
+/// What a source's images are read with: the bodies (their hash and length) that stand for no image, and a COG's colors
+type Reading = (Rc<[(u32, u64)]>, Option<Rc<super::cog::Colors>>);
+
 /// A source image downloaded and decoded at `size` (a COG's tile: its pixels within the file's image, colored by
 /// `colors`), given up past a tile's timeouts, read by the page's `decoders`; `asked`: whether past the HTTP cache,
 /// whether first
 async fn download<H: RasterHost>(
     url: String,
     size: (u32, u32),
-    (blank, colors): (Rc<[(u32, u64)]>, Option<Rc<super::cog::Colors>>),
+    (blank, colors): Reading,
     decoders: H::Decoders,
     asked: (bool, bool),
 ) -> Decoded<H::Image> {

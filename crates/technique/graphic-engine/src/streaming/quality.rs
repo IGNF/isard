@@ -506,7 +506,8 @@ mod tests {
             });
 
             if change.is_some() {
-                self.steps.push((self.now, self.quality.level(), self.quality.pixel_ratio()));
+                self.steps
+                    .push((self.now, self.quality.level(), self.quality.pixel_ratio()));
             }
         }
 

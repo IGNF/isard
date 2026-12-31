@@ -113,6 +113,10 @@ enum Drawing {
 }
 
 /// What the command line asks for
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "one flag an option of the command line, each on its own"
+)]
 struct Options {
     view: View,
     basemap: Basemap,

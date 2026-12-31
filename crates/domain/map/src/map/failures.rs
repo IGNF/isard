@@ -115,7 +115,7 @@ mod tests {
 
         assert!(!of_a_layer.tell(failure), "nobody listens");
         failures.listen(Rc::new(move |failure| {
-            kept.borrow_mut().push((failure.layer, failure.message.to_owned()))
+            kept.borrow_mut().push((failure.layer, failure.message.to_owned()));
         }));
         assert!(of_a_layer.tell(failure));
         assert_eq!(*told.borrow(), [(3, "not found".to_owned())]);

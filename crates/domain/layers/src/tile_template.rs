@@ -1,4 +1,4 @@
-//! Domain · tile_template — the URL of a tile from its source's template: `{z}`, `{x}`, `{y}` (WMTS, XYZ), `{-y}` (TMS)
+//! Domain · `tile_template` — the URL of a tile from its source's template: `{z}`, `{x}`, `{y}` (WMTS, XYZ), `{-y}` (TMS)
 //! or `{bbox}` (a WMS `GetMap` in EPSG:3857, an `ArcGIS` `exportImage`), a file of tiles' URL (`pmtiles://`,
 //! `mbtiles://`), and the template of a series at one of its times (`{time}`); does not know what the tiles hold, nor
 //! how they are downloaded.

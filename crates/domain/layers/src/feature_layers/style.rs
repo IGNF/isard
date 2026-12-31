@@ -937,7 +937,7 @@ mod tests {
             style.unsupported_warnings(&mut said),
             ["isard: strokeColor: \"nocolor\", given for a feature, is not a CSS color: its default drawn"]
         );
-        assert!(style.unsupported_warnings(&mut said).is_empty());
+        assert_eq!(style.unsupported_warnings(&mut said), [""; 0]);
 
         let mut features = StyledFeatures::new(3);
         let (floats, _) = features.set_style(style, 0.0);

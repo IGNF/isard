@@ -174,7 +174,7 @@ impl<F: Fetch<Body: IntoBytes>> Archives for ReadArchives<'_, F> {
             return Ok(None);
         }
 
-        let description = archive::describe(self.0, file).await.map_err(|e| e.to_string())?;
+        let description = archive::describe(self.0, file).await.map_err(|e| (*e).to_owned())?;
 
         Ok(Some(SourceTiles {
             tiles: format!("{file}/{{z}}/{{x}}/{{y}}"),

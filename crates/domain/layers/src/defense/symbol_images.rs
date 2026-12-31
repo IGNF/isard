@@ -356,7 +356,7 @@ mod tests {
         }
         assert_eq!(images.kept.len(), 1);
         assert_eq!(images.forget_all().len(), 1);
-        assert!(images.forget_all().is_empty());
+        assert_eq!(images.forget_all().len(), 0);
     }
 
     #[test]
