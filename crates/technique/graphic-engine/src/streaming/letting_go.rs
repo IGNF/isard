@@ -3,7 +3,8 @@
 
 use super::Streaming;
 use super::node_state::NodeState;
-use crate::spatial::CHILDREN_IN_CONTENT;
+use super::source::Source;
+use crate::spatial::{CHILDREN_IN_CONTENT, CHILDREN_UNKNOWN};
 
 /// Traversals between two prunings of the tree (each a pass over all its nodes)
 pub(super) const PRUNE_EVERY: u64 = 30;
@@ -12,6 +13,22 @@ pub(super) const PRUNE_EVERY: u64 = 30;
 /// for under them. It is two seconds at 60 frames a second, so that the tree of a long flight does not grow without
 /// end
 pub const PRUNE_AFTER_TRAVERSALS: u64 = 120;
+
+/// Nodes read from contents that a source may hold before those out of view for `PRUNE_AFTER_TRAVERSALS` are let go,
+/// the least recently seen first. Under it they stay, and a view coming back downloads nothing again.
+///
+/// A 3D Tiles tile takes about 400 bytes in its source besides its URLs, and about 300 in the tree. 65,536 of them are
+/// some 50 MB, and more than any view shows. The value remains a choice. cesium-native clears the children of an
+/// external tileset as it unloads it, once its cache is over its budget (`TilesetContentManager::unloadTileContent`,
+/// 0.45.0)
+pub const KEPT_READ_NODES: usize = 1 << 16;
+
+/// Among the nodes whose children could be let go, one in this many is at a pruning. A pruning thus frees little at
+/// once, and the more there is to free, the more it frees
+const FORGOTTEN_SHARE: usize = 8;
+
+/// Nodes whose children are let go at a pruning at least, when that many could be
+const FORGOTTEN_AT_LEAST: usize = 16;
 
 impl<C> Streaming<C> {
     /// Lets go of the content of `node` for the engine's own memory budget. It is asked for again when wanted
@@ -171,50 +188,89 @@ impl<C> Streaming<C> {
 
     /// Removes from the tree the children of the nodes unvisited for `PRUNE_AFTER_TRAVERSALS`, where those children
     /// are leaves of the tree as it stands, hold nothing, are not asked for and are not kept. The tree shrinks from
-    /// its leaves up, one level at each call
-    pub(super) fn prune(&mut self) {
+    /// its leaves up, one level at each call. The children read from a content are let go only past
+    /// `kept_read_nodes` (`forget_read`)
+    pub(super) fn prune<S: Source>(&mut self, source: &S) {
         let Some(oldest) = self.traversals.checked_sub(PRUNE_AFTER_TRAVERSALS) else {
             return;
         };
 
         for node in 0..self.tree.len() as u32 {
-            // Children read from a content stay, since they would have to be downloaded again
-            if !self.tree.is_live(node)
-                || self.nodes[node as usize].visited > oldest
-                || self.tree.has(node, CHILDREN_IN_CONTENT)
+            if self.tree.is_live(node)
+                && self.nodes[node as usize].visited <= oldest
+                && !self.tree.has(node, CHILDREN_IN_CONTENT)
+                && self.children_unused(node)
             {
-                continue;
-            }
-
-            let children = self.tree.children(node);
-            let empty = !children.is_empty()
-                && children.clone().all(|child| {
-                    let state = &self.nodes[child as usize];
-
-                    self.tree.children(child).is_empty()
-                        && self.tree.content(child).is_none()
-                        && state.requested.is_none()
-                        && !state.kept
-                        && !state.explored
-                        && !self.covers.contains(&child)
-                });
-
-            if empty {
-                let nodes = &mut self.nodes;
-
-                self.tree
-                    .remove_children(node, &mut |removed, _| nodes[removed as usize] = NodeState::default());
+                self.remove_children(node);
             }
         }
+
+        if source.read_nodes() > self.kept_read_nodes {
+            self.forget_read(source, oldest);
+        }
+    }
+
+    /// Whether `node` has children, all of them leaves of the tree as it stands that hold nothing, are not asked for
+    /// and are not kept
+    fn children_unused(&self, node: u32) -> bool {
+        let mut children = self.tree.children(node);
+
+        !children.is_empty()
+            && children.all(|child| {
+                let state = &self.nodes[child as usize];
+
+                self.tree.children(child).is_empty()
+                    && self.tree.content(child).is_none()
+                    && state.requested.is_none()
+                    && !state.kept
+                    && !state.explored
+                    && !self.covers.contains(&child)
+            })
+    }
+
+    /// Removes the children of `node` from the tree, and what is remembered of them
+    fn remove_children(&mut self, node: u32) {
+        let nodes = &mut self.nodes;
+
+        self.tree
+            .remove_children(node, &mut |removed, _| nodes[removed as usize] = NodeState::default());
+    }
+
+    /// Lets go of children read from a content, under the nodes unvisited since the traversal `oldest`, the least
+    /// recently visited first. The source is told of each node (`Work::forgotten`), whose content is loaded again when
+    /// a view reaches it. An external tileset inside another goes first, as the tree shrinks from its leaves up
+    fn forget_read<S: Source>(&mut self, source: &S, oldest: u64) {
+        let mut unused: Vec<(u64, u32)> = self
+            .read_from_content
+            .iter()
+            .map(|&node| (self.nodes[node as usize].visited, node))
+            .filter(|&(visited, node)| {
+                visited <= oldest && self.children_unused(node) && source.may_forget(self.tree.key(node))
+            })
+            .collect();
+        let count = unused.len().div_ceil(FORGOTTEN_SHARE).max(FORGOTTEN_AT_LEAST);
+
+        if count < unused.len() {
+            unused.select_nth_unstable(count);
+            unused.truncate(count);
+        }
+        for (_, node) in unused {
+            self.remove_children(node);
+            self.nodes[node as usize].forgotten = true;
+            self.work.forgotten.push(self.tree.key(node));
+        }
+        // Those whose children were removed have them unknown again
+        self.read_from_content
+            .retain(|&node| !self.tree.has(node, CHILDREN_UNKNOWN));
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::spatial::CHILDREN_UNKNOWN;
+    use crate::spatial::{HAS_CONTENT, Node, SpatialTree};
     use crate::streaming::fixtures::{Quadtree, Wants, node_of, streaming, tile};
-    use crate::streaming::{Counts, Motion};
+    use crate::streaming::{Counts, KeyedSlots, Measure, Motion, View};
     use glam::DVec3;
 
     #[test]
@@ -297,6 +353,197 @@ mod tests {
         let first = node_of(&s, (1, 0, 0));
 
         assert!(s.tree().children(first).is_empty() && s.tree().has(first, CHILDREN_UNKNOWN));
+    }
+
+    /// A tileset of `TILESETS` external tilesets of `TILES` tiles each, as a source reads them: the external ones are
+    /// the roots, their tiles read from their content
+    struct Tilesets {
+        read: KeyedSlots<Vec<u64>>,
+    }
+
+    const TILESETS: u64 = 500;
+    const TILES: usize = 10;
+
+    impl Tilesets {
+        fn new() -> Self {
+            let mut read = KeyedSlots::default();
+
+            for _ in 0..TILESETS {
+                read.insert(Vec::new());
+            }
+
+            Self { read }
+        }
+
+        fn read(&mut self, tileset: u64) -> Vec<Node> {
+            assert!(self.read[tileset].is_empty(), "read again only once forgotten");
+            self.read[tileset] = (0..TILES).map(|_| self.read.insert(Vec::new())).collect();
+            self.read[tileset].iter().map(|&key| Self::node(key, 0)).collect()
+        }
+
+        fn forget(&mut self, tileset: u64) {
+            for key in std::mem::take(&mut self.read[tileset]) {
+                self.read.remove(key);
+            }
+        }
+
+        fn node(key: u64, flags: u32) -> Node {
+            Node {
+                key,
+                bounds: [0.0; 4],
+                error: 1.0,
+                flags,
+            }
+        }
+    }
+
+    impl Source for Tilesets {
+        fn roots(&self, out: &mut Vec<Node>) {
+            out.extend((0..TILESETS).map(|key| Self::node(key, HAS_CONTENT | CHILDREN_IN_CONTENT)));
+        }
+
+        fn children(&self, _: u64, _: &mut Vec<Node>) {}
+
+        fn read_nodes(&self) -> usize {
+            self.read.len()
+        }
+    }
+
+    /// A view of the external tileset of this key alone, and of its tiles
+    struct Sees(u64);
+
+    impl View for Sees {
+        fn measure<C>(&self, tree: &SpatialTree<C>, node: u32) -> Option<Measure> {
+            let tileset = if tree.has(node, CHILDREN_IN_CONTENT) {
+                tree.key(node)
+            } else {
+                tree.key(tree.parent(node))
+            };
+
+            (tileset == self.0).then_some(Measure {
+                error: 0.0,
+                priority: 0.0,
+            })
+        }
+    }
+
+    #[test]
+    fn a_day_over_external_tilesets_holds_the_ones_seen_last() {
+        let mut s = streaming();
+        let mut source = Tilesets::new();
+        let kept = TILESETS as usize + 20 * TILES;
+        let (mut most_held, mut downloads, mut now) = (0, 0, 0.0);
+
+        s.kept_read_nodes = kept;
+        // Each tileset looked at for ten frames, all of them four times over
+        for visit in 0..4 * TILESETS {
+            let view = Sees(visit % TILESETS);
+
+            for _ in 0..10 {
+                now += 16.0;
+                s.update(&source, &view, Motion::ARRIVED, now);
+
+                let work = s.take_work();
+
+                for key in work.forgotten {
+                    source.forget(key);
+                }
+                for load in work.load {
+                    let children = source.read(load.key);
+
+                    downloads += 1;
+                    s.children_loaded(load.node, &source, &children);
+                }
+            }
+            assert_eq!(s.wanted().len(), TILES, "tileset {} is there", view.0);
+            most_held = most_held.max(source.read.len());
+        }
+
+        // Those of the last 120 traversals stay, with what comes between two prunings
+        assert!(most_held <= kept + 20 * TILES, "{most_held}");
+        assert!(source.read.slots() <= kept + 20 * TILES, "{}", source.read.slots());
+        assert!(s.tree().len() <= kept + 20 * TILES, "{}", s.tree().len());
+        assert_eq!(downloads, 4 * TILESETS, "each one downloaded again when it is back");
+    }
+
+    /// The external tilesets under one tile that they replace, whose key is `GROUP`
+    struct Grouped(Tilesets);
+
+    const GROUP: u64 = u64::MAX;
+
+    impl Source for Grouped {
+        fn roots(&self, out: &mut Vec<Node>) {
+            out.push(Tilesets::node(GROUP, 0));
+        }
+
+        fn children(&self, key: u64, out: &mut Vec<Node>) {
+            if key == GROUP {
+                self.0.roots(out);
+            }
+        }
+
+        fn read_nodes(&self) -> usize {
+            self.0.read_nodes()
+        }
+    }
+
+    /// A view of the first of the tilesets of a `Grouped`
+    struct SeesFirst;
+
+    impl View for SeesFirst {
+        fn measure<C>(&self, tree: &SpatialTree<C>, node: u32) -> Option<Measure> {
+            (tree.key(node) == GROUP || Sees(0).measure(tree, node).is_some()).then_some(Measure {
+                error: f64::INFINITY,
+                priority: 0.0,
+            })
+        }
+    }
+
+    #[test]
+    fn the_siblings_out_of_view_let_go_are_not_loaded_ahead_again() {
+        let mut s = streaming();
+        let mut source = Grouped(Tilesets::new());
+        let mut downloads = 0;
+
+        s.policy.siblings = 4;
+        s.kept_read_nodes = 0;
+        for frame in 0..2_000 {
+            s.update(&source, &SeesFirst, Motion::ARRIVED, f64::from(frame) * 16.0);
+
+            let work = s.take_work();
+
+            for key in work.forgotten {
+                source.0.forget(key);
+            }
+            for load in work.load {
+                let children = source.0.read(load.key);
+
+                downloads += 1;
+                s.children_loaded(load.node, &source, &children);
+            }
+        }
+
+        assert_eq!(downloads, TILESETS, "each one loaded once");
+        assert_eq!(s.wanted().len(), TILES);
+        assert_eq!(source.0.read.len(), TILESETS as usize + TILES);
+    }
+
+    #[test]
+    fn children_read_from_a_content_stay_while_the_source_holds_few() {
+        let mut s = streaming();
+        let mut source = Tilesets::new();
+
+        s.update(&source, &Sees(0), Motion::ARRIVED, 0.0);
+
+        let load = s.take_work().load[0];
+        let children = source.read(load.key);
+
+        s.children_loaded(load.node, &source, &children);
+        for frame in 1..PRUNE_AFTER_TRAVERSALS + 8 * PRUNE_EVERY {
+            s.update(&source, &Sees(1), Motion::ARRIVED, frame as f64 * 16.0);
+        }
+        assert_eq!(s.take_work().forgotten, [0u64; 0]);
+        assert_eq!(s.tree().children(load.node).len(), TILES);
     }
 
     #[test]

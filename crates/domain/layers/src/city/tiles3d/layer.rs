@@ -148,8 +148,8 @@ pub struct Tiles3dLayer {
     /// The tasks in flight (`isard_system::next_task_id`), by node
     requests: HashMap<u32, u32>,
     inbox: Inbox,
-    /// Arrived, waiting for their upload, by node
-    queue: VecDeque<(u32, Box<Mesh>, MeshImages)>,
+    /// Arrived, waiting for their upload, by node and by the key of the tile it stood for
+    queue: VecDeque<(u32, u64, Box<Mesh>, MeshImages)>,
     /// Its tasks' host, its images' decoder, its clock and its console
     app: Tiles3dHost,
     /// The images the page's decoding workers prepared for its tasks, by task, until the tile itself is taken
@@ -566,6 +566,9 @@ impl Tiles3dLayer {
             }
         }
         self.released.extend(work.released);
+        for key in work.forgotten {
+            self.source.forget(key);
+        }
         for load in work.load {
             self.request(load.node, load.key, load.urgent);
         }

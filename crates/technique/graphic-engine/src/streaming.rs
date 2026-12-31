@@ -25,14 +25,16 @@
 //! A node's children may come with its content rather than from its source (`spatial::CHILDREN_IN_CONTENT`), as for
 //! the external tileset of a 3D Tiles tileset or a subtree of implicit tiling. The node is asked for as any other,
 //! and its load gives its children (`Streaming::children_loaded`). It is then gone through whenever it is reached, as
-//! cesium-native loads an external tileset as the content of its tile. Those children are never pruned, since they
-//! would have to be downloaded again.
+//! cesium-native loads an external tileset as the content of its tile. Those children would have to be downloaded
+//! again, so they stay until the source holds many nodes (`KEPT_READ_NODES`). The ones unseen for longest are then
+//! let go.
 
 mod answers;
 pub mod budgets;
 mod covers;
 mod frustum;
 mod kept;
+mod keyed_slots;
 mod letting_go;
 mod next_update;
 mod node_state;
@@ -48,6 +50,7 @@ mod view;
 mod work;
 
 pub use frustum::{ALL_PLANES, Frustum, NO_FAR_PLANE};
+pub use keyed_slots::KeyedSlots;
 pub use next_update::NextUpdate;
 pub use pace::{RETRY_FIRST_MS, THROTTLE_PAUSE_MS, retry_pause};
 pub use policy::{COVER_LEVELS, Policy, REPLACING_LEVELS, SIBLINGS};
@@ -57,7 +60,7 @@ pub use work::{Load, Work};
 
 use crate::spatial::{Node, SpatialTree};
 use glam::DVec3;
-use letting_go::PRUNE_EVERY;
+use letting_go::{KEPT_READ_NODES, PRUNE_EVERY};
 use node_state::NodeState;
 use pace::{Throttle, TokenBucket};
 use requests::{MAX_REQUESTS, earliest};
@@ -78,6 +81,9 @@ pub struct Streaming<C> {
     /// Bytes of the contents held but not drawn that are kept, so that a view coming back finds them. Past it, the least
     /// recently drawn are let go
     pub kept_bytes: usize,
+    /// Nodes read from contents that the source may hold (`Source::read_nodes`) before those long out of view are let
+    /// go (`KEPT_READ_NODES` by default)
+    pub kept_read_nodes: usize,
     /// Requests in flight at most (`MAX_REQUESTS` by default)
     pub max_requests: usize,
     /// How much under `max_error` a node split by the last traversal must measure before it is whole again. It is
@@ -98,6 +104,8 @@ pub struct Streaming<C> {
     covers: Vec<u32>,
     /// The nodes whose children `explore` reads, wanted while they are
     explored: Vec<u32>,
+    /// The nodes whose children were read from their content, which may be let go (`forget_read`)
+    read_from_content: Vec<u32>,
     /// The view flies to the nodes kept (`fly`)
     flying: bool,
     /// Some node was found missing since the last `invalidate`, so the covers are searched for it
@@ -150,6 +158,7 @@ impl<C> Streaming<C> {
             nodes: Vec::new(),
             max_error,
             kept_bytes,
+            kept_read_nodes: KEPT_READ_NODES,
             max_requests: MAX_REQUESTS,
             hysteresis: HYSTERESIS,
             siblings_room: true,
@@ -159,6 +168,7 @@ impl<C> Streaming<C> {
             kept: Vec::new(),
             covers: Vec::new(),
             explored: Vec::new(),
+            read_from_content: Vec::new(),
             flying: false,
             some_absent: false,
             throttle: Throttle {
@@ -310,7 +320,7 @@ impl<C> Streaming<C> {
             self.updates += 1;
             self.select(source, view, now);
             if self.traversals.is_multiple_of(PRUNE_EVERY) {
-                self.prune();
+                self.prune(source);
             }
             self.choose_drawn();
             self.keep_to_budget();

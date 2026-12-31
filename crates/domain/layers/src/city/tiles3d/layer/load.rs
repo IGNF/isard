@@ -42,7 +42,7 @@ impl Tiles3dLayer {
 
         match arrival {
             Arrival::Tileset(json, url) => self.read_tileset(node, key, &json, &url),
-            Arrival::Mesh(mesh, images) => self.queue.push_back((node, mesh, images)),
+            Arrival::Mesh(mesh, images) => self.queue.push_back((node, key, mesh, images)),
             Arrival::Failed => {
                 if key == ROOT {
                     self.app.host.error(&format!(
@@ -93,13 +93,13 @@ impl Tiles3dLayer {
         let mut uploaded = 0;
 
         while uploaded == 0 || self.app.host.now() < loading.uploads_until {
-            let Some((node, mesh, images)) = self.queue.pop_front() else {
+            let Some((node, key, mesh, images)) = self.queue.pop_front() else {
                 break;
             };
 
             uploaded += 1;
-            // Cancelled meanwhile
-            if !self.streaming.awaits(node) {
+            // Cancelled meanwhile, its node maybe another tile's since
+            if !self.streaming.awaits(node) || self.streaming.tree().key(node) != key {
                 continue;
             }
 

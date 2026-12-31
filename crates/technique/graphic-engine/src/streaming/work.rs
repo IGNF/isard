@@ -10,6 +10,9 @@ pub struct Work<C> {
     pub cancel: Vec<u32>,
     /// The nodes whose content was let go, past the budget or out of date. What the source caches of them may go too
     pub unload: Vec<u32>,
+    /// The keys of the nodes whose children, read from their content, left the tree. The source lets go of what it read
+    /// under them, before it reads anything else, and reads their content again when it is asked for again
+    pub forgotten: Vec<u64>,
     /// The contents let go, those of `unload` and those a new content replaced. They are freed once the frame no longer
     /// draws them
     pub released: Vec<C>,
@@ -21,6 +24,7 @@ impl<C> Default for Work<C> {
             load: Vec::new(),
             cancel: Vec::new(),
             unload: Vec::new(),
+            forgotten: Vec::new(),
             released: Vec::new(),
         }
     }

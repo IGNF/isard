@@ -268,8 +268,8 @@ pub struct PointCloudLayer {
     /// Where its tasks run, and their results (the map's point clouds share them)
     tasks: Rc<RefCell<HostedTasks>>,
     inbox: Inbox,
-    /// Arrived, waiting for their upload: the node, its vertices and where they are anchored
-    queue: VecDeque<(u32, Vertices, Anchor)>,
+    /// Arrived, waiting for their upload: the node, its key, its vertices and where they are anchored
+    queue: VecDeque<(u32, u64, Vertices, Anchor)>,
     /// The points' look, uniforms, picking numbers and EDL: the graphic engine's draws
     draws: PointDraws,
     /// How its points are drawn and loaded (`set_style`)
@@ -492,6 +492,11 @@ impl PointCloudLayer {
             }
         }
         self.released.extend(work.released);
+        if let Some(source) = &mut self.source {
+            for key in work.forgotten {
+                source.forget(key);
+            }
+        }
         for load in work.load {
             self.request(load.node, load.key, load.urgent);
         }
