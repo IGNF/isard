@@ -550,6 +550,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- A map left flying over 3D Tiles made of external tilesets, or over the LiDAR HD, no longer holds every tile it read:
+  past 65,536, those out of view longest are let go and read again when back. Such a tileset stopped refining at a
+  million tiles.
+- Military symbols whose fields change with each `setData` no longer fill the icon atlas: an image no point has any more
+  is removed. An image replaced (`addImage`) or removed (`removeImage`) gives its place back once no label draws it.
+- A worker that read a very large file is stopped once idle, and its memory freed; the next task starts another.
 - A basemap's labels go up on the roofs or down to the ground as soon as its buildings are shown, hidden, added or
   removed; they waited for the camera to stop.
 - The street wind downloads its tiles as the other layers do: given up when the server hangs, asked again when it fails
