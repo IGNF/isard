@@ -152,6 +152,29 @@ impl KeptAltitudes {
         tops
     }
 
+    /// The lowest altitude (metres, times `scale`) of each elevation tile loaded, or of a finer one loaded inside it if
+    /// lower. A tile not loaded has none, even with finer ones loaded inside it: the rest of its ground is not known
+    #[must_use]
+    pub fn lows(&self, scale: f32) -> HashMap<TileId, f32> {
+        let mut lows: HashMap<TileId, f32> = HashMap::new();
+
+        for (&tile, kept) in &self.slots {
+            let low = kept.ranges.iter().map(|&[l, _]| l).fold(f32::INFINITY, f32::min) * scale;
+
+            if low.is_finite() {
+                let loaded = std::iter::successors(Some(tile), |t| t.parent()).filter(|t| self.slots.contains_key(t));
+
+                for t in loaded {
+                    let lowest = lows.entry(t).or_insert(low);
+
+                    *lowest = lowest.min(low);
+                }
+            }
+        }
+
+        lows
+    }
+
     /// Altitude (metres) at a Mercator point, from the finest elevation tile loaded there; None if none is. Near the
     /// tile's edge its neighbours are read too, as `MapLibre` does (`DEMData.backfillBorder`): no step from a tile to the
     /// next on a slope. A neighbour not loaded at that level leaves the tile's own edge
@@ -410,5 +433,19 @@ mod tests {
         assert_eq!(c.ranges[6 * RANGE_CELLS + 7], [-20.0, 100.0]);
         assert_eq!(c.ranges[1], [100.0, 100.0]);
         assert!(c.heights[0] < 900.0);
+    }
+
+    #[test]
+    fn a_tile_loaded_is_as_low_as_the_finer_ones_inside_it_and_one_not_loaded_has_no_lowest() {
+        let flat = |height: f32| KeptTile::from(vec![height; KEPT_SIDE * KEPT_SIDE].into_boxed_slice());
+        let mut kept = KeptAltitudes::new(0, 14);
+        let top = TileId::new(8, 130, 90);
+        let between = top.children()[2];
+        let valley = between.children()[1];
+
+        kept.install(top, flat(900.0));
+        kept.install(valley, flat(400.0));
+
+        assert_eq!(kept.lows(1.5), HashMap::from([(top, 600.0), (valley, 600.0)]));
     }
 }

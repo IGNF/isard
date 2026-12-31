@@ -589,6 +589,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - `quality: 'auto'` keeps the map fluid when the GPU is busy with another application too. A slow move is drawn with fewer
   pixels within a second, the still map sharp again; the levels (`'medium'`, `'low'`) come after, and at once when it is
   the page that is slow. It goes back up by itself once the frames are fast: the `'quality'` event also tells a level up.
+- Over relief, a tile whose ground is known to stand out of view is no longer downloaded: the selection took the sea's
+  level as the lowest ground under every tile, and a view of a plateau or a summit asked for tiles past its horizon and
+  beside the screen. The same picture of a building at 1,470 m takes 244 requests instead of 434.
 
 ### Fixed
 

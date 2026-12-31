@@ -5,13 +5,12 @@
 
 use crate::camera::Pose;
 use crate::camera::scale::ground_distance;
-use crate::camera::tiles::{ReliefTops, TileId};
+use crate::camera::tiles::ReliefTops;
 use crate::camera::{Camera, FirstPerson, MAX_LAT, View};
 use crate::camera::{FitBox, Padding};
 use crate::ground::ReliefAltitude;
 use flight::{Easing, Flight, FlyOptions};
 use glam::{DVec2, DVec3};
-use std::collections::HashMap;
 
 #[cfg(isard_api)]
 pub mod api;
@@ -670,8 +669,8 @@ pub trait Probes {
 pub type Surfaces<'a> = (&'a dyn ReliefAltitude, &'a dyn Probes);
 
 /// The relief a frame follows (`Navigation::follow`): its generation (a new one as finer tiles come in) and its
-/// highest ground per tile, asked for only when the generation changed
-pub type FollowedRelief<'a> = (u64, &'a dyn Fn() -> HashMap<TileId, f32>);
+/// highest and lowest ground per tile, asked for only when the generation changed
+pub type FollowedRelief<'a> = (u64, &'a dyn Fn() -> ReliefTops);
 
 /// The camera's key: its center, zoom, pitch and bearing, bit for bit (a frame whose camera has not moved)
 #[must_use]
@@ -735,7 +734,7 @@ impl Navigation {
         // Tops made again are another value to the traversals that keep theirs for the same ones: not while the first
         // tiles of the relief are waited for, its tops still empty
         if generation != self.relief_followed {
-            self.relief_tops = ReliefTops::new(relief.map(|(_, tops)| tops()).unwrap_or_default());
+            self.relief_tops = relief.map(|(_, tops)| tops()).unwrap_or_default();
         }
         self.relief_followed = generation;
         self.follow_relief(ground, probes, relief.is_some());
@@ -1172,7 +1171,7 @@ mod tests {
         let made = std::cell::Cell::new(0);
         let tops = || {
             made.set(made.get() + 1);
-            std::collections::HashMap::new()
+            ReliefTops::default()
         };
 
         for _ in 0..3 {
