@@ -194,6 +194,12 @@ describe("the Rust modules of the layers' crate", () => {
     expect(cratePaths(source)).toEqual(['xyz', 'style']);
   });
 
+  test("a group's modules read, and isard's other crates", () => {
+    const source = 'use crate::{city::{Roofs, models}, xyz::grid};\nuse isard_geodesy::body::Body;';
+
+    expect(cratePaths(source)).toEqual(['isard_geodesy', 'city', 'xyz']);
+  });
+
   test.each(['pub', 'pub(super)', 'pub(in crate::city)'])(
     'unit tests other modules use (`%s`) left out',
     (visibility) => {
@@ -213,6 +219,49 @@ describe("the Rust modules of the layers' crate", () => {
     expect(moduleProblems(layers, 'layers/src', { xyz: ['layered_map'], tiles: [], style: [] })).toEqual([
       'layers/src: xyz imports layered_map, which assembles the trades: it imports them, not they it',
     ]);
+  });
+
+  describe('an import into another trade', () => {
+    const { geodesy, data, cartography } = layers.trades;
+
+    if (!geodesy || !data || !cartography) throw new Error('a trade missing from the table');
+
+    // cartography uses data, data uses geodesy, geodesy uses none
+    const trades: Table = {
+      ...layers,
+      trades: {
+        geodesy: { ...geodesy, rust: ['domain/geodesy'] },
+        data: { ...data, rust: ['layers/src/mvt'] },
+        cartography: { ...cartography, uses: ['data'] },
+        lidar: { ...trade('lidar'), rust: ['layers/src/lidar'] },
+      },
+    };
+    const found = (modules: Record<string, string[]>, cyclesLeft: Table['cyclesLeft'] = []) =>
+      moduleProblems({ ...trades, cyclesLeft }, 'layers/src', modules);
+
+    test('passes when declared, a module or a crate', () => {
+      expect(found({ xyz: ['mvt', 'tiles', 'style'], mvt: ['isard_geodesy'] })).toEqual([]);
+    });
+
+    test('fails when not declared', () => {
+      expect(found({ xyz: ['isard_geodesy'], lidar: ['xyz'] })).toEqual([
+        'layers/src: xyz imports isard_geodesy: cartography → geodesy is not declared',
+        'layers/src: lidar imports xyz: lidar → cartography is not declared',
+      ]);
+    });
+
+    test('that closes a cycle between trades fails unless it is listed', () => {
+      expect(found({ mvt: ['xyz'] })).toEqual([
+        'layers/src: mvt imports xyz: data → cartography is not declared, and would close a cycle between trades',
+      ]);
+      expect(found({ mvt: ['xyz'] }, [left('mvt', 'xyz')])).toEqual([]);
+    });
+
+    test('listed though it closes no cycle fails: it is to declare', () => {
+      expect(found({ lidar: ['xyz'] }, [left('lidar', 'xyz')])).toEqual([
+        'layers/src: lidar → xyz closes no cycle any more: take it out of `cyclesLeft`',
+      ]);
+    });
   });
 
   test('a cycle fails unless it is listed', () => {
