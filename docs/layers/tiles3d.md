@@ -265,7 +265,7 @@ sort across tiles (each tile's splats are sorted, not two tiles' splats among ea
 A scene captured in a file of its own, outside any tileset, its splats in its own axes: `addSplats` places it on the
 globe by hand, at a position, turned and scaled, and draws it as the splats of 3D Tiles are. It reads SOG
 (versions 2 and 3, PlayCanvas's compressed splats, as `splat-transform` writes them: a zip of lossless WebP images), in
-the decoding workers by a module of its own (`isard_sog_bg.wasm`, some 155 KB gzipped, loaded with the first SOG file
+the decoding workers by a module of its own (`isard_sog_bg.wasm`, some 228 KB gzipped, loaded with the first SOG file
 only). The higher degrees of its spherical harmonics are left out, and an opacity above 1 (version 3's, for splats merged
 from several) is drawn as 1.
 

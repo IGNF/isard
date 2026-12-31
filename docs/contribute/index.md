@@ -58,7 +58,8 @@ command that installs the right one.
 
 | Command | What it does | On GitHub's machines |
 |---|---|---|
-| `bun run build` | compiles the Rust, then bundles the TypeScript | 9 to 17 min |
+| `bun run dev` | builds quickly, serves the demo and the examples on http://127.0.0.1:5180, and builds again only what each change reaches (reload the page) | |
+| `bun run build` | makes what ships; needed before a measure or a release | 9 to 17 min |
 | `bun run test` | every Rust and TypeScript test | 12 min |
 | `bun run lint` | format, lints, the repository's own rules | 2 min |
 | `bun run typecheck` | TypeScript's types | 1 min |

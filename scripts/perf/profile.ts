@@ -40,6 +40,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import puppeteer from 'puppeteer-core';
+import { refuseQuickBuild } from '../build/quick.ts';
 import { readArgs, sizeOption } from '../shared/args.ts';
 import { gpuFlags, proxyFlags, systemChrome, uncappedFlags } from '../shared/chrome.ts';
 import { takeMeasureLock } from '../shared/measure-lock.ts';
@@ -66,6 +67,7 @@ if (notBuilt.length) {
   process.exit(1);
 }
 
+refuseQuickBuild();
 await takeMeasureLock();
 
 // The repository's files: the examples at /examples/

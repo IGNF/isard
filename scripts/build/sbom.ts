@@ -10,7 +10,7 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { MODULES } from './modules.ts';
+import { crateOf, fileOf, MODULES } from './modules.ts';
 import { shippedCrates } from './shipped-crates.ts';
 
 const root = join(import.meta.dir, '../..');
@@ -81,8 +81,8 @@ const addCrates = async (crate: string, target: string, property: [string, strin
   });
 };
 
-for (const { name, crate } of MODULES) {
-  await addCrates(crate.replaceAll('_', '-'), 'wasm32-unknown-unknown', ['isard:module', `${name}_bg.wasm`]);
+for (const module of MODULES) {
+  await addCrates(crateOf(module), 'wasm32-unknown-unknown', ['isard:module', fileOf(module)]);
 }
 for (const { name, target } of CLI) await addCrates('isard-tools', target, ['isard:package', name]);
 

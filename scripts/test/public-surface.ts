@@ -17,6 +17,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import ts from 'typescript';
+import { fileOf, isEmbedded, MODULES } from '../build/modules.ts';
 
 const ROOT = join(import.meta.dir, '../..');
 const PACKAGE = join(ROOT, 'packages/typescript');
@@ -116,7 +117,14 @@ const entryFiles = (): { subpaths: string[]; files: Record<string, string> } => 
     if (source) files[join(manifest.name, subpath)] = join(PACKAGE, source);
   }
 
-  return { subpaths: Object.keys(manifest.exports).sort(), files };
+  // The modules' pattern said file by file: a module's name is a URL applications serve, a rename breaks them
+  const subpaths = Object.keys(manifest.exports).flatMap((subpath) =>
+    subpath === './*_bg.wasm'
+      ? MODULES.filter((module) => !isEmbedded(module)).map((module) => `./${fileOf(module)}`)
+      : [subpath],
+  );
+
+  return { subpaths: subpaths.sort(), files };
 };
 
 const program = (files: string[]): ts.Program => {

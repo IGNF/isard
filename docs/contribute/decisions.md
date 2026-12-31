@@ -133,7 +133,8 @@ packages of their own ([its packages](https://github.com/CesiumGS/cesium/tree/0e
 
 A module loaded apart is a crate of `bindings/`, a `cdylib` per WebAssembly file, which converts and calls and computes
 nothing; the notion stays a module of its library crate, behind a Cargo feature when it is heavy. A page pays only for
-the modules it uses, and a notion is not cut into a crate for the way it is loaded. CesiumJS also keeps one engine package
+the modules it uses, and a notion is not cut into a crate for the way it is loaded. One row of
+`scripts/build/modules.ts` says all of a module; the lists that repeat it are written from there. CesiumJS also keeps one engine package
 and runs its heavy decoders apart
 ([`decodeDraco.js`](https://github.com/CesiumGS/cesium/blob/0ee9f6e35177ed43497831e588863faede0c9969/packages/engine/Source/Workers/decodeDraco.js)).
 

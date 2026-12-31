@@ -15,7 +15,7 @@ touched. If this file and the repo diverge, the repo wins: report the gap.
 ## What is decided (#526, November 2026)
 
 1. **Performance above everything.** A change of the drawing, the workers or the data path is measured against main
-   (skill `perf-measure`, `cargo bench` with a baseline). A byte cost can be accepted on purpose (`scripts/build/size.ts`, its
+   (skill `perf-measure`, `cargo bench` with a baseline). A byte cost can be accepted on purpose (`scripts/build/modules.ts`, its
    reason); a time cost cannot.
 2. **Crates follow layers.** `crates/domain/` (`isard-geodesy`, `isard-map`, `isard-layers`, `isard-analysis`…) and
    `crates/technique/` (`isard-graphic-engine`, `isard-data`): pure computation. `isard-bindings-engine`

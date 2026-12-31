@@ -103,7 +103,8 @@ What they need on the machine: [Setup](../contribute/setup).
 
 ```sh
 bun install
-bun run dev          # builds, then serves the demo on :5180, the benchmark on /bench/, the examples on /examples/
+bun run dev          # builds quickly, serves the demo on :5180 and the examples on /examples/, then builds again what
+                     # each change reaches (reload the page); --bench adds the benchmark on /bench/
 bun run build        # the engine, the package, the demo and the examples; build:bench adds the benchmark
 bun run test         # Rust tests, then the package's (bun test)
 bun run test:tools     # the command line built natively and run on a GeoTIFF (apps/tools)
@@ -194,7 +195,7 @@ and its clicks going back to its Python (`anywidget` played by `docs/.vitepress/
 `bun run build` ends with the sizes of what the package ships, gzipped: the engine (`isard_webgpu_bg.wasm`), the
 modules loaded apart (point clouds, 3D Tiles, Draco, KTX2, vector tiles, archives, services…), those embedded in the package
 (geodesy, features, map…), the package's modules, the engines' bindings and the workers. Each has a
-budget about 5 % above its size when it was set, in `scripts/build/size.ts`: over one, the build fails, and so do the
+budget 5 % above its size when it was set, in `scripts/build/modules.ts` or `scripts/build/size.ts`: over one, the build fails, and so do the
 checks. A growth is then raised there deliberately, in the commit that makes the code bigger (`bun scripts/build/size.ts`
 checks the last build again).
 

@@ -19,6 +19,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import puppeteer, { type CDPSession, type Page, type Protocol } from 'puppeteer-core';
+import { refuseQuickBuild } from '../build/quick.ts';
 import { readArgs } from '../shared/args.ts';
 import { gpuFlags, proxyFlags, systemChrome } from '../shared/chrome.ts';
 import { takeMeasureLock } from '../shared/measure-lock.ts';
@@ -39,6 +40,7 @@ const MAGENTA = '#ff00ff';
 /** The last step, the features' colors taken off: magenta expected */
 const CONTROL = 'control';
 
+refuseQuickBuild();
 await takeMeasureLock();
 
 // The repository's files: the examples at /examples/

@@ -16,7 +16,7 @@ git switch main && git pull
 git switch -c circles-blur      # a short name saying what it does
 ```
 
-The repository is private to the IGNF organization: a member pushes the branch to `origin`, no fork is needed.
+A member of the IGNF organization pushes the branch to `origin`; anyone else, to a fork.
 
 ## 3. The change, with what comes with it
 

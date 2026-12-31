@@ -8,31 +8,16 @@
  * ```
  *
  * In development the package is left out of Vite's dependency pre-bundling, so that its files are found next to it.
- * In a build its files (`FILES`: the engine, the modules loaded as they are needed, the worker and the same tasks for a
+ * In a build its files (the engine, the modules loaded as they are needed, the worker and the same tasks for a
  * page without workers) are copied to `<outDir>/<folder>/`, and the page tells the maps where they are (`globalThis.isardAssetsUrl`, read as
  * `GeoMapOptions.assetsUrl`).
  */
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const FILES = [
-  'isard_webgpu_bg.wasm',
-  'isard_points_bg.wasm',
-  'isard_potree_bg.wasm',
-  'isard_tiles3d_bg.wasm',
-  'isard_sog_bg.wasm',
-  'isard_draco_bg.wasm',
-  'isard_ktx2_bg.wasm',
-  'isard_collada_bg.wasm',
-  'isard_ifc_bg.wasm',
-  'isard_vector_tiles_bg.wasm',
-  'isard_archives_bg.wasm',
-  'isard_nitf_bg.wasm',
-  'isard_regrid_bg.wasm',
-  'isard_grid_bg.wasm',
-  'isard_coordinate_grids_bg.wasm',
-  'isard_report_bg.wasm',
-  'isard_services_bg.wasm',
+/** The package's files loaded by URL: the modules beside its bundles, the worker and its tasks for a page without one */
+const files = () => [
+  ...readdirSync(new URL('./dist/', import.meta.url)).filter((file) => file.endsWith('_bg.wasm')),
   'decoder.worker.js',
   'decoder.page.js',
 ];
@@ -67,7 +52,7 @@ export default function isard(options = {}) {
       return next === code ? null : { code: next, map: null };
     },
     generateBundle() {
-      for (const file of FILES) {
+      for (const file of files()) {
         const source = readFileSync(new URL(`./dist/${file}`, import.meta.url));
         this.emitFile({ type: 'asset', fileName: `${folder}/${file}`, source });
       }

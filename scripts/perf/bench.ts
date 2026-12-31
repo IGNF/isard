@@ -15,6 +15,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import puppeteer, { type CDPSession, type Target } from 'puppeteer-core';
+import { refuseQuickBuild } from '../build/quick.ts';
 import { readArgs } from '../shared/args.ts';
 import { gpuFlags, proxyFlags, systemChrome } from '../shared/chrome.ts';
 import { takeMeasureLock } from '../shared/measure-lock.ts';
@@ -57,6 +58,7 @@ if (!existsSync(join(root, 'apps/bench/dist/itowns.js'))) {
   process.exit(1);
 }
 
+refuseQuickBuild();
 await takeMeasureLock();
 
 const { origin, stop } = serveFiles(root, {

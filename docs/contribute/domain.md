@@ -14,7 +14,7 @@ Why isard is built this way, against what other engines do, is in [the architect
 
 Nothing gets slower: no data path, frame or load, measured against `main` before a change merges (`bun run perf:main`, the
 first frame, `bun run profile` when a number moves; [Performance](../guide/performance)). A cost in bytes can be
-accepted on purpose, written down where the budget is raised (`scripts/build/size.ts`, its reason); a cost in time
+accepted on purpose, written down where the budget is raised (`scripts/build/modules.ts`, its reason); a cost in time
 cannot. A change that cannot keep its numbers is reported with them, not merged.
 
 **Why.** Speed and lightness are what isard is for: a map that stutters while dragged is a map nobody uses, whatever
@@ -48,7 +48,7 @@ A trade is a folder of `isard-layers`, and has a crate of its own for one of thr
   `services` asks a server one question and reads its answer. With `isard-widgets`, the logic of the controls, they are
   used without a layer, and `isard-layers` does not import the services nor the widgets;
 - it is **loaded separately**, so that only the maps that use it fetch its WebAssembly module: this makes a crate of
-  `bindings/` over `isard-layers`, never a crate of the trade.
+  `bindings/` over `isard-layers`, never a crate of the trade (`bindings/README.md`, "Adding a module").
 
 There are no small crates such as an `isard-networks`.
 
@@ -467,7 +467,7 @@ made again by `isard proj-check`. How to change them: [changing the geodesy](./g
 apart unseen (the panoramas' convergence was 0.3 % short in the page, its metric spherical): isard is to be kept up for
 years by many people, a geodesy team among them, who should find one source of truth and not need to know the page or the
 engine. The TypeScript formulas took 2.5 KB gzipped; the module takes more (its size and its budget:
-`isard_geodesy` in `scripts/build/size.ts`).
+`isard_geodesy` in `scripts/build/modules.ts`).
 
 **How it stays synchronous and fast.**
 

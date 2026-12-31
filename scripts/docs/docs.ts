@@ -9,6 +9,9 @@ import { join } from 'node:path';
 import './stackblitz.ts';
 import './sandbox.ts';
 import { writeSchema } from '../build/api/schema.ts';
+import { refuseQuickBuild } from '../build/quick.ts';
+
+refuseQuickBuild();
 
 const root = join(import.meta.dir, '../..');
 const target = join(root, 'docs/public/live');

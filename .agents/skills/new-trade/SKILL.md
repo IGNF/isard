@@ -32,7 +32,8 @@ A folder of the trade in its layer's crate, by default (`crates/domain/layers/sr
 **owned separately** (like `geodesy`) or is **not data the map displays** (like `analysis`, `services`): rule 2 of
 `docs/contribute/domain.md`. A trade **loaded separately** (a wasm module downloaded only when the map uses it, like the
 point clouds or the weather grids) stays a module of `isard-layers`: its module is a crate of `bindings/`
-(`bindings/points`, `bindings/fields`) that converts and calls, and computes nothing. Decoding a heavy format goes in a worker, never on the main thread.
+(`bindings/points`, `bindings/fields`) that converts and calls, and computes nothing; its steps:
+`bindings/README.md`, "Adding a module". Decoding a heavy format goes in a worker, never on the main thread.
 
 ## 3. The code
 
