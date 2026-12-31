@@ -37,6 +37,32 @@ kilometre at every latitude. The projection to Mercator is given to it as a func
   would have been to write on it as well. An application still draws a three.js scene in the map
   ([`isard/three`](../layers/custom)).
 
+### What Rust and WebAssembly cost
+
+Counted in the sources on 31 December 2026, with the engines isard is compared to. Lines are lines of code, without
+comments and blank lines. Files on a path are counted by hand, to within a few.
+
+- **A border to write.** For 90,000 lines of Rust in `crates/`, 13,700 lines export and declare it, and 12,700 lines of
+  TypeScript are the page's side: 29 % on top. An engine written in JavaScript would keep part of that TypeScript (the
+  gestures, the API) and need none of the exports. MapLibre Native's side for Android, in Java, Kotlin and C++, is 32 %
+  of its core.
+- **Two languages, and more files on each path.** To follow a 3D tile from the call to the screen, one opens 30 files in
+  isard, 19 in CesiumJS, 16 in deck.gl. For a raster tile, 23 in isard and 9 in MapLibre GL JS. The border explains 2 to 4
+  of these files. Most of the difference comes from how isard cuts its own work, which can be shortened without leaving
+  Rust.
+- **Copies.** WebAssembly has its own memory. The result of a vector tile is copied three times between the worker and
+  the GPU (out of the worker's module, into the engine's, then the upload), where MapLibre GL JS and deck.gl copy it once.
+  A 3D tile is copied three times before its upload, where CesiumJS, deck.gl and iTowns copy it once or not at all; they
+  parse it on the page's thread, isard in a worker.
+- **A build.** Any change of the Rust is compiled before it is seen: the whole build takes 9 to 17 minutes on GitHub's
+  machines. A page downloads the engine's module before its first image ([its
+  size](../architecture#the-engines)).
+
+What it brings is the list above: one implementation for the page, the native window and the command line, borders the
+compiler checks, tests without a browser. It is not a proof of speed. The projections were measured in both languages, and
+Rust was faster on most paths, not on all ([the figures](./domain#the-projections-once)). No whole engine was written
+twice to compare. For an engine that would only ever run in a page, these costs would weigh more than they do here.
+
 ## In one table
 
 | Decision | What it means, and why |
@@ -46,9 +72,26 @@ kilometre at every latitude. The projection to Mercator is given to it as a func
 | **WebGPU only on the web** | No WebGL fallback: two renderers would mean two versions of every shader and pass, and a compute pass usable by one of them only. The known cost is Firefox on Linux, where WebGPU is still behind `dom.webgpu.enabled` in release builds ([turning it on](../guide/devices#firefox-on-linux-turning-webgpu-on)). |
 | **A visualization API only** | Neither the SDK nor the crates open files or take system paths: the application does its own I/O and gives isard data, or implements isard's ports. |
 | **No PROJ, no EPSG database** | `isard-geodesy` reads proj4 definitions and WKT (Lambert conic, transverse Mercator, UTM, polar stereographic) into its own projections; an application plugs proj4js for the other families. One million Lambert-93 points, natively: proj4js about 280 ms, proj4rs about 197 ms, `isard-geodesy` about 41 ms. proj-core was set aside: its 1.1 MB EPSG table is always included, and it fails without an EPSG code. |
-| **The API generated from Rust** | An option, a setting, a getter or an event is declared once, in Rust; the TypeScript facade, React, the web component, Python and the reference are generated from it by [wasm-facade](https://github.com/IGNF/wasm-facade) (`bun run api`): IGN's generator, which reads the `#[api(…)]` attributes of the `api.rs` files; isard's own patterns are in `scripts/build/api/` ([how it works, and how to leave it](./generated-api)). Two languages are still maintained: the page's side is written in TypeScript ([what stays there](#what-stays-in-typescript)), the generator too, and the methods of `GeoMap` that `scripts/lint/map-surface.ts` lists as `undeclared` are not declared in Rust yet. |
+| **The API generated from Rust** | An option, a setting, a getter or an event is declared once, in Rust. [wasm-facade](https://github.com/IGNF/wasm-facade), IGN's generator, writes the TypeScript, React, the web component, Python and the reference from it (`bun run api`), so that they stay consistent. It does not save lines ([the figures](#what-the-generator-costs)). |
 | **A replaceable renderer** | The graphics API is behind `isard-rhi`; the Metal backend, without wgpu, proves it ([below](#the-gpu-behind-an-interface)). |
 | **One name, one type** | Technical terms stay in English (draw call, frame graph, worker, upload), and two types do not share a name where a reader meets both. |
+
+### What the generator costs
+
+isard's part of the generator (`scripts/build/api/`) is 4,352 lines, and the declarations it reads (`api.rs`) 2,515. It
+writes 4,842 lines of TypeScript, and 1,905 of Python with its comments and blank lines (counted as above, on the same
+day). isard therefore maintains as many lines as it gets, without counting wasm-facade itself. The scripts that generate
+MapLibre Native's style code are 2,230 lines and write 17,138, comments included.
+
+What it brings is consistency: the same names, defaults and documentation in four packages and the reference, checked by
+`bun run lint`. This holds for the outside of the API only. Inside, an option is still passed by hand from the generated
+class to the engine ([one option, followed](./generated-api#one-option-followed)). For these reasons a pattern is not
+added for a single class.
+
+Two languages are still maintained: the page's side is written in TypeScript ([what stays
+there](#what-stays-in-typescript)), the generator too, and the methods of `GeoMap` that `scripts/lint/map-surface.ts`
+lists as `undeclared` are not declared in Rust yet. How the generator works, and how to leave it:
+[the API generated from Rust](./generated-api).
 
 ## Ten crates
 
@@ -314,7 +357,7 @@ no Metal code.
 
 ## What stays in TypeScript
 
-`packages/typescript/src` holds some 19,000 hand-written lines (end of 2026), and by an estimate made file by file about
+`packages/typescript/src` holds some 19,000 hand-written lines, comments and blank lines included (end of 2026), and by an estimate made file by file about
 four fifths of them handle what belongs to the page. WebAssembly
 [reaches the browser's APIs through JavaScript only](https://hacks.mozilla.org/2026/02/making-webassembly-a-first-class-language-on-the-web/):
 written in
@@ -330,8 +373,7 @@ Rust, this code would make the same calls through generated JavaScript.
 | Video, images, panoramas' files, downloads | `imagery/`, `util/` | the browser's decoders and `fetch`, with the page's request rules |
 
 What could still move is the rest: declarations the generator can write, a few rules that belong in Rust, some
-repeated code. The generator is TypeScript too (`scripts/build/api`): a pattern added there for a single class costs more than the
-lines it removes.
+repeated code.
 
 ## Two exceptions in the SDK
 
