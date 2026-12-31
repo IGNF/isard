@@ -16,8 +16,8 @@ struct Anchor {
   horizon: vec4<f32>,
   // The page table: its first cell (x, y), cells per world (2^level), the vertical exaggeration (0: flat)
   page: vec4<f32>,
-  // The near plane's distance (clip space): a layer pulls what it draws towards the camera by `DEPTH_BIAS` (its
-  // shader's) times it, so that it wins over the ground it lies on in relief; in y, the first handle of its features
+  // What a clip depth moves by for a thing to come nearer by its whole distance (the near plane's distance in
+  // perspective): a layer pulls what it draws towards the camera by `DEPTH_BIAS` (its shader's) times it, so that it wins over the ground it lies on in relief; in y, the first handle of its features
   // in the picking pass (`pick_base`)
   bias: vec4<f32>,
   // The raster draped on the layer: its page table's first cell from the origin (Mercator), cells per Mercator unit,
@@ -112,8 +112,8 @@ fn eye_span_settled(span: vec2<f32>, w0: f32, w1: f32, w: f32) -> vec2<f32> {
   return select(vec2<f32>(0.0, span.y * kept), vec2<f32>(1.0 - (1.0 - span.x) * kept, 1.0), w0 < w1);
 }
 
-// How far to pull a clip position towards the camera: `DEPTH_BIAS` (a fraction of the distance, the shader's own) of
-// the near plane's distance
+// How far to pull a clip position towards the camera: `DEPTH_BIAS` (a fraction of the distance, the shader's own)
+// times the view's (`Anchor.bias`)
 fn depth_bias() -> f32 {
   return anchor.bias.x * DEPTH_BIAS;
 }

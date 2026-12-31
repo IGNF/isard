@@ -119,8 +119,9 @@ pub struct LayerCamera {
     pub bearing: f64,
     /// Its size, CSS pixels
     pub size: (f64, f64),
-    /// The view's near plane (its depth bias)
-    pub near: f64,
+    /// What a clip depth (0 to 1) moves by for a thing to come nearer by its whole distance: a layer pulls what it
+    /// draws towards the camera by a fraction of it (`overlay::AnchorUniforms`)
+    pub bias: f64,
     /// The globe's horizon as the shaders test it: the eye from the sphere's center and the bound (w < 0: nothing
     /// hidden)
     pub horizon: [f32; 4],

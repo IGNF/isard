@@ -38,8 +38,9 @@ fn depth_at(p: vec2<i32>) -> f32 {
   return unpack_depth(textureLoad(edl_depth, p, 0));
 }
 
+// The log of the distance of a depth; a pixel at least: through parallel rays, points are drawn behind the eye too
 fn log_depth(d: f32) -> f32 {
-  return log2((edl.distance.x + edl.distance.y * d) / (edl.distance.z + edl.distance.w * d));
+  return log2(max((edl.distance.x + edl.distance.y * d) / (edl.distance.z + edl.distance.w * d), 1.0));
 }
 
 struct LaidOut {
