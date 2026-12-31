@@ -1501,9 +1501,9 @@ mod tests {
         (c.elevation, c.exaggeration) = (2.0 * 4000.0, 2.0);
         assert!(between_the_planes(&c.view(), c.center, 2.0 * -5000.0));
 
-        // The body's highest ground, before the near plane
+        // The body's highest ground, seen close through parallel rays
         c.orthographic = true;
-        c.elevation = 0.0;
+        (c.zoom, c.elevation) = (15.0, 0.0);
         assert!(between_the_planes(&c.view(), c.center, 2.0 * 21_000.0));
     }
 
