@@ -8,6 +8,9 @@ asks of its host is behind ports (`isard_layers::xyz::host`, the browser's in `c
 
 ## A frame at a glance
 
+Its seven steps and why they are in that order: [the architecture decisions](../../docs/contribute/decisions.md#the-frame). A
+setter does not ask for a frame when the SDK's generated method does it after calling it (`requestRender`).
+
 ```mermaid
 flowchart TB
   camera["camera moved, tile arrived → redraw"] --> results
@@ -83,8 +86,8 @@ flowchart TB
   engine: the engine takes what they decode. The tiles' loading state (`isard_graphic_engine::streaming::budgets`) and vertices
   (`isard_graphic_engine::renderer::meshes::vertices::points`) are shared there too.
 - In `crates/domain/layers`, shared with the workers' modules and tested natively, the base: the line layers' pieces
-  (`isard_graphic_engine::scene::polylines`); the layers' anchor is `isard_graphic_engine::renderer::overlay`, the fills' prisms
-  (`isard_graphic_engine::scene::prisms`; their picking in `isard_graphic_engine::scene::shapes`), the raster tiles' pool and a 3D tile's drape rows are
+  (`isard_graphic_engine::scene::polylines`); the layers' anchor is `isard_graphic_engine::renderer::overlay`, the heights the fills span
+  (`isard_graphic_engine::scene::fill_heights`; their picking in `isard_graphic_engine::scene::shapes`), the raster tiles' pool and a 3D tile's drape rows are
   `isard_graphic_engine::renderer::pages`, the relief's altitudes `isard_layers::relief`; and each trade's folder: the labels, their placement and fading (`isard_layers::labels::placement::Labels`:
   the engine uploads what it holds), the vector tiles' sublayers' translation and patterns' origin
   (`isard_layers::vector_tiles::style_layers`), the extruded blocks (`city::extrusion`), the

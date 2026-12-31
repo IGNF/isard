@@ -7,6 +7,7 @@
 //! east and north of their first point: for a plan's scale.
 
 use glam::DVec2;
+use isard_geodesy::crs::longitude_near;
 use serde::{Deserialize, Serialize};
 
 use super::sidc::Sidc;
@@ -419,8 +420,8 @@ fn middle(points: &[[f64; 2]]) -> [f64; 2] {
     local.lon_lat(points[0])
 }
 
-/// The middle of a closed ring's points
-fn centroid(ring: &[[f64; 2]]) -> [f64; 2] {
+/// The mean of a closed ring's points
+fn mean_of(ring: &[[f64; 2]]) -> [f64; 2] {
     let points = &ring[..ring.len() - 1];
     let sum: DVec2 = points.iter().copied().map(DVec2::from).sum();
 
@@ -434,6 +435,14 @@ fn centroid(ring: &[[f64; 2]]) -> [f64; 2] {
 #[must_use]
 pub fn graphic(sidc: &str, points: &[[f64; 2]], options: &TacticalOptions) -> Option<TacticalGraphic> {
     let decoded = decode(sidc)?;
+    // On the same side of the antimeridian as the first point (past ±180° then): the graphic does not go round the
+    // Earth
+    let from = points.first()?[0];
+    let points: Vec<[f64; 2]> = points
+        .iter()
+        .map(|&[lon, lat]| [longitude_near(lon, from), lat])
+        .collect();
+    let points = points.as_slice();
     let (&first, &last) = (points.first()?, points.get(1..)?.last()?);
     let name = options.name.as_deref().unwrap_or("");
     let base = TacticalProperties {
@@ -515,7 +524,7 @@ pub fn graphic(sidc: &str, points: &[[f64; 2]], options: &TacticalOptions) -> Op
                 TacticalKind::Objective => "OBJ",
                 _ => "",
             };
-            let named = label(centroid(&ring), format!("{prefix} {name}").trim());
+            let named = label(mean_of(&ring), format!("{prefix} {name}").trim());
 
             (vec![line(ring)], vec![], vec![named])
         }
@@ -545,6 +554,20 @@ pub fn merge(graphics: impl IntoIterator<Item = TacticalGraphic>) -> TacticalGra
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_graphic_across_the_antimeridian_does_not_go_round_the_earth() {
+        let axis = [[179.9, -17.0], [-179.9, -17.0]];
+        let drawn = graphic("GFGPOLAGM------", &axis, &TacticalOptions::default()).expect("an axis of advance");
+        let Geometry::LineString { coordinates } = &drawn.lines.features[0].geometry else {
+            panic!("the arrow's outline");
+        };
+
+        assert!(
+            coordinates.iter().all(|[lon, _]| (179.8..180.2).contains(lon)),
+            "{coordinates:?}"
+        );
+    }
 
     /// Degrees of longitude on the equator for metres
     fn degrees(metres: f64) -> f64 {

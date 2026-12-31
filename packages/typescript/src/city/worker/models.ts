@@ -13,12 +13,9 @@ import { fetchOk } from '../../util/fetch.ts';
 import initCollada, * as colladaModule from '../../wasm/isard_collada.js';
 import { runModelInModules, tiles3dReady } from './tiles3d.ts';
 
-/** A model's request: at rest, urgent (Fetch Priority: not yet in TypeScript's lib) */
-const urgent = (signal: AbortSignal): RequestInit & { priority: 'high' } => ({ signal, priority: 'high' });
-
 /** A model's file at the URL `input` names, downloaded while module `ready` loads */
 const downloaded = async (input: Uint8Array, signal: AbortSignal, ready: () => Promise<unknown>) => {
-  const [response] = await Promise.all([fetchOk(modelUrl(input), urgent(signal)), ready()]);
+  const [response] = await Promise.all([fetchOk(modelUrl(input), { signal, priority: 'high' }), ready()]);
 
   return new Uint8Array(await response.arrayBuffer());
 };

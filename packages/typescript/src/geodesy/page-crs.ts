@@ -35,7 +35,7 @@ const inverseOf =
 /**
  * The page's CRS of a file, asked by the engine for each file (it reads the file's WKT itself:
  * `isard_geodesy::file_crs`): `crs` if given, else the CRS registered (`registerCrs`) or built in that the file's EPSG
- * code names; undefined for an unknown one
+ * code names; undefined for an unknown one. The engine gives the file's WKT first, which it has already tried itself
  */
 export const pageCrs =
   (crs?: CrsLike) =>

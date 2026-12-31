@@ -159,16 +159,22 @@ mod tests {
     const ANCESTOR: &str = "https://relief.test/5/16/11";
 
     fn relief(altitudes: Altitudes) -> Rc<Relief<Scripted>> {
-        let source = Source {
-            altitudes,
-            max_z: 5,
-            extent: Extent::default(),
-            mode: TerrainMode::Replace,
-        };
+        composed([altitudes])
+    }
+
+    fn composed<const N: usize>(altitudes: [Altitudes; N]) -> Rc<Relief<Scripted>> {
+        let sources = altitudes
+            .map(|altitudes| Source {
+                altitudes,
+                max_z: 5,
+                extent: Extent::default(),
+                mode: TerrainMode::Replace,
+            })
+            .to_vec();
 
         Rc::new(Relief {
             options: TerrainOptions::default(),
-            source: ReliefSource::new(vec![source], true, &Body::EARTH),
+            source: ReliefSource::new(sources, true, &Body::EARTH),
             body: Body::EARTH,
             geoid: false,
             loaders: Vec::new(),
@@ -297,6 +303,33 @@ mod tests {
         assert!(tile.waits());
         scripted::pass(BODY_TIMEOUT_MS - ANSWER_TIMEOUT_MS);
         assert_eq!(tile.failure(), Some(FetchFailure::Transient));
+    }
+
+    #[test]
+    fn a_composed_relief_keeps_no_pit_at_the_edge_of_a_coverage() {
+        // Served at 2000 m on its west half; at the edge a column mixed with the no-data of its east half
+        let served: Vec<u8> = (0..SIDE * SIDE)
+            .flat_map(|k| {
+                match k % SIDE {
+                    column if column < 64 => 2000.0f32,
+                    64 => -700.0,
+                    _ => -99_999.0,
+                }
+                .to_le_bytes()
+            })
+            .collect();
+        let grid = Altitudes::Grid("https://relief.test/{z}/{x}/{y}".to_owned());
+        let relief = composed([Altitudes::Height(1000.0), grid]);
+
+        scripted::answer(ANCESTOR, Answer::Body(0.0, served));
+        let tile = ask(&relief, 32);
+
+        scripted::pass(0.0);
+        let got = tile.got.borrow();
+        let heights = got.as_ref().unwrap().as_ref().unwrap().as_ref().unwrap();
+
+        assert_eq!((heights[0], heights[SIDE - 1]), (2000.0, 1000.0));
+        assert!(heights.iter().all(|h| (1000.0..=2000.0).contains(h)));
     }
 
     #[test]

@@ -263,17 +263,15 @@ pub fn resolve(options: &TerrainOptions, body: &Body) -> Result<Resolved, String
         });
     }
 
+    // A height has no level of its own; alone, its bounds and mask are drawn as finely as a relief is, and without
+    // them it is flat at any level
+    let is_bounded = sources.iter().any(|s| s.extent != Extent::default());
     let finest = sources
         .iter()
-        .map(|s| {
-            if matches!(s.altitudes, Altitudes::Height(_)) {
-                0
-            } else {
-                s.max_z
-            }
-        })
+        .filter(|s| !matches!(s.altitudes, Altitudes::Height(_)))
+        .map(|s| s.max_z)
         .max()
-        .unwrap_or(0);
+        .unwrap_or(if is_bounded { MAX_LEVEL } else { 0 });
 
     Ok(Resolved {
         source: ReliefSource::new(sources, composed, body),
@@ -486,6 +484,20 @@ mod tests {
 
         assert_eq!(bounded.sources()[0].extent.bounds, Some([1.0, 44.0, 2.0, 45.0]));
         assert!(matches!(height.sources()[0].altitudes, Altitudes::Height(100.0)));
+    }
+
+    #[test]
+    fn a_height_within_a_box_is_drawn_to_the_finest_level() {
+        let max_z = |json: &str| {
+            let options = TerrainOptions::from_json(json)
+                .expect("a relief")
+                .expect("one asked for");
+
+            resolve(&options, &Body::EARTH).expect("resolved").max_z
+        };
+
+        assert_eq!(max_z(r#"{"height":100,"bounds":[1,44,1.001,44.001]}"#), MAX_LEVEL);
+        assert_eq!(max_z(r#"{"height":100}"#), 0);
     }
 
     #[test]

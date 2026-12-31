@@ -3,9 +3,9 @@
 //!
 //! - `clip`: rings and lines cut to a box (a tile)
 //! - `simplify`: lines simplified (Douglas–Peucker)
-//! - `shapes`: polygons triangulated, cut along a grid of squares, with their prisms over the relief
+//! - `shapes`: polygons triangulated, cut along a grid of squares, or stood as prisms
 //! - `pieces`: lines cut into straight pieces sorted by square of a grid
-//! - `prisms`: the range of heights a tile's fills span over the relief
+//! - `fill_heights`: the range of heights a tile's fills span over the relief
 //! - `polylines`: polylines made into pieces and the table of their lines
 //! - `sorted_points`: points sorted by square of a grid, a circle layer's
 //! - `stops`: a size following the zoom (a label's, a line's width), the four stops the shaders read
@@ -19,11 +19,11 @@
 //! See `docs/contribute/decisions.md` for what belongs to this level.
 
 pub mod clip;
+pub mod fill_heights;
 pub mod flow;
 pub mod lines;
 pub mod pieces;
 pub mod polylines;
-pub mod prisms;
 pub mod rig;
 pub mod shapes;
 pub mod simplify;

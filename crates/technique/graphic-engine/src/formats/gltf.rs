@@ -545,6 +545,7 @@ const MAX_DEPTH: u32 = 32;
 /// Node visits allowed per node of the file: a hierarchy is a tree (each node once), some slack for files sharing
 /// nodes, none for a graph whose shared children would multiply the visits
 const VISITS_PER_NODE: usize = 4;
+
 /// The bytes of a buffer view
 #[derive(Clone)]
 pub enum ViewBytes<'a> {
@@ -876,25 +877,35 @@ impl<'a> Gltf<'a> {
         self.visits.set(visits);
 
         let node = self.json["nodes"].get(index).ok_or("glTF node out of the file")?;
-        let local = if node["matrix"].is_null() {
+        // The node's own translation, rotation and scale, which a clip replaces one by one: taken apart from their
+        // product, a mirror would come back on another axis with another rotation
+        let (local, rest) = if node["matrix"].is_null() {
             let t = numbers(&node["translation"], [0.0; 3])?;
             let r = numbers(&node["rotation"], [0.0, 0.0, 0.0, 1.0])?;
             let s = numbers(&node["scale"], [1.0; 3])?;
 
-            DMat4::from_scale_rotation_translation(DVec3::from(s), DQuat::from_array(r), DVec3::from(t))
+            let (s, r, t) = (DVec3::from(s), DQuat::from_array(r), DVec3::from(t));
+
+            (DMat4::from_scale_rotation_translation(s, r, t), (s, r, t))
         } else {
-            DMat4::from_cols_array(&numbers(&node["matrix"], [0.0; 16])?)
+            let matrix = DMat4::from_cols_array(&numbers(&node["matrix"], [0.0; 16])?);
+
+            (matrix, matrix.to_scale_rotation_translation())
         };
         let world = *parent * local;
         #[cfg(feature = "animation")]
         let at = out.rig.as_mut().map(|rig| {
-            let (s, r, t) = local.to_scale_rotation_translation();
+            let (s, r, t) = rest;
 
             rig.node(index, above, (t.as_vec3(), r.as_quat(), s.as_vec3()))
         });
-        // Without the animations, no tree
+        // Without the animations, no tree of nodes: neither where the node is in it nor its own parts are read
         #[cfg(not(feature = "animation"))]
-        let at = above.and(None);
+        let at = {
+            let _ = rest;
+
+            above.and(None)
+        };
 
         if let Some(mesh) = self::index(&node["mesh"]) {
             for (primitive_index, primitive) in self.json["meshes"][mesh]["primitives"]
@@ -917,36 +928,43 @@ impl<'a> Gltf<'a> {
                     }
                 } else if let Some((triangles, mut positions)) = self.primitive(key, primitive, &world)? {
                     let offsets = self.targets(primitive, &world, positions.len())?;
-                    let rest = morph_weights(node, &self.json["meshes"][mesh], offsets.len());
+                    let weights = morph_weights(node, &self.json["meshes"][mesh], offsets.len());
+                    // An animated primitive keeps its targets apart, posed at each frame
                     #[cfg(feature = "animation")]
-                    let triangles = match at {
-                        Some(at) => Primitive {
-                            skin: self.skin(out, (at, &world), node, primitive, positions.len())?,
-                            morph: out
-                                .rig
-                                .as_mut()
-                                .filter(|_| !offsets.is_empty())
-                                .map(|rig| MorphTargets {
-                                    set: rig.morph(at, rest.clone()),
-                                    offsets: offsets.clone(),
-                                }),
-                            ..triangles
-                        },
-                        None => triangles,
+                    let (triangles, offsets) = match at {
+                        Some(at) => {
+                            let skin = self.skin(out, (at, &world), node, primitive, positions.len())?;
+                            let (morph, offsets) = match out.rig.as_mut().filter(|_| !offsets.is_empty()) {
+                                Some(rig) => {
+                                    let set = rig.morph(at, weights.clone());
+
+                                    (Some(MorphTargets { set, offsets }), Vec::new())
+                                }
+                                None => (None, offsets),
+                            };
+
+                            (
+                                Primitive {
+                                    skin,
+                                    morph,
+                                    ..triangles
+                                },
+                                offsets,
+                            )
+                        }
+                        None => (triangles, offsets),
                     };
 
                     // Not animated: its targets at their weights at rest, once
-                    if triangles.morph.is_none() {
-                        offsets
-                            .iter()
-                            .zip(&rest)
-                            .filter(|&(_, &w)| w != 0.0)
-                            .for_each(|(target, &w)| {
-                                positions.iter_mut().zip(target.as_chunks::<3>().0).for_each(|(p, d)| {
-                                    *p += DVec3::from(d.map(f64::from)) * f64::from(w);
-                                });
+                    offsets
+                        .iter()
+                        .zip(&weights)
+                        .filter(|&(_, &w)| w != 0.0)
+                        .for_each(|(target, &w)| {
+                            positions.iter_mut().zip(target.as_chunks::<3>().0).for_each(|(p, d)| {
+                                *p += DVec3::from(d.map(f64::from)) * f64::from(w);
                             });
-                    }
+                        });
                     out.triangles.push((triangles, positions));
                 }
             }
@@ -1189,7 +1207,11 @@ impl<'a> Gltf<'a> {
 
                 Some(self.numbered(primitive, (0..count).map(|vertex| vertex as f32).collect()))
             }
-            Some(accessor) if !is_draco(primitive) => {
+            // One value a vertex, checked before they are decoded: a file could declare millions for each small
+            // primitive
+            Some(accessor)
+                if !is_draco(primitive) && self::index(&self.json["accessors"][accessor]["count"]) == Some(count) =>
+            {
                 self.spend(count)?;
 
                 Some(self.floats(accessor)?)
@@ -2128,6 +2150,63 @@ mod tests {
         let mesh = triangle(&still, &bin).unwrap();
 
         assert!(mesh.rig.is_none() && mesh.primitives[0].skin.is_none());
+    }
+
+    #[test]
+    #[cfg(feature = "animation")]
+    fn a_mirrored_node_turned_by_a_clip_as_it_rests_does_not_move() {
+        let turned = [
+            0.0,
+            0.0,
+            std::f32::consts::FRAC_1_SQRT_2,
+            std::f32::consts::FRAC_1_SQRT_2,
+        ];
+        let mut bin = f32s(&[0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
+
+        bin.extend(f32s(&[0.0, 1.0]));
+        bin.extend(f32s(&[turned, turned].concat()));
+
+        let moved = |scale: [f32; 3]| {
+            let json = json!({
+                "asset": {"version": "2.0"},
+                "buffers": [{"byteLength": bin.len()}],
+                "bufferViews": [
+                    {"buffer": 0, "byteLength": 36},
+                    {"buffer": 0, "byteOffset": 36, "byteLength": 8},
+                    {"buffer": 0, "byteOffset": 44, "byteLength": 32}
+                ],
+                "accessors": [
+                    {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"},
+                    {"bufferView": 1, "componentType": 5126, "count": 2, "type": "SCALAR"},
+                    {"bufferView": 2, "componentType": 5126, "count": 2, "type": "VEC4"}
+                ],
+                "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}],
+                "nodes": [{"mesh": 0, "rotation": turned, "scale": scale}],
+                "scenes": [{"nodes": [0]}],
+                "animations": [{
+                    "name": "Still",
+                    "samplers": [{"input": 1, "output": 2}],
+                    "channels": [{"sampler": 0, "target": {"node": 0, "path": "rotation"}}]
+                }]
+            });
+            let mesh = triangle(&json, &bin).unwrap();
+            let rig = mesh.rig.as_ref().unwrap();
+            let mut palette = Vec::new();
+
+            crate::scene::rig::pose(rig, rig.clip("Still"), 0.5, &mut palette);
+            // The vertices at rest are already placed: the clip changes nothing, so the pose is the identity
+            let identity = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0];
+
+            palette[0]
+                .iter()
+                .zip(identity)
+                .map(|(m, i): (&f32, f32)| (m - i).abs())
+                .fold(0.0, f32::max)
+        };
+
+        assert!(moved([1.0, 1.0, 1.0]) < 1e-5);
+        assert!(moved([1.0, -1.0, 1.0]) < 1e-5, "mirrored on y");
+        assert!(moved([-1.0, -1.0, 1.0]) < 1e-5, "mirrored on x and y");
     }
 
     #[test]

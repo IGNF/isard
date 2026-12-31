@@ -188,7 +188,7 @@ async fn nitf_tile(request: &TileRequest<'_, Abort>, tile: &NitfTile<'_>) -> Res
 /// The grid of the Cloud-Optimized `GeoTIFF` of a raster or of a relief, read from its file with its first tile
 /// (`super::cog`): in `crs`, else in the CRS of the EPSG code its keys give; one sample colored by `ramp`
 /// (values and their colors, red, green, blue and alpha from 0 to 1), else grey between the least and greatest values
-/// of its coarsest level
+/// of its coarsest level. For an application's own use: `isard-native` has no option for it
 #[must_use]
 pub fn cog_grid(crs: Option<isard_geodesy::crs::Crs>, ramp: Option<Vec<(f64, [f64; 4])>>) -> GridSource<Native> {
     GridSource::File(Rc::new(FileGrid::new(Box::new(move |url| {
@@ -199,7 +199,8 @@ pub fn cog_grid(crs: Option<isard_geodesy::crs::Crs>, ramp: Option<Vec<(f64, [f6
 }
 
 /// The grid of the elevations of a `GeoPackage`, for a relief, read from its file with its first tile
-/// (`super::archive::geopackage::elevations`): in `crs`, else in the CRS of the EPSG code the file gives
+/// (`super::archive::geopackage::elevations`): in `crs`, else in the CRS of the EPSG code the file gives. For an
+/// application's own use, as `cog_grid`
 #[must_use]
 pub fn geopackage_grid(crs: Option<isard_geodesy::crs::Crs>) -> GridSource<Native> {
     GridSource::File(Rc::new(FileGrid::new(Box::new(move |url| {
@@ -207,6 +208,13 @@ pub fn geopackage_grid(crs: Option<isard_geodesy::crs::Crs>) -> GridSource<Nativ
 
         async move { open_geopackage(&url, crs).await }.boxed_local()
     }))))
+}
+
+/// The failure of the file at `url` whose CRS is not one isard knows, none given for it
+fn crs_not_known(url: &str) -> FetchFailure {
+    let why = "its CRS is not one isard knows: give it".to_owned();
+
+    FetchFailure::of(url, &FetchError::Unreadable(why))
 }
 
 async fn open_geopackage(url: &str, crs: Option<isard_geodesy::crs::Crs>) -> Result<Rc<Grid<Native>>, FetchFailure> {
@@ -226,11 +234,7 @@ async fn open_geopackage(url: &str, crs: Option<isard_geodesy::crs::Crs>) -> Res
             WktCrs::Epsg(code) => isard_geodesy::crs::Crs::from_epsg(code),
             WktCrs::Projection(parameters) => Some(isard_geodesy::crs::Crs::Projected(parameters.projection())),
         })
-        .ok_or_else(|| {
-            let why = "its CRS is not one isard knows: give it".to_owned();
-
-            FetchFailure::of(url, &FetchError::Unreadable(why))
-        })?;
+        .ok_or_else(|| crs_not_known(url))?;
 
     Ok(Rc::new(Grid::of_file(
         elevations.tiles.matrices.iter().map(Into::into).collect(),
@@ -255,11 +259,7 @@ async fn open_cog(
         .map_err(|error| FetchFailure::of(url, &error))?;
     let crs = crs
         .or_else(|| file.epsg.and_then(isard_geodesy::crs::Crs::from_epsg))
-        .ok_or_else(|| {
-            let why = "its CRS is not built in: give it".to_owned();
-
-            FetchFailure::of(url, &FetchError::Unreadable(why))
-        })?;
+        .ok_or_else(|| crs_not_known(url))?;
     let stops = match ramp {
         Some(ramp) => Some(ramp),
         None if file.takes_colors() => cog::value_range(&fetch, url)

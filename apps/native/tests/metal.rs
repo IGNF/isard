@@ -424,7 +424,6 @@ fn compare_with_effects(
 
     write_png(&out, &drawn);
 
-    let max = 35_215.0 * THRESHOLD * THRESHOLD;
     // The share of pixels apart from wgpu's picture `picture`
     let apart_from = |picture: &str| {
         let apart = drawn
@@ -432,7 +431,7 @@ fn compare_with_effects(
             .0
             .iter()
             .zip(baseline(picture).as_chunks::<4>().0)
-            .filter(|(a, b)| color_delta(**a, **b) > max)
+            .filter(|(a, b)| differ(**a, **b))
             .count();
 
         apart as f64 / f64::from(WIDTH * HEIGHT)
@@ -893,12 +892,11 @@ fn vector_tile_content(
         },
         start: &line_start,
     };
-    let mesh = vector_tiles::tessellate(&fills, &tile_lines, false);
+    let mesh = vector_tiles::tessellate(&fills, &tile_lines);
     let ready = ReadyTile {
         vertices: bytemuck::cast_slice(&mesh.vertices),
         indices: &mesh.indices,
         fill_ranges: mesh.fill_ranges,
-        prism: mesh.prism,
         pieces: bytemuck::cast_slice(&mesh.pieces),
         line_table: &mesh.line_table,
         line_ranges: mesh.line_ranges,

@@ -35,8 +35,8 @@ use serde_json::{Value as Json, json};
 
 const FIXTURE: &str = "tests/fixtures/feature-draws.json";
 
-/// A relief whose ground lies between two heights everywhere (one tile over the world, none of it on the GPU): what a
-/// fill's prisms are held to
+/// A relief whose ground lies between two heights everywhere (one tile over the world, none of it on the GPU): the
+/// heights a fill lies between
 struct Relief {
     pool: Pool,
     altitudes: KeptAltitudes,

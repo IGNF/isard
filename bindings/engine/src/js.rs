@@ -4,7 +4,16 @@
 use isard_data::features::PropertyValue;
 pub use isard_system::web::values::{floats, get, list, milliseconds, number, numbers, object};
 use js_sys::Array;
-use wasm_bindgen::JsValue;
+use wasm_bindgen::{JsCast, JsValue};
+
+/// What the page's code threw, as a message: an `Error`'s, else the value's text
+pub fn thrown(error: &JsValue) -> String {
+    error
+        .dyn_ref::<js_sys::Error>()
+        .map(|error| String::from(error.message()))
+        .or_else(|| error.as_string())
+        .unwrap_or_else(|| format!("{error:?}"))
+}
 
 /// A two-number tuple
 pub fn pair(a: f64, b: f64) -> JsValue {

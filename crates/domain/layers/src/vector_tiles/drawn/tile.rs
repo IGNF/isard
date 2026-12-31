@@ -1,7 +1,7 @@
 //! A tile of a vector layer: its feature tables, the buffers of its fills, lines, circles and blocks, its anchor
 //! (group 1) and its group (2: its tables, its sublayers' feature uniforms)
 
-use crate::vector_tiles::mesh as vector_tiles;
+use crate::vector_tiles::mesh;
 use glam::DVec2;
 use isard_graphic_engine::renderer::feature_tables::FeatureTables;
 use isard_graphic_engine::renderer::overlay::Overlay;
@@ -23,7 +23,7 @@ pub struct Tile {
     pub(crate) feature_ranges: Vec<(u32, u32)>,
     /// One square over the tile's extent: whether it is in view
     pub grid: Grid,
-    /// Its anchor and its drape over the relief (group 1), its prisms' heights with them
+    /// Its anchor and its drape over the relief (group 1)
     pub overlay: Overlay,
     /// Its anchor in a page of the ground, where its fills and lines are drawn over the relief (`VectorLayer::pages`)
     pub page_overlay: Overlay,
@@ -40,8 +40,6 @@ pub struct Tile {
     pub(crate) fill_parts: Vec<Range<usize>>,
     /// The ground's lowest and highest altitudes over the tile, and the relief's generation they were read at
     pub ground: Option<(u64, (f32, f32))>,
-    /// Bottom and top of its prisms in relief (metres, exaggerated)
-    pub heights: (f64, f64),
     /// In view this frame: its fills, its lines, its blocks
     pub shown: (bool, bool, bool),
     /// Tells this tile from one cut again in its place: a page of the ground it is drawn into is drawn again
@@ -64,7 +62,7 @@ impl Tile {
     pub fn new(
         gpu: &dyn Gpu,
         uploaded: UploadedTile,
-        (fills, feature_sublayer): (&vector_tiles::TileFills, &[u16]),
+        (fills, feature_sublayer): (&mesh::TileFills, &[u16]),
         extent: (DVec2, DVec2),
     ) -> Result<Self, String> {
         let polygon_count = fills.polygons.polygon_start.len().saturating_sub(1);
@@ -79,9 +77,8 @@ impl Tile {
             polygons: OwnedPolygons::new(&fills.polygons),
             picks: shapes::picks_of(&fills.polygons, fills.feature),
             zoom_ranges: Vec::new(),
-            fill_parts: vector_tiles::parts(fills.start, polygon_count),
+            fill_parts: mesh::parts(fills.start, polygon_count),
             ground: None,
-            heights: (0.0, 0.0),
             shown: (false, false, false),
             serial: next_serial(),
             features_read: None,

@@ -1,7 +1,7 @@
 /**
  * A packed vector tile (`TileVectors.packed`, `isard_layers::vector_tiles::packed`) read back into its arrays by name,
  * for the tests to look inside what a worker hands to the engine. The engine reads it with `Packed::read`; this reader
- * follows the same layout and order (a word of flags, prisms 1, source given 2 and styles alone 4, the `ARRAYS` arrays'
+ * follows the same layout and order (a word of flags, source given 1 and styles alone 2, the `ARRAYS` arrays'
  * byte lengths, then the arrays, each a whole number of 8-byte words) and breaks with it if the layout changes.
  */
 
@@ -23,7 +23,6 @@ export interface Unpacked {
     vertices: Uint8Array;
     indices: Uint32Array;
     fillRanges: Uint32Array;
-    prism: boolean;
     pieces: Uint8Array;
     lineTable: Float32Array;
     lineRanges: Uint32Array;
@@ -70,7 +69,6 @@ export const unpacked = (packed: BigUint64Array): Unpacked => {
     vertices: next((b) => new Uint8Array(b)),
     indices: next((b) => new Uint32Array(b)),
     fillRanges: next((b) => new Uint32Array(b)),
-    prism: ((packed[0] ?? 0n) & 1n) !== 0n,
     pieces: next((b) => new Uint8Array(b)),
     lineTable: next((b) => new Float32Array(b)),
     lineRanges: next((b) => new Uint32Array(b)),

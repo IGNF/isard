@@ -6,6 +6,7 @@ use super::archive::Kind;
 use super::tile_matrix_set::north_first;
 use isard_geodesy::body::Body;
 use isard_system::url::decoded;
+use std::str::FromStr;
 
 /// The URL of tile `z/x/y` from `template`: `{z}`, `{x}`, `{y}` (its row from the north) or `{-y}` (from the south, as a
 /// TMS server counts them), or `{bbox}` in the Mercator metres of `body`; a
@@ -30,6 +31,18 @@ pub fn tile_url(template: &str, (z, x, y): (u8, u32, u32), body: &Body) -> Strin
     } else {
         url
     }
+}
+
+/// The file and the position (level, column, row) of the tile a URL `<scheme><file>/<level>/<column>/<row>` names; None
+/// for another URL
+pub(super) fn tile_of_file<'a, Level: FromStr>(url: &'a str, scheme: &str) -> Option<(&'a str, (Level, u32, u32))> {
+    let mut parts = url.strip_prefix(scheme)?.rsplitn(4, '/');
+    let row = parts.next()?.parse().ok()?;
+    let column = parts.next()?.parse().ok()?;
+    let level = parts.next()?.parse().ok()?;
+    let file = parts.next().filter(|file| !file.is_empty())?;
+
+    Some((file, (level, column, row)))
 }
 
 /// The URL of a tile of a source in another grid (`reprojection`): `{z}` its matrix's identifier, `{x}` its column,

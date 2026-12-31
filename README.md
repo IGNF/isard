@@ -27,7 +27,7 @@ Rust core in WebAssembly, a small TypeScript API.
 
 ## Why Isard
 
-General-purpose map libraries spend their time on things these maps do not need. Isard is built for maps where
+Isard is built for maps where
 **millions of features change at every mouse move**: accessibility, flooding, flows.
 
 - ⚡ **One upload, millions of features.** A network of 2 million street pieces recolors from a single texture upload
@@ -198,8 +198,8 @@ Built to be kept up for ten years by many trades, so each finds its own code in 
   page's engine, the native application, the command line. A module loaded apart (lidar, weather, 3D Tiles: maps without
   them do not download them) is a crate of `bindings/`.
 - **Folders by trade**, the same English names in every layer: geodesy, services, data, networks, relief, weather, lidar, city,
-  cartography, imagery, defense, analysis (`packages/typescript/src/<trade>/`, `test/<trade>/`, the layers'
-  `src/<trade>/`). The base holds only what every trade uses.
+  cartography, imagery, defense, analysis (`packages/typescript/src/<trade>/`, `test/<trade>/`, the page's
+  engine's `src/<trade>/`; `crates/domain/layers` has a module per kind of data). The base holds only what every trade uses.
 - **Checked by `bun run lint`**: the dependencies between trades as `scripts/lint/trades.json` declares them, without cycles
   (`scripts/lint/trades.ts`); no GPU or browser in a pure crate (`scripts/lint/dependency-rule.ts`); unit tests inline at the end
   of their module, as Rust has them.
@@ -213,8 +213,7 @@ the [architecture](docs/architecture.md) and the [decisions and their reasons](d
 By priority:
 
 - **P1**, next: the memory budget measured on a phone (#248), what is left of WebXR (#185).
-- **P2**, then: what is left of the formats defence and civil security use (a GeoPackage's elevations, NITF's JPEG 2000,
-  #267), several projections on the globe (#252).
+- **P2**, then: what is left of the formats defence and civil security use (NITF's JPEG 2000, #267), several projections on the globe (#252).
 - **P3**, later: Gaussian splats further (#253), flood maps by river section (#256), BIM further (#257).
 - **P4**, when time allows: a 3D vector map to walk through (#258), Panoramax further (#259), fluids further (#260).
 

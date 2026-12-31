@@ -34,6 +34,9 @@ flowchart LR
 | `ktx2` | `isard-graphic-engine` | a KTX2 image | `ktx2::transcode`, to block formats and to pixels |
 | `draco` | `isard-graphic-engine` | a Draco stream | `draco::decode`, as a mesh and as points |
 
+Not fuzzed yet: the exchange formats of the features (`isard-data::features::formats`: GeoJSON, KML, GPX, CSV, Shapefile,
+GeoArrow), KLV, IFC, PMTiles' directories, Potree's and EPT's files.
+
 ## Running a target
 
 cargo-fuzz needs a nightly toolchain: this folder pins one (`rust-toolchain.toml`) and has a workspace of its own,
@@ -90,4 +93,4 @@ A parser of downloaded bytes gets its target:
 2. Add a `[[bin]]` for it to `Cargo.toml`.
 3. Put a few small valid inputs in `seeds/<name>/`.
 4. Add `<name>` to the matrix of `fuzz.yml`.
-5. List it in the crate's README.
+5. List it in the table above.

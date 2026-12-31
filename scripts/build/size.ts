@@ -91,8 +91,9 @@ export const BUDGETS = {
   'isard_grid_bg.wasm': 106.6,
   /** The coordinate grids module (bindings/coordinate-grids on `isard_layers::coordinate_grids`: the MGRS grid's and a
    * CRS grid's lines and labels, `addMgrsGrid`, `addCrsGrid`), fetched by the page with the first grid */
-  // 34.6 KB measured, the built-in projections that convert the CRS grids' points included
-  'isard_coordinate_grids_bg.wasm': 36.3,
+  // 47.2 KB measured: the built-in projections that convert the CRS grids' points, the MGRS zones cut as Norway's and
+  // Svalbard's are
+  'isard_coordinate_grids_bg.wasm': 49.6,
   /** The report module (bindings/report on `isard_map::report`: the reading of what `GeoMap.report` recorded), fetched
    * by the page with the first report: 75.0 KB measured, most of it serde_json and the standard library's formatting of
    * numbers; in the engine every page downloaded it */
@@ -110,9 +111,9 @@ export const BUDGETS = {
   /** The geodesy texts module (bindings/geodesy-texts on crates/domain/geodesy: MGRS written and read, a .prj's CRS,
    * a proj4 definition's parameters), embedded in base64 in a module of the package and compiled at the first MGRS,
    * .prj or proj4 call, with its bindings */
-  // 59.0 KB measured: the coordinates control's text is written here rather than in the map module, which every map
+  // 62.3 KB measured: the coordinates control's text is written here rather than in the map module, which every map
   // compiles
-  isard_geodesy_texts: 62.0,
+  isard_geodesy_texts: 65.4,
   /** The features module (bindings/features on crates/technique/data: a GeoArrow table's geometry column read from its
    * buffers, WKB included), embedded in base64 in a module of the package and compiled with the first table a feature
    * layer is given, with its bindings */

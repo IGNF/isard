@@ -106,7 +106,14 @@ describe('compare', () => {
   });
 
   test('the runs spread widens the noise', () => {
-    expect(compare('a', mainThread, [5, 7], [7.2, 7.3]).verdict).toBe('within noise');
+    expect(compare('a', mainThread, [6, 6.9], [7.1, 7.2]).verdict).toBe('within noise');
+  });
+
+  test('a difference hidden by one disturbed run is not decided', () => {
+    const row = compare('a', mainThread, [5, 7], [7.2, 7.3]);
+
+    expect(row.verdict).toBe('not decided');
+    expect(conclusion([row])).toBe('no path slower, 1 not decided: run again with more --runs');
   });
 
   test('fewer fps is worse, more is better', () => {

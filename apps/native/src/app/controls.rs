@@ -1,4 +1,5 @@
-//! The mouse, the trackpad and the keys moving the camera, as the SDK's controls do in a browser (`ui/interaction.ts`,
+//! The mouse, the trackpad and the keys moving the camera, as the SDK's controls do in a browser (the SDK's
+//! `map/gestures.ts`,
 //! its rates and easings): a drag pans, kept going on release (inertia); a right drag, or a drag with Ctrl or Shift,
 //! turns and tilts around what the cursor grabbed; the wheel zooms around the cursor, eased, a trackpad's scroll and
 //! pinch directly; a double click zooms in by a level, out with Shift; the trackpad's rotation turns; the keys ease the
@@ -65,6 +66,12 @@ impl Controls {
     /// The modifier keys changed
     pub fn modifiers(&mut self, modifiers: ModifiersState) {
         self.modifiers = modifiers;
+    }
+
+    /// Whether a key pressed now is a shortcut of the system or the application, not the map's: with Ctrl, Alt or
+    /// Command
+    pub fn is_shortcut(&self) -> bool {
+        self.modifiers.control_key() || self.modifiers.alt_key() || self.modifiers.super_key()
     }
 
     /// A button pressed or released at the cursor. Any button drags, as on the page; another one pressed or released
@@ -136,7 +143,7 @@ impl Controls {
         let (dx, dy) = (x - x0, y - y0);
 
         match drag {
-            Drag::Rotate => map.turn(dx, dy, 1.0),
+            Drag::Rotate => map.turn(dx, dy),
             Drag::Pan => map.drag(x0, y0, x, y),
         }
 
@@ -155,7 +162,7 @@ impl Controls {
             MouseScrollDelta::PixelDelta(p) => Scroll::Pixels(-p.y / scale),
         };
 
-        map.wheel(scroll, at.0, at.1, 1.0);
+        map.wheel(scroll, at.0, at.1);
     }
 
     /// A trackpad's pinch (its magnification since the last event)
@@ -192,7 +199,7 @@ impl Controls {
             _ => self.modifiers.shift_key(),
         };
 
-        if down && (self.modifiers.control_key() || self.modifiers.alt_key() || self.modifiers.super_key()) {
+        if down && self.is_shortcut() {
             return false;
         }
 
@@ -209,7 +216,7 @@ impl Controls {
             _ => "",
         };
 
-        if map.fly_key(code, down, shift, 1.0) {
+        if map.fly_key(code, down, shift) {
             return true;
         }
         if !down {

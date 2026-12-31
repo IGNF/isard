@@ -60,6 +60,33 @@ impl<'a> FeatureTable<'a> {
             .ok_or_else(|| "a semantic out of the feature table".into())
     }
 
+    /// The elements' positions: `POSITION`, else `POSITION_QUANTIZED` in its quantized volume
+    pub fn positions(&self) -> Result<Vec<DVec3>, String> {
+        if let Some(b) = self.semantic("POSITION", 12)? {
+            return Ok(b.as_chunks::<12>().0.iter().map(|e| vec3_at(e, 0)).collect());
+        }
+
+        let b = self
+            .semantic("POSITION_QUANTIZED", 6)?
+            .ok_or("a feature table without positions")?;
+        let volume = |name: &str| {
+            self.global::<3>(name)?
+                .map(DVec3::from)
+                .ok_or_else(|| format!("a feature table without {name}"))
+        };
+        let (offset, scale) = (volume("QUANTIZED_VOLUME_OFFSET")?, volume("QUANTIZED_VOLUME_SCALE")?);
+
+        Ok(b.as_chunks::<6>()
+            .0
+            .iter()
+            .map(|e| {
+                let q = [0, 2, 4].map(|i| f64::from(u16::from_le_bytes([e[i], e[i + 1]])) / 65535.0);
+
+                offset + DVec3::from(q) * scale
+            })
+            .collect())
+    }
+
     /// A global value of N numbers: a JSON array, or N floats in the binary body (`{"byteOffset"}`); None when absent
     pub fn global<const N: usize>(&self, name: &str) -> Result<Option<[f64; N]>, String> {
         let value = &self.json[name];
@@ -99,6 +126,15 @@ impl<'a> FeatureTable<'a> {
 /// The little-endian f32 at byte `i` (in bounds: checked by the caller)
 pub fn f32_at(b: &[u8], i: usize) -> f32 {
     f32::from_le_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]])
+}
+
+/// Three little-endian f32 at byte `i` (in bounds: checked by the caller)
+pub(super) fn vec3_at(b: &[u8], i: usize) -> DVec3 {
+    DVec3::new(
+        f64::from(f32_at(b, i)),
+        f64::from(f32_at(b, i + 4)),
+        f64::from(f32_at(b, i + 8)),
+    )
 }
 
 /// A unit vector from its two oct-encoded coordinates, each a share (0 to 1) of what its bits hold: the octahedron's

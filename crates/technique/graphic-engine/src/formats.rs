@@ -7,6 +7,7 @@
 //! - `collada`: COLLADA documents (`.dae`) read into the same meshes as glTF's
 //! - `draco`: Draco-compressed geometry, what is asked and what comes back; decoded in Rust with the feature `draco`
 //! - `gltf`: glTF 2.0 binaries read into meshes (triangles, points, splats, the animations' rig)
+//! - `html`: HTML reduced to its text, for the credits a file or a server gives
 //! - `ktx2`: KTX2 (Basis Universal) images transcoded to a format the GPU reads (feature `ktx2`)
 //! - `meshopt`: the buffer views of `EXT_meshopt_compression` decompressed
 //! - `nitf`: NITF 2.1 files' images, their blocks decoded into pixels (uncompressed, JPEG, CADRG's and CIB's vector
@@ -25,6 +26,7 @@ pub mod bytes;
 pub mod collada;
 pub mod draco;
 pub mod gltf;
+pub mod html;
 #[cfg(feature = "ktx2")]
 pub mod ktx2;
 pub mod meshopt;

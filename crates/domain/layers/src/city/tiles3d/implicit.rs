@@ -278,11 +278,7 @@ fn parse_subtree(bytes: &[u8], url: &str, root: Coord, tiling: &Implicit) -> Res
                     .map_or(Ok(Bits::Constant(false)), |c| bits(c, tile_bits))
             })
             .collect::<Result<_, _>>()?,
-        children: if levels > 0 {
-            bits(&json["childSubtreeAvailability"], child_bits)?
-        } else {
-            Bits::Constant(false)
-        },
+        children: bits(&json["childSubtreeAvailability"], child_bits)?,
     })
 }
 

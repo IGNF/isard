@@ -1,5 +1,5 @@
 /**
- * What a framework's binding (isard/react) does when the description of a layer changes: the least the
+ * What a framework's binding (isard/react) and `map.setSpec` do when the description of a layer changes: the least the
  * layer needs (its data, its style, its instances), or a new layer in its place when what changed is set at creation
  * (its URL, its grid, its nodes). Free of any framework.
  */

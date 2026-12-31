@@ -30,6 +30,7 @@ import {
   geoJsonGeometry,
   geoJsonRows,
   isGeoJsonRows,
+  LEVELS,
   lineArrays,
   rowsGeometry,
   toMercator,
@@ -104,7 +105,7 @@ const filesRead = new WeakMap<FeatureFile, Map<GeometryKind, FeatureColumns<unkn
 
 /** The columns of an empty layer of a kind (a file not read yet) */
 const noFeatures = <P>(kind: GeometryKind): FeatureColumns<P> => {
-  const levels = { points: 1, lines: 2, polygons: 3 }[kind];
+  const levels = LEVELS[kind];
 
   return new FeatureColumns<P>(
     {

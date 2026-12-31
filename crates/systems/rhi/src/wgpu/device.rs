@@ -45,7 +45,7 @@ pub struct Device {
     size: (u32, u32),
     /// The frame's depth and stencil, at its size
     pub depth: wgpu::TextureView,
-    /// The adapter's backend: "browserwebgpu", "gl", "vulkan", "metal", "dx12"
+    /// The adapter's backend: "browserwebgpu", "vulkan", "metal", "dx12"
     pub backend: String,
     /// Half floats can be drawn into, blended and filtered (a network's halo summed as a heat map)
     pub float_targets: bool,
@@ -278,22 +278,41 @@ impl Device {
         self.size
     }
 
-    /// The target's texture to draw a frame into; None when the surface has none to give (lost, hidden)
-    pub fn frame_texture(&self) -> Option<FrameTexture> {
-        match &self.target {
-            Target::Surface(surface) => match surface.get_current_texture() {
-                wgpu::CurrentSurfaceTexture::Success(texture) | wgpu::CurrentSurfaceTexture::Suboptimal(texture) => {
-                    Some(FrameTexture {
-                        view: texture.texture.create_view(&wgpu::TextureViewDescriptor::default()),
-                        surface: Some(texture),
-                    })
-                }
-                _ => None,
-            },
-            Target::Texture(texture) => Some(FrameTexture {
-                view: texture.create_view(&wgpu::TextureViewDescriptor::default()),
-                surface: None,
-            }),
+    /// The target's texture to draw a frame into; None when the surface has none to give now (a window hidden, its
+    /// images all in use): the frame is left out, a later one may be drawn. A surface that changed under its
+    /// configuration (a window moved to another screen) is configured again and asked once more
+    ///
+    /// # Errors
+    ///
+    /// When the surface is lost: no frame is drawn into it any more, its owner makes another
+    pub fn frame_texture(&self) -> Result<Option<FrameTexture>, String> {
+        use wgpu::CurrentSurfaceTexture as Current;
+
+        let surface = match &self.target {
+            Target::Surface(surface) => surface,
+            Target::Texture(texture) => {
+                return Ok(Some(FrameTexture {
+                    view: texture.create_view(&wgpu::TextureViewDescriptor::default()),
+                    surface: None,
+                }));
+            }
+        };
+        let current = match surface.get_current_texture() {
+            Current::Outdated => {
+                surface.configure(&self.device, &self.config);
+                surface.get_current_texture()
+            }
+            current => current,
+        };
+
+        match current {
+            Current::Success(texture) | Current::Suboptimal(texture) => Ok(Some(FrameTexture {
+                view: texture.texture.create_view(&wgpu::TextureViewDescriptor::default()),
+                surface: Some(texture),
+            })),
+            Current::Timeout | Current::Occluded | Current::Outdated => Ok(None),
+            Current::Lost => Err("the surface drawn into is lost".to_owned()),
+            Current::Validation => Err("the surface drawn into gives no image".to_owned()),
         }
     }
 }

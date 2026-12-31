@@ -11,6 +11,7 @@ import { servicesUrl } from '../engine-loader.ts';
 import { compileModule } from '../util/compile.ts';
 import { httpError, request } from '../util/fetch.ts';
 import type { Feature, FeatureCollection, Properties } from '../util/geojson.ts';
+import { whenPageIdle } from '../util/when-page-idle.ts';
 import type * as Services from '../wasm/isard_services.js';
 
 /** Where the module is (`setServicesUrl`), and the module once loaded or being loaded */
@@ -53,15 +54,13 @@ const WARM_COMPLETION = new TextEncoder().encode(
   '{"status":"OK","results":[{"x":2.5,"y":48,"country":"StreetAddress","city":"Paris","kind":"street","metropole":true,"fulltext":"Rue é, 75001 Paris","classification":7,"poiType":["a"],"o":{"n":null}}]}',
 );
 
-/** The module loaded when the page is idle (`requestIdleCallback`, else a task: Safari has none), so that a search box's
+/** The module loaded when the page is idle (`whenPageIdle`), so that a search box's
  * first suggestion finds it ready: the box calls it once its map has drawn, and as it is focused. Each function of a
  * module is compiled by the engine at its first call (V8's and JavaScriptCore's lazy compilation): a geocoding run
  * once on a tiny answer, there too, so that the first suggestion pays none of it. A failure is reported by the first
  * service asked */
 export const prepareServices = (): void => {
-  const idle = (globalThis as { requestIdleCallback?: (f: () => void) => void }).requestIdleCallback;
-
-  (idle ?? ((f: () => void) => setTimeout(f, 0)))(() => {
+  whenPageIdle(() => {
     if (state.ready) return;
     servicesModule().then(
       (services) => {
@@ -97,15 +96,32 @@ export type Pages = { ask: string[]; carry: string } | { done: { unique: boolean
 
 const utf8 = new TextDecoder();
 
+/** A page of features as the server answered it, and the URL it was asked at */
+export interface Page {
+  url: string;
+  body: Uint8Array;
+}
+
+const featuresOf = <P>({ url, body }: Page): Feature<P>[] => {
+  try {
+    const { features } = JSON.parse(utf8.decode(body)) as { features: Feature<P>[] };
+
+    if (Array.isArray(features)) return features;
+  } catch {
+    // Not JSON (a WFS's XML exception): said below, with the page's URL
+  }
+  throw new Error(`isard: ${url}: not a GeoJSON feature collection`);
+};
+
 /** The features of the pages read, gathered: `count` at most, each feature once by its id where pages may overlap
  * (`unique`: a WFS's, where the server's order shifts), the collection naming `crs` (a CRS the layers reproject) */
 export const featureCollection = <P = Properties>(
-  pages: Uint8Array[],
+  pages: Page[],
   { unique, count, crs }: { unique: boolean; count: number; crs?: string },
 ): FeatureCollection<P> => {
   const seen = new Set<unknown>();
   const features = pages
-    .flatMap((page) => (JSON.parse(utf8.decode(page)) as { features: Feature<P>[] }).features)
+    .flatMap((page) => featuresOf<P>(page))
     .filter((f) => !unique || f.id === undefined || (!seen.has(f.id) && seen.add(f.id) !== undefined))
     .slice(0, count);
 

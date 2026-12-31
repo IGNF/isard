@@ -8,7 +8,7 @@ application and sends back what happens on the map.
 Drop files on it, or open them: GeoJSON, KML, GPX, TopoJSON, Shapefile (its zip, or its `.shp` with its parts) and CSV (as circles, lines and fills), COPC point clouds
 (`.laz`, `.copc.laz`), PMTiles archives (raster or vector) and glTF models (`.glb`, placed where they are dropped).
 Dropped files are read in the page and never leave it: point clouds and archives through `blob:` URLs, by range
-requests as on a server.
+requests as on a server. An MBTiles file is not read when dropped: give it to the local server, below.
 
 It lives in `apps/viewer`, apart from the npm package: `bun run build` puts it in `apps/viewer/dist`, a folder that
 stands alone (the page, its module, the workers and the engines side by side, every URL relative), served as it is

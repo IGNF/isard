@@ -1,7 +1,9 @@
 //! KLV metadata of drone and aircraft videos (MISB ST 0601, the UAS Datalink Local Set): its packets read from an
 //! MPEG-TS stream (the metadata's elementary stream, timed by its PES time stamps) or from a stream of packets alone
 //! (timed by their Precision Time Stamp), each the platform's attitude, the sensor's place, angles and fields of view;
-//! the camera a frame was taken from, as a projector throws it (`ProjectorCamera`).
+//! the camera a frame was taken from, as a projector throws it (`ProjectorCamera`). Only its altitudes above the mean
+//! sea level are read (tags 15 and 25), not those above the ellipsoid (75, 78, 104): a packet with those alone has no
+//! camera.
 
 use super::projector::ProjectorCamera;
 use glam::{DMat3, DVec3};
@@ -357,7 +359,12 @@ fn metadata_streams(data: &[u8]) -> (Vec<MetadataPes>, Option<f64>) {
 
             for i in (8..).step_by(4).take_while(|i| i + 4 <= end) {
                 if (u16::from(byte(bytes, i)) << 8) + u16::from(byte(bytes, i + 1)) != 0 {
-                    pmts.push((u16::from(byte(bytes, i + 2) & 0x1f) << 8) | u16::from(byte(bytes, i + 3)));
+                    let pmt = (u16::from(byte(bytes, i + 2) & 0x1f) << 8) | u16::from(byte(bytes, i + 3));
+
+                    // The tables come again several times a second
+                    if !pmts.contains(&pmt) {
+                        pmts.push(pmt);
+                    }
                 }
             }
         } else if pmts.contains(&pid) && start {
@@ -368,7 +375,11 @@ fn metadata_streams(data: &[u8]) -> (Vec<MetadataPes>, Option<f64>) {
 
             while i + 5 <= end {
                 if VIDEO_TYPES.contains(&byte(bytes, i)) {
-                    video.push((u16::from(byte(bytes, i + 1) & 0x1f) << 8) | u16::from(byte(bytes, i + 2)));
+                    let stream = (u16::from(byte(bytes, i + 1) & 0x1f) << 8) | u16::from(byte(bytes, i + 2));
+
+                    if !video.contains(&stream) {
+                        video.push(stream);
+                    }
                 }
 
                 i += 5 + ((usize::from(byte(bytes, i + 3) & 0x0f) << 8) | usize::from(byte(bytes, i + 4)));
@@ -473,8 +484,8 @@ fn rotation(yaw: f64, pitch: f64, roll: f64) -> DMat3 {
     )
 }
 
-/// Metres along the ground from `a` to `b` (degrees), east and north: a flat approximation, near enough within the
-/// tens of kilometres a sensor sees
+/// Metres along the ground from `a` to `b` (degrees), east and north: on a plane, as the map itself is at the zooms a
+/// video is watched at
 fn offset(a: [f64; 2], b: [f64; 2]) -> (f64, f64) {
     let metres = 6_371_000.0 * 1f64.to_radians();
 

@@ -322,7 +322,7 @@ impl GroundPages {
             page.fingerprint == fingerprint
                 && layers
                     .iter()
-                    .all(|layer| layer.pool.changed_outside(page.generation, bounds(tile)) == Some(true))
+                    .all(|layer| layer.pool.unchanged_over(page.generation, tile) == Some(true))
         };
         let slot = match self.pages.get_mut(&tile) {
             Some(page) if unchanged(page) => {
@@ -476,11 +476,7 @@ impl GroundPages {
             let pool = layer.pool.image().object();
 
             self.draws.push((pool, layer.mask.map_or(pool, |mask| mask.pool)));
-            list.push_spans(
-                Material::ComposePage,
-                (handle, handle),
-                [Span::instances((0, 1), (0, 3))],
-            );
+            list.push_spans(Material::ComposePage, (handle, handle), [Span::SCREEN]);
         }
         self.composed += 1;
     }
@@ -528,13 +524,7 @@ impl GroundPages {
 /// uniforms and its pool; into the slot of its list
 impl Resources for GroundPages {
     fn mesh(&self, draw: &Draw) -> Option<Mesh<'_>> {
-        ((draw.mesh.0 as usize) < self.draws.len()).then_some(Mesh {
-            vertices: None,
-            indices: None,
-            instances: None,
-            more: None,
-            short: false,
-        })
+        ((draw.mesh.0 as usize) < self.draws.len()).then_some(Mesh::NONE)
     }
 
     fn bindings(&self, draw: &Draw) -> Option<Bindings<'_>> {

@@ -37,7 +37,7 @@ const ms: any = sdk('milsymbol');
 const VERSION: string = sdk('milsymbol/package.json').version;
 
 /** The affiliations of a letter code (its second letter), in the order of a row */
-export const LETTER_AFFILIATIONS = 'PUAFNSHGWMDLJK';
+const LETTER_AFFILIATIONS = 'PUAFNSHGWMDLJK';
 /** The schemes of letter codes drawn as symbols: warfighting, intelligence, stability operations, emergency */
 const LETTER_SCHEMES = 'SIOE';
 /** The symbol sets drawn: air, air missile, space, space missile, land unit, land civilian, land equipment, land

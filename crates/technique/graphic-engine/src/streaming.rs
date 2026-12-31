@@ -373,6 +373,11 @@ impl<C> Streaming<C> {
     /// Adds the children of `node` that its source computed, each weighed by it (`Source::weight`)
     fn add_children<S: Source>(&mut self, source: &S, node: u32, children: &[Node]) {
         self.tree.add_children(node, children);
+        self.weigh_children(source, node);
+    }
+
+    /// Weighs the children just added to `node` by their source (`Source::weight`)
+    fn weigh_children<S: Source>(&mut self, source: &S, node: u32) {
         self.nodes.resize(self.tree.len(), NodeState::default());
         for child in self.tree.children(node) {
             self.nodes[child as usize].weight = source.weight(self.tree.key(child));

@@ -88,13 +88,7 @@ impl QuadImage {
 impl Resources for QuadImage {
     fn mesh(&self, _: &Draw) -> Option<Mesh<'_>> {
         // Its corners from their number alone, no buffers
-        Some(Mesh {
-            vertices: None,
-            indices: None,
-            instances: None,
-            more: None,
-            short: false,
-        })
+        Some(Mesh::NONE)
     }
 
     fn bindings(&self, _: &Draw) -> Option<Bindings<'_>> {

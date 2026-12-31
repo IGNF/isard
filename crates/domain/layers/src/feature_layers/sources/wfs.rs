@@ -54,13 +54,13 @@ impl GetFeature {
             ("COUNT", count.as_str()),
         ];
 
-        // The first page as a single request always was
+        // The first page has no STARTINDEX
         if self.start > 0 {
             query.push(("STARTINDEX", start.as_str()));
         }
         for (name, value) in &self.params {
-            // A parameter given again takes the place of the one written
-            match query.iter_mut().find(|(n, _)| *n == name.as_str()) {
+            // A parameter given again takes the place of the one written, whatever its case (OGC 09-025r2, 6.2.5.2)
+            match query.iter_mut().find(|(n, _)| n.eq_ignore_ascii_case(name)) {
                 Some(written) => written.1 = value.as_str(),
                 None => query.push((name.as_str(), value.as_str())),
             }
@@ -139,7 +139,18 @@ mod tests {
     }
 
     #[test]
-    fn a_request_is_written_as_the_sdk_wrote_it() {
+    fn a_parameter_given_in_another_case_replaces_the_one_written() {
+        let url = GetFeature {
+            params: vec![("count".into(), "100".into())],
+            ..paris()
+        }
+        .url();
+
+        assert!(url.contains("&COUNT=100") && !url.contains("count="), "{url}");
+    }
+
+    #[test]
+    fn a_request_asks_for_a_box_latitude_first() {
         assert_eq!(
             paris().url(),
             "https://data.geopf.fr/wfs/ows?SERVICE=WFS&VERSION=2.0.0&REQUEST=GetFeature&TYPENAMES=BDTOPO_V3%3Abatiment\

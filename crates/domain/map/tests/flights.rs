@@ -91,10 +91,11 @@ fn the_flights_move_the_camera_as_the_typescript_did() {
     for scenario in flights["scenarios"].as_array().expect("scenarios") {
         let name = scenario["name"].as_str().expect("a name");
         let mut nav = navigation(pose(&scenario["from"]));
-        let mut to = pose(&scenario["to"]);
 
-        to.zoom = to.zoom.min(scenario["maxZoom"].as_f64().unwrap_or(f64::INFINITY));
-        nav.move_to(to, movement(scenario), 0.0);
+        if let Some(max_zoom) = scenario["maxZoom"].as_f64() {
+            nav.camera.max_zoom = max_zoom;
+        }
+        nav.move_to(pose(&scenario["to"]), movement(scenario), 0.0);
 
         for step in scenario["steps"].as_array().expect("steps") {
             let step: Vec<f64> = step

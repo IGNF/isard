@@ -26,9 +26,6 @@ const LARGEST = 8192;
 /** `HTMLMediaElement.HAVE_CURRENT_DATA`: a frame to copy */
 const HAVE_CURRENT_DATA = 2;
 
-/** A frame callback of the element, where it has them */
-type FrameCallback = (callback: () => void) => number;
-
 /** A photo thrown onto the scene: its photo read, then given to the engine (again to a new one) */
 export abstract class ProjectedImageBase extends Layer {
   /** @internal */
@@ -263,9 +260,7 @@ const stopped = (video: HTMLVideoElement): void => {
 /** Calls `frame` at each new frame of the video (`requestVideoFrameCallback`; where the browser has none, at each
  * animation frame while it plays) and once its first frame is there; the function returned stops it */
 const onFrames = (video: HTMLVideoElement, frame: () => void): (() => void) => {
-  const callback: unknown = Reflect.get(video, 'requestVideoFrameCallback');
-  const request: FrameCallback | undefined =
-    typeof callback === 'function' ? (next) => callback.call(video, next) : undefined;
+  const request = (video as Partial<HTMLVideoElement>).requestVideoFrameCallback?.bind(video);
   let stopped = false;
   const next = () => {
     if (stopped) return;

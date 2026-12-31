@@ -1,18 +1,7 @@
-//! A raster's tile template (`isard_layers::xyz::template`) for the SDK: the function declared for `bun run api`, which
-//! writes the SDK's (`map/module.api.ts`); `cartography/raster.ts` reads it for the tiles the page draws (COGs, grids,
-//! masks), the engine filling the template of those it fetches itself
+//! What a raster's URL says of its file, for the SDK: the functions declared for `bun run api`, which writes the SDK's
+//! (`map/module.api.ts`)
 
-use isard_layers::xyz::template;
 use wasm_bindgen::prelude::*;
-
-/// The template of a series at one of its times: `{time}` (or `%7Btime%7D`, in any case) replaced by `time`, as the
-/// server takes it
-#[cfg_attr(isard_api, api(function, module = "map", internal))]
-#[wasm_bindgen(js_name = urlAtTime)]
-#[must_use]
-pub fn url_at_time(template: &str, time: &str) -> String {
-    template::at_time(template, time)
-}
 
 /// Whether a URL is a `GeoTIFF`'s (`.tif`, `.tiff`, before its query): read as a Cloud-Optimized one
 #[cfg_attr(isard_api, api(function, module = "map", internal))]

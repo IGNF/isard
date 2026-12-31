@@ -329,7 +329,7 @@ mod tests {
     }
 
     #[test]
-    fn a_grazing_view_shows_no_more_tiles_than_main_asked() {
+    fn a_grazing_view_shows_no_more_tiles_than_recorded() {
         let mut follow = buildings(16, 64);
         let tops = ReliefTops::default();
         let mut camera = Camera::new(2.3376, 48.8606, 15.0);

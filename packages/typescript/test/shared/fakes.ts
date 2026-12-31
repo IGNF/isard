@@ -514,7 +514,12 @@ export class FakeElement {
     },
   };
 
-  constructor(readonly tagName: string) {}
+  /** 3 for a text, 1 for an element */
+  readonly nodeType: number;
+
+  constructor(readonly tagName: string) {
+    this.nodeType = tagName === '#text' ? 3 : 1;
+  }
 
   private classes(): string[] {
     return this.className.split(/\s+/).filter(Boolean);
@@ -586,6 +591,14 @@ export class FakeElement {
     return [];
   }
 
+  get localName(): string {
+    return this.tagName;
+  }
+
+  get childNodes(): FakeElement[] {
+    return this.children;
+  }
+
   /** No 2D context: what draws into one is left out */
   getContext(): null {
     return null;
@@ -621,10 +634,47 @@ export class FakeElement {
   }
 }
 
+/** A `<template>`: the HTML given to it parsed (by Bun's own parser) into the nodes of its `content` */
+class FakeTemplate {
+  readonly content = new FakeElement('#fragment');
+
+  set innerHTML(html: string) {
+    const open = [this.content];
+
+    new HTMLRewriter()
+      .on('*', {
+        element(element) {
+          const made = new FakeElement(element.tagName);
+
+          for (const [name, value] of element.attributes) made.setAttribute(name, value);
+          open.at(-1)?.append(made);
+          if (!element.canHaveContent) return;
+          open.push(made);
+          element.onEndTag(() => {
+            open.pop();
+          });
+        },
+      })
+      .onDocument({
+        text({ text }) {
+          if (text) open.at(-1)?.append(fakeDocument.createTextNode(text));
+        },
+      })
+      .transform(html);
+  }
+}
+
+/** The text an element shows, that of its children included */
+export const textOf = (element: FakeElement): string => element.textContent + element.children.map(textOf).join('');
+
+/** The text of the credits a map shows, undefined without their control */
+export const creditsOf = (element: FakeElement): string | undefined =>
+  element.className === 'isard-attrib-inner' ? textOf(element) : element.children.map(creditsOf).find(Boolean);
+
 class FakeDocument {
   head = new FakeElement('head');
   createElement(tag: string): FakeElement {
-    return new FakeElement(tag);
+    return tag === 'template' ? (new FakeTemplate() as unknown as FakeElement) : new FakeElement(tag);
   }
 
   /** A text as an element of its own, its content the text */

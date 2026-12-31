@@ -304,6 +304,16 @@ pub fn height(lon: f64, lat: f64) -> f64 {
     height_among(islands.iter(), lon, lat)
 }
 
+/// Whether a grid covers a place: `height` is the geoid's there
+#[must_use]
+pub fn covers(lon: f64, lat: f64) -> bool {
+    GRIDS
+        .territories
+        .iter()
+        .chain(&GRIDS.islands)
+        .any(|grid| grid.bounds.contains(lon, lat))
+}
+
 /// The geoid over a box of longitudes and latitudes (degrees), its islands' grids chosen once: for many places close to
 /// one another (a relief tile's pixels)
 pub struct GeoidOver {

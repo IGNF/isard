@@ -74,7 +74,7 @@ pub use transverse::TransverseFrame;
 
 use glam::{DMat4, DVec2, DVec3};
 use isard_geodesy::body::Body;
-use isard_geodesy::crs::{lon_lat, mercator};
+use isard_geodesy::crs::{lon_lat, mercator, mercator_latitude, wrap_degrees};
 use isard_geodesy::projection::Projection;
 use isard_graphic_engine::renderer::view::FOV;
 use std::f64::consts::PI;
@@ -117,7 +117,7 @@ pub struct Camera {
     pub zoom: f64,
     /// Degrees from the vertical
     pub pitch: f64,
-    /// Degrees clockwise from the north
+    /// Degrees clockwise from the north: on a projected plane the grid's, up on screen at 0
     pub bearing: f64,
     /// Viewport in CSS pixels
     pub width: f64,
@@ -249,7 +249,7 @@ impl Camera {
         if !self.bearing.is_finite() {
             self.bearing = 0.0;
         }
-        self.bearing = (self.bearing + 540.0).rem_euclid(360.0) - 180.0;
+        self.bearing = wrap_degrees(self.bearing);
         self.center.x = self.center.x.rem_euclid(1.0);
 
         let lat_limit = mercator(0.0, MAX_LAT).y;
@@ -296,7 +296,8 @@ impl Camera {
             glam::dcamera::rh::proj::opengl::perspective(FOV, self.width / self.height, near, far)
         };
         // The center stands at its altitude: the local frame goes down under the camera
-        let vertical = self.vertical(&globe);
+        let plane = self.plane_frame();
+        let vertical = self.vertical(&globe, plane.as_ref());
         let lift = self.elevation * vertical;
         // Local frame (y south, z up) to eye space (y up, looking down -z)
         let view = DMat4::from_translation(DVec3::new(0.0, 0.0, -center_distance))
@@ -321,7 +322,7 @@ impl Camera {
             globe,
             body: self.body,
             orthographic,
-            plane: self.plane_frame(),
+            plane,
         }
     }
 
@@ -330,17 +331,11 @@ impl Camera {
         self.plane.map(|p| PlaneFrame::new(p, self.center, self.world_size()))
     }
 
-    /// Pixels of the local frame per metre of altitude at the center (`View::vertical`): as Web Mercator scales it
-    /// on the plane, the sphere's radius over the body's on the globe, blended
-    fn vertical(&self, globe: &Globe) -> f64 {
-        if let Some(frame) = self.plane_frame() {
-            return frame.pixels_per_metre();
-        }
+    /// Pixels of the local frame per metre of altitude at the center (`View::vertical`)
+    fn vertical(&self, globe: &Globe, plane: Option<&PlaneFrame>) -> f64 {
+        let secant = 1.0 / mercator_latitude(self.center.y).cos().max(1e-6);
 
-        let lat = (PI * (1.0 - 2.0 * self.center.y)).sinh().atan();
-        let plane = self.world_size() / (2.0 * PI * self.body.radius * lat.cos().max(1e-6));
-
-        plane + (globe.radius / self.body.radius - plane) * globe.factor
+        frames::pixels_per_metre(plane, globe, &self.body, self.world_size(), secant)
     }
 }
 

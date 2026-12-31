@@ -131,6 +131,8 @@ export const addThreeLayer = (map: GeoMap, options: ThreeLayerOptions): ThreeLay
     const to = new Vector3(x, y, 1).applyMatrix4(inverse);
 
     raycaster.set(from, to.sub(from).normalize());
+    // Read by the objects sized on the screen (`Sprite`, `Line2`)
+    raycaster.camera = camera;
 
     return raycaster.intersectObjects(objects, true);
   };

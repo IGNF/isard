@@ -128,10 +128,10 @@ pub(crate) fn reproject(data: &mut Value, from: Named, to: Named) -> Result<usiz
     Ok(count)
 }
 
-/// Its third coordinates (in `crs`) to the other system of heights; how many (the positions with one). The boxes with
-/// heights are left out
-pub(crate) fn heights(data: &mut Value, crs: Named, heights: Heights) -> usize {
-    let mut count = 0;
+/// Its third coordinates (in `crs`) to the other system of heights; how many (the positions with one), and
+/// how many of them are outside the geoid's grids. The boxes with heights are left out
+pub(crate) fn heights(data: &mut Value, crs: Named, heights: Heights) -> (usize, usize) {
+    let (mut count, mut outside) = (0, 0);
     let with_heights = |bbox: &Value| bbox.as_array().is_some_and(|numbers| numbers.len() > 4);
 
     positions(data, with_heights, &mut |p| {
@@ -140,10 +140,11 @@ pub(crate) fn heights(data: &mut Value, crs: Named, heights: Heights) -> usize {
 
             p[2] = json!(heights.convert(g.x, g.y, z));
             count += 1;
+            outside += usize::from(!isard_geodesy::geoid::covers(g.x, g.y));
         }
     });
 
-    count
+    (count, outside)
 }
 
 #[cfg(test)]
@@ -213,7 +214,7 @@ mod tests {
         let l93 = crs_of(&data).unwrap().unwrap();
 
         // Only the positions with a third coordinate
-        assert_eq!(heights(&mut data, l93, Heights::Ellipsoidal), 2);
+        assert_eq!(heights(&mut data, l93, Heights::Ellipsoidal), (2, 0));
 
         let z = data["features"][1]["geometry"]["geometries"][0]["coordinates"][0][2]
             .as_f64()
@@ -230,6 +231,14 @@ mod tests {
             *z = json!((z.as_f64().unwrap() * 1e6).round() / 1e6);
             data["features"][1].clone()
         });
+    }
+
+    #[test]
+    fn heights_outside_the_geoid_s_grids_are_counted() {
+        // Paris, then Zurich
+        let mut data = json!({ "type": "MultiPoint", "coordinates": [[2.35, 48.85, 35.0], [8.55, 47.37, 400.0]] });
+
+        assert_eq!(heights(&mut data, Named::WGS84, Heights::Ellipsoidal), (2, 1));
     }
 
     #[test]

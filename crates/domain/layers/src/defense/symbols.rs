@@ -9,11 +9,12 @@
 //! not yet: the crate's `README.md`.
 
 mod amplifiers;
+mod fault;
 mod raster;
 mod tables;
 
 use amplifiers::{Dimension, Fields, Kind};
-use tables::{Modifier, NONE, Outline, Part, Row, Shape, Tables};
+use tables::{Modifier, NONE, Part, Row, Shape, Tables};
 
 use std::collections::HashMap;
 
@@ -21,6 +22,8 @@ use super::sidc::Sidc;
 
 pub use super::symbol_images::SymbolImage;
 use super::symbol_images::SymbolImageProvider;
+#[doc(hidden)]
+pub use fault::Fault;
 
 /// isard's own symbols as the provider of a layer's images (`symbol_images`): what a native application gives when
 /// it has no provider of its own
@@ -63,25 +66,6 @@ pub fn image(sidc: &str, size: f64, fields: &str) -> Option<SymbolImage> {
     }
 
     drawn(&layout(sidc, &Fields::read(fields), None)?, size)
-}
-
-/// A deliberate fault in a symbol's drawing. Only the test that compares the symbols with milsymbol's draws one
-/// (`tests/defense_symbols.rs`), to show that its comparison refuses each of them
-#[doc(hidden)]
-#[derive(Clone, Copy, Debug)]
-pub enum Fault {
-    /// The icon without its shape of this rank
-    IconShapeMissing(usize),
-    /// The icon's text of this rank without its last letter
-    LetterMissing(usize),
-    /// The modifier (echelon, headquarters' staff, task force) not drawn, its room in the image kept
-    ModifierMissing,
-    /// Every fill of the first color painted in the second
-    Fill([u8; 4], [u8; 4]),
-    /// The field of this rank not written, the room it takes in the image kept
-    FieldMissing(usize),
-    /// The field of this rank written a line lower, as on the next field's line
-    FieldMisplaced(usize),
 }
 
 /// A symbol drawn with a fault, as `image` draws it otherwise. None also when the symbol has nothing the fault
@@ -229,8 +213,14 @@ fn digit_parts(tables: &Tables, code: &str) -> Option<Drawn> {
     let digit = |index: usize| usize::from(code.as_bytes()[index] - b'0');
     let (context, identity, status) = (digit(2), digit(3), digit(6));
 
-    // MIL-STD-2525D and APP-6D's codes; a status beyond present and planned (a condition) is not drawn
-    if &code[..2] != "10" || context >= tables.contexts || identity >= tables.identities || status > 1 {
+    // MIL-STD-2525D and APP-6D's codes, in the three versions milsymbol reads as edition D
+    // (<https://github.com/spatialillusions/milsymbol/blob/ef8111e2c92e7f881a9bdd45437a352544959f1c/src/numbersidc/metadata.js#L23>);
+    // a status beyond present and planned (a condition) is not drawn
+    if !matches!(&code[..2], "10" | "11" | "12")
+        || context >= tables.contexts
+        || identity >= tables.identities
+        || status > 1
+    {
         return None;
     }
 
@@ -310,76 +300,6 @@ fn digit_parts(tables: &Tables, code: &str) -> Option<Drawn> {
     Some((parts, anchor, kind))
 }
 
-impl Fault {
-    /// The fault made in a symbol's parts; none when they have nothing it would change
-    fn spoil(self, parts: &mut Parts) -> Option<()> {
-        let [_, icon, modifier, _, fields] = parts;
-
-        match self {
-            Self::IconShapeMissing(rank) => {
-                let icon = icon.as_mut()?;
-
-                if rank < icon.before.len() {
-                    icon.before.remove(rank);
-                } else {
-                    let rank = rank - icon.before.len();
-
-                    (rank < icon.after.len()).then(|| icon.after.remove(rank))?;
-                }
-            }
-            Self::LetterMissing(rank) => {
-                let icon = icon.as_mut()?;
-                let text = icon
-                    .before
-                    .iter_mut()
-                    .chain(&mut icon.after)
-                    .filter_map(|shape| match &mut shape.outline {
-                        Outline::Text(text) => Some(text),
-                        _ => None,
-                    })
-                    .nth(rank)?;
-
-                text.string.pop()?;
-            }
-            Self::ModifierMissing => {
-                let modifier = modifier.as_mut()?;
-
-                (!(modifier.before.is_empty() && modifier.after.is_empty())).then_some(())?;
-                modifier.before.clear();
-                modifier.after.clear();
-            }
-            Self::Fill(from, to) => {
-                let mut painted = false;
-
-                for part in parts.iter_mut().flatten() {
-                    for shape in part.before.iter_mut().chain(&mut part.after) {
-                        if shape.fill == Some(from) {
-                            shape.fill = Some(to);
-                            painted = true;
-                        }
-                    }
-                }
-
-                painted.then_some(())?;
-            }
-            Self::FieldMissing(rank) => {
-                let fields = fields.as_mut()?;
-
-                (rank < fields.after.len()).then(|| fields.after.remove(rank))?;
-            }
-            Self::FieldMisplaced(rank) => {
-                let Outline::Text(text) = &mut fields.as_mut()?.after.get_mut(rank)?.outline else {
-                    return None;
-                };
-
-                text.y += text.size;
-            }
-        }
-
-        Some(())
-    }
-}
-
 impl Row {
     /// The value of a row (an affiliation and status, or a context, identity and status)
     fn at(&self, row: usize) -> i32 {
@@ -393,6 +313,16 @@ impl Row {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_three_versions_of_edition_d_draw_the_same_symbol() {
+        let drawn = |version: &str| image(&format!("{version}031000151211000000"), 60.0, "{}");
+
+        assert!(drawn("10").is_some());
+        assert_eq!(drawn("11"), drawn("10"));
+        assert_eq!(drawn("12"), drawn("10"));
+        assert_eq!(drawn("13"), None);
+    }
 
     #[test]
     fn the_symbols_drawn_here_are_a_provider_of_the_layers_images() {

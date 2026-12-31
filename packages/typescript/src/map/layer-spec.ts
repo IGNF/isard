@@ -41,6 +41,20 @@ export type DescribedLayer<P = Record<string, unknown>> = LayerDescription<P> & 
  * GeoPackage's or a NITF file's raster layers */
 export type Loaded = Layer | RasterLayer | VectorTiles | RasterLayer[];
 
+/** How the map reads each layer of a file or a server */
+const LOADERS: {
+  [T in LoadedLayerSpec['type']]: (map: GeoMap, spec: Extract<LoadedLayerSpec, { type: T }>) => Promise<Loaded>;
+} = {
+  pmtiles: (map, spec) => map.addPmtiles(spec),
+  mbtiles: (map, spec) => map.addMbtiles(spec),
+  geopackage: (map, spec) => map.addGeoPackage(spec),
+  nitf: (map, spec) => map.addNitf(spec),
+  photo: (map, spec) => map.addPhoto(spec),
+};
+
+/** Whether a description's layer is read from a file or a server before it is added */
+export const isLoadedSpec = (spec: LayerDescription): spec is LoadedLayerSpec => Object.hasOwn(LOADERS, spec.type);
+
 /** Whether a description is ready to add as it is: no data, or its data in place, not a URL */
 const inPlace = (spec: LayerDescription): spec is LayerSpec => !('data' in spec) || typeof spec.data !== 'string';
 
@@ -86,28 +100,17 @@ export const loadSpec = async (
   spec: LayerDescription,
   downloads: Downloads = new Map(),
 ): Promise<Loaded> => {
-  switch (spec.type) {
-    case 'pmtiles':
-      return map.addPmtiles(spec);
-    case 'mbtiles':
-      return map.addMbtiles(spec);
-    case 'geopackage':
-      return map.addGeoPackage(spec);
-    case 'nitf':
-      return map.addNitf(spec);
-    case 'photo':
-      return map.addPhoto(spec);
-    default: {
-      if (inPlace(spec)) return addSpec(map, spec);
+  // Each type's own loader: the compiler does not follow the type from the table to the description
+  if (isLoadedSpec(spec)) return LOADERS[spec.type](map, spec as never);
+  if (inPlace(spec)) return addSpec(map, spec);
+  // Not in place: its data is a URL. The types refuse it for the other layers, a JSON file does not
+  if (!byUrl(spec)) throw new Error(`isard: the data of a ${spec.type} layer is given in place, not as a URL`);
 
-      // Not in place: its data is a URL
-      const data = await downloaded(byUrl(spec) ? spec.data : '', downloads);
+  const data = await downloaded(spec.data, downloads);
 
-      // The same description, its data downloaded: what `addSpec` takes (the type cannot follow `data` through the
-      // conditional type of the URL's case)
-      return addSpec(map, { ...spec, data } as LayerSpec);
-    }
-  }
+  // The same description, its data downloaded: what `addSpec` takes (the type cannot follow `data` through the
+  // conditional type of the URL's case)
+  return addSpec(map, { ...spec, data } as LayerSpec);
 };
 
 /** Adds the layers a description lists, in its order (the first under the others): their data downloaded all at once

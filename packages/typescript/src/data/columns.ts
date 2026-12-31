@@ -182,7 +182,7 @@ class Grow<T extends Float64Array | Uint32Array> {
 }
 
 /** The levels of offsets of each kind */
-const LEVELS: Record<GeometryKind, number> = { points: 1, lines: 2, polygons: 3 };
+export const LEVELS: Record<GeometryKind, number> = { points: 1, lines: 2, polygons: 3 };
 
 /** Positions in longitudes and latitudes, or in a CRS's x and y, into Mercator in place: those of a CRS to longitudes
  * and latitudes first, all in one call to the geodesy module */

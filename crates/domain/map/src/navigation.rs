@@ -40,6 +40,12 @@ pub enum Movement {
     },
 }
 
+/// The zoom of a street-level view: fine enough a local frame for an eye a few metres up
+const STREET_ZOOM: f64 = 20.0;
+/// The zoom and the pitch (degrees) of the camera leaving street level: the street and the buildings round it, seen
+/// from above. isard's own
+const LEAVE_STREET: (f64, f64) = (18.0, 60.0);
+
 /// Least height of the eye above the relief and the buildings by default (metres, `setCollisions`)
 pub const CLEARANCE: f64 = 2.0;
 
@@ -142,7 +148,7 @@ impl Navigation {
         self.flight.is_some()
     }
 
-    /// Whether a flight's destination has its tiles asked for
+    /// Whether a flight's destination has its tiles asked for (read by the tests)
     #[must_use]
     pub fn preloading(&self) -> bool {
         self.preload.is_some()
@@ -282,8 +288,7 @@ impl Navigation {
         self.camera.center =
             isard_geodesy::crs::mercator(finite(at.lon, 0.0), finite(at.lat, 0.0).clamp(-MAX_LAT, MAX_LAT));
         self.camera.center.x = self.camera.center.x.rem_euclid(1.0);
-        // Fine enough a local frame for an eye a few metres up
-        self.camera.zoom = 20.0_f64.min(self.camera.max_zoom);
+        self.camera.zoom = STREET_ZOOM.min(self.camera.max_zoom);
         self.camera.bearing = finite(at.bearing, 0.0).rem_euclid(360.0);
         self.camera.pitch = finite(at.pitch, 90.0).clamp(1.0, 179.0);
         self.camera.elevation = elevation;
@@ -300,8 +305,8 @@ impl Navigation {
     pub fn leave_first_person(&mut self) {
         if let Some((at, _)) = self.first_person() {
             self.set_camera(Pose {
-                zoom: 18.0,
-                pitch: 60.0,
+                zoom: LEAVE_STREET.0,
+                pitch: LEAVE_STREET.1,
                 ..at
             });
         }
@@ -327,6 +332,19 @@ impl Navigation {
 
     /// Moves the camera to `pose` as `movement` says, from the frame's time `now` (ms)
     pub fn move_to(&mut self, pose: Pose, movement: Movement, now: f64) {
+        // Its zoom and pitch within the camera's limits: a way computed past them would reach them early, and the
+        // camera stand still for the rest of the time
+        let mut end = self.camera.clone();
+
+        end.first_person = None;
+        end.set_view(pose.lon, pose.lat, pose.zoom, pose.pitch, pose.bearing);
+
+        let pose = Pose {
+            zoom: end.zoom,
+            pitch: end.pitch,
+            ..pose
+        };
+
         match movement {
             Movement::Jump => self.set_camera(pose),
             Movement::Ease { duration, easing } => self.fly(Flight::ease(self.pose(), pose, now, duration, easing)),
@@ -728,6 +746,8 @@ impl Navigation {
     pub fn restore_asked(&mut self) {
         if let Some(AskedPose { pitch, zoom }) = self.asked.take() {
             (self.camera.pitch, self.camera.zoom) = (pitch, zoom);
+            // The application may have set narrower limits since
+            self.camera.clamp();
         }
     }
 
@@ -752,9 +772,12 @@ impl Navigation {
             // Moved by the user (or finer relief under a camera they moved): the eye stays, the orbited point comes
             // down to the ground under the center, nothing moves on screen
             let still = self.last_camera == Some(key_of(&self.camera));
-            let base = *base.get_or_insert((self.camera.center, self.camera.zoom, self.camera.elevation));
+            let base = base.get_or_insert((self.camera.center, self.camera.zoom, self.camera.elevation));
 
-            (self.camera.center, self.camera.zoom, self.camera.elevation) = base;
+            (self.camera.center, self.camera.zoom, self.camera.elevation) = *base;
+            // The application may have set narrower limits since: kept, so that wider ones later do not bring it back
+            self.camera.clamp();
+            base.1 = self.camera.zoom;
 
             // Over relief, where the view axis meets it: the ground under the center the camera ends on
             let h = if relief {
@@ -1016,6 +1039,58 @@ mod tests {
         let nav = navigation();
 
         assert!((Navigation::relief_on_axis(&Flat, &nav.camera, 0.0) - 100.0).abs() < AXIS_TOLERANCE);
+    }
+
+    #[test]
+    fn limits_set_after_a_gesture_hold_at_the_next_frames() {
+        let mut nav = navigation();
+
+        nav.zoom_at((&Flat, &Floor), 5.0, DVec2::new(400.0, 300.0));
+        nav.follow_relief(&Flat, &mut Floor, true);
+        assert!((nav.camera.zoom - 18.0).abs() < 1e-9);
+
+        nav.camera.set_zoom_range(0.0, 16.0);
+        nav.follow_relief(&Flat, &mut Floor, true);
+        assert!((nav.camera.zoom - 16.0).abs() < 1e-9, "{}", nav.camera.zoom);
+
+        // Wider limits later do not bring the old zoom back
+        nav.camera.set_zoom_range(0.0, 22.0);
+        nav.follow_relief(&Flat, &mut Floor, true);
+        assert!((nav.camera.zoom - 16.0).abs() < 1e-9, "{}", nav.camera.zoom);
+    }
+
+    #[test]
+    fn a_highest_pitch_set_while_the_eye_is_held_off_a_hill_holds_once_it_is_free() {
+        let mut nav = navigation();
+
+        nav.asked = Some(AskedPose {
+            pitch: 70.0,
+            zoom: 13.0,
+        });
+        nav.camera.set_max_pitch(45.0);
+        nav.restore_asked();
+        assert!((nav.camera.pitch - 45.0).abs() < 1e-9, "{}", nav.camera.pitch);
+    }
+
+    #[test]
+    fn an_ease_past_the_highest_zoom_ends_with_its_time() {
+        let mut nav = navigation();
+
+        nav.camera.max_zoom = 16.0;
+        nav.move_to(
+            Pose {
+                zoom: 22.0,
+                ..nav.pose()
+            },
+            Movement::Ease {
+                duration: 300.0,
+                easing: flight::Easing::Sampled([0.0, 1.0].into()),
+            },
+            0.0,
+        );
+        assert!(nav.advance_flight(100.0));
+        // A third of the way from 13 to 16, not to 22
+        assert!((nav.camera.zoom - 14.0).abs() < 1e-9, "{}", nav.camera.zoom);
     }
 
     #[test]

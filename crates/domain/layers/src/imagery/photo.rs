@@ -10,7 +10,9 @@ const BAND_STEP_DEGREES: f64 = 5.0;
 /// Degrees of a 360° photo shown above and below the horizon
 const BAND_HALF_HEIGHT_DEGREES: f64 = 40.0;
 /// Width over height of an image whose size its header does not give
-const UNKNOWN_ASPECT: f64 = 4.0 / 3.0;
+pub(super) const UNKNOWN_ASPECT: f64 = 4.0 / 3.0;
+/// Degrees across a photo whose camera is not known
+pub(super) const UNKNOWN_FOV: f64 = 70.0;
 
 /// How a photo was taken: a flat photo or a 360° one (equirectangular), its middle at its heading
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
@@ -45,7 +47,7 @@ impl Default for PhotoShape {
     fn default() -> Self {
         Self {
             projection: Projection::Flat,
-            fov: 70.0,
+            fov: UNKNOWN_FOV,
             span: 120.0,
             height: 2.0,
             distance: 15.0,

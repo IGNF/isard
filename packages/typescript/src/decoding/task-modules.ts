@@ -4,7 +4,7 @@
  * texture formats the GPU reads; the task's number, its abort signal and its way to answer before its end.
  */
 
-import { request } from '../util/fetch.ts';
+import { fetchOk } from '../util/fetch.ts';
 import { type RequestRules, type RulesTaker, requestRules, sendRules, setRequestRules } from '../util/requests.ts';
 import type { TextureFormats } from '../wasm/isard_tiles3d.js';
 import { LEAST_KEPT_BYTES, type TaskModules, type TaskResult } from './tasks.ts';
@@ -61,7 +61,7 @@ export const moduleReady = (
 
   if (known) return known;
 
-  const module = async () => (await fromPage) ?? request(moduleUrl(name));
+  const module = async () => (await fromPage) ?? fetchOk(moduleUrl(name));
   const loaded = init({ module_or_path: module() }).then(() => {
     if (rules) sendRules(rules, requestRules());
   });

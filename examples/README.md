@@ -11,9 +11,14 @@ package's tests); and as a web component in [`element/`](element/) (`<isard-map>
 versions do less than the TypeScript one (fewer switches, one file instead of two, no form): start from `main.ts` to
 see all an example does.
 
-In Python, `m.add_raster(…)`, `m.add_lines(…)`… and `m.add("raster", …)`, which takes the kind by its name, add a layer
-kept by its id (`set_data`, replaced when added again); `m.js.add_…(…)` calls the map's own method in the page, for the
-layer as an object to pass on or to call (`set_style`, a swipe), in the order of the other calls.
+In Python, `m.add_circles`, `m.add_lines`, `m.add_fills`, `m.add_extrusions`, `m.add_symbols`,
+`m.add_volumes`, `m.add_tiles3d` and `m.add("raster", …)`,
+which takes the kind by its name, add a layer kept by its id (`set_data`, replaced when added again). The map's other
+methods (`m.add_raster(…)`, `m.add_models(…)`…) and `m.js.add_…(…)` answer the layer as an object to pass on or to call
+(`set_style`, a swipe), in the order of the other calls.
+
+The sample files the examples read are in a repository apart, [isard-data](https://github.com/graffkevin/isard-data), served by
+jsDelivr at a tag: a new file is a commit and a new tag there, the example naming that tag.
 
 [Diagnostics](diagnostics/main.ts) is a tool, not an example to start from: a page that reports what a browser gives
 isard and how the map draws there, to join to an issue.

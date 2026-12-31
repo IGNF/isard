@@ -7,6 +7,7 @@
 
 pub mod drawn;
 
+use super::{HIDDEN, VISIBLE};
 use glam::{DVec2, DVec3};
 use isard_geodesy::crs::{longitude_near, mercator};
 use isard_graphic_engine::renderer::outlines::Band;
@@ -20,10 +21,6 @@ use serde_json::Value;
 
 /// Observers at most
 pub const OBSERVERS: usize = 16;
-/// The color of what is seen, without one given
-const VISIBLE: &str = "#2f9e44";
-/// The color of what is hidden, without one given
-const HIDDEN: &str = "#e03131";
 /// CSS pixels across the cones' outline
 const OUTLINE_WIDTH: f32 = 2.5;
 
@@ -185,25 +182,29 @@ impl Settings {
             .iter()
             .map(|eye| std::array::from_fn(|face| face_view(view, eye.eye, face as u32, eye.near, eye.far)))
             .collect();
-        let observers = self
+        let cones: Vec<Option<Cone>> = self
             .observers
+            .iter()
+            .map(|observer| observer.cone.map(|cone| cone.seen_in(view, observer.position)))
+            .collect();
+        let observers = cones
             .iter()
             .zip(&eyes)
             .zip(&faces)
-            .map(|((observer, eye), faces)| Observed {
+            .map(|((cone, eye), faces)| Observed {
                 eye: eye.eye,
                 range: eye.range,
                 planes: (eye.near, eye.far),
                 per_metre: eye.per_metre,
                 faces: faces.each_ref().map(|face| face.view_proj),
-                cone: observer.cone.map(|cone| (cone.axes(), cone.tangents())),
+                cone: cone.map(|cone| (cone.axes(), cone.tangents())),
             })
             .collect();
         let outline = self.outline.and_then(|color| {
             let mut segments = Vec::new();
 
-            for (observer, eye) in self.observers.iter().zip(&eyes) {
-                if let Some(cone) = &observer.cone {
+            for (cone, eye) in cones.iter().zip(&eyes) {
+                if let Some(cone) = cone {
                     cone.outline(eye.eye, eye.range, &mut segments);
                 }
             }

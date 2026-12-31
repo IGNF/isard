@@ -21,7 +21,7 @@ pub const ICON_COLOR: Range<usize> = 24..28;
 pub const ICON_SIZE: Range<usize> = 28..36;
 /// Height over the ground (metres)
 pub const HEIGHT: usize = 36;
-/// The text's number in the layer (0: none)
+/// The text's number in the layer (an icon alone: that of an empty text)
 pub const TEXT_NUMBER: usize = 37;
 /// The distance within which the same text does not show again (CSS pixels, 0: no limit)
 pub const REPEAT_DISTANCE: usize = 38;

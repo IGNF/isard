@@ -85,7 +85,7 @@ fn french(value: f64) -> String {
     }
 }
 
-/// A line's coordinate as a label: kilometres from a step of 1 km, metres under it
+/// A line's coordinate as a label: kilometres from a step of 1 km, metres under it (a CRS in feet is written so too)
 fn coordinate(value: f64, spacing: f64) -> String {
     if spacing >= 1000.0 {
         format!("{} km", french(value / 1000.0))

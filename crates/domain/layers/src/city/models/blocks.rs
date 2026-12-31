@@ -1,8 +1,7 @@
 //! A model layer's instances cut into blocks of neighbours. The instances are written to the GPU once, block after
 //! block (`InstanceBlocks::order`); a view then tests the blocks, not the instances, and its draws read the runs of the
 //! buffer its blocks hold (`InstanceBlocks::visible`): a view that moves tests a few hundred boxes for a hundred
-//! thousand trees and writes nothing. It is how instanced models are culled elsewhere: a 3D Tiles tile of instances as
-//! a whole, a game engine's instances by clusters.
+//! thousand trees and writes nothing.
 
 use super::Instance;
 use glam::{DVec2, DVec3, DVec4};

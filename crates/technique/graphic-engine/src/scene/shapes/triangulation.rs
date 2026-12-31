@@ -1,5 +1,5 @@
-//! The fill meshes: each polygon triangulated by earcut, its triangles clipped to the grid squares, the prism's bottom
-//! cap and walls added, then the triangles sorted by square (`chunk`).
+//! The fill meshes: each polygon triangulated by earcut, its triangles clipped to the grid squares, for a volume
+//! the prism's bottom cap and walls added (`prisms`), for a fill the triangles sorted by square (`chunk`).
 
 use super::{Polygons, SQUARE, area, polygon_rings};
 use crate::scene::pieces::{Grid, sort_by_square};
@@ -16,7 +16,7 @@ pub struct Vertex {
     pub lo: [f32; 2],
     /// Number of the polygon in the input, until the layer writes its feature there
     pub feature: u32,
-    /// 0: bottom of the prism, 1: top (the flat fill draws only level 1)
+    /// 0: bottom of the prism, 1: top, a fill's only level
     pub level: f32,
 }
 
@@ -39,9 +39,9 @@ impl Vertex {
     }
 }
 
-/// The prism of every polygon: `indices[..top]` is the top cap (also the flat fill), `indices[top..walls]` the
-/// bottom cap, `indices[walls..]` the walls. The top cap uses `vertices[..top_vertices]` only: on flat ground, that
-/// part is all there is to upload
+/// The triangles of every polygon (`triangulate`), or its prism (`prisms`): `indices[..top]` is the top cap, all there
+/// is of a fill, `indices[top..walls]` the bottom cap, `indices[walls..]` the walls. The top cap uses
+/// `vertices[..top_vertices]` only
 #[derive(Default)]
 pub struct Mesh {
     /// The vertices of the top cap first (`..top_vertices`), then those of the bottom cap and of the walls
@@ -163,12 +163,6 @@ pub(super) fn crossings(a: DVec2, b: DVec2, square: f64) -> Vec<f64> {
     t
 }
 
-/// Triangulates the polygons (see the module), cut along the grid of `SQUARE`
-#[must_use]
-pub fn triangulate(polygons: &Polygons) -> Mesh {
-    triangulate_in(polygons, SQUARE)
-}
-
 /// Squares across the extent of a fill layer when it is cut finer (`square_for`)
 pub(super) const CHUNKS_ACROSS: f64 = 16.0;
 /// Finest cut: `SQUARE` halved at most this many times (about 75 m at the equator)
@@ -194,10 +188,17 @@ pub fn square_for(min: DVec2, max: DVec2) -> f64 {
 }
 
 /// Triangulates the polygons (see the module), cut along the grid of `square` (`SQUARE` or a fraction of it by a
-/// power of two)
+/// power of two): what a fill draws
 #[must_use]
-pub fn triangulate_in(polygons: &Polygons, square: f64) -> Mesh {
-    triangulate_with(polygons, square, true)
+pub fn triangulate(polygons: &Polygons, square: f64) -> Mesh {
+    build(polygons, square, false)
+}
+
+/// The prism of every polygon, closed: its triangles (`triangulate`) as the top cap, the same as the bottom cap, and
+/// the walls between them. What a volume draws
+#[must_use]
+pub fn prisms(polygons: &Polygons, square: f64) -> Mesh {
+    build(polygons, square, true)
 }
 
 /// Points of a polygon's pieces cut by the grid looked for among this many vertices added last (`cut_top_cap`)
@@ -214,15 +215,13 @@ struct Wall {
     polygon: u32,
 }
 
-/// Triangulates the polygons as `triangulate_in`; `prism` false: the top cap only (`indices.len() == top`), what a
-/// flat fill draws. The top cap is the same either way.
+/// The mesh of `triangulate`, or that of `prisms` if `prism`: the top cap is the same either way.
 ///
 /// Four steps over the same vertex numbering: (1) each polygon's rings become the top vertices, earcut's triangles
 /// and, for the prism, the walls to build (`top_vertices`); (2) those triangles are clipped to the grid squares, the
 /// top cap (`cut_top_cap`); (3) the bottom cap copies the top one at level 0, turned the other way (`add_bottom_cap`);
 /// (4) the walls are cut at the grid lines and stood on the rings' vertices (`add_walls`).
-#[must_use]
-pub fn triangulate_with(polygons: &Polygons, square: f64, prism: bool) -> Mesh {
+fn build(polygons: &Polygons, square: f64, prism: bool) -> Mesh {
     let square = if square.is_finite() && square > 0.0 {
         square.min(SQUARE)
     } else {
@@ -463,19 +462,17 @@ fn add_walls(mesh: &mut Mesh, walls: Vec<Wall>, lift: u32, square: f64) {
     }
 }
 
-/// The triangles of a fill mesh sorted by square of a grid, the top cap first: only the squares in view are drawn
+/// The triangles of a fill mesh sorted by square of a grid: only the squares in view are drawn
 pub struct Chunks {
     /// The squares the triangles are sorted by
     pub grid: Grid,
-    /// Indices of square `s` in the top cap: `indices[top[s] .. top[s + 1]]`
-    pub top: Vec<u32>,
-    /// The same for the bottom cap and the walls, after the top cap
-    pub rest: Vec<u32>,
+    /// Indices of square `s`: `indices[start[s] .. start[s + 1]]`
+    pub start: Vec<u32>,
 }
 
-/// Sorts the triangles of a mesh cut along `square` (`triangulate_in`) by square, the top cap and the rest each on
-/// their own, keeping their order within a square: triangles of different squares never overlap, so a fill draws the
-/// same. Every triangle lies in its square (a wall on its border), so the squares in view bound what is drawn
+/// Sorts the triangles of a fill mesh cut along `square` (`triangulate`) by square, keeping their order within a
+/// square: triangles of different squares never overlap, so a fill draws the same. Every triangle lies in its square,
+/// so the squares in view bound what is drawn
 #[must_use]
 pub fn chunk(mesh: &mut Mesh, square: f64) -> Chunks {
     let min = (mesh.min / square).floor() * square;
@@ -484,77 +481,25 @@ pub fn chunk(mesh: &mut Mesh, square: f64) -> Chunks {
     } else {
         Grid::over(DVec2::ZERO, DVec2::ZERO, 1.0)
     };
-    let squares = grid.len();
-    let (top, end) = (mesh.top, mesh.indices.len() / 3 * 3);
-    let mut sort = |range: std::ops::Range<usize>| -> Vec<u32> {
-        let triangles = &mesh.indices[range.clone()];
-        let square_of: Vec<u32> = triangles
-            .as_chunks::<3>()
-            .0
-            .iter()
-            .map(|t| {
-                let c = t.iter().map(|&i| mesh.vertices[i as usize].position()).sum::<DVec2>() / 3.0;
+    let triangles = mesh.indices.as_chunks::<3>().0;
+    let square_of: Vec<u32> = triangles
+        .iter()
+        .map(|t| {
+            let c = t.iter().map(|&i| mesh.vertices[i as usize].position()).sum::<DVec2>() / 3.0;
 
-                grid.square(c)
-            })
-            .collect();
-        let (order, start) = sort_by_square(&square_of, squares);
-        let mut sorted = Vec::with_capacity(triangles.len());
+            grid.square(c)
+        })
+        .collect();
+    let (order, start) = sort_by_square(&square_of, grid.len());
+    let mut sorted = Vec::with_capacity(mesh.indices.len());
 
-        for &t in &order {
-            let t = t as usize * 3;
-
-            sorted.extend_from_slice(&triangles[t..t + 3]);
-        }
-        mesh.indices[range.clone()].copy_from_slice(&sorted);
-
-        start.into_iter().map(|s| s * 3 + range.start as u32).collect()
-    };
-    let top_start = sort(0..top);
-    let rest = sort(top..end);
+    for &t in &order {
+        sorted.extend_from_slice(&triangles[t as usize]);
+    }
+    mesh.indices = sorted;
 
     Chunks {
         grid,
-        top: top_start,
-        rest,
+        start: start.into_iter().map(|s| s * 3).collect(),
     }
-}
-
-/// The square of each vertex written into its level after `chunk`: `level + 2 × square`, each vertex its square's own
-/// (one shared by triangles of two squares copied for each), so that a prism takes the heights of the ground under
-/// its square (`2 × square` its bottom, `2 × square + 1` its top). Exact in an f32 up to 2^23 squares
-pub fn levels_by_square(mesh: &mut Mesh, chunks: &Chunks) {
-    let mut copies: Vec<Vertex> = Vec::with_capacity(mesh.vertices.len());
-    // Each vertex's copy in the square last seen using it: (square, copy)
-    let mut copy_of = vec![(u32::MAX, 0u32); mesh.vertices.len()];
-    let ranges =
-        |starts: &[u32]| -> Vec<(usize, usize)> { starts.windows(2).map(|w| (w[0] as usize, w[1] as usize)).collect() };
-    let (top, rest) = (ranges(&chunks.top), ranges(&chunks.rest));
-
-    for (square, (a, b)) in top.iter().zip(&rest).enumerate() {
-        let square = square as u32;
-
-        for at in (a.0..a.1).chain(b.0..b.1) {
-            let index = mesh.indices[at] as usize;
-            let Some(&(seen, copy)) = copy_of.get(index) else {
-                continue;
-            };
-
-            mesh.indices[at] = if seen == square {
-                copy
-            } else {
-                let mut vertex = mesh.vertices[index];
-
-                vertex.level += 2.0 * square as f32;
-                copies.push(vertex);
-
-                let copy = (copies.len() - 1) as u32;
-
-                copy_of[index] = (square, copy);
-
-                copy
-            };
-        }
-    }
-    mesh.vertices = copies;
 }

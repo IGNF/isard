@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { assetUrl } from '../../src/engine-loader.ts';
+import { assetUrl, destroyedEngine } from '../../src/engine-loader.ts';
 
 afterEach(() => {
   delete (globalThis as { isardAssetsUrl?: string }).isardAssetsUrl;
@@ -20,4 +20,14 @@ describe('assetUrl', () => {
     delete (globalThis as { isardAssetsUrl?: string }).isardAssetsUrl;
     expect(String(assetUrl('decoder.page.js', undefined))).toMatch(/\/decoder\.page\.js$/);
   });
+});
+
+test('without an engine, what callers read at once is empty, not undefined', () => {
+  const engine = destroyedEngine({ center: [0, 0], zoom: 1, pitch: 0, bearing: 0 });
+
+  expect(engine.memory()).toHaveLength(0);
+  expect(engine.gpuTimings()).toHaveLength(0);
+  expect(engine.stats()).toEqual([]);
+  expect(engine.localMatrix(2, 48, 0)).toHaveLength(16);
+  expect(engine.metersPerPixel(0, 0)).toBeUndefined();
 });

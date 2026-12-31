@@ -110,13 +110,13 @@ impl<'a> Definition<'a> {
         })
     }
 
-    /// The ellipsoid, if the datum is taken as WGS 84. Of PROJ's named datums, only these three are on its ellipsoid
-    /// or GRS 80
+    /// The ellipsoid, if the datum is taken as WGS 84. Of PROJ's named datums, only these two are: GGRS87, on
+    /// GRS 80 as well, is hundreds of metres away
     fn ellipsoid(&self) -> Result<Ellipsoid, Proj4Error> {
         let datum = self.text("datum");
         let named = match (datum, self.text("ellps")) {
             (Some("WGS84"), _) | (None, Some("WGS84")) => Some(Ellipsoid::WGS84),
-            (Some("NAD83" | "GGRS87"), _) | (None, Some("GRS80")) => Some(Ellipsoid::GRS80),
+            (Some("NAD83"), _) | (None, Some("GRS80")) => Some(Ellipsoid::GRS80),
             (Some(_), _) | (None, Some(_)) => None,
             (None, None) => self.axes()?,
         };
@@ -244,17 +244,17 @@ fn conic(definition: &Definition, ellipsoid: Ellipsoid) -> Result<CrsParameters,
     })
 }
 
-/// The transverse Mercator, its origin on the equator
+/// The transverse Mercator, its origin brought to the equator
 fn transverse(definition: &Definition, ellipsoid: Ellipsoid) -> Result<CrsParameters, Proj4Error> {
-    if definition.number("lat_0", 0.0)? != 0.0 {
-        return Err(Proj4Error::Parameter("lat_0".to_owned()));
-    }
+    let k0 = definition.scale()?;
+    let (x0, y0) = definition.false_origin()?;
+    let lat0 = definition.number("lat_0", 0.0)?;
 
     Ok(CrsParameters::Transverse {
         ellipsoid,
         lon0: definition.number("lon_0", 0.0)?,
-        k0: definition.scale()?,
-        false_origin: definition.false_origin()?,
+        k0,
+        false_origin: (x0, Transverse::northing_from_equator(ellipsoid, lat0, k0, y0)),
     })
 }
 
@@ -325,6 +325,30 @@ fn web_mercator(definition: &Definition) -> Result<CrsParameters, Proj4Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_transverse_mercator_whose_origin_is_not_on_the_equator_is_read_as_proj_reads_it() {
+        // Ireland (EPSG:2157) at Dublin, Portugal (EPSG:3763) at Lisbon: `cs2cs` of PROJ
+        for (definition, (lon, lat), (x, y)) in [
+            (
+                "+proj=tmerc +lat_0=53.5 +lon_0=-8 +k=0.99982 +x_0=600000 +y_0=750000 +ellps=GRS80 +units=m",
+                (-6.26, 53.35),
+                (715_845.936_041, 734_720.330_969),
+            ),
+            (
+                "+proj=tmerc +lat_0=39.6682583333333 +lon_0=-8.13310833333333 +k=1 +x_0=0 +y_0=0 +ellps=GRS80",
+                (-9.14, 38.72),
+                (-87_567.122_906, -104_793.555_376),
+            ),
+        ] {
+            let Some(Crs::Projected(projection)) = parameters(definition).unwrap().crs() else {
+                panic!("{definition}: a projection");
+            };
+            let at = projection.forward(lon, lat);
+
+            assert!((at.x - x).abs() < 2e-6 && (at.y - y).abs() < 2e-6, "{definition}: {at}");
+        }
+    }
 
     #[test]
     fn lambert_93_as_its_code_gives() {

@@ -185,7 +185,6 @@ fn tile_task(c: &mut Criterion) {
         version: 0,
         key: tile_key(14, 8297, 5634),
         deepest: 14,
-        prism: false,
         with_source: false,
         restyle: false,
         labels_alone: false,

@@ -340,7 +340,7 @@ impl Material {
             (Self::Blocks { .. }, Pass::Depth) => &DEPTH,
             (Self::Blocks { .. }, Pass::Lights) => &LIGHTS,
             // The fills of a vector style and of a fill layer, into the frame, and by the same step from the page's view
-            // into a composed page of the ground (`draping`)
+            // into a composed page of the ground (`ground_pages`)
             (Self::TileFills { under: true }, Pass::Offscreen) => &UNDER_FILLS,
             (Self::TileFills { .. } | Self::Fills, Pass::Color | Pass::Offscreen) => &FLAT_FILLS,
             // The lines of a vector style, likewise

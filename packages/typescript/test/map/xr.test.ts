@@ -1,7 +1,9 @@
 /** An immersive session with a fake WebXR: the controllers' rays handed to the engine, a trigger, a hand gripping, the
  * map laid on a surface in AR */
 import { afterAll, describe, expect, test } from 'bun:test';
-import { openGlDepth, startXR, withXrAdapters, type XRSelectEvent, xrSupported } from '../../src/map/xr.ts';
+import { startXR, withXrAdapters, type XRSelectEvent, xrSupported } from '../../src/map/xr.ts';
+import { webglDepth } from '../../src/util/clip-depth.ts';
+import type { Engine } from '../../src/wasm/isard_webgpu.js';
 
 type Listener = (event: unknown) => void;
 
@@ -87,6 +89,7 @@ afterAll(() => {
 /** An engine drawing a session's frames through WebGPU: `draw` gets each frame's placement and rays */
 const gpuEngine = (draw: (placement: Float64Array, rays: Float64Array) => void) => ({
   gpuDevice: () => ({}),
+  requestPickXr: () => 0,
   endXr: () => undefined,
   renderXrTexture: (...args: unknown[]) => {
     const [placement, rays] = args.slice(7) as [Float64Array, Float64Array];
@@ -104,7 +107,7 @@ describe('immersive session', () => {
     const engine = gpuEngine((placement, rays) => drawn.push({ placement: [...placement], rays: [...rays] }));
     const xr = await startXR(
       {
-        engine: () => engine,
+        engine: () => engine as unknown as Engine,
         center: () => [2.35, 48.85],
         elevationAt: () => 35,
         pause: () => undefined,
@@ -173,7 +176,7 @@ describe('immersive session', () => {
     const engine = gpuEngine((placement, rays) => drawn.push([...placement, ...rays.slice(-7)]));
     const xr = await startXR(
       {
-        engine: () => engine,
+        engine: () => engine as unknown as Engine,
         center: () => [2.35, 48.85],
         elevationAt: () => 35,
         pause: () => undefined,
@@ -232,7 +235,7 @@ describe('immersive session', () => {
     };
     const xr = await startXR(
       {
-        engine: () => engine,
+        engine: () => engine as unknown as Engine,
         center: () => [2.35, 48.85],
         elevationAt: () => 35,
         pause: () => undefined,
@@ -302,7 +305,7 @@ describe('immersive session', () => {
       };
       const xr = await startXR(
         {
-          engine: () => engine,
+          engine: () => engine as unknown as Engine,
           center: () => [2.35, 48.85],
           elevationAt: () => 35,
           pause: () => undefined,
@@ -334,7 +337,7 @@ describe('immersive session', () => {
 
   test('a session whose layer or space cannot be made is ended, not left in the headset', async () => {
     const host = {
-      engine: () => gpuEngine(() => undefined),
+      engine: () => gpuEngine(() => undefined) as unknown as Engine,
       center: (): [number, number] => [0, 0],
       elevationAt: () => undefined,
       pause: () => undefined,
@@ -398,7 +401,7 @@ describe('immersive session', () => {
     await expect(
       startXR(
         {
-          engine: () => gpuEngine(() => undefined),
+          engine: () => gpuEngine(() => undefined) as unknown as Engine,
           center: () => [0, 0],
           elevationAt: () => undefined,
           pause: (p) => paused.push(p),
@@ -414,7 +417,8 @@ describe('immersive session', () => {
 
   test('a browser that does not bind WebXR to WebGPU: no session, said so', async () => {
     const host = {
-      engine: () => ({ gpuDevice: () => ({}), renderXrTexture: () => false, endXr: () => undefined }),
+      engine: () =>
+        ({ gpuDevice: () => ({}), renderXrTexture: () => false, endXr: () => undefined }) as unknown as Engine,
       center: (): [number, number] => [0, 0],
       elevationAt: () => undefined,
       pause: () => undefined,
@@ -458,7 +462,7 @@ describe('immersive session', () => {
       0,
     ];
 
-    openGlDepth(webGpu).forEach((value, k) => {
+    Array.from(webGpu, webglDepth(webGpu)).forEach((value, k) => {
       expect(value).toBeCloseTo(openGl[k] ?? Number.NaN, 9);
     });
   });

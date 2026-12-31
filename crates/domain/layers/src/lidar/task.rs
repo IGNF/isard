@@ -16,6 +16,7 @@ use super::files::lidar_hd::{self, Tile};
 use super::frame::PositionGrid;
 use super::points::Layout;
 use super::potree;
+use crate::task_words::{bytes_of, push_bytes};
 #[cfg(any(feature = "laz", test))]
 use isard_system::{Fetch, FetchError, IntoBytes, Request};
 use isard_system::{Output, Priority, Task};
@@ -403,6 +404,8 @@ pub enum Loaded {
     Vertices(Vertices),
     /// Nothing at its URL (204, 404, 410): a normal absence
     Missing,
+    /// What came does not decode (why): not asked again, the same bytes would come
+    Unreadable(String),
     /// A URL the page's rules refuse (`setAllowedOrigins`): never asked again
     Refused,
     /// The server asked for fewer requests (429, 503): asked again later, the requests slowed down
@@ -416,6 +419,7 @@ const VERTICES: u64 = 2;
 const MISSING: u64 = 3;
 const REFUSED: u64 = 4;
 const THROTTLED: u64 = 5;
+const UNREADABLE: u64 = 6;
 
 impl Loaded {
     /// In one buffer of words, for a thread or a worker to hand over: its kind, then a document's length and bytes, the
@@ -443,6 +447,13 @@ impl Loaded {
             }
             Self::Vertices(vertices) => vertices.words,
             Self::Missing => Box::new([MISSING]),
+            Self::Unreadable(why) => {
+                let mut out = vec![UNREADABLE, why.len() as u64];
+
+                push_bytes(&mut out, why.as_bytes());
+
+                out.into()
+            }
             Self::Refused => Box::new([REFUSED]),
             Self::Throttled => Box::new([THROTTLED]),
         }
@@ -466,7 +477,9 @@ impl Loaded {
         let length = |at: usize| usize::try_from(*words.get(at).ok_or_else(cut)?).map_err(|_| cut());
 
         match words.first() {
-            Some(&CHILDREN) => Ok(Self::Children(bytes_of(&words[2..], length(1)?)?.to_vec())),
+            Some(&CHILDREN) => Ok(Self::Children(
+                bytes_of(&words[2..], length(1)?).ok_or_else(cut)?.to_vec(),
+            )),
             Some(&FILES) => {
                 let mut files = Vec::new();
                 let mut rest = &words[2..];
@@ -476,7 +489,8 @@ impl Loaded {
                         return Err(cut());
                     };
                     let url_length = usize::try_from(*url_length).map_err(|_| cut())?;
-                    let url = std::str::from_utf8(bytes_of(after, url_length)?).map_err(|e| e.to_string())?;
+                    let url =
+                        std::str::from_utf8(bytes_of(after, url_length).ok_or_else(cut)?).map_err(|e| e.to_string())?;
 
                     files.push(PointCloudFile {
                         url: url.to_owned(),
@@ -490,29 +504,19 @@ impl Loaded {
             Some(&VERTICES) => {
                 let length = length(1)?;
 
-                bytes_of(&words[2..], length)?;
+                bytes_of(&words[2..], length).ok_or_else(cut)?;
 
                 Ok(Self::Vertices(Vertices { words, length }))
             }
             Some(&MISSING) => Ok(Self::Missing),
+            Some(&UNREADABLE) => Ok(Self::Unreadable(
+                String::from_utf8_lossy(bytes_of(&words[2..], length(1)?).ok_or_else(cut)?).into_owned(),
+            )),
             Some(&REFUSED) => Ok(Self::Refused),
             Some(&THROTTLED) => Ok(Self::Throttled),
             _ => Err("a point cloud's task: an output not known".to_owned()),
         }
     }
-}
-
-/// `bytes` appended to `words`, the last word padded with zeros
-fn push_bytes(words: &mut Vec<u64>, bytes: &[u8]) {
-    let start = words.len();
-
-    words.resize(start + bytes.len().div_ceil(8), 0);
-    bytemuck::cast_slice_mut::<u64, u8>(&mut words[start..])[..bytes.len()].copy_from_slice(bytes);
-}
-
-/// The first `length` bytes of `words`
-fn bytes_of(words: &[u64], length: usize) -> Result<&[u8], String> {
-    bytemuck::cast_slice::<u64, u8>(words).get(..length).ok_or_else(cut)
 }
 
 #[cfg(any(feature = "laz", test))]
@@ -522,7 +526,7 @@ fn bytes_of(words: &[u64], length: usize) -> Result<&[u8], String> {
 ///
 /// # Errors
 ///
-/// `input` is not a task's, the download failed (an error status, no answer, aborted), or what came does not decode
+/// `input` is not a task's, or the download failed (an error status, no answer, aborted)
 pub async fn download_and_decode<F: Fetch<Body: IntoBytes>>(fetch: &F, input: &[u8]) -> Output {
     let task = PointCloudTask::from_bytes(input)?;
     let loaded = match load(fetch, &task).await {
@@ -530,7 +534,7 @@ pub async fn download_and_decode<F: Fetch<Body: IntoBytes>>(fetch: &F, input: &[
         Err(Failed::Fetch(FetchError::Refused)) => Loaded::Refused,
         Err(Failed::Fetch(error)) if error.is_throttled() => Loaded::Throttled,
         Err(Failed::Fetch(error)) => return Err(format!("{}: {error}", task.url())),
-        Err(Failed::Decode(error)) => return Err(format!("{}: {error}", task.url())),
+        Err(Failed::Decode(why)) => Loaded::Unreadable(format!("{}: {why}", task.url())),
     };
 
     Ok(loaded.to_words())
@@ -790,5 +794,25 @@ mod tests {
         assert_eq!(cut, Ok(Loaded::Children(b"234".to_vec())), "the whole file cut");
         assert_eq!(requests[0].range, Some(2..5));
         assert_eq!(requests[0].priority, Priority::High);
+    }
+
+    #[test]
+    fn a_node_that_does_not_decode_is_not_a_failure_to_try_again() {
+        let node = PointCloudTask::Node(NodeTask {
+            url: "https://a.test/r.laz".to_owned(),
+            range: None,
+            points: NodePoints::LasFile,
+            grid: Box::new(grid()),
+            urgent: false,
+        });
+        let answers = Answers(
+            RefCell::new(vec![Ok(Some(b"no LAS file".to_vec()))]),
+            RefCell::default(),
+        );
+        let output = now(download_and_decode(&answers, &node.to_bytes()));
+
+        assert!(
+            matches!(Loaded::from_output(output), Ok(Loaded::Unreadable(why)) if why.starts_with("https://a.test/r.laz: "))
+        );
     }
 }

@@ -14,8 +14,6 @@ pub(super) const SOURCE_TILES: usize = 64;
 /// A summer evening, 21 June 2026 at 17:30 UTC (milliseconds since 1970): the sun in the west, some 18° up over
 /// Grenoble
 const SUMMER_EVENING: f64 = 1_782_063_000_000.0;
-/// The shadows' opacity (the SDK's default)
-const SHADOWS: f32 = 0.35;
 
 /// The application's sun, as the SDK's `setSun({ date })` sets it: where it stands on a summer evening over `center`
 /// (longitude, latitude), the first view's (azimuth, altitude, degrees), the shadows' opacity and the night under it
@@ -23,7 +21,12 @@ pub(super) fn sun([lon, lat]: [f64; 2]) -> (f64, f64, f32, f32) {
     let sun = isard_map::time::sun::position(SUMMER_EVENING, lon, lat);
     let night = isard_map::time::sun::night(sun.altitude) as f32;
 
-    (sun.azimuth, sun.altitude, SHADOWS * (1.0 - night), night)
+    (
+        sun.azimuth,
+        sun.altitude,
+        isard_map::time::sun::SHADOWS_OPACITY as f32 * (1.0 - night),
+        night,
+    )
 }
 /// The page's background (the SDK's default)
 pub(super) const BACKGROUND: [f32; 3] = [0.949, 0.949, 0.941];

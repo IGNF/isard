@@ -232,7 +232,17 @@ impl ReliefSource {
                 let url = at(template);
 
                 match downloads.bytes(&url, shared).await? {
-                    Some(bytes) => grid::read(&bytes).map(Some).map_err(|e| unreadable(&url, &e)),
+                    Some(bytes) => {
+                        let mut heights = grid::read(&bytes).map_err(|e| unreadable(&url, &e))?;
+
+                        // Before it is composed: the altitudes under it would hide its no-data, and the pixels around
+                        // mixed with it would stay as pits
+                        if self.composed {
+                            altitudes::mark_no_data(&mut heights, altitudes::no_data(&self.body));
+                        }
+
+                        Ok(Some(heights))
+                    }
                     None => Ok(None),
                 }
             }

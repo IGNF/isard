@@ -69,6 +69,14 @@ impl Request {
     }
 }
 
+/// The `Range` header asking for the bytes of `range`, whose last one it names; one byte at least
+#[must_use]
+pub fn range_header(range: &Range<u64>) -> String {
+    let last = range.end.saturating_sub(1).max(range.start);
+
+    format!("bytes={}-{last}", range.start)
+}
+
 /// The browser's Fetch Priority of a request. Besides ordering, an explicit one keeps Firefox from holding a fetch back
 /// while another request of the page is pending (`network.http.throttle.enable`)
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

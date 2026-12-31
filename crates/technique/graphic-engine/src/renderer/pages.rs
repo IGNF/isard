@@ -85,15 +85,14 @@ impl Pool {
         Ok(Self::of(gpu.array(format, side.max(1), slots as u32)?, side, slots))
     }
 
-    /// A pool of `slots` slots (2 at least: an array of one layer is seen as a plain image) of `side` texels in RGBA8
-    /// that passes draw into (`Gpu::target_layers`), with their mipmaps (drawn after each pass into a slot), made in
-    /// `gpu`'s memory, empty: composed pages
+    /// A pool of `slots` slots (one at least) of `side` texels in RGBA8 that passes draw into (`Gpu::target_layers`),
+    /// with their mipmaps (drawn after each pass into a slot), made in `gpu`'s memory, empty: composed pages
     ///
     /// # Errors
     ///
     /// A pool past the GPU's targets
     pub fn targets(gpu: &dyn Gpu, side: u32, slots: usize) -> Result<Self, String> {
-        let slots = slots.clamp(2, usize::from(u16::MAX));
+        let slots = slots.clamp(1, usize::from(u16::MAX));
         let image = gpu.target_layers(TargetFormat::Colors, (side.max(1), side.max(1)), slots as u32, true)?;
 
         Ok(Self::of(image, side, slots))
@@ -227,6 +226,19 @@ impl Pool {
                 let (tile_min, tile_max) = bounds(tile);
 
                 tile_min.x > max.x || tile_min.y > max.y || tile_max.x < min.x || tile_max.y < min.y
+            })
+        })
+    }
+
+    /// Whether no tile that entered or left since `generation` covers `tile` or lies in it: a page of `tile` shows no
+    /// other. None when they are not all known any more
+    #[must_use]
+    pub fn unchanged_over(&self, generation: u64, (z, x, y): Tile) -> Option<bool> {
+        self.changed_since(generation).map(|mut tiles| {
+            tiles.all(|(other_z, other_x, other_y)| {
+                let shared = z.min(other_z);
+
+                (x >> (z - shared), y >> (z - shared)) != (other_x >> (other_z - shared), other_y >> (other_z - shared))
             })
         })
     }
@@ -446,6 +458,10 @@ mod tests {
             pool.changed_outside(after, (DVec2::new(0.6, 0.0), DVec2::ONE)),
             Some(true)
         );
+        // The tile beside `a`, sharing its edge, shows nothing of it; the one over it and those in it do
+        assert_eq!(pool.unchanged_over(after, b), Some(true));
+        assert_eq!(pool.unchanged_over(after, (2, 0, 0)), Some(false));
+        assert_eq!(pool.unchanged_over(after, (5, 3, 1)), Some(false));
         // Copied again in place: a change, its time kept
         let refreshed = pool.generation();
 

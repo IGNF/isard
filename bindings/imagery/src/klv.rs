@@ -2,6 +2,8 @@
 //! camera, the camera at a time of the video. The packets and the cameras cross as JSON, the facade reading them back
 //! (`imagery/module.api.ts`)
 
+use std::cell::RefCell;
+
 use isard_layers::imagery::klv::{self, KlvFrame};
 use isard_layers::imagery::projector::ProjectorCamera;
 use wasm_bindgen::prelude::*;
@@ -11,17 +13,29 @@ fn json(value: &impl serde::Serialize) -> String {
     serde_json::to_string(value).unwrap_or_else(|_| "null".to_owned())
 }
 
-/// The page's function giving the relief's altitude at a position (`[lon, lat]`), as the cameras ask it
-fn ground(at: Option<&js_sys::Function>) -> Option<impl Fn([f64; 2]) -> Option<f64>> {
-    at.map(|at| {
-        move |[lon, lat]: [f64; 2]| {
-            let lon_lat = js_sys::Array::of2(&lon.into(), &lat.into());
+/// The camera `camera` makes, as JSON, with the page's function giving the relief's altitude at a position (`[lon,
+/// lat]`); what that function threw, if it did
+fn aimed(
+    ground_at: Option<&js_sys::Function>,
+    camera: impl FnOnce(Option<&dyn Fn([f64; 2]) -> Option<f64>>) -> Option<ProjectorCamera>,
+) -> Result<String, JsValue> {
+    let Some(ground_at) = ground_at else {
+        return Ok(json(&camera(None)));
+    };
+    let thrown = RefCell::new(None);
+    let made = camera(Some(&|[lon, lat]| {
+        let lon_lat = js_sys::Array::of2(&lon.into(), &lat.into());
 
-            at.call1(&JsValue::NULL, &lon_lat)
-                .ok()
-                .and_then(|altitude| altitude.as_f64())
+        match ground_at.call1(&JsValue::NULL, &lon_lat) {
+            Ok(altitude) => altitude.as_f64(),
+            Err(error) => {
+                thrown.borrow_mut().get_or_insert(error);
+                None
+            }
         }
-    })
+    }));
+
+    thrown.into_inner().map_or_else(|| Ok(json(&made)), Err)
 }
 
 /// The KLV packets (MISB ST 0601) of a drone video's metadata: the video's own MPEG-TS file (its metadata's stream,
@@ -43,7 +57,7 @@ pub fn parse_klv(#[cfg_attr(isard_api, api(ts = "ArrayBuffer | Uint8Array"))] da
 ///
 /// # Errors
 ///
-/// Throws when `frame` is not a packet
+/// Throws when `frame` is not a packet, and what `groundAt` throws
 #[cfg_attr(
     isard_api,
     api(
@@ -62,14 +76,10 @@ pub fn parse_klv(#[cfg_attr(isard_api, api(ts = "ArrayBuffer | Uint8Array"))] da
 pub fn klv_camera(
     #[cfg_attr(isard_api, api(ts = "KlvFrame", json))] frame: &str,
     #[cfg_attr(isard_api, api(ts = "(lonLat: LonLat) => number | undefined"))] ground_at: Option<js_sys::Function>,
-) -> Result<String, JsError> {
-    let frame: KlvFrame = serde_json::from_str(frame)?;
-    let ground = ground(ground_at.as_ref());
+) -> Result<String, JsValue> {
+    let frame: KlvFrame = serde_json::from_str(frame).map_err(JsError::from)?;
 
-    Ok(json(&klv::camera(
-        &frame,
-        ground.as_ref().map(|g| g as &dyn Fn([f64; 2]) -> Option<f64>),
-    )))
+    aimed(ground_at.as_ref(), |ground| klv::camera(&frame, ground))
 }
 
 /// The camera at `seconds` of the video of `frames` (`parseKlv`): between the two packets round it,
@@ -77,7 +87,7 @@ pub fn klv_camera(
 ///
 /// # Errors
 ///
-/// Throws when `frames` are not packets
+/// Throws when `frames` are not packets, and what `groundAt` throws
 #[cfg_attr(
     isard_api,
     api(
@@ -97,14 +107,8 @@ pub fn klv_camera_at(
     #[cfg_attr(isard_api, api(ts = "readonly KlvFrame[]", json))] frames: &str,
     seconds: f64,
     #[cfg_attr(isard_api, api(ts = "(lonLat: LonLat) => number | undefined"))] ground_at: Option<js_sys::Function>,
-) -> Result<String, JsError> {
-    let frames: Vec<KlvFrame> = serde_json::from_str(frames)?;
-    let ground = ground(ground_at.as_ref());
-    let camera: Option<ProjectorCamera> = klv::camera_at(
-        &frames,
-        seconds,
-        ground.as_ref().map(|g| g as &dyn Fn([f64; 2]) -> Option<f64>),
-    );
+) -> Result<String, JsValue> {
+    let frames: Vec<KlvFrame> = serde_json::from_str(frames).map_err(JsError::from)?;
 
-    Ok(json(&camera))
+    aimed(ground_at.as_ref(), |ground| klv::camera_at(&frames, seconds, ground))
 }

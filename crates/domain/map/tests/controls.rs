@@ -79,7 +79,7 @@ fn keys_ask_for_the_pages_camera() {
 
     for case in controls["keys"].as_array().unwrap() {
         let key = Key::named(case["key"].as_str().unwrap()).expect("a key");
-        let asked = key.camera(case["shift"].as_bool().unwrap(), pose);
+        let asked = key.camera(case["shift"].as_bool().unwrap(), pose, None);
         let page = &case["asked"];
         let center = page.get("center").map(numbers);
         let pairs = [
@@ -186,7 +186,7 @@ fn the_street_level_eye_flies_as_on_the_page() {
         let (direction, seconds) = controls.step(1000.0 + i as f64 * FRAME).fly.expect("a step");
 
         assert_eq!(direction, DVec3::new(1.0, 0.0, 1.0));
-        at = flown(at, direction, seconds, &recorded_body());
+        at = flown(at, direction, seconds, &recorded_body(), 0.0);
         for (ours, theirs) in [at.0.lon, at.0.lat, at.1.height].into_iter().zip(numbers(recorded)) {
             close(ours, theirs, &format!("eye {i}"));
         }
@@ -237,7 +237,7 @@ fn shift_pressed_mid_flight_speeds_it_up_at_once_as_on_the_page() {
 
         let (direction, seconds) = controls.step(1000.0 + i as f64 * FRAME).fly.expect("a step");
 
-        at = flown(at, direction, seconds, &recorded_body());
+        at = flown(at, direction, seconds, &recorded_body(), 0.0);
         for (ours, theirs) in [at.0.lon, at.0.lat, at.1.height].into_iter().zip(numbers(recorded)) {
             close(ours, theirs, &format!("eye {i}"));
         }

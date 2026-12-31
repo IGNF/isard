@@ -101,10 +101,13 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
     this.loaded.catch(() => undefined);
     // As the style; the sprites that did not load are reported by `VectorTiles`
     this.sprites = hasPatterns.then((some) => (some ? context.addSprites() : undefined)).catch(() => undefined);
-    context.layers.push(vector);
+    context.layers.add(vector);
     // The engine streams the tiles once the style is known (its source's deepest level)
     this.refresh();
-    context.stopWith(vector, () => this.inFlight.abortAll());
+    context.stopWith(vector, () => {
+      this.inFlight.abortAll();
+      context.forgetLayerKey(this.key);
+    });
   }
 
   styled(): Promise<void> {

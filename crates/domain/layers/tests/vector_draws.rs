@@ -43,8 +43,8 @@ struct Layer {
     tiles: Vec<Tile>,
 }
 
-/// Tile `at` of `file` (a recording of source tile `source`) cut under `style`, its prisms built or not, uploaded
-fn tile(gpu: &dyn Gpu, style: &Style, (source, at, file): ([u32; 3], [u32; 3], &str), prism: bool) -> Tile {
+/// Tile `at` of `file` (a recording of source tile `source`) cut under `style`, uploaded
+fn tile(gpu: &dyn Gpu, style: &Style, (source, at, file): ([u32; 3], [u32; 3], &str)) -> Tile {
     let at = TileAt {
         z: at[0] as u8,
         x: at[1],
@@ -53,7 +53,7 @@ fn tile(gpu: &dyn Gpu, style: &Style, (source, at, file): ([u32; 3], [u32; 3], &
         deepest: 18,
         covered: &[],
     };
-    let prepared = prepare(style, &gunzipped(file), at, RoofMode::Data, prism).expect("a tile");
+    let prepared = prepare(style, &gunzipped(file), at, RoofMode::Data).expect("a tile");
     let words = pack(&prepared, &isard_layers::labels::tile::TileLabels::default(), None);
     let packed = Packed::read(&words).expect("packed");
     let ready = packed.ready().expect("ready");
@@ -76,7 +76,7 @@ fn tile(gpu: &dyn Gpu, style: &Style, (source, at, file): ([u32; 3], [u32; 3], &
 }
 
 /// The layer of the style layers of `style` holding `tiles`
-fn layer(gpu: &dyn Gpu, style: &str, tiles: &[([u32; 3], [u32; 3], &str)], prism: bool) -> Layer {
+fn layer(gpu: &dyn Gpu, style: &str, tiles: &[([u32; 3], [u32; 3], &str)]) -> Layer {
     let drawn = drawn_layers(style);
     let parsed = Style::parse(&Json::Array(drawn.clone()).to_string()).expect("a style");
     let own: Vec<StyleJson> = drawn
@@ -86,7 +86,7 @@ fn layer(gpu: &dyn Gpu, style: &str, tiles: &[([u32; 3], [u32; 3], &str)], prism
     let rules = rules(&own, &[]).expect("rules");
 
     Layer {
-        tiles: tiles.iter().map(|&case| tile(gpu, &parsed, case, prism)).collect(),
+        tiles: tiles.iter().map(|&case| tile(gpu, &parsed, case)).collect(),
         rules,
     }
 }
@@ -167,7 +167,7 @@ fn cases() -> Json {
         ([12, 2123, 1474], [12, 2123, 1474], alps),
     ];
     let all = (true, true, true);
-    let mut flat = layer(&gpu, liberty, &liberty_tiles, false);
+    let mut flat = layer(&gpu, liberty, &liberty_tiles);
     let mut plan = layer(
         &gpu,
         plan,
@@ -175,7 +175,6 @@ fn cases() -> Json {
             (source, source, paris_plan),
             (source, [18, 132_776, 90_184], paris_plan),
         ],
-        false,
     );
     let mut empty = layer(
         &gpu,
@@ -185,7 +184,6 @@ fn cases() -> Json {
             ([1, 1, 0], [1, 1, 0], world),
             ([14, 8320, 5945], [16, 33281, 23782], sea),
         ],
-        false,
     );
 
     json!({

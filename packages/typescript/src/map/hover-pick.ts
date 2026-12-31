@@ -1,6 +1,6 @@
 /**
  * The picking of what is under a point, without stalling the GPU: the engine draws its picking pass at once, its
- * answer is read on a later frame, when the GPU is done. For 'hoverfeature' (the latest request only) and for
+ * answer is read on a later frame, when the GPU is done. For 'hoverfeature' (`HoverPick`) and for
  * `map.pick` (`pickOnce`).
  */
 
@@ -50,10 +50,14 @@ export interface HoverPicking {
   layers?: readonly Layer[];
 }
 
-/** The hover picking of a map: one request in flight at most, the latest */
+/** The hover picking of a map: one request in flight at most. The points given meanwhile wait for its answer, the
+ * latest kept: replacing the request at every frame, a pointer that never stops would get no answer from a GPU slower
+ * than a frame */
 export class HoverPick {
   /** Stops waiting for the answer of the request in flight */
-  private stop: () => void = () => undefined;
+  private stop: (() => void) | undefined;
+  /** What to ask once the request in flight is answered */
+  private next: [point: Point, picking: HoverPicking] | undefined;
 
   /** `engine`: the map's engine of the moment; `answer`: called with what the engine found */
   constructor(
@@ -62,21 +66,32 @@ export class HoverPick {
   ) {}
 
   /** Asks the engine what is under the pointer; its answer, read without waiting for the GPU, comes on a later frame */
-  request(point: Point, { radius = 0, layers }: HoverPicking): void {
+  request(point: Point, picking: HoverPicking): void {
+    if (this.stop) {
+      this.next = [point, picking];
+
+      return;
+    }
+
+    const { radius = 0, layers } = picking;
     const only = layers && Uint32Array.from(layers.map((l) => l.id));
     const id = this.engine().requestPick(point[0], point[1], radius, only);
 
-    // A new request replaces the one awaited; the engine that cannot pick gives none
-    this.cancel();
+    // The engine that cannot pick gives none
     if (!id) return;
     this.stop = pollAnswer(this.engine, id, (result) => {
+      const { next } = this;
+
+      this.cancel();
+      if (next) this.request(...next);
       if (result) this.answer(result);
     });
   }
 
-  /** Stops waiting for the answer: another request, the pointer gone, the engine lost or the map destroyed */
+  /** Stops waiting for the answer and asks nothing more: the pointer gone, the engine lost or the map destroyed */
   cancel(): void {
-    this.stop();
-    this.stop = () => undefined;
+    this.stop?.();
+    this.stop = undefined;
+    this.next = undefined;
   }
 }

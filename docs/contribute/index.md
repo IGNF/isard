@@ -13,8 +13,9 @@ these pages say how to work on it.
    the projections and the geoid for a geodesist, their acceptance test against PROJ. **[The host contract
    (draft)](./host-contract)**: what a renderer or a host's own 3D engine implements to draw isard's scene.
    **[the architecture decisions](./decisions)**: the crates, the shared notions, the rules that go with them.
-5. **[Visual tests](./visual-tests)**: how the examples are drawn and compared, reading a failure, updating a picture.
-6. **[A pull request](./pull-request)**: from a branch to `main`, the checks, the review.
+5. **[Debugging, and running one test](./debugging)**: where an error shows, how to stop in the code.
+6. **[Visual tests](./visual-tests)**: how the examples are drawn and compared, reading a failure, updating a picture.
+7. **[A pull request](./pull-request)**: from a branch to `main`, the checks, the review.
 
 ## What to know first
 
@@ -27,6 +28,8 @@ these pages say how to work on it.
   pictures of the same scenes (`cargo test`).
 - **Performance is a requirement.** A change of the drawing, the workers or the data path is measured before and after
   (`bun run perf`), and the build fails when a module grows past its size budget.
-- **Every example four times.** TypeScript, React, Python and a web component, kept in step by the visual tests.
+- **Every example up to four times.** TypeScript, React, Python and a web component. The visual tests compare the Python
+  and web component versions with the TypeScript one's picture; the React version is only compiled: open it after a
+  change of its example.
 - **`main` is always releasable.** Changes reach it through pull requests whose checks pass; raising the version is
   the release.

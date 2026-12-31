@@ -44,7 +44,7 @@ Reread the section in `CONTRIBUTING.md` (it is authoritative) and go through the
   changes directly, without a deprecated shim or a v2.
 
 A new visible feature: tests, a docs page, an example in four versions (TypeScript, React, Python,
-web component) that the visual tests compare. `CHANGELOG.md` under `[Unreleased]`. The site's docs up to date: skill
+web component) that the visual tests compare (React's is only compiled: open it). `CHANGELOG.md` under `[Unreleased]`. The site's docs up to date: skill
 `docs-up-to-date`, and after the merge, check that the site was redeployed.
 
 A conflict on `CHANGELOG.md` after another PR's merge: `bun run setup:git` once per clone, and git

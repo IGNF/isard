@@ -482,6 +482,11 @@ fn gather(chunks: &[Chunk], depth: usize) -> Result<Gathered, Error> {
         for level in 0..depth {
             let offsets = chunk.offsets.get(level).ok_or(Error::Layout)?;
             let rows = offsets.get(first..=end).ok_or(Error::Layout)?;
+
+            if rows[0] < 0 || rows.windows(2).any(|w| w[1] < w[0]) {
+                return Err(Error::Layout);
+            }
+
             let out_level = &mut out.offsets[level];
             let base = *out_level.last().unwrap_or(&0) as i32 - rows[0];
 
@@ -569,6 +574,28 @@ fn as_kind(encoding: Encoding, levels: Vec<Vec<u32>>, rows: usize, kind: Kind) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn offsets_that_go_back_or_below_0_are_an_error() {
+        for offsets in [[0, 3, 1], [-1, 1, 3]] {
+            let chunk = Chunk {
+                length: 2,
+                offsets: vec![&offsets],
+                coordinates: Coordinates::Interleaved {
+                    values: &[0.0; 6],
+                    size: 2,
+                    z: false,
+                },
+                valid: None,
+            };
+
+            assert_eq!(
+                read(Encoding::LineString, &[chunk], Kind::Lines),
+                Err(Error::Layout),
+                "{offsets:?}"
+            );
+        }
+    }
 
     #[test]
     fn two_chunks_of_polygons_gathered_from_0() {

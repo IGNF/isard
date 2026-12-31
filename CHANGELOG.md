@@ -7,6 +7,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Breaking changes
 
+- A striped GeoTIFF whose overviews are tiled (`gdaladdo` on GDAL's default file) is refused with an error. It was
+  drawn from its first overview, at half its resolution, without a word. Make it a COG: `gdal_translate -of COG in.tif
+  out.tif`.
+- Credits (`attribution`, `customAttribution`, a server's) keep the elements MapLibre allows: links, images and simple
+  text styles. Scripts, event handlers, `style` attributes and `data:` images are dropped.
+- `ground_offset`, `in_triangle` and `BLEND_STEPS` are no longer declared before a custom layer's WGSL: a shader that
+  uses them writes them.
 - **The widgets are in `isard/ui`**, in the same npm package: `NavigationControl`, `ScaleControl`, `SearchControl`,
   `CoordinatesControl`, `MinimapControl`, `TimeControl`, `Marker`, `Popup`, `Panel`, `typedCoordinates`, `controlOf` and
   their types are imported from `isard/ui`, no longer from `isard`; the React components `Marker`, `Popup` and `Panel`,
@@ -277,6 +284,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- A transverse Mercator whose origin is not on the equator is read, from a proj4 definition or a `.prj`: Ireland's
+  EPSG:2157, Portugal's EPSG:3763.
+- Documentation: debugging, running one test, why Rust, what stays in TypeScript.
 - What `isard/ui` is written with is public, for a control or an overlay of yours: `map.attachOverlay`, `detachOverlay`,
   `positionOverlay` and `Positioned`, `map.localMatrix`, `map.assetsUrl`, `controlButton`, `addStyle`, `MapListeners`,
   `prepareServices`, `scaleBar` (`ScaleBarShown`), `minimapView` (`MinimapCamera`), `minimapOutline`, `stepAtOrBefore`, `coordinatesText`,
@@ -393,6 +403,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- Setting a vector tile layer's constant opacity, its translation or an unchanged value no longer computes the tiles'
+  styles again. The tiles no longer carry the data of a drawing of fills that no layer used.
+- `klvCamera` and `klvCameraAt` throw what `groundAt` throws, taken for an unknown altitude before. `readGrids`
+  rejects an argument that is neither a URL, an `ArrayBuffer` nor a `Uint8Array`; it requested the page's own URL.
+- Warnings for `["zoom"]` in a feature layer's style, `currency` and `unit` of `number-format`, and the vector sources
+  of a style after the first.
+- `geoplateformeWmts` takes the first level of its matrix set as `minZoom` (`PM_6_16`): no request under it.
+- A TIFF's unused fields are no longer requested; an elevation tile that arrives no longer recomposes the pages of its
+  neighbours.
+- PyPI's package is published after npm's, which its widget loads. The documentation site asks Google for no font.
 - NITF images: their JPEG blocks decoded faster (8 % measured in WebAssembly), the module 44 KB heavier (gzipped).
 
 - Military symbols: milsymbol 3.0.7's drawings, in Rust as in Python's notebooks.
@@ -521,6 +541,48 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- The MGRS grid has Norway's and Svalbard's zones (31V and 32V, 31X to 37X), as the coordinates written by `toMgrs`; a
+  view too wide for its step takes a coarser one instead of no lines.
+- A network's color ramp that stops short of 0 or 1 is no longer stretched. Tactical graphics across the antimeridian
+  no longer go round the Earth; 30-digit SIDCs and those of versions 11 and 12 are drawn.
+- MapLibre styles: the `base` of a function of zoom and property applies to the zoom, an empty filter lets everything
+  through, `number-format` digits are bounded. WFS: a parameter given replaces the URL's whatever its case.
+- **Security**: the HTML of a server's attribution (OGC API, a style's sources) could run in the page: it is rebuilt
+  from allowed elements, a tileset's shown as text.
+- Limits (`minZoom`, `maxZoom`, `maxPitch`) set after a gesture are kept; a flight past a limit is planned to the
+  limit. An orthographic view keeps its zoom when the relief arrives.
+- On a projected map, the arrow keys move along the screen, the sun's shadows and the viewsheds' cones follow the true
+  north.
+- Heights and visibility over a mesh above 2000 m are found, and read within 2 cm (up to 24 cm off before). A
+  longitude past 180° gives its UTM zone; altitudes a file says above the ellipsoid are not lifted by the geoid, in
+  Lambert-93 too; panoramas in every French grid take the geoid; `isard heights` says how many points are outside its
+  grids.
+- A relief composed of several sources has no pits along the edge of a source's coverage; one of a single height
+  within bounds or a mask is drawn to level 15.
+- Zooming out over vector tiles leaves no hole beside the tiles already drawn; labels removed before the style loads
+  stay removed.
+- 3D Tiles whose tilesets nest are refined in views of many tiles. Layers on both sides of a swipe no longer cut each
+  other's translucent lines.
+- KTX2 images whose sides are not multiples of 4 are drawn. Clips on mirrored glTF nodes no longer turn them round.
+  All the GPU memory of Gaussian splats counts in the budget.
+- A corridor of `addVolumes` keeps its width where its line turns back; an IFC model placed by its `IfcSite` takes the
+  site's own placement; a sloped roof cut by a tile has no step on the relief.
+- Point clouds: Potree 1.8's attributes are read, a chunk that does not decode is not downloaded again and again, a
+  hierarchy page too large is an error, a file across the antimeridian stands at its place.
+- KML: points with spaces after their commas, rings left open. GeoJSON: a collection's `properties` make no feature.
+  TopoJSON: an empty point is not at 0, 0. GeoArrow: offsets that go back are an error. NITF: images not of 8 bits are
+  an error, a CADRG frame's empty pixels are transparent. TIFF: complex samples are an error.
+- After a GPU loss, a raster cut by another keeps its mask; during it, `memory()`, `stats()` and the panels answer
+  empty instead of throwing.
+- `hoverfeature` is emitted while the pointer moves on slow GPUs too; three fingers no longer pan three times too far.
+  `setSpec`: a refused description leaves no layer behind, `time` is applied; `background` taken away goes back to the
+  default in React and the web component.
+- Wind: a field across the antimeridian has its particles on both sides, no trails left in the streets when a square
+  fails. `geoplateformeElevations`: an answer with fewer altitudes than points is an error. A raster tile whose second
+  attempt hangs is given up after 10 s.
+- Native application: files are read without blocking the window, a surface out of date is made again, a hidden window
+  draws nothing; photos follow their EXIF orientation; paths with `#`, `%` or spaces are found; reprojected rasters
+  are drawn on Metal.
 - On a flat map, the altitudes read back from the screen (a point clicked on the relief, a measure, the ground under the
   cursor) are right far north or south of the view's center: they were read by the scale at the center, 1 % off some
   50 km from Paris, 5 to 9 % at the ends of a view of the whole of France.

@@ -40,7 +40,8 @@ pub struct Copc {
     pub wkt: Option<String>,
 }
 
-/// Bytes a page may hold (32 bytes per entry: 128 Ki entries); a larger one is refused before it is fetched
+/// Bytes a page may hold (32 bytes per entry: 128 Ki entries); a larger one is refused, and said, before it is fetched.
+/// The format sets no limit: this one keeps a damaged size from downloading the whole file
 pub const MAX_PAGE: u64 = 4 << 20;
 /// Deepest level read: 2^20 nodes along an axis, far past any file
 pub const MAX_DEPTH: u32 = 20;

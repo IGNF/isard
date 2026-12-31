@@ -31,6 +31,7 @@ use isard_graphic_engine::scene::text::{
 };
 use isard_graphic_engine::streaming::retry_pause;
 use isard_system::retry::{AskAgain, ask_again};
+use isard_system::url::component;
 use isard_system::{Clock, Fetch, IntoBytes, Priority};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -182,7 +183,7 @@ impl GlyphRanges {
     /// The URL of a range
     fn range_url(&self, (font, start): &GlyphRange) -> String {
         self.url
-            .replace("{fontstack}", &percent_encoded(font))
+            .replace("{fontstack}", &component(font))
             .replace("{range}", &format!("{start}-{}", start + RANGE - 1))
     }
 
@@ -302,18 +303,6 @@ pub fn label_candidates<S: BuildHasher>(
     (labels, lookup.missing.take().into_iter().collect())
 }
 
-/// A font's name in a URL (`encodeURIComponent`'s escapes)
-fn percent_encoded(name: &str) -> String {
-    name.bytes()
-        .map(|b| match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'!' | b'~' | b'*' | b'\'' | b'(' | b')' => {
-                char::from(b).to_string()
-            }
-            _ => format!("%{b:02X}"),
-        })
-        .collect()
-}
-
 /// A tile's labels as the symbol layers take them (`placement::build`), each array per label in the same order
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TileLabels {
@@ -390,7 +379,7 @@ fn line_middle(line: &[DVec2]) -> Option<Place> {
     })
 }
 
-/// Where a candidate is labelled, as the page placed it: the middle of the line around a text that follows it, of a
+/// Where a candidate is labelled: the middle of the line around a text that follows it, of a
 /// short line along a line's direction (its middle the candidate's place), or its point
 fn place_of(c: &Candidate) -> Option<Place> {
     match (&c.path, c.along) {
@@ -896,14 +885,6 @@ mod tests {
         assert_eq!(shaped_size(&stops), 16.0);
         assert_eq!(four_stops(&stops, 16.0)[..4], [10.0, 13.0, 16.0, 19.0]);
         assert_eq!(four_stops(&stops, 16.0)[7], 1.0);
-    }
-
-    #[test]
-    fn a_font_name_is_escaped_as_in_a_url() {
-        assert_eq!(
-            percent_encoded("Noto Sans Regular,Arial"),
-            "Noto%20Sans%20Regular%2CArial"
-        );
     }
 
     #[test]

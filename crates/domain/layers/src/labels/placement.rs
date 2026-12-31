@@ -26,7 +26,7 @@ pub use isard_graphic_engine::scene::text::QUAD_FLOATS;
 /// (Mercator; 0, 0: none), the text's scale as zoom stops (four zooms, four values: displayed size over shaped size),
 /// the icon's box (CSS pixels from the anchor at its shaped size), its color (RGBA, its opacity in alpha) and scale as
 /// zoom stops, its height over the ground (metres: a label on a building's floor or roof), its text's number (the same
-/// for the same text in the layer, 0 for none) and the distance within which that text does not show again (CSS
+/// for the same text in the layer) and the distance within which that text does not show again (CSS
 /// pixels, 0: no limit)
 pub const LABEL_FLOATS: usize = 39;
 /// Texels per label in the table: offset and height, fill, halo, halo width, icon color
@@ -101,9 +101,10 @@ pub struct Label {
     path_anchor: usize,
     /// A curved text's glyphs: their slots in the glyph table and boxes (CSS pixels from the anchor at the shaped size)
     glyphs: Vec<(usize, [f32; 4])>,
-    /// Its text's number, the same for the same text in the same layer and another in another layer (0: none): a
-    /// label matched from one set to the next and a text repeated are of the same number; the distance on screen
-    /// within which a label of that text shown hides it (CSS pixels at the perspective's scale, 0: none)
+    /// Its text's number, the same for the same text in the same layer and another in another layer (an icon alone:
+    /// that of an empty text): a label matched from one set to the next and a text repeated are of the same number; the
+    /// distance on screen within which a label of that text shown hides it (CSS pixels at the perspective's scale, 0:
+    /// none)
     text: u32,
     repeat: f32,
 }

@@ -25,6 +25,7 @@ fn placing(value: &Value) -> Placing {
         map: numbers(&value["map"]),
         crs: value["crs"].as_str().map(str::to_owned),
         site: numbers(&value["site"]),
+        site_origin: [0.0; 3],
         north: numbers(&value["north"]),
     }
 }

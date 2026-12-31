@@ -47,7 +47,11 @@ impl<F: Fetch<Body = Vec<u8>>> Geoplateforme<F> {
     }
 
     /// The answer at `url` read by `read`, None when there is nothing there
-    async fn answer<T>(&self, url: &str, read: fn(&[u8]) -> Result<T, String>) -> Result<Option<T>, ServiceError> {
+    async fn answer<T>(
+        &self,
+        url: &str,
+        read: impl FnOnce(&[u8]) -> Result<T, String>,
+    ) -> Result<Option<T>, ServiceError> {
         let Some(body) = get(&self.fetch, url).await? else {
             return Ok(None);
         };
@@ -168,15 +172,9 @@ impl<F: Fetch<Body = Vec<u8>>> Elevation for Geoplateforme<F> {
         let mut heights = Vec::with_capacity(lon_lat.len() / 2);
 
         for url in elevation_urls(lon_lat) {
-            let answer = self.answer(&url, read_elevations).await?;
+            let answer = self.answer(&url, |json| read_elevations(json, &url)).await?;
 
             heights.extend(answer.ok_or(ServiceError::Missing { url })?);
-        }
-        if heights.len() != lon_lat.len() / 2 {
-            return Err(ServiceError::Unreadable {
-                url: GEOPLATEFORME.to_owned(),
-                why: format!("{} altitudes for {} points", heights.len(), lon_lat.len() / 2),
-            });
         }
 
         Ok(heights)
@@ -478,13 +476,21 @@ struct ElevationAnswer {
     elevations: Vec<f64>,
 }
 
-/// The altitudes of an answer, one per point asked, NaN where the service has none
+/// The altitudes of the answer to the URL `asked` (`elevation_urls`), one per point of it, NaN where the service has
+/// none
 ///
 /// # Errors
 ///
-/// Not JSON, or not a list of altitudes
-pub fn read_elevations(json: &[u8]) -> Result<Vec<f64>, String> {
+/// Not JSON, not a list of altitudes, or not one per point: those of the next requests would go to other points
+pub fn read_elevations(json: &[u8], asked: &str) -> Result<Vec<f64>, String> {
     let answer: ElevationAnswer = serde_json::from_slice(json).map_err(|e| e.to_string())?;
+    let points = asked
+        .split_once("&lat=")
+        .map_or(0, |(_, latitudes)| latitudes.split("%7C").count());
+
+    if answer.elevations.len() != points {
+        return Err(format!("{} altitudes for {points} points", answer.elevations.len()));
+    }
 
     Ok(answer
         .elevations
@@ -539,11 +545,16 @@ mod tests {
 
     #[test]
     fn no_altitude_as_nan_and_150_points_a_request() {
-        let heights = read_elevations(br#"{"elevations":[12.5,-99999]}"#).unwrap();
+        let answer = br#"{"elevations":[12.5,-99999]}"#;
+        let heights = read_elevations(answer, &elevation_urls(&[0.0; 2 * 2])[0]).unwrap();
 
         assert_eq!(heights[0], 12.5);
         assert!(heights[1].is_nan());
         assert_eq!(elevation_urls(&[0.0; 2 * 301]).len(), 3);
+        assert_eq!(
+            read_elevations(answer, &elevation_urls(&[0.0; 2 * 3])[0]).unwrap_err(),
+            "2 altitudes for 3 points"
+        );
     }
 
     #[test]

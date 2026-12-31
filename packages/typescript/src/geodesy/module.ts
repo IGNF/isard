@@ -11,6 +11,7 @@
  */
 
 import { bytesOfBase64 as decode } from '../util/base64.ts';
+import { whenPageIdle } from '../util/when-page-idle.ts';
 import { initSync, out } from '../wasm/isard_geodesy.js';
 import { fromMgrs, initSync as initTexts, readWkt, toMgrs } from '../wasm/isard_geodesy_texts.js';
 import embeddedTexts from '../wasm/isard_geodesy_texts_wasm.js';
@@ -44,15 +45,13 @@ const startTexts = (module: WebAssembly.Module): void => {
 };
 
 /** A page that uses a CRS may well read MGRS or a `.prj` next: the texts module compiled when the page is idle
- * (`requestIdleCallback`, else a task: Safari has none), off the work of a frame, so that their first call finds it
+ * (`whenPageIdle`), so that their first call finds it
  * ready. A page without a CRS never compiles it */
 const prepareTexts = (): void => {
   const bytes = embeddedTexts;
 
   if (bytes === undefined || texts.ready || texts.compiling) return;
 
-  const idle = (globalThis as { requestIdleCallback?: (f: () => void) => void }).requestIdleCallback;
-  const later = idle ?? ((f: () => void) => setTimeout(f, 0));
   // Each function of a module is compiled by the engine at its first call (V8's lazy compilation): one call of each,
   // there too, so that the page's first reading pays none of it
   const warm = () => {
@@ -61,13 +60,17 @@ const prepareTexts = (): void => {
     readWkt('PROJCS["",GEOGCS["",DATUM["",SPHEROID["",6378137,298.257222101]]],PROJECTION["Transverse_Mercator"]]');
   };
   const compile = () => {
-    texts.compiling = WebAssembly.compile(decode(bytes)).then((module) => {
-      startTexts(module);
-      later(warm);
-    });
+    texts.compiling = WebAssembly.compile(decode(bytes)).then(
+      (module) => {
+        startTexts(module);
+        whenPageIdle(warm);
+      },
+      // The first call compiles it then, and says why it fails
+      () => undefined,
+    );
   };
 
-  later(compile);
+  whenPageIdle(compile);
 };
 
 /** The texts module ready (MGRS, the `.prj` reading): compiled from the package's bytes at the first call when the

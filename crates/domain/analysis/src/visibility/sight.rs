@@ -9,6 +9,7 @@
 pub mod drawn;
 
 use super::viewshed::Reach;
+use super::{HIDDEN, VISIBLE};
 use glam::{DVec2, DVec3, DVec4};
 use isard_geodesy::crs::{lon_lat, longitude_near};
 use isard_map::camera::{Camera, View};
@@ -28,9 +29,6 @@ const EYE_HEIGHT: f64 = 1.7;
 pub const PROFILE: usize = 64;
 /// Metres round a line of sight drawn its relief is loaded within (`SightLine::reach`)
 const CORRIDOR: f64 = 100.0;
-/// A line drawn up to the first surface in the way, and past it, when the page gives no colors
-const VISIBLE: &str = "#2f9e44";
-const HIDDEN: &str = "#e03131";
 /// CSS pixels across a line drawn when the page gives none, and at most
 const WIDTH: f64 = 3.0;
 const WIDEST: f64 = 32.0;

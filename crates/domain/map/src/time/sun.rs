@@ -74,7 +74,7 @@ pub struct Sunlight {
 }
 
 /// The shadows' opacity when the sun does not say it
-const SHADOWS_OPACITY: f64 = 0.35;
+pub const SHADOWS_OPACITY: f64 = 0.35;
 
 impl Sun {
     /// Its light over `lon`, `lat` (degrees), the map's time `time` and the page's `now` (milliseconds since 1970);

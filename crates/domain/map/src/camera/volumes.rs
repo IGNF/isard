@@ -6,7 +6,7 @@
 //! `StreamedVolumes` is what the streaming of such a tree traverses with (`isard_graphic_engine::streaming::View`),
 //! each node's volume read by its key from the source that knows it, in f64 (`map::camera::tiles` is its twin for the
 //! Web Mercator tiles). Its nodes load the largest error first; `foveal` puts those near the middle of the screen
-//! before the others, as Potree-Next weights a point cloud's nodes.
+//! before the others.
 
 use super::View;
 use glam::{DVec3, DVec4};
@@ -89,8 +89,8 @@ pub struct OrientedBox {
 }
 
 /// A box on the ground whose nodes are refined to the finest, first, whatever their error and in view or not: a
-/// feature framed to be found in them (its finest geometry, its ID). Longitudes and latitudes in degrees, heights in
-/// metres
+/// feature framed to be found in them (its finest geometry, its ID). The box `FitBox` frames, but for its east.
+/// Longitudes and latitudes in degrees, heights in metres
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Focus {
     /// Its western longitude
@@ -319,8 +319,8 @@ impl<'a, F: Fn(u64) -> V, V: Borrow<Volume>> StreamedVolumes<'a, F> {
     }
 
     /// The nodes near the middle of the screen wanted first: a node's error divided by one plus twice its angle from
-    /// the line of sight (radians), a node at the edge of the screen asked after a finer one in the middle. The idea is
-    /// Potree-Next's, which weights a node by its distance to the middle of the screen; the formula is isard's own
+    /// the line of sight (radians), a node at the edge of the screen asked after a finer one in the middle. isard's own
+    /// (Potree orders them by their size on screen alone)
     #[must_use]
     pub fn foveal(self) -> Self {
         Self { foveal: true, ..self }

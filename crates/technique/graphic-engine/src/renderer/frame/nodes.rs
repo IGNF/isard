@@ -206,7 +206,7 @@ impl<B: Backend> Renderer<B> {
         picking::draw_pass(&mut commands, target, block, |pass| {
             // One for the whole pass: a layer leaving its own values in the stencil (a 3D Tiles layer, its tiles'
             // levels) has it cleared for the next
-            let mut stencil = StencilUse::default();
+            let mut stencil = StencilUse::within(block.rect());
             // The relief's depth drawn with the first layer's views, each layer with its own
             let drawn = ground
                 .iter()
@@ -223,7 +223,7 @@ impl<B: Backend> Renderer<B> {
                 if shown[2] == 0 {
                     continue;
                 }
-                pass.scissor(Some(shown));
+                stencil.scissor(pass, Some(shown));
 
                 let repeated = if listed.layering.repeats { copies.len() } else { 0 };
 

@@ -104,18 +104,12 @@ fn trajectories() -> Vec<(&'static str, Vec<Json>)> {
 
     let mut nav = navigation();
     nav.zoom_at((&flat, &flat), 2.0, DVec2::new(400.0, 300.0));
-    let mut relief = Scene {
+    let scene = || Scene {
         relief: 340.0,
         depth: None,
     };
-    nav.follow_relief(
-        &Scene {
-            relief: 340.0,
-            depth: None,
-        },
-        &mut relief,
-        true,
-    );
+    // The same scene twice: the relief read, the probes asked (which changes them)
+    nav.follow_relief(&scene(), &mut scene(), true);
     out.push(("moved by the user, settled on relief", vec![state(&nav)]));
 
     let mut nav = navigation();

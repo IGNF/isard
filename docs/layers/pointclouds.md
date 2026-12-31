@@ -56,8 +56,8 @@ The heads, the hierarchy pages and the chunks are fetched and decoded in the dec
 module (its downloads and the LAZ decoder, the `laz` crate, Apache-2.0), some 84 KB gzipped, downloaded with the first
 point cloud; the engines do not hold it. With `workers: false` the page runs the same tasks itself. A server that
 turns requests away for their number (`429`, `503`) slows the cloud's requests down: none for a second, then fewer at
-once; the Géoplateforme, which allows 10 requests a second, is asked 8 times a second at most
-(`requestsPerSecond`).
+once; the Géoplateforme, which allows 10 requests a second, is asked 8 times a second at most, as
+is any cloud given in several files (`requestsPerSecond` for another number).
 
 Natively (the same Rust crates without a browser: the [native application](https://github.com/IGNF/isard/tree/main/apps/native)),
 a cloud is read the same way, COPC, EPT and Potree (2.0, 1.x) alike: its head, its hierarchy pages and its nodes by
@@ -137,7 +137,7 @@ workers: within a millimetre of the exact position (tested in `crates/domain/lay
 
 Heights: the engine's are ellipsoidal (those of 3D Tiles, and of the IGN's relief raised by the geoid). The engine reads
 from the file whether its altitudes are above the French geoid (Lambert-93, the CC zones, a WKT naming IGN69, NGF or an
-overseas height: Réunion 1989, Guadeloupe 1988…) and the metres of a unit of z (its vertical unit, a US survey foot…);
+overseas height: Réunion 1989, Guadeloupe 1988…; not where its vertical CRS is above the ellipsoid) and the metres of a unit of z (its vertical unit, a US survey foot…);
 `geoid` and `verticalScale` say otherwise. Those altitudes are raised by the height of the place's geoid grid (RAF20 in
 mainland France). `verticalOffset` adds metres to the altitudes where the cloud stands: a scan not georeferenced, its
 floor above zero, set on the ground (`verticalOffset: -2.55` for a floor at 2.55 m); the camera then turns about it, not

@@ -37,8 +37,6 @@ const THREADS: usize = 4;
 pub struct VectorsOptions {
     /// The style layers drawn (the SDK's `layers`)
     pub layers: fn(&Json) -> bool,
-    /// How the buildings' roofs are made (the SDK's `roofs`)
-    pub roofs: RoofMode,
     /// The labels of the style's symbol layers with its tiles, shown in a symbol layer of their own (the SDK's
     /// `labels()`), hidden by the buildings raised and standing on their roofs
     pub labels: bool,
@@ -47,14 +45,12 @@ pub struct VectorsOptions {
 /// The application's layer: its buildings raised, as `vectors({ layers: (l) => l.type === 'fill-extrusion' })`
 pub const BUILDINGS: VectorsOptions = VectorsOptions {
     layers: |layer| layer.get("type").and_then(Json::as_str) == Some("fill-extrusion"),
-    roofs: RoofMode::Data,
     labels: false,
 };
 
 /// The basemap's labels, as `labels()`: no style layer drawn, the labels of all its symbol layers
 pub const LABELS: VectorsOptions = VectorsOptions {
     layers: |_| false,
-    roofs: RoofMode::Data,
     labels: true,
 };
 
@@ -224,7 +220,7 @@ impl VectorLayer {
     /// The style layers its options keep given to the map with its threads, its tiles streamed (as
     /// the page's layer: its tasks, its style, then its loading)
     fn set_style(&mut self, map: &mut NativeMap<impl NativeBackend>, loaded: &LoadedStyle) -> Result<(), String> {
-        let layer = VectorTileLayer::of_style(loaded, |_, layer| (self.options.layers)(layer), self.options.roofs);
+        let layer = VectorTileLayer::of_style(loaded, |_, layer| (self.options.layers)(layer), RoofMode::Data);
         let source = VectorTileSource::new(loaded.max_zoom);
         let (vector_tiles, layers) = map.vector_tiles();
 
@@ -286,7 +282,7 @@ pub fn loaded_style<'a>(http: &Shared, style: &'a OnceLock<Option<LoadedStyle>>)
             block_on(load_style(&requests, &NoArchives, StyleInput::Url(&url)))
                 .inspect(|loaded| {
                     for error in &loaded.unread {
-                        isard_system::platform::warn(&format!("the basemap: a raster source left out: {error}"));
+                        isard_system::platform::warn(&format!("the basemap: a source left out: {error}"));
                     }
                 })
                 .inspect_err(|error| isard_system::platform::warn(&format!("the basemap: {url}: {error}")))

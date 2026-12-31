@@ -149,6 +149,8 @@ pub enum LoadError {
     NotATileJson(String),
     /// The style has no vector source
     NoVectorSource,
+    /// A vector source after the first, whose layers are not drawn: its name
+    SecondVectorSource(String),
     /// A source has no tiles: its name
     NoTiles(String),
     /// An archive could not be read: its URL and why
@@ -159,6 +161,7 @@ impl fmt::Display for LoadError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Fetch(url, error) => write!(f, "{url}: {error}"),
+            Self::SecondVectorSource(name) => write!(f, "{name}: only the first vector source of a style is drawn"),
             Self::Missing(url) => write!(f, "{url}: nothing there"),
             Self::NotAStyle(from) => write!(f, "{from}: not a MapLibre style"),
             Self::NotATileJson(url) => write!(f, "{url}: not a TileJSON"),
@@ -173,7 +176,8 @@ impl std::error::Error for LoadError {}
 
 /// The style at `input` loaded: fetched through `fetch` if it is a URL, its first vector source and its raster sources
 /// resolved (in an archive through `archives`, else their tiles, else their TileJSON), its layers of other sources and
-/// kinds (hillshade, heatmap…) left out. A raster source that cannot be read is left out too (`LoadedStyle::unread`)
+/// kinds (hillshade, heatmap…) left out. A raster source that cannot be read is left out too, as are
+/// the vector sources after the first (`LoadedStyle::unread`)
 ///
 /// # Errors
 ///
@@ -207,6 +211,12 @@ pub async fn load_style(
             Err(error) => unread.push(error),
         }
     }
+
+    let others = sources
+        .iter()
+        .filter(|(name, s)| kind(s) == Some("vector") && name != source);
+
+    unread.extend(others.map(|(name, _)| LoadError::SecondVectorSource(name.clone())));
 
     let source = source.clone();
     let kept = |layer: &Json| {

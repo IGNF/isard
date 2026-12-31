@@ -10,7 +10,7 @@
     "transferred": 1
   },
   "a 3D Tiles content whose download fails": {
-    "error": "Error: HTTP 500",
+    "error": "HTTP 500",
     "aborted": false,
     "transferred": 0
   },
@@ -72,7 +72,7 @@
     "transferred": 1
   },
   "a point cloud's node cancelled": {
-    "error": "AbortError: aborted",
+    "error": "aborted",
     "aborted": true,
     "transferred": 0
   },
@@ -85,7 +85,7 @@
     "transferred": 1
   },
   "a file of grids that is none": {
-    "error": "Error: not a GRIB2 file",
+    "error": "not a GRIB2 file",
     "aborted": false,
     "transferred": 0
   },

@@ -25,7 +25,8 @@ use serde::{Deserialize, Serialize};
 const SCHEME: &str = "regrid:";
 /// The units across a tile made (MVT's usual extent)
 const EXTENT: f64 = 4096.0;
-/// Tile units kept past each edge of a tile made: lines and outlines go on drawing their width up to the edge
+/// Tile units kept past each edge of a tile made: the sides that clipping gives a polygon fall there, where the tile's
+/// own cut (`cut`) drops them instead of drawing them as its outline
 const BUFFER: f64 = 128.0;
 /// Source tiles one tile is made from at most: a coarser level beyond
 const MAX_SOURCE_TILES: f64 = 16.0;
@@ -71,7 +72,7 @@ pub struct Regrid {
 
 /// A source tile a Mercator tile is made from
 #[derive(Clone, Debug, PartialEq)]
-pub struct SourceTile {
+pub struct GridTile {
     /// Its URL
     pub url: String,
     /// Its top-left corner in the source's CRS (x east, y north)
@@ -176,9 +177,9 @@ impl Regrid {
 
     /// The source tiles Mercator tile `z`/`x`/`y` is made from: those its square and its buffer span at the level
     /// whose tiles are about its size, a coarser level while they would be more than `MAX_SOURCE_TILES`; none where
-    /// the source has nothing
+    /// the source has nothing, or where even its coarsest level would take more
     #[must_use]
-    pub fn sources(&self, (z, x, y): MercatorTile) -> Vec<SourceTile> {
+    pub fn sources(&self, (z, x, y): MercatorTile) -> Vec<GridTile> {
         if self.grid.outside_bounds((z, x, y)) {
             return Vec::new();
         }
@@ -222,7 +223,7 @@ impl Regrid {
                         let bbox = [corner.x, corner.y - size.y, corner.x + size.x, corner.y];
                         let pixels = (matrix.tile_width, matrix.tile_height);
 
-                        SourceTile {
+                        GridTile {
                             url: grid_tile_url(&self.tiles, &matrix.id, (col, row), bbox, pixels),
                             corner,
                             size,
@@ -234,7 +235,7 @@ impl Regrid {
 
     /// Whether longitude depends on x alone in `source`'s CRS (longitudes and latitudes, a Mercator): a tile there never
     /// goes across ±180°, and an edge half the world long or more is one, not the shorter way round
-    fn meridians_are_vertical(&self, source: &SourceTile) -> bool {
+    fn meridians_are_vertical(&self, source: &GridTile) -> bool {
         let longitude = |across: f64, down: f64| {
             let offset = DVec2::new(across, -down) * source.size;
 
@@ -255,7 +256,7 @@ impl Regrid {
     pub fn tile(
         &self,
         (z, x, y): MercatorTile,
-        sources: &[SourceTile],
+        sources: &[GridTile],
         bodies: &[impl AsRef<[u8]>],
     ) -> Result<Vec<u8>, mvt::Error> {
         let tile_made = TileMade::new((z, x, y));
@@ -302,7 +303,7 @@ impl Regrid {
 struct Placing<'a> {
     /// The source's CRS
     crs: &'a Crs,
-    source: &'a SourceTile,
+    source: &'a GridTile,
     /// Units across the source tile
     extent: f64,
     /// Whether meridians are vertical there (`Regrid::meridians_are_vertical`)
@@ -967,7 +968,7 @@ mod tests {
         // middle, which lies on the straight segment
         let grid = lon_lat_grid(None);
         let regrid = Regrid::new(TILES, &grid).expect("a grid");
-        let source = SourceTile {
+        let source = GridTile {
             url: String::new(),
             corner: DVec2::new(-90.0, 90.0),
             size: DVec2::splat(180.0),

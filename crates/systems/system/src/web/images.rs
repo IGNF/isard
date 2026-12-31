@@ -140,15 +140,15 @@ pub fn pixels(image: &web_sys::ImageBitmap, width: u32, height: u32) -> Result<V
     Ok(data.data().0)
 }
 
-/// The pixels of an image decoded by the page's decoding workers at `side` × `side`; None when they have no such
+/// What the page's decoding workers answer to `method` for an image at `side` × `side`; None when they have no such
 /// method or no worker left (they resolve with null). A rejection is a decoding error, or the decoding aborted
-async fn pixels_by_workers(
+async fn asked_of_workers(
     workers: &JsValue,
-    blob: &web_sys::Blob,
-    side: u32,
+    method: &str,
+    (blob, side): (&web_sys::Blob, u32),
     signal: Option<&web_sys::AbortSignal>,
-) -> Result<Option<Vec<u8>>, DecodeError> {
-    let Some(decode) = js_sys::Reflect::get(workers, &JsValue::from_str("decodePixels"))
+) -> Result<Option<JsValue>, DecodeError> {
+    let Some(decode) = js_sys::Reflect::get(workers, &JsValue::from_str(method))
         .ok()
         .and_then(|method| method.dyn_into::<js_sys::Function>().ok())
     else {
@@ -160,14 +160,23 @@ async fn pixels_by_workers(
     };
     let signal = signal.map_or(JsValue::UNDEFINED, Into::into);
     let promise = decode.call3(workers, blob, &side.into(), &signal).map_err(failed)?;
-    let pixels = JsFuture::from(js_sys::Promise::resolve(&promise))
+    let answer = JsFuture::from(js_sys::Promise::resolve(&promise))
         .await
         .map_err(failed)?;
 
-    if pixels.is_null() || pixels.is_undefined() {
-        return Ok(None);
-    }
+    Ok((!answer.is_null() && !answer.is_undefined()).then_some(answer))
+}
 
+/// The pixels of an image decoded by the page's decoding workers at `side` × `side`; None when they answer nothing
+async fn pixels_by_workers(
+    workers: &JsValue,
+    blob: &web_sys::Blob,
+    side: u32,
+    signal: Option<&web_sys::AbortSignal>,
+) -> Result<Option<Vec<u8>>, DecodeError> {
+    let Some(pixels) = asked_of_workers(workers, "decodePixels", (blob, side), signal).await? else {
+        return Ok(None);
+    };
     let pixels: js_sys::Uint8Array = pixels
         .dyn_into()
         .map_err(|_| DecodeError::Unreadable("the workers gave no pixels".into()))?;
@@ -194,34 +203,16 @@ pub fn bitmap_options(dimensions: Option<(u32, u32)>) -> web_sys::ImageBitmapOpt
 }
 
 /// An image decoded by the page's decoding workers at `size` × `size`, with its four edges' pixels
-/// (`ports::image_decode::edges`). None when the workers have no such method or no worker left (they resolve with
-/// null): decoded here then, its edges unread. A rejection is a decoding error, or the decoding aborted
+/// (`ports::image_decode::edges`). None when they answer nothing: decoded here then, its edges unread
 async fn decoded_with_edges(
     workers: &JsValue,
     blob: &web_sys::Blob,
     size: u32,
     signal: Option<&web_sys::AbortSignal>,
 ) -> Result<Option<Decoded<web_sys::ImageBitmap>>, DecodeError> {
-    let Some(decode) = js_sys::Reflect::get(workers, &JsValue::from_str("decodeImage"))
-        .ok()
-        .and_then(|method| method.dyn_into::<js_sys::Function>().ok())
-    else {
+    let Some(decoded) = asked_of_workers(workers, "decodeImage", (blob, size), signal).await? else {
         return Ok(None);
     };
-    let failed = |error: JsValue| match signal {
-        Some(signal) if signal.aborted() => DecodeError::Aborted,
-        _ => unreadable(&error),
-    };
-    let signal = signal.map_or(JsValue::UNDEFINED, Into::into);
-    let promise = decode.call3(workers, blob, &size.into(), &signal).map_err(failed)?;
-    let decoded = JsFuture::from(js_sys::Promise::resolve(&promise))
-        .await
-        .map_err(failed)?;
-
-    if decoded.is_null() || decoded.is_undefined() {
-        return Ok(None);
-    }
-
     let field = |name: &str| js_sys::Reflect::get(&decoded, &JsValue::from_str(name)).map_err(|e| unreadable(&e));
     let image: web_sys::ImageBitmap = field("bitmap")?
         .dyn_into()

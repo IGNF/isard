@@ -688,7 +688,6 @@ fn a_tile_task_packs_its_labels_with_the_tile() {
             version: 0,
             key: tile_key(z, x, y),
             deepest: 16,
-            prism: false,
             with_source: false,
             restyle: false,
             labels_alone,

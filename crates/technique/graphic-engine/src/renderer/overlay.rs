@@ -37,8 +37,6 @@ pub struct Anchor {
     pub exaggeration: f32,
     /// The first handle of its features in the picking pass
     pub pick_base: u32,
-    /// The bottom and top of a vector tile's prisms (metres)
-    pub heights: (f64, f64),
     /// Its draped raster's: its first cell's corner from the origin, cells per unit and level + 1; the first cell, on
     /// every face or not; the opacity and the saturation. Zeros without one
     pub raster: [[f32; 4]; 3],
@@ -79,12 +77,8 @@ impl AnchorUniforms {
             viewport: [(anchor.viewport.0 / 2.0) as f32, (anchor.viewport.1 / 2.0) as f32],
             horizon: camera.horizon,
             page: [x as f32, y as f32, f64::from(1u32 << level) as f32, anchor.exaggeration],
-            bias: [
-                bias as f32,
-                anchor.pick_base as f32,
-                anchor.heights.0 as f32,
-                anchor.heights.1 as f32,
-            ],
+            // Two numbers, padded to a `vec4`
+            bias: [bias as f32, anchor.pick_base as f32, 0.0, 0.0],
             raster,
             raster_first,
             raster_style,
@@ -173,8 +167,8 @@ impl Drape {
     }
 
     /// Rebuilds the table of the extent `min`..`max` if the pool changed there since (a tile in or out over it), or
-    /// the extent or the pool is another. Not on every change of the pool: each elevation tile arriving anywhere
-    /// rebuilt every draped layer's table, frame after frame while the relief streamed in
+    /// the extent or the pool is another. Not on every change of the pool, which would rebuild
+    /// every draped layer's table at each elevation tile loaded, frame after frame while the relief streams in
     pub fn update(&mut self, gpu: &dyn Gpu, (min, max): (DVec2, DVec2), source: SourcePages) {
         let generation = source.pool.generation();
         let pool = Some(source.pool.image().object());
@@ -220,8 +214,6 @@ pub struct Overlay {
     drape: Drape,
     raster: Drape,
     binds: Binds,
-    /// The bottom and top of a vector tile's prisms (metres), written with the anchor
-    pub heights: (f64, f64),
     /// The first handle of its features in the picking pass (the features of a layer's batches or tiles before)
     pub pick_base: u32,
 }
@@ -237,7 +229,6 @@ impl Overlay {
             drape: Drape::default(),
             raster: Drape::default(),
             binds: [None; 4],
-            heights: (0.0, 0.0),
             pick_base: 0,
         }
     }
@@ -294,7 +285,6 @@ impl Overlay {
             page: (self.drape.first, self.drape.level),
             exaggeration: relief.map_or(0.0, |relief| relief.exaggeration),
             pick_base: self.pick_base,
-            heights: self.heights,
             raster: raster_uniforms(&self.raster, origin, raster),
         };
 
@@ -305,7 +295,7 @@ impl Overlay {
         );
     }
 
-    /// Writes the anchor of a layer drawn into a page of the ground (`draping::LayerPages`) in `gpu`'s memory: its
+    /// Writes the anchor of a layer drawn into a page of the ground (`ground_pages::LayerPages`) in `gpu`'s memory: its
     /// `origin`, the page's `side` (texels) its viewport; flat, no relief under it and no raster on it, off the globe
     pub fn prepare_page(&mut self, gpu: &dyn Gpu, camera: &LayerCamera, origin: DVec2, side: u32) {
         let side = f64::from(side);
@@ -315,7 +305,6 @@ impl Overlay {
             page: ((0, 0), 0),
             exaggeration: 0.0,
             pick_base: self.pick_base,
-            heights: (0.0, 0.0),
             raster: [[0.0; 4]; 3],
         };
         let flat = LayerCamera {

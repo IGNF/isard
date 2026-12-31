@@ -1,5 +1,5 @@
 /** MapLibre GL JS running the `moves` scenario: the same PLAN IGN grey style */
-import { getVersion, Map as MapLibreMap } from 'maplibre-gl';
+import { getVersion, Map as MapLibreMap, type MapSourceDataEvent } from 'maplibre-gl';
 import { countGpuCalls } from './gpu-calls.ts';
 import { countGpuMemory } from './gpu-memory.ts';
 import { benchmark, MOVES_START } from './scenario.ts';
@@ -19,7 +19,19 @@ const map = new MapLibreMap({
   attributionControl: false,
 });
 
-await map.once('load');
+// The first image, as the other engines': a frame drawn with one tile there, not MapLibre's `load` event, which waits
+// for all of them (https://github.com/maplibre/maplibre-gl-js/blob/v6.23.1/src/ui/events.ts)
+let shown = false;
+const onTile = (event: MapSourceDataEvent) => {
+  if (!event.tile) return;
+
+  map.off('sourcedata', onTile);
+  map.once('render', () => {
+    shown = true;
+  });
+};
+
+map.on('sourcedata', onTile);
 Object.assign(window, { benchMap: map });
 await benchmark({
   name: `MapLibre ${getVersion()}`,
@@ -27,8 +39,7 @@ await benchmark({
   setView: (view) => map.jumpTo(view),
   // The style and its tiles loaded, none left to draw again
   idle: () => ({ ground: map.loaded() && map.areTilesLoaded(), mesh: true }),
-  // Its style loaded: its first image drawn
-  shown: () => true,
+  shown: () => shown,
   meshTiles: () => 0,
   info: () => '',
 });

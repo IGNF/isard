@@ -19,7 +19,8 @@ use std::collections::BinaryHeap;
 pub const HYSTERESIS: f64 = 1.15;
 
 /// The number of nodes past which a traversal refines no more. The nodes left are drawn as they are, so that a tilted
-/// view over the horizon does not ask for ever more draws. The last node refined may bring a few more than this.
+/// view over the horizon does not ask for ever more draws. The last node refined may bring a few more than this, and so
+/// may those without a content of their own (a group of tiles, an external tileset): they draw nothing as they are.
 ///
 /// On flat ground at the steepest default pitch (70 degrees), the raster tiles of a view are 141 at most at 1920 by
 /// 1080 CSS pixels and 216 at 2560 by 1440. Only 3840 by 2160 reaches the limit, where 410 would be selected without
@@ -158,7 +159,9 @@ impl<C> Streaming<C> {
                 coarse && !adds && !through && self.tree.has(node, HAS_CONTENT) && self.one_waits_under(node, view);
             let refine = (coarse || through) && within && !kept && !self.tree.children(node).is_empty();
 
-            if refine && found.selected.len() + next.len() < MAX_SELECTED {
+            let draws = self.tree.has(node, HAS_CONTENT) && !through;
+
+            if refine && (!draws || found.selected.len() + next.len() < MAX_SELECTED) {
                 if adds {
                     // Its own content drawn with its children's
                     found.selected.push((node, measure.priority));
@@ -417,6 +420,43 @@ mod tests {
         assert_eq!(changes(1.0, 0.2), 19);
         assert_eq!(changes(HYSTERESIS, 0.2), 0);
         assert_eq!(changes(HYSTERESIS, 0.22), 19);
+    }
+
+    #[test]
+    fn past_the_most_nodes_drawn_those_that_draw_nothing_themselves_are_still_gone_through() {
+        /// Tiles whose level 5 only groups those under it
+        struct Groups(Quadtree);
+
+        impl Source for Groups {
+            fn roots(&self, out: &mut Vec<Node>) {
+                self.0.roots(out);
+            }
+
+            fn children(&self, key: u64, out: &mut Vec<Node>) {
+                self.0.children(key, out);
+                for node in out.iter_mut().filter(|node| tile(node.key).0 == 5) {
+                    node.flags &= !HAS_CONTENT;
+                }
+            }
+        }
+
+        /// Every tile to refine as far as it can
+        struct Near;
+
+        impl View for Near {
+            fn measure<C>(&self, _: &SpatialTree<C>, _: u32) -> Option<Measure> {
+                Some(Measure {
+                    error: 100.0,
+                    priority: 0.0,
+                })
+            }
+        }
+
+        let mut s = streaming();
+
+        s.update(&Groups(Quadtree { deepest: 7 }), &Near, Motion::ARRIVED, 0.0);
+        assert!(s.wanted().len() >= MAX_SELECTED);
+        assert!(s.wanted().iter().all(|&node| s.tree().has(node, HAS_CONTENT)));
     }
 
     /// An octree of cubes `2^(1 - level)` wide round the origin, each refined by adding to it, as a point cloud's

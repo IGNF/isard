@@ -12,7 +12,7 @@
 //! The three layers, one submodule each:
 //! - `lines`: polylines with round caps and joins, dashes (rivers, outlines, routes);
 //! - `circles`: points drawn as discs with a stroke (gauges, stations);
-//! - `fills`: polygons, holes included, lying on the relief as shadow volumes.
+//! - `fills`: polygons, holes included, drawn into the ground's pages over the relief.
 
 mod bindings;
 pub mod circles;

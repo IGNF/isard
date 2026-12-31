@@ -315,6 +315,7 @@ fn assert_drawn(picture: &[u8]) {
 #[cfg(feature = "wgpu")]
 mod on_wgpu {
     use super::*;
+    use isard_rhi::memory::{BlockFormat, ImageLevel};
     use isard_rhi::wgpu::device::Device;
     use isard_rhi::wgpu::frame::{Output, Wgpu};
     use std::task::{Context, Poll, Waker};
@@ -419,6 +420,39 @@ mod on_wgpu {
         };
 
         assert_eq!(read_back(&backend, &length_drawn(&backend))[..4], [255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn an_image_of_plain_colors_has_any_size() {
+        let Some(backend) = backend() else {
+            return;
+        };
+        let pixels = [255; 6 * 6 * 4];
+        let level = |size| {
+            [ImageLevel {
+                size,
+                data: &pixels[..],
+            }]
+        };
+
+        // Read by no pass: wgpu says at once what it refuses of its texture, and the device's report panics
+        assert!(backend.memory().compressed(BlockFormat::Rgba8, &level((6, 6))).is_ok());
+        assert!(backend.memory().compressed(BlockFormat::Rgba8, &level((9, 4))).is_ok());
+    }
+
+    #[test]
+    fn targets_past_the_gpu_s_layers_are_an_error() {
+        let Some(backend) = backend() else {
+            return;
+        };
+        let targets = |layers| {
+            backend
+                .memory()
+                .target_layers(TargetFormat::Colors, (4, 4), layers, false)
+        };
+
+        assert!(targets(1).is_ok());
+        assert!(targets(100_000).is_err());
     }
 
     #[test]

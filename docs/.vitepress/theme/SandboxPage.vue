@@ -63,6 +63,8 @@ let isardImports: Record<string, string> = {};
 /** The Python of the last Python run, and isard-map's modules for Pyodide (loaded with the first) */
 let python: PythonRun | undefined;
 let pythonModules: Record<string, string> | undefined;
+/** The openings asked so far: an answer that comes after a later opening is left */
+let openings = 0;
 
 const example = computed(() => data.examples.find((e) => e.slug === slug.value));
 /** The example's versions the sandbox runs */
@@ -114,10 +116,13 @@ const open = async (changed?: Record<string, string>) => {
   if (!m || !editor) return;
 
   status.value = 'Opening…';
+  openings += 1;
 
+  const opening = openings;
   const response = await fetch(withBase(`/sandbox/examples/${slug.value}.${version.value}.json`));
   const opened: unknown = response.ok ? await response.json() : undefined;
 
+  if (opening !== openings) return;
   if (!isSandboxProject(opened)) {
     status.value = `No sandbox for ${slug.value}`;
 
@@ -172,7 +177,9 @@ const compiled = async (): Promise<Record<string, string>> => {
   return Object.fromEntries([...outputs, ...json]);
 };
 
-/** A new page for the run, in place of the last; its blobs revoked when it goes */
+/** A new page for the run, in place of the last; its blobs revoked when it goes. It has the site's origin (no `sandbox`
+ * attribute): its modules are blobs of this page. The site holds no session nor secret, and a link's code runs only once
+ * Run is pressed */
 const replaceFrame = (title: string, page: string, made: string[]) => {
   const next = document.createElement('iframe');
 
@@ -204,8 +211,10 @@ const runPythonScript = async (opened: SandboxProject) => {
   const code = models.find((m) => m.uri.toString() === uriOf(opened.entry))?.getValue() ?? '';
   const post = (data: unknown) => frame?.contentWindow?.postMessage(data, '*');
 
+  let made: PythonRun | undefined;
+
   try {
-    python = await runPython(code, files, {
+    made = await runPython(code, files, {
       send: (message) => post({ sandboxPython: 'msg', message }),
       trait: (name, value) => post({ sandboxPython: 'trait', name, value }),
       print: (text, level) => log(level, text),
@@ -213,6 +222,13 @@ const runPythonScript = async (opened: SandboxProject) => {
   } catch (error) {
     log('error', error instanceof Error ? error.message : String(error));
   }
+  // Another example opened meanwhile: the page is its own
+  if (project.value !== opened) {
+    made?.dispose();
+
+    return;
+  }
+  python = made;
   if (python) replaceFrame(opened.title, pythonPage(at('/live/python/live/widget.js'), python.state), []);
   else log('warn', 'The script made no map (an isard_map.Map)');
   status.value = '';
@@ -234,7 +250,12 @@ const run = async () => {
   status.value = 'Running…';
 
   const live = at('/live/');
-  const modules = Object.entries(await compiled()).map(([path, code]) => {
+  const scripts = await compiled();
+
+  // Another example opened meanwhile: the page is its own
+  if (project.value !== opened) return;
+
+  const modules = Object.entries(scripts).map(([path, code]) => {
     const url = new URL(path, live).href;
     const blob = URL.createObjectURL(new Blob([absoluteImports(code, url)], { type: 'text/javascript' }));
 
@@ -260,7 +281,7 @@ const run = async () => {
 const bricksHere = computed(() => version.value === 'typescript' || version.value === 'element');
 /** The file shown is a map's description in JSON: a brick adds its place in it */
 const describing = computed(() => shown.value.endsWith('.json'));
-/** What drags a brick, its index in `BRICKS` */
+/** What drags a brick, its index in `bricks` */
 const BRICK_TYPE = 'application/x-isard-brick';
 
 /**

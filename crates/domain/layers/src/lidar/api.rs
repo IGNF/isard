@@ -66,8 +66,8 @@ pub struct PointCloudOptions {
     /// EPSG code names, registered (`registerCrs`) or built in
     #[api(ts = "CrsLike | undefined", option, convert = "pageCrs")]
     pub crs: Option<Page>,
-    /// Its altitudes are above the geoid (NGF-IGN69; IGN78 in Corsica), raised by the French geoid's height; default for Lambert-93 and the
-    /// CC zones
+    /// Its altitudes are above the geoid (NGF-IGN69; IGN78 in Corsica), raised by the French geoid's height; default for
+    /// Lambert-93 and the CC zones, unless the file says them above the ellipsoid
     #[api(option)]
     pub geoid: Option<bool>,
     /// Metres of a unit of z; default the vertical unit of the WKT (a US survey foot…), else that of x and y

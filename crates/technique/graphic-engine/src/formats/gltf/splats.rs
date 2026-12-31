@@ -12,7 +12,7 @@ pub const EXTENSION: &str = "KHR_gaussian_splatting";
 /// Their SPZ compression
 pub const SPZ: &str = "KHR_gaussian_splatting_compression_spz_2";
 
-/// The color of the spherical harmonic of degree 0: `0.5 + SH₀ · C₀`
+/// The spherical harmonic of degree 0, `1 / (2√π)`: a splat's color is `0.5 + SH_C0 · its coefficient`
 pub const SH_C0: f32 = 0.282_094_8;
 /// Values a splat counts against the file's budget (`Gltf::spend`): its center, rotation, scale, color and opacity
 const VALUES_PER_SPLAT: usize = 14;

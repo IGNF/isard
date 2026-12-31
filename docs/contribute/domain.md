@@ -79,14 +79,15 @@ the applications; the size budgets, which fail the build when a module loaded on
 
 ### 3. The folders follow the trades, with the same names everywhere
 
-Inside each layer, the code is cut by trade, in a folder named after it, the same English name in every layer: the
-layers' `crates/domain/layers/src/<trade>/` (without a GPU), the engine's exports `bindings/engine/src/<trade>`, the SDK's `packages/typescript/src/<trade>/` and its tests'
-`packages/typescript/test/<trade>/`. The trades are geodesy, services, data, networks, relief, weather, lidar, city,
+Inside each layer, the code is cut by trade, in a folder named after it, the same English name in every layer: the page's
+engine's exports `bindings/engine/src/<trade>`, the SDK's `packages/typescript/src/<trade>/` and its tests'
+`packages/typescript/test/<trade>/`. `isard-layers` names a module after the data it displays (`xyz`, `vector_tiles`,
+`fields`…), and `scripts/lint/trades.json` says which trade each one is. The trades are geodesy, services, data, networks, relief, weather, lidar, city,
 cartography, imagery, defense and analysis ([the table](#the-trades)).
 
 **Why.** Cut by technical role (the decoders, the layers, the map's parts…), one trade is spread over as many folders,
 and a newcomer has to know the engine's structure to find the vector tiles. Cut
-by trade, a cartographer opens `cartography/`, in the SDK as in Rust, and finds its sources, decoders, layers and
+by trade, a cartographer opens `cartography/`, in the SDK as in the page's engine, and finds its sources, decoders, layers and
 the parts of the map that serve it, with its tests in the folder of the same name; a trade is owned through one path,
 which a code owners' file, a review or a workshop can name. The tests are in folders of the same names, so that they
 are found from the code.
@@ -111,7 +112,8 @@ view (`crates/domain/map/src/camera/`), the reading of what `GeoMap.report` reco
 (`crates/domain/map/src/report.rs`), and in `crates/technique/graphic-engine/src/` the tiles' loading (`streaming`),
 the raster tiles' pool and its page tables (`renderer/pages`: the ground's imagery, the relief and the draped layers
 share it), the draw list (`renderer/frame`) and picking (`renderer/picking`). In `isard-layers`, the base is
-`backdrop` (the sky and the body), `custom` (an application's own layer) and `maplibre_style` (the style expressions).
+`backdrop` (the sky and the body), `custom` (an application's own layer), `maplibre_style` (the style expressions) and
+`layered_map` (what assembles the trades' layers for a host: it imports them, none imports it).
 
 **Why.** A base that takes what does not fit elsewhere becomes a catch-all, where every trade depends on everything and
 no one owns anything.
@@ -224,7 +226,7 @@ the trade when it has one there.
 | **imagery** | Panoramas, photos, Panoramax, videos and their KLV, images thrown from where they were taken | `src/imagery/` | `crates/domain/layers/src/imagery` | city, geodesy |
 | **defense** | Military symbols and tactical graphics (isard/military) | `src/defense/` | `crates/domain/layers/src/defense` | cartography, data |
 | **analysis** | Lines of sight, viewsheds, clipping volumes, the wind through a city's streets | `src/analysis/` | `crates/domain/analysis` | geodesy |
-| *base* | What every trade uses: the map's shell, the layers' base, the entries of the widgets (`packages/ui`), the bindings, the workers, the style expressions, the decoding plumbing, the helpers | `src/bind/`, `src/decoding/`, `src/layers/`, `src/map/`, `src/react/`, `src/style/`, `src/ui/`, `src/util/`, `src/wasm/`, `src/workers/`, the files at the root of `src/` | `crates/domain/layers/src/backdrop.rs`, `crates/domain/layers/src/custom`, `crates/domain/layers/src/layered_map`, `crates/domain/layers/src/maplibre_style` | |
+| *base* | What every trade uses: the map's shell, the layers' base, the entries of the widgets (`packages/ui`), the bindings, the workers, the style expressions, the decoding plumbing, the helpers | `src/bind/`, `src/decoding/`, `src/layers/`, `src/map/`, `src/react/`, `src/style/`, `src/ui/`, `src/util/`, `src/wasm/`, `src/workers/`, the files at the root of `src/` | `crates/domain/layers/src/backdrop.rs`, `crates/domain/layers/src/custom`, `crates/domain/layers/src/layered_map`, `crates/domain/layers/src/maplibre_style`, `crates/domain/layers/src/task_words.rs` | |
 
 <!-- trades: end -->
 
@@ -355,7 +357,7 @@ skill `add-a-worker-message`). A raster on its own grid gives the engine that gr
 ### Geometry
 
 - **Computation**: `crates/technique/graphic-engine/src/scene/` (`shapes`: polygons triangulated and cut along a grid;
-  `pieces`, `polylines`: lines; `prisms`: how high a square's prisms reach over the relief; `clip`: rings and lines cut to
+  `pieces`, `polylines`: lines; `fill_heights`: how high a square's fills reach over the relief; `clip`: rings and lines cut to
   a tile; `simplify`), `crates/domain/layers/src/city/extrusion.rs` (extrusions and their roofs),
   `crates/domain/layers/src/networks/` (a network's levels of detail, its style),
   `crates/domain/layers/src/vector_tiles/` (a vector tile read, styled, cut and made ready for the GPU in one task, for

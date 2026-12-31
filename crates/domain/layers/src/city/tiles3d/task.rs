@@ -10,6 +10,7 @@
 
 use super::content::{self, Mesh};
 use super::metadata::Properties;
+use crate::task_words::{bytes_of, push_bytes};
 use glam::DMat4;
 use isard_graphic_engine::formats::draco;
 use isard_graphic_engine::formats::gltf::splats::MAX_SPZ_BYTES;
@@ -143,7 +144,8 @@ impl Loaded {
                     images: tile.images,
                     points: tile.points,
                     splats: tile.splats,
-                    rig: tile.rig,
+                    // A tile is drawn at rest: its animations are not handed over
+                    rig: None,
                     listed_features: 0,
                 }
                 .to_words();
@@ -218,19 +220,6 @@ impl Loaded {
             _ => Err("a 3D tile's task: an output not known".to_owned()),
         }
     }
-}
-
-/// `bytes` appended to `words`, the last word padded with zeros
-fn push_bytes(words: &mut Vec<u64>, bytes: &[u8]) {
-    let start = words.len();
-
-    words.resize(start + bytes.len().div_ceil(8), 0);
-    bytemuck::cast_slice_mut::<u64, u8>(&mut words[start..])[..bytes.len()].copy_from_slice(bytes);
-}
-
-/// The first `length` bytes of `words`, None if they hold fewer
-fn bytes_of(words: &[u64], length: usize) -> Option<&[u8]> {
-    bytemuck::cast_slice::<u64, u8>(words).get(..length)
 }
 
 /// Whether a content is a tile's children, whatever its URI says: a JSON document (a tileset, an implicit subtree in
@@ -346,7 +335,9 @@ pub async fn download_and_decode<F: Fetch<Body: IntoBytes>>(fetch: &F, input: &[
         Err(FetchError::Refused) => return Ok(Loaded::Refused.to_words()),
         Err(e) => return Err(format!("{}: {e}", task.url)),
     };
-    let geometry = draco::decode_all(&draco_requests(&bytes)?).map_err(|e| format!("{}: {e}", task.url))?;
+    let geometry = draco_requests(&bytes)
+        .and_then(|requests| draco::decode_all(&requests))
+        .map_err(|e| format!("{}: {e}", task.url))?;
 
     Ok(run(&task, &bytes, &geometry)?.to_words())
 }

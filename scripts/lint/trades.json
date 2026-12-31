@@ -8,7 +8,8 @@
       "crates/domain/layers/src/backdrop.rs",
       "crates/domain/layers/src/custom",
       "crates/domain/layers/src/layered_map",
-      "crates/domain/layers/src/maplibre_style"
+      "crates/domain/layers/src/maplibre_style",
+      "crates/domain/layers/src/task_words.rs"
     ],
     "engine": ["camera", "custom", "engine", "host", "js", "layer", "settings", "xr"]
   },

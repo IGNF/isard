@@ -18,6 +18,18 @@ no date, no data format with a map's meaning, no MapLibre style). The **domain**
 domain module does not rewrite what the engine does, it sets its parameters. The **systems** are what touches the outside
 world (network, files, clock, threads, GPU, browser), behind ports.
 
+## Why Rust, and an engine of its own
+
+- **One implementation for the page, a native application and the command line.** The map, its layers and the renderer
+  are the same crates in a page, compiled to WebAssembly, and in `apps/native`. The command line (`apps/tools`) prepares
+  files with the projections and the geoid the map uses.
+- **Rules checked by the compiler and by Cargo**: a pure crate cannot reach the GPU or the browser, its dependencies say
+  so (`scripts/lint/dependency-rule.ts`), and it is tested natively, without a browser.
+- **three.js is not the renderer** because the renderer must be replaceable and run without a browser: the same draw lists
+  are drawn by wgpu and by Metal without it ([below](#the-gpu-behind-an-interface)). Tiles, relief, projections and labels
+  would have been to write on it as well. An application still draws a three.js scene in the map
+  ([`isard/three`](../layers/custom)).
+
 ## In one table
 
 | Decision | What it means, and why |
@@ -27,7 +39,7 @@ world (network, files, clock, threads, GPU, browser), behind ports.
 | **WebGPU only on the web** | No WebGL fallback: two renderers would mean two versions of every shader and pass, and a compute pass usable by one of them only. The known cost is Firefox on Linux, where WebGPU is still behind `dom.webgpu.enabled` in release builds. |
 | **A visualization API only** | Neither the SDK nor the crates open files or take system paths: the application does its own I/O and gives isard data, or implements isard's ports. |
 | **No PROJ, no EPSG database** | `isard-geodesy` reads proj4 definitions and WKT (Lambert conic, transverse Mercator, UTM, polar stereographic) into its own projections; an application plugs proj4js for the other families. One million Lambert-93 points, natively: proj4js about 280 ms, proj4rs about 197 ms, `isard-geodesy` about 41 ms. proj-core was set aside: its 1.1 MB EPSG table is always included, and it fails without an EPSG code. |
-| **The API generated from Rust** | The public API is declared once, in Rust; the TypeScript facade, React, the web component, Python and the reference are generated from it by wasm-facade (`bun run api`), so that one language is maintained. |
+| **The API generated from Rust** | The public API is declared once, in Rust; the TypeScript facade, React, the web component, Python and the reference are generated from it by [wasm-facade](https://github.com/IGNF/wasm-facade) (`bun run api`): IGN's generator, which reads the `#[api(…)]` attributes of the `api.rs` files; isard's own patterns are in `scripts/build/api/`, so that one language is maintained. |
 | **A replaceable renderer** | The graphics API is behind `isard-rhi`; the Metal backend, without wgpu, proves it ([below](#the-gpu-behind-an-interface)). |
 | **One name, one type** | Technical terms stay in English (draw call, frame graph, worker, upload), and two types do not share a name where a reader meets both. |
 
@@ -114,9 +126,9 @@ A layer takes part in steps 1, 3, 4 and 6 through the methods of its contract (`
 `take_results`, `stream`, `upload`, then `update` and `lists` for its draws. The changes and the labels are the map's.
 The vector tiles and the point clouds are uploaded one at a time by the frame itself (`FrameSource::upload_next`).
 
-The order is close to MapLibre's `Map._render` (`src/ui/map.ts`): the style's changes, the sources' tiles
+The order is close to MapLibre's [`Map._render`](https://github.com/maplibre/maplibre-gl-js/blob/v6.23.1/src/ui/map.ts): the style's changes, the sources' tiles
 (`Style._updateSources`), the relief's, the labels (`Style._updatePlacement`), then the draw (`Painter.render`).
-Requests sent after the draw are Cesium's: `Scene.render` ends with `postPassesUpdate`, which calls
+Requests sent after the draw are Cesium's: [`Scene.render`](https://github.com/CesiumGS/cesium/blob/0ee9f6e35177ed43497831e588863faede0c9969/packages/engine/Source/Scene/Scene.js) ends with `postPassesUpdate`, which calls
 `RequestScheduler.update`.
 
 Two kinds of layers depart from it, on purpose:
@@ -125,7 +137,7 @@ Two kinds of layers depart from it, on purpose:
   uploads and before the draw. A tile just uploaded frees its place among the requests in flight: selected after, the
   next tile is asked for in the same frame, and no other frame is needed once the last tile is there. Selected before,
   each wave of requests would leave one frame later, and each loading would end with one more frame. Cesium orders them so too:
-  `Cesium3DTileset.prePassesUpdate` processes the tiles that came (`processTiles`), and the tiles are selected later, as
+  [`Cesium3DTileset.prePassesUpdate`](https://github.com/CesiumGS/cesium/blob/0ee9f6e35177ed43497831e588863faede0c9969/packages/engine/Source/Scene/Cesium3DTileset.js) processes the tiles that came (`processTiles`), and the tiles are selected later, as
   `Scene`'s `render` updates the primitives.
 - **The raster layers make their requests at step 3**, not after the draw: a request starts a download at once and does
   not weigh on the frame.
@@ -143,7 +155,7 @@ A next frame is drawn only while something is left to do (uploads, a placement, 
 timer drives it. Requests are held back in two ways: a tile is asked for once it has been on screen long enough (200 ms
 while the view moves: isard's own rule, near Cesium's `foveatedTimeDelay`, which defers the tiles off the screen's center
 until 0.2 s after the camera stops, but only additive tiles, or all of them with its skipping of levels of detail on,
-off by default: `isPriorityDeferred` in `Cesium3DTile.js`), and a request no longer wanted is cancelled. Each threshold is one
+off by default: `isPriorityDeferred` in [`Cesium3DTile.js`](https://github.com/CesiumGS/cesium/blob/0ee9f6e35177ed43497831e588863faede0c9969/packages/engine/Source/Scene/Cesium3DTile.js)), and a request no longer wanted is cancelled. Each threshold is one
 constant of `streaming`.
 
 ### Budgets
@@ -223,8 +235,9 @@ Four words, one meaning each, in the code as here:
 Raster layers shown together are composed into one page per tile of the ground, on the GPU, and composed again only when
 what is drawn into it changes (its fingerprint). The ground then reads one page a tile, whatever the number of layers, so
 that its time on the GPU does not grow with them. Fills and lines are one more layer of the page, drawn at
-twice the size of a tile so that they stay sharp on a dense screen. MapLibre (`RenderToTexture`) and Mapbox
-(`src/terrain/terrain.ts`, a cached texture of twice the tile) drape on their relief the same way.
+twice the size of a tile so that they stay sharp on a dense screen. MapLibre
+([`RenderToTexture`](https://github.com/maplibre/maplibre-gl-js/blob/v6.23.1/src/webgl/render_to_texture.ts)) and Mapbox
+([`src/terrain/terrain.ts`](https://github.com/mapbox/mapbox-gl-js/blob/v3.9.0/src/terrain/terrain.ts), a cached texture of twice the tile) drape on their relief the same way.
 
 | Drawn on | Raster layers | Fills and vector styles | How many | Resolution |
 |---|---|---|---|---|
@@ -279,6 +292,27 @@ no Metal code.
   draw list showed that wgpu's CPU cost exceeds the frame's budget, with an explicit frame graph for the barriers and the
   Vulkan validation layers in the checks.
 
+## What stays in TypeScript
+
+`packages/typescript/src` holds some 19,000 hand-written lines (end of 2026), and by an estimate made file by file about
+four fifths of them handle what belongs to the page. WebAssembly
+[reaches the browser's APIs through JavaScript only](https://hacks.mozilla.org/2026/02/making-webassembly-a-first-class-language-on-the-web/):
+written in
+Rust, this code would make the same calls through generated JavaScript.
+
+| What | Where | Why it stays |
+|---|---|---|
+| The canvas, the gestures, the frame loop, the overlays, WebXR | `map.ts`, `map/` | browser objects and their events |
+| The workers | `decoding/`, the `worker/` folders | `postMessage`, buffers transferred |
+| The modules' loading | `engine-loader.ts`, `*/module.ts` | addresses a bundler must find written in the source |
+| The features an application gives | `data/` | the page's own objects read one by one; handing them to Rust would copy them |
+| React, the web component, the widgets' DOM | `react/`, `element.ts`, `packages/ui` | another library's objects, the page's elements |
+| Video, images, panoramas' files, downloads | `imagery/`, `util/` | the browser's decoders and `fetch`, with the page's request rules |
+
+What could still move is the rest: declarations the generator can write, a few rules that belong in Rust, some
+repeated code. The generator is TypeScript too (`scripts/build/api`): a pattern added there for a single class costs more than the
+lines it removes.
+
 ## Two exceptions in the SDK
 
 The rule is that the SDK computes nothing: `GeoMap` (`packages/typescript/src/map.ts`) keeps what the page itself owns, the
@@ -289,7 +323,7 @@ fails, and so does a listed name that no longer exists.
 **A map's description is compared on the page** (`map.setSpec`, `packages/typescript/src/map/description-state.ts`). In
 Rust, it would have to cross as a JSON text at each call, where the page compares a layer's data by identity. Restyling a
 layer of 5,000 polygons takes 0.02 ms with `setSpec`; writing that description as JSON alone takes 31 to 37 ms. MapLibre
-(`diffStyles`) and deck.gl compare in JavaScript too. What is compared is generated: the layer types, the keys their
+([`diffStyles`](https://github.com/maplibre/maplibre-gl-js/blob/v6.23.1/src/style/style.ts)) and deck.gl compare in JavaScript too. What is compared is generated: the layer types, the keys their
 setters take.
 
 **The widgets' DOM** is the SDK's: only what a widget computes is in `isard-widgets`.

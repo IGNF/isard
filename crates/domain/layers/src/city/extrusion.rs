@@ -11,7 +11,7 @@ pub use layer::{BlockUniforms, ExtrusionLayer};
 pub use roofs::RoofShape;
 
 use glam::{DVec2, DVec3};
-use isard_geodesy::crs::WEB_MERCATOR_WORLD;
+use isard_geodesy::crs::{WEB_MERCATOR_WORLD, web_mercator_metres_at};
 use isard_graphic_engine::scene::pieces::{Grid, sort_by_square};
 use isard_graphic_engine::scene::shapes::{Polygons, area, polygon_rings};
 use roofs::{Roof, RoofFace};
@@ -122,9 +122,7 @@ pub fn metres_per_unit(points: &[DVec2]) -> f64 {
         return 0.0;
     }
 
-    let latitude = (std::f64::consts::PI * (1.0 - (north + south))).sinh().atan();
-
-    WEB_MERCATOR_WORLD * latitude.cos()
+    web_mercator_metres_at(f64::midpoint(north, south))
 }
 
 /// The steps the distances along the walls are counted from (Mercator, some 10 km at the equator): small numbers,
@@ -189,14 +187,16 @@ pub fn extrude_into(out: &mut Blocks, polygons: &Polygons, origin: DVec2, tile: 
             continue;
         };
         let first_index = out.indices.len() as u32;
-        let centroid = outer.iter().sum::<DVec2>() / outer.len() as f64;
-        let radius = outer.iter().map(|q| q.distance(centroid)).fold(0.0, f64::max);
         // The whole building's outline: its roof built over it then cut to the tile; a building cut without it keeps a
         // flat roof (its ridges would stop at the tile's edge), as one with a courtyard
         let whole = roofs.outline(p);
+        // The relief is read at the centroid: the whole building's, for its parts in two tiles to stand at one height
+        let building = whole.unwrap_or(outer);
+        let centroid = building.iter().sum::<DVec2>() / building.len() as f64;
+        let radius = outer.iter().map(|q| q.distance(centroid)).fold(0.0, f64::max);
         let cut = whole.is_none() && tile.is_some_and(|t| outer.iter().any(|&q| on_tile_edge(q, t)));
         let sloped = if rings.len() == 1 && !cut {
-            roofs.sloped(p, whole.unwrap_or(outer))
+            roofs.sloped(p, building)
         } else {
             None
         };
@@ -826,6 +826,8 @@ mod tests {
                 .all(|v| f64::from(v.offset[0]) >= side / 2.0 - 1e-9)
         );
         assert!(east.vertices.iter().any(|v| is_level(v, 2.0) && v.roof[0].abs() < 1e-3));
+        // Both on the relief at one height, that of the whole building's middle
+        assert_eq!(east.vertices[0].centroid, whole.vertices[0].centroid);
     }
 
     #[test]

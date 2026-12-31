@@ -59,13 +59,16 @@ fn projected(p: vec3<f32>) -> vec4<f32> {
 @fragment
 fn fragment_project(in: Screen) -> @location(0) vec4<f32> {
   // The surface on this pixel; its normal from the screen derivatives, before any branch
-  let uv = in.position.xy / project.size.xy;
-  let ndc = vec2<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
-  let depth = unpack_depth(textureLoad(camera_depth, vec2<i32>(in.position.xy), 0));
-  let a = unprojected(project.inverse, ndc, -1.0);
-  let b = unprojected(project.inverse, ndc, 1.0);
-  let on_plane = project.eye.w > 0.5 && a.z > b.z && a.z * b.z <= 0.0;
-  let p = select(mix(a, b, a.z / (a.z - b.z)), unprojected(project.inverse, ndc, depth * 2.0 - 1.0), depth < 1.0);
+  let on_pixel = surface_at(
+    project.inverse,
+    in.position.xy,
+    project.size.xy,
+    textureLoad(camera_depth, vec2<i32>(in.position.xy), 0),
+    project.eye.w > 0.5
+  );
+  let p = on_pixel.p;
+  let depth = on_pixel.depth;
+  let on_plane = on_pixel.on_plane;
   let v = p - project.eye.xyz;
   let distance = length(v);
   let normal = normalize(cross(dpdx(p), dpdy(p)));

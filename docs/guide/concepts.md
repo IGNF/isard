@@ -29,7 +29,8 @@ map.setOrthographic(false); // back to the perspective
 
 Over relief, the camera does not go under it: tilted towards a hill between it and the point it looks at, or zoomed in
 close on a slope, it tilts up, that point kept, so that its eye stays `clearance` metres above the ground (2 by default,
-never less than its near plane's distance), as Cesium and Google Earth do. `collisions: { ground: false }` lets it
+never less than its near plane's distance), as Cesium's
+[`enableCollisionDetection`](https://github.com/CesiumGS/cesium/blob/0ee9f6e35177ed43497831e588863faede0c9969/packages/engine/Source/Scene/ScreenSpaceCameraController.js) does. `collisions: { ground: false }` lets it
 through (a view from under the relief, a cave).
 
 With `buildings: true`, it does not go into what stands either (3D Tiles, extrusions, models): an eye among the

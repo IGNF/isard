@@ -198,13 +198,6 @@ impl<C> SpatialTree<C> {
         self.flags.get(node as usize).is_some_and(|f| f & FREE == 0)
     }
 
-    /// The columns as they go to the GPU: every node's bounding sphere, then every node's geometric error (a free
-    /// slot's are those of the node it last held)
-    #[must_use]
-    pub fn columns(&self) -> (&[[f32; 4]], &[f32]) {
-        (&self.bounds, &self.error)
-    }
-
     /// Adds the children of `parent`, as its source describes them (none: it is a leaf), and clears its
     /// `CHILDREN_UNKNOWN`. Ignored if its children are known already
     pub fn add_children(&mut self, parent: u32, children: &[Node]) {

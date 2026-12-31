@@ -27,7 +27,8 @@ impl Camera {
         let globe = self.globe();
         let fov = eye.fov.to_radians();
         let focal = 0.5 * self.height / (fov / 2.0).tan();
-        let vertical = self.vertical(&globe);
+        let plane = self.plane_frame();
+        let vertical = self.vertical(&globe, plane.as_ref());
         let lift = self.elevation * vertical;
         let (near, far) = (FIRST_PERSON_NEAR * vertical, FIRST_PERSON_FAR * vertical);
         let proj = glam::dcamera::rh::proj::opengl::perspective(fov, self.width / self.height, near, far);
@@ -51,7 +52,7 @@ impl Camera {
             globe,
             body: self.body,
             orthographic: false,
-            plane: self.plane_frame(),
+            plane,
         }
     }
 }

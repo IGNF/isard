@@ -2,31 +2,27 @@
 //! a grid of fixed Mercator squares so that no triangle spans more than a square: on the globe the pieces follow the
 //! sphere, and neighbours cut along the same grid lines share their vertices (no cracks).
 //!
-//! Over the relief a fill is drawn as a shadow volume: the polygon lifted into a prism from below the lowest ground to
-//! above the highest, its faces counted in the stencil where they lie behind the ground (z-fail), the ground inside
-//! the prism then colored. So `Mesh` holds the prism: the triangles twice (the top and the bottom caps) and the
-//! walls along the rings, every face turned outwards, which the counting needs (an overlap of two polygons still
-//! counts as inside). On flat ground only the top cap is drawn, and only it is built (`triangulate_with`).
+//! Over the relief a fill is drawn flat into the ground's pages, so its mesh is these triangles alone (`triangulate`).
+//! A volume between a floor and a ceiling (`isard_layers::city::volumes`) draws the prism of each polygon (`prisms`):
+//! the triangles twice (the top and the bottom caps) and the walls along the rings, every face turned outwards.
 //!
 //! The vertices are shared: the caps index the points of the rings (earcut's indices), a triangle cut by the grid adds
 //! the points of its pieces, the bottom cap is the top one's vertices at level 0, the walls stand on those of the
-//! rings and add their crossings of the grid lines. A polygon of n points costs about 2n vertices in relief.
+//! rings and add their crossings of the grid lines. A prism of n points costs about 2n vertices.
 //!
 //! Positions are split into a high and a low f32 part (`hi + lo` = the f64 Mercator coordinate): a polygon as large as
 //! the world (a veil with a hole) keeps its edges to the centimetre at any zoom, the GPU subtracting the camera center
 //! part by part.
 //!
 //! Submodules: `triangulation` (the fill meshes: earcut, the cut along the grid, the prism, the chunks by square),
-//! `pick` (the polygons as the picking tests them on the CPU, the prisms' range of altitudes).
+//! `pick` (the polygons as the picking tests them on the CPU).
 //! Buildings extruded from the same polygons: `isard_layers::city::extrusion`.
 
 mod pick;
 mod triangulation;
 
-pub use pick::{Pick, contains, picks_of, prism_range};
-pub use triangulation::{
-    Chunks, Mesh, Vertex, chunk, levels_by_square, square_for, triangulate, triangulate_in, triangulate_with,
-};
+pub use pick::{Pick, contains, picks_of};
+pub use triangulation::{Chunks, Mesh, Vertex, chunk, prisms, square_for, triangulate};
 
 use glam::DVec2;
 
@@ -184,11 +180,13 @@ mod tests {
     fn mesh(size: f64) -> Mesh {
         let (points, ring_start, polygon_start) = square_with_hole(size);
 
-        triangulate(&Polygons {
+        let polygons = Polygons {
             points: &points,
             ring_start: &ring_start,
             polygon_start: &polygon_start,
-        })
+        };
+
+        prisms(&polygons, SQUARE)
     }
 
     fn total_area(mesh: &Mesh) -> f64 {
@@ -281,7 +279,7 @@ mod tests {
             polygon_start: &polygon_start,
         };
         let square = square_for(points[0], points[2]);
-        let mut m = triangulate_in(&polygons, square);
+        let mut m = triangulate(&polygons, square);
         let before = m.indices.clone();
         let place: std::collections::HashMap<[u32; 3], usize> = before
             .as_chunks::<3>()
@@ -293,9 +291,8 @@ mod tests {
         let area = total_area(&m);
         let c = chunk(&mut m, square);
 
-        assert_eq!(c.top.len(), c.grid.len() + 1);
-        assert_eq!(*c.top.last().unwrap() as usize, m.top);
-        assert_eq!(*c.rest.last().unwrap() as usize, m.indices.len());
+        assert_eq!(c.start.len(), c.grid.len() + 1);
+        assert_eq!(*c.start.last().unwrap() as usize, m.indices.len());
         assert!(c.grid.len() > 100, "{}", c.grid.len());
 
         // The same triangles, each in its square
@@ -308,14 +305,17 @@ mod tests {
         assert!((total_area(&m) - area).abs() < area * 1e-12);
 
         for s in 0..c.grid.len() {
-            for t in m.indices[c.top[s] as usize..c.top[s + 1] as usize].as_chunks::<3>().0 {
+            for t in m.indices[c.start[s] as usize..c.start[s + 1] as usize]
+                .as_chunks::<3>()
+                .0
+            {
                 let p = t.iter().map(|&i| m.vertices[i as usize].position()).sum::<DVec2>() / 3.0;
 
                 assert_eq!(c.grid.square(p) as usize, s);
             }
 
             // Order kept within a square
-            let order: Vec<usize> = m.indices[c.top[s] as usize..c.top[s + 1] as usize]
+            let order: Vec<usize> = m.indices[c.start[s] as usize..c.start[s + 1] as usize]
                 .as_chunks::<3>()
                 .0
                 .iter()
@@ -359,8 +359,8 @@ mod tests {
             ring_start: &ring_start,
             polygon_start: &polygon_start,
         };
-        let prism = triangulate_with(&polygons, SQUARE, true);
-        let flat = triangulate_with(&polygons, SQUARE, false);
+        let prism = prisms(&polygons, SQUARE);
+        let flat = triangulate(&polygons, SQUARE);
 
         assert_eq!(
             (flat.top, flat.walls, flat.indices.len()),
@@ -396,7 +396,7 @@ mod tests {
         );
 
         let kept = OwnedPolygons::new(&polygons);
-        let (a, b) = (triangulate(&polygons), triangulate(&kept.as_polygons()));
+        let (a, b) = (triangulate(&polygons, SQUARE), triangulate(&kept.as_polygons(), SQUARE));
 
         assert_eq!((a.vertices, a.indices), (b.vertices, b.indices));
     }
@@ -446,7 +446,7 @@ mod tests {
                 ring_start: &ring_start,
                 polygon_start: &polygon_start,
             };
-            let _ = triangulate(&polygons);
+            let _ = prisms(&polygons, SQUARE);
         }
         assert_eq!(squares(DVec2::ZERO, huge, SQUARE).count(), 0);
         assert_eq!(squares(DVec2::NAN, DVec2::ONE, SQUARE).count(), 0);
@@ -473,7 +473,7 @@ mod tests {
         let rings: Vec<&[DVec2]> = polygons.rings(0..7).collect();
 
         assert_eq!(rings.iter().map(|r| r.len()).sum::<usize>(), 4, "{rings:?}");
-        assert_eq!(triangulate_with(&polygons, SQUARE, false).indices.len(), 6);
+        assert_eq!(triangulate(&polygons, SQUARE).indices.len(), 6);
     }
 
     #[test]
@@ -482,47 +482,5 @@ mod tests {
         let v = Vertex::new(p, 0, 1.0);
 
         assert!(v.position().distance(p) < 1e-14);
-    }
-
-    #[test]
-    fn each_vertex_carries_its_square_in_its_level_shared_ones_copied() {
-        // A square of 0.02 over a grid of 0.01: four squares, triangles on either side of each grid line
-        let points = [
-            DVec2::new(0.5, 0.5),
-            DVec2::new(0.52, 0.5),
-            DVec2::new(0.52, 0.52),
-            DVec2::new(0.5, 0.52),
-        ];
-        let polygons = Polygons {
-            points: &points,
-            ring_start: &[0, 4],
-            polygon_start: &[0, 1],
-        };
-        let mut mesh = triangulate_in(&polygons, 0.01);
-        let chunks = chunk(&mut mesh, 0.01);
-        let before = mesh.vertices.len();
-
-        levels_by_square(&mut mesh, &chunks);
-        assert!(mesh.vertices.len() > before);
-
-        // Each triangle's vertices in its own square, the bottom and top of the prism 2s and 2s + 1
-        let square_of = |s: usize, range: &[u32]| range.windows(2).nth(s).map(|w| w[0] as usize..w[1] as usize);
-
-        for s in 0..chunks.grid.len() {
-            for range in [square_of(s, &chunks.top), square_of(s, &chunks.rest)]
-                .into_iter()
-                .flatten()
-            {
-                for &i in &mesh.indices[range] {
-                    let level = mesh.vertices[i as usize].level;
-                    let encoded = (level / 2.0).floor() as usize;
-
-                    assert_eq!(encoded, s);
-                    let part = level - 2.0 * s as f32;
-
-                    assert!(part.abs() < 1e-6 || (part - 1.0).abs() < 1e-6);
-                }
-            }
-        }
     }
 }

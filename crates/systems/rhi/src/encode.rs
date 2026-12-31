@@ -115,11 +115,12 @@ pub trait Backend {
     /// When the backend cannot begin them
     fn commands(&self) -> Result<Self::Commands<'_>, String>;
 
-    /// Begins a frame drawn into `output`; None when there is nothing to draw into now (a canvas hidden or lost)
+    /// Begins a frame drawn into `output`; None when there is nothing to draw into now (a canvas or a
+    /// window hidden): the frame is left out, a later one may be drawn
     ///
     /// # Errors
     ///
-    /// When the backend cannot begin its commands
+    /// When the backend cannot begin its commands, or what it draws into is lost for good
     fn begin<'f>(&'f self, output: Self::Output<'f>) -> Result<Option<Self::Commands<'f>>, String>;
 
     /// Sends `commands`, with the copies of what was asked of the memory (`Gpu::read`), and shows the frame they draw

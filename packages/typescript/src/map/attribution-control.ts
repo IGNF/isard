@@ -2,6 +2,7 @@
 
 import type { GeoMap } from '../map.ts';
 import { type Control, controlButton } from './control.ts';
+import { nodesOfCredits } from './credit-html.ts';
 
 const INFO =
   '<svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" ' +
@@ -10,7 +11,8 @@ const INFO =
 export interface AttributionOptions {
   /** Folded into a small (i) button that shows the text on click (default: when the map is narrower than 640 px) */
   compact?: boolean;
-  /** Attributions shown after those of the map's sources, HTML allowed (links open in a new tab) */
+  /** Attributions shown after those of the map's sources, HTML allowed: text, links
+   * (they open in a new tab), images; no style nor script */
   customAttribution?: string | string[];
 }
 
@@ -33,11 +35,9 @@ export class AttributionControl implements Control {
 
     const custom = this.options.customAttribution ?? [];
     const render = () => {
-      inner.innerHTML = [...map.attributions(), ...(typeof custom === 'string' ? [custom] : custom)].join(' | ');
-      inner.querySelectorAll('a').forEach((link) => {
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-      });
+      const credits = [...map.attributions(), ...(typeof custom === 'string' ? [custom] : custom)];
+
+      inner.replaceChildren(...nodesOfCredits(credits));
     };
 
     render();

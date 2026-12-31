@@ -55,7 +55,8 @@ impl Instance {
         ]
     }
 
-    /// The instances of the page's numbers (`INSTANCE_NUMBERS` each); one that is not a number is left out
+    /// The instances of the page's numbers (`INSTANCE_NUMBERS` each); one that is not a number is kept, for the others
+    /// to keep their indices, and never drawn (`InstanceBlocks::new`)
     #[must_use]
     pub fn parse(numbers: &[f64]) -> Vec<Self> {
         numbers
@@ -142,7 +143,7 @@ pub fn instance_data(
 }
 
 /// The farthest a model's vertices reach from its foot, metres at scale 1 (positions about `anchor`): its instances'
-/// footprint and their spheres in view
+/// footprint and their spheres in view. At rest: a clip that takes the model farther is culled too early
 #[must_use]
 pub fn reach(anchor: DVec3, positions: impl Iterator<Item = [f32; 3]>) -> f64 {
     positions

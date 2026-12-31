@@ -533,8 +533,6 @@ pub const SYMBOL_FILLS: [[f32; 4]; 4] = [
 ///
 /// A word missing from the frame or from the picture
 pub fn assert_words_drawn(drawn: &[u8], picture: &[u8]) {
-    let max = 35_215.0 * THRESHOLD * THRESHOLD;
-
     for fill in SYMBOL_FILLS {
         let color = fill.map(|channel| (channel * 255.0).round() as u8);
         let count = |pixels: &[u8]| {
@@ -542,7 +540,7 @@ pub fn assert_words_drawn(drawn: &[u8], picture: &[u8]) {
                 .as_chunks::<4>()
                 .0
                 .iter()
-                .filter(|&&pixel| color_delta(pixel, color) <= max)
+                .filter(|&&pixel| !differ(pixel, color))
                 .count()
         };
         let (shown, expected) = (count(drawn), count(picture));

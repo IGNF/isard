@@ -150,15 +150,38 @@ fn code_of_text(text: &str) -> Option<u32> {
 
 /// Whether a file's altitudes are above the geoid unless the page says: in Lambert-93 (NGF-IGN69, NGF-IGN78 in
 /// Corsica) and the CC zones, or in a WKT whose altitudes are those a geoid grid lifts, by their EPSG code or their
-/// name (`data/geoid/grids.json`: Réunion 1989, Guadeloupe 1988…), or that names IGN69 or NGF
+/// name (`data/geoid/grids.json`: Réunion 1989, Guadeloupe 1988…), or that names IGN69 or NGF. Never those of a
+/// vertical CRS above the ellipsoid, in Lambert-93 too; another geoid's there (EGM2008) are lifted by France's, within a metre
 #[must_use]
 pub fn geoid_by_default(code: Option<u32>, wkt: Option<&str>) -> bool {
-    code.is_some_and(|c| matches!(c, 2154 | 9793 | 9794 | 3942..=3950 | 9822..=9830 | 9842..=9850))
-        || wkt.is_some_and(|text| {
-            contains(text, "IGN69")
-                || contains(text, "NGF")
-                || vertical(&wkt::parse_all(text)).is_some_and(is_lifted_by_a_geoid_grid)
-        })
+    if let Some(text) = wkt {
+        if contains(text, "IGN69") || contains(text, "NGF") {
+            return true;
+        }
+        if let Some(vertical) = vertical(&wkt::parse_all(text)) {
+            if is_above_the_ellipsoid(vertical) {
+                return false;
+            }
+            if is_lifted_by_a_geoid_grid(vertical) {
+                return true;
+            }
+        }
+    }
+
+    // The conic grids built in are France's, but the polar ones
+    code.and_then(Conic::from_epsg).is_some_and(|conic| !conic.is_polar())
+}
+
+/// Whether a vertical CRS's altitudes are above the ellipsoid: ESRI gives it a geodetic datum, WKT1 a vertical datum of
+/// type 2002 (OGC 01-009, 7.3.12: `CS_VD_Ellipsoidal`), others only their name
+fn is_above_the_ellipsoid(vertical: &Node) -> bool {
+    let datum_type = |datum: &Node| datum.values.get(1).and_then(Value::number);
+
+    vertical.child("DATUM").is_some()
+        || vertical.child("VERT_DATUM").and_then(datum_type) == Some(2002.0)
+        || vertical
+            .name()
+            .is_some_and(|name| contains_ignoring_case(name, "ellips"))
 }
 
 /// Whether a vertical CRS's altitudes are those a geoid grid lifts
@@ -203,7 +226,7 @@ pub struct ProjectionParameters {
     pub a: f64,
     /// Its flattening
     pub f: f64,
-    /// The latitude of origin (a transverse Mercator's is 0)
+    /// The latitude of origin (a transverse Mercator's is 0, its origin brought to the equator)
     pub lat0: f64,
     /// The longitude of origin, the central meridian
     pub lon0: f64,
@@ -457,9 +480,14 @@ fn projection_of_method(
 
         return Conic::is_defined(lat1, lat2).then(|| WktCrs::Projection(parameters(Method::Conic, lat1, lat2, 1.0)));
     }
-    if method == "transversemercator" && lat0 == 0.0 {
+    if method == "transversemercator" {
         let k0 = parameter(&["scalefactor"]).unwrap_or(1.0);
-        return Some(WktCrs::Projection(parameters(Method::Transverse, 0.0, 0.0, k0)));
+
+        return Some(WktCrs::Projection(ProjectionParameters {
+            lat0: 0.0,
+            y0: Transverse::northing_from_equator(ellipsoid, lat0, k0, y0),
+            ..parameters(Method::Transverse, 0.0, 0.0, k0)
+        }));
     }
     // Web Mercator from the origin alone, as `proj4` reads it: around another meridian, its coordinates are others
     let from_the_origin = [lon0, lat0, x0, y0, parameter(&["standardparallel1"]).unwrap_or(0.0)]
@@ -567,12 +595,37 @@ mod tests {
             assert!(geoid_by_default(None, Some(&compound)), "{compound}");
             assert!(geoid_by_default(None, Some(&beside)), "{beside}");
         }
+
+        let egm2008 = r#"VERT_CS["EGM2008 height",VERT_DATUM["EGM2008 geoid",2005],AUTHORITY["EPSG","3855"]]"#;
+
+        assert!(!geoid_by_default(None, Some(egm2008)));
+        assert!(
+            geoid_by_default(Some(2154), Some(egm2008)),
+            "France's geoid, close to it"
+        );
         for vertical in [
-            r#"VERT_CS["EGM2008 height",VERT_DATUM["EGM2008 geoid",2005],AUTHORITY["EPSG","3855"]]"#,
             r#"VERTCS["WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],UNIT["Meter",1.0]]"#,
+            r#"VERT_CS["RGF93",VERT_DATUM["RGF93",2002],UNIT["metre",1]]"#,
+            r#"VERTCRS["Ellipsoidal height",VDATUM["unknown"]]"#,
         ] {
             assert!(!geoid_by_default(None, Some(vertical)), "{vertical}");
+            assert!(!geoid_by_default(Some(2154), Some(vertical)), "Lambert-93, {vertical}");
         }
+    }
+
+    #[test]
+    fn french_grids_are_above_the_geoid_unless_the_file_names_other_heights() {
+        // Lambert-93 and a CC zone of each realization; a polar grid, UTM and longitudes are not France's
+        for code in [2154, 9793, 9794, 3942, 3950, 9822, 9830, 9842, 9850] {
+            assert!(geoid_by_default(Some(code), None), "{code}");
+        }
+        for code in [3413, 32631, 4326] {
+            assert!(!geoid_by_default(Some(code), None), "{code}");
+        }
+
+        let unnamed = r#"VERT_CS["unknown",VERT_DATUM["unknown",2005],UNIT["metre",1]]"#;
+
+        assert!(geoid_by_default(Some(2154), Some(unnamed)));
     }
 
     #[test]
@@ -599,6 +652,23 @@ mod tests {
             ))
             .code,
             None
+        );
+    }
+
+    #[test]
+    fn a_transverse_mercator_whose_origin_is_not_on_the_equator_is_placed() {
+        // Ireland's grid (EPSG:2157) without its code, at Dublin: `cs2cs` of PROJ
+        let read = read_prj(
+            r#"PROJCS["Own",GEOGCS["G",DATUM["D_IRENET95",SPHEROID["GRS_1980",6378137.0,298.257222101]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]],PROJECTION["Transverse_Mercator"],PARAMETER["False_Easting",600000.0],PARAMETER["False_Northing",750000.0],PARAMETER["Central_Meridian",-8.0],PARAMETER["Scale_Factor",0.99982],PARAMETER["Latitude_Of_Origin",53.5],UNIT["Meter",1.0]]"#,
+        );
+        let Some(WktCrs::Projection(parameters)) = read.crs else {
+            panic!("a projection: {:?}", read.crs);
+        };
+        let at = parameters.projection().forward(-6.26, 53.35);
+
+        assert!(
+            (at.x - 715_845.936_041).abs() < 2e-6 && (at.y - 734_720.330_969).abs() < 2e-6,
+            "{at}"
         );
     }
 

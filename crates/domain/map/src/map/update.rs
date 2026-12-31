@@ -22,7 +22,7 @@ use crate::ground::kept::KeptAltitudes;
 use crate::ground::tiles::ground_view;
 use crate::ground::{Raster, Relief};
 use isard_graphic_engine::renderer::frame::LayerFrame;
-use isard_graphic_engine::renderer::ground::{Look, tiles_drawn};
+use isard_graphic_engine::renderer::ground::tiles_drawn;
 use isard_graphic_engine::renderer::ground_pages::{NO_COLUMNS, PageContent};
 use isard_graphic_engine::renderer::pages::{SourcePages, Tile};
 use isard_graphic_engine::streaming::budgets::{LoadingProfile, Memory, over_budget};
@@ -540,7 +540,7 @@ impl<L: Layer + ?Sized, R: Relief + 'static> Map<L, R> {
             &[]
         };
         let groups: Vec<_> = stack
-            .chunk_by(|(_, a), (_, b)| same_columns(a.look(), b.look()))
+            .chunk_by(|(_, a), (_, b)| same_columns(a.look().clip, b.look().clip))
             .collect();
         let last = groups.len().saturating_sub(1);
         let Some((g, group)) = groups
@@ -599,7 +599,9 @@ impl<L: Layer + ?Sized, R: Relief + 'static> Map<L, R> {
         } else {
             &[]
         };
-        let mut groups: Vec<_> = stack.chunk_by_mut(|a, b| same_columns(a.look(), b.look())).collect();
+        let mut groups: Vec<_> = stack
+            .chunk_by_mut(|a, b| same_columns(a.look().clip, b.look().clip))
+            .collect();
         let last = groups.len() - 1;
 
         for (g, group) in groups.iter_mut().enumerate() {
@@ -644,10 +646,10 @@ fn columns_under<L: Layer + ?Sized, R>(rasters: &[(u32, Box<L>)], hooks: &impl F
     })
 }
 
-/// Whether two raster layers show in the same columns of the canvas (the same side of a swipe, or all of it): one
+/// Whether two layers show in the same columns of the canvas (the same side of a swipe, or all of it): one
 /// draw of the ground then
-fn same_columns(a: Look, b: Look) -> bool {
-    a.clip.map(f32::to_bits) == b.clip.map(f32::to_bits)
+fn same_columns(a: [f32; 2], b: [f32; 2]) -> bool {
+    a.map(f32::to_bits) == b.map(f32::to_bits)
 }
 
 /// Whether the first layers are raster layers of which one draws on the ground: the ground is then drawn by them,
@@ -679,7 +681,6 @@ fn page_content_run<L: Layer + ?Sized>(
     under: Option<[f32; 2]>,
     columns: impl Fn(u32) -> [f32; 2],
 ) -> Option<Run> {
-    let same = |a: [f32; 2], b: [f32; 2]| a.map(f32::to_bits) == b.map(f32::to_bits);
     let mut run: Option<Run> = None;
 
     for (i, (id, layer)) in layers.iter().enumerate().skip(from) {
@@ -697,7 +698,7 @@ fn page_content_run<L: Layer + ?Sized>(
 
         match &mut run {
             None => {
-                if under.is_some_and(|under| page_content.opacity < 1.0 || !same(clip, under)) {
+                if under.is_some_and(|under| page_content.opacity < 1.0 || !same_columns(clip, under)) {
                     break;
                 }
                 run = Some(Run {
@@ -706,7 +707,10 @@ fn page_content_run<L: Layer + ?Sized>(
                 });
             }
             Some(run) => {
-                if run.page_content.opacity < 1.0 || page_content.opacity < 1.0 || !same(clip, run.page_content.clip) {
+                if run.page_content.opacity < 1.0
+                    || page_content.opacity < 1.0
+                    || !same_columns(clip, run.page_content.clip)
+                {
                     break;
                 }
                 run.page_content.pieces.extend(page_content.pieces);

@@ -207,27 +207,15 @@ impl VectorTileLoading {
     }
 
     /// Streams the tiles of vector tile layer `id` from `source`, `reach` center distances deep toward the horizon;
-    /// called again, its source or reach changed (a quality), its tiles kept
+    /// called again, its reach changed (a quality), its tiles kept. Its source never changes: its deepest level is that
+    /// of the layer's style, given once
     pub fn set_source<T: Layer>(&mut self, layers: &mut Layers<T>, id: u32, source: VectorTileSource, reach: f64) {
         let stream = self
             .streams
             .entry(id)
             .or_insert_with(|| VectorTileStream::new(source, reach));
 
-        // Another source: another tree, whose nodes would take the former tiles for theirs
-        if stream.source != source {
-            if let Some(layer) = layers.layer_of_mut::<VectorLayer>(id) {
-                stream.keep(layer.new_tree());
-            }
-
-            let work = std::mem::take(&mut stream.work);
-
-            *stream = VectorTileStream::new(source, reach);
-            stream.work = Work {
-                load: Vec::new(),
-                ..work
-            };
-        }
+        debug_assert_eq!(stream.source, source, "a vector tile layer keeps its source");
         stream.reach = reach;
         stream.seen = None;
         if let Some(layer) = layers.layer_of_mut::<VectorLayer>(id) {
@@ -393,7 +381,7 @@ impl VectorTileLoading {
                 &mut stream.work,
                 stream.source.deepest,
                 |node| tree.key(node),
-                |source| layer.source_tile(source).is_some(),
+                |source| layer.kept_source(source).is_some(),
             );
         }
     }
@@ -764,7 +752,7 @@ fn upload<T: Layer>(
     let styles = tile.restyled.as_deref().unwrap_or(packed.styles);
     let texels = style_texels(styles, &tile.places)?;
     let source_tile = tile.source_tile;
-    let Some(source) = tile.source.or_else(|| layer.source_tile(source_tile)) else {
+    let Some(source) = tile.source.or_else(|| layer.kept_source(source_tile)) else {
         return Ok(Installed::Again);
     };
     let ready = packed.ready()?;

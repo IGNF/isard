@@ -119,12 +119,40 @@ fn positions(element: Option<&Element>) -> Vec<Position> {
         .collect()
 }
 
+/// The one position of a point: its first tuple, spaces after its commas or not
+fn point(element: Option<&Element>) -> Option<Position> {
+    let mut values = Vec::with_capacity(3);
+
+    for part in element?.text.split(',').take(3) {
+        let mut words = part.split_whitespace();
+
+        values.push(number(words.next().unwrap_or("")));
+        // Another tuple starts after a space
+        if words.next().is_some() {
+            break;
+        }
+    }
+
+    position(&values)
+}
+
+/// A ring's positions, its first repeated at its end when the file leaves it out
+fn ring(boundary: &Element) -> Vec<Position> {
+    let mut ring = positions(boundary.child("LinearRing").and_then(|r| r.child("coordinates")));
+
+    if let Some(&first) = ring.first().filter(|&first| ring.last() != Some(first)) {
+        ring.push(first);
+    }
+
+    ring
+}
+
 /// The geometries of an element (a placemark, a `MultiGeometry`), written in order
 fn geometries(writer: &mut FeaturesWriter, parent: &Element) {
     for g in &parent.children {
         match g.name.as_str() {
             "Point" => {
-                if let Some(&p) = positions(g.child("coordinates")).first() {
+                if let Some(p) = point(g.child("coordinates")) {
                     writer.geometry.write_point(p);
                 }
             }
@@ -136,7 +164,6 @@ fn geometries(writer: &mut FeaturesWriter, parent: &Element) {
                 }
             }
             "Polygon" => {
-                let ring = |b: &Element| positions(b.child("LinearRing").and_then(|r| r.child("coordinates")));
                 let mut rings: Vec<Vec<Position>> = g.child("outerBoundaryIs").map(ring).into_iter().collect();
 
                 rings.extend(g.children("innerBoundaryIs").map(ring));
@@ -228,6 +255,28 @@ mod tests {
       <Placemark><Polygon><outerBoundaryIs><LinearRing><coordinates>0,0 1,0 1,1 0,0</coordinates></LinearRing>
         </outerBoundaryIs></Polygon></Placemark>
     </Document></kml>"#;
+
+    #[test]
+    fn a_point_with_spaces_after_its_commas_and_a_ring_left_open_are_read() {
+        let kml = br"<kml><Placemark><Point><coordinates> 2.5, 48.5, 30 </coordinates></Point></Placemark>
+          <Placemark><Polygon><outerBoundaryIs><LinearRing><coordinates>0,0 1,0 1,1</coordinates></LinearRing>
+          </outerBoundaryIs></Polygon></Placemark></kml>";
+        let points = read(kml, Kind::Points).unwrap().geometry;
+
+        assert_eq!((points.positions, points.heights), (vec![2.5, 48.5], Some(vec![30.0])));
+        assert_eq!(
+            read(kml, Kind::Polygons).unwrap().geometry.positions,
+            [0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 0.0]
+        );
+    }
+
+    #[test]
+    fn a_point_of_two_tuples_is_its_first() {
+        let kml = br"<kml><Placemark><Point><coordinates>2.5,48.5 3,49</coordinates></Point></Placemark></kml>";
+        let points = read(kml, Kind::Points).unwrap().geometry;
+
+        assert_eq!((points.positions, points.heights), (vec![2.5, 48.5], None));
+    }
 
     #[test]
     fn placemarks_in_each_kind_with_their_shared_style() {

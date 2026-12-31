@@ -21,7 +21,7 @@ const budgets: Record<string, number> = BUDGETS;
 const budgetOf = (module: string): number | undefined => budgets[module] ?? budgets[module.replace(/_bg\.wasm$/, '')];
 
 /** The `| \`module\` | ~N KB |` rows of a table: each module and its size */
-export const quotedSizes = (text: string): [string, number][] =>
+const quotedSizes = (text: string): [string, number][] =>
   [...text.matchAll(/^\| `([\w.]+\.wasm)` +\| ~([\d.]+) KB/gm)].map((m) => [m[1] ?? '', Number(m[2])]);
 
 const architecture = readFileSync(join(root, 'docs/architecture.md'), 'utf8');

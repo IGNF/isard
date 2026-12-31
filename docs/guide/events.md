@@ -104,7 +104,8 @@ const hit = await map.pickFeature(point, { radius: 8, layers: [stations] });
 if (hit) console.log(hit.layer, hit.index, hit.feature?.properties);
 ```
 
-The pickable layers (networks, lines, circles, buildings) are drawn once more into an offscreen target, each feature
+The pickable layers (networks, lines, circles, extrusions, models, 3D Tiles, point clouds, volumes, vector tiles, shader
+and custom layers) are drawn once more into an offscreen target, each feature
 colored by its number, clipped to the pixels around the point, which are read back: the cost does not depend on the
 number of features, and picking on every `hover` is fine. Within `radius`, the feature nearest to the point wins;
 `layers` restricts the search (the others hide nothing). Fills are tested on the CPU against the ground position.

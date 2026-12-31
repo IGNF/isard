@@ -4714,7 +4714,7 @@
       []
     ],
     "the scene and another type": [
-      ["setSky", "setBackground", "addSymbols", "setSymbolLayer", "labelFeatures", "removeLayer"]
+      ["setBackground", "setSky", "addSymbols", "setSymbolLayer", "labelFeatures", "removeLayer"]
     ]
   }
 }

@@ -23,7 +23,7 @@ pub mod video;
 use crate::fnv1a;
 use crate::ports::cache::Cache;
 use crate::ports::clock::Clock;
-use crate::ports::fetch::{Answer, Fetch, FetchError, Request, Timeout, has_body};
+use crate::ports::fetch::{Answer, Fetch, FetchError, Request, Timeout, has_body, range_header};
 use crate::url::{origin, resolve};
 use cache::{DiskCache, MemoryCache};
 use cache_rules::{Freshness, Record, Redirects};
@@ -394,7 +394,8 @@ impl Client {
         } else if matches!(received.status, 204 | 404 | 410)
             && let Some(cache) = &self.cache
         {
-            // Nothing there any more: neither is what was kept of it
+            // Nothing there any more: neither is what was kept of it. The cache holds bodies alone, not statuses: a 204
+            // is asked again, though HTTP lets it be kept (https://www.rfc-editor.org/rfc/rfc9110#section-15.3.5)
             cache.remove(&get.key());
         }
 
@@ -424,9 +425,12 @@ impl Client {
         let mut request = self.agent.get(url);
 
         if let Some(range) = range {
-            let last = range.end.saturating_sub(1).max(range.start);
-
-            request = request.header("Range", format!("bytes={}-{last}", range.start));
+            // A piece of a file is asked uncompressed, as browsers do: a part of a compressed body cannot be decoded,
+            // and some servers give the whole file when compression is offered
+            // (https://fetch.spec.whatwg.org/#http-network-or-cache-fetch)
+            request = request
+                .header("Range", range_header(range))
+                .header("Accept-Encoding", "identity");
         }
         // Only the URL that gave what is kept can confirm it: a redirect may lead to another file since
         let kept = kept.filter(|kept| kept.record.url_hash == fnv1a(url.as_bytes()));

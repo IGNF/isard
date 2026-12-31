@@ -1,7 +1,8 @@
 //! A style layer read as the rule a vector layer draws it by (`isard_data::style::layer::LayerRule`): what it draws,
 //! its zoom range and visibility, and its values of the zoom alone as curves (`*-opacity`, `line-cap`, `line-join`,
 //! `line-miter-limit`, `*-translate`, `line-dasharray`), sampled at their expression's stops
-//! (`Expression::zoom_stops`). MapLibre's defaults for what the style leaves out.
+//! (`Expression::zoom_stops`). MapLibre also reads `line-cap`, `line-join` and `line-miter-limit` per feature: here an
+//! expression of the feature gives them its fallback. MapLibre's defaults for what the style leaves out.
 
 use super::Drawn;
 use super::expression::{Compiler, Context, Expression, NoProperties};
@@ -23,16 +24,16 @@ pub fn rule(layer: &Json, lit: bool) -> Option<LayerRule> {
     };
     let layout = |key: &str| layer.get("layout").and_then(|l| l.get(key));
     let paint = |key: &str| layer.get("paint").and_then(|p| p.get(key));
-    let zoom = |key: &str, fallback: f64| layer.get(key).and_then(Json::as_f64).unwrap_or(fallback);
+    let [min_zoom, max_zoom] = super::zoom_range(layer);
     let number = |value: &Value| value.number() as f32;
     let line = drawn == Kind::Line;
     let dashes = paint("line-dasharray").filter(|_| line);
 
     Some(LayerRule {
         kind: drawn,
-        min_zoom: zoom("minzoom", 0.0),
-        max_zoom: zoom("maxzoom", 24.0),
-        visible: layout("visibility").and_then(Json::as_str) != Some("none"),
+        min_zoom,
+        max_zoom,
+        visible: super::visible(layer),
         opacity: opacity(paint(&format!("{kind}-opacity"))),
         cap: curve(layout("line-cap"), Between::Step, |v| match v.text().as_ref() {
             "round" => 1.0,

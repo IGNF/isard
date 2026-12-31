@@ -1,8 +1,9 @@
 //! COLLADA documents (`.dae`: `SketchUp`'s, Blender's, the BIM tools' exports) read into the meshes glTF's are read
 //! into (`gltf::Mesh`): their meshes (triangles, polylists, polygons) where their scene's nodes put them, in metres
 //! (the document's `unit`) and turned from the document's up axis to glTF's (y up), then through the caller's root
-//! matrix; their materials' diffuse colors, transparencies and textures. Lights, cameras, animations and skins are left
-//! out; normals too (the models are shaded by their faces).
+//! matrix; their materials' diffuse colors, transparencies and textures. Lights, cameras and animations are left
+//! out, and with them the meshes a skin deforms (`instance_controller`), the strips and fans of triangles (`tristrips`,
+//! `trifans`) and the polygons with holes (`ph`); normals too (the models are shaded by their faces).
 //!
 //! A document names its textures by paths (`image_paths`); the caller fetches them and gives their bytes to `decode`,
 //! a material whose image is not given taking its color alone.

@@ -35,6 +35,8 @@ pub enum Error {
     Version(String),
     /// An image of a compression not read (JPEG 2000, `C8`), its code
     Compression(String),
+    /// An uncompressed image of pixels not read, their bits (11 or 16, a panchromatic sensor's)
+    BitsPerPixel(usize),
     /// An image of vector quantization without the RPF sections that hold its compression tables
     NoRpfSections,
 }
@@ -45,6 +47,7 @@ impl fmt::Display for Error {
             Self::NotNitf => f.write_str("not a NITF file"),
             Self::Truncated => f.write_str("a NITF file cut short"),
             Self::Version(version) => write!(f, "NITF {version} is not read (2.0, 2.1, NSIF 1.0)"),
+            Self::BitsPerPixel(bits) => write!(f, "a NITF image of {bits} bits a pixel is not read (8)"),
             Self::NoRpfSections => {
                 f.write_str("a NITF image of vector quantization without its RPF sections (not a CADRG or CIB frame)")
             }
@@ -446,6 +449,11 @@ fn image(reading: &mut Reading, at: usize, data: Range<usize>) -> Result<Image, 
         height => height,
     };
     let bits_per_pixel = h.number(2)?;
+
+    if matches!(compression.as_str(), "NC" | "NM") && bits_per_pixel != 8 {
+        return Err(Error::BitsPerPixel(bits_per_pixel));
+    }
+
     // The bands laid one after the other: a block of each, up to the three that are drawn
     let bands_apart = mode == "S";
     let blocks = blocks_per_row * blocks_per_column;
@@ -589,7 +597,7 @@ impl File {
             let end = data_at.saturating_add(data);
 
             images.push(match image(&mut reading, at, data_at..end) {
-                Err(error @ (Error::NotNitf | Error::Truncated)) if i == 0 => return Err(error),
+                Err(error @ Error::Truncated) if i == 0 => return Err(error),
                 read => read,
             });
             at = end;
@@ -620,7 +628,13 @@ fn rpf_header(bytes: &[u8], at: usize, length: usize) -> Result<Option<usize>, E
 /// without them
 struct Palette<'a> {
     tables: Option<[&'a [u8]; 3]>,
+    /// The value of the pixels without an image, transparent
+    empty: Option<u8>,
 }
+
+/// The value of a CADRG frame's pixels without an image, after its 216 colors: black in a palette of 217, as GDAL reads
+/// it (<https://github.com/OSGeo/gdal/blob/v3.10.0/frmts/nitf/nitfimage.c#L1078>)
+const CADRG_EMPTY: u8 = 216;
 
 impl<'a> Palette<'a> {
     fn new(bytes: &'a [u8], image: &Image) -> Self {
@@ -631,13 +645,34 @@ impl<'a> Palette<'a> {
             _ => table(0).zip(table(1)).zip(table(2)).map(|((r, g), b)| [r, g, b]),
         };
 
-        Self { tables }
+        tables.map_or(
+            Self {
+                tables: None,
+                empty: None,
+            },
+            |tables| Self::of(tables, image.rpf_tables.is_some()),
+        )
+    }
+
+    /// The colors of three tables, a CADRG frame's (`is_cadrg`) or not
+    fn of(tables: [&'a [u8]; 3], is_cadrg: bool) -> Self {
+        let has_empty = |table: &[u8]| table.len() == usize::from(CADRG_EMPTY) + 1 && table.ends_with(&[0]);
+
+        Self {
+            tables: Some(tables),
+            empty: (is_cadrg && tables.into_iter().all(has_empty)).then_some(CADRG_EMPTY),
+        }
     }
 
     fn color(&self, value: u8) -> [u8; 4] {
         let Some([r, g, b]) = self.tables else {
             return [value, value, value, 255];
         };
+
+        if self.empty == Some(value) {
+            return [0; 4];
+        }
+
         let at = |table: &[u8]| table.get(usize::from(value)).copied().unwrap_or(0);
 
         [at(r), at(g), at(b), 255]
@@ -646,8 +681,8 @@ impl<'a> Palette<'a> {
 
 impl Image {
     /// Block `index`'s pixels (rows of blocks from the top, each from the left) as RGBA, `block_width` ×
-    /// `block_height`; none where the block is missing, or is not read (cut short, too large, samples of another size
-    /// than 8 bits, a JPEG image that does not decode)
+    /// `block_height`; none where the block is missing, or is not read (cut short, too large, a JPEG image that does
+    /// not decode)
     #[must_use]
     pub fn block_pixels(&self, bytes: &[u8], index: usize) -> Option<Vec<u8>> {
         let offset = (*self.block_offsets.get(index)?)?;
@@ -661,10 +696,6 @@ impl Image {
 
     /// Block `index`'s pixels, uncompressed, its first sample at `offset`
     fn plain_pixels(&self, bytes: &[u8], index: usize, offset: usize) -> Option<Vec<u8>> {
-        if self.bits_per_pixel != 8 {
-            return None;
-        }
-
         let width = self.block_width;
         let size = bounds::decoded_size(&[width, self.block_height, 4]).ok()?;
         let pixels = size / 4;
@@ -807,7 +838,26 @@ impl Image {
 
 #[cfg(test)]
 mod tests {
-    use super::corner;
+    use super::{CADRG_EMPTY, Palette, corner};
+
+    #[test]
+    fn the_value_after_the_216_colors_of_a_cadrg_frame_is_transparent() {
+        let mut table = [7; 217];
+
+        table[216] = 0;
+
+        let of = |table: &'static [u8], rpf| Palette::of([table; 3], rpf);
+        let table: &'static [u8] = Vec::leak(table.to_vec());
+
+        assert_eq!(of(table, true).color(CADRG_EMPTY), [0; 4]);
+        assert_eq!(of(table, true).color(215), [7, 7, 7, 255]);
+        assert_eq!(of(table, false).color(CADRG_EMPTY), [0, 0, 0, 255], "not a CADRG frame");
+        assert_eq!(
+            of(&table[..216], true).color(215),
+            [7, 7, 7, 255],
+            "no value after the colors"
+        );
+    }
 
     #[test]
     fn corners_are_read_in_degrees_minutes_seconds_and_in_decimal_degrees() {

@@ -15,7 +15,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import puppeteer, { type Target } from 'puppeteer-core';
 import { readArgs } from '../shared/args.ts';
-import { proxyFlags, systemChrome } from '../shared/chrome.ts';
+import { gpuFlags, proxyFlags, systemChrome } from '../shared/chrome.ts';
 import { serveFiles } from '../shared/server.ts';
 
 const root = join(import.meta.dir, '../..');
@@ -119,7 +119,7 @@ const bundled = (source: string) =>
 const { origin, stop } = serveFiles(root);
 const browser = await puppeteer.launch({
   executablePath: systemChrome(),
-  args: ['--no-sandbox', '--enable-unsafe-webgpu', '--ignore-gpu-blocklist', ...proxyFlags()],
+  args: ['--no-sandbox', ...gpuFlags(undefined), '--ignore-gpu-blocklist', ...proxyFlags()],
   defaultViewport: { width: 1024, height: 640, deviceScaleFactor: 1 },
 });
 
@@ -185,7 +185,12 @@ const calls: Record<string, Calls> = existsSync(out) ? JSON.parse(readFileSync(o
 
 // One example at a time: the workers created are the page's
 for (const slug of slugs) {
-  const source = readFileSync(join(root, 'examples', slug, 'main.ts'), 'utf8');
+  // An example whose versions share what they draw has it in scene.ts, beside its script
+  const source = ['main.ts', 'scene.ts']
+    .map((file) => join(root, 'examples', slug, file))
+    .filter((file) => existsSync(file))
+    .map((file) => readFileSync(file, 'utf8'))
+    .join('\n');
   const functions = api(source);
   const seen = await observe(slug);
 

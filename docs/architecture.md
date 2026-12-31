@@ -27,8 +27,9 @@ Why it is built this way, against what other engines do: [the architecture decis
 A **functional core in an imperative shell**, close to a hexagonal architecture (ports and adapters):
 
 - **The core, pure**: `crates/domain/geodesy`, `crates/domain/map` (the camera and its views; the map's time: dates, steps, clock, sun), `crates/domain/layers`, `crates/domain/analysis`. No
-  GPU, no browser, no I/O: they read no file, make no request and read no clock; what they need of the outside world
-  is handed to them as arguments, and what they decide is handed back. Their functions take inputs and return
+  GPU, no browser, no I/O of their own: what they need of the outside world is handed to them as arguments, and what they
+  decide is handed back; a request, a clock or a thread goes through a port of `isard-system` (`Fetch`, `Clock`, `Tasks`)
+  that the host implements. Their functions take inputs and return
   outputs, and some keep state in memory (a tree's traversal, a raster's cache, a label's fade), updated by the
   calls as a state machine is by its events: the same calls in the same order give the same state. Given a camera,
   the tiles that arrived and the page's arrays, they compute what is in view, what to load, where the labels go and
@@ -41,9 +42,10 @@ A **functional core in an imperative shell**, close to a hexagonal architecture 
   within its budgets, the frame prepared in its order, the API a host feeds it with (vector tiles, styles, labels).
   What it asks of a GPU goes through a port (`isard_rhi::memory`: buffers, images, read back) any renderer
   implements.
-- **The GPU's adapters**: `bindings/engine` (the browser's WebGPU, and Vulkan, DirectX 12 or Metal
-  natively), and the graphic engine's renderer (`renderer::frame::nodes`) on Metal without wgpu, both on the backends of `isard-rhi`
-  (`crates/systems/rhi`: each API's device, memory, pipelines and render pass's commands, `encode`). Each turns the draw lists and the frame's graph
+- **The GPU's adapters**: the two backends of `isard-rhi` (`crates/systems/rhi`: each API's device, memory, pipelines
+  and render pass's commands, `encode`), wgpu (WebGPU in the page; Vulkan, DirectX 12 or Metal natively) and Metal
+  without wgpu. The page's engine (`bindings/engine`) draws through the first, the native application (`apps/native`)
+  through either. Each turns the draw lists and the frame's graph
   into its API's buffers, textures, pipelines and passes, from the same WGSL; they alone hold GPU objects, and draw the
   same frame (the native scenes compared image by image).
 - **The browser's and the developer's side**: `packages/typescript`. The API an application calls, the canvas and its
@@ -60,8 +62,8 @@ A **functional core in an imperative shell**, close to a hexagonal architecture 
 **The dependency rule**: dependencies point inwards, domain → technique → systems. `crates/domain/geodesy` depends on
 none of the others; `map` on it, `analysis` on both, `layers` on the three; each on the technique (`graphic-engine`,
 `data`) and the systems (`rhi`, `system`) as it needs. `bindings/engine`, the engine exported to the page, depends on
-those of `crates/`; only the native application (`apps/native`) depends on it, nothing on `apps/tools` or the
-application, and no pure crate on wgpu or the browser: neither wgpu, naga, web-sys, js-sys nor wasm-bindgen but behind the features that
+those of `crates/`, and nothing depends on it: the native application (`apps/native`) draws through the crates of
+`crates/` alone. Nothing depends on `apps/tools` or the application, and no pure crate on wgpu or the browser: neither wgpu, naga, web-sys, js-sys nor wasm-bindgen but behind the features that
 build their WebAssembly module (`module`, `js`), which `bun run lint` checks (`scripts/lint/dependency-rule.ts`). The TypeScript reaches the Rust only through the modules' generated bindings
 (`src/wasm/`). What can be computed without a GPU belongs in a pure crate, where it is tested without a browser; a
 domain computation the map and the data prepared for it share, in `crates/domain/geodesy`.
@@ -97,15 +99,15 @@ are behind ports of the same kind ([the engine's host](#the-engine-s-host)).
 The code is cut two ways ([the rules, and why](./contribute/domain#the-rules)). **By layer** into crates, the
 boundaries Cargo enforces: the domain, the graphic engine and the data, pure; the systems, the only ones that know the
 GPU and the browser; what builds on them, the bindings, the command line and the native application; and the SDK in
-TypeScript. **By trade** inside each layer, a folder per trade under the same English name in
-every layer, so that a geodesist, a cartographer or someone who knows lidar finds their trade in one place:
+TypeScript. **By trade** inside each layer: the SDK and the page's engine have a folder per trade, under the same English
+name; `isard-layers` has a module per kind of data it displays, each of them a trade's (`scripts/lint/trades.json`), so that a geodesist, a cartographer or someone who knows lidar finds their trade in one place:
 
 ```
                     geodesy  services  data  networks  relief  weather  lidar  city  cartography  imagery  defense  analysis
 the SDK             packages/typescript/src/<trade>/ and test/<trade>/       + its base: map/, layers/, ui/, react/,
                                                                                bind/, workers/, style/, util/…
 the page's engine   bindings/engine/src/<trade> (its exports)          + the frame's host, the page's own layers
-the layers (pure)   crates/domain/layers/src/<module>/                    + backdrop, custom, maplibre_style
+the layers (pure)   crates/domain/layers/src/<module>/                    + backdrop, custom, layered_map, maplibre_style
 crates of a trade   geodesy (owned apart), analysis and services (no data the map displays)
 the tools           the command line isard
 ```
@@ -152,14 +154,14 @@ It ships as one WebAssembly module per `bindings/` crate, each loaded only when 
 | `isard_grid_bg.wasm`    | ~102 KB     | in the decoding workers, with the first GRIB2 or NetCDF file `map.readGrids` reads (its grids to the page) or the first square of `map.addStreetWind` (the potential flow round the buildings)                                                                                        |
 | `isard_geodesy_bg.wasm` | ~42 KB      | with the package itself, embedded in it (base64) and compiled the first time a CRS needs it (a map without one never pays for it): the CRSs' projections and their names (`crates/domain/geodesy`, `geodesy/geodesy.api.ts` generated over it), reading no text; the page alone loads it |
 | `isard_vector_tiles_bg.wasm`    | ~280 KB     | in the workers, with the first vector tile: the tiles downloaded (`isard_layers::xyz::download`, HTTP, through `isard-system`'s `Fetch` port), read (`isard_layers::mvt`, the one MVT reader), and those of `vectors()` prepared for the engine in one call (`isard_layers::vector_tiles::prepare`: their features styled by the MapLibre style, cut to the tile, their fills triangulated and their lines in pieces), the main thread only uploading them; a basemap's labels made there too (`isard_layers::labels`: texts shaped, icons laid out, glyph ranges fetched); the trees, lamps and street furniture of a tile placed (`isard_layers::city::placed`) |
-| `isard_archives_bg.wasm`        | ~271 KB     | in the page or a worker, with the first `pmtiles://` or `mbtiles://` file: its tiles read in place by range requests and decompressed (`isard_layers::xyz::archive`: PMTiles directories, MBTiles and GeoPackages, their features too, on `graphic-engine`'s SQLite reader), out of the vector tiles module so that a vector map never loads them; the layer of an archive described from its header and its basic style too |
+| `isard_archives_bg.wasm`        | ~271 KB     | in the page or a worker, with the first `pmtiles://` or `mbtiles://` file: its tiles read in place by range requests and decompressed, a COG's images and values too (`isard_layers::xyz::cog`; `isard_layers::xyz::archive`: PMTiles directories, MBTiles and GeoPackages, their features too, on `graphic-engine`'s SQLite reader), out of the vector tiles module so that a vector map never loads them; the layer of an archive described from its header and its basic style too |
 | `isard_nitf_bg.wasm`            | ~155 KB     | in the page or a worker, with the first NITF file (`addNitf`): its images described as raster layers and their tiles made from their blocks (`isard_layers::xyz::nitf` on `graphic-engine`'s `formats::nitf`, the JPEG blocks by `zune-jpeg`), out of the archives module so that a PMTiles or MBTiles file never loads the JPEG decoder |
 | `isard_regrid_bg.wasm`          | ~95 KB      | in a worker, with the first tile of a vector source in another grid (`ogcSource` with a `tileMatrixSet`): each Web Mercator tile made from the source's tiles (`isard_layers::vector_tiles::regrid`, the projections `isard-geodesy`'s), out of the vector tiles module so that no other map loads the projections |
-| `isard_geodesy_texts_bg.wasm` | ~56 KB | with the package itself, embedded in it (base64) and compiled at the first MGRS, `.prj` or proj4 call: UTM and MGRS, a `.prj`'s CRS, a proj4 definition's parameters (`crates/domain/geodesy`, through `bindings/geodesy-texts`) |
+| `isard_geodesy_texts_bg.wasm` | ~62 KB | with the package itself, embedded in it (base64) and compiled at the first MGRS, `.prj` or proj4 call: UTM and MGRS, a `.prj`'s CRS, a proj4 definition's parameters (`crates/domain/geodesy`, through `bindings/geodesy-texts`) |
 | `isard_imagery_bg.wasm` | ~127 KB | with the package itself, embedded in it (base64) and compiled at the first `parseKlv`, `klvCamera` or panoramas' walk: a video's KLV metadata read and its cameras (a drone video's packets are read by the engine itself), a calibrated panorama set's files read and turned to true north (the page converts the positions through the geodesy module), the walk from panorama to panorama (`crates/domain/layers`, `imagery`, through `bindings/imagery`), apart from the map module so that the first map does not compile them |
 | `isard_panoramax_bg.wasm` | ~97 KB | with the package itself, embedded in it (base64) and compiled at the first `panoramaxPicture`, `panoramaxSequence`, `panoramaxPhoto` or `panoramaxPanoramas`: Panoramax's photos and sequences read from its STAC API through the page's `fetch`, with the page's request rules (`crates/domain/layers`, `imagery::panoramax`, through `bindings/panoramax`), apart from the imagery module so that a panorama set, a drone video or a photo does not compile the web fetch and these readers; `panoramaxStyle()` is a text the page builds, no module |
 | `isard_report_bg.wasm` | ~75 KB | on the page, with the first `map.report()`: the causes of slowness read in what it recorded (`crates/domain/map`, `report`, through `bindings/report`) |
-| `isard_coordinate_grids_bg.wasm` | ~35 KB | on the page, with the first `addMgrsGrid` or `addCrsGrid`: the grids' lines and labels for a view (`crates/domain/layers`, `coordinate_grids`, through `bindings/coordinate-grids`) |
+| `isard_coordinate_grids_bg.wasm` | ~47 KB | on the page, with the first `addMgrsGrid` or `addCrsGrid`: the grids' lines and labels for a view (`crates/domain/layers`, `coordinate_grids`, through `bindings/coordinate-grids`) |
 | `isard_ifc_bg.wasm` | ~101 KB | in the decoding workers, with the first IFC model (`addModels({ format: 'ifc' })`): the file's text read, its storeys and elements, their properties (`isard_layers::city::ifc`), beside web-ifc, fetched with it, which meshes the shapes |
 | `isard_services_bg.wasm` | ~174 KB | on the page, with the first service asked or at idle beside a search box: geocoding, routes, isochrones, altitudes, catalogs (`crates/domain/services`), their requests written and their answers read, the page downloading them |
 | `isard_map_bg.wasm` | ~59 KB | with the package itself, embedded in it (base64) and compiled with the first map: the map's clock, the sun, the layers' order, the widgets' logic (`crates/domain/map`, `crates/domain/widgets`) |
@@ -227,7 +229,7 @@ ships no shader parser. The view's uniforms are the renderer's too (`isard_graph
 | `events.ts`                       | the map's listeners and the events they hear                                                                                                            |
 | `canvas.ts`                       | the canvas, its pixel ratio, the label canvas                                                                                                           |
 | `layer-spec.ts`                   | a described layer loaded: its data downloaded, an archive or a file read, then added                                                                    |
-| `layer-descriptions.api.ts`       | generated: `map.add({ type, … })` by type, the keys `setStyle` and each setter take (`.hand-written.ts`: ground, shader, trees)                         |
+| `layer-descriptions.api.ts`       | generated: `map.add({ type, … })` by type, the keys `setStyle` and each setter take (`.hand-written.ts`: trees)                                         |
 | `credits.ts`                      | the credits of the layers shown                                                                                                                         |
 
 The map's parts that serve one trade are in its folder: the basemap's layers, a raster's source and the symbols'
@@ -246,7 +248,7 @@ device), the map creates a new engine and every handle recreates its layer in it
 
 A generated method that waits for the engine to reach a state (a 3D Tiles layer's `refine` and `bounds`: the tiles of
 a box loaded) goes through `Layer.until` in the base: the engine is asked again every 100 ms until it answers. It is
-wasm-facade's wait pattern, generated for any layer that declares one.
+[wasm-facade](https://github.com/IGNF/wasm-facade)'s wait pattern, generated for any layer that declares one.
 
 ### Feature layers in columns
 
@@ -328,7 +330,7 @@ by that id (`src/decoding/task-pool.ts`). A request no longer wanted is cancelle
 with its id: the worker stops its download). The answers' buffers and bitmaps are transferred, not copied:
 the decoded vertices, indices and textures change thread without a copy, and the main thread only uploads them. The
 engine's build is downloaded and compiled once per page (`src/engine-loader.ts`) and shared by every map of the page;
-each worker loads the format module it needs (3D Tiles, point clouds, tessellation, grids) once, with its first piece
+each worker loads the format module it needs (3D Tiles, point clouds, vector tiles, grids) once, with its first piece
 of work.
 
 **The engine and the GPU.** Writes, then one submit a frame. Each frame writes its uniforms and the data that changed
@@ -364,6 +366,9 @@ buffer, mapped asynchronously (`map_async`) and read a frame or two later, so th
    tiles are still loading, and once none is, the map sends `idle`.
 
 ## A frame
+
+The seven steps of a frame, and why they are in that order: [the architecture decisions](./contribute/decisions#the-frame).
+What runs in them:
 
 ```
  a move, a tile arrived, an animation ──► requestRender()

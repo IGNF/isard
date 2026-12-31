@@ -192,7 +192,7 @@ impl SlotJobs {
                     }
                     // Within the polygons: cleared where none kept it; outside them: where one did
                     list.set_reference(if outside { MASK_KEPT } else { 0 });
-                    list.push_spans(part(MaskPart::Cover), handles, [Span::instances((0, 1), (0, 3))]);
+                    list.push_spans(part(MaskPart::Cover), handles, [Span::SCREEN]);
                     self.stages.push(Stage {
                         list,
                         slot,

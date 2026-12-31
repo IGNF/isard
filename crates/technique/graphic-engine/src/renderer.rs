@@ -16,7 +16,7 @@
 //! Behind, under and over the layers:
 //! - `backdrop`: the sky, the space, the globe behind and under the tiles;
 //! - `ground`: the relief's tiles, one grid drawn at many instances;
-//! - `draping`: what lies on the ground composed into a page a tile;
+//! - `ground_pages`: what lies on the ground composed into a page a tile;
 //! - `pages`: a tiled source's tiles in a texture array, and their page table;
 //! - `polar_caps`: a raster layer's images at the poles;
 //! - `shadows`: the sun's shadows, the night;

@@ -8,6 +8,7 @@
 //! origins and the exceptions' zones match the `mgrs` library (`proj4js/mgrs`).
 
 use crate::coordinate_text;
+use crate::crs::wrap_degrees;
 use crate::projection::{Ellipsoid, Transverse};
 use glam::DVec2;
 use std::fmt;
@@ -97,6 +98,9 @@ impl std::error::Error for MgrsError {}
 /// The UTM zone of a position, Norway's and Svalbard's exceptions included
 #[must_use]
 pub fn utm_zone(lon: f64, lat: f64) -> u32 {
+    // A longitude past 180° brought back, for the exceptions as for the strips
+    let lon = wrap_degrees(lon);
+
     if (56.0..64.0).contains(&lat) && (3.0..12.0).contains(&lon) {
         return 32;
     }
@@ -109,10 +113,31 @@ pub fn utm_zone(lon: f64, lat: f64) -> u32 {
         };
     }
 
-    // The 6° strips from 180° W, a longitude past 180° brought back
+    // The 6° strips from 180° W
     let strip = ((lon + 180.0).rem_euclid(360.0) / 6.0).floor() as u32 + 1;
 
     strip.min(60)
+}
+
+/// The western and eastern edges (degrees) of a zone at a latitude: 6° apart, but in Norway (56° to 64° N) and Svalbard
+/// (from 72° N), where some zones are widened over their neighbours (`utm_zone`). None for 32, 34 and 36 at Svalbard's
+/// latitudes, which do not exist there. As the NGA cuts them
+/// (<https://github.com/ngageoint/mgrs-js/blob/a35ce05f839af6ec3d7996648c0b5aeff37bf252/lib/gzd/GridZones.ts>)
+#[must_use]
+pub fn zone_edges(zone: u32, lat: f64) -> Option<(f64, f64)> {
+    let west = f64::from(zone) * 6.0 - 186.0;
+    let (norway, svalbard) = ((56.0..64.0).contains(&lat), lat >= 72.0);
+
+    match zone {
+        31 if norway => Some((0.0, 3.0)),
+        32 if norway => Some((3.0, 12.0)),
+        31 if svalbard => Some((0.0, 9.0)),
+        33 if svalbard => Some((9.0, 21.0)),
+        35 if svalbard => Some((21.0, 33.0)),
+        37 if svalbard => Some((33.0, 42.0)),
+        32 | 34 | 36 if svalbard => None,
+        _ => Some((west, west + 6.0)),
+    }
 }
 
 /// The transverse Mercator of a UTM zone and hemisphere, on WGS 84 (EPSG:326zz or 327zz)
@@ -411,6 +436,9 @@ mod tests {
         assert_eq!(utm_zone(2.29, 48.86), 31);
         assert_eq!(utm_zone(5.33, 60.39), 32);
         assert_eq!(utm_zone(15.0, 78.0), 33);
+        // The same places, their longitudes a turn further
+        assert_eq!(utm_zone(365.33, 60.39), 32);
+        assert_eq!(utm_zone(375.0, 78.0), 33);
         assert_eq!(utm_zone(180.0, 0.0), 1);
         assert_eq!(utm_zone(-180.0, 0.0), 1);
         assert_eq!(utm_zone(179.99, 0.0), 60);
@@ -452,6 +480,18 @@ mod tests {
         for name in ["Berlin", "Bordeaux", "Annecy"] {
             assert!(matches!(from_mgrs(name), Err(MgrsError::NotMgrs(_))), "{name}");
         }
+    }
+
+    #[test]
+    fn a_position_lies_between_the_edges_of_its_zone() {
+        for lat in [-80.0, 0.0, 55.9, 56.0, 63.9, 64.0, 71.9, 72.0, 84.0] {
+            for lon in (-1800..1800).map(|tenths| f64::from(tenths) / 10.0) {
+                let (west, east) = zone_edges(utm_zone(lon, lat), lat).expect("a zone there");
+
+                assert!((west..east).contains(&lon), "{lon} {lat}: {west} to {east}");
+            }
+        }
+        assert_eq!(zone_edges(34, 75.0), None);
     }
 
     #[test]

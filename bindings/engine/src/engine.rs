@@ -18,7 +18,6 @@ pub use picking::pick::PickAnswer;
 
 use crate::cartography::raster::{RasterLayer, as_raster};
 use crate::engine::shared::Shared;
-use crate::engine::view::ViewBinding;
 use isard_graphic_engine::renderer::ground::Grid;
 use isard_map::map::layer::Layer;
 use isard_rhi::wgpu::device::Device;
@@ -87,8 +86,6 @@ pub struct Engine {
     pub(crate) background: [f32; 3],
     /// The mesh every tile of the ground is drawn as, shared by the ground, the globe's base and the polar caps
     pub(crate) grid: Rc<Grid>,
-    /// The frame's view as the ground and the layers read it
-    view_binding: ViewBinding,
     /// The page's effects over the frame (`addEffect`), and whether the WGSL of each compiled, by its id
     effects: isard_graphic_engine::renderer::effects::Effects,
     effects_compiled: Vec<(u32, Rc<Cell<bool>>)>,
@@ -157,7 +154,6 @@ impl Engine {
             float_targets,
             &crate::engine::view::view_layout(device),
         ));
-        let view_binding = ViewBinding::new(&shared.memory);
 
         let grid = Rc::new(Grid::new(&*shared.memory));
 
@@ -179,7 +175,6 @@ impl Engine {
             effects_compiled: Vec::new(),
             told_effects_without_ids: Cell::new(false),
             shared,
-            view_binding,
             #[cfg(target_arch = "wasm32")]
             xr: None,
             wgpu,

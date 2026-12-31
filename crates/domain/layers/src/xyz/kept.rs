@@ -1,8 +1,8 @@
 //! Values made once and kept (`Kept`): a file's head, the grid of a COG, a decoded source image, a relief's tile its
 //! finer ones are cut from. Whoever asks for a value being made waits for it rather than making it again. Every value
 //! several tiles share goes through here, so that all follow the same rule when one fails (`Failure`). Making a value
-//! is given up by the request's own timeouts (`isard_system::Timeout`, `super::host::with_timeouts`), never by those of
-//! a tile that waits for it.
+//! is given up by the request's own timeouts (`isard_system::Timeout`, `super::host::with_timeouts`) and with the tile
+//! that makes it, one waiting then making it in its turn; never by the timeouts of a tile that waits for it.
 
 use super::host::FetchFailure;
 use isard_system::FetchError;

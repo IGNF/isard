@@ -22,7 +22,8 @@
 //! - `imagery`: panoramas, photos and videos thrown from the camera that took them
 //! - `networks`: a network of edges colored by a value per node: its style, its levels of detail, its layer
 //! - `custom`: a layer an application draws with its own WGSL, at an anchor
-//! - `defense`: a military plan's tactical graphics, from their symbol codes and control points
+//! - `defense`: military symbols, their images on the map, and a plan's tactical graphics, from their codes
+//! - `layered_map` (feature `layered_map`): the map with these layers and its frame, the same for every host
 
 #![forbid(unsafe_code)]
 
@@ -44,6 +45,8 @@ pub mod maplibre_style;
 pub mod mvt;
 pub mod networks;
 pub mod relief;
+#[cfg(any(feature = "lidar", feature = "tiles3d"))]
+mod task_words;
 pub mod vector_tiles;
 pub mod xyz;
 

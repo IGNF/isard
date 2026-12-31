@@ -8,7 +8,6 @@ use crate::engine::Engine;
 use crate::js::json_of;
 #[cfg(target_arch = "wasm32")]
 use isard_analysis::visibility::clip::ClipVolume;
-use isard_analysis::visibility::clip::PlacedVolume;
 #[cfg(target_arch = "wasm32")]
 use isard_analysis::visibility::clip::handles::{Drag, Ground};
 #[cfg(target_arch = "wasm32")]
@@ -28,12 +27,6 @@ impl Engine {
         (self.map_view.redraw)();
 
         Ok(())
-    }
-
-    /// Cuts the 3D layers by a volume already placed (an application's, a test's), None: the layers whole again
-    pub fn clip_by(&mut self, volume: Option<PlacedVolume>) {
-        self.map_view.layered.clip_volume = volume;
-        (self.map_view.redraw)();
     }
 }
 

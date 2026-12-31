@@ -46,7 +46,7 @@ export interface TileLoaderLike {
   /**
    * A raster tile's image decoded at `size` × `size`, with its four edges' pixels (`size` RGBA8 pixels each: the top
    * and bottom rows from the left, the left and right columns from the top), which the engine reads for the
-   * orthophotos padded with white (`raster::blank`); null when the pool cannot (no worker left): the engine decodes it
+   * orthophotos padded with white (`isard_layers::xyz::blank`); null when the pool cannot (no worker left): the engine decodes it
    * then. Rejects when decoding fails or `signal` aborts
    */
   decodeImage?(
@@ -246,7 +246,7 @@ impl Engine {
         );
 
         layer.set_caps(&*self.shared.memory, self.grid.clone());
-        // The orthophotos' edges read by the decoding workers (`raster::blank`)
+        // The orthophotos' edges read by the decoding workers (`isard_layers::xyz::blank`)
         #[cfg(target_arch = "wasm32")]
         layer.set_decoders(self.loader.clone());
         self.add_layer(Box::new(layer))

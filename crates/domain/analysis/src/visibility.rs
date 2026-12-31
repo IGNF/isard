@@ -10,3 +10,8 @@ pub mod clip;
 pub mod probe;
 pub mod sight;
 pub mod viewshed;
+
+/// The color of what is seen, when the page gives none
+const VISIBLE: &str = "#2f9e44";
+/// The color of what is hidden, when the page gives none
+const HIDDEN: &str = "#e03131";

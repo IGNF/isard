@@ -5,7 +5,8 @@
 //! picked, and the source tiles the tile spans are listed. The plan says where each point of the mesh falls in the
 //! mosaic of those tiles; the drawing reads only the plan and knows no projection.
 //!
-//! The mesh is a fixed grid of cells, as Cesium's reprojection is, not `OpenLayers`' adaptive triangulation: the same
+//! The mesh is a fixed grid of cells, as Cesium's is (which only turns Web Mercator into longitudes and
+//! latitudes), not `OpenLayers`' adaptive triangulation: the same
 //! cost for every tile, one loop to read, and an interpolation error under the pixel from level 5 on.
 
 use super::template::grid_tile_url;
@@ -738,6 +739,42 @@ mod tests {
 
         // New York at level 8
         assert_eq!(grid.plan_tile("{z}/{x}/{y}", (8, 75, 96), 256.0, &mut crs), None);
+    }
+
+    #[test]
+    fn the_mesh_is_under_a_pixel_from_the_projection_at_level_5() {
+        let mut crs = Crs::from_epsg(2154).expect("Lambert-93 is built in");
+        let set = super::super::geoplateforme::lambert93_grid("2154_10cm_6_20", 0, 12);
+        let grid = Reprojection::new(set.matrices.iter().map(Into::into).collect(), set.bounds, &mut crs);
+        let side = CELLS + 1;
+
+        // The tiles over the north and the south of France
+        for tile in [(5, 16, 10), (5, 16, 11)] {
+            let plan = grid.plan_tile("{z}/{x}/{y}", tile, 256.0, &mut crs).expect("a plan");
+            let (source, matrix) = (&plan.sources[0], &grid.matrices[plan.sources[0].matrix.unwrap()]);
+            let point = |i: usize| DVec2::new(f64::from(plan.mesh[2 * i]), f64::from(plan.mesh[2 * i + 1]));
+
+            for cell in 0..(side - 1).pow(2) {
+                let (column, row) = (cell % (side - 1), cell / (side - 1));
+                let corner = row * side + column;
+                let middle =
+                    (point(corner) + point(corner + 1) + point(corner + side) + point(corner + side + 1)) / 4.0;
+                let at = |k: usize, tile: u32| (f64::from(tile) + (k as f64 + 0.5) / CELLS as f64) / 32.0;
+                let mut projected = lon_lat(DVec2::new(at(column, tile.1), at(row, tile.2))).to_array();
+
+                crs.forward_points(&mut projected);
+
+                let exact = DVec2::new(
+                    (projected[0] - matrix.origin[0]) / matrix.resolution - source.col as f64 * matrix.tile_width,
+                    (matrix.origin[1] - projected[1]) / matrix.resolution_y - source.row as f64 * matrix.tile_height,
+                ) + DVec2::new(source.x, source.y);
+
+                assert!(
+                    middle.distance(exact) < 1.0,
+                    "{tile:?} cell {cell}: {middle} for {exact}"
+                );
+            }
+        }
     }
 
     #[test]

@@ -295,9 +295,11 @@ impl<T> Requests<T> {
         Some(self.pending.remove(at).1)
     }
 
-    /// Request `id` put back in flight, its answer not there yet
+    /// Request `id` put back in flight, its answer not there yet: at its age, the oldest being given up first (`push`)
     pub fn put_back(&mut self, id: u32, request: T) {
-        self.pending.push((id, request));
+        let at = self.pending.partition_point(|&(other, _)| other < id);
+
+        self.pending.insert(at, (id, request));
     }
 }
 
@@ -365,6 +367,18 @@ mod tests {
         requests.put_back(ids[2], 2);
         assert_eq!(requests.take(ids[2]), Some(2));
         assert!(ids.iter().all(|&id| id != 0));
+    }
+
+    #[test]
+    fn a_request_put_back_keeps_its_age() {
+        let mut requests = Requests::default();
+        let ids: Vec<u32> = (0..IN_FLIGHT).map(|i| requests.push(i)).collect();
+        let oldest = requests.take(ids[0]).expect("in flight");
+
+        requests.put_back(ids[0], oldest);
+        requests.push(IN_FLIGHT);
+        assert_eq!(requests.take(ids[0]), None, "the oldest, given up");
+        assert_eq!(requests.take(ids[1]), Some(1));
     }
 
     #[test]

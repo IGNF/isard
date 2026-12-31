@@ -5,10 +5,8 @@ use super::device::{Device, FrameTexture};
 use super::encode::{WgpuCommands, WgpuPipelines};
 use super::memory::Memory;
 use super::timing::{FrameParts, Timing};
-use crate::encode::{Attachments, Backend, ColorFormat, Pipelines, TimedPart};
-use crate::memory::{Gpu, Image, TargetFormat};
-use crate::pipeline::{Blend, Compare, STENCIL_CLEAR, Stencil, Step, Topology, Vertices, Winding};
-use crate::reflect::Reflected;
+use crate::encode::{Backend, TimedPart};
+use crate::memory::{Gpu, Image};
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -19,12 +17,10 @@ pub struct Wgpu {
     /// Shared with the page's engine while its own layers and exports still hold them (`Wgpu::shared`)
     memory: Rc<Memory>,
     pipelines: Rc<WgpuPipelines>,
-    /// Draws 0 into the stencil over the frame
-    stencil_clear: super::encode::Pipeline,
     /// The frames begun
     frames: Cell<u64>,
     /// The parts' times, while asked for
-    timing: Option<Timing<TimedPart>>,
+    timing: Option<Timing>,
 }
 
 /// Where a frame goes
@@ -45,9 +41,11 @@ impl Wgpu {
     pub fn new(device: Device) -> Result<Self, String> {
         let pipelines = WgpuPipelines::new(&device.device, device.config.format);
 
+        // Made now: a frame asking its stencil clear does not wait for it
+        pipelines.stencil_clear(device.config.format, device.samples)?;
+
         Ok(Self {
             memory: Rc::new(Memory::new(&device.device, &device.queue)),
-            stencil_clear: stencil_clear(&pipelines, device.samples)?,
             pipelines: Rc::new(pipelines),
             frames: Cell::new(0),
             timing: None,
@@ -89,42 +87,6 @@ impl Wgpu {
     pub fn times(&self) -> Option<(u64, Vec<(TimedPart, f64)>)> {
         self.timing.as_ref()?.last()
     }
-}
-
-/// The pipeline drawing 0 into the stencil of the frame, its colors and depth left as they are
-fn stencil_clear(pipelines: &WgpuPipelines, samples: u32) -> Result<super::encode::Pipeline, String> {
-    let reflected = Reflected {
-        resources: Vec::new(),
-        uses: ["vertex", "fragment"]
-            .map(|entry| (entry.to_owned(), Vec::new()))
-            .into(),
-    };
-    let screen = Vertices {
-        buffers: &[],
-        topology: Topology::Triangles,
-        front: Winding::Counterclockwise,
-        cull: false,
-    };
-    let frame = Attachments {
-        colors: &[ColorFormat::Frame],
-        depth: Some(TargetFormat::Depth),
-        samples,
-    };
-
-    pipelines.pipeline(
-        &pipelines.module(STENCIL_CLEAR, &reflected, &[])?,
-        screen,
-        frame,
-        &Step {
-            vertex: "vertex",
-            fragment: "fragment",
-            depth_write: false,
-            compare: Compare::Always,
-            stencil: Stencil::Clear,
-            colors: false,
-            blend: Blend::Replace,
-        },
-    )
 }
 
 impl Backend for Wgpu {
@@ -172,7 +134,7 @@ impl Backend for Wgpu {
     fn begin<'f>(&'f self, output: Output<'f>) -> Result<Option<Self::Commands<'f>>, String> {
         let (view, shown) = match output {
             Output::View(view) => (view.clone(), None),
-            Output::Target => match self.device.frame_texture() {
+            Output::Target => match self.device.frame_texture()? {
                 Some(texture) => (texture.view.clone(), Some(texture)),
                 None => return Ok(None),
             },
@@ -184,7 +146,6 @@ impl Backend for Wgpu {
 
         let frame = Frame {
             device: &self.device,
-            stencil_clear: &self.stencil_clear.pipeline,
             output: view.clone(),
             view,
             shown,
@@ -230,7 +191,6 @@ impl Backend for Wgpu {
 /// A frame begun: what its own pass draws into, and its parts measured
 pub(super) struct Frame<'f> {
     device: &'f Device,
-    stencil_clear: &'f wgpu::RenderPipeline,
     /// Its picture: its output, or an image the page's effects read
     view: wgpu::TextureView,
     /// Where it goes
@@ -238,7 +198,7 @@ pub(super) struct Frame<'f> {
     /// The canvas's texture, shown once the frame is sent
     shown: Option<FrameTexture>,
     /// Its parts, when they are measured
-    parts: Option<FrameParts<'f, TimedPart>>,
+    parts: Option<FrameParts<'f>>,
     /// Drawn in one pass, its samples let go: no other pass may follow
     whole: bool,
 }
@@ -262,8 +222,9 @@ impl<'f> Frame<'f> {
         self.parts.as_mut()?.next(part)
     }
 
-    pub(super) fn stencil_clear(&self) -> &'f wgpu::RenderPipeline {
-        self.stencil_clear
+    /// The format of its color and its samples a pixel
+    pub(super) const fn format_and_samples(&self) -> (wgpu::TextureFormat, u32) {
+        (self.device.config.format, self.device.samples)
     }
 
     /// Begins the frame's pass (`Commands::frame_pass`). Not measured, its depth is let go, and its samples once they

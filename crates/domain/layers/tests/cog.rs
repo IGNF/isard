@@ -49,10 +49,14 @@ impl ReadBytes for File {
 }
 
 fn cog(file: &File) -> Cog {
+    read(file).expect("a COG")
+}
+
+fn read(file: &File) -> Result<Cog, String> {
     let read = std::pin::pin!(Cog::read(file));
 
     match read.poll(&mut Context::from_waker(Waker::noop())) {
-        Poll::Ready(cog) => cog.expect("a COG"),
+        Poll::Ready(cog) => cog,
         Poll::Pending => panic!("a read in memory never waits"),
     }
 }
@@ -94,6 +98,25 @@ fn the_head_gives_the_levels_the_crs_and_the_place() {
     let int16 = cog(&File::named("int16-big"));
 
     assert_eq!((int16.epsg, int16.resolution), (Some(32631), [20.0, 20.0]));
+}
+
+#[test]
+fn a_striped_image_with_tiled_overviews_is_refused() {
+    let mut file = File::named("rgb-lzw");
+    // The full image's tile width set to 0, as if it had none: the first field 322 (a short, little-endian)
+    let field = [322u16.to_le_bytes(), 3u16.to_le_bytes()].concat();
+    let at = file
+        .0
+        .windows(4)
+        .position(|bytes| bytes == field)
+        .expect("a tile width");
+
+    file.0[at + 8..at + 12].fill(0);
+
+    assert_eq!(
+        read(&file).unwrap_err(),
+        "a TIFF that is not tiled: made a COG by `gdal_translate -of COG in.tif out.tif`"
+    );
 }
 
 #[test]

@@ -30,7 +30,7 @@ const FRANCE: [number, number, number, number] = [-5.5, 41, 10, 51.5];
  * A layer of the Géoplateforme's WMTS as raster options for `addRaster`, crediting the IGN:
  * `geoplateformeWmts('ORTHOIMAGERY.ORTHOPHOTOS', { format: 'image/jpeg' })`. The layer names are those of its
  * capabilities (https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetCapabilities). In its Web Mercator grid (`PM`) by
- * default, or one with some of its levels (`matrixSet: 'PM_0_18'`, the deepest the layer's `maxZoom`); a Lambert-93
+ * default, or one with some of its levels (`matrixSet: 'PM_0_18'`, its first and deepest the layer's `minZoom` and `maxZoom`); a Lambert-93
  * layer in its matrix set (`matrixSet: '2154_10cm_6_20'`, a set of 5 or 10 cm, read from the capabilities) or another
  * `grid` (from `wmtsGrid`, its set named) is reprojected by the map
  */
@@ -55,9 +55,9 @@ export const geoplateformeWmts = (
   }
 
   return {
-    ...(raster.grid === undefined ? { maxZoom: levels.deepest } : {}),
+    ...(raster.grid === undefined ? { minZoom: levels.first, maxZoom: levels.deepest } : {}),
     attribution: IGN_ATTRIBUTION,
-    ...raster,
+    ...defined(raster),
     url: geoplateformeWmtsTemplate(layer, format, style, set),
   };
 };
@@ -79,7 +79,7 @@ export const geoplateformeWms = (
     maxZoom: 20,
     attribution: IGN_ATTRIBUTION,
     ...(projected ? { grid: { crs, matrices: [], ...(crs === 'EPSG:2154' ? { bounds: FRANCE } : {}) } } : {}),
-    ...raster,
+    ...defined(raster),
     url: geoplateformeWmsTemplate(layers, format, styles, crs),
   };
 };

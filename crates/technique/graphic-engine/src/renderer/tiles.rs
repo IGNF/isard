@@ -33,13 +33,13 @@ pub const TILE_PASSES: Passes = Passes::NONE
     .with(Pass::Pick);
 
 /// Where a list of a layer's draws is drawn: the frame (its circles, its blocks, its lit lines' glow, and its lines for
-/// the picking alone), or a page of the ground (its fills and lines, off the frame: `draping`)
+/// the picking alone), or a page of the ground (its fills and lines, off the frame: `ground_pages`)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Into {
     /// The frame's passes (`TILE_PASSES`)
     Frame,
     /// A page of the ground, off the frame; its sublayers' slots come after those of `first` sublayers (the slots
-    /// of the zoom the page is drawn at: `draping::tile_zoom`)
+    /// of the zoom the page is drawn at: `ground_pages::tile_zoom`)
     Page {
         /// Sublayers whose slots come before the page's
         first: u32,
@@ -53,10 +53,8 @@ pub struct ReadyTile<'a> {
     pub vertices: &'a [u8],
     /// Their triangles
     pub indices: &'a [u32],
-    /// Per sublayer: its top cap, then the rest of its prism (indices)
-    pub fill_ranges: Vec<[(u32, u32); 2]>,
-    /// Whether the prisms were built (the fills drawn in relief)
-    pub prism: bool,
+    /// Per sublayer, its fills' triangles (first and end among the indices)
+    pub fill_ranges: Vec<(u32, u32)>,
     /// Line pieces with their bends (`PIECE_BYTES` each), as bytes
     pub pieces: &'a [u8],
     /// Feature and length of each line
@@ -105,10 +103,8 @@ pub struct UploadedTile {
     pub fill_vertices: Buffer,
     /// Their triangles
     pub fill_indices: Buffer,
-    /// Per sublayer: its top cap, then the rest of its prism (indices)
-    pub fill_ranges: Vec<[(u32, u32); 2]>,
-    /// Whether its fills' prisms are built (drawn in relief)
-    pub prism: bool,
+    /// Per sublayer, its fills' triangles (first and end among the indices)
+    pub fill_ranges: Vec<(u32, u32)>,
     /// Its line pieces (`PIECE_BYTES` each)
     pub pieces: Buffer,
     /// The table of its lines: each one's feature and length
@@ -163,13 +159,12 @@ impl UploadedTile {
             fill_vertices: gpu.buffer(BufferUse::Vertices, ready.vertices),
             fill_indices: gpu.buffer(BufferUse::Indices, bytemuck::cast_slice(ready.indices)),
             fill_ranges: ready.fill_ranges.clone(),
-            prism: ready.prism,
             pieces: gpu.buffer(BufferUse::Instances, ready.pieces),
             line_table,
             line_ranges: ready.line_ranges.clone(),
             // A large tile's blocks (a pitched view's far tiles of a city: 10 MB and more) at once, mapped at
             // creation: a copy into memory of their own. Written into the queue (`write_buffer`), even a part a
-            // frame, they filled the page's transfer buffer and held it until the GPU process caught up
+            // frame, they would fill the page's transfer buffer and hold it until the GPU process catches up
             blocks: gpu.buffer(BufferUse::Vertices, ready.blocks),
             block_indices: gpu.buffer(BufferUse::Indices, bytemuck::cast_slice(ready.block_indices)),
             block_ranges: ready.block_ranges.clone(),
@@ -183,7 +178,7 @@ impl UploadedTile {
     /// The fill range of sublayer `s`: its triangles
     #[must_use]
     pub fn sublayer_fills(&self, s: usize) -> (u32, u32) {
-        self.fill_ranges.get(s).map_or((0, 0), |&[top, _]| top)
+        self.fill_ranges.get(s).copied().unwrap_or_default()
     }
 
     /// What its buffers hold on the GPU (bytes)
@@ -615,7 +610,6 @@ mod tests {
             vertices: &[],
             indices: &[],
             fill_ranges: Vec::new(),
-            prism: false,
             pieces: &[],
             line_table: &[],
             line_ranges: Vec::new(),

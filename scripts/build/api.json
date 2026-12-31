@@ -9029,7 +9029,7 @@
           "api": {
             "option": true
           },
-          "doc": "Its altitudes are above the geoid (NGF-IGN69; IGN78 in Corsica), raised by the French geoid's height; default for Lambert-93 and the\nCC zones",
+          "doc": "Its altitudes are above the geoid (NGF-IGN69; IGN78 in Corsica), raised by the French geoid's height; default for\nLambert-93 and the CC zones, unless the file says them above the ellipsoid",
           "name": "geoid",
           "type": "Option<bool>"
         },
@@ -15523,7 +15523,7 @@
         "returns": "ProjectorCamera | undefined"
       },
       "async": false,
-      "doc": "The camera a packet was taken from, as `addVideo` throws it (undefined without the sensor's place, altitude and\nfield of view): aimed at the frame's center, at the altitude `groundAt` gives there (the map's relief:\n`map.elevationAt`), else the packet's; else by the platform's and the sensor's angles\n\n# Errors\n\nThrows when `frame` is not a packet",
+      "doc": "The camera a packet was taken from, as `addVideo` throws it (undefined without the sensor's place, altitude and\nfield of view): aimed at the frame's center, at the altitude `groundAt` gives there (the map's relief:\n`map.elevationAt`), else the packet's; else by the platform's and the sensor's angles\n\n# Errors\n\nThrows when `frame` is not a packet, and what `groundAt` throws",
       "export": "klvCamera",
       "flags": [],
       "kind": "function",
@@ -15545,7 +15545,7 @@
           "type": "Option<js_sys::Function>"
         }
       ],
-      "returns": "Result<String, JsError>"
+      "returns": "Result<String, JsValue>"
     },
     {
       "api": {
@@ -15556,7 +15556,7 @@
         "returns": "ProjectorCamera | undefined"
       },
       "async": false,
-      "doc": "The camera at `seconds` of the video of `frames` (`parseKlv`): between the two packets round it,\ninterpolated; before the first and after the last, theirs; undefined without one (as `klvCamera`)\n\n# Errors\n\nThrows when `frames` are not packets",
+      "doc": "The camera at `seconds` of the video of `frames` (`parseKlv`): between the two packets round it,\ninterpolated; before the first and after the last, theirs; undefined without one (as `klvCamera`)\n\n# Errors\n\nThrows when `frames` are not packets, and what `groundAt` throws",
       "export": "klvCameraAt",
       "flags": [],
       "kind": "function",
@@ -15582,7 +15582,7 @@
           "type": "Option<js_sys::Function>"
         }
       ],
-      "returns": "Result<String, JsError>"
+      "returns": "Result<String, JsValue>"
     },
     {
       "api": {
@@ -15701,7 +15701,7 @@
         "returns": "MatrixSetLevels"
       },
       "async": false,
-      "doc": "The levels of one of the Géoplateforme's tile matrix sets the map knows without its capabilities: the deepest of a\nWeb Mercator set (`PM`, `PM_0_18`), the first and the deepest of a Lambert-93 set of 5 or 10 cm (`2154_10cm_6_20`);\nnone for another, whose grid only its capabilities give",
+      "doc": "The levels of one of the Géoplateforme's tile matrix sets the map knows without its capabilities: the first and the\ndeepest of a Web Mercator set (`PM`, `PM_0_18`) or of a Lambert-93 set of 5 or 10 cm (`2154_10cm_6_20`);\nnone for another, whose grid only its capabilities give",
       "export": "geoplateformeMatrixSet",
       "flags": [],
       "kind": "function",
@@ -16535,6 +16535,10 @@
         {
           "name": "answer",
           "type": "&[u8]"
+        },
+        {
+          "name": "asked",
+          "type": "&str"
         }
       ],
       "returns": "Result<Vec<f64>, JsError>"
@@ -17056,50 +17060,6 @@
     {
       "api": {
         "function": true,
-        "internal": true,
-        "module": "map"
-      },
-      "async": false,
-      "doc": "The steps of a series (`steps`, sorted from the earliest) around `time`: the index of the one at or before it (the\nfirst before them all) and of the one after it (-1 for none: after the last, before the first, or no steps)",
-      "export": "stepsAround",
-      "flags": [],
-      "kind": "function",
-      "name": "steps_around",
-      "params": [
-        {
-          "name": "steps",
-          "type": "&[f64]"
-        },
-        {
-          "name": "time",
-          "type": "f64"
-        }
-      ],
-      "returns": "Vec<i32>"
-    },
-    {
-      "api": {
-        "function": true,
-        "internal": true,
-        "module": "map"
-      },
-      "async": false,
-      "doc": "How dark the night is under a sun at `altitude` (degrees): 0 by day, 1 at night, the twilight from 6° above the\nhorizon to 6° under it",
-      "export": "sunNight",
-      "flags": [],
-      "kind": "function",
-      "name": "sun_night",
-      "params": [
-        {
-          "name": "altitude",
-          "type": "f64"
-        }
-      ],
-      "returns": "f64"
-    },
-    {
-      "api": {
-        "function": true,
         "module": "map",
         "returns": "SunPosition"
       },
@@ -17281,30 +17241,6 @@
         }
       ],
       "returns": "Crs"
-    },
-    {
-      "api": {
-        "function": true,
-        "internal": true,
-        "module": "map"
-      },
-      "async": false,
-      "doc": "The template of a series at one of its times: `{time}` (or `%7Btime%7D`, in any case) replaced by `time`, as the\nserver takes it",
-      "export": "urlAtTime",
-      "flags": [],
-      "kind": "function",
-      "name": "url_at_time",
-      "params": [
-        {
-          "name": "template",
-          "type": "&str"
-        },
-        {
-          "name": "time",
-          "type": "&str"
-        }
-      ],
-      "returns": "String"
     },
     {
       "api": {

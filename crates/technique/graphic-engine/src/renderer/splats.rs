@@ -3,8 +3,9 @@
 //! floats (xx, xy | xz, yy | yz, zz), shares of its largest variance, then that variance (f32, square metres): half
 //! floats alone would not hold a splat of 256 m or more, nor one under a tenth of a millimetre. Their order back to
 //! front is a storage buffer, sorted again on the GPU when the view turned by more than a degree (a counting sort of
-//! their depths in 65,536 bins: `compute::Kernel::Splats*`, `sort.wgsl`), then they are projected once a frame in that
-//! order (`Kernel::SplatsProject`, `splats.wgsl`) into the instances their quads are drawn from (`Material::Splats`).
+//! their depths in 65,536 bins; their depth being along the view's direction, moving without turning keeps their order:
+//! `compute::Kernel::Splats*`, `sort.wgsl`), then they are projected once a frame in that order
+//! (`Kernel::SplatsProject`, `splats.wgsl`) into the instances their quads are drawn from (`Material::Splats`).
 //!
 //! Two splats in one bin keep no order between them (the sort's places are taken atomically): a bin is a 65,536th of
 //! the tile's depth.
@@ -208,28 +209,14 @@ impl SplatPiece {
         }))
     }
 
-    /// Its bytes in the GPU's memory (its table, its order; its sort's and projection's once made)
+    /// Its bytes in the GPU's memory: its table, its order, and from the start its sort and its projection, made when
+    /// first drawn (a tile's bytes stay those counted at its loading)
     #[must_use]
     pub fn bytes(&self) -> usize {
         let count = self.count as usize;
         let row = splat_row(count) as usize;
 
-        (count * 2).div_ceil(row) * row * SPLAT_TEXEL
-            + count * 4
-            + self.sort.as_ref().map_or(0, |_| count * 4)
-            + self.projected.as_ref().map_or(0, |_| count * PROJECTED_STRIDE)
-    }
-
-    /// Its data (two `Rgba32Uint` texels a splat): what a backend drawing them its own way binds
-    #[must_use]
-    pub const fn data(&self) -> &Table {
-        &self.data
-    }
-
-    /// Its splats projected for the frame (`PROJECTED_STRIDE` bytes each), once it was prepared
-    #[must_use]
-    pub const fn projected(&self) -> Option<&Buffer> {
-        self.projected.as_ref()
+        (count * 2).div_ceil(row) * row * SPLAT_TEXEL + count * (4 + 4 + PROJECTED_STRIDE)
     }
 
     /// Sorted again on the GPU when the view turned from its order (`due`), along `direction`; its projection made
@@ -329,16 +316,12 @@ pub fn order_pieces<T>(pieces: &mut [T], direction: [f32; 3], bounds: impl Fn(&T
 
 /// A tile's splats prepared for the frame along `direction` (the view's in its frame, `splat_order`): in their order
 /// (`order_pieces`), each sorted again on the GPU where the view turned from its order and its projection made the
-/// first time (`SplatPiece::prepare`); the bytes their sorts and projections took in the GPU's memory
-pub fn prepare_pieces(pieces: &mut [SplatPiece], gpu: &dyn Gpu, direction: [f32; 3]) -> usize {
-    let before: usize = pieces.iter().map(SplatPiece::bytes).sum();
-
+/// first time (`SplatPiece::prepare`)
+pub fn prepare_pieces(pieces: &mut [SplatPiece], gpu: &dyn Gpu, direction: [f32; 3]) {
     order_pieces(pieces, direction, |piece| piece.bounds);
     for piece in pieces.iter_mut() {
         piece.prepare(gpu, direction);
     }
-
-    pieces.iter().map(SplatPiece::bytes).sum::<usize>() - before
 }
 
 #[cfg(test)]

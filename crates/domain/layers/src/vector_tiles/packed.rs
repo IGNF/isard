@@ -1,13 +1,12 @@
 //! A prepared tile in one buffer (`pack`), as a worker hands it to the page and the page to the engine in one
 //! call, the native application's threads to its frame alike; read back where it lies (`Packed::read`), without a
 //! copy. The buffer is of 8-byte words, so that every array in it starts aligned for its numbers: first a word of flags
-//! (its fills stand as prisms: 1; its source tile's bytes given: 2; its styles alone, a restyle's result: 4; its labels
-//! to come with a labels task: 8), then the byte length of each array in `Packed`'s order, then the arrays, each taking
-//! a whole number of words.
+//! (`SOURCE_GIVEN`, `RESTYLED`, `LABELS_LATER`), then the byte length of each array in `Packed`'s order, then the
+//! arrays, each taking a whole number of words.
 
 use super::mesh::TilePiece;
 use super::prepare::PreparedTile;
-use super::style_layers::{clamp_range, ranges};
+use super::style_layers::clamp_range;
 use crate::city::extrusion::Block;
 use crate::labels::tile::TileLabels;
 use bytemuck::Pod;
@@ -18,11 +17,17 @@ use isard_graphic_engine::scene::shapes::Vertex;
 /// How many arrays a packed tile holds
 const ARRAYS: usize = 36;
 
+// The bits of its word of flags
+/// Its source tile's bytes are given
+const SOURCE_GIVEN: u64 = 1;
+/// It holds its styles alone, a restyle's result
+const RESTYLED: u64 = 2;
+/// Its labels come later, with a labels task
+const LABELS_LATER: u64 = 4;
+
 /// A prepared tile read from its buffer: the arrays the engine installs it from, borrowed from the buffer
 #[derive(Debug, PartialEq)]
 pub struct Packed<'a> {
-    /// Its fills stand as prisms (made in relief)
-    pub prism: bool,
     /// Its features' styles alone, evaluated again under a style changed since the tile was cut (`pack_styles`): its
     /// other arrays empty
     pub restyled: bool,
@@ -55,7 +60,7 @@ pub struct Packed<'a> {
     pub vertices: &'a [u8],
     /// Its fills' triangles
     pub indices: &'a [u32],
-    /// Per sublayer, the first and end of its top cap, then of the rest of its prism
+    /// Per sublayer, the first and end of its fills' triangles
     pub fill_ranges: &'a [u32],
     /// Its lines' pieces (`mesh::TilePiece`, as bytes)
     pub pieces: &'a [u8],
@@ -120,11 +125,6 @@ pub fn pack(tile: &PreparedTile, labels: &TileLabels, source: Option<&[u8]>) -> 
     let mesh = &tile.mesh;
     let (fills, circles) = (&tile.cut.fills, &tile.cut.circles);
     let pairs = |ranges: &[(u32, u32)]| -> Vec<u32> { ranges.iter().flat_map(|&(a, b)| [a, b]).collect() };
-    let fill_ranges: Vec<u32> = mesh
-        .fill_ranges
-        .iter()
-        .flat_map(|&[(a, b), (c, d)]| [a, b, c, d])
-        .collect();
     let names = tile.layer_names.concat();
     let name_lengths: Vec<u32> = tile.layer_names.iter().map(|n| n.len() as u32).collect();
     let lines = |names: &[String]| -> String { names.iter().flat_map(|n| [n.as_str(), "\n"]).collect() };
@@ -135,7 +135,6 @@ pub fn pack(tile: &PreparedTile, labels: &TileLabels, source: Option<&[u8]>) -> 
         .collect();
 
     Packed {
-        prism: mesh.prism,
         restyled: false,
         labels_later: false,
         styles: &tile.styled.styles.to_floats(),
@@ -151,7 +150,7 @@ pub fn pack(tile: &PreparedTile, labels: &TileLabels, source: Option<&[u8]>) -> 
         circle_start: &circles.circle_start,
         vertices: bytemuck::cast_slice(&mesh.vertices),
         indices: &mesh.indices,
-        fill_ranges: &fill_ranges,
+        fill_ranges: &pairs(&mesh.fill_ranges),
         pieces: bytemuck::cast_slice(&mesh.pieces),
         line_table: &mesh.line_table,
         line_ranges: &pairs(&mesh.line_ranges),
@@ -183,7 +182,7 @@ pub fn pack(tile: &PreparedTile, labels: &TileLabels, source: Option<&[u8]>) -> 
 /// of its tile once they are in (as a tile's fills and lines wait neither for the fonts nor for the icons of its labels)
 pub fn labels_later(words: &mut [u64]) {
     if let Some(flags) = words.first_mut() {
-        *flags |= 8;
+        *flags |= LABELS_LATER;
     }
 }
 
@@ -203,7 +202,6 @@ impl<'a> Packed<'a> {
     /// A tile with nothing in it
     fn empty() -> Self {
         Self {
-            prism: false,
             restyled: false,
             labels_later: false,
             styles: &[],
@@ -292,10 +290,14 @@ impl<'a> Packed<'a> {
         add(self.label_icon_names);
         add(self.source.unwrap_or_default());
 
-        let flags = u64::from(self.prism)
-            | (u64::from(self.source.is_some()) << 1)
-            | (u64::from(self.restyled) << 2)
-            | (u64::from(self.labels_later) << 3);
+        let flags = [
+            (self.source.is_some(), SOURCE_GIVEN),
+            (self.restyled, RESTYLED),
+            (self.labels_later, LABELS_LATER),
+        ]
+        .into_iter()
+        .map(|(set, flag)| if set { flag } else { 0 })
+        .sum::<u64>();
 
         [vec![flags], lengths, arrays].concat()
     }
@@ -324,9 +326,8 @@ impl<'a> Packed<'a> {
         };
 
         Ok(Self {
-            prism: header[0] & 1 != 0,
-            restyled: header[0] & 4 != 0,
-            labels_later: header[0] & 8 != 0,
+            restyled: header[0] & RESTYLED != 0,
+            labels_later: header[0] & LABELS_LATER != 0,
             styles: numbers(next()?)?,
             features: numbers(next()?)?,
             sublayer: numbers(next()?)?,
@@ -362,7 +363,7 @@ impl<'a> Packed<'a> {
             label_bitmaps: next()?,
             label_icons: numbers(next()?)?,
             label_icon_names: next()?,
-            source: (header[0] & 2 != 0).then_some(next()?),
+            source: (header[0] & SOURCE_GIVEN != 0).then_some(next()?),
         })
     }
 
@@ -419,7 +420,7 @@ impl<'a> Packed<'a> {
         };
         // The sublayers' boxes after the extent: their fills' (`set` 0), then their lines' (1); none in a tile packed
         // without them
-        let sublayers = self.fill_ranges.len() / 4;
+        let sublayers = self.fill_ranges.len() / 2;
         let boxes = |set: usize| -> Vec<[DVec2; 2]> {
             let first = 4 + 4 * sublayers * set;
 
@@ -433,20 +434,15 @@ impl<'a> Packed<'a> {
                 .collect()
         };
         let clamped = |numbers: &[u32], count: u32| -> Vec<(u32, u32)> {
-            ranges::<1>(numbers)
-                .into_iter()
-                .map(|[r]| clamp_range(r, count))
-                .collect()
+            let pairs = numbers.as_chunks::<2>().0.iter();
+
+            pairs.map(|&[first, end]| clamp_range((first, end), count)).collect()
         };
 
         Ok(ReadyTile {
             vertices: self.vertices,
             indices: self.indices,
-            fill_ranges: ranges::<2>(self.fill_ranges)
-                .into_iter()
-                .map(|[top, rest]| [clamp_range(top, index_count), clamp_range(rest, index_count)])
-                .collect(),
-            prism: self.prism,
+            fill_ranges: clamped(self.fill_ranges, index_count),
             pieces: self.pieces,
             line_table: self.line_table,
             line_ranges: clamped(self.line_ranges, piece_count),
@@ -521,7 +517,7 @@ mod tests {
             covered: &[],
         };
 
-        prepare(&style, &[], at, RoofMode::Flat, true).expect("prepared")
+        prepare(&style, &[], at, RoofMode::Flat).expect("prepared")
     }
 
     #[test]
@@ -530,14 +526,13 @@ mod tests {
         let words = pack(&tile, &TileLabels::default(), Some(b"mvt"));
         let packed = Packed::read(&words).expect("read");
 
-        assert!(packed.prism);
         assert_eq!(packed.styles, &tile.styled.styles.to_floats()[..]);
         assert_eq!(packed.features, &tile.styled.sources()[..]);
         assert_eq!(packed.sublayer, &tile.cut.sublayer[..]);
         assert_eq!(packed.fill_points, &tile.cut.fills.points[..]);
         assert_eq!(packed.vertices, bytemuck::cast_slice::<_, u8>(&tile.mesh.vertices));
         assert_eq!(packed.indices, &tile.mesh.indices[..]);
-        assert_eq!(packed.fill_ranges.len(), 4 * tile.mesh.fill_ranges.len());
+        assert_eq!(packed.fill_ranges.len(), 2 * tile.mesh.fill_ranges.len());
         assert_eq!(
             packed.bounds[..4],
             [tile.mesh.min.x, tile.mesh.min.y, tile.mesh.max.x, tile.mesh.max.y]
@@ -569,7 +564,6 @@ mod tests {
         let packed = Packed::read(&words).expect("read");
 
         assert!(packed.labels_later);
-        assert!(packed.prism);
         assert!(!packed.restyled);
         assert_eq!(packed.source, Some(&b"mvt"[..]));
         assert_eq!(packed.indices, &tile.mesh.indices[..]);

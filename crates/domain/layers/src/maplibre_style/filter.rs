@@ -110,6 +110,8 @@ impl Part {
         match json {
             None | Some(Json::Null) => Part::Constant(true),
             Some(Json::Bool(b)) => Part::Constant(*b),
+            // As MapLibre reads an empty filter
+            Some(Json::Array(f)) if f.is_empty() => Part::Constant(true),
             Some(Json::Array(f)) => Part::of_list(f, compiler),
             Some(other) => Part::Expression(compiler.value(other)),
         }
@@ -217,6 +219,18 @@ mod tests {
     use super::*;
     use crate::maplibre_style::expression::NoProperties;
     use crate::mvt::GeometryType;
+
+    #[test]
+    fn an_empty_filter_keeps_every_feature() {
+        let filter = Filter::compile(Some(&Json::Array(Vec::new())), &mut Compiler::default());
+
+        assert!(filter.holds(&Context {
+            zoom: 0.0,
+            geometry_type: crate::mvt::GeometryType::Point,
+            id: None,
+            properties: &crate::maplibre_style::expression::NoProperties,
+        }));
+    }
 
     #[test]
     fn an_operator_isard_does_not_know_does_not_hold_and_leaves_the_rest_of_the_filter() {

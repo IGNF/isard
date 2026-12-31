@@ -1,6 +1,11 @@
 /** The Géoplateforme's styles: LiDAR HD's footprints */
 import { describe, expect, test } from 'bun:test';
-import { geoplateformeWms, geoplateformeWmts, LIDAR_HD_FOOTPRINTS } from '../../src/cartography/geoplateforme.ts';
+import {
+  geoplateformeWms,
+  geoplateformeWmts,
+  IGN_ATTRIBUTION,
+  LIDAR_HD_FOOTPRINTS,
+} from '../../src/cartography/geoplateforme.ts';
 import { isStyle } from '../../src/style/style.ts';
 
 describe('LIDAR_HD_FOOTPRINTS', () => {
@@ -42,8 +47,17 @@ describe("the Géoplateforme's Lambert-93 layers", () => {
     const options = geoplateformeWms('CADASTRALPARCELS.PARCELLAIRE_EXPRESS', { crs: 'EPSG:2154' });
 
     expect(options.url).toContain('CRS=EPSG:2154&BBOX={bbox}&WIDTH={width}&HEIGHT={height}');
-    expect(options.grid).toMatchObject({ crs: 'EPSG:2154', bounds: [-5.5, 41, 10, 51.5] });
+    // Where the WMTS's Lambert-93 sets lie
+    const { bounds } = geoplateformeWmts('X', { matrixSet: '2154_10cm_6_20' }).grid as { bounds: number[] };
+
+    expect(options.grid).toMatchObject({ crs: 'EPSG:2154', bounds });
+    expect(bounds).toHaveLength(4);
     expect(geoplateformeWms('X', { crs: 'EPSG:4326' }).url).toContain('CRS=CRS:84');
     expect(geoplateformeWms('X').url).toContain('CRS=EPSG:3857&BBOX={bbox}&WIDTH=256&HEIGHT=256');
+  });
+
+  test('an option given as undefined is left out: the IGN stays credited', () => {
+    expect(geoplateformeWms('X', { attribution: undefined } as object).attribution).toBe(IGN_ATTRIBUTION);
+    expect(geoplateformeWmts('X', { attribution: undefined } as object).attribution).toBe(IGN_ATTRIBUTION);
   });
 });

@@ -289,10 +289,10 @@ export class TaskPool implements TileLoaderLike {
   /** The tile of a COG at `url` (`cog://<file>/<level>/<column>/<row>`) read and decoded by a worker: an image, or
    * its values; undefined where the file has none. Blocks of 4 × 4 tiles of a file's level go to the same worker,
    * which keeps the file open */
-  async cogTile(url: string, read: CogRead, signal: AbortSignal): Promise<CogTile | undefined> {
+  async cogTile(url: string, read: CogRead, priority: Priority, signal: AbortSignal): Promise<CogTile | undefined> {
     const [, file = url, level = 0, column = 0, row = 0] = /^(.*)\/(\d+)\/(\d+)\/(\d+)$/.exec(url) ?? [];
     const affinity = hashOf(`${file}/${level}/${Number(column) >> 2}/${Number(row) >> 2}`);
-    const result = await this.run({ task: 'cog', url, read }, signal, { affinity });
+    const result = await this.run({ task: 'cog', url, read, priority }, signal, { affinity });
 
     return result.task === 'cog' ? result.attached : undefined;
   }

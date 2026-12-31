@@ -5,7 +5,7 @@
 use super::requests::EASE_MS;
 use crate::camera::{Pose, TILE_SIZE};
 use glam::DVec2;
-use isard_geodesy::crs::{lon_lat, longitude_near, mercator};
+use isard_geodesy::crs::{lon_lat, longitude_near, mercator, wrap_degrees};
 
 /// The progress of a flight against its time, both from 0 to 1
 #[derive(Clone, Debug, PartialEq)]
@@ -276,7 +276,7 @@ impl Flight {
 
 /// The turn from bearing `from` to `to` the shortest way round (degrees, -180 to 180)
 fn shortest_turn(from: f64, to: f64) -> f64 {
-    (to - from + 540.0).rem_euclid(360.0) - 180.0
+    wrap_degrees(to - from)
 }
 
 #[cfg(test)]

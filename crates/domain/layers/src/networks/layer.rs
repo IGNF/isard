@@ -77,8 +77,7 @@ struct BlurUniforms {
 /// The width (device pixels of the canvas) of the heat map's lines: `HEAT_LINE` texels, their half width (one more
 /// for the antialiasing) in its texels as `fragment_heat` reads it; `prepare`'s `heat` where the backend draws into
 /// half floats
-#[must_use]
-pub fn heat_line_width() -> f64 {
+fn heat_line_width() -> f64 {
     let half = (HEAT_LINE / 2.0 + 1.0) / HEAT_SCALE;
 
     2.0 * (half - 1.0)
@@ -114,7 +113,7 @@ struct Level {
 
 /// How the halo is drawn this frame
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Halo {
+enum Halo {
     /// Not at all
     None,
     /// Wide over the frame, before the lines
@@ -278,7 +277,7 @@ impl NetworkLayer {
         check_count("costs", costs, 2 * self.edge_count)?;
         self.with_costs = costs.is_some();
         if let Some(costs) = costs {
-            gpu.write_table(&self.costs, bytemuck::cast_slice(&clamp_costs(costs, self.edge_count)));
+            gpu.write_table(&self.costs, bytemuck::cast_slice(&clamp_costs(costs)));
         }
 
         Ok(())
@@ -508,12 +507,6 @@ impl NetworkLayer {
     #[must_use]
     pub fn list(&self) -> &DrawList {
         &self.list
-    }
-
-    /// How the halo is drawn this frame
-    #[must_use]
-    pub fn halo(&self) -> Halo {
-        self.halo
     }
 
     /// The bindings of the pass of `slot` (0 the lines, 1 the halo)
