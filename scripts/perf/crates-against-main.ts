@@ -43,7 +43,7 @@ const FEATURES = [
  */
 const CRITERION = ['--bench', '--sample-size=10', '--warm-up-time=0.2', '--measurement-time=0.4', '--noplot'];
 
-/** The change under which two times are the same (a share of main's): a shared runner's noise, estimated, not measured */
+/** The change under which two times are the same, as a share of main's: a shared runner's noise, estimated so far */
 export const THRESHOLD = 0.1;
 
 /** The reports of `isard` compared: the tiles a view asks for, the draws and the memory of a small scene */
