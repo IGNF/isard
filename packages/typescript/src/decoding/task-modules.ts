@@ -31,6 +31,8 @@ let kept = LEAST_KEPT_BYTES;
 /** The modules loaded or loading, and those among them whose downloads follow the page's request rules */
 const loading = new Map<keyof TaskModules, Promise<unknown>>();
 const takers = new Map<keyof TaskModules, RulesTaker>();
+/** The memory of each module loaded, which never shrinks */
+const memories = new Map<keyof TaskModules, WebAssembly.Memory>();
 
 /** Where the modules are and what the GPU reads (the `modules` message) */
 export const setModules = (modules: Partial<TaskModules>, formats?: TextureFormats, keptBytes?: number): void => {
@@ -62,7 +64,10 @@ export const moduleReady = (
   if (known) return known;
 
   const module = async () => (await fromPage) ?? fetchOk(moduleUrl(name));
-  const loaded = init({ module_or_path: module() }).then(() => {
+  const loaded = init({ module_or_path: module() }).then((exports) => {
+    const memory = (exports as { memory?: WebAssembly.Memory } | undefined)?.memory;
+
+    if (memory) memories.set(name, memory);
     if (rules) sendRules(rules, requestRules());
   });
 
@@ -72,6 +77,10 @@ export const moduleReady = (
 
   return loaded;
 };
+
+/** The bytes the modules loaded take, but the vector tiles', which keeps tiles within a budget of its own */
+export const modulesBytes = (): number =>
+  [...memories].reduce((sum, [name, memory]) => (name === 'vectorTiles' ? sum : sum + memory.buffer.byteLength), 0);
 
 /** The page's request rules changed (the `requests` message): this worker's own requests and its loaded modules'
  * downloads follow them */

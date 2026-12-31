@@ -6,7 +6,8 @@
  * runs this way holds its thread.
  *
  * An error nobody caught in a worker (a wasm module's trap) leaves its modules in no known state: the worker is
- * stopped, the tasks it was running fail, and the next task sent to its place starts another there.
+ * stopped, the tasks it was running fail, and the next task sent to its place starts another there. So is a worker whose
+ * modules a large file made grow, once it runs nothing: their memory never shrinks.
  *
  * The engine's tasks come through its `TaskHost` (`map/engines.ts`); the engine also calls `decodeImage`,
  * `decodePixels` and `abort` (`TileLoaderLike`) for its raster tiles.
@@ -61,8 +62,10 @@ interface Channel {
   busy: number;
   /** Its script loaded and ran */
   started: boolean;
-  /** It failed and was stopped: the next task sent to it starts another in its place */
+  /** It was stopped, as it failed or had outgrown: the next task sent to it starts another in its place */
   lost: boolean;
+  /** Its modules take more than a worker keeps once idle (`TaskReply`) */
+  outgrown: boolean;
 }
 
 interface Pending {
@@ -226,6 +229,7 @@ export class TaskPool implements TileLoaderLike {
     if (!channel) return;
     this.kept.delete(request);
     channel.post({ type: 'forget', id: request });
+    this.stopOutgrown(channel);
   }
 
   /** A task run to its last result; `signal` cancels it (the promise then rejects with an `AbortError`); a signal
@@ -437,6 +441,7 @@ export class TaskPool implements TileLoaderLike {
       busy: 0,
       started: false,
       lost: false,
+      outgrown: false,
     };
 
     worker.onmessage = ({ data }: MessageEvent<WorkerMessage>) => {
@@ -468,6 +473,7 @@ export class TaskPool implements TileLoaderLike {
       busy: 0,
       started: false,
       lost: false,
+      outgrown: false,
     };
 
     return channel;
@@ -490,6 +496,7 @@ export class TaskPool implements TileLoaderLike {
       return;
     }
     channel.busy -= 1;
+    channel.outgrown = reply.outgrown === true;
     this.pending.delete(reply.id);
     if (reply.type === 'error') {
       pending.taker.failed(reply.aborted ? aborted(reply.id) : errorAskingAgain(reply.error, reply.askAgain));
@@ -501,6 +508,16 @@ export class TaskPool implements TileLoaderLike {
       if (reply.kept) this.kept.set(reply.id, channel);
       pending.taker.result(reply);
     }
+    this.stopOutgrown(channel);
+  }
+
+  /** Stops a worker whose modules outgrew what one keeps, once it runs nothing and keeps nothing for a task that ended.
+   * Not the page running the tasks itself, whose modules are its own */
+  private stopOutgrown(channel: Channel): void {
+    if (!channel.outgrown || channel.busy > 0 || channel.lost || this.inPage) return;
+    if ([...this.kept.values()].includes(channel)) return;
+    channel.lost = true;
+    channel.stop();
   }
 
   /** A channel stopped: the tasks it was running fail with `error`, what it kept for others is forgotten */

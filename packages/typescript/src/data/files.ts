@@ -66,7 +66,7 @@ export const transfersOf = (read: FeatureFileRead): ArrayBuffer[] => {
 let compiled: WebAssembly.Module | undefined;
 
 /** Whether the features module is instantiated in this thread */
-const instance = { ready: false };
+const instance: { ready: boolean; memory?: WebAssembly.Memory } = { ready: false };
 
 /** The features module compiled, on the page: with the first table or file a layer is given or the first expression
  * the page evaluates (`style/values.ts`) */
@@ -81,9 +81,12 @@ export const compiledFeaturesModule = (): WebAssembly.Module => {
 /** The features module instantiated in this thread, once: from the module the page compiled */
 export const featuresModule = (module: WebAssembly.Module = compiledFeaturesModule()): void => {
   if (instance.ready) return;
-  initSync({ module });
+  instance.memory = initSync({ module }).memory;
   instance.ready = true;
 };
+
+/** The bytes the features module takes in this thread */
+export const featuresBytes = (): number => instance.memory?.buffer.byteLength ?? 0;
 
 // ── Reading ──
 
