@@ -107,6 +107,7 @@ export class CustomLayer extends Layer {
   ) {
     super(map);
     this.matrix = matrix;
+    this.whenRemoved.push(() => this.freeObjects());
   }
 
   /** @internal */
@@ -205,13 +206,8 @@ export class CustomLayer extends Layer {
     }
   };
 
-  override remove(): void {
-    super.remove();
-    this.dispose();
-  }
-
-  /** @internal The layer is removed or the map destroyed: `onRemove`, unless its device is lost */
-  override dispose(): void {
+  /** The layer is removed or the map destroyed: `onRemove`, unless its device is lost */
+  private freeObjects(): void {
     const device = this.device;
 
     if (this.canvas) {

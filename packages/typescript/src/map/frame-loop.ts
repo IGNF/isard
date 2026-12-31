@@ -62,6 +62,8 @@ export class FrameLoop {
   /** The camera moved since the last 'moveend' */
   private moving = false;
   #settled = false;
+  /** What the next frame does before it is drawn (`beforeNext`) */
+  private readonly waiting = new Set<() => void>();
   /** Told of each frame drawn (`watch`) */
   private readonly watchers = new Set<(frame: DrawnFrame) => void>();
 
@@ -130,6 +132,19 @@ export class FrameLoop {
   /** The pointer's position for the next frame (undefined: none) */
   hover(point: Point | undefined): void {
     this.hoverPoint = point;
+  }
+
+  /** Runs `run` as the next frame is about to be drawn, once however often it is given until then; asks for no frame */
+  beforeNext(run: () => void): void {
+    this.waiting.add(run);
+  }
+
+  /** Runs what waits for the next frame, and what that asks to wait for it too */
+  runWaiting(): void {
+    for (const run of this.waiting) {
+      this.waiting.delete(run);
+      run();
+    }
   }
 
   /** Tells `watcher` of each frame drawn until the end returned */
@@ -226,6 +241,8 @@ export class FrameLoop {
         listeners.emit('hover', { point: hovered, lonLat: host.engine().ground(hovered[0], hovered[1]) });
       }
     }
+
+    this.runWaiting();
 
     const t0 = performance.now();
 

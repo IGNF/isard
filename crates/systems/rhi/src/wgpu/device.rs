@@ -190,9 +190,13 @@ impl Device {
     }
 
     /// The frame's targets (its depth, its samples) at `size`, the target left as it is: an immersive session's eye
-    /// drawn into a texture of its own
+    /// drawn into a texture of its own. Called between two frames, the commands of the last one sent: the former targets
+    /// are destroyed at once, as a browser keeps the memory of those only dropped (`memory`)
     pub fn resize_frame(&mut self, size: (u32, u32)) {
         if size != self.size && size.0 > 0 && size.1 > 0 {
+            for former in self.msaa.iter().chain([&self.depth]) {
+                former.texture().destroy();
+            }
             self.size = size;
             self.depth = depth_target(&self.device, size, self.samples);
             self.msaa = msaa_target(&self.device, (self.config.format, size), self.samples);

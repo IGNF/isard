@@ -24,6 +24,20 @@ const fakeVideo = () => {
 };
 
 describe('videos in the scene', () => {
+  test('a map destroyed no longer follows its videos', async () => {
+    const { map } = await create();
+    const { video, listeners, callbacks } = fakeVideo();
+    const shown = map.addVideo({ video: video as unknown as HTMLVideoElement });
+
+    expect(callbacks).toHaveLength(1);
+    map.destroy();
+    // The video's next frame asks for no other: nothing holds the layer, nor the map
+    callbacks[0]?.();
+    expect(callbacks).toHaveLength(1);
+    expect(listeners.size).toBe(0);
+    expect(shown.removed).toBe(true);
+  });
+
   test("from its KLV metadata: its bytes read by the engine, which takes each frame's camera from them at the video's time", async () => {
     const { map, engine } = await create();
     const { video, callbacks } = fakeVideo();

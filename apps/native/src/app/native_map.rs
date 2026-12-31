@@ -350,13 +350,13 @@ impl<B: NativeBackend> NativeMap<B> {
             Vec::new()
         });
         let drawn = pick.drawn.as_ref().map(|drawn| (drawn, pixels.as_slice()));
+        let map = &self.map_view.layered.map;
 
         Some(PickAnswer {
-            hit: self
-                .map_view
-                .layered
-                .map
-                .picked(drawn, pick.ground, pick.only.as_deref()),
+            // None on a layer removed since
+            hit: map
+                .picked(drawn, pick.ground, pick.only.as_deref())
+                .filter(|hit| map.layers.iter().any(|(id, _)| *id == hit.layer)),
             lon_lat: pick.ground.map(|m| isard_geodesy::crs::lon_lat(m).to_array()),
         })
     }

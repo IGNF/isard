@@ -53,23 +53,22 @@ impl Xr {
             return view.clone();
         }
 
-        let view = device
-            .create_texture(&wgpu::TextureDescriptor {
-                label: Some("xr eye"),
-                size: wgpu::Extent3d {
-                    width: size.0,
-                    height: size.1,
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-                view_formats: &[],
-            })
-            .create_view(&wgpu::TextureViewDescriptor::default());
-        let image = shared.memory.keep_view(view.clone());
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("xr eye"),
+            size: wgpu::Extent3d {
+                width: size.0,
+                height: size.1,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let image = shared.memory.keep_image(texture);
 
         self.eye = Some((size, view.clone(), image));
 
@@ -253,7 +252,7 @@ impl Engine {
         }
 
         // Of the binding's device, as WebXR made it: alive through the session's frame, whose commands are submitted
-        // within it; never destroyed by wgpu
+        // within it; wgpu does not destroy a texture it did not make
         let texture = self.wgpu.device.device.create_texture_from_webgpu_handle(
             texture,
             &wgpu::TextureDescriptor {

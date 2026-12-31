@@ -74,9 +74,17 @@ impl<S: Send + Sync + 'static> Threads<S> {
         let (finished, done) = channel();
         let read = Arc::new(read);
         let run = Arc::new(run);
+        // Made before its threads: one the system refuses drops it, which ends those already started
+        let threads = Self {
+            queue,
+            finished,
+            done,
+            shared: None,
+            running: HashMap::new(),
+        };
 
         for n in 0..count {
-            let (queue, finished, wake) = (queue.clone(), finished.clone(), wake.clone());
+            let (queue, finished, wake) = (threads.queue.clone(), threads.finished.clone(), wake.clone());
             let (read, run) = (read.clone(), run.clone());
 
             std::thread::Builder::new()
@@ -84,13 +92,7 @@ impl<S: Send + Sync + 'static> Threads<S> {
                 .spawn(move || work(&queue, &finished, &wake, &*read, &*run))?;
         }
 
-        Ok(Self {
-            queue,
-            finished,
-            done,
-            shared: None,
-            running: HashMap::new(),
-        })
+        Ok(threads)
     }
 }
 

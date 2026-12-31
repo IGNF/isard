@@ -246,6 +246,13 @@ export abstract class FeatureLayerBase<
   /** The rows whose geometry types and ids the engine has, for the style that reads them */
   #identitiesSent: R | undefined;
 
+  /** The rows the engine has, which its picks number; undefined: none, its layer not made */
+  #rowsSent: R | undefined;
+  /** The engine waits for the rows, given while the page is hidden: their style and their values are sent with them */
+  #rowsWait = false;
+  /** The values changed while the rows wait */
+  #valuesWait = false;
+
   /** The style the engine has for these rows; undefined: none yet */
   #styleSent: S | undefined;
 
@@ -258,6 +265,13 @@ export abstract class FeatureLayerBase<
   /** @internal The feature of an index (`featureAt`): the one given, or made from a table's columns */
   protected featureOf(index: number): Feature<P> | undefined {
     return this.rows.feature(index);
+  }
+
+  /** @internal */
+  override numbering(): ((index: number) => Feature<P> | undefined) | undefined {
+    const rows = this.#rowsSent;
+
+    return rows && ((index) => rows.feature(index));
   }
 
   /** @internal The features in longitudes and latitudes (`features`): those given, or made from a table's columns */
@@ -301,19 +315,56 @@ export abstract class FeatureLayerBase<
     this.rows = rows;
     // Data that came after its removal: not drawn again
     if (this.removed) return;
-    if (this.rows.length !== before) this.values = undefined;
-    // A new feature count needs new textures: the layer is created again at its place
-    if (this.rows.length !== before) this.recreate();
-    else {
-      this.upload(this.map.engine, this.id);
-      this.#styleSent = undefined;
-      this.sendStyle(this.map.engine, this.id, this.style);
+    if (this.rows.length !== before) {
+      this.values = undefined;
+      this.#valuesWait = true;
     }
+    this.#rowsWait = true;
+    // A hidden page draws no frame, and the GPU's memory is given back after a frame: rows sent at each call would pile
+    // up there. The next frame sends the last ones
+    if (document.hidden) this.map.beforeNextFrame(this.#sendWaiting);
+    else this.sendRows();
     this.map.requestRender();
+  }
+
+  /** The rows waiting for a frame, sent as it is about to be drawn */
+  readonly #sendWaiting = (): void => {
+    try {
+      if (!this.removed) this.sendRows();
+    } catch (error) {
+      report(error);
+    }
+  };
+
+  /** @internal Whether the engine waits for the rows: nothing sent of them alone */
+  protected get rowsWait(): boolean {
+    return this.#rowsWait;
+  }
+
+  /** @internal Sends the engine the rows it waits for, if any: before the engine answers about them too */
+  protected sendRows(): void {
+    if (!this.#rowsWait) return;
+    // A new feature count needs new textures: the layer is created again at its place
+    if (this.rows.length !== this.#rowsSent?.length) {
+      this.recreate();
+
+      return;
+    }
+
+    const { engine } = this.map;
+
+    this.#rowsWait = false;
+    this.upload(engine, this.id);
+    this.#rowsSent = this.rows;
+    this.#styleSent = undefined;
+    this.sendStyle(engine, this.id, this.style);
+    if (this.#valuesWait) this.sendValues(engine, this.id, this.values);
   }
 
   /** @internal The values sent (`setValues`); none: NaN for each feature, its color kept */
   protected sendValues(engine: Engine, id: number, values: Float32Array | undefined): void {
+    this.#valuesWait = this.#rowsWait;
+    if (this.#rowsWait) return;
     engine.setFeatureValues(id, values ?? new Float32Array(this.rows.length).fill(Number.NaN));
   }
 
@@ -328,8 +379,13 @@ export abstract class FeatureLayerBase<
 
   /** @internal */
   protected create(engine: Engine): number {
+    this.#rowsWait = false;
+    this.#valuesWait = false;
+    this.#rowsSent = undefined;
+
     const id = this.add(engine);
 
+    this.#rowsSent = this.rows;
     this.#propertiesSent = undefined;
     this.#identitiesSent = undefined;
     this.#styleSent = undefined;
@@ -352,6 +408,8 @@ export abstract class FeatureLayerBase<
    * it reads them and the engine does not have these rows'. When only the filter or fields read for the whole layer
    * changed, those alone: the functions of the features' look are not called again */
   protected sendStyle(engine: Engine, id: number, style: S): void {
+    if (this.#rowsWait) return;
+
     const { rows } = this;
     const properties = (index: number) => rows.properties(index);
 

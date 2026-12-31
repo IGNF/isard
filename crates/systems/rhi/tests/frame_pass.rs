@@ -512,6 +512,73 @@ mod on_wgpu {
         assert_wrapped(&read_back(&backend, &wrapped_drawn(&backend)));
     }
 
+    /// Whether the GPU refuses commands drawing into `view`: its texture is destroyed
+    fn refused(backend: &Wgpu, view: &wgpu::TextureView) -> bool {
+        let device = &backend.device.device;
+        let errors = device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor::default());
+
+        drop(encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations::default(),
+            })],
+            ..Default::default()
+        }));
+        backend.device.queue.submit([encoder.finish()]);
+
+        match std::pin::pin!(errors.pop()).poll(&mut Context::from_waker(Waker::noop())) {
+            Poll::Ready(error) => error.is_some(),
+            Poll::Pending => unreachable!("natively the errors are there at once"),
+        }
+    }
+
+    #[test]
+    fn an_image_given_back_is_destroyed_by_the_release_though_a_view_of_it_is_held() {
+        let Some(backend) = backend() else {
+            return;
+        };
+        let image = backend
+            .memory()
+            .target(TargetFormat::Packed, (SIDE, SIDE))
+            .expect("a target");
+        let view = backend.attachment(&image).expect("a live image");
+
+        drop(image);
+        assert!(!refused(&backend, &view), "kept until the release");
+        backend.memory().release();
+        assert!(refused(&backend, &view));
+    }
+
+    #[test]
+    fn the_frames_former_targets_are_destroyed_when_its_size_changes() {
+        let Some(mut backend) = backend() else {
+            return;
+        };
+        let samples = backend.device.msaa.clone().expect("four samples a pixel");
+
+        backend.device.resize_frame((SIDE, SIDE));
+        assert!(!refused(&backend, &samples), "the same size: kept");
+        backend.device.resize_frame((2 * SIDE, SIDE));
+        assert!(refused(&backend, &samples));
+    }
+
+    #[test]
+    fn an_image_given_back_before_a_frame_leaves_its_mipmaps_out_of_the_next_commands() {
+        let Some(backend) = backend() else {
+            return;
+        };
+        let image = backend.memory().image(&[255; 4 * 4 * 4], (4, 4), true).expect("an image");
+
+        // No frame drawn meanwhile (a hidden canvas): the commands sent next do not name it, or the device's report
+        // panics
+        drop(image);
+        backend.memory().release();
+        backend.submit(backend.commands().unwrap()).unwrap();
+    }
+
     #[test]
     fn an_image_of_plain_colors_has_any_size() {
         let Some(backend) = backend() else {

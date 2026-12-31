@@ -49,9 +49,6 @@ export abstract class Layer {
   /** @internal The map's quality changed (`GeoMap.setQuality`): what it draws by it sent again */
   qualityChanged(): void {}
 
-  /** @internal The layer is removed or its map destroyed: frees what it holds outside the engine */
-  dispose(): void {}
-
   /** @internal */
   protected abstract create(engine: Engine): number;
 
@@ -83,12 +80,13 @@ export abstract class Layer {
    * their symbol layer */
   worksFor: Layer | undefined;
 
-  /** @internal What stops once the layer is removed (a vector tiles' layer following the view) */
+  /** @internal What stops, or is freed outside the engine, once the layer is removed or its map destroyed (a vector
+   * tiles' layer following the view, a video playing): run by `end` */
   readonly whenRemoved: (() => void)[] = [];
 
   #removed = false;
 
-  /** Whether the layer was removed (`remove`) */
+  /** Whether the layer was removed (`remove`), or its map destroyed */
   get removed(): boolean {
     return this.#removed;
   }
@@ -102,10 +100,22 @@ export abstract class Layer {
     this.companions.forEach((c) => {
       c.remove();
     });
+    this.end();
+    this.map.requestRender();
+  }
+
+  /** @internal The layer's end, removed or its map destroyed: what it started stops, once */
+  end(): void {
+    this.#removed = true;
     this.whenRemoved.splice(0).forEach((stop) => {
       stop();
     });
-    this.map.requestRender();
+  }
+
+  /** @internal Its features by the numbers that answer a pick asked now, kept as they are: other data may come before
+   * the answer. Undefined for a layer whose features are read when the answer comes (`featureAt`) */
+  numbering(): ((index: number) => object | undefined) | undefined {
+    return undefined;
   }
 
   /** @internal The layer and its companions, theirs too: what moves together */

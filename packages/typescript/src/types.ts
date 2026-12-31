@@ -30,6 +30,9 @@ export interface LayerHost {
   readonly clock: Clock;
   /** Whether the map draws in the page's frame `now` (`targetFrameRate`): the layers' own animations step in those only */
   frameDue(now: number): boolean;
+  /** Runs `run` as the next frame is about to be drawn, once however often it is given until then; at once during an
+   * immersive session, whose frames are not the page's */
+  beforeNextFrame(run: () => void): void;
   /** Work the map waits on before it is idle (`GeoMap.track`) */
   track<T>(work: Promise<T>): Promise<T>;
   /** What its quality draws (`GeoMap.setQuality`) */

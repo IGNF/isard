@@ -51,6 +51,8 @@ interface Tile<P> {
   arrays: PolygonArrays | undefined;
   values: Float32Array | undefined;
   anchors: Float32Array | undefined;
+  /** Given while the page is hidden: sent whole, its style and its values with it, as the next frame is drawn */
+  waits?: boolean;
   /** Whether the engine has its properties, for the style that reads them (again once the batch is sent anew) */
   propertiesSent?: boolean;
   /** Whether the engine has its features' geometry types and ids, for the style that reads them (as above) */
@@ -63,6 +65,29 @@ const buildingsOf = <P>({ properties, features }: Tile<P>): FeatureList<P> => ({
   feature: (index) => features?.[index] ?? { geometry: { type: 'Polygon', coordinates: [] } },
 });
 
+/** The tile holding building `index` of `tiles`, and its index there: the engine numbers the buildings one batch after
+ * the other */
+const findBuilding = <P>(tiles: Iterable<Tile<P>>, index: number): { tile: Tile<P>; index: number } | undefined => {
+  let rest = index;
+
+  for (const tile of [...tiles].sort((a, b) => a.batch - b.batch)) {
+    if (rest < tile.properties.length) return { tile, index: rest };
+    rest -= tile.properties.length;
+  }
+
+  return undefined;
+};
+
+/** Building `index` of `tiles` (`findBuilding`): the feature given, or one made of its properties */
+const buildingIn = <P>(tiles: Iterable<Tile<P>>, index: number): Feature<P> | undefined => {
+  const found = findBuilding(tiles, index);
+  const properties = found?.tile.properties[found.index];
+
+  if (!found || properties === undefined) return undefined;
+
+  return found.tile.features?.[found.index] ?? { type: 'Feature', properties, geometry: null };
+};
+
 /** TileKey of the set given as `data` */
 const DATA = Symbol('data');
 
@@ -72,6 +97,11 @@ const DATA = Symbol('data');
 export abstract class ExtrusionLayerBase<P = Properties> extends Layer {
   private readonly tiles = new Map<TileKey | typeof DATA, Tile<P>>();
   private nextBatch = 1;
+  /** The tiles the engine has, by batch */
+  readonly #sent = new Map<number, Tile<P>>();
+  /** Those it had in the last frame drawn, from the first change since to the next frame: a pick numbers the buildings
+   * as that frame did */
+  #drawn: readonly Tile<P>[] | undefined;
   private network: { layer: NetworkLayer; max: number } | undefined;
 
   private drape: Drape | undefined;
@@ -147,6 +177,8 @@ export abstract class ExtrusionLayerBase<P = Properties> extends Layer {
 
     if (!tile) return;
     this.tiles.delete(key);
+    this.keepDrawn();
+    this.#sent.delete(tile.batch);
     this.map.engine.removeExtrusionBatch(this.id, tile.batch);
     this.map.requestRender();
   }
@@ -163,34 +195,33 @@ export abstract class ExtrusionLayerBase<P = Properties> extends Layer {
 
   /** @internal `featureAt` */
   protected featureOf(index: number): Feature<P> | undefined {
-    let rest = index;
-
-    for (const tile of [...this.tiles.values()].sort((a, b) => a.batch - b.batch)) {
-      const n = tile.properties.length;
-
-      if (rest < n) {
-        const properties = tile.properties[rest];
-
-        if (properties === undefined) return undefined;
-
-        return tile.features?.[rest] ?? { type: 'Feature', properties, geometry: null };
-      }
-      rest -= n;
-    }
-
-    return undefined;
+    return buildingIn(this.tiles.values(), index);
   }
+
+  /** @internal */
+  override numbering(): (index: number) => Feature<P> | undefined {
+    const tiles = this.#drawn ?? [...this.#sent.values()];
+
+    return (index) => buildingIn(tiles, index);
+  }
+
+  /** The tiles of the last frame drawn kept, before the first change since */
+  private keepDrawn(): void {
+    if (this.#drawn) return;
+    this.#drawn = [...this.#sent.values()];
+    this.map.beforeNextFrame(this.#forgetDrawn);
+  }
+
+  readonly #forgetDrawn = (): void => {
+    this.#drawn = undefined;
+  };
 
   /** @internal `tileAt` */
   protected tileOf(index: number): { key: TileKey | undefined; index: number } | undefined {
-    let rest = index;
+    const found = findBuilding(this.tiles.values(), index);
+    const [key] = [...this.tiles].find(([, tile]) => tile === found?.tile) ?? [];
 
-    for (const [key, tile] of [...this.tiles].sort((a, b) => a[1].batch - b[1].batch)) {
-      if (rest < tile.properties.length) return { key: key === DATA ? undefined : key, index: rest };
-      rest -= tile.properties.length;
-    }
-
-    return undefined;
+    return found && { key: key === DATA ? undefined : key, index: found.index };
   }
 
   /** @internal `setStyle` */
@@ -202,6 +233,7 @@ export abstract class ExtrusionLayerBase<P = Properties> extends Layer {
     const reshaped = style.roof !== undefined || style.roofHeight !== undefined;
 
     this.tiles.forEach((tile) => {
+      if (tile.waits) return;
       if (reshaped) this.sendTile(engine, this.id, tile);
       else this.sendStyle(engine, this.id, tile);
     });
@@ -225,11 +257,13 @@ export abstract class ExtrusionLayerBase<P = Properties> extends Layer {
 
     if (!tile) return;
     tile.values = values;
-    this.map.engine.setFeatureValues(
-      this.id,
-      values ?? new Float32Array(tile.properties.length).fill(Number.NaN),
-      tile.batch,
-    );
+    if (!tile.waits) {
+      this.map.engine.setFeatureValues(
+        this.id,
+        values ?? new Float32Array(tile.properties.length).fill(Number.NaN),
+        tile.batch,
+      );
+    }
     this.map.requestRender();
   }
 
@@ -246,7 +280,7 @@ export abstract class ExtrusionLayerBase<P = Properties> extends Layer {
 
     if (!tile) return;
     tile.anchors = anchors;
-    this.map.engine.setExtrusionAnchors(this.id, tile.batch, anchors);
+    if (!tile.waits) this.map.engine.setExtrusionAnchors(this.id, tile.batch, anchors);
     this.map.requestRender();
   }
 
@@ -264,12 +298,24 @@ export abstract class ExtrusionLayerBase<P = Properties> extends Layer {
       arrays,
       values: undefined,
       anchors: undefined,
+      // A hidden page draws no frame, and the GPU's memory is given back after a frame: tiles sent at each call would
+      // pile up there
+      waits: document.hidden,
     };
 
     this.tiles.set(key, tile);
-    this.sendTile(this.map.engine, this.id, tile);
+    if (tile.waits) this.map.beforeNextFrame(this.#sendWaiting);
+    else this.sendTile(this.map.engine, this.id, tile);
     this.map.requestRender();
   }
+
+  /** The tiles waiting for a frame, sent as it is about to be drawn */
+  readonly #sendWaiting = (): void => {
+    if (this.removed) return;
+    this.tiles.forEach((tile) => {
+      if (tile.waits) this.sendTile(this.map.engine, this.id, tile);
+    });
+  };
 
   /** The map's time changed: the buildings standing then, if others */
   private timeChanged(): void {
@@ -289,6 +335,9 @@ export abstract class ExtrusionLayerBase<P = Properties> extends Layer {
       ? new Float32Array()
       : Float32Array.from(tile.properties, (_, i) => values.of(roofHeight, i) ?? Number.NaN);
 
+    this.keepDrawn();
+    this.#sent.set(tile.batch, tile);
+    tile.waits = false;
     // A batch sent anew: the engine forgets its properties and its identities
     tile.propertiesSent = false;
     tile.identitiesSent = false;
@@ -344,6 +393,7 @@ export abstract class ExtrusionLayerBase<P = Properties> extends Layer {
     const id = engine.addExtrusions();
 
     engine.setFacades(id, this.style.facades);
+    this.#sent.clear();
     this.tiles.forEach((tile) => {
       this.sendTile(engine, id, tile);
     });

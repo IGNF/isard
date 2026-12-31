@@ -35,12 +35,31 @@ thread_local! {
 const COLOR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 
+/// A texture of a layer the page draws, destroyed with it: in a browser a texture only dropped keeps its memory until the
+/// garbage collector passes. It is let go between the submissions that name it: replaced while the frame is prepared or
+/// the page's layers are drawn, or dropped with its layer between two frames
+struct OwnTexture(wgpu::Texture);
+
+impl std::ops::Deref for OwnTexture {
+    type Target = wgpu::Texture;
+
+    fn deref(&self) -> &wgpu::Texture {
+        &self.0
+    }
+}
+
+impl Drop for OwnTexture {
+    fn drop(&mut self) {
+        self.0.destroy();
+    }
+}
+
 /// The layer's targets at the canvas's size: the color, the depth (`'3d'`), the groups filling the depth from the
 /// scene's (and the scene's depth it reads) and laying the color over the frame
 struct Targets {
     size: (u32, u32),
-    color: wgpu::Texture,
-    depth: Option<(wgpu::Texture, wgpu::TextureView)>,
+    color: OwnTexture,
+    depth: Option<(OwnTexture, wgpu::TextureView)>,
     fill: Option<(wgpu::TextureView, wgpu::BindGroup)>,
     over: wgpu::BindGroup,
     /// The color and the depth for the picking pass (`'3d'`, a layer the page picks)
@@ -259,7 +278,7 @@ impl CustomLayer {
         }
 
         let texture = |label, format| {
-            device.create_texture(&wgpu::TextureDescriptor {
+            OwnTexture(device.create_texture(&wgpu::TextureDescriptor {
                 label: Some(label),
                 size: wgpu::Extent3d {
                     width: size.0,
@@ -275,7 +294,7 @@ impl CustomLayer {
                     | wgpu::TextureUsages::COPY_SRC
                     | wgpu::TextureUsages::COPY_DST,
                 view_formats: &[],
-            })
+            }))
         };
         let color = texture("custom layer", COLOR);
         let over = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -484,7 +503,7 @@ impl OwnLayer for CustomLayer {
 
 /// The page's last image in a canvas layer, and the group reading it (with the scene's depth it was bound with)
 struct Drawn {
-    texture: wgpu::Texture,
+    texture: OwnTexture,
     group: wgpu::BindGroup,
     scene: Option<wgpu::TextureView>,
 }
@@ -592,7 +611,7 @@ impl CanvasLayer {
         {
             let texture = match drawn.take() {
                 Some(d) if d.texture.size() == size => d.texture,
-                _ => device.create_texture(&wgpu::TextureDescriptor {
+                _ => OwnTexture(device.create_texture(&wgpu::TextureDescriptor {
                     label: Some("canvas layer"),
                     size,
                     mip_level_count: 1,
@@ -603,7 +622,7 @@ impl CanvasLayer {
                         | wgpu::TextureUsages::COPY_DST
                         | wgpu::TextureUsages::RENDER_ATTACHMENT,
                     view_formats: &[],
-                }),
+                })),
             };
             let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
             let mut entries = vec![wgpu::BindGroupEntry {
@@ -814,7 +833,8 @@ impl Engine {
 #[wasm_bindgen(typescript_custom_section)]
 const TYPES: &str = r"
 /** What a custom layer draws into before the frame's pass: the engine's device, the layer's color (cleared, at the
- * canvas's size; premultiplied alpha) and in the '3d' mode its depth (the solid scene's, to test against) */
+ * canvas's size; premultiplied alpha) and in the '3d' mode its depth (the solid scene's, to test against). The textures
+ * of this frame: made again, the former destroyed, when the canvas changes size */
 export interface CustomTarget {
   device: GPUDevice;
   color: GPUTexture;
