@@ -37,6 +37,6 @@ An option declared in the `api` module of its trade (`crates/domain/layers/src/f
 
 - A `protected style` or `private options` without a public getter.
 - A `setX` method without its `getX()` method (a getter is a method, never a read-only property).
-- An object's state in a closure of the factory (`state.own`, `cartography/vectortiles/companions.ts`).
+- An object's state in a closure of the factory (`state.own`, `cartography/vectors.ts`).
 - A getter that calls `this.map.engine.…`.
 - A getter that returns `this.#style` itself.

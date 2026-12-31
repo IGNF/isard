@@ -1,5 +1,5 @@
 /** The tasks the engine started and has not had the answer of, by the number it gave each: aborted if it cancels one
- * (`companions.ts`, a vector layer's tiles; `models.ts`, what is placed in them) */
+ * (`vectors.ts`, a vector layer's tiles; `models.ts`, what is placed in them) */
 export class InFlight {
   private readonly tasks = new Map<number, AbortController>();
 

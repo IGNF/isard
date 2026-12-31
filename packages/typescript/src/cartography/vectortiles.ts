@@ -34,8 +34,7 @@ import type { GeoMap } from '../map.ts';
 import { isStyle, type RasterSource, type Style, type StyleLayer } from '../style/style.ts';
 import { archiveDescription, archiveUrl } from './archives.ts';
 import { decodeSheet } from './icons.ts';
-import { VectorLayerBase } from './vectors.ts';
-import { VectorLayerCompanions } from './vectortiles/companions.ts';
+import { VectorLayerBase, VectorLayerCompanions } from './vectors.ts';
 import { BasemapLabels } from './vectortiles/labels.ts';
 import { furniture, lamps, trees } from './vectortiles/models.ts';
 

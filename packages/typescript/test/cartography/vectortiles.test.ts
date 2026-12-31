@@ -1,6 +1,6 @@
 /** VectorTiles: its style resolved (TileJSON, raster sources), its layers and workers, its tiles drawn as geometry */
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { patternPlaces } from '../../src/cartography/vectortiles/companions.ts';
+import { patternPlaces } from '../../src/cartography/vectors.ts';
 import { VectorTiles } from '../../src/cartography/vectortiles.ts';
 import type { TaskPlace } from '../../src/decoding/task-pool.ts';
 import type { TaskAsked, TaskName, TaskResult, TileVectors } from '../../src/decoding/tasks.ts';

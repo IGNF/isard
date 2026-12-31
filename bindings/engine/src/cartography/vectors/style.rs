@@ -274,7 +274,7 @@ fn message(thrown: &JsValue) -> String {
 }
 
 /// The raster layers of a vector style (`isard_layers::maplibre_style::rasters`), read by the SDK's
-/// `cartography/vectortiles/companions.ts`: here, the engine being loaded where a style is
+/// `cartography/vectors.ts`: here, the engine being loaded where a style is
 #[wasm_bindgen]
 pub struct StyleRasters(rasters::StyleRasters);
 

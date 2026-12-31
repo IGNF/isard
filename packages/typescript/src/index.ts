@@ -37,7 +37,7 @@ export { DEFAULT_FONT, GLYPHS_URL } from './cartography/glyphs.ts';
 export type { Pixels } from './cartography/icons.ts';
 export { type OgcSource, type OgcSourceOptions, ogcSource } from './cartography/ogcapi.ts';
 export type { VectorFeature, VectorLayerStyle } from './cartography/vectors.ts';
-export { isStreet } from './cartography/vectortiles/companions.ts';
+export { isStreet } from './cartography/vectortiles/models.ts';
 export type { LoadedStyle, VectorTilesOptions } from './cartography/vectortiles.ts';
 export { OPENFREEMAP_STYLES, PLAN_STYLES, VectorTiles } from './cartography/vectortiles.ts';
 export type { PolygonArrays, TileKey } from './city/extrusions.ts';
