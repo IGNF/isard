@@ -169,7 +169,10 @@ describe('the layers of vector tiles, shown and hidden together', () => {
     const masked = () =>
       map.addRaster({ url: 'https://tiles.example/{z}/{x}/{y}.png', mask: { vectorTiles: tiles, layer: 'water' } });
     const maskOf = (raster: Layer) => {
-      const id = engine.args('setRasterDataMask').findLast(([cut]) => cut === raster.id)?.[1];
+      const id = engine
+        .args('setRasterDataMask')
+        .filter(([cut]) => cut === raster.id)
+        .at(-1)?.[1];
 
       if (typeof id !== 'number') throw new Error('no mask');
 

@@ -4706,7 +4706,7 @@
         {
           "api": {
             "flatten": true,
-            "ts": "Partial<Camera>"
+            "ts": "CameraTarget"
           },
           "doc": "The camera the map starts with, what it leaves out the default's",
           "name": "camera",
