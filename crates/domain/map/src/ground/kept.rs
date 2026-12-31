@@ -15,45 +15,6 @@ pub const KEPT_SIDE: usize = 32;
 /// ground may stand over an area (`KeptAltitudes::height_range`)
 pub const RANGE_CELLS: usize = 8;
 
-/// Tiles whose lowest and highest ground is remembered, their ancestors counted (some 20 bytes each): past it, only
-/// those of the tiles still in the pool are
-const KNOWN_TILES: usize = 4096;
-
-/// How low and how high the ground of a tile goes (metres), as far as the tiles loaded once tell. It is remembered
-/// after a tile leaves the pool: forgotten, a tile left out of view by its own ground would be back in view by its
-/// parent's, loaded again, left out again, without end
-struct Ground {
-    low: f32,
-    high: f32,
-    /// The tile itself was loaded, not only finer ones inside it
-    whole: bool,
-}
-
-/// Adds what the copy `kept` of `tile` tells of its ground, and of its ancestors'
-fn learn(ground: &mut HashMap<TileId, Ground>, tile: TileId, kept: &KeptTile) {
-    let (low, high) = kept
-        .ranges
-        .iter()
-        .fold((f32::INFINITY, f32::NEG_INFINITY), |(low, high), &[l, h]| {
-            (low.min(l), high.max(h))
-        });
-
-    if !low.is_finite() || !high.is_finite() {
-        return;
-    }
-    for t in std::iter::successors(Some(tile), |t| t.parent()) {
-        let known = ground.entry(t).or_insert(Ground {
-            low,
-            high,
-            whole: false,
-        });
-
-        known.low = known.low.min(low);
-        known.high = known.high.max(high);
-        known.whole |= t == tile;
-    }
-}
-
 /// The copy of an elevation tile kept on the CPU, rows from the north
 pub struct KeptTile {
     /// Altitudes subsampled to `KEPT_SIDE`² (the mean of each block)
@@ -78,8 +39,6 @@ pub struct KeptAltitudes {
     /// Deepest zoom of the source's tiles
     pub max_z: u8,
     slots: HashMap<TileId, KeptTile>,
-    /// The ground of the tiles loaded once
-    ground: HashMap<TileId, Ground>,
 }
 
 impl KeptAltitudes {
@@ -90,23 +49,15 @@ impl KeptAltitudes {
             min_z,
             max_z,
             slots: HashMap::new(),
-            ground: HashMap::new(),
         }
     }
 
     /// Keeps the copy `heights` of `tile`, whose altitudes just went into the relief's pool
     pub fn install(&mut self, tile: TileId, heights: KeptTile) {
-        if self.ground.len() >= KNOWN_TILES {
-            self.ground.clear();
-            for (&tile, kept) in &self.slots {
-                learn(&mut self.ground, tile, kept);
-            }
-        }
-        learn(&mut self.ground, tile, &heights);
         self.slots.insert(tile, heights);
     }
 
-    /// Lets go of the copy of `tile`, gone from the pool; how low and how high its ground goes stays known
+    /// Lets go of the copy of `tile`, gone from the pool
     pub fn remove(&mut self, tile: TileId) {
         self.slots.remove(&tile);
     }
@@ -180,25 +131,48 @@ impl KeptAltitudes {
         }
     }
 
-    /// The highest altitude (metres, times `scale`) of each elevation tile loaded once, and of each of their ancestors
-    /// the highest of those inside it (`ReliefTops`)
+    /// The highest altitude (metres, times `scale`) of each elevation tile loaded, and of each of their ancestors the
+    /// highest of those inside it (`ReliefTops`)
     #[must_use]
     pub fn tops(&self, scale: f32) -> HashMap<TileId, f32> {
-        self.ground
-            .iter()
-            .map(|(&tile, ground)| (tile, ground.high * scale))
-            .collect()
+        let mut tops: HashMap<TileId, f32> = HashMap::new();
+
+        for (&tile, kept) in &self.slots {
+            let high = kept.ranges.iter().map(|&[_, h]| h).fold(f32::NEG_INFINITY, f32::max) * scale;
+
+            if high.is_finite() {
+                for t in std::iter::successors(Some(tile), |t| t.parent()) {
+                    let top = tops.entry(t).or_insert(high);
+
+                    *top = top.max(high);
+                }
+            }
+        }
+
+        tops
     }
 
-    /// The lowest altitude (metres, times `scale`) of each elevation tile loaded once, or of a finer one inside it if
-    /// lower. A tile never loaded has none, even with finer ones loaded inside it: the rest of its ground is not known
+    /// The lowest altitude (metres, times `scale`) of each elevation tile loaded, or of a finer one loaded inside it if
+    /// lower. A tile not loaded has none, even with finer ones loaded inside it: the rest of its ground is not known
     #[must_use]
     pub fn lows(&self, scale: f32) -> HashMap<TileId, f32> {
-        self.ground
-            .iter()
-            .filter(|(_, ground)| ground.whole)
-            .map(|(&tile, ground)| (tile, ground.low * scale))
-            .collect()
+        let mut lows: HashMap<TileId, f32> = HashMap::new();
+
+        for (&tile, kept) in &self.slots {
+            let low = kept.ranges.iter().map(|&[l, _]| l).fold(f32::INFINITY, f32::min) * scale;
+
+            if low.is_finite() {
+                let loaded = std::iter::successors(Some(tile), |t| t.parent()).filter(|t| self.slots.contains_key(t));
+
+                for t in loaded {
+                    let lowest = lows.entry(t).or_insert(low);
+
+                    *lowest = lowest.min(low);
+                }
+            }
+        }
+
+        lows
     }
 
     /// Altitude (metres) at a Mercator point, from the finest elevation tile loaded there; None if none is. Near the
@@ -473,39 +447,5 @@ mod tests {
         kept.install(valley, flat(400.0));
 
         assert_eq!(kept.lows(1.5), HashMap::from([(top, 600.0), (valley, 600.0)]));
-    }
-
-    #[test]
-    fn a_tile_s_ground_stays_known_once_the_tile_is_let_go() {
-        let flat = |height: f32| KeptTile::from(vec![height; KEPT_SIDE * KEPT_SIDE].into_boxed_slice());
-        let mut kept = KeptAltitudes::new(0, 14);
-        let parent = TileId::new(8, 130, 90);
-        let plateau = parent.children()[2];
-
-        kept.install(parent, flat(300.0));
-        kept.install(plateau, flat(1200.0));
-
-        let (tops, lows) = (kept.tops(1.0), kept.lows(1.0));
-
-        kept.remove(plateau);
-        assert_eq!((kept.tops(1.0), kept.lows(1.0)), (tops, lows));
-        assert_eq!(kept.lows(1.0)[&plateau], 1200.0);
-    }
-
-    #[test]
-    fn the_ground_remembered_is_bounded() {
-        let flat = |height: f32| KeptTile::from(vec![height; KEPT_SIDE * KEPT_SIDE].into_boxed_slice());
-        let mut kept = KeptAltitudes::new(0, 14);
-        let first = TileId::new(14, 0, 0);
-
-        kept.install(first, flat(100.0));
-        for x in 1..6000 {
-            let tile = TileId::new(14, x, 0);
-
-            kept.install(tile, flat(100.0));
-            kept.remove(tile);
-        }
-        assert!(kept.tops(1.0).len() <= KNOWN_TILES + 15);
-        assert!(kept.lows(1.0).contains_key(&first), "still in the pool");
     }
 }
