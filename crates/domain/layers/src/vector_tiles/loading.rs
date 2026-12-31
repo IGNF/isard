@@ -572,7 +572,7 @@ impl VectorTileLoading {
         true
     }
 
-    /// The frame's upload step for the vector tiles (`isard_graphic_engine::renderer::frame::upload`), in frame
+    /// The frame's upload step for the vector tiles (`crate::layered_map::frame::ViewFrame::upload`), in frame
     /// `frame`: uploads the first tile come from its task, drawn by this frame (which streamed its tiles before their
     /// upload), its labels placed in the atlases of `images`; a tile cut without the source bytes it needs is asked for
     /// again, one malformed or past the GPU's limits said in the `host`'s console and asked for again (by the host's

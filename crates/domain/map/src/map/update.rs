@@ -1,4 +1,4 @@
-//! The map's part of each step of a frame (`isard_graphic_engine::renderer::frame::frame`), whatever its layers:
+//! The map's part of each step of a frame (`isard_layers::layered_map::frame::ViewFrame::run`), whatever its layers:
 //!
 //! 1. `Map::take_results`: what the layers' tasks gave is taken in;
 //! 2. `Map::stream`: their tiles are selected;

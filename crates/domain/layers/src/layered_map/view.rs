@@ -3,8 +3,8 @@
 //! a frame keeps beside the layers from one frame to the next (the sky and the globe, the frame graph's targets, the
 //! copy of the camera's depth, the labels' placement, the probes).
 //!
-//! The frame's steps written here are the ones every host runs; `super::frame::ViewFrame` calls them in the
-//! renderer's order (`isard_graphic_engine::renderer::frame::FrameSource`), a host adding what is its own (the
+//! What each step of the frame does to the map is written here; `super::frame::ViewFrame::run` calls them in their
+//! order, a host adding what is its own (the
 //! page's effects and its own WebGPU layers, the application's window) through `super::frame::ViewHost`.
 
 use super::LayeredMap;
@@ -198,7 +198,7 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
     }
 }
 
-/// The frame's steps both hosts run, in the renderer's order (`isard_graphic_engine::renderer::frame::FrameSource`)
+/// What the frame's steps do to the map, in their order (`super::frame::ViewFrame::run`)
 impl<B: Backend, H: RasterHost> MapView<B, H> {
     /// Takes in what came back since the last frame, at `now` (ms): the copy of the camera's depth and the probe read
     /// back, the tiles their tasks finished (`receive_tiles`). Whether another frame is wanted: the probe's answer

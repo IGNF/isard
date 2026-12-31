@@ -4,7 +4,7 @@
 
 use isard_analysis::visibility::viewshed::Reach;
 use isard_graphic_engine::renderer::draw::DrawList;
-use isard_graphic_engine::renderer::frame::{LayerFrame, SceneImages, frame};
+use isard_graphic_engine::renderer::frame::{LayerFrame, SceneImages};
 use isard_graphic_engine::renderer::graph::Layering;
 use isard_graphic_engine::renderer::ground::{Grid, Ground, Look};
 use isard_layers::backdrop::Backdrop;
@@ -285,7 +285,7 @@ impl TestHost {
         self.now = now;
         self.wakes.clear();
         self.redrawn.set(false);
-        frame(&mut ViewFrame::new(self), ()).expect("a frame");
+        ViewFrame::new(self).run(()).expect("a frame");
 
         self.wakes.clone()
     }

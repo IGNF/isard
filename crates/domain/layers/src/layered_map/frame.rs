@@ -1,11 +1,11 @@
-//! A map's frame, the same on every host: the one implementation of the renderer's frame
-//! (`isard_graphic_engine::renderer::frame::FrameSource`) for a `MapView`, whichever host shows it (the page's engine
-//! on wgpu, the native application on wgpu or Metal).
+//! A map's frame, the same on every host (the page's engine on wgpu, the native application on wgpu or Metal).
 //!
-//! `ViewFrame` runs the steps in the renderer's order, each once a frame, and draws a view of the frame
-//! (`ViewFrame::draw_view`: the camera's, or each eye's of an immersive session, which runs the steps itself); what a
-//! host alone knows is asked through `ViewHost`: where the frame goes, its clock and its wake-ups, the layers and
-//! the effects it draws itself, the images it holds, the things it moves before a frame.
+//! `ViewFrame::run` is the frame, its steps one after the other in the decided order
+//! (`docs/contribute/decisions.md`, "The frame"): the results of the tasks that finished, the changes, the tiles'
+//! selection, their uploads within the frame's budget, the labels, the draw, then the purge. `ViewFrame::draw_view`
+//! draws one view of it: the camera's, or each eye's of an immersive session, which runs the steps itself. What a host
+//! alone knows is asked through `ViewHost`: where the frame goes, its clock and its wake-ups, the layers and the
+//! effects it draws itself, the images it holds, the things it moves before a frame.
 
 use super::frame_scene::page_nodes;
 use super::host::LayersHost;
@@ -17,7 +17,7 @@ use crate::xyz::host::RasterHost;
 use isard_analysis::visibility::probe::ProbeQueue;
 use isard_analysis::visibility::viewshed::Reach;
 use isard_graphic_engine::renderer::draw::{DrawList, Passes};
-use isard_graphic_engine::renderer::frame::{FrameSource, SceneImages, walk};
+use isard_graphic_engine::renderer::frame::{SceneImages, walk};
 use isard_graphic_engine::renderer::graph::{Drawn, FRAME, Id, Listed};
 use isard_graphic_engine::renderer::view::Clip;
 use isard_map::camera::View;
@@ -167,8 +167,16 @@ pub trait ViewHost {
     fn view_drawn(&mut self, _view: &View) {}
 }
 
-/// A frame of the map `host` shows: the renderer's frame function runs it
-/// (`isard_graphic_engine::renderer::frame::frame`)
+/// When the host draws the next frame, as `ViewFrame::run` says
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Next {
+    /// The map still loads: a frame now
+    pub again: bool,
+    /// A frame at this time (ms, the host's clock) though nothing changes; None if none
+    pub wake_at: Option<f64>,
+}
+
+/// A frame of the map `host` shows
 pub struct ViewFrame<'h, T: ViewHost> {
     /// The host of the map's view
     pub host: &'h mut T,
@@ -193,10 +201,31 @@ impl<'h, T: ViewHost> ViewFrame<'h, T> {
     }
 }
 
-impl<T: ViewHost> FrameSource for ViewFrame<'_, T> {
-    type Into<'a> = T::Into<'a>;
+/// The frame, then its steps in their order
+impl<T: ViewHost> ViewFrame<'_, T> {
+    /// Runs the frame into `into`; when the next one is wanted
+    ///
+    /// # Errors
+    ///
+    /// What the GPU refused of the labels or of the draw, the purge done all the same
+    pub fn run(&mut self, into: T::Into<'_>) -> Result<Next, String> {
+        self.take_results();
+        self.apply_changes();
 
-    fn take_results(&mut self) {
+        let wake_at = self.stream();
+
+        self.upload();
+
+        let drawn = self.place_labels().and_then(|()| self.draw(into));
+
+        // What was freed is let go after the draw
+        self.host.backend().memory().release();
+
+        drawn.map(|again| Next { again, wake_at })
+    }
+
+    /// Takes the results of the tasks that finished: the tiles, the GPU's reads, the probes' answers
+    pub fn take_results(&mut self) {
         self.host.begin_frame();
 
         let (now, layers_host) = (self.host.now(), self.layers_host());
@@ -208,7 +237,9 @@ impl<T: ViewHost> FrameSource for ViewFrame<'_, T> {
         self.host_loading = self.host.receive();
     }
 
-    fn apply_changes(&mut self) {
+    /// Applies the changes the map signalled: the frame counted, the flight and the controls under way, the camera
+    /// following the relief
+    pub fn apply_changes(&mut self) {
         let now = self.host.now();
         let (map_view, ..) = self.host.parts();
 
@@ -229,6 +260,9 @@ impl<T: ViewHost> FrameSource for ViewFrame<'_, T> {
         self.host.show_next_images();
     }
 
+    /// Selects the tiles the camera's view wants, makes their requests and cancels those no longer wanted; the time (ms,
+    /// the host's clock) a frame is needed though nothing changes (a request waiting for its turn, a retry), None if
+    /// none
     fn stream(&mut self) -> Option<f64> {
         let now = self.host.now();
         let view = self.host.map_view().layered.map.nav.view.clone();
@@ -242,39 +276,33 @@ impl<T: ViewHost> FrameSource for ViewFrame<'_, T> {
         wake
     }
 
-    fn now(&self) -> f64 {
-        // The clock of the map's upload budget (`Map::start_uploads`), read again as the uploads go; the frame's steps
-        // take their time from the host (`ViewHost::now`)
-        T::Raster::now()
-    }
-
-    fn start_uploads(&mut self) -> f64 {
-        let map = &mut self.host.parts().0.layered.map;
-
-        map.start_uploads(T::Raster::now());
-        map.uploads_until
-    }
-
-    fn upload_next(&mut self) -> bool {
+    /// Uploads the tiles come from their tasks until the frame's budget ends, one at least, the others on the next
+    /// frames (`docs/contribute/decisions.md`, "Budgets"): the vector tiles and the point clouds one after the other;
+    /// then, within the same time, the layers holding a queue of their own (the relief, the raster layers, the 3D Tiles)
+    pub fn upload(&mut self) {
         let layers_host = self.layers_host();
-        let (map_view, backend, _) = self.host.parts();
-
-        map_view.upload_next(backend.memory(), &layers_host)
-    }
-
-    fn upload_layers(&mut self) {
         let now = self.host.now();
         let (map_view, backend, _) = self.host.parts();
+        let gpu = backend.memory();
 
-        map_view.layered.map.upload(backend.memory(), now);
+        map_view.layered.map.start_uploads(T::Raster::now());
+
+        let until = map_view.layered.map.uploads_until;
+
+        // The clock itself, read again after each tile: the frame's steps take their time from the host
+        // (`ViewHost::now`)
+        upload_until(until, T::Raster::now, || map_view.upload_next(gpu, &layers_host));
+        map_view.layered.map.upload(gpu, now);
     }
 
+    /// Places the labels, under a time budget while the camera moves (`PLACE_STEP_MS`)
     fn place_labels(&mut self) -> Result<(), String> {
         let view = self.host.map_view().layered.map.nav.view.clone();
 
         self.place_labels_for(&view, Placing::Camera)
     }
 
+    /// Draws the frame into `into`; whether the map still loads (another frame asked)
     fn draw(&mut self, into: T::Into<'_>) -> Result<bool, String> {
         let (view, size) = (self.host.map_view().layered.map.nav.view.clone(), self.host.size());
         let loading = self.draw_view(&view, size, into)?;
@@ -293,10 +321,12 @@ impl<T: ViewHost> FrameSource for ViewFrame<'_, T> {
 
         Ok(after.loading)
     }
+}
 
-    fn purge(&mut self) {
-        self.host.backend().memory().release();
-    }
+/// Uploads one tile with `upload_next`, then others while some wait (what it gives back) and the clock `now` has not
+/// reached `until` (ms): the tiles never stop coming, however late the frame
+fn upload_until(until: f64, now: impl Fn() -> f64, mut upload_next: impl FnMut() -> bool) {
+    while upload_next() && now() < until {}
 }
 
 /// What a frame drawn says of the map
@@ -388,7 +418,7 @@ impl<T: ViewHost> ViewFrame<'_, T> {
         let (now, reads) = (self.host.now(), self.host.reads());
         let moving = self.host.parts().0.layered.map.nav.moving(now);
 
-        // The vector tiles left past the frame's upload step (`FrameSource::upload_next`), or left to ask after it: a
+        // The vector tiles left past the frame's upload step (`upload`), or left to ask after it: a
         // frame asked for them, as a host draws a frame only when asked
         let layered = &self.host.map_view().layered;
         let tiles_waiting = layered.vector_tiles.waiting() || layered.vector_tiles.needs_update(&layered.map.layers);
@@ -538,7 +568,30 @@ impl<T: ViewHost> ViewFrame<'_, T> {
 
 #[cfg(test)]
 mod tests {
-    use super::{AfterDraw, after_draw};
+    use super::{AfterDraw, after_draw, upload_until};
+
+    /// The tiles uploaded of `waiting`, the clock a millisecond further at each, with `budget` milliseconds
+    fn uploaded(waiting: u32, budget: f64) -> u32 {
+        let sent = std::cell::Cell::new(0);
+
+        upload_until(
+            budget,
+            || f64::from(sent.get()),
+            || {
+                sent.set(sent.get() + 1);
+                sent.get() < waiting
+            },
+        );
+
+        sent.get()
+    }
+
+    #[test]
+    fn a_frame_uploads_its_tiles_within_its_budget_and_one_at_least() {
+        assert_eq!(uploaded(2, 8.0), 2, "both within the budget");
+        assert_eq!(uploaded(20, 8.0), 8, "the others on the next frames");
+        assert_eq!(uploaded(3, 0.0), 1, "a frame already late");
+    }
 
     #[test]
     fn a_floor_not_settled_asks_for_a_frame_once_the_tiles_are_there() {

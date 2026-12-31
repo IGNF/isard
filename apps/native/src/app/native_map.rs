@@ -14,7 +14,7 @@ use super::vectors::VectorLayer;
 use isard_analysis::visibility::viewshed::Reach;
 use isard_graphic_engine::renderer::draw::DrawList;
 use isard_graphic_engine::renderer::effects::Effects;
-use isard_graphic_engine::renderer::frame::{SceneImages, frame};
+use isard_graphic_engine::renderer::frame::SceneImages;
 use isard_graphic_engine::renderer::ground::{Grid, Ground};
 use isard_graphic_engine::renderer::picking::{self, Drawn, Hit, Requests};
 use isard_graphic_engine::renderer::shadows::{Shadows, Sun};
@@ -209,7 +209,7 @@ impl<B: NativeBackend> NativeMap<B> {
     ///
     /// When the backend refuses the frame
     pub fn draw_frame(&mut self, surface: Option<&B::Surface>) -> Result<bool, String> {
-        let next = frame(&mut ViewFrame::new(self), surface)?;
+        let next = ViewFrame::new(self).run(surface)?;
 
         if let Some(due) = next.wake_at {
             ViewHost::wake_at(self, due);
