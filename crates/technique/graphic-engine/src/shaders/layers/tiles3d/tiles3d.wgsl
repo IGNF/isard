@@ -156,16 +156,10 @@ fn face_shade(n: vec3<f32>) -> f32 {
   return clamp(0.8 + 0.2 * abs(n.z) + 0.15 * dot(n.xy, light), 0.6, 1.0);
 }
 
-// The direction a wall faces (east, north), to about a hundredth of a radian: `n` comes from the screen derivatives
-// and turns a little from a pixel to the next, which would move a point far from the anchor by a good part of a metre
-fn wall_direction(n: vec3<f32>) -> vec2<f32> {
-  return normalize(round(100.0 * n.xy / max(length(n.xy), 1e-6)) + vec2<f32>(1e-6, 0.0));
-}
-
 // Where a point of a wall lies in its windows (`windows.wgsl`): bays along it, floors up from the ellipsoid
 fn window_cell(n: vec3<f32>, local: vec3<f32>) -> vec2<f32> {
   let p = local * anchor_axes();
-  let h = wall_direction(n);
+  let h = n.xy / max(length(n.xy), 1e-6);
 
   return vec2<f32>(dot(p.xy, vec2<f32>(-h.y, h.x)) / BAY, (p.z + tile.frame[0].w) / FLOOR);
 }
@@ -173,7 +167,7 @@ fn window_cell(n: vec3<f32>, local: vec3<f32>) -> vec2<f32> {
 // The number of a point's wall (its plane, to the metre), telling its windows from another's
 fn wall_number(n: vec3<f32>, local: vec3<f32>) -> f32 {
   let p = local * anchor_axes();
-  let h = wall_direction(n);
+  let h = n.xy / max(length(n.xy), 1e-6);
 
   return floor(dot(p.xy, h) + 0.5) + tile.frame[1].x;
 }

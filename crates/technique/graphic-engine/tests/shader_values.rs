@@ -385,21 +385,3 @@ fn a_position_keeps_the_low_part_of_the_camera_s_offset_at_zoom_22() {
 
     assert_near(&found, &[-2.0, 0.0]);
 }
-
-#[test]
-fn a_wall_faces_one_direction_whatever_the_rounding_of_its_pixels_normals() {
-    // Two normals 6e-4 radians apart, as two pixels of a wall have them seen close
-    let Some(found) = values(
-        &Shader::Tiles3d { projected: false },
-        &[],
-        &[
-            "wall_direction(vec3<f32>(0.8, 0.6, 0.0)).x",
-            "wall_direction(vec3<f32>(0.8, 0.6, 0.0)).y",
-            "500.0 * distance(wall_direction(vec3<f32>(0.8, 0.6, 0.0)), wall_direction(vec3<f32>(0.79964, 0.60048, 0.0)))",
-        ],
-    ) else {
-        return;
-    };
-
-    assert_near(&found, &[0.8, 0.6, 0.0]);
-}

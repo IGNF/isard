@@ -559,7 +559,6 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   distance was cut off. The ground's fog, a share of the far plane's distance, starts further away over high ground.
 - An `orthographic` map draws the ground at the bottom of a view tilted past 70° and the top of the tall buildings seen
   close, both cut off; its lines and labels no longer show through the buildings standing close before them.
-- The lit windows of untextured 3D Tiles (`facades`) no longer speckle far from the tile's center.
 - A basemap's labels go up on the roofs or down to the ground as soon as its buildings are shown, hidden, added or
   removed; they waited for the camera to stop.
 - The street wind downloads its tiles as the other layers do: given up when the server hangs, asked again when it fails
