@@ -90,6 +90,26 @@ describe('the clock', () => {
     expect(map.getClock().range).toBeUndefined();
   });
 
+  test('the dates of a JSON description are those it was written with', async () => {
+    const described = { time: new Date(YEAR_2000), sun: { date: new Date(YEAR_2010) } };
+    const { map, engine } = await create(described);
+    const { map: again, engine: engineAgain } = await create(JSON.parse(JSON.stringify(described)));
+
+    expect(map.getTime().getTime()).toBe(YEAR_2000);
+    expect(again.getTime().getTime()).toBe(YEAR_2000);
+    expect(engineAgain.last('setSun')).toEqual(engine.last('setSun'));
+    expect(formatTime({ times: ['2000-01-01T00:00:00Z'] as unknown as Date[] }, YEAR_2010)).toBe('2000-01-01');
+  });
+
+  test('a text that is no date is refused, naming the option', async () => {
+    const { map } = await create({ time: YEAR_2000 });
+
+    expect(() => map.setTime('yesterday' as unknown as Date)).toThrow('isard: time: "yesterday" is not a date');
+    expect(() => map.setSun({ date: 'noon' as unknown as Date })).toThrow('isard: sun: date: "noon"');
+    expect(() => formatTime({ times: ['noon'] as unknown as Date[] }, 0)).toThrow('isard: time: times: "noon"');
+    await expect(create({ time: 'yesterday' as unknown as Date })).rejects.toThrow('isard: time');
+  });
+
   test('a time that is no date or no finite number is ignored: the time kept, nothing told', async () => {
     const { map, engine } = await create({ time: YEAR_2000 });
     const told: unknown[] = [];

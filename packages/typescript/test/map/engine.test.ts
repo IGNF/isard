@@ -360,6 +360,51 @@ describe('destroy', () => {
     map.emit('move', map.getCamera());
     expect(move).not.toHaveBeenCalled();
   });
+
+  test('its settings, its time and its layers then do nothing; what adds a layer or an effect says why not', async () => {
+    const { map } = await create({ time: 1000, quality: 'medium' });
+    const line = map.addLines({ data: [] });
+    const other = map.addLines({ data: [] });
+
+    map.destroy();
+    map.setTime(5000);
+    map.setClock({ speed: 2 });
+    map.play();
+    map.pause();
+    map.setSun({ azimuth: 180, altitude: 30 });
+    map.setQuality('low');
+    map.setBasemap('none');
+    map.setTerrain(true);
+    map.setGestures({ dragPan: false });
+    line.moveBefore(other);
+    line.setStyle({ width: 3 });
+    expect(map.getTime().getTime()).toBe(1000);
+    expect(map.isPlaying()).toBe(false);
+    expect(map.getClock().speed).toBe(1);
+    expect(map.getQuality()).toBe('medium');
+    expect(() => map.addLines({ data: [] })).toThrow('isard: the map was destroyed');
+    expect(() => map.addRaster({ url: 'https://tiles.example/{z}/{x}/{y}.png' })).toThrow('the map was destroyed');
+    expect(() => map.addEffect({ wgsl: '' })).toThrow('the map was destroyed');
+  });
+
+  for (const event of ['move', 'render', 'resize', 'time', 'quality'] as const) {
+    test(`called by a '${event}' listener: what follows it there goes on without an error`, async () => {
+      const { map } = await create({ sun: { clock: true } });
+      const page = map as unknown as { resize(): void };
+
+      frames.flush();
+      map.on(event, () => map.destroy());
+      expect(() => {
+        map.setCamera({ zoom: 7 });
+        frames.flush();
+        frames.flush();
+        page.resize();
+        map.setTime(5000);
+        map.setQuality('low');
+      }).not.toThrow();
+      expect(() => map.addLines({ data: [] })).toThrow('the map was destroyed');
+    });
+  }
 });
 
 test('an immersive session whose GPU is lost while it starts ends', async () => {

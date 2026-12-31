@@ -335,11 +335,19 @@ describe('options', () => {
     expect(container.children).toHaveLength(0);
   });
 
-  test('an unknown background color is black', async () => {
-    const { engine, map } = await create();
+  test('a background that is not a color is refused, the one drawn kept', async () => {
+    const { engine, map } = await create({ background: '#fff' });
 
-    map.setBackground('not a color');
-    expect(engine.last('setBackground')).toEqual([0, 0, 0]);
+    expect(() => map.setBackground('not a color')).toThrow('isard: background: "not a color" is not a CSS color');
+    expect(engine.last('setBackground')).toEqual([1, 1, 1]);
+    await expect(create({ background: 'not a color' })).rejects.toThrow('isard: background');
+  });
+
+  test('no container: refused before the engine is asked for', async () => {
+    const made = FakeEngine.instances.length;
+
+    await expect(GeoMap.create(null as unknown as HTMLElement)).rejects.toThrow('needs the element the map fills');
+    expect(FakeEngine.instances.length).toBe(made);
   });
 
   test('credits follow the basemap, hillshade and relief; a name basemaps no longer have throws, naming the new one', async () => {

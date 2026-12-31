@@ -452,3 +452,92 @@ describe('the order of a layer and its companions', () => {
     await expect(idle).resolves.toBeUndefined();
   });
 });
+
+describe('what is given for data or a layer', () => {
+  const ring: Position[] = [
+    [0, 0],
+    [1, 0],
+    [1, 1],
+    [0, 0],
+  ];
+  const area = { type: 'Polygon' as const, coordinates: [ring] };
+
+  test('a geometry alone is a feature without properties', async () => {
+    const { map } = await create();
+    const fills = map.addFills({ data: area });
+
+    expect(fills.toGeoJson().features).toEqual([{ type: 'Feature', geometry: area, properties: {} }]);
+  });
+
+  test('data that is no GeoJSON is refused, naming map.load', async () => {
+    const { map } = await create();
+    const refused = (data: unknown) => () => map.addLines({ data: data as Feature[] });
+
+    for (const data of ['https://data.test/a.geojson', { url: 'walk.gpx' }, { type: 'Topology' }, null]) {
+      expect(refused(data)).toThrow('map.load');
+    }
+  });
+
+  test('a before that is not on the map is refused, the layers left as they were', async () => {
+    const { map } = await create();
+    const gone = map.addLines({ data: [] });
+    const kept = map.addLines({ data: [] });
+    const layers = () => (map as unknown as { layers: readonly Layer[] }).layers;
+
+    gone.remove();
+
+    const before = layers();
+
+    expect(() => map.addFills({ data: [], before: gone })).toThrow('isard: before');
+    expect(() => map.addFills({ data: [], before: 'roads' as unknown as Layer })).toThrow('isard: before');
+    expect(() => kept.moveBefore(gone)).toThrow('isard: before');
+    expect(layers()).toEqual(before);
+  });
+
+  test('a swipe or a pick given ids is refused', async () => {
+    const { map } = await create();
+    const layers = ['lines-1'] as unknown as Layer[];
+
+    expect(() => map.setSwipe({ position: 100, layers })).toThrow('isard: setSwipe: layers');
+    await expect(map.pickFeature([1, 1], { layers })).rejects.toThrow('isard: pick: layers');
+  });
+
+  test('a color the same for every label that is none is refused', async () => {
+    const { map } = await create();
+
+    expect(() => map.addSymbols({ data: [], text: 'a', color: 'nocolor' })).toThrow('isard: color: "nocolor"');
+  });
+
+  test('a style the engine refuses: the layer not left in it, nor the style kept', async () => {
+    const { map, engine } = await create();
+    const line = map.addLines({ data: [], color: '#f00' });
+
+    Object.assign(engine, {
+      styleFeatures: () => {
+        throw new Error('refused');
+      },
+    });
+    expect(() => line.setStyle({ color: 'nocolor' })).toThrow('refused');
+    expect(line.getStyle().color).toBe('#f00');
+
+    const removed = engine.args('removeLayer').length;
+
+    expect(() => map.addLines({ data: [] })).toThrow('refused');
+    expect(engine.args('removeLayer').length).toBe(removed + 1);
+  });
+
+  test('a file that arrives after the map is destroyed rejects, saying so', async () => {
+    const { map } = await create();
+    const { fetch } = globalThis;
+
+    globalThis.fetch = (async () => Response.json(area)) as unknown as typeof fetch;
+    try {
+      const loading = map.load({ type: 'fills', data: 'https://data.test/late.geojson' });
+
+      map.destroy();
+      await expect(loading).rejects.toThrow('isard: the map was destroyed');
+    } finally {
+      globalThis.fetch = fetch;
+    }
+  });
+});
