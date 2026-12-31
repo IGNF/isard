@@ -390,8 +390,7 @@ mod tests {
     use crate::lidar::layer::{FilesSource, PointCloudCrs};
     use isard_map::camera::Camera;
     use isard_map::map::host::LayerHost;
-    use isard_map::map::layer::Layer;
-    use isard_map::map::update::FrameLoading;
+    use isard_map::map::update::update_alone;
     use isard_rhi::memory::Numbers;
     use isard_system::{HostedTasks, Output, Task, Tasks};
     use std::cell::{Cell, RefCell};
@@ -457,8 +456,7 @@ mod tests {
 
         for now in [0.0, 16.0] {
             host.now.set(now);
-            Layer::take_results(&mut *layer, now);
-            Layer::stream(&mut *layer, &view, &FrameLoading::alone(now));
+            update_alone(&mut layer, &crate::Frame::of_view(&gpu, &view, now));
         }
 
         host

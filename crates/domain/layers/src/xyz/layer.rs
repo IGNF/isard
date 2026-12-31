@@ -1057,7 +1057,7 @@ pub(super) mod tests {
     }
 
     /// Hands `layer` the answer to a request for a tile the view wants
-    fn answered(layer: &mut RasterLayer<Scripted>, pixels: Result<Pixels<Image>, FetchFailure>) {
+    fn answered(layer: &mut RasterLayer<Scripted>, pixels: Result<Pixels<Scripted>, FetchFailure>) {
         let mut camera = Camera::new(2.35, 48.85, 12.0);
 
         (camera.width, camera.height) = (1280.0, 800.0);
@@ -1107,7 +1107,7 @@ pub(super) mod tests {
         let mut layer = layer::<Scripted>();
         let said = scripted::said().len();
 
-        failures.listen(Rc::new(move |failure: Failure<'_>| {
+        failures.listen(Rc::new(move |failure| {
             kept.borrow_mut().push((failure.layer, failure.url.to_owned()));
         }));
         layer.tell_failures(7, failures);
