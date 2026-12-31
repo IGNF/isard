@@ -246,6 +246,9 @@ export abstract class FeatureLayerBase<
   /** The rows whose geometry types and ids the engine has, for the style that reads them */
   #identitiesSent: R | undefined;
 
+  /** The style the engine has for these rows; undefined: none yet */
+  #styleSent: S | undefined;
+
   /** The map's time changed: the features standing then, if others */
   private timeChanged(): void {
     if (this.style.time && this.id >= 0 && this.map.engine.setFeatureTime(this.id, this.map.clock.time))
@@ -303,6 +306,7 @@ export abstract class FeatureLayerBase<
     if (this.rows.length !== before) this.recreate();
     else {
       this.upload(this.map.engine, this.id);
+      this.#styleSent = undefined;
       this.sendStyle(this.map.engine, this.id, this.style);
     }
     this.map.requestRender();
@@ -328,6 +332,7 @@ export abstract class FeatureLayerBase<
 
     this.#propertiesSent = undefined;
     this.#identitiesSent = undefined;
+    this.#styleSent = undefined;
     this.sendStyle(engine, id, this.style);
     if (this.values) this.sendValues(engine, id, this.values);
 
@@ -344,7 +349,8 @@ export abstract class FeatureLayerBase<
   protected abstract applyExtra(engine: Engine, id: number): void;
 
   /** @internal The style sent to the engine (`setStyle`), evaluated there feature by feature; the properties first when
-   * it reads them and the engine does not have these rows' */
+   * it reads them and the engine does not have these rows'. When only the filter or fields read for the whole layer
+   * changed, those alone: the functions of the features' look are not called again */
   protected sendStyle(engine: Engine, id: number, style: S): void {
     const { rows } = this;
     const properties = (index: number) => rows.properties(index);
@@ -360,10 +366,42 @@ export abstract class FeatureLayerBase<
       engine.setFeatureIdentities(id, types, ids);
       this.#identitiesSent = rows;
     }
-    engine.styleFeatures(id, this.kind, styleJson(style, properties, rows.length), this.map.clock.time);
-    this.applyExtra(engine, id);
+
+    const change = this.#styleSent && lightChange(this.#styleSent, style);
+
+    if (change) engine.restyleLayer(id, styleJson(change, properties, rows.length));
+    else {
+      engine.styleFeatures(id, this.kind, styleJson(style, properties, rows.length), this.map.clock.time);
+      this.applyExtra(engine, id);
+    }
+    this.#styleSent = style;
   }
 }
+
+/** The fields of a style the engine reads for the whole layer (`Engine.restyleLayer`) */
+const LAYER_FIELDS = ['opacity', 'minZoom', 'maxZoom', 'visible'] as const;
+
+/** What `Engine.restyleLayer` takes for the change of a style from `before` to `after`: the fields read for the whole
+ * layer, and the filter if it is another one. Undefined when the features' look is to be evaluated again: another field
+ * changed, or none did (a function given again may read something that changed) */
+const lightChange = (before: FeatureLayerStyle<never>, after: FeatureLayerStyle<never>): object | undefined => {
+  const light: readonly string[] = [...LAYER_FIELDS, 'filter'];
+  const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
+  const changed = [...keys].filter((key) => Reflect.get(before, key) !== Reflect.get(after, key));
+
+  if (changed.length === 0 || !changed.every((key) => light.includes(key))) return undefined;
+
+  const { opacity, minZoom, maxZoom, visible, filter } = after;
+
+  return {
+    opacity,
+    minZoom,
+    maxZoom,
+    visible,
+    // Null, as JSON has no undefined: every feature drawn
+    ...(changed.includes('filter') && { filter: filter ?? null }),
+  };
+};
 
 /** Whether a value of a style is a MapLibre expression: a list whose first item is the operator's name */
 export const isExpression = (value: unknown): value is Expression =>

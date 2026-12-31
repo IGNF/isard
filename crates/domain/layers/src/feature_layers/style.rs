@@ -408,11 +408,7 @@ impl FeatureStyle {
     /// What to say in the console of the operators isard does not know, those `said` already left out
     #[must_use]
     pub fn unsupported_warnings(&self, said: &mut BTreeSet<String>) -> Vec<String> {
-        self.unsupported
-            .iter()
-            .filter(|operator| said.insert((*operator).clone()))
-            .map(|operator| format!("isard: the style expression \"{operator}\" is not supported"))
-            .collect()
+        warnings_of(&self.unsupported, said)
     }
 
     /// From the JSON of a layer's style (`kind`: `lines`, `circles`, `fills`, `extrusions`, `volumes`): the public
@@ -423,34 +419,17 @@ impl FeatureStyle {
     /// # Errors
     /// If the text is not JSON or the kind is not a feature layer's
     pub fn parse(kind: &str, text: &str) -> Result<Self, String> {
-        let style = Json::parse(text).map_err(|e| format!("a feature style that is not JSON (at byte {})", e.at))?;
+        let style = json_of(text)?;
         let mut compiler = Compiler::default();
         let look = Look::of(kind, &style, &mut compiler)?;
-        let keep = match style.get("filter") {
-            None | Some(Json::Null) => Keep::All,
-            Some(json) => match per_feature(json) {
-                Some(values) => Keep::PerFeature(values.iter().map(|v| matches!(v, Json::Bool(true))).collect()),
-                None => Keep::Expression(Filter::compile(Some(json), &mut compiler)),
-            },
-        };
+        let keep = Keep::of(style.get("filter"), &mut compiler);
         let time = style.get("time").filter(|t| t.is_object()).map(|t| FeatureTime {
             start: t.get("start").and_then(Json::as_str).map(str::to_owned),
             end: t.get("end").and_then(Json::as_str).map(str::to_owned),
         });
-        let opacity = Stops::of_json(style.get("opacity").unwrap_or(&Json::Number(1.0)));
-        let layer = LayerStyle {
-            opacity: [opacity.zooms, opacity.values],
-            min_zoom: style.get("minZoom").and_then(Json::as_f64).unwrap_or(0.0),
-            max_zoom: style.get("maxZoom").and_then(Json::as_f64).unwrap_or(24.0),
-            visible: !matches!(style.get("visible"), Some(Json::Bool(false))),
-        };
+        let layer = layer_style(&style);
 
-        // Evaluated once per feature, at zoom 0: said, as an operator isard does not know
-        if let Json::Object(entries) = &style
-            && entries.iter().any(|(_, value)| asks_for_zoom(value))
-        {
-            compiler.unsupported.insert("zoom".to_owned());
-        }
+        note_zoom(&style, &mut compiler);
 
         Ok(Self {
             look,
@@ -491,6 +470,83 @@ impl FeatureStyle {
             Look::Extrusion { color, height, base } => plain(color) && plain(height) && plain(base),
         }
     }
+}
+
+/// A change of a feature layer's style that leaves its features' look as it is: its layer-wide style, and its filter if
+/// that changed
+#[derive(Debug)]
+pub struct LayerRestyle {
+    /// The layer-wide style: opacity, zooms, visibility
+    pub layer: LayerStyle,
+    /// The new filter, compiled; None: the one it had
+    keep: Option<Keep>,
+    unsupported: BTreeSet<String>,
+}
+
+impl LayerRestyle {
+    /// From the JSON of the changed style: `opacity`, `minZoom`, `maxZoom`, `visible`, and `filter` if it changed (null:
+    /// none any more), written as `FeatureStyle::parse` reads them
+    ///
+    /// # Errors
+    /// If the text is not JSON
+    pub fn parse(text: &str) -> Result<Self, String> {
+        let style = json_of(text)?;
+        let mut compiler = Compiler::default();
+        let keep = style
+            .get("filter")
+            .is_some()
+            .then(|| Keep::of(style.get("filter"), &mut compiler));
+
+        note_zoom(&style, &mut compiler);
+
+        Ok(Self {
+            layer: layer_style(&style),
+            keep,
+            unsupported: compiler.unsupported,
+        })
+    }
+
+    /// As `FeatureStyle::unsupported_warnings`
+    #[must_use]
+    pub fn unsupported_warnings(&self, said: &mut BTreeSet<String>) -> Vec<String> {
+        warnings_of(&self.unsupported, said)
+    }
+}
+
+/// A style's JSON, read
+fn json_of(text: &str) -> Result<Json, String> {
+    Json::parse(text).map_err(|e| format!("a feature style that is not JSON (at byte {})", e.at))
+}
+
+/// The layer-wide values of a style, those not given at their defaults
+fn layer_style(style: &Json) -> LayerStyle {
+    let opacity = Stops::of_json(style.get("opacity").unwrap_or(&Json::Number(1.0)));
+
+    LayerStyle {
+        opacity: [opacity.zooms, opacity.values],
+        min_zoom: style.get("minZoom").and_then(Json::as_f64).unwrap_or(0.0),
+        max_zoom: style.get("maxZoom").and_then(Json::as_f64).unwrap_or(24.0),
+        visible: !matches!(style.get("visible"), Some(Json::Bool(false))),
+    }
+}
+
+/// Notes an expression reading the zoom among the operators isard does not know: the features are evaluated once, at
+/// zoom 0
+fn note_zoom(style: &Json, compiler: &mut Compiler) {
+    if let Json::Object(entries) = style
+        && entries.iter().any(|(_, value)| asks_for_zoom(value))
+    {
+        compiler.unsupported.insert("zoom".to_owned());
+    }
+}
+
+/// What to say in the console of the operators `unsupported`, those `said` already left out
+fn warnings_of(unsupported: &BTreeSet<String>, said: &mut BTreeSet<String>) -> Vec<String> {
+    unsupported
+        .iter()
+        .filter(|operator| said.insert((*operator).clone()))
+        .map(|operator| format!("isard: the style expression \"{operator}\" is not supported"))
+        .collect()
 }
 
 /// A feature's properties as an expression reads them: one object of the JSON list the page gave
@@ -572,6 +628,14 @@ impl StyledFeatures {
         self.mask = self.drawn();
 
         (floats, &self.mask)
+    }
+
+    /// The filter of `change`, over the style last set: the new mask. None without another filter, or without a style
+    pub fn refilter(&mut self, change: LayerRestyle) -> Option<&[u8]> {
+        self.style.as_mut()?.keep = change.keep?;
+        self.mask = self.drawn();
+
+        Some(&self.mask)
     }
 
     /// The style last set
@@ -725,6 +789,45 @@ mod tests {
             [255, 0, 0]
         );
         assert_eq!(features.set_style(style(r#"["==", ["id"], 8]"#), 0.0).1, [0, 255, 0]);
+    }
+
+    #[test]
+    fn another_filter_changes_the_mask_alone_and_the_layer_s_values_leave_it() {
+        let style = r#"{ "color": "red", "time": { "start": "from" }, "filter": ["==", ["get", "kind"], "a"] }"#;
+        let mut features = StyledFeatures::new(3);
+
+        features
+            .set_properties(r#"[{ "kind": "a" }, { "kind": "b" }, { "kind": "b", "from": "2020-06-01" }]"#)
+            .expect("properties");
+        assert_eq!(
+            features
+                .set_style(FeatureStyle::parse("lines", style).expect("a style"), 0.0)
+                .1,
+            [255, 0, 0]
+        );
+
+        let restyled = |text: &str| LayerRestyle::parse(text).expect("a change");
+        let hidden = restyled(r#"{ "opacity": 0.5, "minZoom": 3, "visible": false }"#);
+
+        assert_eq!(
+            (hidden.layer.visible, hidden.layer.min_zoom, hidden.layer.max_zoom),
+            (false, 3.0, 24.0)
+        );
+        assert_eq!(features.refilter(hidden), None);
+        // The third does not stand yet at the map's time, which the filter leaves as it is
+        assert_eq!(
+            features.refilter(restyled(r#"{ "filter": ["==", ["get", "kind"], "b"] }"#)),
+            Some([0, 255, 0].as_slice())
+        );
+        assert_eq!(
+            features.refilter(restyled(r#"{ "filter": { "values": [true, false, true] } }"#)),
+            Some([255, 0, 0].as_slice())
+        );
+        assert_eq!(
+            features.refilter(restyled(r#"{ "filter": null }"#)),
+            Some([255, 255, 0].as_slice())
+        );
+        assert_eq!(features.set_time(1.6e12), Some([255, 255, 255].as_slice()));
     }
 
     #[test]

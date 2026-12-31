@@ -69,8 +69,9 @@ impl FeatureLayer {
     #[api(send = "replaceData")]
     fn set_data(#[api(ts = "D")] data: Page) {}
 
-    /// Its style; a change gives some of it, the rest kept. Evaluated again feature by feature: restyling never
-    /// touches the geometry
+    /// Its style; a change gives some of it, the rest kept. Restyling never touches the geometry. It is evaluated again
+    /// feature by feature, unless only the opacity, the zooms, the visibility or the filter change: then the functions
+    /// of its other fields are not called again
     #[api(setting = "style", merge, send = "sendStyle")]
     fn set_style(#[api(ts = "S")] style: Page) {}
 

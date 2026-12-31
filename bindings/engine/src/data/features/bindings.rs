@@ -5,7 +5,7 @@ use crate::engine::Engine;
 use isard_graphic_engine::renderer::feature_tables::FeatureTables;
 use isard_layers::city::extrusion::ExtrusionLayer;
 use isard_layers::feature_layers::identities::Identities;
-use isard_layers::feature_layers::style::{FeatureStyle, StyledFeatures};
+use isard_layers::feature_layers::style::{FeatureStyle, LayerRestyle, StyledFeatures};
 use isard_layers::feature_layers::tables::with_features;
 use wasm_bindgen::prelude::*;
 
@@ -68,6 +68,42 @@ impl Engine {
                         ramp.as_ref().map(|r| (r.rgba.as_slice(), r.min, r.max)),
                     );
                     features.layer = layer;
+                }
+            },
+        );
+
+        Ok(())
+    }
+
+    /// A change of the style of a line, circle, fill or volume layer that leaves its features' look as it is: `style`, a
+    /// JSON object of its `opacity`, `minZoom`, `maxZoom` and `visible`, all of them, and its `filter` if that changed
+    /// (null: none), written as for `styleFeatures`. The features' colors and sizes are not evaluated again
+    ///
+    /// # Errors
+    /// If the style is not JSON
+    #[wasm_bindgen(js_name = restyleLayer)]
+    pub fn restyle_layer(&mut self, id: u32, style: &str) -> Result<(), JsError> {
+        let change = LayerRestyle::parse(style).map_err(|e| JsError::new(&e))?;
+
+        for warning in change.unsupported_warnings(&mut self.unsupported) {
+            isard_system::platform::warn(&warning);
+        }
+
+        let shared = self.shared.clone();
+        let layer = change.layer;
+        let mask = self
+            .feature_styles
+            .get_mut(&(id, None))
+            .and_then(|styled| styled.refilter(change));
+
+        with_features(
+            &mut self.map_view.layered.map.layers,
+            id,
+            None,
+            |features: &mut FeatureTables| {
+                features.layer = layer;
+                if let Some(mask) = mask {
+                    features.set_mask(&*shared.memory, mask);
                 }
             },
         );
