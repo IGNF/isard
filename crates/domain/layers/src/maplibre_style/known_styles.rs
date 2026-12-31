@@ -2,7 +2,7 @@
 //! are written, credits included: the SDK's constants `OPENFREEMAP_STYLES`, `PLAN_STYLES`, `VECTOR_BASEMAPS` and
 //! `styleAttribution` are generated from it too).
 
-use crate::maplibre_style::json::Json;
+use super::json::Json;
 
 /// The data file, built into the crate
 const KNOWN_STYLES: &str = include_str!("../../data/vector-styles.json");

@@ -1,5 +1,5 @@
 //! The application's vector layer, as a page writes `map.vectorTiles({ style }).vectors({ layers, roofs })`: a basemap
-//! known by name (`vector_tiles::known_styles`), its style loaded once as the page loads it (`maplibre_style::load`),
+//! known by name (`maplibre_style::known_styles`), its style loaded once as the page loads it (`maplibre_style::load`),
 //! the style layers its options keep drawn by the layer the page draws them with (`vector_tiles::layer`, its
 //! levels as there). The map streams its tiles and hands them to its tasks: threads
 //! (`isard_system::native::threads`) running `vector_tiles::task::download_and_run`, the steps the page's workers run
@@ -16,9 +16,9 @@ use super::network::{Shared, Wake};
 use isard_layers::city::RoofMode;
 use isard_layers::labels::placement::SymbolStyle;
 use isard_layers::maplibre_style::json::Json;
+use isard_layers::maplibre_style::known_styles::basemap_style;
 use isard_layers::maplibre_style::load::{LoadedStyle, NoArchives, StyleInput, load_style};
 use isard_layers::maplibre_style::sprites::{Sheet, Sprite, load_sprites, missing_sprites};
-use isard_layers::vector_tiles::known_styles::basemap_style;
 use isard_layers::vector_tiles::layer::{VectorTileLayer, shows_icons};
 use isard_layers::vector_tiles::source::VectorTileSource;
 use isard_layers::vector_tiles::task::{TaskStyle, download_and_run};

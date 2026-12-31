@@ -20,7 +20,7 @@ use isard_layers::fields::layer::{FlowLayer, PARTICLES, TRAIL};
 use isard_layers::fields::street_wind::StreetWindLayer;
 use isard_layers::layered_map::host::LayersHost;
 use isard_layers::lidar::layer::{PointCloudCrs, PointCloudLayer, own_or_built_in};
-use isard_layers::vector_tiles::known_styles::basemap_style;
+use isard_layers::maplibre_style::known_styles::basemap_style;
 use isard_layers::xyz::grid::Grid;
 use isard_layers::xyz::layer::{RasterOptions, UNCLIPPED};
 use isard_layers::xyz::native::{Native, set_network};
