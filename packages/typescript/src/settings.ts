@@ -126,6 +126,7 @@ export const DEFAULTS = {
   maxPitch: 70,
   projection: 'globe',
   loading: 'immediate',
+  quality: 'high',
 } as const satisfies Partial<GeoMapOptions>;
 
 /** The basemap of a map given none: none off the Earth */

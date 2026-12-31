@@ -64,7 +64,7 @@ import { OverlayHost, type Positioned } from './map/overlay-host.ts';
 import { record, reportReader } from './map/report.ts';
 import { type MapXRSession, startXR, type XROptions, xrSupported } from './map/xr.ts';
 import { setServicesUrl } from './services/module.ts';
-import { defaultBasemap, mapSettings, planeCode, type Settings, terrainSettings } from './settings.ts';
+import { DEFAULTS, defaultBasemap, mapSettings, planeCode, type Settings, terrainSettings } from './settings.ts';
 import type {
   Basemap,
   ClipVolume,
@@ -245,8 +245,8 @@ export class GeoMap extends GeoMapApi {
     super();
     mapModule();
     this.model = new MapModel(Number(options.time ?? Date.now()));
-    this.model.setQuality(options.quality ?? 'high');
-    this.#quality = qualitySettings(this.model.quality(), touchScreen());
+    this.model.setQuality(options.quality ?? DEFAULTS.quality);
+    this.#quality = this.drawnQuality();
     this.engines = new MapEngines(engineClass, options, () => this.quality);
 
     // The page reads tile archives (`pmtiles://`, `mbtiles://`: their header, a raster layer's tiles) through the
@@ -274,11 +274,10 @@ export class GeoMap extends GeoMapApi {
         // Nothing drawn in its page without a device, nor during an immersive session (its own frames draw)
         lost: () => this.lost || this.#immersive,
         interacting: () => this.interaction?.active === true,
-        working: () => this.#working > 0,
+        // A still map not yet sharp again is not idle: a page that waits for 'idle' to read the canvas reads it sharp
+        working: () => this.#working > 0 || this.#sharpening !== undefined,
+        starting: (now, pageMs) => this.adaptQuality(now, pageMs),
         drawn: (hovered) => {
-          const lower = this.model.qualityFrame(performance.now(), this.movingNow, this.frames.interval);
-
-          if (lower !== undefined) this.applyQuality();
           // The picking pass sees the frame just drawn; its answer comes on a later frame
           if (hovered && this.listeners.has('hoverfeature')) this.hoverPick.request(hovered, this.hoverPicking);
           // Overlays follow the frame just drawn
@@ -313,9 +312,11 @@ export class GeoMap extends GeoMapApi {
     // The frames the quality 'auto' measures (`setQuality` may ask for it later) are those of a move
     this.on('movestart', () => {
       this.movingNow = true;
+      this.stopSharpening();
     });
     this.on('moveend', () => {
       this.movingNow = false;
+      this.sharpenSoon();
     });
     this.unwatchRatio = watchPixelRatio(() => this.resize());
     this.resize();
@@ -747,6 +748,8 @@ export class GeoMap extends GeoMapApi {
   /** What its quality draws (the level the map module's `MapModel` keeps, `setQuality`) */
   #quality: QualitySettings;
   private movingNow = false;
+  /** The timer that draws the still map sharp again, after a move drawn with fewer pixels */
+  #sharpening: ReturnType<typeof setTimeout> | undefined;
 
   /** @internal What its quality draws */
   get quality(): QualitySettings {
@@ -764,13 +767,56 @@ export class GeoMap extends GeoMapApi {
     this.requestRender();
   }
 
-  /** The page following the level of quality the map module now keeps */
+  /** What the map module's quality draws now: its level's settings, at the pixel ratio 'auto' may lower for a move */
+  private drawnQuality(): QualitySettings {
+    return { ...qualitySettings(this.model.quality(), touchScreen()), pixelRatio: this.model.pixelRatio() };
+  }
+
+  /** The page following the quality the map module now keeps */
   private applyQuality(): void {
+    this.#quality = this.drawnQuality();
+    this.resize();
+    this.followLevel();
+  }
+
+  /** A frame starts: under 'auto', it is drawn at the quality the last ones ask for. The canvas is sized before the
+   * frame that fills it: sized after, it would be drawn twice */
+  private adaptQuality(now: number, pageMs: number): void {
+    const { interval } = this.frames;
+    const change = this.model.qualityFrame(now, this.movingNow, interval, pageMs, window.devicePixelRatio || 1);
+
+    if (change === undefined) return;
+    this.#quality = this.drawnQuality();
+    this.sizeCanvas();
+    if (change === 'level') this.followLevel();
+  }
+
+  /** The map stands still: drawn sharp again after a short rest */
+  private sharpenSoon(): void {
+    const delay = this.model.sharpenDelay();
+
+    if (delay === undefined) return;
+    this.stopSharpening();
+    this.#sharpening = setTimeout(() => {
+      this.#sharpening = undefined;
+      this.model.sharpen();
+      this.#quality = this.drawnQuality();
+      if (this.lost) return;
+      this.sizeCanvas();
+      // Now: a resized canvas is cleared
+      this.frames.drawNow();
+    }, delay);
+  }
+
+  private stopSharpening(): void {
+    clearTimeout(this.#sharpening);
+    this.#sharpening = undefined;
+  }
+
+  /** The sun's shadows and the layers' detail at the level of quality now drawn, and its event */
+  private followLevel(): void {
     const quality = this.model.quality();
 
-    this.#quality = qualitySettings(quality, touchScreen());
-    // The canvas at its pixel ratio, the sun's shadows, the layers' detail
-    this.resize();
     this.applySun();
     this.layers.forEach((layer) => {
       layer.qualityChanged();
@@ -1399,15 +1445,23 @@ export class GeoMap extends GeoMapApi {
     this.requestRender();
   }
 
-  private resize(): void {
-    if (this.lost) return;
-
+  /** The canvas's pixels and the engine's viewport, at the pixel ratio of the quality drawn; its size (CSS pixels) */
+  private sizeCanvas(): { width: number; height: number } {
     const { clientWidth: width, clientHeight: height } = this.canvas;
     const ratio = Math.min(window.devicePixelRatio || 1, this.quality.pixelRatio);
 
     this.canvas.width = Math.round(width * ratio);
     this.canvas.height = Math.round(height * ratio);
     this.engine.resize(width, height, ratio);
+
+    return { width, height };
+  }
+
+  private resize(): void {
+    if (this.lost) return;
+
+    const { width, height } = this.sizeCanvas();
+
     this.overlays.size = [width, height];
     this.emit('resize', { width, height });
     // Draw at once: a resized canvas is cleared, waiting one frame would flash
@@ -1421,6 +1475,7 @@ export class GeoMap extends GeoMapApi {
     if (this.gone) return;
     this.gone = true;
     this.endXR();
+    this.stopSharpening();
 
     const camera = this.getCamera();
 

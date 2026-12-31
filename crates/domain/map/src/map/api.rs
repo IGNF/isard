@@ -498,8 +498,9 @@ pub struct GeoMapOptions {
     pub hillshade: Option<f64>,
     /// What the map draws less of on a device that cannot keep up (`setQuality`): `'high'` (the default) all of it;
     /// `'medium'` at most 1.5 device pixels a CSS pixel, the 3D Tiles coarser far away; `'low'` one device pixel a CSS
-    /// pixel, no sun's shadows, the 3D Tiles coarser still; `'auto'` high, a level lower each time the frames stay slow
-    /// while the map moves (`'quality'` event)
+    /// pixel, no sun's shadows, the 3D Tiles coarser still; `'auto'` high, less while the frames of a move are slow (a
+    /// weak device, a GPU busy with another application): its pixels first, the still map sharp again, then the levels
+    /// (`'quality'` event); more again once they are fast
     #[api(attribute, ts = "Quality | 'auto'")]
     pub quality: Option<Page>,
     /// The frames a second the map draws at most, as Cesium's (`setTargetFrameRate`); none by default: the display's rate. A map that keeps
@@ -624,7 +625,7 @@ pub enum MapEvents {
     /// A frame was drawn; duration of the engine call in milliseconds
     #[api(ts = "{ ms: number }")]
     Render(Page),
-    /// The map's quality changed, by `setQuality` or stepped down by `'auto'`
+    /// The map's quality changed, by `setQuality`, or a level down or up by `'auto'`
     #[api(ts = "{ quality: Quality }")]
     Quality(Page),
     /// The WebGPU device was lost (a phone taking its memory back, the GPU process gone) and the map made again at
