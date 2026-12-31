@@ -20,19 +20,17 @@ use isard_graphic_engine::renderer::ground_pages::MaskPages;
 use isard_graphic_engine::renderer::pages::{Tile, bounds};
 use std::collections::HashMap;
 
-/// The raster layer of this id
+/// The raster layer of this id, shown or hidden
 #[must_use]
 pub fn raster<L: Layer + ?Sized>(layers: &Layers<Box<L>>, id: u32) -> Option<&dyn Raster> {
-    let (_, layer) = layers.iter().find(|(i, _)| *i == id)?;
+    let (_, layer) = layers.all().find(|(i, _)| *i == id)?;
 
     layer.ground_source()
 }
 
-/// The raster layer of this id, to change
+/// The raster layer of this id, shown or hidden, to change
 pub fn raster_mut<L: Layer + ?Sized>(layers: &mut Layers<Box<L>>, id: u32) -> Option<&mut dyn Raster> {
-    let (_, layer) = layers.iter_mut().find(|(i, _)| *i == id)?;
-
-    layer.ground_source_mut()
+    layers.by_id_mut(id)?.ground_source_mut()
 }
 
 /// Whether a 3D layer of `layers` has raster layer `raster` draped on it
@@ -48,6 +46,20 @@ pub fn data_masked<L: Layer + ?Sized>(layers: &Layers<Box<L>>) -> Vec<(u32, u32)
         .iter()
         .filter_map(|(id, layer)| Some((*id, layer.ground_source()?.data_mask()?.0)))
         .collect()
+}
+
+/// The hidden raster layers a shown one is cut by: a mask is not a display, so they load their tiles as if shown
+pub(super) fn hidden_masks<L: Layer + ?Sized>(layers: &Layers<Box<L>>) -> Vec<u32> {
+    let mut ids: Vec<u32> = data_masked(layers)
+        .into_iter()
+        .map(|(_, by)| by)
+        .filter(|&by| layers.index_of(by).is_none() && raster(layers, by).is_some())
+        .collect();
+
+    ids.sort_unstable();
+    ids.dedup();
+
+    ids
 }
 
 /// Has the layer of each mask of data load the tiles the raster layer it cuts is drawn over, besides its own view's
@@ -67,6 +79,12 @@ pub(super) fn load_data_masks<L: Layer + ?Sized>(layers: &mut Layers<Box<L>>) {
     for (id, layer) in layers.iter_mut() {
         if let Some(source) = layer.ground_source_mut() {
             source.set_around(wanted.remove(&id).unwrap_or_default());
+        }
+    }
+    // Those left are of the masks hidden, or of a layer that is no raster
+    for (id, tiles) in wanted {
+        if let Some(source) = raster_mut(layers, id) {
+            source.set_around(tiles);
         }
     }
 }

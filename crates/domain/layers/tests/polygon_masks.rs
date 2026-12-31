@@ -216,3 +216,23 @@ fn a_raster_off_the_ground_is_cut_where_it_is_draped() {
     assert_eq!(pages, tiles_of(&map, raster));
     assert_eq!(host.0.len(), 1, "one layer is given the raster draped on it");
 }
+
+#[test]
+fn a_hidden_raster_is_no_longer_draped_on_the_3d_layers() {
+    let gpu = Numbers::default();
+    let (mut map, raster, mask) = cut_raster(&gpu, true);
+    let mut draped = VectorLayer::new(&gpu);
+
+    draped.drape = Some(DrapeStyle {
+        raster,
+        all_faces: false,
+        opacity: 1.0,
+    });
+    map.0.layers.add(Box::new(draped));
+
+    let mut drapes = |map: &mut Vectors| frame(map, &gpu, (-2.03, 48.63), mask, true).1.0.len();
+
+    assert_eq!(drapes(&mut map), 1);
+    map.0.layers.set_visible(raster, false);
+    assert_eq!(drapes(&mut map), 0);
+}
