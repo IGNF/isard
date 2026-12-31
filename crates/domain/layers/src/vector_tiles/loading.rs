@@ -828,8 +828,8 @@ fn upload<T: Layer>(
     Ok(Installed::Yes)
 }
 
-/// Whether vector tile layer `id` asks for tiles: it is shown (itself and its group), it masks a shown raster layer, or a
-/// shown symbol layer has its labels. Hidden, it keeps the tiles it has
+/// Whether vector tile layer `id` asks for tiles: it is shown (itself and its group), it masks a shown raster layer, or
+/// a shown symbol layer has its labels. Hidden, it keeps the tiles it has
 fn asks<T: Layer>(layers: &Layers<T>, labels: &BTreeMap<u32, VectorTileLabels>, id: u32) -> bool {
     layers.index_of(id).is_some() && layers.layer_of::<VectorLayer>(id).is_some_and(|layer| layer.shown)
         || masks_a_shown_layer(layers, id)

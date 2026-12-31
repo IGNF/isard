@@ -265,7 +265,8 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
   }
 
   /** Task `id` run on the worker of its source tile (`source`: its key, the task's affinity), its result handed to the
-   * engine; a failure told to the engine, which asks for the tile again after a pause and says whether the map tells it */
+   * engine; a failure told to the engine, which asks for the tile again after a pause and says whether the map tells it
+   * */
   private async run(
     id: number,
     input: Uint8Array<ArrayBuffer>,

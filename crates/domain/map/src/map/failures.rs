@@ -48,8 +48,8 @@ const BETWEEN_FAILURES_MS: f64 = 60_000.0;
 
 /// The failures of one layer, told to who holds the map without repeating those of a server that is down: the first one
 /// is told, then the next one only if something of the layer arrived since the last one told and at least a minute
-/// passed. Whatever arrives counts, not only what had failed: a corrupt tile that never loads, or a tile the camera left,
-/// does not silence the layer for good
+/// passed. Whatever arrives counts, not only what had failed: a corrupt tile that never loads, or a tile the camera
+/// left, does not silence the layer for good
 #[derive(Default)]
 pub struct LayerFailures {
     /// Where they are told, with the layer's id (0: the relief); none: only the console

@@ -93,8 +93,8 @@ packages/typescript/vite.js the Vite plugin (isard/vite)
 The files of `packages/typescript/src/generated/` are made at each build and are not in git: the classes and options by
 `bun run api`, from the Rust declarations, and the modules' bindings (its `wasm/`) by wasm-bindgen
 ([the skill `generated-api`](https://github.com/IGNF/isard/blob/main/.agents/skills/generated-api/SKILL.md)). One
-generated block is elsewhere, between two marks of `engine-loader.ts`: the modules' URLs, which the bundlers must read as
-literals.
+generated block is elsewhere, between two marks of `engine-loader.ts`: the modules' URLs, which the bundlers must read
+as literals.
 
 The crates of `crates/domain` and `crates/technique` have no GPU and no I/O of their own: they are tested natively. The
 package is tested by `bun test`.

@@ -604,8 +604,8 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
     }
 
     /// Loads its tiles from another URL template (another time of a series), or its loader again: the tiles of the pool
-    /// drawn until each one's new image replaces it, the requests of the old source given up. `timed`: the URL is at a time of the
-    /// map, in a series
+    /// drawn until each one's new image replaces it, the requests of the old source given up. `timed`: the URL is at a
+    /// time of the map, in a series
     pub fn set_source(&mut self, url: String, timed: bool) {
         // Another source's first failure is told, whatever was told of this one; not another time's of the same series,
         // whose server may still be down

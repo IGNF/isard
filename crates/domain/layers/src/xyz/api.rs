@@ -23,9 +23,9 @@
     types = "util/color.ts: Ramp; generated/geodesy/geodesy.ts: CrsLike; cartography/raster.ts: EngineSource"
 )]
 impl RasterLayer {
-    /// Shows the layer or hides it: hidden, it is not drawn, not picked and asks for no new tile; what it holds is kept.
-    /// A raster layer it masks (`RasterTilesMask`) is still masked, its tiles still loaded for it; a 3D layer it is
-    /// draped on (`Drape`) shows without it
+    /// Shows the layer or hides it: hidden, it is not drawn, not picked and asks for no new tile; what it holds is
+    /// kept. A raster layer it masks (`RasterTilesMask`) is still masked, its tiles still loaded for it; a 3D layer it
+    /// is draped on (`Drape`) shows without it
     #[api(setting = "visible", engine = "setLayerVisible", default = "options.visible ?? true")]
     fn set_visible(visible: bool) {}
 

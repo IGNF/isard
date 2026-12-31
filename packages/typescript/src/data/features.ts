@@ -350,7 +350,8 @@ export abstract class FeatureLayerBase<
     return this.#rowsWait;
   }
 
-  /** @internal Sends the engine the rows it waits for, if any: before the engine answers about them too. Rows a function
+  /** @internal Sends the engine the rows it waits for, if any: before the engine answers about them too. Rows a
+  function
    * of the style throws for are refused: those the engine has stay, drawn as they were */
   protected sendRows(): void {
     if (!this.#rowsWait) return;
@@ -428,8 +429,8 @@ export abstract class FeatureLayerBase<
 
   /** @internal The style sent to the engine (`setStyle`), evaluated there feature by feature; the properties first when
    * it reads them and the engine does not have these rows'. When only the filter or fields read for the whole layer
-   * changed, those alone: the functions of the features' look are not called again. While the rows wait for a frame, only
-   * read by the engine: a style it refuses is an error of the call that gives it, not of that frame */
+   * changed, those alone: the functions of the features' look are not called again. While the rows wait for a frame,
+   * only read by the engine: a style it refuses is an error of the call that gives it, not of that frame */
   protected sendStyle(engine: Engine, id: number, style: S): void {
     const { rows } = this;
     const properties = (index: number) => rows.properties(index);

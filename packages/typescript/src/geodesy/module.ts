@@ -7,8 +7,8 @@
  * loads it.
  *
  * MGRS, the `.prj` reading and the proj4 definitions' (`registerCrs`) are a second module (`bindings/geodesy-texts`,
- * `generated/wasm/isard_geodesy_texts_wasm.js`), embedded the same way and compiled at their first call (`geodesyTexts()`), so
- * that a CRS's first conversion compiles the projections alone.
+ * `generated/wasm/isard_geodesy_texts_wasm.js`), embedded the same way and compiled at their first call
+ * (`geodesyTexts()`), so that a CRS's first conversion compiles the projections alone.
  */
 
 import { initSync, out } from '../generated/wasm/isard_geodesy.js';

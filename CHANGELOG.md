@@ -409,10 +409,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `CameraTarget` and `CameraMove`), the `camera` of `<IsardMap>` and of `<isard-map>` too; `getCamera` gives a pair.
 - `setVisible(visible)` on every layer handle, with the option `visible` at creation: 3D Tiles, models, point clouds,
   rasters, networks, flows, street wind, projected images, videos, panoramas, custom layers (`addCustomLayer`,
-  `addThreeLayer`) and `VectorTiles` had none. A hidden layer is not drawn, not picked and asks for no new tile; it keeps
-  what it holds. A hidden raster layer still masks the others (`setMask({ raster })`), its tiles loaded for that, as do
-  the polygons of a hidden `VectorTiles` (`setMask({ vectorTiles, layer })`), which made the raster vanish; it is no
-  longer draped on the 3D layers.
+  `addThreeLayer`) and `VectorTiles` had none. A hidden layer is not drawn, not picked and asks for no new tile; it
+  keeps what it holds. A hidden raster layer still masks the others (`setMask({ raster })`), its tiles loaded for that,
+  as do the polygons of a hidden `VectorTiles` (`setMask({ vectorTiles, layer })`), which made the raster vanish; it is
+  no longer draped on the 3D layers.
 - `VectorTiles.setVisible` holds for the layers made after it too, and a layer hidden by its own `setVisible` stays
   hidden when they are shown again; `VectorTiles.getVisible()`, and `visible` on `<VectorTiles>` in React.
 - The map's `error` event (`map.on('error')`, `onMapError` in React, `isard-error` on `<isard-map>`): a layer's tiles or

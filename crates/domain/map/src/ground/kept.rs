@@ -1,7 +1,7 @@
 //! The copy of each elevation tile kept on the CPU (`KeptTile`), and what the map reads of them without waiting for
 //! the GPU (`KeptAltitudes`): the altitude under a point (the camera, `elevationAt`, what stands on the ground), the
-//! range of altitudes over an extent, the lowest and highest ground of each tile for the tiles' selection over the relief
-//! (`ReliefTops`), the ancestor a tile's no-data is filled from.
+//! range of altitudes over an extent, the lowest and highest ground of each tile for the tiles' selection over the
+//! relief (`ReliefTops`), the ancestor a tile's no-data is filled from.
 
 use crate::camera::tiles::TileId;
 use glam::DVec2;

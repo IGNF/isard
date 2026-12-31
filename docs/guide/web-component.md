@@ -49,9 +49,9 @@ The map's events are DOM events, `isard-<event>`, their `detail` the map's event
 `isard-moveend`, `isard-click`, `isard-hover`, `isard-hoverfeature`, `isard-render`, `isard-idle`, `isard-resize`,
 `isard-quality`, `isard-gpulost`, `isard-leave`, `isard-clipvolume`, `isard-time`; and `isard-load` (the
 map) and `isard-error`: a map that could not be created (`preventDefault()` keeps it from the console), then the map's
-[`error` event](./events#errors), with the same `detail` in both cases, `{ error, message, layer, id, source, url }`; the
-element's `map` is undefined when the map itself failed. The map listens to an event only once
-the page listens to it: `isard-hoverfeature` picks at each move of the pointer.
+[`error` event](./events#errors), with the same `detail` in both cases, `{ error, message, layer, id, source, url }`;
+the element's `map` is undefined when the map itself failed. The map listens to an event only once the page listens to
+it: `isard-hoverfeature` picks at each move of the pointer.
 
 ```ts
 const element = document.querySelector('isard-map');
