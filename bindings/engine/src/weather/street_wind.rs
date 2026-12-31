@@ -7,6 +7,7 @@ use crate::engine::Engine;
 use isard_layers::fields::layer::{FlowLayer, PARTICLES, TRAIL};
 use isard_layers::fields::street_wind::StreetWindLayer;
 use isard_layers::fields::street_wind::Streets;
+use isard_map::map::failures::LayerFailures;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -29,7 +30,12 @@ impl Engine {
             trail.unwrap_or(TRAIL),
         )?;
 
-        Ok(self.add_layer(Box::new(StreetWindLayer::new(flow))))
+        let failures = LayerFailures::new(
+            self.map_view.failures.clone(),
+            self.map_view.layered.map.layers.next_id(),
+        );
+
+        Ok(self.add_layer(Box::new(StreetWindLayer::new(flow, failures))))
     }
 
     /// A street wind layer's wind far away, `[u, v]` (m/s towards the east and the north): its flows mixed at once

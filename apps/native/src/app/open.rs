@@ -25,6 +25,7 @@ use isard_layers::xyz::grid::Grid;
 use isard_layers::xyz::layer::{RasterOptions, UNCLIPPED};
 use isard_layers::xyz::native::{Native, set_network};
 use isard_map::camera::MAX_PITCH;
+use isard_map::map::failures::LayerFailures;
 use isard_system::native::images::{Images, set_images};
 use isard_system::native::threads::Threads;
 use isard_system::native::{Network, Thread, block_on, cache_folder};
@@ -336,7 +337,8 @@ fn add_street_wind(
     wake: &Wake,
 ) -> Result<(), String> {
     let threads = street_wind_threads(http.clone(), wake)?;
-    let mut layer = StreetWindLayer::new(FlowLayer::new(map.gpu(), PARTICLES, TRAIL)?);
+    let failures = LayerFailures::new(map.map_view.failures.clone(), map.map_view.layered.map.layers.next_id());
+    let mut layer = StreetWindLayer::new(FlowLayer::new(map.gpu(), PARTICLES, TRAIL)?, failures);
     let tasks = &mut map.map_view.layered.street_wind_tasks;
 
     tasks.set_host(Box::new(threads));

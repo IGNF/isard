@@ -202,7 +202,14 @@ fn a_square_without_a_tile_whose_server_is_down_is_incomplete() {
     };
     let words = solved(&served, &across_two_tiles()).expect("solved without that tile");
 
-    assert!(flows_from_words(&words).unwrap().incomplete);
+    let flows = flows_from_words(&words).unwrap();
+
+    assert!(flows.incomplete);
+    assert!(
+        flows.missing.contains("https://tiles.test/14/8297/5636.pbf"),
+        "{}",
+        flows.missing
+    );
 }
 
 /// A `PMTiles` archive (version 3, nothing compressed) whose one tile, 0/0/0, is `tile`
