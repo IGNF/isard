@@ -12,6 +12,7 @@
 use super::archive::{self, Kind, Ranges};
 use super::reprojection::{Matrix, Plan, SourceCrs};
 use super::template::tile_of_file;
+use isard_data::bounds;
 use isard_graphic_engine::formats::bytes::ReadBytes;
 use isard_graphic_engine::formats::tiff::{self, Decoding, SampleFormat, Samples, Tiles, photometric, tag};
 use isard_graphic_engine::renderer::pages::slots::CELLS;
@@ -120,14 +121,21 @@ impl Cog {
     ///
     /// # Errors
     ///
-    /// The file could not be read, is no TIFF, is not tiled, of separate planes, rotated or without its place
+    /// The file could not be read, is no TIFF, is not tiled, has no pixel, is of separate planes, rotated or without its
+    /// place
     pub async fn read(file: &impl ReadBytes) -> Result<Self, String> {
         let tiff = tiff::read(file).await?;
         let full = tiff.directories.first().ok_or("a TIFF without an image")?;
 
         // Also when its overviews are tiled, as `gdaladdo` writes those of a striped image
-        if full.tiles().is_none() {
+        let Some(image) = full.tiles() else {
             return Err("a TIFF that is not tiled: made a COG by `gdal_translate -of COG in.tif out.tif`".to_owned());
+        };
+        // A level without a pixel has no resolution
+        let has_pixels = |level: &Tiles| level.size.0 > 0 && level.size.1 > 0;
+
+        if !has_pixels(&image) {
+            return Err("a TIFF whose image has no width or no height".to_owned());
         }
 
         let mut levels: Vec<Tiles> = tiff
@@ -136,6 +144,7 @@ impl Cog {
             .enumerate()
             .filter(|(i, directory)| *i == 0 || directory.is_overview())
             .filter_map(|(_, directory)| directory.tiles())
+            .filter(has_pixels)
             .collect();
 
         levels.sort_by_key(|level| std::cmp::Reverse(level.size.0));
@@ -341,6 +350,12 @@ fn placement(full: &tiff::Directory, pixel_is_point: bool) -> Result<([f64; 2], 
 
         ((x - column * sx, y + row * sy), (sx, sy))
     };
+    let is_placed = sx > 0.0 && sy > 0.0 && [ox, oy, sx, sy].iter().all(|number| number.is_finite());
+
+    if !is_placed {
+        return Err(format!("a GeoTIFF whose pixels of {sx} by {sy} at {ox}, {oy} have no place"));
+    }
+
     // A point's coordinates are those of its pixel's center
     let shift = if pixel_is_point { 0.5 } else { 0.0 };
 
@@ -431,6 +446,11 @@ async fn read<F: Fetch<Body: IntoBytes>>(
     let Some(((offset, length), within)) = tiles.tile(col, row) else {
         return Ok(None);
     };
+
+    // No tile takes more once decoded: a damaged length would ask for the rest of the file
+    bounds::decoded_size(&[usize::try_from(length).unwrap_or(usize::MAX)])
+        .map_err(|error| FetchError::Unreadable(format!("a TIFF tile of {length} bytes: {error}")))?;
+
     let file = archive::opened(Kind::Cog, tile.file);
     let file = Ranges::new(fetch, tile.file, priority, &file);
     let bytes = file.read_bytes(offset, length).await.map_err(|why| file.failure(why))?;
