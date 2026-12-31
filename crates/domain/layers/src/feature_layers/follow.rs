@@ -174,9 +174,11 @@ impl Follow {
     /// The request of tile `node` failed at `now` (ms). `status` is the server's answer, a success for one that is not
     /// features; None without an answer. Asked again after a pause, but for what the same request would get again
     /// (`ask_again`: a type name the server does not know, an answer that is not features) and where nothing is there.
-    /// Whether the page, which has the error, tells it (`LayerFailures`)
+    /// Whether the page, which has the error, tells it (`LayerFailures`): never where nothing is there, no error
     pub fn failed(&mut self, node: u32, status: Option<u16>, now: f64) -> bool {
-        let again = match status.map(has_body) {
+        let body = status.map(has_body);
+        let nothing_there = body == Some(Ok(false));
+        let again = match body {
             None => AskAgain::Later,
             Some(Ok(false)) => AskAgain::Never,
             Some(Ok(true)) => ask_again(&FetchError::Unreadable("not features".to_owned())),
@@ -189,7 +191,7 @@ impl Follow {
             self.streaming.failed(node, now);
         }
 
-        self.failures.is_to_tell(now)
+        !nothing_there && self.failures.is_to_tell(now)
     }
 
     /// The tiles the view shows, loaded: those whose features the layer draws, the `MAX_TILES` most wanted (the
@@ -418,7 +420,7 @@ mod tests {
             let mut follow = buildings(16, 64);
             let (node, _) = follow.update(&paris(2.3376), &tops, 0.0).load[0];
 
-            assert!(follow.failed(node, status, 0.0), "the first failure is told");
+            follow.failed(node, status, 0.0);
             // The view kept as it is: the first pause is a second
             (1..10).any(|step| {
                 let work = follow.update(&paris(2.3376), &tops, f64::from(step) * 1000.0);
@@ -441,6 +443,17 @@ mod tests {
         for status in [400, 404, 204, 200] {
             assert!(!asked_again(Some(status)), "{status}");
         }
+    }
+
+    #[test]
+    fn a_tile_with_nothing_there_is_no_failure_to_tell() {
+        let mut follow = buildings(16, 64);
+        let asked = follow.update(&paris(2.3376), &ReliefTops::default(), 0.0).load;
+
+        assert!(!follow.failed(asked[0].0, Some(404), 0.0));
+        assert!(!follow.failed(asked[1].0, Some(204), 0.0));
+        // Nor does it silence the first failure
+        assert!(follow.failed(asked[2].0, Some(503), 0.0));
     }
 
     #[test]
