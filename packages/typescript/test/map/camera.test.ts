@@ -24,10 +24,11 @@ describe('camera', () => {
   });
 
   test("a center as MapLibre's objects and a move with its options in one object, as the engine reads them", async () => {
-    const { map, engine } = await create();
+    const { map, engine } = await create({ center: { lng: 1, lat: 44 } });
     const target: CameraTarget = { center: { lng: 5, lat: 45 } };
     const flight = { center: { lng: 2.35, lat: 48.85 }, zoom: 12, duration: 500, curve: 1.2 };
 
+    expect(map.getCamera().center).toEqual([1, 44]);
     // What these calls take is checked by the types too (`bun run typecheck`)
     map.flyTo(flight);
     map.easeTo({ center: { lon: 2.35, lat: 48.85 }, duration: 300 });

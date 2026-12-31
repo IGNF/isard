@@ -71,17 +71,35 @@ const set = (layer: Layer, setter: string, ...args: unknown[]): void => {
   if (typeof method === 'function') method.apply(layer, args);
 };
 
+/** The keys of a description a layer refused, each with its error */
+export type Refusals = ReadonlyMap<string, unknown>;
+
 /** Applies a change that keeps the layer (`rebuild: false`): each key by its setter (a value given undefined by the
- * setter's fallback, a dictionary entry by entry, the keys one setter takes together in one call), then the style */
+ * setter's fallback, a dictionary entry by entry, the keys one setter takes together in one call), then the style. What
+ * the layer refuses stops nothing of the rest, and is returned */
 export const applyLayerChange = (
   layer: Layer,
   next: BoundLayerSpec,
   change: Extract<LayerChange, { rebuild: false }>,
-): void => {
+): Refusals => {
   const setters = LAYER_OWN_SETTERS[next.type] ?? {};
+  const refusals = new Map<string, unknown>();
+  const attempt = (keys: readonly string[], setter: string, ...args: unknown[]): void => {
+    try {
+      set(layer, setter, ...args);
+    } catch (error) {
+      keys.forEach((key) => {
+        refusals.set(key, error);
+      });
+    }
+  };
+  /** The keys changed that one setter takes together */
+  const together = (setter: string): string[] =>
+    Object.keys(change.own).filter((key) => {
+      const own = setters[key];
 
-  /** The setters taking several keys, called already */
-  const together = new Set<string>();
+      return own && 'given' in own && own.setter === setter;
+    });
 
   Object.entries(change.own).forEach(([key, value]) => {
     const own = setters[key];
@@ -89,15 +107,48 @@ export const applyLayerChange = (
     if (!own) return;
     if ('each' in own) {
       Object.entries(value ?? {}).forEach(([name, entry]) => {
-        set(layer, own.each, name, entry);
+        attempt([key], own.each, name, entry);
       });
     } else if ('given' in own) {
-      if (together.has(own.setter)) return;
-      together.add(own.setter);
-      set(layer, own.setter, ...own.given({ ...next }));
-    } else set(layer, own[0], value ?? own[1]);
+      const keys = together(own.setter);
+
+      if (keys[0] === key) attempt(keys, own.setter, ...own.given({ ...next }));
+    } else attempt([key], own[0], value ?? own[1]);
   });
-  if (Object.keys(change.style).length > 0) set(layer, 'setStyle', change.style);
+
+  const style = Object.entries(change.style);
+
+  if (style.length > 1) {
+    try {
+      set(layer, 'setStyle', change.style);
+
+      return refusals;
+    } catch {
+      // Given one at a time below, which tells the ones refused
+    }
+  }
+  style.forEach(([key, value]) => {
+    attempt([key], 'setStyle', { [key]: value });
+  });
+
+  return refusals;
+};
+
+/** The description `next` with the keys `refused` as they are in `prev`: what a layer that followed `prev` follows once
+ * given the rest of `next` */
+export const describedWithout = (
+  refused: Iterable<string>,
+  prev: BoundLayerSpec,
+  next: BoundLayerSpec,
+): BoundLayerSpec => {
+  const followed = { ...next };
+
+  [...refused].forEach((key) => {
+    if (key in prev) Reflect.set(followed, key, Reflect.get(prev, key));
+    else Reflect.deleteProperty(followed, key);
+  });
+
+  return followed;
 };
 
 /** Adds a layer from its description, its values set */

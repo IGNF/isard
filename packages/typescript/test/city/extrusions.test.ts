@@ -25,6 +25,13 @@ const building = (properties: Building): Feature<Building> => ({
   },
 });
 
+/** A color that throws for the building of ridge 2 */
+const throwing = ({ ridge }: Building): string => {
+  if (ridge === 2) throw new Error('no color for ridge 2');
+
+  return 'red';
+};
+
 describe('extrusion layers', () => {
   test('a tile removed before the answer of a pick: the building that was under the point', async () => {
     const { map, engine } = await create();
@@ -59,21 +66,39 @@ describe('extrusion layers', () => {
     }
   });
 
-  test('a refused style leaves the one drawn, on every tile, and later changes go through', async () => {
+  test('a style that throws for one building leaves the one drawn, on every tile, and later changes go through', async () => {
     const { map, engine } = await create();
-    // The second building's color is refused, its tile the second one restyled
-    const color = ({ ridge }: Building) => (ridge === 2 ? 'nocolor' : 'red');
     const layer = map.addExtrusions<Building>({ color: 'blue' });
 
     layer.setTile('a', [building({ ridge: 1 })]);
     layer.setTile('b', [building({ ridge: 2 })]);
-    expect(() => layer.setStyle({ color })).toThrow('nocolor');
 
-    const drawn = new Map(engine.args('styleFeatures').map((args) => [args[4], String(args[2])]));
+    const sent = engine.args('styleFeatures').length;
 
-    expect([...drawn.values()].map((style) => JSON.parse(style).color)).toEqual(['blue', 'blue']);
+    expect(() => layer.setStyle({ color: throwing })).toThrow('ridge 2');
+    expect(() => layer.setStyle({ color: throwing, roof: 'gabled' })).toThrow('ridge 2');
+    expect(engine.args('styleFeatures')).toHaveLength(sent);
+    expect(engine.args('setExtrusionBatch')).toHaveLength(2);
     layer.setStyle({ opacity: 0.5 });
     expect(JSON.parse(String(engine.last('styleFeatures')?.[2]))).toMatchObject({ color: 'blue', opacity: 0.5 });
+  });
+
+  test('a tile the style throws for is refused, the one there before kept; the layer is still hidden and filtered', async () => {
+    const { map, engine } = await create();
+    const layer = map.addExtrusions<Building>({ color: throwing });
+
+    layer.setTile('a', [building({ ridge: 1 })]);
+    expect(() => layer.setTile('a', [building({ ridge: 2 })])).toThrow('ridge 2');
+    expect(() => layer.setTile('b', [building({ ridge: 2 })])).toThrow('ridge 2');
+    expect(layer.tileKeys()).toEqual(['a']);
+    expect(layer.properties('a')).toEqual([{ ridge: 1 }]);
+
+    layer.setVisible(false);
+    layer.setFilter(['has', 'ridge']);
+    expect(JSON.parse(String(engine.last('styleFeatures')?.[2]))).toMatchObject({
+      visible: false,
+      filter: ['has', 'ridge'],
+    });
   });
 
   test('a refused first style leaves no layer in the engine, with data or without', async () => {
@@ -94,17 +119,19 @@ describe('extrusion layers', () => {
     try {
       layer.setTile('a', [building({ ridge: 1 })]);
       expect(() => layer.setStyle({ color: 'nocolor' })).toThrow('nocolor');
-      layer.setStyle({ color: ({ ridge }) => (ridge === 2 ? 'nocolor' : 'red') });
+      layer.setStyle({ color: throwing });
       layer.setTile('b', [building({ ridge: 2 })]);
       layer.setTile('c', [building({ ridge: 3 })]);
+      layer.setVisible(false);
       Object.defineProperty(document, 'hidden', { configurable: true, value: false });
 
       const rendered = engine.args('render').length;
 
       frames.flush();
-      expect(engine.args('setExtrusionBatch')).toHaveLength(3);
+      expect(engine.args('setExtrusionBatch')).toHaveLength(2);
+      expect(layer.tileKeys()).toEqual(['a', 'c']);
       expect(engine.args('render').length).toBeGreaterThan(rendered);
-      expect(reported.map(String)).toEqual(['Error: isard: color: "nocolor" is not a CSS color']);
+      expect(reported.map(String)).toEqual(['Error: no color for ridge 2']);
     } finally {
       Object.defineProperty(document, 'hidden', { configurable: true, value: false });
     }

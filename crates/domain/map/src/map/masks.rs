@@ -48,6 +48,17 @@ pub fn data_masked<L: Layer + ?Sized>(layers: &Layers<Box<L>>) -> Vec<(u32, u32)
         .collect()
 }
 
+/// Whether layer `id`, hidden or not, masks a shown raster layer: its tiles are needed then
+#[must_use]
+pub fn masks_a_shown_layer<T: Layer>(layers: &Layers<T>, id: u32) -> bool {
+    layers.iter().any(|(_, layer)| {
+        layer
+            .ground_source()
+            .and_then(Raster::data_mask)
+            .is_some_and(|(by, _)| by == id)
+    })
+}
+
 /// The hidden raster layers a shown one is cut by: a mask is not a display, so they load their tiles as if shown
 pub(super) fn hidden_masks<L: Layer + ?Sized>(layers: &Layers<Box<L>>) -> Vec<u32> {
     let mut ids: Vec<u32> = data_masked(layers)

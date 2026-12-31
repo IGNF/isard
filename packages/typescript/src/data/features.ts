@@ -259,6 +259,8 @@ export abstract class FeatureLayerBase<
 
   /** The rows the engine has, which its picks number; undefined: none, its layer not made */
   #rowsSent: R | undefined;
+  /** The values it has for them */
+  #valuesSent: Float32Array | undefined;
   /** The engine waits for the rows, given while the page is hidden: their style and their values are sent with them */
   #rowsWait = false;
   /** The values changed while the rows wait */
@@ -348,9 +350,27 @@ export abstract class FeatureLayerBase<
     return this.#rowsWait;
   }
 
-  /** @internal Sends the engine the rows it waits for, if any: before the engine answers about them too */
+  /** @internal Sends the engine the rows it waits for, if any: before the engine answers about them too. Rows a function
+   * of the style throws for are refused: those the engine has stay, drawn as they were */
   protected sendRows(): void {
     if (!this.#rowsWait) return;
+
+    const [rows, values] = [this.#rowsSent, this.#valuesSent];
+
+    try {
+      this.replaceSent();
+    } catch (error) {
+      if (rows) {
+        this.rows = this.#rowsSent = rows;
+        this.values = this.#valuesSent = values;
+      }
+      this.#rowsWait = false;
+      this.#valuesWait = false;
+      throw error;
+    }
+  }
+
+  private replaceSent(): void {
     // A new feature count needs new textures: the layer is created again at its place
     if (this.rows.length !== this.#rowsSent?.length) {
       this.recreate();
@@ -361,10 +381,11 @@ export abstract class FeatureLayerBase<
     const { engine } = this.map;
 
     this.#rowsWait = false;
+    this.#styleSent = undefined;
+    // The style first: a function of it that throws leaves the geometry there
+    this.sendStyle(engine, this.id, this.style);
     this.upload(engine, this.id);
     this.#rowsSent = this.rows;
-    this.#styleSent = undefined;
-    this.sendStyle(engine, this.id, this.style);
     if (this.#valuesWait) this.sendValues(engine, this.id, this.values);
   }
 
@@ -373,15 +394,7 @@ export abstract class FeatureLayerBase<
     this.#valuesWait = this.#rowsWait;
     if (this.#rowsWait) return;
     engine.setFeatureValues(id, values ?? new Float32Array(this.rows.length).fill(Number.NaN));
-  }
-
-  /** Recreated in the engine at the same place (a new feature count) */
-  private recreate(): void {
-    const engine = this.map.engine;
-    const old = this.id;
-
-    this.attach(engine);
-    this.map.replaceLayer(this, old);
+    this.#valuesSent = values;
   }
 
   /** @internal */
@@ -389,6 +402,7 @@ export abstract class FeatureLayerBase<
     this.#rowsWait = false;
     this.#valuesWait = false;
     this.#rowsSent = undefined;
+    this.#valuesSent = undefined;
 
     const id = this.add(engine);
 
@@ -426,6 +440,10 @@ export abstract class FeatureLayerBase<
       return;
     }
 
+    const change = this.#styleSent && lightChange(this.#styleSent, style);
+    // The functions called before anything is sent: one that throws changes nothing
+    const json = styleJson(change ?? style, properties, rows.length);
+
     if (readsProperties(style) && this.#propertiesSent !== rows) {
       engine.setFeatureProperties(id, propertiesJson(properties, rows.length));
       this.#propertiesSent = rows;
@@ -438,11 +456,9 @@ export abstract class FeatureLayerBase<
       this.#identitiesSent = rows;
     }
 
-    const change = this.#styleSent && lightChange(this.#styleSent, style);
-
-    if (change) engine.restyleLayer(id, styleJson(change, properties, rows.length));
+    if (change) engine.restyleLayer(id, json);
     else {
-      engine.styleFeatures(id, this.kind, styleJson(style, properties, rows.length), this.map.clock.time);
+      engine.styleFeatures(id, this.kind, json, this.map.clock.time);
       this.applyExtra(engine, id);
     }
     this.#styleSent = style;

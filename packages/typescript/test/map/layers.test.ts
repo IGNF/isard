@@ -695,6 +695,37 @@ describe('what is given for data or a layer', () => {
     expect(() => map.addSymbols({ data: [], text: 'a', color: 'nocolor' })).toThrow('isard: color: "nocolor"');
   });
 
+  test('data a function of the style throws for is refused: the layer drawn before stays, and is still the one changed', async () => {
+    const { map, engine } = await create();
+    const point = (name?: string) => ({
+      type: 'Feature' as const,
+      properties: { name },
+      geometry: { type: 'Point' as const, coordinates: [5, 45] },
+    });
+    const color = ({ name }: { name?: string | undefined }) => {
+      if (!name) throw new Error('no name');
+
+      return 'red';
+    };
+    const layer = map.addCircles({ data: [point('a')], color });
+    const { id } = layer;
+
+    layer.setValues(Float32Array.of(3));
+    // Another number of features, then the same
+    [[point(), point()], [point()]].forEach((data) => {
+      expect(() => layer.setData(data)).toThrow('no name');
+      expect(layer.features().map(({ properties }) => properties.name)).toEqual(['a']);
+      expect(layer.id).toBe(id);
+    });
+    expect(engine.args('setCircles')).toHaveLength(0);
+    // The one made for the refused data, and it alone
+    expect(engine.args('removeLayer')).toEqual([[id + 1]]);
+
+    layer.setVisible(false);
+    expect(JSON.parse(String(engine.last('styleFeatures')?.[2] ?? '{}'))).toMatchObject({ visible: false });
+    expect(engine.last('styleFeatures')?.[0]).toBe(id);
+  });
+
   test('a style the engine refuses: the layer not left in it, nor the style kept', async () => {
     const { map, engine } = await create();
     const line = map.addLines({ data: [], color: '#f00' });

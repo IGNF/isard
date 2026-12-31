@@ -40,6 +40,19 @@ export abstract class Layer {
     if (!this.#groupVisible) engine.setLayerGroupVisible(this.#id, false);
   }
 
+  /** @internal Made again in its engine, in the place of the one there, which stays if its creation fails */
+  protected recreate(): void {
+    const old = this.#id;
+
+    try {
+      this.attach(this.map.engine);
+    } catch (error) {
+      this.#id = old;
+      throw error;
+    }
+    this.map.replaceLayer(this, old);
+  }
+
   /** The group it is made by is shown (`setGroupVisible`) */
   #groupVisible = true;
 

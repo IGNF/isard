@@ -18,7 +18,7 @@ objects, not names in a style.
 | `center: { lng, lat }` | `center: [lng, lat]` |
 | `map.remove()` | `map.destroy()` |
 
-The camera's two lines are read as MapLibre writes them too: a page in plain JavaScript keeps them.
+The camera's two lines are read as MapLibre writes them too, in TypeScript as in JavaScript; `getCamera` gives a pair.
 An event the map does not have, a `before` that is not on the map, data that is no GeoJSON and a color that is not one
 are errors at the call. A layer's option it does not know (`'fill-color'`) is left out without a word: TypeScript tells
 it.

@@ -117,6 +117,16 @@ describe('volume layers', () => {
     expect(Array.from(engine.last('setVolumeHeights')?.[1] as Float32Array)).toEqual([0, 300, 0, 1]);
   });
 
+  test('a refused style leaves the shapes as they are, and the next radius makes them again', async () => {
+    const { map, engine } = await create();
+    const layer = map.addVolumes({ data: [ZONE], ceiling: 1000, radius: 100 });
+
+    expect(() => layer.setStyle({ radius: 500, color: 'nocolor' })).toThrow('nocolor');
+    expect(engine.args('setVolumes')).toHaveLength(0);
+    layer.setStyle({ radius: 500 });
+    expect(Array.from(engine.last('setVolumes')?.[10] as Float64Array)).toEqual([500]);
+  });
+
   test('a filter function is asked again at each point tested: what it reads may have changed', async () => {
     const { map, engine } = await create();
     let shown = 'CTR';

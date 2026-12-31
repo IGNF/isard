@@ -10,12 +10,13 @@ import {
   useState,
 } from 'react';
 import { LayerOrder } from '../bind/layers.ts';
+import { pairOf } from '../engine-loader.ts';
 import type { Camera } from '../generated/wasm/isard_webgpu.js';
 import { isLiveOption, LIVE_OPTIONS } from '../map/live-options.ts';
 import { GeoMap } from '../map.ts';
-import type { GeoMapOptions, LonLat, MapEvents } from '../types.ts';
+import type { CameraCenter, CameraTarget, GeoMapOptions, MapEvents } from '../types.ts';
 import { defined } from '../util/defined.ts';
-import { type Binding, MapContext, propsKey, tellRefusal } from './context.ts';
+import { type Binding, MapContext, propsKey, tellingRefusal } from './context.ts';
 
 /** The props of the map's events: `onClick` for 'click', `onMoveEnd` for 'moveend'… */
 export interface MapEventProps {
@@ -57,12 +58,12 @@ const EVENT_PROPS = {
 
 export interface IsardMapProps extends Omit<GeoMapOptions, keyof Camera>, MapEventProps {
   /** The camera at creation, then left to the user's gestures */
-  center?: LonLat;
+  center?: CameraCenter;
   zoom?: number;
   pitch?: number;
   bearing?: number;
   /** A camera the map follows: set again whenever it changes (with `onMove` to keep it in a state) */
-  camera?: Partial<Camera>;
+  camera?: CameraTarget;
   /** What `onHoverFeature` picks: within `radius` CSS pixels, among `layers` (default every layer) */
   hoverPicking?: GeoMap['hoverPicking'];
   /** The map, once created */
@@ -84,8 +85,8 @@ const isEventProp = (key: string): key is keyof typeof EVENT_PROPS => key in EVE
 const optionsOf = (props: Partial<IsardMapProps>): GeoMapOptions =>
   Object.fromEntries(Object.entries(props).filter(([key]) => !NOT_OPTIONS.includes(key))) as GeoMapOptions;
 
-const sameCamera = (a: Camera, b: Partial<Camera>): boolean =>
-  (b.center === undefined || (a.center[0] === b.center[0] && a.center[1] === b.center[1])) &&
+const sameCamera = (a: Camera, b: CameraTarget): boolean =>
+  (b.center === undefined || pairOf(b.center).every((degrees, i) => degrees === a.center[i])) &&
   (b.zoom === undefined || a.zoom === b.zoom) &&
   (b.pitch === undefined || a.pitch === b.pitch) &&
   (b.bearing === undefined || a.bearing === b.bearing);
@@ -194,7 +195,7 @@ export const IsardMap = forwardRef<GeoMap | undefined, IsardMapProps>(function I
 
         if (!apply || done.has(apply) || !changed) return;
         done.add(apply);
-        tellRefusal(map, {}, () => apply(map, props));
+        tellingRefusal(map, {}, () => apply(map, props));
       });
   });
 
@@ -205,7 +206,10 @@ export const IsardMap = forwardRef<GeoMap | undefined, IsardMapProps>(function I
 
   // A controlled camera: set when the prop changes, unless the map is already there (a gesture reported by `onMove`)
   useEffect(() => {
-    if (map && camera && !sameCamera(map.getCamera(), camera)) map.setCamera(camera);
+    if (!map || !camera) return;
+    tellingRefusal(map, {}, () => {
+      if (!sameCamera(map.getCamera(), camera)) map.setCamera(camera);
+    });
   }, [map, camera]);
 
   return (

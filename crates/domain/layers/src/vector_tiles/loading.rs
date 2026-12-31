@@ -41,6 +41,7 @@ use isard_map::map::failures::LayerFailures;
 use isard_map::map::host::LayerHost;
 use isard_map::map::layer::Layer;
 use isard_map::map::layers::Layers;
+use isard_map::map::masks::masks_a_shown_layer;
 use isard_rhi::memory::Gpu;
 use isard_system::Tasks;
 use labels::{LABELS_TASKS, LabelImages, VectorTileLabels};
@@ -827,10 +828,11 @@ fn upload<T: Layer>(
     Ok(Installed::Yes)
 }
 
-/// Whether vector tile layer `id` asks for tiles: it is shown, or a symbol layer shows its labels. Hidden, it keeps the
-/// tiles it has
+/// Whether vector tile layer `id` asks for tiles: it is shown (itself and its group), it masks a shown raster layer, or a
+/// shown symbol layer has its labels. Hidden, it keeps the tiles it has
 fn asks<T: Layer>(layers: &Layers<T>, labels: &BTreeMap<u32, VectorTileLabels>, id: u32) -> bool {
-    layers.layer_of::<VectorLayer>(id).is_some_and(|layer| layer.shown)
+    layers.index_of(id).is_some() && layers.layer_of::<VectorLayer>(id).is_some_and(|layer| layer.shown)
+        || masks_a_shown_layer(layers, id)
         || labels.get(&id).is_some_and(|labels| labels.shown(layers))
 }
 
@@ -895,6 +897,25 @@ mod tests {
             symbols.labels.style.visible = false;
         }
         assert!(!asks(&layers, &loading.labels, id), "its labels hidden too");
+    }
+
+    #[test]
+    fn a_layer_hidden_with_its_group_asks_for_nothing_nor_do_its_labels() {
+        let gpu = Numbers::default();
+        let mut layers = Layers::<Box<dyn Layer>>::default();
+        let id = layers.add(Box::new(VectorLayer::new(&gpu)));
+        let symbols = layers.add(Box::new(crate::labels::layer::SymbolLayer::new(&gpu).unwrap()));
+        let mut loading = VectorTileLoading::default();
+
+        loading.set_labels(id, symbols, "");
+        layers.set_group_visible(id, false);
+        assert!(asks(&layers, &loading.labels, id), "its labels are shown");
+
+        layers.set_group_visible(symbols, false);
+        assert!(!asks(&layers, &loading.labels, id));
+
+        layers.set_group_visible(id, true);
+        assert!(asks(&layers, &loading.labels, id));
     }
 
     #[test]

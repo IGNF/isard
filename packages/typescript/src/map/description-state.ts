@@ -5,7 +5,13 @@
  * removed, the new ones added, all in the description's order.
  */
 
-import { applyLayerChange, type BoundLayerSpec, type LayerChange, layerChange } from '../bind/layers.ts';
+import {
+  applyLayerChange,
+  type BoundLayerSpec,
+  describedWithout,
+  type LayerChange,
+  layerChange,
+} from '../bind/layers.ts';
 import { withPreset } from '../cartography/geoplateforme.ts';
 import { VectorTiles } from '../cartography/vectortiles.ts';
 import type { MapDescription } from '../generated/types.ts';
@@ -296,7 +302,13 @@ export class DescriptionState {
           const url = urlOf(step);
 
           if (url !== undefined) change.own.data = await downloaded(url, downloads);
-          applyLayerChange(old.loaded, spec as BoundLayerSpec, change);
+
+          const next = spec as BoundLayerSpec;
+          const refusals = applyLayerChange(old.loaded, next, change);
+
+          // What it took is known though the rest is refused: the description before, given again, sets it back
+          old.spec = describedWithout(refusals.keys(), old.spec as BoundLayerSpec, next) as DescribedLayer;
+          if (refusals.size > 0) throw [...refusals.values()][0];
         }
 
         return { given, spec, loaded: old.loaded };

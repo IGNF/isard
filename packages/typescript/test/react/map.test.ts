@@ -175,6 +175,10 @@ test('`camera` is followed, unless the map is there already; `center` and `zoom`
   map.setCamera({ zoom: 12 });
   await give({ camera: map.getCamera() });
   expect(sets()).toBe(before + 1);
+  // As MapLibre's object, the map there already
+  map.setCamera({ center: [5, 45] });
+  await give({ camera: { center: { lng: 5, lat: 45 }, zoom: 12 } });
+  expect(sets()).toBe(before + 2);
   await give({ camera: map.getCamera(), zoom: 4 });
   expect(map.getCamera().zoom).toBe(12);
   await page.unmount();
@@ -237,6 +241,61 @@ test("a layer's refused color is told as its failure: the map stays, the layer a
   const engine = maps.at(-1)?.engine as unknown as FakeEngine;
 
   expect(JSON.parse(String(engine.last('styleFeatures')?.[2]))).toMatchObject({ color: 'blue', radius: 9 });
+  await page.unmount();
+});
+
+test('a refused prop is told once while others written inline change; what was taken with it is known', async () => {
+  const told: string[] = [];
+  const point = (lon: number) => [
+    { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [lon, 45] } },
+  ];
+  const [first, second] = [point(1), point(2)];
+  let handle: { features(): { geometry: unknown }[]; getStyle(): object } | undefined;
+  const page = mounted();
+  const give = async (style: object) => {
+    const child = createElement(Layer, {
+      type: 'circles',
+      onLayer: (made: unknown) => {
+        handle = made as typeof handle;
+      },
+      ...style,
+    } as never);
+
+    await page.render(
+      createElement(
+        IsardMap,
+        { ...QUIET, onMapError: ({ message }) => told.push(message), onLoad: (map) => maps.push(map) },
+        child,
+      ),
+    );
+    await settled();
+  };
+  const throwing = () => () => {
+    throw new Error('no radius');
+  };
+
+  // At its creation, whole
+  await give({ data: first, color: 'nocolor', filter: () => true });
+  await give({ data: first, color: 'nocolor', filter: () => true });
+  await give({ data: first, color: 'nocolor', filter: () => true });
+  expect(told).toHaveLength(1);
+
+  await give({ data: first, color: 'red', radius: 4 });
+  await give({ data: second, color: 'nocolor', radius: 4, filter: () => true });
+  await give({ data: second, color: 'nocolor', radius: 4, filter: () => true });
+  expect(told).toHaveLength(2);
+  expect(handle?.features()).toEqual(second as never);
+  expect(handle?.getStyle()).toMatchObject({ color: 'red' });
+  // A function written inline that throws is another one at each render
+  await give({ data: second, color: 'red', radius: throwing() });
+  await give({ data: second, color: 'red', radius: throwing() });
+  expect(told).toHaveLength(3);
+  // Another refused value is told
+  await give({ data: second, color: 'nocolor', radius: 4 });
+  expect(told).toHaveLength(4);
+  // Back to what was accepted first: the data too
+  await give({ data: first, color: 'red', radius: 4 });
+  expect(handle?.features()).toEqual(first as never);
   await page.unmount();
 });
 

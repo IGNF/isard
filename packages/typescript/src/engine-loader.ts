@@ -323,7 +323,7 @@ const standIn = <T extends object>(answers: Partial<T>): T =>
   ) as T;
 
 /** A center as the engine reads it: a pair, or MapLibre's `{ lng, lat }` and `{ lon, lat }` */
-const pairOf = (center: CameraCenter): LonLat => {
+export const pairOf = (center: CameraCenter): LonLat => {
   const pair: LonLat = Array.isArray(center) ? center : ['lng' in center ? center.lng : center.lon, center.lat];
 
   // Refused as the engine does: kept, the next engine would refuse it in the middle of the map's return
