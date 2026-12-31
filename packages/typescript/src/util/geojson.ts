@@ -66,5 +66,9 @@ export const isFeatureData = (value: unknown): value is FeatureData => {
   if (Array.isArray(value)) return value.every((f) => isRecord(f) && f.type === 'Feature');
   if (!isRecord(value)) return false;
 
-  return isGeometry(value) || value.type === 'Feature' || (value.type === 'FeatureCollection' && Array.isArray(value.features));
+  return (
+    isGeometry(value) ||
+    value.type === 'Feature' ||
+    (value.type === 'FeatureCollection' && Array.isArray(value.features))
+  );
 };

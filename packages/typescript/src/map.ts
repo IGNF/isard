@@ -53,12 +53,12 @@ import { makeControls, type Widgets, widgetsModule } from './map/described-contr
 import { DescriptionState } from './map/description-state.ts';
 import { MapEngines } from './map/engines.ts';
 import { MapListeners } from './map/events.ts';
+import { type FailedSource, MapFailures, type SayFailure } from './map/failures.ts';
 import { type FollowedLayer, type FollowedWfs, WfsFollow } from './map/follow.ts';
 import { FrameLoop, type Step } from './map/frame-loop.ts';
 import { DEFAULT_GESTURES, Interaction, NO_GESTURES } from './map/gestures.ts';
 import { HoverPick, type HoverPicking, pickOnce } from './map/hover-pick.ts';
 import type { InScene, SceneHost } from './map/in-scene.ts';
-import { type FailedSource, MapFailures, type SayFailure } from './map/failures.ts';
 import { type DescribedLayer, type Loaded, loadAll, loadSpec } from './map/layer-spec.ts';
 import { mapModule } from './map/module.ts';
 import { OverlayHost, type Positioned } from './map/overlay-host.ts';

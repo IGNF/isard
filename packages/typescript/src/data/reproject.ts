@@ -12,7 +12,14 @@ import {
   inverseMany,
   isGeographic,
 } from '../generated/geodesy/geodesy.ts';
-import { type Feature, type FeatureCollection, type FeatureData, type Geometry, givenFeatures, type Position } from '../util/geojson.ts';
+import {
+  type Feature,
+  type FeatureCollection,
+  type FeatureData,
+  type Geometry,
+  givenFeatures,
+  type Position,
+} from '../util/geojson.ts';
 import { isRecord } from '../util/guards.ts';
 
 /** The name in the legacy `crs` member of GeoJSON (`{ type: 'name', properties: { name } }`), if any */

@@ -1259,11 +1259,7 @@ const mapLayerCreation = (layer: MapLayer): string[] => {
     `    const id = engine.${layer.add.name}(${layer.creation.map((value) => creationValue(value, creationOf)).join(', ')});`,
     '',
     ...(sends.length > 0
-      ? [
-          '    return this.withSettings(engine, id, () => {',
-          ...sends.map((line) => `      ${line}`),
-          '    });',
-        ]
+      ? ['    return this.withSettings(engine, id, () => {', ...sends.map((line) => `      ${line}`), '    });']
       : ['    return id;']),
     '  }',
     ...(layer.settings.some((s) => s.relink)

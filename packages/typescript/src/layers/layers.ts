@@ -60,10 +60,7 @@ export abstract class Layer {
       values.length > 0 &&
       values.every(
         ([name, value]) =>
-          name in kept &&
-          typeof value !== 'object' &&
-          typeof value !== 'function' &&
-          value === Reflect.get(kept, name),
+          name in kept && typeof value !== 'object' && typeof value !== 'function' && value === Reflect.get(kept, name),
       )
     );
   }

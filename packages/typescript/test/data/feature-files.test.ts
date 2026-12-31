@@ -154,7 +154,13 @@ describe('Shapefile', () => {
     // 300 MB of zeros, past the 256 MB a part may take, in 300 KB
     const zeros = Bun.deflateSync(new Uint8Array(300 << 20), { windowBits: -15 });
     const layer = map.addFills({
-      data: { bytes: zip([['a.shp', 0, shp([])], ['a.dbf', 8, zeros]]), format: 'shapefile' },
+      data: {
+        bytes: zip([
+          ['a.shp', 0, shp([])],
+          ['a.dbf', 8, zeros],
+        ]),
+        format: 'shapefile',
+      },
     });
 
     await expect(layer.whenLoaded()).rejects.toThrow('out of proportion');

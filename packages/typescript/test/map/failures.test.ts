@@ -49,7 +49,9 @@ describe('a failure of a layer', () => {
 
     await engineFails(engine, layer.id, 'isard: https://t.test/a?token=s3cret: HTTP 500', '');
 
-    expect(said.mock.calls.map(([error]) => String(error))).toEqual(['Error: isard: https://t.test/a?token=…: HTTP 500']);
+    expect(said.mock.calls.map(([error]) => String(error))).toEqual([
+      'Error: isard: https://t.test/a?token=…: HTTP 500',
+    ]);
     said.mockRestore();
   });
 

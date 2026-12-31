@@ -108,10 +108,7 @@ test('once answered, the body takes the time it needs', async () => {
 });
 
 test("the limit is the native client's", () => {
-  const source = readFileSync(
-    new URL('../../../../crates/systems/system/src/ports/fetch.rs', import.meta.url),
-    'utf8',
-  );
+  const source = readFileSync(new URL('../../../../crates/systems/system/src/ports/fetch.rs', import.meta.url), 'utf8');
   const seconds = /const SILENCE: Duration = Duration::from_secs\((\d+)\)/.exec(source)?.[1];
 
   expect(ANSWER_TIMEOUT_MS).toBe(Number(seconds) * 1000);

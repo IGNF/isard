@@ -182,7 +182,9 @@ describe('hover', () => {
     };
 
     // The same number of features, in another order
-    expect((await pickThen(() => planes.setData([plane('B'), plane('A')])))?.feature?.properties).toEqual({ name: 'A' });
+    expect((await pickThen(() => planes.setData([plane('B'), plane('A')])))?.feature?.properties).toEqual({
+      name: 'A',
+    });
 
     // Another number: the layer has another id in the engine
     const found = await pickThen(() => planes.setData([plane('C')]));

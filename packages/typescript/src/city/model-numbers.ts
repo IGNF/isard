@@ -16,8 +16,8 @@ import type {
 import type { Engine } from '../generated/wasm/isard_webgpu.js';
 import { absoluteUrl } from '../util/absolute-url.ts';
 import { colorOf } from '../util/color.ts';
-import { timeMs } from '../util/time.ts';
 import type { Feature } from '../util/geojson.ts';
+import { timeMs } from '../util/time.ts';
 
 /** The numbers of instances for the engine: longitude, latitude, altitude, heading, pitch, roll, scale */
 const instanceNumbers = (instances: readonly ModelInstance[]): Float64Array => {

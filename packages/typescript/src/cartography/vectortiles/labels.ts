@@ -32,9 +32,7 @@ interface LabelsStyle {
 /** Where the labels are: waiting for their style and their tiles, or brought by the tiles of `layer` (`own`: a layer
  * made for them alone, removed with them), on the roofs or on the ground */
 type LabelsState =
-  | { name: 'waiting' }
-  | { name: 'shown'; layer: VectorLayerBase; own: boolean; onRoofs: boolean }
-  | { name: 'removed' };
+  { name: 'waiting' } | { name: 'shown'; layer: VectorLayerBase; own: boolean; onRoofs: boolean } | { name: 'removed' };
 
 export class BasemapLabels {
   private state: LabelsState = { name: 'waiting' };

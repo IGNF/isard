@@ -48,10 +48,14 @@ const followed = async (
   fetchMock.mockImplementation(async () => new Response(body, { status }));
 
   const layer = { geometryKind: 'points' } as unknown as FollowedLayer;
-  const follow = new WfsFollow({ onViewChange: () => () => undefined, forget: () => undefined, failed: () => undefined }, layer, {
-    typeName: 'BDTOPO_V3:batiment',
-    ...(params ? { params } : {}),
-  });
+  const follow = new WfsFollow(
+    { onViewChange: () => () => undefined, forget: () => undefined, failed: () => undefined },
+    layer,
+    {
+      typeName: 'BDTOPO_V3:batiment',
+      ...(params ? { params } : {}),
+    },
+  );
 
   follow.attach(engine as unknown as Engine);
   await settled();

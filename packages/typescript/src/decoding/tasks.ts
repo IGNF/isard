@@ -200,9 +200,11 @@ export type TaskResult =
   | { task: 'ifcProperties'; attached: string };
 
 /** `outgrown`: the worker's modules take more than it may keep once idle (`IDLE_MODULES_BYTES`) */
-export type TaskReply = { outgrown?: true } & (
-  /** `more`: the task goes on and answers again (an IFC file's storeys before its last). `kept`: the worker keeps
-   * something for this task until `forget` (an IFC file open for its elements' properties) */
+export type TaskReply = {
+  outgrown?: true;
+} & /** `more`: the task goes on and answers again (an IFC file's storeys before its last). `kept`: the worker keeps
+ * something for this task until `forget` (an IFC file open for its elements' properties) */
+(
   | ({ type: 'result'; id: number; more?: true; kept?: true } & TaskResult)
   /** `askAgain`: what the module that failed says of asking again (`askAgainOf`) */
   | { type: 'error'; id: number; error: string; aborted: boolean; askAgain?: AskAgain }

@@ -37,10 +37,8 @@ export abstract class ProjectedImageBase extends Layer {
         else this.setBitmap(bitmap);
       },
       (error: unknown) =>
-        map.failed(
-          error,
-          { layer: this, url: typeof options.image === 'string' ? options.image : undefined },
-          (e) => console.warn('isard: projected image', e),
+        map.failed(error, { layer: this, url: typeof options.image === 'string' ? options.image : undefined }, (e) =>
+          console.warn('isard: projected image', e),
         ),
     );
     this.whenRemoved.push(() => this.getBitmap()?.close());
