@@ -8,7 +8,7 @@ use super::mips::Mips;
 use super::table;
 use crate::memory::{
     ArrayFormat, BlockFormat, BlockFormats, Buffer, BufferUse, GROUP_OBJECTS, Gpu, Handle, Image, ImageLevel,
-    ImageSource, Object, Read, Released, Slots, Table, TableFormat, TargetFormat,
+    ImageSource, Object, Read, Released, Slots, Table, TableFormat, TargetFormat, Wrap,
 };
 use std::cell::{Ref, RefCell};
 
@@ -196,6 +196,8 @@ pub struct GroupKey {
     pub owner: Object,
     /// The other objects it binds (`memory::Group`'s)
     pub binds: [Option<Object>; GROUP_OBJECTS],
+    /// How its linear sampler reads past its image's edges (`memory::Group`'s)
+    pub wrap: [Wrap; 2],
 }
 
 /// Groups by the number of what they are kept by, a few each
@@ -1128,6 +1130,7 @@ mod tests {
                 binds[..2].copy_from_slice(&[Some(Object::Table(1)), Some(Object::Table(2))]);
                 binds
             },
+            wrap: [Wrap::Clamp; 2],
         };
 
         assert!(key.binds_any(&[Object::Table(2)]));

@@ -32,6 +32,7 @@ use super::draco;
 use super::meshopt;
 use glam::{DMat3, DMat4, DQuat, DVec2, DVec3};
 use isard_data::bounds;
+use isard_rhi::memory::Wrap;
 use serde_json::Value;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
@@ -51,6 +52,8 @@ pub struct Primitive {
     pub indices: Rc<[u32]>,
     /// Its image in `Mesh::images`
     pub image: Option<usize>,
+    /// How its image is read past its edges, along u and v
+    pub wrap: [Wrap; 2],
     /// Base color of its material as the screen shows it (sRGB-encoded RGBA, white by default), which multiplies the
     /// image. The colors of the vertices (`COLOR_0`) are read for points and splats, not for triangles
     pub color: [f32; 4],
@@ -357,6 +360,19 @@ fn uv_set(json: &Value, primitive: &Value) -> u64 {
         .as_u64()
         .or(base["texCoord"].as_u64())
         .unwrap_or(0)
+}
+
+/// How `texture` is read past its image's edges, along u and v (its sampler's `wrapS` and `wrapT`): repeated without a
+/// sampler, without a mode, or with a mode glTF does not have (glTF 2.0, "Samplers")
+fn wrap(json: &Value, texture: &Value) -> [Wrap; 2] {
+    let sampler = &json["samplers"][index(&texture["sampler"]).unwrap_or(usize::MAX)];
+
+    ["wrapS", "wrapT"].map(|axis| match sampler[axis].as_u64() {
+        // WebGL's CLAMP_TO_EDGE and MIRRORED_REPEAT
+        Some(33071) => Wrap::Clamp,
+        Some(33648) => Wrap::Mirror,
+        _ => Wrap::Repeat,
+    })
 }
 
 /// A linear channel from 0 to 1 encoded in sRGB, as the images and the canvas hold it (IEC 61966-2-1)
@@ -1236,7 +1252,7 @@ impl<'a> Gltf<'a> {
             .map(|&[x, y, z]| world.transform_point3(DVec3::new(f64::from(x), f64::from(y), f64::from(z))))
             .collect();
         let base_color = &material(self.json, primitive)["pbrMetallicRoughness"]["baseColorTexture"];
-        let texture = index(&base_color["index"]);
+        let texture = index(&base_color["index"]).map(|t| &self.json["textures"][t]);
         // Encoded once here rather than for each pixel: exact without an image; an image's texels, sRGB already, are
         // multiplied by it as they are, close to the linear product, a little
         // lighter in the dark (a few levels of 255)
@@ -1249,8 +1265,7 @@ impl<'a> Gltf<'a> {
             uvs
         };
         // The KTX2 image first (transcoded by the workers), then the WebP one, else the plain one
-        let image = texture.and_then(|t| {
-            let texture = &self.json["textures"][t];
+        let image = texture.and_then(|texture| {
             let extension = |name: &str| index(&texture["extensions"][name]["source"]);
             let source = extension("KHR_texture_basisu")
                 .or_else(|| extension(WEBP))
@@ -1265,6 +1280,7 @@ impl<'a> Gltf<'a> {
                 uvs,
                 indices,
                 image,
+                wrap: texture.map_or([Wrap::Clamp; 2], |texture| wrap(self.json, texture)),
                 color,
                 features,
                 skin: None,
@@ -1712,6 +1728,39 @@ mod tests {
             *triangle(&json, &bin).unwrap().primitives[0].uvs,
             [0.0, 0.0, 1.0, 0.0, 0.0, 1.0]
         );
+    }
+
+    #[test]
+    fn a_texture_repeats_unless_its_sampler_says_otherwise() {
+        let bin = f32s(&[0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
+        let wrap = |texture: Value, sampler: Value| {
+            let json = json!({
+                "asset": {"version": "2.0"},
+                "buffers": [{"byteLength": 36}],
+                "bufferViews": [{"buffer": 0, "byteLength": 36}],
+                "accessors": [{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"}],
+                "samplers": [{"wrapS": 33071, "wrapT": 33071}, sampler],
+                "textures": [texture],
+                "materials": [{"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}],
+                "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "material": 0}]}],
+                "nodes": [{"mesh": 0}]
+            });
+
+            triangle(&json, &bin).unwrap().primitives[0].wrap
+        };
+        let sampled = |sampler: Value| wrap(json!({"sampler": 1}), sampler);
+
+        assert_eq!(wrap(json!({}), json!({})), [Wrap::Repeat; 2], "no sampler");
+        assert_eq!(sampled(json!({})), [Wrap::Repeat; 2], "a sampler without modes");
+        assert_eq!(
+            sampled(json!({"wrapS": 33071, "wrapT": 33648})),
+            [Wrap::Clamp, Wrap::Mirror]
+        );
+        assert_eq!(
+            sampled(json!({"wrapS": 10497, "wrapT": 33071})),
+            [Wrap::Repeat, Wrap::Clamp]
+        );
+        assert_eq!(sampled(json!({"wrapS": 1})), [Wrap::Repeat; 2], "a mode glTF does not have");
     }
 
     #[test]

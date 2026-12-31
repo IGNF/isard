@@ -180,13 +180,13 @@ impl<B: NativeBackend> NativeMap<B> {
         map
     }
 
-    /// The map without a window, its frames of `size` pixels read back (`read_frame`)
+    /// The map without a window, its frames of `size` pixels, antialiased, read back (`read_frame`)
     ///
     /// # Errors
     ///
     /// No GPU this backend draws with
     pub fn headless(size: (u32, u32), ratio: f64) -> Result<Self, String> {
-        Ok(Self::new(B::headless(size)?, size, ratio, Rc::new(|| {})))
+        Ok(Self::new(B::headless(size, true)?, size, ratio, Rc::new(|| {})))
     }
 
     /// The next frames at `size` device pixels, `ratio` device pixels per CSS pixel

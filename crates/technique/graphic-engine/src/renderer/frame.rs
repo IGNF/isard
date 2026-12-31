@@ -119,8 +119,9 @@ pub struct LayerCamera {
     pub bearing: f64,
     /// Its size, CSS pixels
     pub size: (f64, f64),
-    /// The view's near plane (its depth bias)
-    pub near: f64,
+    /// What a clip depth (0 to 1) moves by for a thing to come nearer by its whole distance: a layer pulls what it
+    /// draws towards the camera by a fraction of it (`overlay::AnchorUniforms`)
+    pub bias: f64,
     /// The globe's horizon as the shaders test it: the eye from the sphere's center and the bound (w < 0: nothing
     /// hidden)
     pub horizon: [f32; 4],
@@ -373,13 +374,16 @@ pub struct Shadows<'a, View> {
 pub struct Targets {
     sun: Option<(Image, Image)>,
     camera: Option<((Image, Image), (u32, u32))>,
+    /// Whether something of the frame reads the camera's depth, besides its copy (`read_camera_depth`)
+    camera_read: bool,
     ids: Option<((Image, Image), (u32, u32))>,
 }
 
 impl Targets {
     /// Made in `gpu`'s memory as the frame needs them: the sun's map with the `sun`, the camera's depth at the canvas's
     /// `size` with the `camera`'s readers (the shadows, an effect), the features' `ids` with an effect reading them;
-    /// kept from frame to frame, let go when not needed
+    /// kept from frame to frame, let go when not needed. The camera's depth is drawn by the frame, unless
+    /// `read_camera_depth` says nothing reads it
     ///
     /// # Errors
     ///
@@ -409,9 +413,23 @@ impl Targets {
         };
 
         self.camera = sized(camera, self.camera.take())?;
+        self.camera_read = camera;
         self.ids = sized(ids, self.ids.take())?;
 
         Ok(())
+    }
+
+    /// Says whether something of the frame reads the camera's depth, after `prepare`. When nothing does, its target is
+    /// kept and the solid scene drawn into it by the frames that copy it alone (`Scene::depth_copy`): the buildings and
+    /// the relief are not drawn twice in the frames of a move, which copy nothing
+    pub const fn read_camera_depth(&mut self, read: bool) {
+        self.camera_read = read;
+    }
+
+    /// The camera's depth as the layers read it: None in a frame that may not draw it (`read_camera_depth`)
+    #[must_use]
+    pub fn depth_for_layers(&self) -> Option<Object> {
+        self.camera_depth().filter(|_| self.camera_read)
     }
 
     /// The camera's depth in a color, as the shadows and the effects read it
@@ -505,7 +523,13 @@ pub fn walk<'a, View>(scene: &Scene<'a, View>, targets: &'a Targets) -> Vec<Draw
                 }
             }
             Id::SceneDepth => {
-                if let Some((depth, _)) = &targets.camera {
+                let copied = scene
+                    .depth_copy
+                    .is_some_and(|copy| copy.list.draws_in(Pass::Offscreen));
+
+                if let Some((depth, _)) = &targets.camera
+                    && (targets.camera_read || copied)
+                {
                     nodes.push(Drawn {
                         view: scene.view,
                         off_camera: false,
@@ -1150,6 +1174,46 @@ mod tests {
         let parts: Vec<Option<u32>> = depth.parts[0].lists.iter().map(|l| l.resources.backend()).collect();
 
         assert_eq!(parts, [Some(7)]);
+    }
+
+    #[test]
+    fn the_solid_scene_is_drawn_from_the_camera_only_when_its_depth_is_read_or_copied() {
+        let gpu = Numbers::default();
+        let building = Layer::new(
+            Material::Blocks {
+                translucent: false,
+                source: crate::renderer::draw::Blocks::Batches,
+            },
+            None,
+        );
+        let copy = Layer::new(Material::DepthCopy, None);
+        // The copy's list in a frame that copies nothing
+        let mut no_copy = Layer::new(Material::DepthCopy, None);
+
+        no_copy.list.clear(Passes::NONE.with(Pass::Offscreen));
+
+        let depth_drawn = |read: bool, copy: &Layer<'_>| {
+            let mut targets = Targets::default();
+
+            targets
+                .prepare(&gpu, (8, 8), (false, true, false))
+                .expect("the camera's depth");
+            targets.read_camera_depth(read);
+            assert_eq!(targets.depth_for_layers().is_some(), read);
+
+            let mut scene = Scene::of(&View);
+
+            scene.layers = vec![listed(&building)];
+            scene.depth_copy = Some(listed(copy));
+
+            walk(&scene, &targets)
+                .iter()
+                .any(|node| node.parts.iter().any(|part| part.pass == Pass::Depth))
+        };
+
+        assert!(!depth_drawn(false, &no_copy), "a frame of a move, nothing reading it");
+        assert!(depth_drawn(false, &copy), "the first frame after the move copies it");
+        assert!(depth_drawn(true, &no_copy), "the shadows, a label behind a building");
     }
 
     #[test]

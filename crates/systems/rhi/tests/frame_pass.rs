@@ -8,6 +8,8 @@ use isard_rhi::encode::{
     Attachments, Backend, ColorFormat, Commands, DepthOps, PassInto, Pipelines, RenderPass, TimedPart,
 };
 use isard_rhi::memory::{Image, TargetFormat};
+#[cfg(feature = "reflect")]
+use isard_rhi::memory::{Group, Wrap};
 use isard_rhi::pipeline::{Blend, Compare, Stencil, Step, Topology, Vertices, Winding};
 use isard_rhi::reflect::Reflected;
 
@@ -238,11 +240,87 @@ const LENGTH: &str = "
 /// `LENGTH` drawn over a target with an array of three numbers; the target's image
 #[cfg(feature = "reflect")]
 fn length_drawn<B: Backend>(backend: &B) -> Image {
-    use isard_rhi::memory::{BufferUse, Group};
+    let values = backend
+        .memory()
+        .buffer(isard_rhi::memory::BufferUse::Storage, &[0; 12]);
 
+    over_a_target(backend, LENGTH, &[(None, Group::tables(&[Some(values.object())]))])
+}
+
+/// A fragment that reads the centers of an image's texels, the image 2 × 2: from u = -0.75 and v = -0.75 in the top
+/// left corner, half an image further at each pixel
+#[cfg(feature = "reflect")]
+const WRAPPED: &str = "
+@group(0) @binding(1) var image: texture_2d<f32>;
+@group(0) @binding(2) var linear: sampler;
+@vertex fn vertex(@builtin(vertex_index) i: u32) -> @builtin(position) vec4<f32> {
+  return vec4<f32>(f32((i << 1u) & 2u) * 2.0 - 1.0, f32(i & 2u) * 2.0 - 1.0, 0.5, 1.0);
+}
+@fragment fn fragment(@builtin(position) at: vec4<f32>) -> @location(0) vec4<f32> {
+  return textureSample(image, linear, at.xy * 0.5 - 1.0);
+}";
+
+/// The texels of `WRAPPED`'s image
+#[cfg(feature = "reflect")]
+const TEXELS: [[[u8; 4]; 2]; 2] = [
+    [[255, 0, 0, 255], [0, 255, 0, 255]],
+    [[0, 0, 255, 255], [255, 255, 255, 255]],
+];
+
+/// How the image is read in the top half of the target, then in the bottom half
+#[cfg(feature = "reflect")]
+const WRAPS: [[Wrap; 2]; 2] = [[Wrap::Repeat, Wrap::Mirror], [Wrap::Clamp, Wrap::Repeat]];
+
+/// `WRAPPED` drawn over a target, the same image wrapped as `WRAPS`; the target's image
+#[cfg(feature = "reflect")]
+fn wrapped_drawn<B: Backend>(backend: &B) -> Image {
+    let image = backend
+        .memory()
+        .image(TEXELS.as_flattened().as_flattened(), (2, 2), false)
+        .unwrap();
+    let group = Group::tables(&[Some(image.object())]);
+    let [top, bottom] = WRAPS.map(|wrap| group.wrapped(wrap));
+
+    over_a_target(
+        backend,
+        WRAPPED,
+        &[
+            (Some([0, 0, SIDE, SIDE / 2]), top),
+            (Some([0, SIDE / 2, SIDE, SIDE / 2]), bottom),
+        ],
+    )
+}
+
+/// The picture of `wrapped_drawn`: each pixel the texel its wrap leads to
+#[cfg(feature = "reflect")]
+fn assert_wrapped(picture: &[u8]) {
+    // The texel of two read by each pixel along an axis: the image's own are at pixels 2 and 3
+    let texel = |wrap, pixel: usize| match wrap {
+        Wrap::Clamp => [0, 0, 0, 1, 1, 1, 1, 1][pixel],
+        Wrap::Repeat => [0, 1, 0, 1, 0, 1, 0, 1][pixel],
+        Wrap::Mirror => [1, 0, 0, 1, 1, 0, 0, 1][pixel],
+    };
+
+    for (k, drawn) in picture.as_chunks::<4>().0.iter().enumerate() {
+        let (x, y) = (k % SIDE as usize, k / SIDE as usize);
+        let [u, v] = WRAPS[y / (SIDE as usize / 2)];
+        let expected = TEXELS[texel(v, y)][texel(u, x)];
+
+        // Filtered between texels, at the center of one: a level of rounding at most
+        assert!(
+            drawn.iter().zip(expected).all(|(&a, b)| a.abs_diff(b) <= 1),
+            "pixel {x}, {y}: {drawn:?}, not {expected:?}"
+        );
+    }
+}
+
+/// `wgsl` (its `vertex` and `fragment`) drawn over a target with each group in turn, within its scissor; the target's
+/// image
+#[cfg(feature = "reflect")]
+fn over_a_target<B: Backend>(backend: &B, wgsl: &str, groups: &[(Option<[u32; 4]>, Group<'_>)]) -> Image {
     let (pipelines, memory) = (backend.pipelines(), backend.memory());
     let module = pipelines
-        .module(LENGTH, &isard_rhi::reflect::reflect(LENGTH).unwrap(), &[])
+        .module(wgsl, &isard_rhi::reflect::reflect(wgsl).unwrap(), &[])
         .unwrap();
     let screen = Vertices {
         buffers: &[],
@@ -265,7 +343,6 @@ fn length_drawn<B: Backend>(backend: &B) -> Image {
         blend: Blend::Replace,
     };
     let pipeline = pipelines.pipeline(&module, screen, target, &step).unwrap();
-    let values = memory.buffer(BufferUse::Storage, &[0; 12]);
     let image = memory.target(TargetFormat::Packed, (SIDE, SIDE)).unwrap();
     let mut commands = backend.commands().unwrap();
     let into = PassInto {
@@ -280,9 +357,12 @@ fn length_drawn<B: Backend>(backend: &B) -> Image {
 
     commands
         .pass(&into, |pass| {
-            pass.set_pipeline(&pipeline);
-            pass.bind(&module, 0, &Group::tables(&[Some(values.object())]));
-            pass.draw((0, 3), 1);
+            for (scissor, group) in groups {
+                pass.scissor(*scissor);
+                pass.set_pipeline(&pipeline);
+                pass.bind(&module, 0, group);
+                pass.draw((0, 3), 1);
+            }
         })
         .unwrap();
     backend.submit(commands).unwrap();
@@ -420,6 +500,16 @@ mod on_wgpu {
         };
 
         assert_eq!(read_back(&backend, &length_drawn(&backend))[..4], [255, 0, 0, 255]);
+    }
+
+    #[cfg(feature = "reflect")]
+    #[test]
+    fn an_image_is_read_past_its_edges_as_its_group_wraps_it() {
+        let Some(backend) = backend() else {
+            return;
+        };
+
+        assert_wrapped(&read_back(&backend, &wrapped_drawn(&backend)));
     }
 
     #[test]
@@ -561,6 +651,17 @@ mod on_metal {
         };
 
         assert_eq!(read_back(&backend, &length_drawn(&backend))[..4], [255, 0, 0, 255]);
+    }
+
+    #[cfg(feature = "reflect")]
+    #[test]
+    fn an_image_is_read_past_its_edges_as_its_group_wraps_it() {
+        let Some(backend) = Metal::headless((SIDE, SIDE)) else {
+            eprintln!("no Metal device");
+            return;
+        };
+
+        assert_wrapped(&read_back(&backend, &wrapped_drawn(&backend)));
     }
 
     #[test]

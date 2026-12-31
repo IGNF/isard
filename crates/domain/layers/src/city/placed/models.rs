@@ -139,6 +139,7 @@ impl BuiltInModel {
                 uvs: vec![0.0; corners.len() * 2].into(),
                 indices: (0..corners.len() as u32).collect(),
                 image: None,
+                wrap: Default::default(),
                 color,
                 features: None,
                 skin: None,

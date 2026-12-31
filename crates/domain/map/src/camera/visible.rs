@@ -46,7 +46,7 @@ pub fn layer_camera(camera: &Camera, view: &View) -> LayerCamera {
         zoom: camera.zoom,
         bearing: camera.bearing,
         size: (camera.width, camera.height),
-        near: view.near,
+        bias: view.depth_bias(),
         horizon: horizon(view),
     }
 }

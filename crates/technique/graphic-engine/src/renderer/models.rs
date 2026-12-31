@@ -336,7 +336,7 @@ impl DrawnModel {
         Some(Bindings::Models {
             overlay,
             primitive: Group::new(uniforms, &[None, Some(self.palette.object())]).at(draw.bindings.0 * SLOT),
-            image: Group::tables(&[image]),
+            image: Group::tables(&[image]).wrapped(primitive.wrap),
         })
     }
 }
@@ -356,6 +356,53 @@ fn vertices_of(primitive: &UploadedPrimitive, rigged: bool) -> ModelVertices {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::renderer::meshes::ReadyPrimitive;
+    use isard_rhi::memory::{Numbers, Wrap};
+
+    #[test]
+    fn a_model_s_image_wraps_as_its_primitive_says() {
+        let gpu = Numbers::default();
+        let mut mesh = UploadedMesh::new(glam::DVec3::ZERO);
+        let texture = mesh.add_texture(gpu.image(&[255; 4], (1, 1), true).unwrap(), 4);
+        let wrap = [Wrap::Mirror, Wrap::Repeat];
+
+        mesh.upload(
+            &gpu,
+            ReadyPrimitive {
+                vertices: &[0; 20],
+                indices: &[0; 6],
+                short: true,
+                features: None,
+                skin: None,
+                texture: Some(texture),
+                wrap,
+                color: [1.0; 4],
+                morph: None,
+            },
+        );
+
+        let mut model = DrawnModel::new(&gpu, mesh, None);
+        let runs = InstanceRuns {
+            seen: &[(0, 1)],
+            either: &[(0, 1)],
+        };
+
+        model.write_uniforms(&gpu, ModelLook::default());
+        model.list_draws(runs, false, |_| true);
+
+        let seen = model
+            .list()
+            .runs()
+            .flat_map(|(_, run)| run)
+            .find(|draw| matches!(draw.material, Material::Models { textured: true, .. }))
+            .expect("the primitive drawn with its image");
+        let Some(Bindings::Models { image, .. }) = model.draw_bindings(seen, Group::tables(&[])) else {
+            panic!("a model's bindings");
+        };
+
+        assert_eq!(image.wrap, wrap);
+        assert!(image.objects[0].is_some());
+    }
 
     #[test]
     fn an_instance_is_packed_in_its_strides_floats_with_its_index() {

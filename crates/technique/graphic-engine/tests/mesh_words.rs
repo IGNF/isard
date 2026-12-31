@@ -68,6 +68,7 @@ fn assert_alike(read: &Mesh, mesh: &Mesh) {
         assert_eq!(*a.uvs, *b.uvs);
         assert_eq!(*a.indices, *b.indices);
         assert_eq!(a.image, b.image);
+        assert_eq!(a.wrap, b.wrap);
         assert_eq!(a.color, b.color);
         assert_eq!(a.features.as_deref(), b.features.as_deref());
         assert_eq!(a.skin, b.skin);

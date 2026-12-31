@@ -14,7 +14,7 @@ pub mod vertices;
 use super::draw::PICK_ID_MAX;
 use crate::formats::gltf::Primitive;
 use glam::DVec3;
-use isard_rhi::memory::{Buffer, BufferUse, Gpu, Image};
+use isard_rhi::memory::{Buffer, BufferUse, Gpu, Image, Wrap};
 use vertices::Quantization;
 
 /// A primitive as decoded, ready to upload: its buffers as bytes
@@ -31,6 +31,8 @@ pub struct ReadyPrimitive<'a> {
     pub skin: Option<&'a [u8]>,
     /// The mesh's texture it reads (`UploadedMesh::add_texture`)
     pub texture: Option<usize>,
+    /// How its texture is read past its edges, along u and v
+    pub wrap: [Wrap; 2],
     /// Its material's base color, sRGB-encoded (`gltf::Primitive::color`)
     pub color: [f32; 4],
     /// Its morph targets, in a model whose clips move their weights
@@ -82,6 +84,8 @@ pub struct UploadedPrimitive {
     pub skin: Option<Buffer>,
     /// One of the mesh's `textures`
     pub texture: Option<usize>,
+    /// How its texture is read past its edges, along u and v
+    pub wrap: [Wrap; 2],
     /// Base color of its material, sRGB-encoded (`gltf::Primitive::color`)
     pub color: [f32; 4],
     /// Its morph targets
@@ -181,6 +185,7 @@ impl UploadedMesh {
             features: ready.features.map(|f| gpu.buffer(BufferUse::Vertices, f)),
             skin: ready.skin.map(|s| gpu.buffer(BufferUse::Vertices, s)),
             texture: ready.texture,
+            wrap: ready.wrap,
             color: ready.color,
             morph: ready.morph,
         });
@@ -218,6 +223,7 @@ impl UploadedMesh {
                     features: primitive.features.as_deref().map(bytemuck::cast_slice),
                     skin: skin.as_deref(),
                     texture: primitive.image.and_then(|i| textures.get(i).copied().flatten()),
+                    wrap: primitive.wrap,
                     color: primitive.color,
                     morph,
                 },
@@ -256,6 +262,7 @@ impl UploadedMesh {
                     features: primitive.features.as_deref().map(bytemuck::cast_slice),
                     skin: None,
                     texture: primitive.image.and_then(|i| textures.get(i).copied().flatten()),
+                    wrap: primitive.wrap,
                     color: [1.0; 4],
                     morph: None,
                 },
@@ -346,6 +353,7 @@ mod tests {
                 features: Some(&features),
                 skin: None,
                 texture: None,
+                wrap: Default::default(),
                 color: [1.0; 4],
                 morph: None,
             },

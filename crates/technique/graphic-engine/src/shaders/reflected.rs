@@ -1129,6 +1129,7 @@ pub fn reflected(shader: &Shader) -> Option<Reflected> {
                     1,
                     Binding::Texture(Sample::Float { filterable: true }, Dimension::D2),
                 ),
+                (3, 3, Binding::Sampler(Sampling::Linear)),
                 (3, 1, Binding::Texture(Sample::Uint, Dimension::D2)),
                 (2, 7, Binding::Storage { read_only: true }),
                 (2, 8, Binding::Storage { read_only: false }),
@@ -1147,27 +1148,27 @@ pub fn reflected(shader: &Shader) -> Option<Reflected> {
                     "fragment_depth".to_owned(),
                     vec![
                         false, false, false, false, false, false, false, false, false, false, false, false, false,
-                        false, false, false,
+                        false, false, false, false,
                     ],
                 ),
                 (
                     "vertex".to_owned(),
                     vec![
                         true, true, false, false, false, true, false, false, false, false, false, false, false, false,
-                        false, false,
+                        false, false, false,
                     ],
                 ),
                 (
                     "vertex_plain".to_owned(),
                     vec![
                         true, true, false, false, false, true, false, false, false, false, false, false, false, false,
-                        false, false,
+                        false, false, false,
                     ],
                 ),
                 (
                     "fragment".to_owned(),
                     vec![
-                        true, true, true, true, true, true, true, true, false, false, false, false, false, false,
+                        true, true, true, true, true, true, true, true, true, false, false, false, false, false, false,
                         false, false,
                     ],
                 ),
@@ -1175,91 +1176,91 @@ pub fn reflected(shader: &Shader) -> Option<Reflected> {
                     "fragment_lights".to_owned(),
                     vec![
                         true, true, true, false, false, false, false, false, false, false, false, false, false, false,
-                        false, false,
+                        false, false, false,
                     ],
                 ),
                 (
                     "vertex_point".to_owned(),
                     vec![
                         true, true, true, false, false, false, false, false, false, false, false, false, false, false,
-                        false, false,
+                        false, false, false,
                     ],
                 ),
                 (
                     "fragment_point".to_owned(),
                     vec![
                         false, true, true, false, false, false, false, false, false, false, false, false, false, false,
-                        false, false,
+                        false, false, false,
                     ],
                 ),
                 (
                     "vertex_projected".to_owned(),
                     vec![
                         false, false, true, false, false, false, false, false, false, false, false, false, false,
-                        false, false, false,
+                        false, false, false, false,
                     ],
                 ),
                 (
                     "fragment_splat".to_owned(),
                     vec![
                         false, false, false, false, false, false, false, false, false, false, false, false, false,
-                        false, false, false,
+                        false, false, false, false,
                     ],
                 ),
                 (
                     "fragment_pick".to_owned(),
                     vec![
                         true, true, false, false, false, false, false, false, false, false, false, false, false, false,
-                        false, false,
+                        false, false, false,
                     ],
                 ),
                 (
                     "fragment_clip_depth".to_owned(),
                     vec![
                         true, true, false, false, false, false, false, false, false, false, false, false, false, false,
-                        false, false,
+                        false, false, false,
                     ],
                 ),
                 (
                     "project".to_owned(),
                     vec![
-                        true, true, true, false, false, false, false, false, true, true, true, false, false, false,
-                        false, false,
+                        true, true, true, false, false, false, false, false, false, true, true, true, false, false,
+                        false, false, false,
                     ],
                 ),
                 (
                     "fragment_splat_alone".to_owned(),
                     vec![
-                        false, false, false, false, false, false, false, false, false, false, false, true, false,
-                        false, false, false,
+                        false, false, false, false, false, false, false, false, false, false, false, false, true,
+                        false, false, false, false,
                     ],
                 ),
                 (
                     "clear".to_owned(),
                     vec![
                         false, false, false, false, false, false, false, false, false, false, false, false, false,
-                        true, false, false,
+                        false, true, false, false,
                     ],
                 ),
                 (
                     "count".to_owned(),
                     vec![
-                        false, false, false, false, false, false, false, false, true, false, false, false, true, true,
-                        true, false,
+                        false, false, false, false, false, false, false, false, false, true, false, false, false, true,
+                        true, true, false,
                     ],
                 ),
                 (
                     "scan".to_owned(),
                     vec![
                         false, false, false, false, false, false, false, false, false, false, false, false, false,
-                        true, false, false,
+                        false, true, false, false,
                     ],
                 ),
                 (
                     "place".to_owned(),
                     vec![
-                        false, false, false, false, false, false, false, false, false, false, false, false, true, true,
-                        true, true,
+                        false, false, false, false, false, false, false, false, false, false, false, false, false,
+                        true, true, true, true,
                     ],
                 ),
             ],
@@ -1286,52 +1287,53 @@ pub fn reflected(shader: &Shader) -> Option<Reflected> {
                     1,
                     Binding::Texture(Sample::Float { filterable: true }, Dimension::D2),
                 ),
+                (3, 3, Binding::Sampler(Sampling::Linear)),
                 (3, 1, Binding::Texture(Sample::Uint, Dimension::D2)),
             ],
             uses: vec![
                 (
                     "fragment_depth".to_owned(),
-                    vec![false, false, false, false, false, false, false, false, false],
+                    vec![false, false, false, false, false, false, false, false, false, false],
                 ),
                 (
                     "vertex".to_owned(),
-                    vec![true, true, false, false, false, true, false, false, false],
+                    vec![true, true, false, false, false, true, false, false, false, false],
                 ),
                 (
                     "vertex_plain".to_owned(),
-                    vec![true, true, false, false, false, true, false, false, false],
+                    vec![true, true, false, false, false, true, false, false, false, false],
                 ),
                 (
                     "fragment".to_owned(),
-                    vec![true, true, true, true, true, true, true, true, false],
+                    vec![true, true, true, true, true, true, true, true, true, false],
                 ),
                 (
                     "fragment_lights".to_owned(),
-                    vec![true, true, true, false, false, false, false, false, false],
+                    vec![true, true, true, false, false, false, false, false, false, false],
                 ),
                 (
                     "vertex_point".to_owned(),
-                    vec![true, true, true, false, false, false, false, false, false],
+                    vec![true, true, true, false, false, false, false, false, false, false],
                 ),
                 (
                     "fragment_point".to_owned(),
-                    vec![false, true, true, false, false, false, false, false, false],
+                    vec![false, true, true, false, false, false, false, false, false, false],
                 ),
                 (
                     "vertex_projected".to_owned(),
-                    vec![false, false, true, false, false, false, false, false, false],
+                    vec![false, false, true, false, false, false, false, false, false, false],
                 ),
                 (
                     "fragment_splat".to_owned(),
-                    vec![false, false, false, false, false, false, false, false, false],
+                    vec![false, false, false, false, false, false, false, false, false, false],
                 ),
                 (
                     "fragment_pick".to_owned(),
-                    vec![true, true, false, false, false, false, false, false, false],
+                    vec![true, true, false, false, false, false, false, false, false, false],
                 ),
                 (
                     "fragment_clip_depth".to_owned(),
-                    vec![true, true, false, false, false, false, false, false, false],
+                    vec![true, true, false, false, false, false, false, false, false, false],
                 ),
             ],
         },
@@ -1361,13 +1363,13 @@ pub fn reflected(shader: &Shader) -> Option<Reflected> {
                 ),
                 (1, 5, Binding::Sampler(Sampling::Linear)),
                 (2, 0, Binding::Uniforms(64)),
-                (2, 1, Binding::Sampler(Sampling::Linear)),
                 (2, 2, Binding::Uniform),
                 (
                     3,
                     1,
                     Binding::Texture(Sample::Float { filterable: true }, Dimension::D2),
                 ),
+                (3, 2, Binding::Sampler(Sampling::Linear)),
             ],
             uses: vec![
                 (
@@ -1386,11 +1388,11 @@ pub fn reflected(shader: &Shader) -> Option<Reflected> {
                 ),
                 (
                     "vertex_skinned".to_owned(),
-                    vec![true, true, false, false, false, false, false, true, false, true, false],
+                    vec![true, true, false, false, false, false, false, true, true, false, false],
                 ),
                 (
                     "fragment".to_owned(),
-                    vec![true, true, false, false, true, true, true, true, true, false, true],
+                    vec![true, true, false, false, true, true, true, true, false, true, true],
                 ),
                 (
                     "fragment_pick".to_owned(),

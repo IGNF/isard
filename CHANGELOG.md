@@ -547,6 +547,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 - An XML file (KML, GPX, COLLADA, a WMTS's capabilities) not in UTF-8 is refused wherever its other bytes are, a comment
   or an attribute's name too, with the error `cannot decode input using UTF-8`: only those in what is read counted.
+- The buildings, the 3D Tiles and the relief are drawn once a frame while the camera moves, no longer twice, unless a
+  sun, a viewshed, splats, labels hidden behind the buildings, an effect or a custom layer read the scene's depth. The
+  sun's shadows and the night are not worked out for the sky nor past the ground they cover.
+- The native application on Metal holds no memory for the samples of its frames on an Apple GPU, and takes
+  `--no-antialias`, as the page's `antialias: false`, on both backends.
 
 ### Fixed
 
@@ -1115,6 +1120,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - A CRS's or an MGRS grid is fitted again when the map is resized and once it has loaded, not only when it moves.
 - The labels of a vector tile whose task failed are asked for again though the map stays still; natively, a panorama
   waiting for the relief under it is placed again at the end of its wait at the latest.
+- Over a summit, the valley below is drawn: the ground lower than the center by more than a quarter of the camera's
+  distance was cut off. The ground's fog, a share of the far plane's distance, starts further away over high ground.
+- An `orthographic` map draws the ground at the bottom of a view tilted past 70° and the top of the tall buildings seen
+  close, both cut off; its lines and labels no longer show through the buildings standing close before them.
+- A glTF texture is read past its edges as its sampler says (`wrapS`, `wrapT`: repeated by default, mirrored or
+  clamped), on the models and the 3D Tiles; its last pixels were stretched over the rest of the face.
 
 ## [2.38.1] - 2026-11-23
 

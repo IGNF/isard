@@ -2325,13 +2325,25 @@ fn effect_ids() {
 /// GPU's memory, drawn from the engine's model layer (`isard_layers::city::models::layer`) at the same instances
 #[test]
 fn models() {
+    model_picture("model", "models", Some("models_clipped"));
+}
+
+/// `tests/wgpu.rs`'s `models_repeated`: the image three times along each side of the box's faces
+#[test]
+fn models_repeated() {
+    model_picture("model_repeated", "models_repeated", None);
+}
+
+/// The model `data/pictures/<file>.glb` compared with wgpu's picture `name`, and cut by `CITY_CLIP` with its picture
+/// `clipped`, if any
+fn model_picture(file: &str, name: &str, clipped: Option<&str>) {
     let Some(renderer) = Renderer::new() else {
         let _ = writeln!(std::io::stderr(), "skipped: no Metal device");
 
         return;
     };
     let gpu = renderer.memory();
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/pictures/model.glb");
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("data/pictures/{file}.glb"));
     let bytes = std::fs::read(path).expect("wgpu's model");
     let mut mesh = isard_layers::city::models::file::decode(&bytes).expect("a model");
     let images = mesh
@@ -2367,14 +2379,16 @@ fn models() {
     let frame = frame(gpu, (&camera, &view));
 
     models.prepare(&frame);
-    compare(&renderer, &view, &[(models.list(), &models)], "models");
+    compare(&renderer, &view, &[(models.list(), &models)], name);
     // `tests/wgpu.rs`'s `models_clipped`: cut by `CITY_CLIP`, the models' pipelines the cut variant
-    compare_cut(
-        &renderer,
-        (&view, &city_clip(&view)),
-        &[(models.list(), &models)],
-        "models_clipped",
-    );
+    if let Some(clipped) = clipped {
+        compare_cut(
+            &renderer,
+            (&view, &city_clip(&view)),
+            &[(models.list(), &models)],
+            clipped,
+        );
+    }
 }
 
 /// `tests/wgpu.rs`'s `tiles3d`: a tileset of one tile (the models' file, decoded with its tile's transform), drawn from

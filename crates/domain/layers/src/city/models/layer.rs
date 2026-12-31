@@ -358,8 +358,8 @@ impl isard_map::map::layer::Layer for HeldModels {
         });
     }
 
-    fn solid(&self) -> bool {
-        true
+    fn solid(&self, _zoom: f64) -> bool {
+        self.drawn.is_some() && !self.models.instances().is_empty()
     }
 
     fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {
