@@ -5,7 +5,7 @@
 import { withPreset } from '../cartography/geoplateforme.ts';
 import { LIVE_SETTINGS } from '../generated/map/live-options.ts';
 import type { GeoMap } from '../map.ts';
-import { defaultBackground, defaultBasemap } from '../settings.ts';
+import { DEFAULTS, defaultBackground, defaultBasemap } from '../settings.ts';
 import type { GeoMapOptions } from '../types.ts';
 import { defined } from '../util/defined.ts';
 import { DEFAULT_GESTURES } from './gestures.ts';
@@ -29,7 +29,7 @@ const applyBasemap = underPreset((map, options) => {
 });
 
 export const LIVE_OPTIONS: { [K in keyof GeoMapOptions]?: Apply } = {
-  quality: (map, o) => map.setQuality(o.quality ?? 'high'),
+  quality: (map, o) => map.setQuality(o.quality ?? DEFAULTS.quality),
   // One left out goes back to its default, one given as undefined too
   gestures: (map, { gestures = {} }) => map.setGestures({ ...DEFAULT_GESTURES, ...defined(gestures) }),
   targetFrameRate: (map, o) => map.setTargetFrameRate(o.targetFrameRate),

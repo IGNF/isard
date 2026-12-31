@@ -243,12 +243,13 @@ map.on('gpulost', ({ reason, losses, restored }) =>
 | An old or weak device | `quality: 'low'` | one pixel a CSS pixel, no sun's shadows, one worker |
 | A browser without WebGPU (Chrome on Linux without Vulkan, Firefox on Linux) | [turn WebGPU on](#webgpu-on-the-computers) | isard draws through WebGPU only |
 
-`quality: 'auto'` starts at `'high'` and steps down a level each time the frames of a move stay slower than some 40 a
-second, telling it by the `'quality'` event:
+`quality: 'auto'` starts at `'high'` and draws less while the frames of a move are slow: fewer pixels first, the still
+map sharp again, then the levels, told by the `'quality'` event. It draws more again once the frames are fast
+([how it decides](./performance#quality)):
 
 ```ts
 const map = await GeoMap.create(element, { quality: 'auto', antialias: false });
-map.on('quality', ({ quality }) => console.log('drawing less:', quality));
+map.on('quality', ({ quality }) => console.log('level:', quality));
 ```
 
 To measure on your own device: `bun run perf moves` (the camera moves of the benchmark, isard against MapLibre),

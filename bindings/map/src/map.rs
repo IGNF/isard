@@ -8,6 +8,7 @@
 
 use isard_graphic_engine::renderer::frame::LayerFrame;
 use isard_graphic_engine::renderer::graph::Layering;
+use isard_graphic_engine::streaming::quality::{Change, WatchedFrame};
 use isard_map::camera::View;
 use isard_map::ground::kept::KeptAltitudes;
 use isard_map::map::layer::FrameScene;
@@ -257,8 +258,8 @@ impl MapModel {
 
     // ── Quality
 
-    /// Chooses the map's quality, `'high'`, `'medium'`, `'low'` or `'auto'` (from high, a level lower each time the
-    /// frames stay slow while the map moves): whether the level drawn changed
+    /// Chooses the map's quality, `'high'`, `'medium'`, `'low'` or `'auto'` (from high, less while the frames of the
+    /// moves are slow): whether what is drawn changed
     #[wasm_bindgen(js_name = setQuality)]
     pub fn set_quality(&mut self, level: &str) -> bool {
         self.0.quality.set(crate::quality::level(level))
@@ -271,14 +272,54 @@ impl MapModel {
         crate::quality::name(self.0.quality.level()).to_owned()
     }
 
-    /// A frame drawn at `now` (ms), the map moving or not, `interval` the least between two frames (0 for none): under
-    /// 'auto', the level it steps down to when the frames stay slow
-    #[wasm_bindgen(js_name = qualityFrame, unchecked_return_type = "'high' | 'medium' | 'low' | undefined")]
-    pub fn quality_frame(&mut self, now: f64, moving: bool, interval: f64) -> Option<String> {
-        let lower = self.0.quality.frame(now, moving, interval)?;
-
-        Some(crate::quality::name(lower).to_owned())
+    /// The highest pixel ratio drawn now (`MapQuality::pixel_ratio`)
+    #[wasm_bindgen(js_name = pixelRatio)]
+    #[must_use]
+    pub fn pixel_ratio(&self) -> f64 {
+        self.0.quality.pixel_ratio()
     }
+
+    /// A frame about to be drawn at `now` (ms), the map moving or not, `interval` the least between two frames (0 for
+    /// none), `page_ms` the time the frame before took on the main thread, `device_ratio` the device's pixel ratio:
+    /// what 'auto' changes from it on
+    #[wasm_bindgen(js_name = qualityFrame, unchecked_return_type = "'pixels' | 'level' | undefined")]
+    pub fn quality_frame(
+        &mut self,
+        now: f64,
+        moving: bool,
+        interval: f64,
+        page_ms: f64,
+        device_ratio: f64,
+    ) -> Option<String> {
+        let change = self.0.quality.frame(&WatchedFrame {
+            now,
+            moving,
+            interval,
+            page_ms,
+            device_ratio,
+        })?;
+
+        Some(
+            match change {
+                Change::Pixels => "pixels",
+                Change::Level => "level",
+            }
+            .to_owned(),
+        )
+    }
+
+    /// The time (ms) the map stands still before it is drawn sharp again (`sharpen`); undefined when it is sharp
+    #[wasm_bindgen(js_name = sharpenDelay)]
+    #[must_use]
+    pub fn sharpen_delay(&self) -> Option<f64> {
+        self.0.quality.sharpen_delay()
+    }
+
+    /// The map stands still: drawn at the device's pixel ratio until it moves
+    pub fn sharpen(&mut self) {
+        self.0.quality.sharpen();
+    }
+}
 }
 
 impl MapModel {

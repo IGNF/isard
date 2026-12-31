@@ -5,7 +5,7 @@ import type { AtmosphereOptions, ClipVolume } from '../../src/types.ts';
 import { creditsOf, FakeElement, FakeEngine, TERRAIN_CREDITS } from '../shared/fakes.ts';
 import { mapHarness } from '../shared/map-harness.ts';
 
-const { GeoMap, create, canvasOf, maps, loseDevice, restoreDevice, reported } = await mapHarness();
+const { GeoMap, create, canvasOf, frames, maps, loseDevice, restoreDevice, reported } = await mapHarness();
 const { memoryBudget, reportingFirstFailure } = await import('../../src/settings.ts');
 const { errorAskingAgain } = await import('../../src/util/fetch.ts');
 const { geoplateformeWms, geoplateformeWmts } = await import('../../src/cartography/geoplateforme.ts');
@@ -115,6 +115,40 @@ describe('options', () => {
     expect(engine.last('resize')).toEqual([800, 600, 2]);
     expect(engine.last('setSun')?.[2]).toBeCloseTo(0.35);
     expect(seen).toEqual(['medium', 'low', 'high']);
+  });
+
+  test('quality auto: a slow move drawn with fewer pixels, the still map sharp again before it is idle', async () => {
+    const { engine, map } = await create({ quality: 'auto' });
+    const start = performance.now() + 1000;
+    let idles = 0;
+
+    map.on('idle', () => {
+      idles += 1;
+    });
+    // Twenty frames a second
+    for (let i = 0; i < 20; i += 1) {
+      map.setCamera({ center: [2 + i / 100, 48] });
+      frames.run(start + i * 50);
+    }
+    expect(engine.last('resize')).toEqual([800, 600, 1]);
+    expect([canvasOf(map).width, canvasOf(map).height]).toEqual([800, 600]);
+    expect(map.getQuality()).toBe('high');
+    // The frame that finds the camera still
+    frames.run(start + 1000);
+    expect(engine.last('resize')).toEqual([800, 600, 1]);
+    expect(idles).toBe(0);
+    await Bun.sleep(300);
+    expect(engine.last('resize')).toEqual([800, 600, 2]);
+    expect([canvasOf(map).width, canvasOf(map).height]).toEqual([1600, 1200]);
+    frames.flush();
+    expect(idles).toBe(1);
+    // The next move starts with the pixels of the last
+    [0, 50, 100].forEach((ms, i) => {
+      map.setCamera({ center: [3 + i / 100, 48] });
+      frames.run(start + 5000 + ms);
+    });
+    expect(engine.last('resize')).toEqual([800, 600, 1]);
+    map.destroy();
   });
 
   test('given options are normalized', async () => {

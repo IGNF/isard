@@ -24,6 +24,8 @@ export interface FrameHost {
   interacting(): boolean;
   /** Work the page waits on for what it draws (the vector tiles cut in the workers, uploaded over frames): not idle */
   working(): boolean;
+  /** A frame starts, at the page's time `now`; the frame before took `pageMs` on the main thread */
+  starting(now: number, pageMs: number): void;
   /** The frame is drawn: what follows it (the overlays placed, the hover picking asked for at `hovered`) */
   drawn(hovered: Point | undefined): void;
 }
@@ -55,6 +57,8 @@ export class FrameLoop {
   private beatFrame = Number.NaN;
   /** A frame runs and the engine has not drawn yet: what changes now is in that frame */
   private beforeDrawing = false;
+  /** The time the last frame took on the main thread (ms), its listeners' included */
+  private pageMs = 0;
   private animation: Step | undefined;
   /** The pointer's position for the next frame */
   private hoverPoint: Point | undefined;
@@ -192,12 +196,17 @@ export class FrameLoop {
       return;
     }
     this.drawnAt = now;
+
+    const start = performance.now();
+
     try {
       this.beforeDrawing = true;
+      this.host.starting(now, this.pageMs);
       this.draw(now);
     } finally {
       // Whatever throws in a frame, the next ones are still drawn
       this.beforeDrawing = false;
+      this.pageMs = performance.now() - start;
     }
   }
 
