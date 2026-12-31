@@ -230,9 +230,9 @@ fn a_hidden_raster_is_no_longer_draped_on_the_3d_layers() {
     });
     map.0.layers.add(Box::new(draped));
 
-    let mut drapes = |map: &mut Vectors| frame(map, &gpu, (-2.03, 48.63), mask, true).1.0.len();
+    let layers_given = |map: &mut Vectors| frame(map, &gpu, (-2.03, 48.63), mask, true).1.0.len();
 
-    assert_eq!(drapes(&mut map), 1);
+    assert_eq!(layers_given(&mut map), 1);
     map.0.layers.set_visible(raster, false);
-    assert_eq!(drapes(&mut map), 0);
+    assert_eq!(layers_given(&mut map), 0);
 }

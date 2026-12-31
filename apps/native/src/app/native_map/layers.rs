@@ -20,6 +20,7 @@ use isard_layers::vector_tiles::loading::VectorTileLoading;
 use isard_layers::xyz::layer::{RasterLayer, RasterOptions};
 use isard_layers::xyz::native::Native;
 use isard_map::ground::AltitudeReference;
+use isard_map::map::failures::LayerFailures;
 use isard_map::map::layer::Layer;
 use isard_map::map::layers::Rank;
 use isard_system::platform;
@@ -95,8 +96,9 @@ impl<B: NativeBackend> NativeMap<B> {
         let layer = VectorLayer::new(self.backend.memory());
 
         let id = self.add_layer(layer);
+        let failures = LayerFailures::new(self.map_view.failures.clone(), id);
 
-        self.map_view.layered.vector_tiles.add(id);
+        self.map_view.layered.vector_tiles.add(id, failures);
 
         id
     }
