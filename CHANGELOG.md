@@ -403,6 +403,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- Hiding a whole vector layer (`setVisible(false)`) brings its basemap's labels down from the roofs to the ground; they
+  stayed at the height of buildings no longer shown.
+- The visibility, the opacity, the zooms and the filter of lines, circles, fills and volumes change without calling the
+  functions of their style again for each feature.
+- The page's own requests (a WFS followed, glyphs, services, files) fail when a server has not begun to answer after
+  30 seconds, as the native client's.
+
 - The npm package's generated files are under `dist/generated/` (`dist/wasm/*` is `dist/generated/wasm/*`). The entry
   points, the `.wasm` files and the workers keep their URLs: only a page that loads an inner file by its URL changes.
 - Setting a vector tile layer's constant opacity, its translation or an unchanged value no longer computes the tiles'
@@ -542,6 +549,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   or an attribute's name too, with the error `cannot decode input using UTF-8`: only those in what is read counted.
 
 ### Fixed
+
+- A basemap's labels go up on the roofs or down to the ground as soon as its buildings are shown, hidden, added or
+  removed; they waited for the camera to stop.
+- The street wind downloads its tiles as the other layers do: given up when the server hangs, asked again when it fails
+  a moment. One tile that fails no longer loses the whole square, and a style's PMTiles and MBTiles sources are read.
+- `followWfs` no longer asks for ever what the server refuses (a type name it does not know, HTTP 400) or answers with
+  something other than features.
+- `geoplateformeWfs`, and `geoplateforme_wfs` in Python, get every feature from a server that gives fewer in one answer
+  than the 5000 asked; they stopped after the first page.
 
 - The MGRS grid has Norway's and Svalbard's zones (31V and 32V, 31X to 37X), as the coordinates written by `toMgrs`; a
   view too wide for its step takes a coarser one instead of no lines.
