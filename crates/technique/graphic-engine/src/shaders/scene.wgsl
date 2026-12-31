@@ -54,14 +54,15 @@ fn inside(p: vec3<f32>) -> f32 {
   return 1.0 - smoothstep(0.75 * shade.area.w, shade.area.w, length(p.xy - shade.area.xy));
 }
 
-// The sun's map at a point of the local frame (in uniform control flow): whether it is lit (compared and filtered by
-// the hardware) at `offset` texels, its depth less `margin`
+// The sun's map at a point of the local frame: whether it is lit (compared and filtered by
+// the hardware) at `offset` texels, its depth less `margin`. The map has one level, read as such: no screen derivative, so
+// it is read under any branch
 fn lit(p: vec3<f32>, offset: vec2<f32>, margin: f32) -> f32 {
   let l = shade.light * vec4<f32>(p, 1.0);
   let s = l.xyz / l.w;
   let uv = vec2<f32>(s.x * 0.5 + 0.5, 0.5 - s.y * 0.5) + offset / MAP;
 
-  return textureSampleCompare(sun_map, compare, uv, s.z - margin);
+  return textureSampleCompareLevel(sun_map, compare, uv, s.z - margin);
 }
 
 // The `k`-th of the twelve directions the sky is looked at in (x, y), and the share of the reach it is looked at from:
@@ -74,8 +75,14 @@ fn sky_direction(k: i32) -> vec3<f32> {
 }
 
 // The share of the sky hidden from `p` (0 to 1), the sun's map drawn from straight above: in twelve directions
-// round it (`sky_direction`), whether something stands over the line rising from it at 30°
+// round it (`sky_direction`), whether something stands over the line rising from it at 30°; 0 past the sun's map
 fn sky_hidden(p: vec3<f32>, normal: vec3<f32>) -> f32 {
+  let faded = inside(p);
+
+  if (faded <= 0.0) {
+    return 0.0;
+  }
+
   let start = p + normal * 1.5 * shade.area.z;
   var hidden = 0.0;
 
@@ -86,13 +93,17 @@ fn sky_hidden(p: vec3<f32>, normal: vec3<f32>) -> f32 {
     hidden += 1.0 - lit(start + vec3<f32>(toward.xy * d, d * 0.577), vec2<f32>(0.0), shade.params.x);
   }
 
-  return hidden / 12.0 * inside(p);
+  return hidden / 12.0 * faded;
 }
 
-// How much shadow lies on `p`: 0 where the sun reaches it, and past the sun's map (`inside`). Its samples in uniform
-// control flow, as `sky_hidden`'s (no branch around them: WGSL takes `textureSampleCompare` in uniform control flow
-// only)
+// How much shadow lies on `p`: 0 where the sun reaches it, and past the sun's map (`inside`), which is not read there
 fn shadow(p: vec3<f32>, normal: vec3<f32>) -> f32 {
+  let faded = inside(p);
+
+  if (faded <= 0.0) {
+    return 0.0;
+  }
+
   let facing = max(abs(dot(normal, shade.sun.xyz)), 0.05);
   // The point tested is moved off its surface by a texel and a half of the sun's map, so that the surface does not
   // shade itself where the sun grazes it
@@ -111,7 +122,7 @@ fn shadow(p: vec3<f32>, normal: vec3<f32>) -> f32 {
     }
   }
 
-  return shade.params.y * (1.0 - light / 9.0) * inside(p);
+  return shade.params.y * (1.0 - light / 9.0) * faded;
 }
 
 @fragment
@@ -133,15 +144,14 @@ fn fragment(in: Out) -> @location(0) vec4<f32> {
   let shadows = shade.sun.w > 0.5;
   let night = shade.eye.w;
 
-  // Branches on the uniforms alone (their samples stay in uniform control flow): the sun's shadows, else at night
-  // the less sky, the darker
+  // The sun's shadows, else at night the less sky, the darker; the sun's map is not read for the sky
   var shaded = 0.0;
   var hidden = 0.0;
 
-  if (shadows) {
-    shaded = select(0.0, shadow(p, normal), drawn);
-  } else if (night > 0.0) {
-    hidden = select(0.0, sky_hidden(p, normal), drawn);
+  if (drawn && shadows) {
+    shaded = shadow(p, normal);
+  } else if (drawn && night > 0.0) {
+    hidden = sky_hidden(p, normal);
   }
 
   // In the sun its light's color, in the shadows the sky's, as dark as the shadows' opacity
