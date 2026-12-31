@@ -5,12 +5,13 @@
 //! - `regrid`: the tiles of a source in another grid (Lambert-93, a polar grid…) recomposed into Web Mercator tiles
 //! - `source`: the source's tiles as the quadtree the engine streams (`graphic_engine::streaming`), and a tile past
 //!   the source's deepest level, cut from its tile there (overzoom)
-//! - `layer`: a layer's style as the application changed it, what each change asks of its tiles (rules, styles, a new
-//!   cut), and its tasks (where its tiles are prepared, the style's versions, the tiles asked and restyled)
+//! - `layer`: a layer's style as the application changed it, and what each change asks of its tiles (rules, styles, a
+//!   new cut)
 //! - `drawn`: the layer drawn as geometry: its style layers' rules at each frame's zoom, its source's tree and the tile
 //!   each node holds, its draw lists into the frame and into the ground's pages
 //! - `loading`: the loading of a map's vector tile layers: their tiles streamed over their source's tree, asked of
-//!   their tasks, uploaded within the frame's budget, their labels shown
+//!   their tasks (where they are prepared, the style's versions), restyled, uploaded within the frame's budget, their
+//!   labels shown
 //! - `rules`: the rules a vector layer draws its style layers by, and which of its lines glow at night (streets)
 //! - `styles`: the styles of a tile's features, style layer after style layer, as `vectors()` draws them
 //! - `cut`: the styled features cut to the tile, in Mercator

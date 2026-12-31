@@ -247,8 +247,9 @@ impl VectorLayer {
     }
 
     /// What it draws into the ground's pages at `zoom`, the camera's `bearing` in degrees, in place of the frame (its
-    /// fills and lines: `prepare` then lists them for the pages `take_pages` gives it): its tiles, each with its serial
-    /// and its features' version, and what they are all drawn with (the rules; the bearing for a sublayer moved by
+    /// fills and lines: `prepare` then lists them for the pages `take_pages` gives it; the map calls the three in that
+    /// order at each frame, `isard_map::map::update`, `prepare_layer`): its tiles, each with its serial and its features'
+    /// version, and what they are all drawn with (the rules; the bearing for a sublayer moved by
     /// pixels of the screen). The zoom is not in it: a page is drawn at its own tile's (`tile_zoom`), once. None
     /// while it draws none (hidden, no tile)
     #[must_use]
@@ -291,7 +292,8 @@ impl VectorLayer {
         })
     }
 
-    /// The ground's pages composed this frame under it (`page_content`), for its lists to draw into
+    /// The ground's pages composed this frame under it (`page_content`), for its lists to draw into: given by the map
+    /// just before `prepare`
     pub fn take_pages(&mut self, pages: Option<&GroundPages>) {
         self.pages.take(pages);
     }
