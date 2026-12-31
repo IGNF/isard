@@ -33,7 +33,8 @@ Rust's crates are cut by layer, not by trade: **`isard-geodesy`**, **`isard-map`
 map's time, the order of its layers) and **`isard-layers`** (`crates/domain/layers`: the data the map displays, their
 state and what they prepare each frame), pure (no GPU, no browser, no I/O: their draws are lists, their GPU memory
 handles); **`isard-graphic-engine`** and **`isard-data`** (`crates/technique/`), which draw and hold features without
-knowing the trades; **`isard-rhi`** (`crates/systems/rhi`), the interface of the GPU and its backends, wgpu and Metal,
+knowing the trades' rules (the engine holds the shaders of a few, the viewshed's or the flows':
+[why](./decisions#shaders)); **`isard-rhi`** (`crates/systems/rhi`), the interface of the GPU and its backends, wgpu and Metal,
 on which the graphic engine's renderer draws the same lists and the same WGSL, the Metal one never depending on wgpu
 ([#529](https://github.com/IGNF/isard/issues/529)); **`isard-system`** (`crates/systems/system`), the ports to the rest
 of the outside (the clock, the tasks, the network, the images) and their implementations, a browser's and a native
@@ -53,7 +54,7 @@ There are no small crates such as an `isard-networks`.
 
 The layers and the map are pure (no I/O either: their state and draws given what arrived, tested in milliseconds);
 what makes things arrive is their host, behind ports a browser or a native app implements. `scripts/lint/dependency-rule.ts`
-holds them to it (`PURE`). The pictures both renderers draw of the same scenes are the
+keeps the GPU and the browser out of them (`PURE`), `scripts/lint/crate-borders.ts` the files and the network. The pictures both renderers draw of the same scenes are the
 native application's tests (`apps/native/tests/`).
 
 An **application** (`apps/<name>`, `isard-native`) is a host, not a layer: it may depend on the layers, nothing
@@ -75,7 +76,8 @@ A WebAssembly module keeps its name when the crate that builds it changes: `isar
 gains.
 
 **What keeps it true.** `scripts/lint/dependency-rule.ts`, in `bun run lint` (rule 7), which also forbids the pure crates
-the applications; the size budgets, which fail the build when a module loaded on demand grows into the engine's.
+the applications; `scripts/lint/crate-borders.ts`, which fails on a layer or the map importing the services or the
+widgets; the size budgets, which fail the build when a module loaded on demand grows into the engine's.
 
 ### 3. The folders follow the trades, with the same names everywhere
 
@@ -136,8 +138,10 @@ the trades can be read, built and tested from the bottom up.
 **What keeps it true.** `scripts/lint/trades.ts` reads every import between the trades' folders of `src/` and fails on an
 undeclared one or a cycle, naming the file; between the trades' crates, the same of their `Cargo.toml` dependencies (a
 crate is a trade's when it is among the trade's Rust places). In `crates/domain/layers/src/`, it reads the
-`crate::<module>` paths (the tests' left out) and fails on a cycle between modules. None is left; an import that
-closes one would have to be listed in `trades.json` (`cyclesLeft`) with its reason. A helper or fixture of the tests' `shared/` used by one folder only fails too: its place is there.
+`crate::<module>` paths and the trades' crates (`isard_geodesy`; the tests' left out), and fails on an import between two
+trades that is not declared, and on a cycle between modules. The imports that would close a cycle between trades cannot be
+declared: they are listed in `trades.json` (`cyclesLeft`), each with its reason, until the code moves. So a change of
+`xyz` also reaches relief, city and weather, and one of `vector_tiles` or `city` the feature layers. A helper or fixture of the tests' `shared/` used by one folder only fails too: its place is there.
 
 ### 6. Each crate in Cargo's layout, the tests beside their trade
 
@@ -193,16 +197,16 @@ that neither is written twice:
 | Widgets | `isard-widgets`: what they show, computed | none: the entry points draw them |
 | Formats | in the module of their data type (MVT, COPC, `tileset.json`, GRIB2, the tile archives) | `formats` for those without a map's meaning (glTF, COLLADA, meshopt, Draco, KTX2, TIFF, NITF's blocks, protobuf, SQLite); `isard-data::features::formats` for the feature exchange formats |
 
-Inside a crate, where the compiler checks nothing, the same direction holds: in the graphic engine, `formats`
-and `scene` never import `renderer`, and `streaming` knows only the tree (`spatial`); in the domain, `isard-map` imports
-neither the layers, the services nor the widgets.
+Inside a crate, where the compiler checks nothing, the same direction holds: in the graphic engine, `formats` and
+`spatial` import no other module, `scene` only `formats`, `streaming` only the tree (`spatial`); in the domain,
+`isard-map` imports neither the layers, the services nor the widgets.
 
 **Why.** A notion written twice drifts apart unseen; one that mixes its rules with its drawing cannot be changed by
 the person of the trade without the engine, nor the engine replaced without the trade.
 
 **What keeps it true.** The review (the skill `place-the-code` gives the questions to ask, in order);
-`scripts/lint/dependency-rule.ts` for the direction between levels, `scripts/lint/trades.ts` between the modules of
-`isard-layers`.
+`scripts/lint/dependency-rule.ts` for the direction between levels, `scripts/lint/crate-borders.ts` between the modules of
+the graphic engine and between the domain's crates, `scripts/lint/trades.ts` between the modules of `isard-layers`.
 
 ## The trades
 

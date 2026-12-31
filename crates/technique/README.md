@@ -1,9 +1,9 @@
 # Technique crates
 
-How to draw or compute, without knowing what a map is: no longitude, no date, no data
-format with a map's meaning, no MapLibre style. The grids of values (`isard-data::grids`) are the exception: their axes may
-be longitudes and latitudes. A
-technique crate depends only on the technique and the systems (`scripts/lint/dependency-rule.ts`); it receives values
+How to draw or compute, without knowing the map's rules: no reference system, no service, no date, no data format with a
+map's meaning, no MapLibre style. The space drawn in is known: the Web Mercator square and ECEF. Two modules hold
+longitudes and latitudes, the axes of their data: the grids of values (`isard-data::grids`) and the particles carried by
+them (`isard-graphic-engine::scene::flow`). Why: `docs/contribute/decisions.md`, "The criterion". A technique crate depends only on the technique and the systems (`scripts/lint/dependency-rule.ts`); it receives values
 from the domain (a light direction, a delta, typed arrays), never imports it.
 
 - [`graphic-engine`](graphic-engine/) (`isard-graphic-engine`): the engine: the generic formats (`formats`), the

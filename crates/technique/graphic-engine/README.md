@@ -1,7 +1,9 @@
 # isard-graphic-engine
 
-> **How isard draws and computes, without knowing what a map is.** No longitude, no date, no data format with a
-> map's meaning, no MapLibre style: the domain crates set its parameters, it never imports them.
+> **How isard draws and computes, without knowing the map's rules.** No reference system, no service, no date, no data
+> format with a map's meaning, no MapLibre style: the domain crates set its parameters, it never imports them. It draws in
+> the Web Mercator square and in ECEF; only the particles of a flow (`scene::flow`) hold longitudes and latitudes, the
+> axes of the field that carries them.
 
 ```sh
 cargo test -p isard-graphic-engine --all-features   # tests/shaders.rs: every WGSL module validated as WebGPU takes

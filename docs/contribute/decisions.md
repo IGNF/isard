@@ -13,10 +13,17 @@ code.
 
 ## The criterion
 
-Each notion appears once. The **technique** says how to draw or compute, without knowing what a map is (no longitude,
-no date, no data format with a map's meaning, no MapLibre style). The **domain** says what to show and by which rules: a
+Each notion appears once. The **technique** says how to draw or compute, without knowing the map's rules: no reference
+system, no service, no date, no data format with a map's meaning, no MapLibre style. The **domain** says what to show and by which rules: a
 domain module does not rewrite what the engine does, it sets its parameters. The **systems** are what touches the outside
 world (network, files, clock, threads, GPU, browser), behind ports.
+
+The technique does know the space it draws in: the Web Mercator square, from 0 to 1, for the ground and what lies on it,
+and ECEF for the 3D Tiles. Its shaders are written for these two, so another tiling of the ground would change the
+renderer, not only the domain. Two of its modules hold longitudes and latitudes, which are the axes of their data: the
+grids of values (`isard-data::grids`), and the particles of a flow (`isard_graphic_engine::scene::flow`). A particle is
+moved by a field read on such a grid, in metres a second along its east and north, and is born as often per square
+kilometre at every latitude. The projection to Mercator is given to it as a function, by the layer.
 
 ## Why Rust, and an engine of its own
 
@@ -36,10 +43,10 @@ world (network, files, clock, threads, GPU, browser), behind ports.
 |---|---|
 | **Three levels, ten crates** | `crates/domain/`, `crates/technique/`, `crates/systems/`: a crate's level is its folder, and a level depends only on itself and on those below it ([why ten](#ten-crates)). |
 | **One tree for every tiled source** | Vector tiles, rasters, relief, 3D Tiles and point clouds are all quadtrees or octrees: one `SpatialTree`, one traversal, and an adapter per format ([below](#one-tree-one-traversal)). |
-| **WebGPU only on the web** | No WebGL fallback: two renderers would mean two versions of every shader and pass, and a compute pass usable by one of them only. The known cost is Firefox on Linux, where WebGPU is still behind `dom.webgpu.enabled` in release builds. |
+| **WebGPU only on the web** | No WebGL fallback: two renderers would mean two versions of every shader and pass, and a compute pass usable by one of them only. The known cost is Firefox on Linux, where WebGPU is still behind `dom.webgpu.enabled` in release builds ([turning it on](../guide/devices#firefox-on-linux-turning-webgpu-on)). |
 | **A visualization API only** | Neither the SDK nor the crates open files or take system paths: the application does its own I/O and gives isard data, or implements isard's ports. |
 | **No PROJ, no EPSG database** | `isard-geodesy` reads proj4 definitions and WKT (Lambert conic, transverse Mercator, UTM, polar stereographic) into its own projections; an application plugs proj4js for the other families. One million Lambert-93 points, natively: proj4js about 280 ms, proj4rs about 197 ms, `isard-geodesy` about 41 ms. proj-core was set aside: its 1.1 MB EPSG table is always included, and it fails without an EPSG code. |
-| **The API generated from Rust** | The public API is declared once, in Rust; the TypeScript facade, React, the web component, Python and the reference are generated from it by [wasm-facade](https://github.com/IGNF/wasm-facade) (`bun run api`): IGN's generator, which reads the `#[api(…)]` attributes of the `api.rs` files; isard's own patterns are in `scripts/build/api/`, so that one language is maintained. |
+| **The API generated from Rust** | An option, a setting, a getter or an event is declared once, in Rust; the TypeScript facade, React, the web component, Python and the reference are generated from it by [wasm-facade](https://github.com/IGNF/wasm-facade) (`bun run api`): IGN's generator, which reads the `#[api(…)]` attributes of the `api.rs` files; isard's own patterns are in `scripts/build/api/` ([how it works, and how to leave it](./generated-api)). Two languages are still maintained: the page's side is written in TypeScript ([what stays there](#what-stays-in-typescript)), the generator too, and the methods of `GeoMap` that `scripts/lint/map-surface.ts` lists as `undeclared` are not declared in Rust yet. |
 | **A replaceable renderer** | The graphics API is behind `isard-rhi`; the Metal backend, without wgpu, proves it ([below](#the-gpu-behind-an-interface)). |
 | **One name, one type** | Technical terms stay in English (draw call, frame graph, worker, upload), and two types do not share a name where a reader meets both. |
 
@@ -106,8 +113,9 @@ call per node), modelled on cesium-native's
   error of 1 CSS pixel, which is a tile refined once it covers more than 724 CSS pixels: 512·√2, halfway between two
   levels of tiles 512 CSS pixels wide.
 - **Selection on the GPU** (a compute pass over the columns, indirect draws, the requests read back a frame or two late)
-  is not done: it would be adopted only if it measured faster than the traversal on the CPU at isard's sizes, a few
-  thousand nodes loaded.
+  is not done, and has not been measured: neither its time against the traversal on the CPU at isard's sizes, a few
+  thousand nodes loaded, nor the delay of the readback in Chrome and in Firefox. It would be adopted only if it measured
+  faster.
 
 ## The frame
 
@@ -250,6 +258,11 @@ on the point tiles of a tileset too ([`Cesium3DTileset.imageryLayers`](https://g
 "glTF, B3DM, PNTS, or GeoJSON tile content"); 3DTilesRendererJS drapes on meshes only
 ([`ImageOverlayPlugin`](https://github.com/NASA-AMMOS/3DTilesRendererJS/blob/11d084ce0038a0a79fc86db747dd36e4086ed5ae/src/three/plugins/images/ImageOverlayPlugin.js)).
 
+- **A 3D layer takes one raster, and no vector style.** Its faces read the raster's own tiles, at the screen's
+  resolution, without a page composed for them. Several layers or a vector style would need such a page for each 3D
+  tile. By an estimate made on the example `ortho-city`, a page of 512 pixels a tile would be 8 times coarser than today
+  (3.1 m a texel against 0.39), and pages as sharp as today would take some 89 MB for each batch of buildings. CesiumJS's
+  `imageryLayers`, above, takes several rasters. Pages at the screen's resolution depend on issue #503.
 - **The detail follows the camera.** The tiles in view are loaded, finer ones as the camera comes near. Loads are not driven
   by the pages the screen really samples (virtual texturing, as games do it): that is issue #503.
 - **The cache.** A source keeps its tiles in a pool of 256 slots at most (`MAX_SLOTS`), the least recently drawn let go
@@ -263,9 +276,16 @@ which pages hold altitudes. A second table there would write the notion twice.
 
 ## Shaders
 
-A domain module may bring WGSL in two ways: by filling hook functions the engine publishes with fixed signatures
-(`filter_color`), and by adding passes that declare what they read and what they produce. A viewshed is a generic pass that
-renders the depth from a point, plus a hook that colors what that point sees.
+**A domain crate brings WGSL in one way: geometry with a material of its own** (`CustomMaterial`,
+`GroundMaterial`, `crates/technique/graphic-engine/src/renderer/custom.rs`), described at run time and drawn on wgpu and
+on Metal. An application's layer uses it (`isard_layers::custom`, `addShaderLayer` in the page).
+
+**Every other shader is in the graphic engine**, a trade's too. A tint over the finished frame fills the hook
+`filter_color`, whose signature is fixed (`crates/technique/graphic-engine/src/shaders/shared/filter.wgsl`), and a pass is
+a step of the frame's graph; but the shaders (`Shader`), the materials and the graph's steps (`FRAME`) are closed lists of
+the engine, so a domain crate can add to none of them. The viewshed is the example to follow: its depth pass and its tint
+are in `crates/technique/graphic-engine/src/renderer/viewshed.rs` and
+`crates/technique/graphic-engine/src/shaders/analysis/viewshed/`, its observers and their settings in `isard-analysis`.
 
 The resources a module of WGSL reads are declared beside it, never found by parsing the WGSL in the page: the web's
 engine ships no shader parser. A test checks each declaration against naga's reading of the module
@@ -316,9 +336,10 @@ lines it removes.
 ## Two exceptions in the SDK
 
 The rule is that the SDK computes nothing: `GeoMap` (`packages/typescript/src/map.ts`) keeps what the page itself owns, the
-canvas and its size, the DOM's events, the handles of the layers. Every option, setting, getter and event is declared in
-Rust and generated. `scripts/lint/map-surface.ts` holds the list of `GeoMap`'s hand-written public methods: one outside it
-fails, and so does a listed name that no longer exists.
+canvas and its size, the DOM's events, the handles of the layers. The options, settings, getters and events are declared in
+Rust and generated, but for those `scripts/lint/map-surface.ts` lists as `undeclared` (`pick`, `memory`, `report`,
+`projected`…): written by hand, they do not reach Python by themselves. The same file holds the whole list of `GeoMap`'s
+hand-written public methods: one outside it fails, and so does a listed name that no longer exists.
 
 **A map's description is compared on the page** (`map.setSpec`, `packages/typescript/src/map/description-state.ts`). In
 Rust, it would have to cross as a JSON text at each call, where the page compares a layer's data by identity. Restyling a
