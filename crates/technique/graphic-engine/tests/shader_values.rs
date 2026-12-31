@@ -368,7 +368,6 @@ fn only_round_caps_lengthen_the_dashes_of_a_style_line() {
 fn a_position_keeps_the_low_part_of_the_camera_s_offset_at_zoom_22() {
     // The world 2^31 pixels wide, the camera 2^-30 of it past the layer's offset: 2 pixels, lost if a compiler adds
     // the two parts of the camera's offset first (0.5 + 2^-30 is 0.5 in f32)
-    const UP: usize = 28;
     let view = view_with(&[(UP, &[0.0, 0.0, 1.0, 2_147_483_648.0])]);
     let mut anchor = [0.0; 32];
 

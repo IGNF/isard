@@ -59,7 +59,7 @@ fn serve_waking(window: &Window) {
 
 /// A map without a window and its window; none without a GPU (in CI a failure)
 fn map_of<B: isard_native::NativeBackend>() -> Option<(NativeMap<B>, Window)> {
-    let backend = match B::headless((WIDTH, HEIGHT)) {
+    let backend = match B::headless((WIDTH, HEIGHT), true) {
         Ok(backend) => backend,
         Err(error) => {
             no_adapter(&error);

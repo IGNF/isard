@@ -85,7 +85,7 @@ impl WgpuMap {
     pub fn headless(redraw: Rc<dyn Fn()>) -> Result<Self, String> {
         let size = (super::scenes::comparison::WIDTH, super::scenes::comparison::HEIGHT);
 
-        Ok(Self(NativeMap::new(Wgpu::headless(size)?, size, 1.0, redraw)))
+        Ok(Self(NativeMap::new(Wgpu::headless(size, true)?, size, 1.0, redraw)))
     }
 
     /// Draws a frame; whether something still loads
