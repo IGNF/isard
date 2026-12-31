@@ -1,12 +1,11 @@
 //! The images of a 3D tile's or a model's file decoded natively, as the page's decoding workers make them in a
-//! browser: on isard's decoding threads (`crate::xyz::native::set_images`), a KTX2 (Basis Universal) file transcoded
-//! as it is uploaded.
+//! browser: on isard's decoding threads (`isard_system::native::images::set_images`), a KTX2 (Basis Universal) file
+//! transcoded as it is uploaded.
 
-use crate::xyz::native::decoding_threads;
 use futures_util::future::join_all;
 use isard_graphic_engine::renderer::images::{self, MeshImage, MeshImages};
 use isard_rhi::memory::Gpu;
-use isard_system::native::images::Image;
+use isard_system::native::images::{Image, decoding_threads};
 use isard_system::{DecodeSize, ImageDecode};
 use std::rc::Rc;
 

@@ -23,8 +23,9 @@ use isard_layers::lidar::layer::{PointCloudCrs, PointCloudLayer, own_or_built_in
 use isard_layers::vector_tiles::known_styles::basemap_style;
 use isard_layers::xyz::grid::Grid;
 use isard_layers::xyz::layer::{RasterOptions, UNCLIPPED};
-use isard_layers::xyz::native::{Images, Native, set_images, set_network};
+use isard_layers::xyz::native::{Native, set_network};
 use isard_map::camera::MAX_PITCH;
+use isard_system::native::images::{Images, set_images};
 use isard_system::native::threads::Threads;
 use isard_system::native::{Network, block_on, cache_folder};
 use std::cell::Cell;

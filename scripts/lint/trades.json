@@ -104,11 +104,6 @@
       "why": "The relief's presets read the known styles' addresses, and cartography uses relief"
     },
     {
-      "from": "city",
-      "to": "xyz",
-      "why": "The models' images are decoded on the threads the native rasters hold (`decoding_threads`), and cartography uses city"
-    },
-    {
       "from": "fields",
       "to": "xyz",
       "why": "The street wind makes its vector tiles' addresses with the rasters' template, and cartography uses weather"
