@@ -168,6 +168,14 @@ impl PointCloudLayer {
                 continue;
             };
 
+            if matches!(
+                loaded,
+                Ok(Loaded::Children(_) | Loaded::Files(_) | Loaded::Vertices(_))
+            ) && self.streaming.failed_before(node)
+            {
+                self.host.recovered();
+            }
+
             match loaded {
                 Ok(Loaded::Children(bytes)) => self.receive_children(node, &bytes, now),
                 Ok(Loaded::Files(files)) => self.receive_files(node, Ok(files), now),
@@ -184,7 +192,10 @@ impl PointCloudLayer {
                     self.fail(self.url_of(node), &why);
                     self.streaming.missing(node);
                 }
-                Ok(Loaded::Refused) => self.streaming.missing(node),
+                Ok(Loaded::Refused) => {
+                    self.fail(self.url_of(node), "outside the allowed origins (`setAllowedOrigins`)");
+                    self.streaming.missing(node);
+                }
                 Ok(Loaded::Throttled) => self.streaming.throttled(node, now),
                 Err(e) => {
                     self.fail(self.url_of(node), &format!("{e}; retried"));
@@ -241,7 +252,7 @@ impl PointCloudLayer {
                 self.streaming.children_loaded(node, &*source, &children);
             }
             Err(e) => {
-                self.host.warn(&format!("isard: a point cloud's files: {e}"));
+                self.host.failed(&format!("isard: a point cloud's files: {e}"), "");
                 self.streaming.failed(node, now);
             }
         }

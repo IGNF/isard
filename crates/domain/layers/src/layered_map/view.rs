@@ -69,6 +69,8 @@ pub struct MapView<B: Backend, H: RasterHost> {
     pub swipe: Option<Swipe>,
     /// Asks the host for another frame: the host's own, given when the view is made
     pub redraw: Rc<dyn Fn()>,
+    /// Where the layers tell what they could not load; nobody listening, it goes to the console
+    pub failures: isard_map::map::failures::Failures,
     /// Device pixels per CSS pixel: 1 until the host sets it, with its output's size
     pub pixel_ratio: f64,
 }
@@ -190,6 +192,7 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
             sun_view: None,
             swipe: None,
             redraw,
+            failures: isard_map::map::failures::Failures::default(),
             pixel_ratio: 1.0,
         }
     }

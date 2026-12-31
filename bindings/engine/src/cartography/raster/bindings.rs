@@ -122,7 +122,7 @@ impl Engine {
             opacity: opacity.clamp(0.0, 1.0),
         });
 
-        if let Some((_, layer)) = self.map_view.layered.map.layers.iter_mut().find(|(i, _)| *i == id) {
+        if let Some(layer) = self.map_view.layered.map.layers.by_id_mut(id) {
             layer.set_drape(drape);
         }
     }
@@ -156,8 +156,8 @@ impl Engine {
             .layered
             .map
             .layers
-            .iter()
-            .filter_map(|(id, layer)| Some((*id, super::as_raster(&**layer)?.stats())))
+            .all()
+            .filter_map(|(id, layer)| Some((id, super::as_raster(&**layer)?.stats())))
             .chain(terrain)
             .map(|(id, stats)| {
                 crate::js::object(&[
@@ -249,6 +249,10 @@ impl Engine {
         // The orthophotos' edges read by the decoding workers (`isard_layers::xyz::blank`)
         #[cfg(target_arch = "wasm32")]
         layer.set_decoders(self.loader.clone());
+        layer.tell_failures(
+            self.map_view.layered.map.layers.next_id(),
+            self.map_view.failures.clone(),
+        );
         self.add_layer(Box::new(layer))
     }
 

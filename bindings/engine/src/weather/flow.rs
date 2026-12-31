@@ -50,8 +50,7 @@ impl Engine {
 
     /// The flow layer `id`, or the street wind layer `id`'s
     pub fn flow_mut(&mut self, id: u32) -> Option<&mut FlowLayer> {
-        let (_, layer) = self.map_view.layered.map.layers.iter_mut().find(|(i, _)| *i == id)?;
-        let layer = layer.as_any_mut()?;
+        let layer = self.map_view.layered.map.layers.by_id_mut(id)?.as_any_mut()?;
 
         if layer.is::<StreetWindLayer>() {
             return layer.downcast_mut::<StreetWindLayer>().map(|street| &mut street.flow);

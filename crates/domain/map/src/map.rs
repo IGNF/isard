@@ -15,6 +15,7 @@
 
 #[cfg(isard_api)]
 pub mod api;
+pub mod failures;
 pub mod host;
 pub mod layer;
 pub mod layers;

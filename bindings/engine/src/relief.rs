@@ -81,6 +81,7 @@ impl Engine {
         #[cfg(target_arch = "wasm32")]
         if let Some((source, _)) = &mut self.map_view.layered.map.terrain {
             source.set_decoders(self.loader.clone());
+            source.tell_failures(0, self.map_view.failures.clone());
         }
         (self.map_view.redraw)();
 

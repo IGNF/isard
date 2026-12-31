@@ -17,7 +17,7 @@ pub fn with_features<T: Layer>(
     key: Option<u32>,
     mut f: impl FnMut(&mut FeatureTables),
 ) {
-    let Some((_, layer)) = layers.iter_mut().find(|(i, _)| *i == id) else {
+    let Some(layer) = layers.by_id_mut(id) else {
         return;
     };
     let Some(scene) = layer.as_any_mut() else {

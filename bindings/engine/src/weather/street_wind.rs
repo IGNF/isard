@@ -67,7 +67,7 @@ impl Engine {
 impl Engine {
     /// Street wind layer `id`'s streets, its square solved again at the next frame
     fn street_wind_streets(&mut self, id: u32, streets: Streets) {
-        let Some((_, layer)) = self.map_view.layered.map.layers.iter_mut().find(|(i, _)| *i == id) else {
+        let Some(layer) = self.map_view.layered.map.layers.by_id_mut(id) else {
             return;
         };
         let Some(layer) = layer.as_any_mut() else {
