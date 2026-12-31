@@ -12,7 +12,7 @@ import {
   inverseMany,
   isGeographic,
 } from '../generated/geodesy/geodesy.ts';
-import type { Feature, FeatureCollection, FeatureData, Geometry, Position } from '../util/geojson.ts';
+import { type Feature, type FeatureCollection, type FeatureData, type Geometry, givenFeatures, type Position } from '../util/geojson.ts';
 import { isRecord } from '../util/guards.ts';
 
 /** The name in the legacy `crs` member of GeoJSON (`{ type: 'name', properties: { name } }`), if any */
@@ -84,13 +84,7 @@ const visit = (g: Geometry, f: (p: Position) => void): void => {
  * EPSG:2154)
  */
 export const reproject = <P>(data: FeatureData<P>, from?: CrsLike): FeatureCollection<P> => {
-  const featuresOf = (): Feature<P>[] => {
-    if (Array.isArray(data)) return data;
-    if (data.type === 'FeatureCollection') return data.features;
-
-    return [data];
-  };
-  const features = featuresOf();
+  const features = givenFeatures(data);
   const source = projectedCrs(from ?? crsOf(data));
 
   if (!source) return { type: 'FeatureCollection', features };

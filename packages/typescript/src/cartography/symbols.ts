@@ -22,6 +22,7 @@ import type { Engine, FeatureLabels } from '../generated/wasm/isard_webgpu.js';
 import { Layer } from '../layers/layers.ts';
 import { listOf, stops, styleValues } from '../style/values.ts';
 import type { LayerHost } from '../types.ts';
+import { colorOf } from '../util/color.ts';
 import { isRecord } from '../util/guards.ts';
 import type { Glyphs } from './glyphs.ts';
 import type { Icon, Icons } from './icons.ts';
@@ -207,6 +208,15 @@ const concat = (pieces: readonly Piece[]): Labels => {
  * without making the labels again */
 const LAYER_FIELDS: ReadonlySet<string> = new Set(['opacity', 'minZoom', 'maxZoom', 'visible', 'occluded']);
 
+/** Refuses a color that is the same for every label and is not a CSS color; a feature's own is black then */
+const checkColors = <P>(style: SymbolStyle<P>): void => {
+  (['color', 'haloColor', 'iconColor'] as const).forEach((option) => {
+    const color = style[option];
+
+    if (typeof color === 'string') colorOf(option, color);
+  });
+};
+
 /** Whether a change of style makes the labels again: one of its fields read per label changed */
 const relabels = <P>(before: SymbolStyle<P>, after: SymbolStyle<P>): boolean =>
   Object.keys(after).some(
@@ -259,6 +269,7 @@ export abstract class SymbolLayerBase<P = Properties> extends Layer {
 
   /** @internal `setStyle`: the layer's fields sent, the labels made again if a field read per label changed */
   protected sendStyle(engine: Engine, id: number, style: SymbolStyle<P>): void {
+    checkColors(style);
     this.sendLayer(engine, id);
     if (!this.shapedStyle || relabels(this.shapedStyle, style)) void this.update();
   }
@@ -448,6 +459,8 @@ export abstract class SymbolLayerBase<P = Properties> extends Layer {
 
   /** @internal */
   protected create(engine: Engine): number {
+    checkColors(this.style);
+
     const id = engine.addSymbols();
 
     if (this.labels) this.send(engine, id);

@@ -63,8 +63,16 @@ export const dotStyle = <P>(options: DotOptions<P>): DotStyle<P> => {
 export abstract class FeatureLayer<P, S extends FeatureLayerStyle<P>, D = FeatureLayerData<P>, R extends FeatureRows<P> = FeatureLayerRows<P>> extends FeatureLayerBase<P, S, D, R> {
   /** Its style; a change gives some of it */
   setStyle(style: Partial<S>): void {
-    this.style = { ...this.style, ...style };
-    if (this.id >= 0) this.sendStyle(this.map.engine, this.id, this.style);
+    const before = this.style;
+
+    this.style = { ...before, ...style };
+    try {
+      if (this.id >= 0) this.sendStyle(this.map.engine, this.id, this.style);
+    } catch (error) {
+      // Refused: the one drawn stays
+      this.style = before;
+      throw error;
+    }
     this.map.requestRender();
   }
 
@@ -274,8 +282,16 @@ export class MarkLayer<P = Properties> extends MarkLayerBase<P> {
 
   /** Its style; a change gives some of it */
   setStyle(style: Partial<MarkStyle<P>>): void {
-    this.style = { ...this.style, ...style };
-    if (this.id >= 0) this.sendStyle(this.map.engine, this.id, this.style);
+    const before = this.style;
+
+    this.style = { ...before, ...style };
+    try {
+      if (this.id >= 0) this.sendStyle(this.map.engine, this.id, this.style);
+    } catch (error) {
+      // Refused: the one drawn stays
+      this.style = before;
+      throw error;
+    }
     this.map.requestRender();
   }
 
@@ -683,12 +699,12 @@ export class PinLayer extends Layer {
   protected create(engine: Engine): number {
     const id = engine.addPins(this.creation.url, pageInverse(this.creation.inverse));
 
-    sendSize(engine, id, this.size);
-    if (this.icons !== undefined) sendIcons(engine, id, this.icons);
-    this.sendGlow(engine, id, this.glow);
-    if (this.box !== undefined) sendBox(engine, id, this.box);
-
-    return id;
+    return this.withSettings(engine, id, () => {
+      sendSize(engine, id, this.size);
+      if (this.icons !== undefined) sendIcons(engine, id, this.icons);
+      this.sendGlow(engine, id, this.glow);
+      if (this.box !== undefined) sendBox(engine, id, this.box);
+    });
   }
 }
 

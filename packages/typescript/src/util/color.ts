@@ -17,6 +17,15 @@ export const parseCssColor = (value: unknown): Rgba | undefined => {
   return r === undefined || g === undefined || b === undefined || a === undefined ? undefined : [r, g, b, a];
 };
 
+/** The CSS color `option` is given, RGBA 0-1; an error naming the option for what is not one */
+export const colorOf = (option: string, css: string): Rgba => {
+  const color = parseCssColor(css);
+
+  if (!color) throw new Error(`isard: ${option}: "${css}" is not a CSS color`);
+
+  return color;
+};
+
 /** Colors of values: `[[value, color], …]` in increasing values, linear in between */
 export type Ramp = [value: number, color: string][];
 
