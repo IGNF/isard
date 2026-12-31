@@ -23,8 +23,12 @@ frame by every user, and small losses accumulate unseen until a release is slow 
 Every other rule below is followed only in a form that costs no time: one implementation of the projections, say,
 was adopted because the batched calls were measured no slower ([The projections, once](#the-projections-once)).
 
-**What keeps it true.** The review measures every change of the drawing, the workers or the data path
-([Before merging](https://github.com/IGNF/isard/blob/main/CONTRIBUTING.md#before-merging-into-main)); the build fails
+**What keeps it true.** On a pull request that touches the Rust, the Performance workflow runs the crates' benchmarks on
+main and on the branch, on the same runner, and compares the tiles a view asks for and the draws of a small scene. It
+writes what differs in the job's summary, and blocks nothing: a shared runner is noisy. Frames, GPU time and loading need
+a real machine: whoever changes the drawing, the workers or the data path measures them there with `bun run perf:main`,
+and the review reads the numbers
+([Before merging](https://github.com/IGNF/isard/blob/main/CONTRIBUTING.md#before-merging-into-main)). The build fails
 when a WebAssembly module, the package's modules or a worker grows past its budget.
 
 ### 2. The crates follow the layers

@@ -412,6 +412,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - The map's `error` event (`map.on('error')`, `onMapError` in React, `isard-error` on `<isard-map>`): a layer's tiles or
   file, the relief that could not be loaded, with the layer, the URL and the message, keys and passwords left out. Once
   for a server that is down; the console says it when nobody listens.
+- Pull requests that touch the Rust run the crates' benchmarks against main (`bun run perf:crates`, the Performance
+  workflow), with the tiles a view asks for and the draws of a small scene. The table is in the job's summary; it blocks
+  nothing.
 
 ### Changed
 
@@ -1232,14 +1235,14 @@ With `isard-react-native` and `isard-map` (Python) 2.38.0.
   true north (the map then turns and raises nothing), `isard proj-check` makes the projections' reference points
   again with PROJ and compares. `cargo run --release -p isard-tools -- reproject in.geojson out.geojson`; built and run
   in the checks (`bun run test:tools`). When to prepare and when to reproject on the fly: the guide's
-  [data prepared before the map](https://ideal-adventure-zqn6y6p.pages.github.io/guide/prepare).
+  [data prepared before the map](https://ignf.github.io/isard/guide/prepare).
 
 - The geoid overseas (#498): the IGN's grids of Guadeloupe (and La Désirade, Les Saintes, Marie-Galante), Saint-Martin,
   Saint-Barthélemy, Martinique, French Guiana, Réunion, Mayotte and Saint Pierre and Miquelon next to RAF20, each to
   the datum of the RGE ALTI's altitudes there: the IGN relief, the 3D Tiles and point clouds in altitudes and
   `map.geoidHeight` lifted onto the ellipsoid there too (-40 m in the Antilles, +3 to +7 m in Réunion), within 0.1 m
   of the full grids. Their coverage and accuracy in the guide's
-  [French geoid](https://ideal-adventure-zqn6y6p.pages.github.io/guide/basemaps#the-french-geoid); `bun
+  [French geoid](https://ignf.github.io/isard/guide/basemaps#the-french-geoid); `bun
 scripts/geoid.ts` makes the grids again from PROJ's data, each node stored as its difference from its neighbours
   (all the grids in 11 KB gzipped, RAF20's alone took 14 KB: the engine no bigger). A relief tile out of reach of
   every grid skips the geoid.
@@ -1567,7 +1570,7 @@ With `isard-react-native` and `isard-map` (Python) 2.37.0.
   `map.add` takes it (`{ type: 'raster', url }`…), and `controls`, each by its type and the options of its class
   (`{ type: 'navigation', position: 'top-right' }`, `'scale'`, `'search'`, `'coordinates'`, `'minimap'`, `'time'`,
   `'attribution'`); `controlOf` makes a control from its description. The guide's page
-  [A map in one object](https://ideal-adventure-zqn6y6p.pages.github.io/guide/map-description).
+  [A map in one object](https://ignf.github.io/isard/guide/map-description).
 - A map's description as JSON (#478): the feature layers' styles and `filter` take MapLibre expressions of their
   features' properties as well as functions (`color: ["get", "color"]`); `map.load(spec)` adds a layer once what it
   reads is there, a feature layer's `data` as a GeoJSON file's URL and the layers read from a file or a server
@@ -3333,7 +3336,7 @@ The API made one way of doing each thing (no aliases kept: each old call → its
 - A request that fails says so as one: `isard: <url>: HTTP <status>` (six formats before), and every error and warning
   of the library begins with `isard:`.
 - The rules of adding and removing (which `add…` returns a `Promise`, which a layer at once with its `ready`) in
-  [Concepts](https://ideal-adventure-zqn6y6p.pages.github.io/guide/concepts#adding-and-removing).
+  [Concepts](https://ignf.github.io/isard/guide/concepts#adding-and-removing).
 - Inside, for readability: the basemap worker's messages in `workers/basemap/protocol.ts`, its jobs a table by work
   type; `layers/layers.ts` split into a file per layer; shared helpers (`RAD`, `metresAt`, `tileUrl`, `clamp`,
   `fetchOk`); the docs of the tree (`develop.md`, `architecture.md`) as it stands.

@@ -36,9 +36,6 @@ The commands are in [A first change](./#build-and-test). What they do not say:
   `measure`, `ortho-roofs`) draw without their buildings: their bucket allows the documentation site's origin only
   (CORS). See them on the site.
 
-**Access.** The repository and its documentation site are private to the IGNF organization on GitHub: ask for access to
-`IGNF/isard` first.
-
 ## Without a browser
 
 The same engine runs natively, and each crate can be played on its own, without a GPU:

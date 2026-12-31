@@ -1,7 +1,7 @@
 # Contributing
 
 Thank you for helping. New to the repository: read
-[A first change](https://ideal-adventure-zqn6y6p.pages.github.io/contribute/) first. It says what isard is made of, how to
+[A first change](https://ignf.github.io/isard/contribute/) first. It says what isard is made of, how to
 build it, and follows one change to the screen. This page takes a change from a branch to `main`.
 
 ## 1. An issue first, for a change of behaviour
@@ -22,13 +22,13 @@ A member of the IGNF organization pushes the branch to `origin`; anyone else, to
 
 - **The code, in the folder of its trade.** A trade imports another only as `scripts/lint/trades.json` declares; a new
   dependency is added there and said in the pull request
-  ([the rules](https://ideal-adventure-zqn6y6p.pages.github.io/contribute/domain#the-rules)). Code and comments are in
+  ([the rules](https://ignf.github.io/isard/contribute/domain#the-rules)). Code and comments are in
   English. Every public Rust item is documented, every `unsafe` justified.
 - **Its tests.** Rust unit tests are at the end of the file they test, a crate's integration tests in its `tests/`, the
   TypeScript tests in `packages/typescript/test/<trade>/`, the Python ones in `packages/python/tests/`.
 - **Its docs**: the page of the guide or of the layer, `docs/api.md` for a new method.
 - **An example**, when a new feature shows on a map
-  ([its versions](https://ideal-adventure-zqn6y6p.pages.github.io/guide/develop#the-examples-four-versions)).
+  ([its versions](https://ignf.github.io/isard/guide/develop#the-examples-four-versions)).
 - **Its line in `CHANGELOG.md`**, under `[Unreleased]`, when a user can see the change.
 
 Commit messages are in English and say what changed as a sentence: "Circles blurred at their edge (`blur`)". Format before
@@ -47,7 +47,9 @@ Three steps run on GitHub only: the fuzz targets compiled, the dependencies' lic
 materials.
 
 `bun run perf:main` is for a change of the drawing, the workers or the data path. It needs a quiet machine: it refuses to
-run beside a build or another measure ([Performance](https://ideal-adventure-zqn6y6p.pages.github.io/guide/performance)).
+run beside a build or another measure ([Performance](https://ignf.github.io/isard/guide/performance)).
+`bun run perf:crates` compares the crates' benchmarks with main's; the Performance workflow runs it on each pull request
+that touches the Rust and writes the table in its summary.
 
 The build fails when a WebAssembly module, the package or a worker grows past its size budget
 (`scripts/build/size.ts`). Raise the budget only on purpose, with a line saying why.
@@ -81,4 +83,4 @@ pull request, not left for later.
 ## Releases
 
 Raising the version and merging it to `main` is the release: how, in
-[Develop and release](https://ideal-adventure-zqn6y6p.pages.github.io/guide/develop#release).
+[Develop and release](https://ignf.github.io/isard/guide/develop#release).

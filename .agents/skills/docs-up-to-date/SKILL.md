@@ -1,12 +1,12 @@
 ---
 name: docs-up-to-date
-description: Keeps isard's documentation site (VitePress in docs/, IGNF/isard's private GitHub Pages) up to date with the code — guide and layer pages, api.md, examples and their page, sidebar, thumbnails, architecture, roadmap, changelog — then checks that it was redeployed after a merge into main. Use whenever a change touches the public API, an option, a visible behavior, an example or the architecture, before committing or in the pre-merge review, and when the user talks about the docs (« la doc »), the site or the GitHub Page.
+description: Keeps isard's documentation site (VitePress in docs/, IGNF/isard's GitHub Pages) up to date with the code — guide and layer pages, api.md, examples and their page, sidebar, thumbnails, architecture, roadmap, changelog — then checks that it was redeployed after a merge into main. Use whenever a change touches the public API, an option, a visible behavior, an example or the architecture, before committing or in the pre-merge review, and when the user talks about the docs (« la doc »), the site or the GitHub Page.
 ---
 
 # Keeping the documentation up to date
 
 The site is built from `docs/` (VitePress) by `pages.yml` when Checks passes on a push to main, and published
-on IGNF/isard's private Pages (https://ideal-adventure-zqn6y6p.pages.github.io/, GitHub login). What is on main
+on IGNF/isard's Pages (https://ignf.github.io/isard/). What is on main
 must be in the docs: a feature without its page is not finished (CONTRIBUTING, "A change" 3.).
 
 ## 1. What the change touches

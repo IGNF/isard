@@ -10,16 +10,15 @@ A WebGPU map engine for large, interactive data layers, labels and 3D Tiles.<br 
 Rust core in WebAssembly, a small TypeScript API.
 
 [![npm](https://img.shields.io/npm/v/isard?color=2f6fd1)](https://www.npmjs.com/package/isard)
-[![Documentation](https://img.shields.io/badge/docs-IGNF%2Fisard-2f6fd1)](https://ideal-adventure-zqn6y6p.pages.github.io/)
+[![Documentation](https://img.shields.io/badge/docs-IGNF%2Fisard-2f6fd1)](https://ignf.github.io/isard/)
 [![Checks](https://github.com/IGNF/isard/actions/workflows/checks.yml/badge.svg)](https://github.com/IGNF/isard/actions/workflows/checks.yml)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
 
-**[Documentation](https://ideal-adventure-zqn6y6p.pages.github.io/)** ·
-**[Examples](https://ideal-adventure-zqn6y6p.pages.github.io/examples/)** ·
-**[API](https://ideal-adventure-zqn6y6p.pages.github.io/api)** ·
+**[Documentation](https://ignf.github.io/isard/)** ·
+**[Examples](https://ignf.github.io/isard/examples/)** ·
+**[API](https://ignf.github.io/isard/api)** ·
 **[Changelog](CHANGELOG.md)**
 
-<sub>The documentation site is private to the IGNF organization: it opens after a GitHub login with access to IGNF/isard.</sub>
 
 <img src="docs/public/screenshots/hero.jpg" alt="Isard: rings drawn by a shader over the relief of the Mont Blanc, buildings colored by height, communes colored by population, the globe" />
 
@@ -35,7 +34,7 @@ Isard is built for maps where
 - 🗺️ **Basemaps and relief, worldwide.** OpenFreeMap's vector basemaps by default (OpenStreetMap data, no key), any
   MapLibre style drawn in workers with its labels above your data, raster tiles, a worldwide relief, on a globe that
   turns into Web Mercator. The Géoplateforme's data for France in one option or call: PLAN.IGN, orthophotos,
-  hillshade, the IGN relief, any WMTS, WMS or WFS layer ([Géoplateforme (IGN) data](https://ideal-adventure-zqn6y6p.pages.github.io/guide/geoplateforme)).
+  hillshade, the IGN relief, any WMTS, WMS or WFS layer ([Géoplateforme (IGN) data](https://ignf.github.io/isard/guide/geoplateforme)).
 - ⛰️ **Everything on the relief.** Lines, circles, labels and buildings stand on the ground; fills of any size
   lie on hills and valleys; your own WGSL is drawn over the ground like the basemap.
 - 🪐 **The Moon, Mars, any body.** `body: 'moon'`, `'mars'` or an ellipsoid of your own: the globe at its radius
@@ -81,36 +80,36 @@ map.addFills({
 ```
 
 That is the whole integration: the map fills its container, follows its size, handles mouse and touch and loads the
-basemap. With a bundler, see [Getting started](https://ideal-adventure-zqn6y6p.pages.github.io/guide/getting-started#with-a-bundler).
+basemap. With a bundler, see [Getting started](https://ignf.github.io/isard/guide/getting-started#with-a-bundler).
 
 ## Examples
 
-Live in the [documentation](https://ideal-adventure-zqn6y6p.pages.github.io/examples/), sources in [`examples/`](examples/).
+Live in the [documentation](https://ignf.github.io/isard/examples/), sources in [`examples/`](examples/).
 
 <table>
   <tr>
-    <td width="50%"><a href="https://ideal-adventure-zqn6y6p.pages.github.io/examples/globe"><img src="docs/public/screenshots/globe.jpg" alt="" /></a><br /><b>The globe</b><br />turning in its atmosphere, a flight to a click</td>
-    <td width="50%"><a href="https://ideal-adventure-zqn6y6p.pages.github.io/examples/basic"><img src="docs/public/screenshots/basic.jpg" alt="" /></a><br /><b>A map</b><br />the vector basemap, a marker and its popup</td>
+    <td width="50%"><a href="https://ignf.github.io/isard/examples/globe"><img src="docs/public/screenshots/globe.jpg" alt="" /></a><br /><b>The globe</b><br />turning in its atmosphere, a flight to a click</td>
+    <td width="50%"><a href="https://ignf.github.io/isard/examples/basic"><img src="docs/public/screenshots/basic.jpg" alt="" /></a><br /><b>A map</b><br />the vector basemap, a marker and its popup</td>
   </tr>
   <tr>
-    <td><a href="https://ideal-adventure-zqn6y6p.pages.github.io/examples/geojson"><img src="docs/public/screenshots/geojson.jpg" alt="" /></a><br /><b>GeoJSON layers</b><br />fills by value, outlines, labels, picking</td>
-    <td><a href="https://ideal-adventure-zqn6y6p.pages.github.io/examples/buildings"><img src="docs/public/screenshots/buildings.jpg" alt="" /></a><br /><b>Buildings</b><br />raised to their height, colored by it</td>
+    <td><a href="https://ignf.github.io/isard/examples/geojson"><img src="docs/public/screenshots/geojson.jpg" alt="" /></a><br /><b>GeoJSON layers</b><br />fills by value, outlines, labels, picking</td>
+    <td><a href="https://ignf.github.io/isard/examples/buildings"><img src="docs/public/screenshots/buildings.jpg" alt="" /></a><br /><b>Buildings</b><br />raised to their height, colored by it</td>
   </tr>
   <tr>
-    <td><a href="https://ideal-adventure-zqn6y6p.pages.github.io/examples/relief"><img src="docs/public/screenshots/relief.jpg" alt="" /></a><br /><b>Relief and a ground shader</b><br />your WGSL over the mountains</td>
-    <td><a href="https://ideal-adventure-zqn6y6p.pages.github.io/examples/network"><img src="docs/public/screenshots/network.jpg" alt="" /></a><br /><b>Travel times on hover</b><br />a network recolored at every move</td>
+    <td><a href="https://ignf.github.io/isard/examples/relief"><img src="docs/public/screenshots/relief.jpg" alt="" /></a><br /><b>Relief and a ground shader</b><br />your WGSL over the mountains</td>
+    <td><a href="https://ignf.github.io/isard/examples/network"><img src="docs/public/screenshots/network.jpg" alt="" /></a><br /><b>Travel times on hover</b><br />a network recolored at every move</td>
   </tr>
   <tr>
-    <td><a href="https://ideal-adventure-zqn6y6p.pages.github.io/examples/vector"><img src="docs/public/screenshots/vector.jpg" alt="" /></a><br /><b>Vector basemaps</b><br />OpenFreeMap's styles, a restyled subset, the water drawn as geometry</td>
-    <td><a href="https://ideal-adventure-zqn6y6p.pages.github.io/examples/tiles3d"><img src="docs/public/screenshots/tiles3d.jpg" alt="" /></a><br /><b>3D Tiles</b><br />the Lille photomesh</td>
+    <td><a href="https://ignf.github.io/isard/examples/vector"><img src="docs/public/screenshots/vector.jpg" alt="" /></a><br /><b>Vector basemaps</b><br />OpenFreeMap's styles, a restyled subset, the water drawn as geometry</td>
+    <td><a href="https://ignf.github.io/isard/examples/tiles3d"><img src="docs/public/screenshots/tiles3d.jpg" alt="" /></a><br /><b>3D Tiles</b><br />the Lille photomesh</td>
   </tr>
   <tr>
-    <td><a href="https://ideal-adventure-zqn6y6p.pages.github.io/examples/vector-3d"><img src="docs/public/screenshots/vector-3d.jpg" alt="" /></a><br /><b>A 3D vector map</b><br />Paris from a MapLibre style all as geometry: streets, raised buildings, trees, the sun's shadows</td>
-    <td><a href="https://ideal-adventure-zqn6y6p.pages.github.io/examples/wind"><img src="docs/public/screenshots/wind.jpg" alt="" /></a><br /><b>Wind</b><br />NOAA's GFS read from its GRIB2 file, particles carried by its wind through a day</td>
+    <td><a href="https://ignf.github.io/isard/examples/vector-3d"><img src="docs/public/screenshots/vector-3d.jpg" alt="" /></a><br /><b>A 3D vector map</b><br />Paris from a MapLibre style all as geometry: streets, raised buildings, trees, the sun's shadows</td>
+    <td><a href="https://ignf.github.io/isard/examples/wind"><img src="docs/public/screenshots/wind.jpg" alt="" /></a><br /><b>Wind</b><br />NOAA's GFS read from its GRIB2 file, particles carried by its wind through a day</td>
   </tr>
   <tr>
-    <td><a href="https://ideal-adventure-zqn6y6p.pages.github.io/examples/moon"><img src="docs/public/screenshots/moon.jpg" alt="" /></a><br /><b>The Moon</b><br />another body, the LRO mosaic over LOLA's relief, the Apollo sites</td>
-    <td><a href="https://ideal-adventure-zqn6y6p.pages.github.io/examples/mars"><img src="docs/public/screenshots/mars.jpg" alt="" /></a><br /><b>Mars</b><br />its thin dusty halo, the Viking mosaic over MOLA's relief, famous sites</td>
+    <td><a href="https://ignf.github.io/isard/examples/moon"><img src="docs/public/screenshots/moon.jpg" alt="" /></a><br /><b>The Moon</b><br />another body, the LRO mosaic over LOLA's relief, the Apollo sites</td>
+    <td><a href="https://ignf.github.io/isard/examples/mars"><img src="docs/public/screenshots/mars.jpg" alt="" /></a><br /><b>Mars</b><br />its thin dusty halo, the Viking mosaic over MOLA's relief, famous sites</td>
   </tr>
 </table>
 
@@ -118,41 +117,41 @@ Live in the [documentation](https://ideal-adventure-zqn6y6p.pages.github.io/exam
 
 | Layer | | |
 |---|---|---|
-| [Networks](https://ideal-adventure-zqn6y6p.pages.github.io/layers/networks) | `addNetwork` | millions of edges colored by a value per node, worked out per pixel along the edges |
-| [Lines, circles, fills](https://ideal-adventure-zqn6y6p.pages.github.io/layers/features) | `addLines`, `addCircles`, `addFills` | GeoJSON styled per feature: zoom stops, functions, values through a ramp, filters; in any CRS, KML, GPX, TopoJSON, Shapefile and CSV parsed |
-| [Labels](https://ideal-adventure-zqn6y6p.pages.github.io/layers/labels) | `addSymbols` | SDF fonts (Noto Sans by default, any glyphs), halos, along lines, collisions shared by all layers |
-| [Buildings](https://ideal-adventure-zqn6y6p.pages.github.io/layers/buildings) | `addExtrusions` | tiles or one set, colored by values or by a network's times |
-| [Ground shaders](https://ideal-adventure-zqn6y6p.pages.github.io/layers/ground) | `addGround` | your fragment shader over the ground: water depth, heat maps |
-| [Rasters](https://ideal-adventure-zqn6y6p.pages.github.io/layers/rasters) | `addRaster`, `addPmtiles` | XYZ, WMTS, WMS, PMTiles, Cloud-Optimized GeoTIFF (images, elevations, values through a ramp); in Web Mercator, or reprojected from another grid (longitudes and latitudes, Lambert-93, UTM, any CRS through proj4); or tiles drawn by your code |
-| [3D Tiles](https://ideal-adventure-zqn6y6p.pages.github.io/layers/tiles3d) | `addTiles3d` | b3dm, i3dm, cmpt, pnts, glb, external tilesets, compressed or not |
-| [glTF models](https://ideal-adventure-zqn6y6p.pages.github.io/layers/models) | `addModels` | a glTF model at many positions, instanced, on the relief, picked |
-| [Point clouds](https://ideal-adventure-zqn6y6p.pages.github.io/layers/pointclouds) | `addPointCloud` | COPC (LiDAR HD) by range requests, many files as one (VPC), EPT, Potree 1.x and 2.0, pnts and glTF points; by class, altitude, intensity, EDL |
-| [Flows](https://ideal-adventure-zqn6y6p.pages.github.io/layers/flows) | `addFlow`, `readGrids` | particles carried by a wind or a current, a model's hours along a clock, its GRIB2 and NetCDF files read in workers, the wind through a city's streets (`streetWind`) |
-| [Custom layers](https://ideal-adventure-zqn6y6p.pages.github.io/layers/custom) | `addCustomLayer` | your WebGPU or WebGL code, or a three.js scene (`isard/three`), in the map's frame, tested against its depth |
+| [Networks](https://ignf.github.io/isard/layers/networks) | `addNetwork` | millions of edges colored by a value per node, worked out per pixel along the edges |
+| [Lines, circles, fills](https://ignf.github.io/isard/layers/features) | `addLines`, `addCircles`, `addFills` | GeoJSON styled per feature: zoom stops, functions, values through a ramp, filters; in any CRS, KML, GPX, TopoJSON, Shapefile and CSV parsed |
+| [Labels](https://ignf.github.io/isard/layers/labels) | `addSymbols` | SDF fonts (Noto Sans by default, any glyphs), halos, along lines, collisions shared by all layers |
+| [Buildings](https://ignf.github.io/isard/layers/buildings) | `addExtrusions` | tiles or one set, colored by values or by a network's times |
+| [Ground shaders](https://ignf.github.io/isard/layers/ground) | `addGround` | your fragment shader over the ground: water depth, heat maps |
+| [Rasters](https://ignf.github.io/isard/layers/rasters) | `addRaster`, `addPmtiles` | XYZ, WMTS, WMS, PMTiles, Cloud-Optimized GeoTIFF (images, elevations, values through a ramp); in Web Mercator, or reprojected from another grid (longitudes and latitudes, Lambert-93, UTM, any CRS through proj4); or tiles drawn by your code |
+| [3D Tiles](https://ignf.github.io/isard/layers/tiles3d) | `addTiles3d` | b3dm, i3dm, cmpt, pnts, glb, external tilesets, compressed or not |
+| [glTF models](https://ignf.github.io/isard/layers/models) | `addModels` | a glTF model at many positions, instanced, on the relief, picked |
+| [Point clouds](https://ignf.github.io/isard/layers/pointclouds) | `addPointCloud` | COPC (LiDAR HD) by range requests, many files as one (VPC), EPT, Potree 1.x and 2.0, pnts and glTF points; by class, altitude, intensity, EDL |
+| [Flows](https://ignf.github.io/isard/layers/flows) | `addFlow`, `readGrids` | particles carried by a wind or a current, a model's hours along a clock, its GRIB2 and NetCDF files read in workers, the wind through a city's streets (`streetWind`) |
+| [Custom layers](https://ignf.github.io/isard/layers/custom) | `addCustomLayer` | your WebGPU or WebGL code, or a three.js scene (`isard/three`), in the map's frame, tested against its depth |
 
 Plus markers, popups, controls, picking within a radius, `easeTo`, `flyTo`, a sky and fog for tilted views. All in
-the [API reference](https://ideal-adventure-zqn6y6p.pages.github.io/api).
+the [API reference](https://ignf.github.io/isard/api).
 
 Local files on a map: `bun scripts/dev/viewer.ts data.geojson lidar.copc.laz tiles.pmtiles` serves the viewer
 (`apps/viewer`: files dropped or given, a layer list, a bridge any app can drive) on 127.0.0.1
-([The viewer](https://ideal-adventure-zqn6y6p.pages.github.io/guide/viewer)).
+([The viewer](https://ignf.github.io/isard/guide/viewer)).
 
 In QGIS (3.28 and 4): the **isard 3D view** plugin shows the map canvas and its layers in 3D, in a panel or the
-browser, the camera, layers and clicks in sync ([QGIS plugin](https://ideal-adventure-zqn6y6p.pages.github.io/guide/qgis)). In Jupyter:
-`pip install isard-map`, a notebook widget whose layers are your GeoDataFrames ([Python](https://ideal-adventure-zqn6y6p.pages.github.io/python/)). On a
+browser, the camera, layers and clicks in sync ([QGIS plugin](https://ignf.github.io/isard/guide/qgis)). In Jupyter:
+`pip install isard-map`, a notebook widget whose layers are your GeoDataFrames ([Python](https://ignf.github.io/isard/python/)). On a
 phone: an Expo app shows the examples, each page in a WebView
-([Mobile](https://ideal-adventure-zqn6y6p.pages.github.io/mobile/)). In a plain page, Angular or Vue: `<isard-map>`, the
-map as an HTML element (`isard/element`, [A web component](https://ideal-adventure-zqn6y6p.pages.github.io/guide/web-component)).
+([Mobile](https://ignf.github.io/isard/mobile/)). In a plain page, Angular or Vue: `<isard-map>`, the
+map as an HTML element (`isard/element`, [A web component](https://ignf.github.io/isard/guide/web-component)).
 
 ## Fast by design
 
 Geometry uploaded once and only the view drawn, values in textures, the ground composited in one pass, frames on
 demand, decoding and vector tiles in workers. The details and the measures:
-[Performance](https://ideal-adventure-zqn6y6p.pages.github.io/guide/performance).
+[Performance](https://ignf.github.io/isard/guide/performance).
 
 ## Develop
 
-To change isard, start with [A first change](https://ideal-adventure-zqn6y6p.pages.github.io/contribute/)
+To change isard, start with [A first change](https://ignf.github.io/isard/contribute/)
 ([in the repository](docs/contribute/index.md)): what it is made of, how to build and test it, one change followed to the
 screen, then where to go for each task. [CONTRIBUTING.md](CONTRIBUTING.md) takes a change to `main`.
 
@@ -165,7 +164,7 @@ By priority:
 - **P3**, later: Gaussian splats further (#253), flood maps by river section (#256), BIM further (#257).
 - **P4**, when time allows: a 3D vector map to walk through (#258), Panoramax further (#259), fluids further (#260).
 
-See [Roadmap](https://ideal-adventure-zqn6y6p.pages.github.io/guide/roadmap).
+See [Roadmap](https://ignf.github.io/isard/guide/roadmap).
 
 ## Licence
 
