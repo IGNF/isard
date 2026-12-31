@@ -1,9 +1,9 @@
 //! A mesh in one buffer of 8-byte words, for a thread or a worker to hand over in one piece (`Mesh::to_words`), read
 //! back by the engine (`Mesh::from_words`): its anchor, its primitives (positions, texture coordinates, triangles,
-//! image and its wrap, color, features, skins, morph targets), its encoded images and their media types, its points, its Gaussian
-//! splats, its rig, the features its property table lists. A model layer draws its triangles only; a 3D tile draws its
-//! points and splats too. The numbers are in the machine's own byte order: the words are read on the machine that wrote
-//! them.
+//! image and its wrap, color, features, skins, morph targets), its encoded images and their media types, its points,
+//! its Gaussian splats, its rig, the features its property table lists. A model layer draws its triangles only; a 3D
+//! tile draws its points and splats too. The numbers are in the machine's own byte order: the words are read on the
+//! machine that wrote them.
 
 use super::animation::Rig;
 use super::{Mesh, MorphTargets, Points, Primitive, Splats};

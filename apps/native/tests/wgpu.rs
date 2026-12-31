@@ -1506,8 +1506,8 @@ fn write_model(name: &str, glb: &[u8]) {
     }
 }
 
-/// A model layer (a glTF / GLB file: `Material::Models`), a textured box and a pyramid of glass: the picture Metal draws
-/// the same model to (its test `models`, from `data/pictures/model.glb`)
+/// A model layer (a glTF / GLB file: `Material::Models`), a textured box and a pyramid of glass: the picture Metal
+/// draws the same model to (its test `models`, from `data/pictures/model.glb`)
 #[test]
 fn models() {
     let Some(mut engine) = models_engine(MODEL_URL) else {

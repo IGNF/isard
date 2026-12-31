@@ -663,7 +663,8 @@ pub enum Bindings<'a> {
     Models {
         /// Its anchor over the ground and the raster draped on it (`overlay`)
         overlay: Group<'a>,
-        /// Its slot of the primitives' uniforms (its color, the feature highlighted, its glow), the palette of the model's joints (binding 2, a buffer; the backend's still one without)
+        /// Its slot of the primitives' uniforms (its color, the feature highlighted, its glow), the palette of the
+        /// model's joints (binding 2, a buffer; the backend's still one without)
         primitive: Group<'a>,
         /// Its image (binding 1, no uniforms: `Group::tables`; the backend's white texel without) and its sampler (2,
         /// the backend's), wrapping as the model says

@@ -247,8 +247,8 @@ fn length_drawn<B: Backend>(backend: &B) -> Image {
     over_a_target(backend, LENGTH, &[(None, Group::tables(&[Some(values.object())]))])
 }
 
-/// A fragment that reads the centers of an image's texels, the image 2 × 2: from u = -0.75 and v = -0.75 in the top left
-/// corner, half an image further at each pixel
+/// A fragment that reads the centers of an image's texels, the image 2 × 2: from u = -0.75 and v = -0.75 in the top
+/// left corner, half an image further at each pixel
 #[cfg(feature = "reflect")]
 const WRAPPED: &str = "
 @group(0) @binding(1) var image: texture_2d<f32>;
