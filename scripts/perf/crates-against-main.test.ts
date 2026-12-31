@@ -56,6 +56,20 @@ describe('markdown', () => {
     expect(report).toContain('**Stopped on an error**: styles (main).');
   });
 
+  test('does not say that nothing is slower when nothing was timed', () => {
+    const stopped = markdown({ ...nothing, failed: ['styles (main)', 'styles (branch)'] });
+
+    expect(stopped).toContain('**Nothing was compared.**');
+    expect(stopped).not.toContain('No benchmark slower');
+    expect(markdown({ ...nothing, unchanged: ['mvt'] })).toContain('No benchmark changed.');
+  });
+
+  test('says beside the times that some benchmarks stopped', () => {
+    const rows = compareAll(times('mvt: a tile', [2e6], [2e6]));
+
+    expect(markdown({ ...nothing, rows, failed: ['styles (main)'] })).toContain('(1 run), **but some stopped**.');
+  });
+
   test('shows how the tiles and the draws differ', () => {
     expect(markdown(nothing)).toContain('print the same');
     expect(markdown({ ...nothing, reports: '-52 tiles\n+60 tiles\n' })).toContain('```diff\n-52 tiles\n+60 tiles\n```');

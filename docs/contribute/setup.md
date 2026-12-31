@@ -27,8 +27,9 @@ The commands are in [A first change](./#build-and-test). What they do not say:
 
 - With a code assistant, run `bun run setup:agents` once: it links the assistant's folders to `.agents` (`AGENTS.md`).
 - Where SSH is blocked by a proxy, clone `https://github.com/IGNF/isard.git`.
-- `bun run dev` builds, with the benchmark's pages, then serves. `bun scripts/dev/serve.ts` only serves the last build:
-  the demo on `http://127.0.0.1:5180`, the examples on `/examples/`.
+- `bun run dev` builds, serves, then builds again what a change reaches; with `--bench`, the benchmark's pages too.
+  `bun scripts/dev/serve.ts` only serves the last build: the demo on `http://127.0.0.1:5180`, the examples on
+  `/examples/`.
 - Before the first build, an editor shows errors everywhere in the TypeScript: `packages/typescript/src/generated/` is
   made by the build and is not in git.
 - The server listens on 127.0.0.1, not `localhost`: on the IGN network, `localhost` goes through the proxy.

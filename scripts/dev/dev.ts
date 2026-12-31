@@ -43,12 +43,9 @@ const build = async (...flags: string[]): Promise<boolean> => {
   return succeeded;
 };
 
-if (!(await build())) process.exit(1);
-
-await import('./serve.ts');
-
 let changed: 'modules' | 'bundles' | undefined;
-let building = false;
+// The first build, below
+let building = true;
 
 /** Builds until no change is left, one build at a time */
 const rebuild = async (): Promise<void> => {
@@ -81,3 +78,11 @@ const watchFolders = (folders: string[], what: 'modules' | 'bundles'): void =>
 
 watchFolders(MODULES, 'modules');
 watchFolders(BUNDLES, 'bundles');
+
+if (!(await build())) process.exit(1);
+
+await import('./serve.ts');
+
+// What was saved during the first build
+building = false;
+void rebuild();

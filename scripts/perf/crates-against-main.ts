@@ -130,17 +130,30 @@ export interface Measured {
   reports: string;
 }
 
-/** The report, in Markdown: what changed first, every time folded under it */
-export const markdown = ({ rows, unchanged, failed, reports }: Measured): string => {
-  const changed = rows.filter((r) => r.verdict !== 'same');
+/** What the times say in one sentence: no verdict on what stopped, or when nothing was timed */
+const conclusion = ({ rows, unchanged, failed }: Measured): string => {
   const slower = rows.filter((r) => r.verdict === 'SLOWER').length;
+  const threshold = `${THRESHOLD * 100} %`;
+
+  if (slower) {
+    return `**${slower} of ${rows.length} benchmarks slower** by more than ${threshold}: to measure again on a quiet machine.`;
+  }
+  if (!rows.length) return failed.length || !unchanged.length ? '**Nothing was compared.**' : 'No benchmark changed.';
+
+  const timed = `No benchmark slower by more than ${threshold} (${rows.length} run)`;
+
+  return failed.length ? `${timed}, **but some stopped**.` : `${timed}.`;
+};
+
+/** The report, in Markdown: what changed first, every time folded under it */
+export const markdown = (measured: Measured): string => {
+  const { rows, unchanged, failed, reports } = measured;
+  const changed = rows.filter((r) => r.verdict !== 'same');
 
   return [
     '## The crates against main',
     '',
-    slower
-      ? `**${slower} of ${rows.length} benchmarks slower** by more than ${THRESHOLD * 100} %: to measure again on a quiet machine.`
-      : `No benchmark slower by more than ${THRESHOLD * 100} % (${rows.length} run).`,
+    conclusion(measured),
     ...(unchanged.length ? ['', `Not run, their program the same on both sides: ${unchanged.join(', ')}.`] : []),
     ...(failed.length ? ['', `**Stopped on an error**: ${failed.join(', ')}.`] : []),
     ...(changed.length ? ['', table(changed)] : []),
@@ -188,6 +201,8 @@ const build = async (side: Side, commit: string): Promise<Program[]> => {
       .text();
   const folder = join(WORK, side);
 
+  // Emptied first: macOS may kill a signed program written over another
+  rmSync(folder, { recursive: true, force: true });
   mkdirSync(folder, { recursive: true });
 
   return output
@@ -230,22 +245,25 @@ const run = async (side: Side, { name, path, cwd }: Program): Promise<Time[] | u
   });
 };
 
-/** What `isard` prints for the views and the scene compared, in one file */
-const writeReports = async (side: Side, isard: string): Promise<string> => {
+/** What `isard` prints for the views and the scene compared, in one file, and the commands that stopped on an error */
+const writeReports = async (side: Side, isard: string): Promise<{ file: string; failed: string[] }> => {
   const outputs: string[] = [];
+  const failed: string[] = [];
 
   for (const args of REPORTS) {
     // A command one side does not have prints its error, which the comparison then shows
-    const { stdout, stderr } = await $`${isard} ${args}`.cwd(TREE).nothrow().quiet();
+    const { stdout, stderr, exitCode } = await $`${isard} ${args}`.cwd(TREE).nothrow().quiet();
+    const command = `isard ${args.join(' ')}`;
 
-    outputs.push(`$ isard ${args.join(' ')}\n${stdout}${stderr}`);
+    outputs.push(`$ ${command}\n${stdout}${stderr}`);
+    if (exitCode !== 0) failed.push(`${command} (${side})`);
   }
 
   const file = join(WORK, `${side}.txt`);
 
   await Bun.write(file, outputs.join('\n'));
 
-  return file;
+  return { file, failed };
 };
 
 const programNamed = (programs: Program[], name: string): Program | undefined => programs.find((p) => p.name === name);
@@ -310,9 +328,16 @@ const main = async () => {
 
   if (!mainIsard || !branchIsard) throw new Error('`isard` not among the programs built');
 
-  const files = [await writeReports('main', mainIsard.path), await writeReports('branch', branchIsard.path)];
+  const printed = [await writeReports('main', mainIsard.path), await writeReports('branch', branchIsard.path)];
+
+  printed
+    .flatMap((side) => side.failed)
+    .forEach((command) => {
+      failed.add(command);
+    });
+
   // Exits 1 when the files differ
-  const reports = await $`git diff --no-index --no-color ${files.map((file) => basename(file))}`
+  const reports = await $`git diff --no-index --no-color ${printed.map(({ file }) => basename(file))}`
     .cwd(WORK)
     .nothrow()
     .quiet()
@@ -322,6 +347,8 @@ const main = async () => {
   const summary = process.env.GITHUB_STEP_SUMMARY;
 
   console.log(`\n${report}`);
+  // Nothing timed though something had to be: no comparison to rely on
+  if (!rows.length && measured.length) process.exitCode = 1;
   if (!summary) return;
   appendFileSync(summary, report);
 
@@ -329,6 +356,8 @@ const main = async () => {
   const slower = rows.filter((r) => r.verdict === 'SLOWER').map((r) => `${r.bench} ${percent(r.change)}`);
 
   if (slower.length) console.log(`::warning title=Benchmarks slower than main::${slower.join(', ')}`);
+  if (failed.size) console.log(`::warning title=Not compared, stopped on an error::${[...failed].join(', ')}`);
+  if (reports) console.log('::warning title=Tiles, draws or GPU memory differ from main::see the summary of the job');
 };
 
 if (import.meta.main) await main();

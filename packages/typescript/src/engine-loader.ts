@@ -323,8 +323,16 @@ const standIn = <T extends object>(answers: Partial<T>): T =>
   ) as T;
 
 /** A center as the engine reads it: a pair, or MapLibre's `{ lng, lat }` and `{ lon, lat }` */
-const pairOf = (center: LonLat | { lng?: number; lon?: number; lat: number }): LonLat =>
-  Array.isArray(center) ? center : [center.lng ?? center.lon ?? Number.NaN, center.lat];
+const pairOf = (center: LonLat | { lng?: number; lon?: number; lat: number }): LonLat => {
+  const pair: LonLat = Array.isArray(center) ? center : [center.lng ?? center.lon ?? Number.NaN, center.lat];
+
+  // Refused as the engine does: kept, the next engine would refuse it in the middle of the map's return
+  if (!pair.every(Number.isFinite)) {
+    throw new Error('isard: center: [longitude, latitude] or { lng, lat } expected, in degrees');
+  }
+
+  return pair;
+};
 
 /** The engine of a map that has none, destroyed or while its device is lost: every method a no-op returning
  * undefined, but the camera (the last one set: the next engine takes it) and the answers their callers read at once,

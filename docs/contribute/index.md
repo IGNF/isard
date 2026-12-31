@@ -91,7 +91,7 @@ Write `default = "0.5"`. This file is never compiled: a generator reads it to wr
 **2. The generated class.** Run `bun run api`. In `packages/typescript/src/generated/data/features.ts`, the function
 `circleStyle` now has `blur: 0.5`, and `CircleLayer.applyExtra` calls `engine.setCircleBlur(id, this.style.blur)`.
 
-**3. The page's side.** The generated class extends `FeatureLayerBase`, written by hand in
+**3. The page's side.** The generated classes of these layers extend `FeatureLayerBase`, written by hand in
 `packages/typescript/src/data/features.ts`. Its method `sendStyle` sends the style to the engine and calls `applyExtra`.
 
 **4. The way into Rust.** `setCircleBlur` is the function `set_circle_blur` of

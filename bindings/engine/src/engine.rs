@@ -380,6 +380,7 @@ impl Engine {
         listener: js_sys::Function,
     ) {
         self.map_view.failures.listen(Rc::new(move |failure| {
+            // It only queues the event (`GeoMap.listenToFailures`): nothing of the page's code throws here
             let _ = listener.call3(
                 &JsValue::NULL,
                 &failure.layer.into(),
