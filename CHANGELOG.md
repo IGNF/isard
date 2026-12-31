@@ -407,8 +407,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   stayed at the height of buildings no longer shown.
 - The visibility, the opacity, the zooms and the filter of lines, circles, fills and volumes change without calling the
   functions of their style again for each feature.
-- The page's own requests (a WFS followed, glyphs, services, files) fail when a server has not begun to answer after
-  30 seconds, as the native client's.
+- The page's own requests (a WFS followed, glyphs, services, files) fail when a server stays silent for 30 seconds,
+  as the native client's. A request waiting for a free connection to a server that answers others does not.
 
 - The npm package's generated files are under `dist/generated/` (`dist/wasm/*` is `dist/generated/wasm/*`). The entry
   points, the `.wasm` files and the workers keep their URLs: only a page that loads an inner file by its URL changes.
