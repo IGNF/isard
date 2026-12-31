@@ -98,7 +98,7 @@ fn meets((min, max): (DVec2, DVec2), (tile_min, tile_max): (DVec2, DVec2)) -> bo
             .any(|world| tile_min.x <= max.x + world && tile_max.x >= min.x + world)
 }
 
-/// Its list is written by the frame's scene with the map's ground (`layered_map::frame_scene::Listing::OverGround`),
+/// Its list is written by the frame's scene with the map's ground (`layered_map::view::Listing::OverGround`),
 /// not by `lists`: its draws are the ground's tiles
 impl Layer for GroundLayer {
     // Prepared with the map's ground (`prepare`)

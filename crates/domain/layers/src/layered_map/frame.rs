@@ -7,9 +7,8 @@
 //! alone knows is asked through `ViewHost`: where the frame goes, its clock and its wake-ups, the layers and the
 //! effects it draws itself, the images it holds, the things it moves before a frame.
 
-use super::frame_scene::page_nodes;
 use super::host::LayersHost;
-use super::view::{HostFrame, MapView, OwnLayers};
+use super::view::{HostFrame, MapView, OwnLayers, page_nodes};
 use crate::backdrop;
 use crate::labels::placing::Placing;
 use crate::vector_tiles::loading::StreamAt;

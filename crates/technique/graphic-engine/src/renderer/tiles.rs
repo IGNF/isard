@@ -1,6 +1,7 @@
 //! Vector tiles on the GPU, without knowing what a map is: what a tile's task made ready (`ReadyTile`: the fills'
 //! triangles, the lines' pieces and their table, the buildings' blocks, the circles, each sublayer's range of them)
-//! uploaded at the frame's upload step (the map's: `isard_layers::layered_map::frame::ViewFrame::upload`) into the buffers its draws name (`UploadedTile`); each
+//! uploaded at the frame's upload step (`isard_layers::layered_map::frame::ViewFrame::upload`) into the buffers its
+//! draws name (`UploadedTile`); each
 //! frame, a layer's draw list over its tiles in view (`list_draws`), its sublayers' rules at the frame's zoom
 //! (`sublayer_at`) and their uniforms (`SublayerSlots`, `own_slots`), from the camera's values given that frame
 //! (`TileFrame`), as `MapLibre`'s painter reads its transform.
