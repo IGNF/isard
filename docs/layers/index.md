@@ -64,6 +64,7 @@ map.setSwipe(undefined);
 
 ```python [Python]
 m.set_swipe(position=400, layers=[old])  # `old` left of x = 400 CSS pixels only
+buildings = m.js.add_extrusions(data=communes)  # the layer itself: `m.add_extrusions` returns its id
 m.set_swipe(position=400, layers=[buildings], side="right")
 m.set_swipe(None)
 ```
@@ -84,6 +85,8 @@ map.setSwipe({ position: 400, layers: [mesh2018], other: [mesh2022] });
 ```
 
 ```python [Python]
+mesh_2018 = m.js.add_tiles3d(url=url_2018)  # the layers themselves, not their ids
+mesh_2022 = m.js.add_tiles3d(url=url_2022)
 m.set_swipe(position=400, layers=[mesh_2018], other=[mesh_2022])
 ```
 

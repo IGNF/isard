@@ -148,7 +148,7 @@ about the ground under it. Its colors by altitude (`elevationRange`) and `pointC
 | | |
 |---|---|
 | `colorBy` | `'rgb'` (the default for files with colors), `'classification'` (the default otherwise), `'elevation'`, `'intensity'` |
-| `classifications` | `{ [code]: { color, visible } }` over the default classes: ASPRS, then LiDAR HD's 64 (permanent structures), 65 (artefacts, hidden), 66 (virtual points), 67 (miscellaneous buildings); the noise 7 and 18 hidden |
+| `classifications` | `{ [code]: { color, visible } }` over the default classes: ASPRS, then LiDAR HD's 64 (permanent structures), 65 (artefacts, hidden), 66 (virtual points), 67 (miscellaneous buildings); the noise 7 and 18 hidden. A new value replaces the one before whole; to change a class and keep the others: `{ ...lidar.getStyle().classifications, 6: { visible: false } }` |
 | `elevationRange`, `elevationRamp` | altitudes (metres, the file's datum) mapped onto the ramp; the file's by default |
 | `intensityRange` | intensities mapped from black to white; the bulk of the first node's by default |
 | `pointSize`, `maxPointSize` | CSS pixels (2, 4) |

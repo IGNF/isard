@@ -7,6 +7,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Breaking changes
 
+- **What was ignored is an error, told at the call**: `map.on` with an event the map does not have (`'load'`) or a
+  listener that is no function, `data` that is no GeoJSON (a URL: `map.load`), a `before` that is not on the map, a
+  camera's `center` that is no position, a date's text that is none, `GeoMap.create` without its element, and a color
+  that is not a CSS color in a style, a ramp or `background` (drawn black before).
+
 - A striped GeoTIFF whose overviews are tiled (`gdaladdo` on GDAL's default file) is refused with an error. It was
   drawn from its first overview, at half its resolution, without a word. Make it a COG: `gdal_translate -of COG in.tif
   out.tif`.
@@ -284,6 +289,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- A geometry alone is a layer's `data`, as GeoJSON allows. `GeoMap.create` takes an element's `id`. The camera reads
+  `center: { lng, lat }` and `flyTo({ center, zoom, duration })` as MapLibre writes them.
+
 - A transverse Mercator whose origin is not on the equator is read, from a proj4 definition or a `.prj`: Ireland's
   EPSG:2157, Portugal's EPSG:3763.
 - Documentation: debugging, running one test, why Rust, what stays in TypeScript.
@@ -549,6 +557,14 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   or an attribute's name too, with the error `cannot decode input using UTF-8`: only those in what is read counted.
 
 ### Fixed
+
+- A date in a JSON description (`time`, `sun: { date }`, a raster's `times`, a model's path) is read from its text:
+  `GeoMap.create(element, JSON.parse(JSON.stringify(map.toSpec())))` opens at the same time, under the same sun.
+- After `map.destroy()`, `setTime`, `getTime`, `play`, `setSun` and `setQuality` no longer throw a WebAssembly error,
+  nor does a map destroyed by one of its own listeners; adding a layer throws `isard: the map was destroyed`.
+- `gestures` changed in React or by `map.setSpec` is taken.
+- A layer whose first style is refused is not left drawn, and a refused `setStyle` leaves the style as it was.
+- Python: a layer's id given where the layer is expected (`set_swipe(layers=…)`, `before=…`) raises `TypeError`.
 
 - A basemap's labels go up on the roofs or down to the ground as soon as its buildings are shown, hidden, added or
   removed; they waited for the camera to stop.

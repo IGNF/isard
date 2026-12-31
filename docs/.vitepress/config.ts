@@ -29,6 +29,7 @@ const guide = [
       { text: 'Getting started', link: '/guide/getting-started' },
       { text: 'Concepts', link: '/guide/concepts' },
       { text: 'A map in one object', link: '/guide/map-description' },
+      { text: 'Coming from MapLibre', link: '/guide/from-maplibre' },
       { text: 'A web component', link: '/guide/web-component' },
       { text: 'Immersive views', link: '/guide/xr' },
     ],
