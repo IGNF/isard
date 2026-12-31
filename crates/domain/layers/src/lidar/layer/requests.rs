@@ -196,7 +196,10 @@ impl PointCloudLayer {
                 // The page's rules (`setAllowedOrigins`) have said it
                 Ok(Loaded::Refused) => self.streaming.missing(node),
                 Ok(Loaded::Throttled) => {
-                    self.fail(self.url_of(node), "its server is down or asks for fewer requests; retried");
+                    self.fail(
+                        self.url_of(node),
+                        "its server is down or asks for fewer requests; retried",
+                    );
                     self.streaming.throttled(node, now);
                 }
                 Err(e) => {

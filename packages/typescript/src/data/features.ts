@@ -351,8 +351,7 @@ export abstract class FeatureLayerBase<
   }
 
   /** @internal Sends the engine the rows it waits for, if any: before the engine answers about them too. Rows a
-  function
-   * of the style throws for are refused: those the engine has stay, drawn as they were */
+   * function of the style throws for are refused: those the engine has stay, drawn as they were */
   protected sendRows(): void {
     if (!this.#rowsWait) return;
 
