@@ -82,8 +82,8 @@ impl ReliefTops {
         nearest(&self.tops, tile)
     }
 
-    /// The lowest ground under `tile` known: its own if it was loaded once (the pool may have let go of
-    /// it since), else its nearest ancestor's; None if neither ever was
+    /// The lowest ground under `tile` known: its own, else its nearest ancestor's loaded, whose ground is
+    /// drawn there meanwhile; None if neither is loaded
     #[must_use]
     pub fn lowest(&self, tile: TileId) -> Option<f64> {
         nearest(&self.lows, tile)
