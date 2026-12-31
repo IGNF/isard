@@ -7,6 +7,7 @@ import type { TaskAsked, TaskResult } from '../../decoding/tasks.ts';
 import type { Layer } from '../../layers/layers.ts';
 import type { GeoMap } from '../../map.ts';
 import type { StyleLayer } from '../../style/style.ts';
+import type { BasemapLabels } from './labels.ts';
 import type { EngineStyle } from './style.ts';
 
 /** The style layers things are placed on and their source, as the workers were told them under `key` */
@@ -23,6 +24,8 @@ export interface VectorTilesContext {
   readonly ready: Promise<EngineStyle>;
   /** Its layers, removed with it: a layer made is added to them */
   readonly layers: Set<Layer>;
+  /** Its labels: told (`refresh`) when one of its vector layers raises buildings, no longer does, or is removed */
+  readonly labels: Set<BasemapLabels>;
   /** Prefix of the names of its sprites' images among the map's icons */
   readonly iconPrefix: string;
   /** Whether it was destroyed */

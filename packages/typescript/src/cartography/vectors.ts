@@ -78,6 +78,12 @@ export abstract class VectorLayerBase extends Layer {
   private shown = true;
   /** @internal Called as the layer is shown or hidden (`setVisible`): the raster layers of its style follow it */
   readonly whenShown: (() => void)[] = [];
+  /** The style layers raising buildings (`fill-extrusion`), of those drawn */
+  private extrusions: readonly StyleLayer[] = [];
+  private raising = false;
+  /** @internal Called as the layer starts or stops raising buildings (`raisesBuildings`): the labels go up on the roofs
+   * or down to the ground */
+  readonly whenRaised: (() => void)[] = [];
   /** Whether the picking answers its features (`setPickable`) */
   private pickable = true;
   /** How many of its first style layers are drawn under the raster layers it is over (`setUnder`) */
@@ -157,6 +163,30 @@ export abstract class VectorLayerBase extends Layer {
   /** @internal A property was set: the style as changed made again when asked */
   protected propertiesChanged(): void {
     this.changedStyle = undefined;
+    this.followBuildings();
+  }
+
+  /** @internal Whether it shows raised buildings: the layer shown, and one of its `fill-extrusion` style layers too */
+  get raisesBuildings(): boolean {
+    return this.raising;
+  }
+
+  /** Works out whether it raises buildings after a change, and tells it when it differs. Only the few `fill-extrusion`
+   * layers are read: a paint property may be set at each frame */
+  private followBuildings(): void {
+    const raising =
+      this.shown &&
+      this.extrusions.some(({ id, layout }) => {
+        const { visibility } = { ...layout, ...this.propertiesSet(id).layout };
+
+        return visibility !== 'none';
+      });
+
+    if (raising === this.raising) return;
+    this.raising = raising;
+    this.whenRaised.forEach((follow) => {
+      follow();
+    });
   }
 
   /** @internal An error if the style, loaded, has no style layer `layer` drawn */
@@ -219,6 +249,8 @@ export abstract class VectorLayerBase extends Layer {
   setVectorStyle(style: VectorLayerStyleInput): void {
     this.style = style;
     this.changedStyle = undefined;
+    this.extrusions = style.layers.filter((layer) => layer.type === 'fill-extrusion');
+    this.followBuildings();
     if (this.id >= 0) this.sendStyle(this.map.engine, this.id);
     this.map.requestRender();
   }
@@ -311,6 +343,7 @@ export abstract class VectorLayerBase extends Layer {
     this.whenShown.forEach((follow) => {
       follow();
     });
+    this.followBuildings();
     this.map.requestRender();
   }
 

@@ -102,11 +102,20 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
     // As the style; the sprites that did not load are reported by `VectorTiles`
     this.sprites = hasPatterns.then((some) => (some ? context.addSprites() : undefined)).catch(() => undefined);
     context.layers.add(vector);
+
+    const refreshLabels = () => {
+      context.labels.forEach((labels) => {
+        labels.refresh();
+      });
+    };
+
+    vector.whenRaised.push(refreshLabels);
     // The engine streams the tiles once the style is known (its source's deepest level)
     this.refresh();
     context.stopWith(vector, () => {
       this.inFlight.abortAll();
       context.forgetLayerKey(this.key);
+      refreshLabels();
     });
   }
 
