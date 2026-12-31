@@ -429,9 +429,23 @@ impl Engine {
     /// for a layer removed meanwhile, whose request was aborted)
     pub(crate) fn model_failed(&mut self, id: u32, message: &str) {
         self.map_view.layered.model_files.arrived(id);
-        if let Some((source, _)) = self.model_mut(id) {
-            source.loading = false;
-            isard_system::platform::error(&format!("Model {}: {message}", source.url));
+
+        let Some((source, _)) = self.model_mut(id) else {
+            return;
+        };
+
+        source.loading = false;
+
+        let url = source.url.clone();
+        let message = format!("Model {url}: {message}");
+        let told = self.map_view.failures.tell(isard_map::map::failures::Failure {
+            layer: id,
+            message: &message,
+            url: &url,
+        });
+
+        if !told {
+            isard_system::platform::error(&message);
         }
     }
 }

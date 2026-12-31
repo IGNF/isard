@@ -36,7 +36,12 @@ export abstract class ProjectedImageBase extends Layer {
         if (this.removed) bitmap.close();
         else this.setBitmap(bitmap);
       },
-      (error: unknown) => console.warn('isard: projected image', error),
+      (error: unknown) =>
+        map.failed(
+          error,
+          { layer: this, url: typeof options.image === 'string' ? options.image : undefined },
+          (e) => console.warn('isard: projected image', e),
+        ),
     );
     this.whenRemoved.push(() => this.getBitmap()?.close());
   }
@@ -63,7 +68,9 @@ export abstract class VideoBase extends Layer {
       fetchOk(klv)
         .then((response) => response.arrayBuffer())
         .then((bytes) => this.setKlvBytes(bytes))
-        .catch((error: unknown) => console.warn('isard: video metadata', error));
+        .catch((error: unknown) =>
+          map.failed(error, { layer: this, url: klv }, (e) => console.warn('isard: video metadata', e)),
+        );
     }
   }
 

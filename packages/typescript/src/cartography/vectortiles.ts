@@ -97,7 +97,10 @@ export class VectorTiles {
     this.ready = loaded.then(({ engineStyle: _, ...said }) => said);
     // Reported once here; `ready`, the raster tiles and the labels fail with it
     this.ready.catch((error: unknown) => {
-      if (!this.destroyed) console.warn('isard: vector tiles', error);
+      if (this.destroyed) return;
+      map.failed(error, { url: typeof style === 'string' ? style : undefined }, (e) =>
+        console.warn('isard: vector tiles', e),
+      );
     });
     this.context = {
       map,
@@ -152,10 +155,21 @@ export class VectorTiles {
 
     if (this.destroyed) return;
     if (missing > 0) {
-      console.warn(`isard: ${missing} of the style's sprites not loaded, its icons and patterns missing`);
+      this.map.failed(
+        new Error(`isard: ${missing} of the style's sprites not loaded, its icons and patterns missing`),
+        {},
+        (e) => console.warn(e.message),
+      );
       this.spritesMissing = true;
     }
     this.map.icons.addSprites(this.iconPrefix, engineStyle);
+  }
+
+  /** Shows all its layers or hides them: hidden, they ask for no new tile */
+  setVisible(visible: boolean): void {
+    this.layers.forEach((layer) => {
+      layer.setVisible(visible);
+    });
   }
 
   /** Prefix of the names of its sprites' images among the map's icons */

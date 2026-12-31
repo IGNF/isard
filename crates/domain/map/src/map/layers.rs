@@ -4,6 +4,9 @@
 //! place of the application's own label. The layers themselves are the holder's (`T`: a renderer's layer, a native
 //! host's, boxed when they are of several types: `Box<dyn Layer>` is a `Layer`); the map keeps their order, their
 //! ranks and their ids.
+//!
+//! A hidden layer is set aside: what reads the layers in their order (a frame, a pick) sees the shown ones only and pays
+//! nothing for the others. It keeps its place, its id and what it holds, and is still reached by its id.
 
 use super::layer::Layer;
 
@@ -21,7 +24,12 @@ pub enum Rank {
 
 /// The map's layers in their drawing order (the first at the bottom), each with its id, and their ranks
 pub struct Layers<T> {
+    /// The layers shown, in their order
     entries: Vec<(u32, T)>,
+    /// The layers hidden (`set_visible`), in no order
+    hidden: Vec<(u32, T)>,
+    /// The ids of all of them, shown or hidden, bottom first
+    order: Vec<u32>,
     /// The ranks of the layers kept on top and of the labels; every other layer is `Rank::Other`
     ranks: Vec<(u32, Rank)>,
     /// The id the next layer added gets
@@ -32,13 +40,15 @@ impl<T> Default for Layers<T> {
     fn default() -> Self {
         Self {
             entries: Vec::new(),
+            hidden: Vec::new(),
+            order: Vec::new(),
             ranks: Vec::new(),
             next_id: 1,
         }
     }
 }
 
-/// The layers read in their order, bottom first; reordered only through `Layers`' methods
+/// The layers shown read in their order, bottom first; reordered only through `Layers`' methods
 impl<T> std::ops::Deref for Layers<T> {
     type Target = [(u32, T)];
 
@@ -60,12 +70,49 @@ impl<T> Layers<T> {
     /// Adds a layer under the layers kept on top and the labels (on top when there are none); its new id
     pub fn add(&mut self, layer: T) -> u32 {
         let id = self.next_id;
-        let under = self.first_raised().unwrap_or(self.entries.len());
+        let under = self.first_raised().unwrap_or(self.order.len());
 
         self.next_id += 1;
-        self.entries.insert(under, (id, layer));
+        self.order.insert(under, id);
+        self.show((id, layer));
 
         id
+    }
+
+    /// The id the next layer added gets
+    #[must_use]
+    pub fn next_id(&self) -> u32 {
+        self.next_id
+    }
+
+    /// Shows layer `id`, or hides it: hidden, it is out of the frame (not streamed, not drawn, not picked) and keeps
+    /// what it holds; shown again, it is back at its place. Whether that changed
+    pub fn set_visible(&mut self, id: u32, visible: bool) -> bool {
+        let from = if visible { &mut self.hidden } else { &mut self.entries };
+        let Some(index) = from.iter().position(|(i, _)| *i == id) else {
+            return false;
+        };
+        let layer = from.remove(index);
+
+        if visible {
+            self.show(layer);
+        } else {
+            self.hidden.push(layer);
+        }
+
+        true
+    }
+
+    /// Puts a layer among those shown, at the place its id has in the order
+    fn show(&mut self, layer: (u32, T)) {
+        let mut place = 0;
+
+        for id in self.order.iter().take_while(|id| **id != layer.0) {
+            if self.entries.get(place).is_some_and(|(shown, _)| shown == id) {
+                place += 1;
+            }
+        }
+        self.entries.insert(place, layer);
     }
 
     /// The rank of layer `id` (`Rank::Other` for an id not on the map)
@@ -81,7 +128,7 @@ impl<T> Layers<T> {
     /// Sets the rank of layer `id`: one of the application's labels goes on top of all; one kept on top goes under the
     /// first of the application's labels if it was over it; back to the others, it stays where it is
     pub fn set_rank(&mut self, id: u32, rank: Rank) {
-        if self.index_of(id).is_none() {
+        if !self.contains(id) {
             return;
         }
         self.ranks.retain(|(i, _)| *i != id);
@@ -94,14 +141,12 @@ impl<T> Layers<T> {
             Rank::KeptOnTop => {
                 self.ranks.push((id, rank));
 
-                let label = self.entries.iter().position(|(i, _)| self.rank(*i) == Rank::Labels);
+                let label = self.order.iter().position(|i| self.rank(*i) == Rank::Labels);
 
-                if let (Some(label), Some(index)) = (label, self.index_of(id))
-                    && label < index
+                if let (Some(label), Some(place)) = (label, self.place_of(id))
+                    && label < place
                 {
-                    let before = self.entries[label].0;
-
-                    self.move_layer(id, Some(before));
+                    self.move_layer(id, Some(self.order[label]));
                 }
             }
         }
@@ -110,18 +155,25 @@ impl<T> Layers<T> {
     /// Moves layer `id` under layer `before`, or on top of all (over the labels too) without it or when `before` is
     /// not on the map; its rank stays
     pub fn move_layer(&mut self, id: u32, before: Option<u32>) {
-        let Some(from) = self.index_of(id) else {
+        let Some(from) = self.place_of(id) else {
             return;
         };
-        let layer = self.entries.remove(from);
-        let to = before.and_then(|b| self.index_of(b)).unwrap_or(self.entries.len());
 
-        self.entries.insert(to, layer);
+        self.order.remove(from);
+
+        let to = before.and_then(|b| self.place_of(b)).unwrap_or(self.order.len());
+
+        self.order.insert(to, id);
+        if let Some(index) = self.index_of(id) {
+            let layer = self.entries.remove(index);
+
+            self.show(layer);
+        }
     }
 
     /// Moves layer `id` under all the others (a basemap, a hillshade)
     pub fn move_to_bottom(&mut self, id: u32) {
-        let bottom = self.entries.first().map(|(first, _)| *first);
+        let bottom = self.order.first().copied();
 
         if bottom != Some(id) {
             self.move_layer(id, bottom);
@@ -132,7 +184,7 @@ impl<T> Layers<T> {
     /// its engine made again after a GPU loss); the layers not in `ids` go on top, in their order
     pub fn reorder(&mut self, ids: &[u32]) {
         // Most often already in this order (the page gives it after each change): nothing to sort
-        if self.entries.len() >= ids.len() && self.entries.iter().zip(ids).all(|((id, _), i)| id == i) {
+        if self.order.starts_with(ids) {
             return;
         }
 
@@ -140,28 +192,63 @@ impl<T> Layers<T> {
         let mut places: Vec<(u32, usize)> = ids.iter().enumerate().map(|(place, &id)| (id, place)).collect();
 
         places.sort_unstable();
-        self.entries.sort_by_cached_key(|(id, _)| {
-            let first = places.partition_point(|(i, _)| i < id);
+
+        let place_of = |id: u32| {
+            let first = places.partition_point(|&(i, _)| i < id);
 
             places
                 .get(first)
-                .filter(|(i, _)| i == id)
-                .map_or(usize::MAX, |(_, place)| *place)
-        });
+                .filter(|&&(i, _)| i == id)
+                .map_or(usize::MAX, |&(_, place)| place)
+        };
+
+        // Both sorts keep the layers not in `ids` in their order: the shown ones stay in the order of all
+        self.order.sort_by_cached_key(|&id| place_of(id));
+        self.entries.sort_by_cached_key(|&(id, _)| place_of(id));
     }
 
-    /// The index of layer `id` in the drawing order
+    /// Whether layer `id` is on the map, shown or hidden
+    #[must_use]
+    pub fn contains(&self, id: u32) -> bool {
+        self.order.contains(&id)
+    }
+
+    /// The place of layer `id` among all, hidden ones too
+    fn place_of(&self, id: u32) -> Option<usize> {
+        self.order.iter().position(|&i| i == id)
+    }
+
+    /// The index of layer `id` among those shown, in the drawing order; none for a hidden one
     #[must_use]
     pub fn index_of(&self, id: u32) -> Option<usize> {
         self.entries.iter().position(|(i, _)| *i == id)
     }
 
-    /// The ids in drawing order, bottom first
+    /// The ids of all the layers, the hidden ones too, in drawing order, bottom first
     pub fn ids(&self) -> impl Iterator<Item = u32> + '_ {
-        self.entries.iter().map(|(id, _)| *id)
+        self.order.iter().copied()
     }
 
-    /// The layers to change, each with its id, in drawing order; their ids stay the map's
+    /// All the layers, the shown ones first in their order, then the hidden ones: for what concerns a layer drawn or
+    /// not (its memory, the map's time)
+    pub fn all(&self) -> impl Iterator<Item = (u32, &T)> + '_ {
+        self.entries.iter().chain(&self.hidden).map(|(id, layer)| (*id, layer))
+    }
+
+    /// All the layers to change, in the order of `all`
+    pub fn all_mut(&mut self) -> impl Iterator<Item = (u32, &mut T)> + '_ {
+        self.entries
+            .iter_mut()
+            .chain(&mut self.hidden)
+            .map(|(id, layer)| (*id, layer))
+    }
+
+    /// Layer `id` to change, shown or hidden
+    pub fn by_id_mut(&mut self, id: u32) -> Option<&mut T> {
+        self.all_mut().find(|(i, _)| *i == id).map(|(_, layer)| layer)
+    }
+
+    /// The layers shown to change, each with its id, in drawing order; their ids stay the map's
     pub fn iter_mut(&mut self) -> impl DoubleEndedIterator<Item = (u32, &mut T)> + ExactSizeIterator + '_ {
         self.entries.iter_mut().map(|(id, layer)| (*id, layer))
     }
@@ -181,17 +268,17 @@ impl<T> Layers<T> {
         Some((layer, others))
     }
 
-    /// The index of the lowest layer kept on top or label: where a new layer goes
+    /// The place of the lowest layer kept on top or label, hidden or not: where a new layer goes
     fn first_raised(&self) -> Option<usize> {
-        self.entries
+        self.order
             .iter()
-            .position(|(id, _)| self.ranks.iter().any(|(i, _)| i == id))
+            .position(|id| self.ranks.iter().any(|(i, _)| i == id))
     }
 }
 
 impl<T: Layer> Layers<T> {
-    /// The layers of `isard-layers` these are or wrap (`Layer::as_any_mut`) with their ids, in their drawing order, to
-    /// change
+    /// The layers shown, as those of `isard-layers` they are or wrap (`Layer::as_any_mut`) with their ids, in their
+    /// drawing order, to change
     pub fn layers_as_any_mut(&mut self) -> impl DoubleEndedIterator<Item = (u32, &mut dyn std::any::Any)> {
         self.iter_mut()
             .filter_map(|(id, layer)| Some((id, layer.as_any_mut()?)))
@@ -200,26 +287,26 @@ impl<T: Layer> Layers<T> {
     /// Removes layer `id`; the others let go of what they held of it (`Layer::forget`)
     pub fn remove(&mut self, id: u32) {
         self.entries.retain(|(i, _)| *i != id);
+        self.hidden.retain(|(i, _)| *i != id);
+        self.order.retain(|i| *i != id);
         self.ranks.retain(|(i, _)| *i != id);
-        for (_, layer) in &mut self.entries {
+        for (_, layer) in self.all_mut() {
             layer.forget(id);
         }
     }
 
-    /// The layer of this id if what it holds is a `S` (`Layer::as_any`: the layer itself, or what a renderer's layer
-    /// wraps)
+    /// The layer of this id, shown or hidden, if what it holds is a `S` (`Layer::as_any`: the layer itself, or what a
+    /// renderer's layer wraps)
     #[must_use]
     pub fn layer_of<S: 'static>(&self, id: u32) -> Option<&S> {
-        let (_, layer) = self.entries.iter().find(|(i, _)| *i == id)?;
+        let (_, layer) = self.all().find(|(i, _)| *i == id)?;
 
         layer.as_any()?.downcast_ref()
     }
 
     /// The layer of this id if what it holds is a `S`, to change
     pub fn layer_of_mut<S: 'static>(&mut self, id: u32) -> Option<&mut S> {
-        let (_, layer) = self.entries.iter_mut().find(|(i, _)| *i == id)?;
-
-        layer.as_any_mut()?.downcast_mut()
+        self.by_id_mut(id)?.as_any_mut()?.downcast_mut()
     }
 }
 
@@ -261,6 +348,58 @@ mod tests {
 
         assert_eq!(layers.ids().collect::<Vec<_>>(), vec![kept]);
         assert_eq!(layers[0].1.forgotten, vec![gone]);
+    }
+
+    /// The ids of the layers a frame sees
+    fn shown(layers: &Layers<Linked>) -> Vec<u32> {
+        layers.iter().map(|(id, _)| *id).collect()
+    }
+
+    #[test]
+    fn a_hidden_layer_is_out_of_the_frame_and_comes_back_at_its_place() {
+        let mut layers = Layers::default();
+        let [bottom, middle, top] = [(); 3].map(|()| layers.add(Linked::default()));
+
+        assert!(layers.set_visible(middle, false));
+        assert!(!layers.set_visible(middle, false), "already hidden");
+        assert_eq!(shown(&layers), vec![bottom, top]);
+        assert_eq!(layers.index_of(middle), None);
+        assert_eq!(layers.ids().collect::<Vec<_>>(), vec![bottom, middle, top]);
+        assert!(layers.by_id_mut(middle).is_some(), "still reached by its id");
+
+        layers.set_visible(middle, true);
+        assert_eq!(shown(&layers), vec![bottom, middle, top]);
+    }
+
+    #[test]
+    fn layers_moved_around_a_hidden_one_keep_its_place() {
+        let mut layers = Layers::default();
+        let [a, b, c] = [(); 3].map(|()| layers.add(Linked::default()));
+
+        layers.set_visible(b, false);
+        layers.move_layer(c, Some(b));
+        layers.set_visible(b, true);
+        assert_eq!(shown(&layers), vec![a, c, b]);
+
+        layers.set_visible(b, false);
+        layers.reorder(&[b, c, a]);
+        assert_eq!(shown(&layers), vec![c, a]);
+        layers.set_visible(b, true);
+        assert_eq!(shown(&layers), vec![b, c, a]);
+    }
+
+    #[test]
+    fn a_hidden_layer_forgets_a_layer_removed_and_may_be_removed_itself() {
+        let mut layers = Layers::default();
+        let [hidden, gone] = [(); 2].map(|()| layers.add(Linked::default()));
+
+        layers.set_visible(hidden, false);
+        layers.remove(gone);
+        assert_eq!(layers.by_id_mut(hidden).map(|layer| layer.forgotten.clone()), Some(vec![gone]));
+
+        layers.remove(hidden);
+        assert!(!layers.contains(hidden));
+        assert!(!layers.set_visible(hidden, true));
     }
 
     #[test]

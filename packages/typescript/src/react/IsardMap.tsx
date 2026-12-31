@@ -33,6 +33,8 @@ export interface MapEventProps {
   onLeave?: () => void;
   onClipVolume?: (event: MapEvents['clipvolume']) => void;
   onTime?: (event: MapEvents['time']) => void;
+  /** Something could not be loaded (the map's 'error'; `onError`: the map itself could not be created) */
+  onMapError?: (event: MapEvents['error']) => void;
 }
 
 const EVENT_PROPS = {
@@ -50,6 +52,7 @@ const EVENT_PROPS = {
   onLeave: 'leave',
   onClipVolume: 'clipvolume',
   onTime: 'time',
+  onMapError: 'error',
 } as const satisfies Record<keyof MapEventProps, keyof MapEvents>;
 
 export interface IsardMapProps extends Omit<GeoMapOptions, keyof Camera>, MapEventProps {

@@ -95,6 +95,7 @@ export class CustomLayer extends Layer {
   private device: GPUDevice | undefined;
   private lost = false;
   private canvas = false;
+  private visible = true;
   private readonly matrix: CustomMatrix;
 
   /** @internal */
@@ -127,7 +128,7 @@ export class CustomLayer extends Layer {
         }
       }
 
-      return engine.addCanvasLayer(this.drawCanvas, depth, pickable);
+      return this.withVisibility(engine, engine.addCanvasLayer(this.drawCanvas, depth, pickable));
     }
     if (device && device !== this.device) {
       // Once, and again on the device of a new engine (its objects gone with the old one)
@@ -143,7 +144,25 @@ export class CustomLayer extends Layer {
       }
     }
 
-    return engine.addCustomLayer(this.draw, depth, pickable);
+    return this.withVisibility(engine, engine.addCustomLayer(this.draw, depth, pickable));
+  }
+
+  /** Layer `id`, just created in `engine`, hidden if the layer is */
+  private withVisibility(engine: Engine, id: number): number {
+    if (!this.visible) engine.setLayerVisible(id, false);
+
+    return id;
+  }
+
+  /** Shows the layer or hides it: hidden, its drawing functions are not called */
+  setVisible(visible: boolean): void {
+    this.visible = visible;
+    if (this.id >= 0) this.map.engine.setLayerVisible(this.id, visible);
+    this.map.requestRender();
+  }
+
+  getVisible(): boolean {
+    return this.visible;
   }
 
   /** @internal What the application's `pick` answers at a screen point, its errors reported */

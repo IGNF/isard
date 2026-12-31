@@ -251,10 +251,10 @@ impl Engine {
             .layered
             .map
             .layers
-            .iter()
+            .all()
             .map(|(id, layer)| {
                 (
-                    *id,
+                    id,
                     as_raster(&**layer).map_or_else(|| layer.gpu_bytes(), RasterLayer::pool_bytes),
                 )
             })
@@ -350,11 +350,43 @@ impl Engine {
         self.feature_styles.retain(|&(layer, _), _| layer != id);
     }
 
+    /// Shows a layer or hides it (`Layers::set_visible`): hidden, it is not drawn, not picked, asks for no new tile, and
+    /// keeps what it holds
+    #[wasm_bindgen(js_name = setLayerVisible)]
+    pub fn set_layer_visible(&mut self, id: u32, visible: bool) {
+        if self.map_view.layered.map.layers.set_visible(id, visible) {
+            (self.map_view.redraw)();
+        }
+    }
+
     /// Puts the layers in the order of `ids` (bottom first): the order the page keeps across its engines
     /// (`MapModel`, the map module's); the layers not in it go on top
     #[wasm_bindgen(js_name = setLayerOrder)]
     pub fn set_layer_order(&mut self, ids: &[u32]) {
         self.map_view.layered.map.layers.reorder(ids);
+    }
+}
+
+/// The web adapter's export: the layers' failures told to the page
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+impl Engine {
+    /// `listener` is told what a layer could not load: its id (0: the relief), the failure, the URL as the page gave it;
+    /// an outage of a layer's server once. The engine is busy meanwhile: the listener must not call it
+    #[wasm_bindgen(js_name = setFailureListener)]
+    pub fn set_failure_listener(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "(layer: number, message: string, url: string) => void")]
+        listener: js_sys::Function,
+    ) {
+        self.map_view.failures.listen(Rc::new(move |failure| {
+            let _ = listener.call3(
+                &JsValue::NULL,
+                &failure.layer.into(),
+                &failure.message.into(),
+                &failure.url.into(),
+            );
+        }));
     }
 }
 

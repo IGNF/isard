@@ -30,7 +30,7 @@ impl Tiles3dLayer {
 
     /// A tile's content arrived for request `id`: a tileset read into the tile's children, a mesh queued for its
     /// upload, a failure asked again after a pause (`now`, ms), a refusal never asked again. A failure of the root
-    /// tileset goes to the console
+    /// tileset is told
     fn receive_tile(&mut self, node: u32, id: u32, arrival: Arrival, now: f64) {
         // Only the answer to the current request of a tile counts (not one that was aborted, then asked again)
         if self.requests.get(&node).is_none_or(|&request| request != id) {
@@ -40,39 +40,39 @@ impl Tiles3dLayer {
 
         let key = self.streaming.tree().key(node);
 
+        if matches!(arrival, Arrival::Tileset(..) | Arrival::Mesh(..)) && self.streaming.failed_before(node) {
+            self.app.host.recovered();
+        }
+
         match arrival {
             Arrival::Tileset(json, url) => self.read_tileset(node, key, &json, &url),
             Arrival::Mesh(mesh, images) => self.queue.push_back((node, key, mesh, images)),
             Arrival::Failed => {
                 if key == ROOT {
-                    self.app.host.error(&format!(
-                        "3D Tiles {}: the tileset could not be loaded; retried",
-                        self.url
-                    ));
+                    self.tell_failure("the tileset could not be loaded; retried");
                 }
                 self.streaming.failed(node, now);
             }
             Arrival::Refused => {
                 if key == ROOT {
-                    self.app.host.error(&format!("3D Tiles {}: {REFUSED}", self.url));
+                    self.tell_failure(REFUSED);
                 }
                 self.streaming.missing(node);
             }
         }
     }
 
+    /// Tells the host what of its tileset failed
+    fn tell_failure(&self, why: &str) {
+        self.app.host.failed(&format!("3D Tiles {}: {why}", self.url), &self.url);
+    }
+
     /// Reads the tileset (or implicit subtree) of tile `key` (node `node`), downloaded from `url`, into its children;
-    /// one that cannot be read leaves the tile without children (an error in the console for the root tileset), or with
+    /// one that cannot be read, which is told, leaves the tile without children, or with
     /// those it has already, without a content then
     fn read_tileset(&mut self, node: u32, key: u64, json: &[u8], url: &str) {
         let children = self.source.read(key, json, url).unwrap_or_else(|e| {
-            let message = format!("3D Tiles {}: {e}", self.url);
-
-            if key == ROOT {
-                self.app.host.error(&message);
-            } else {
-                self.app.host.warn(&message);
-            }
+            self.tell_failure(&e);
 
             Vec::new()
         });
@@ -184,7 +184,7 @@ impl Tiles3dLayer {
             }
             Err(e) => {
                 if key == ROOT {
-                    self.app.host.error(&format!("3D Tiles {}: {e}", self.url));
+                    self.tell_failure(&e);
                 }
                 self.streaming.missing(node);
             }
@@ -228,7 +228,7 @@ impl Tiles3dLayer {
                 }
                 Ok(Loaded::Refused) => Arrival::Refused,
                 Err(e) => {
-                    self.app.host.warn(&e);
+                    self.tell_failure(&format!("{e}; retried"));
 
                     Arrival::Failed
                 }

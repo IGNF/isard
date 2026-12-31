@@ -142,8 +142,12 @@ impl<L: Layer + ?Sized, H: RasterHost> LayeredMap<L, H> {
         let mut wake_at: Option<f64> = None;
 
         self.placed.retain(|_, (models, layer)| {
-            let kept = layers.iter().any(|(id, _)| *id == models[0]);
+            let kept = layers.contains(models[0]);
 
+            // Hidden, its tiles are not followed
+            if kept && models.iter().all(|&id| layers.index_of(id).is_none()) {
+                return true;
+            }
             if kept {
                 if let Some(instances) = layer.frame(camera, bounds, (now, warn)) {
                     chosen.extend(models.iter().copied().zip(instances));
@@ -165,7 +169,12 @@ impl<L: Layer + ?Sized, H: RasterHost> LayeredMap<L, H> {
         let mut changed = false;
 
         self.map.time = time;
-        for (_, layer) in self.map.layers.layers_as_any_mut() {
+        // The hidden ones too: right at once when shown again
+        for (_, layer) in self.map.layers.all_mut() {
+            let Some(layer) = layer.as_any_mut() else {
+                continue;
+            };
+
             if let Some(models) = layer.downcast_mut::<crate::city::models::layer::HeldModels>() {
                 changed |= models.models.place_at(time);
                 continue;

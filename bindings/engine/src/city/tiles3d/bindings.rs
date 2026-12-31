@@ -28,7 +28,7 @@ impl Engine {
     pub(crate) fn tiles3d_arrived(&mut self, request: u32, words: Box<[u64]>, images: &js_sys::Array) {
         let mut images = Some(prepared_images(images));
 
-        for (_, layer) in self.map_view.layered.map.layers.iter_mut() {
+        for (_, layer) in self.map_view.layered.map.layers.all_mut() {
             if let Some(tiles) = layer
                 .as_any_mut()
                 .and_then(|layer| layer.downcast_mut::<Tiles3dLayer>())
@@ -55,7 +55,7 @@ impl Engine {
         self.decoders.images = (!loader.is_null() && !loader.is_undefined()).then_some(loader);
 
         // The raster layers already added: their orthophotos' edges read by these workers
-        for (_, slot) in self.map_view.layered.map.layers.iter_mut() {
+        for (_, slot) in self.map_view.layered.map.layers.all_mut() {
             if let Some(layer) = isard_layers::xyz::layer::as_raster_mut::<_, crate::host::Platform>(&mut **slot) {
                 layer.set_decoders(self.decoders.clone());
             }
@@ -126,6 +126,10 @@ impl Engine {
                 host: Rc::new(
                     isard_layers::layered_map::host::LayersHost::<crate::host::Platform>::new(
                         self.map_view.redraw.clone(),
+                    )
+                    .of_layer(
+                        self.map_view.layered.map.layers.next_id(),
+                        self.map_view.failures.clone(),
                     ),
                 ),
             },

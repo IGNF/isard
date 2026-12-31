@@ -10,7 +10,7 @@ map of the first mount is dropped as it should be.
 | `camera` | a camera the map follows: set again whenever it changes |
 | `basemap`, `hillshade`, `terrain`, `projection`, `minZoom`, `maxZoom`, `maxPitch`, `sky`, `sun`, `time`, `atmosphere`, `background`, `loading`, `quality`, `targetFrameRate`, `collisions`, `orthographic`, `gestures` | taken again when they change |
 | `preset`, `body`, `interactive`, `ariaLabel`, `memory`, `antialias`, `workers`, `glyphs`, `attributionControl`, `layers`, `controls`, the URLs of the engine | read at creation: a new `key` makes the map anew (`key={bodyName}` to change of body) |
-| `onClick`, `onMove`, `onMoveStart`, `onMoveEnd`, `onHover`, `onHoverFeature`, `onIdle`, `onResize`, `onRender`, `onLeave`, `onQuality`, `onGpuLost`, `onClipVolume`, `onTime` | the map's [events](../guide/events) |
+| `onClick`, `onMove`, `onMoveStart`, `onMoveEnd`, `onHover`, `onHoverFeature`, `onIdle`, `onResize`, `onRender`, `onLeave`, `onQuality`, `onGpuLost`, `onClipVolume`, `onTime`, `onMapError` | the map's [events](../guide/events) |
 | `hoverPicking` | what `onHoverFeature` picks: `{ layers, radius }` |
 | `onLoad(map)`, `onError(error)` | the map created, or its creation failed (no WebGPU, the engine not found) |
 

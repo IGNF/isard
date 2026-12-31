@@ -577,7 +577,8 @@ pub struct GeoMapOptions {
     /// The layers added once the map is made, in this order, each by its type and the options of its `add…` method as
     /// `map.load` takes it (`{ type: 'raster', url }`, `{ type: 'lines', data, color }`, `{ type: 'pmtiles', url }`…):
     /// the map's description in one object. A feature layer's `data` may be the URL of a GeoJSON file, downloaded first.
-    /// `create` resolves with them added; each layer's `ready`, once it is drawn. An `id` keeps a layer across
+    /// `create` resolves with them added, one that cannot be left out and told by the `error` event; each layer's
+    /// `ready`, once it is drawn. An `id` keeps a layer across
     /// `map.setSpec`
     #[api(ts = "readonly DescribedLayer[]")]
     pub layers: Option<Page>,
@@ -607,6 +608,29 @@ pub struct MapHoverFeatureEvent {
     /// The feature under the pointer (see `GeoMap.pickFeature`), undefined if none
     #[api(required, ts = "FeatureHit | undefined")]
     pub hit: Option<FeatureHit>,
+}
+
+/// What 'error' tells: something the map could not load
+#[api(interface)]
+pub struct MapErrorEvent {
+    /// The failure. The secrets of its URLs are left out: a password, the values of the query's parameters but those of
+    /// the OGC services and of the tiles
+    #[api(ts = "Error")]
+    pub error: Page,
+    /// Its message
+    pub message: String,
+    /// The layer it concerns, when it is on the map
+    #[api(required, ts = "Layer | undefined")]
+    pub layer: Option<Page>,
+    /// For a layer of `create`'s `layers` left out: its `id` in the description, else its place (`'layers[2]'`)
+    #[api(required, ts = "string | undefined")]
+    pub id: Option<String>,
+    /// `'terrain'` for the relief
+    #[api(required, ts = "'terrain' | undefined")]
+    pub source: Option<String>,
+    /// The URL as it was given (a tile template, a tileset), its secrets left out
+    #[api(required, ts = "string | undefined")]
+    pub url: Option<String>,
 }
 
 /// The map's events (`map.on`): its size, its pointer, its frames, its quality, its GPU; its camera's and its time's
@@ -642,6 +666,9 @@ pub enum MapEvents {
     /// The pointer left the canvas (a mouse going out of the map, or onto a control or marker)
     #[api(ts = "Record<string, never>")]
     Leave(Page),
+    /// Something could not be loaded (a layer's tiles or file, the relief, a layer of `create`'s `layers`): once for a
+    /// server that is down, not at each tile nor retry. Without a listener, the console says it, as MapLibre's
+    Error(MapErrorEvent),
     /// The clipping volume moved or was sized by its handles (`ClipVolume.handles`): the volume now set
     Clipvolume(ClipVolume),
 }

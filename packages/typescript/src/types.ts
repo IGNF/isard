@@ -7,6 +7,7 @@ import type { QualitySettings } from './generated/map/module.ts';
 import type { Engine } from './generated/wasm/isard_webgpu.js';
 import type { Layer } from './layers/layers.ts';
 import type { Clock } from './map/clock.ts';
+import type { FailedSource, SayFailure } from './map/failures.ts';
 
 export type * from './generated/types.ts';
 export type { LonLat } from './geodesy/lon-lat.ts';
@@ -33,6 +34,8 @@ export interface LayerHost {
   /** Runs `run` as the next frame is about to be drawn, once however often it is given until then; at once during an
    * immersive session, whose frames are not the page's */
   beforeNextFrame(run: () => void): void;
+  /** Tells that something could not be loaded (`GeoMap.failed`) */
+  failed(error: unknown, what?: FailedSource, say?: SayFailure): void;
   /** Work the map waits on before it is idle (`GeoMap.track`) */
   track<T>(work: Promise<T>): Promise<T>;
   /** What its quality draws (`GeoMap.setQuality`) */

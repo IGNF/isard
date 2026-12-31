@@ -87,12 +87,13 @@ pub fn update_alone(layer: &mut impl Layer, frame: &LayerFrame<'_, View, KeptAlt
 /// Past their `budget` (bytes), unloads the tiles drawn least recently (never those of `frame`), whichever their
 /// layer: the 3D Tiles' meshes, the point clouds' nodes, the vector tiles parked. What the layers hold after
 pub fn keep_to_budget<T: Layer>(layers: &mut Layers<T>, frame: u64, budget: usize) -> usize {
-    let held = layers.iter().map(|(_, layer)| layer.gpu_bytes()).sum();
+    // The hidden layers too: they keep their tiles, drawn least recently
+    let held = layers.all().map(|(_, layer)| layer.gpu_bytes()).sum();
     let memory = Memory { held, budget };
     let mut candidates = Vec::new();
 
     if held > budget {
-        for (index, (_, layer)) in layers.iter().enumerate() {
+        for (index, (_, layer)) in layers.all().enumerate() {
             layer.unloadable(frame, index, &mut candidates);
         }
     }
@@ -101,7 +102,7 @@ pub fn keep_to_budget<T: Layer>(layers: &mut Layers<T>, frame: u64, budget: usiz
     let held = held - unload.iter().map(|(_, bytes, _)| bytes).sum::<usize>();
 
     for (_, _, (index, tile)) in unload {
-        if let Some(layer) = layers.get_mut(index) {
+        if let Some((_, layer)) = layers.all_mut().nth(index) {
             layer.unload(tile);
         }
     }
@@ -186,11 +187,12 @@ pub trait FrameHooks<L: ?Sized, R> {
 
 impl<L: Layer + ?Sized, R: Relief + 'static> Map<L, R> {
     /// The frame's first step, at `now` (ms): what the tasks of the relief and of the layers gave, taken in
+    /// (a layer hidden meanwhile keeps it)
     pub fn take_results(&mut self, now: f64) {
         if let Some((terrain, _)) = &mut self.terrain {
             terrain.take_results(now);
         }
-        for (_, layer) in self.layers.iter_mut() {
+        for (_, layer) in self.layers.all_mut() {
             layer.take_results(now);
         }
     }

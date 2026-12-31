@@ -98,7 +98,9 @@ export abstract class PanoramasBase extends Layer {
       ? Promise.resolve(this.#take(photoPanoramas(map, options.photos)))
       : map.track(calibratedPanoramas(map, options)).then((read) => this.#take(read));
     // Told once here; `ready` rejects with it for whoever waits
-    this.#read.catch((error: unknown) => console.warn('isard: panoramas', error));
+    this.#read.catch((error: unknown) =>
+      map.failed(error, { layer: this, url: options.orientationsUrl }, (e) => console.warn('isard: panoramas', e)),
+    );
     this.whenRemoved.push(() => {
       this.#shown++;
       this.#loading?.abort();

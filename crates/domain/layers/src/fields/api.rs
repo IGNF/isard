@@ -21,6 +21,10 @@
     types = "util/color.ts: Ramp"
 )]
 impl FlowLayer {
+    /// Shows the layer or hides it: hidden, it is not drawn, not picked and asks for no new tile; what it holds is kept
+    #[api(setting = "visible", engine = "setLayerVisible", default = "options.visible ?? true")]
+    fn set_visible(visible: bool) {}
+
     /// Its fields at their times (a model's hours), or a field alone: on another grid, the trails start again
     #[api(setting = "fields", engine = "setFlowFields")]
     fn set_fields(#[api(ts = "readonly TimedField[] | FlowField")] fields: Page) {}
@@ -95,6 +99,8 @@ pub struct FlowOptions {
     /// Particles moving for each 100 × 100 CSS pixels of the view, the screen as dense at any zoom (default 60; at most
     /// `particles`)
     pub density: Option<f64>,
+    /// Shown (default true); `setVisible` after
+    pub visible: Option<bool>,
 }
 
 /// The wind through a city's streets around the view, as particles at street level between the buildings of a vector
@@ -115,6 +121,10 @@ pub struct FlowOptions {
     types = "util/color.ts: Ramp"
 )]
 impl StreetWindLayer {
+    /// Shows the layer or hides it: hidden, it is not drawn, not picked and asks for no new tile; what it holds is kept
+    #[api(setting = "visible", engine = "setLayerVisible", default = "options.visible ?? true")]
+    fn set_visible(visible: bool) {}
+
     /// The wind far away, `[u, v]`: m/s towards the east and towards the north
     #[api(setting = "wind", engine = "setStreetWind", default = "options.wind ?? [3, 2]")]
     fn set_wind(#[api(ts = "[u: number, v: number]")] wind: Vec<f64>) {}
@@ -197,6 +207,8 @@ pub struct StreetWindOptions {
     /// Particles moving for each 100 × 100 CSS pixels of the view, the screen as dense at any zoom (default 60; at most
     /// `particles`)
     pub density: Option<f64>,
+    /// Shown (default true); `setVisible` after
+    pub visible: Option<bool>,
 }
 
 /// The fields of a flow layer made from a model's grids (`readGrids`)

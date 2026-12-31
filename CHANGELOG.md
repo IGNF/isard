@@ -406,6 +406,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - The examples *3D Tiles in Draco* and, with both grids side by side, *Lambert-93*.
 - A geometry alone is a layer's `data`, as GeoJSON allows. `GeoMap.create` takes an element's `id`. The camera reads
   `center: { lng, lat }` and `flyTo({ center, zoom, duration })` as MapLibre writes them.
+- `setVisible(visible)` on every layer handle, with the option `visible` at creation: 3D Tiles, models, point clouds,
+  rasters, networks, flows, street wind, projected images, videos, panoramas, custom layers and `VectorTiles` had none.
+  A hidden layer is not drawn, not picked and asks for no new tile; it keeps what it holds.
+- The map's `error` event (`map.on('error')`, `onMapError` in React, `isard-error` on `<isard-map>`): a layer's tiles or
+  file, the relief that could not be loaded, with the layer, the URL and the message, keys and passwords left out. Once
+  for a server that is down; the console says it when nobody listens.
 
 ### Changed
 
@@ -561,6 +567,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - A layer's setter given the number, the text or the boolean the layer has already (`setStyle({ opacity })`,
   `setVisible`, `setPaintProperty`) sends nothing and draws no frame, as MapLibre's. A function given again is still
   called again.
+- A layer of `create({ layers })` that cannot be added no longer makes `create` reject: the map is there without it, and
+  the `error` event tells it. `map.load` and `map.setSpec` still reject.
+- A raster layer or a relief whose server is down or silent is told once; it was not at all. A 3D Tiles layer or a point
+  cloud is told once too, no longer at each retry.
 
 ### Fixed
 

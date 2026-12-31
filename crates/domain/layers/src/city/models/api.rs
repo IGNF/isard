@@ -19,6 +19,10 @@
     converters = "city/model-numbers.ts"
 )]
 impl ModelLayer {
+    /// Shows the layer or hides it: hidden, it is not drawn, not picked and asks for no new tile; what it holds is kept
+    #[api(setting = "visible", engine = "setLayerVisible", default = "options.visible ?? true", companion = "visibilityChanged")]
+    fn set_visible(visible: bool) {}
+
     /// Where and how each instance stands; set again: moved, added, removed, the file staying on the GPU. Undefined:
     /// the model where its file places it (an IFC file's place), nowhere for a file that does not say
     #[api(setting = "instances", convert = "sendInstances")]
@@ -133,6 +137,8 @@ pub struct ModelOptions {
     /// A clip of its animations played (`setAnimation`); none: the model at rest
     #[api(ts = "ModelAnimation | undefined")]
     pub animation: Option<ModelAnimation>,
+    /// Shown (default true); `setVisible` after
+    pub visible: Option<bool>,
 }
 
 /// Where and how a model stands

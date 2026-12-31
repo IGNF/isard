@@ -21,6 +21,11 @@ Every `add…` returns a handle: `layer.setStyle(…)`, `layer.setVisible(b)`, `
 `layer.remove()`, and what is specific to the layer (`setValues`, `setData`…). Each takes `before` to go under
 another layer. `await layer.ready` resolves once the map has drawn it, what it shows in view loaded.
 
+A hidden layer (`setVisible(false)`, or the option `visible: false`) is not drawn, not picked and asks for no new tile;
+the requests under way end, and what it holds is kept, so that it is back at once. What reads it has nothing meanwhile: a
+raster layer draped on buildings, or whose data mask another one. The questions waiting for its tiles (a 3D Tiles
+layer's `bounds()`) wait until it is shown.
+
 ## From a configuration
 
 `map.add({ type, ...options })` takes a layer as an application's configuration describes it, the options of its

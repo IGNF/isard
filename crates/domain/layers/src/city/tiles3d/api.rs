@@ -21,6 +21,10 @@
     types = "generated/wasm/isard_webgpu.js: Tiles3dStats"
 )]
 impl Tiles3dLayer {
+    /// Shows the layer or hides it: hidden, it is not drawn, not picked and asks for no new tile; what it holds is kept
+    #[api(setting = "visible", engine = "setLayerVisible", default = "options.visible ?? true")]
+    fn set_visible(visible: bool) {}
+
     /// How its tiles are refined and drawn; a change gives some of it, the rest kept. Its features are colored again
     /// only when `featureColor` or `time` change: every tile asks for its colors then
     #[api(
@@ -130,6 +134,8 @@ pub struct Tiles3dOptions {
     /// A raster layer draped on its meshes (`setDrape`): an ortho or a solar potential on the roofs
     #[api(ts = "Drape | undefined")]
     pub drape: Option<Drape>,
+    /// Shown (default true); `setVisible` after
+    pub visible: Option<bool>,
 }
 
 /// How a 3D Tiles layer's tiles are refined and drawn (`Tiles3dLayer.setStyle`)

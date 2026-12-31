@@ -115,14 +115,26 @@ export const loadSpec = async (
 
 /** Adds the layers a description lists, in its order (the first under the others): their data downloaded all at once
  * first, a file read by several of them once, then each added, an archive's or a file's waited for in turn */
-export const loadAll = async (map: GeoMap, specs: readonly LayerDescription[]): Promise<Loaded[]> => {
+export const loadAll = async (
+  map: GeoMap,
+  specs: readonly LayerDescription[],
+  failed: (error: unknown, place: number) => void,
+): Promise<(Loaded | undefined)[]> => {
   const downloads: Downloads = new Map();
-  const ready = await Promise.all(
-    specs.map(async (spec) => (byUrl(spec) ? { ...spec, data: await downloaded(spec.data, downloads) } : spec)),
-  );
-  const loaded: Loaded[] = [];
+  const loaded: (Loaded | undefined)[] = [];
 
-  for (const spec of ready) loaded.push(await loadSpec(map, spec));
+  // All asked at once; one that fails is told below, at its layer's place
+  specs.forEach((spec) => {
+    if (byUrl(spec)) downloaded(spec.data, downloads).catch(() => undefined);
+  });
+  for (const [place, spec] of specs.entries()) {
+    try {
+      loaded.push(await loadSpec(map, spec, downloads));
+    } catch (error) {
+      failed(error, place);
+      loaded.push(undefined);
+    }
+  }
 
   return loaded;
 };

@@ -69,6 +69,13 @@ struct Failed {
 }
 
 impl VectorTileLabels {
+    /// Whether the symbol layer that shows them is itself shown
+    pub(super) fn shown<T: Layer>(&self, layers: &Layers<T>) -> bool {
+        self.symbols
+            .and_then(|id| layers.layer_of::<SymbolLayer>(id))
+            .is_some_and(|layer| layer.labels.style.visible)
+    }
+
     /// The labels of `label_tiles` (`TiledLabels::label_tiles` of the tiles `drawn`) not here asked of `tasks` (cut
     /// down to level `deepest`) at `now` (ms), the labels tasks no longer wanted cancelled, the labels come alone let go
     /// once no tile drawn lies in them

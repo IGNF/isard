@@ -63,8 +63,11 @@ interface Listening {
 }
 
 /** The element's DOM events and their `detail` */
-export type IsardMapEventMap = { [K in keyof MapEvents as `isard-${K}`]: CustomEvent<MapEvents[K]> } & {
+export type IsardMapEventMap = {
+  [K in Exclude<keyof MapEvents, 'error'> as `isard-${K}`]: CustomEvent<MapEvents[K]>;
+} & {
   'isard-load': CustomEvent<GeoMap>;
+  /** The error of a map that could not be created; once it is, the map's `error` event (`MapEvents['error']`) */
   'isard-error': CustomEvent<unknown>;
 };
 
