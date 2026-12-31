@@ -17,7 +17,9 @@ giving it. Where a browser gives no WebGPU device, `GeoMap.create` rejects with 
 | Chrome on Linux | through Vulkan, which Chrome leaves off on many configurations: turn it on (below) |
 | Safari 26 on macOS, iOS and iPadOS | on by default |
 | Chrome and the Android System WebView 121 or later, Android 12 or later | on by default with a Qualcomm (Adreno) or ARM (Mali) GPU |
-| Firefox | on Windows; elsewhere, see `about:support` |
+| Firefox 141 or later on Windows | on by default |
+| Firefox 147 or later on a Mac with Apple silicon | on by default |
+| Firefox on Linux, or on a Mac with an Intel processor | off, but in Firefox Nightly: turn it on (below) |
 
 ### Chrome on Linux: turning Vulkan on
 
@@ -37,6 +39,23 @@ google-chrome-stable --enable-features=Vulkan --use-angle=vulkan
 
 On a laptop with two GPUs (Intel and NVIDIA) under Wayland, Vulkan may misbehave in some drivers: should Chrome draw
 badly, set the flag back to *Default*.
+
+### Firefox on Linux: turning WebGPU on
+
+Firefox has WebGPU on Linux, turned off in its releases: Mozilla turns it on by default in Nightly only
+([its experimental features](https://developer.mozilla.org/en-US/docs/Mozilla/Firefox/Experimental_features)).
+
+1. Open `about:config` and accept the warning.
+2. Search `dom.webgpu.enabled` and set it to `true`.
+3. Reload the map's page. Still none: `about:support`, under *Graphics*, says what Firefox makes of the GPU.
+
+On a managed fleet, Firefox reads the same setting from the profile's `user.js`:
+
+```js
+user_pref('dom.webgpu.enabled', true);
+```
+
+The setting is experimental, and isard's checks do not run in Firefox: where a map must work, prefer Chrome with Vulkan.
 
 ## What a frame costs the GPU
 
@@ -221,7 +240,7 @@ map.on('gpulost', ({ reason, losses, restored }) =>
 | Laptop, integrated GPU (Intel UHD, AMD Radeon graphics) | `quality: 'auto'`; `antialias: false` with wide translucent layers | multisampling's cost on blended pixels; fewer pixels once the frames slow down |
 | Phone, tablet (a browser, an app's WebView) | `quality: 'auto'` or `'medium'`; `targetFrameRate: 30` for a map that keeps moving; `antialias: false` to save memory; `memory: 'auto'` (256 MB); `maxPitch: 65` over a city | half the frames, the battery and the heat; three times the pixels a CSS pixel; a page closed at about a gigabyte; the horizon's vector tiles (Paris by night: some 130 MB more at 70° than at 65°) |
 | An old or weak device | `quality: 'low'` | one pixel a CSS pixel, no sun's shadows, one worker |
-| A browser without WebGPU (Chrome on Linux without Vulkan) | [turn WebGPU on](#webgpu-on-the-computers) | isard draws through WebGPU only |
+| A browser without WebGPU (Chrome on Linux without Vulkan, Firefox on Linux) | [turn WebGPU on](#webgpu-on-the-computers) | isard draws through WebGPU only |
 
 `quality: 'auto'` starts at `'high'` and steps down a level each time the frames of a move stay slower than some 40 a
 second, telling it by the `'quality'` event:
