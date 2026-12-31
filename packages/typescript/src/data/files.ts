@@ -117,27 +117,39 @@ const besideShp = async (url: string, extension: string, signal: AbortSignal | u
   return new Uint8Array(await response.arrayBuffer());
 };
 
-/** Deflated bytes inflated by the browser */
-const inflate = async (bytes: Uint8Array): Promise<Uint8Array> => {
-  const stream = new Blob([bytes as Uint8Array<ArrayBuffer>])
+/** Deflated bytes inflated by the browser, up to `limit` bytes: a small archive may hold gigabytes of zeros */
+const inflate = async (bytes: Uint8Array, limit: number): Promise<Uint8Array> => {
+  const reader = new Blob([bytes as Uint8Array<ArrayBuffer>])
     .stream()
-    .pipeThrough(new DecompressionStream('deflate-raw'));
+    .pipeThrough(new DecompressionStream('deflate-raw'))
+    .getReader();
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
+  let length = 0;
 
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+  for (let read = await reader.read(); !read.done; read = await reader.read()) {
+    length += read.value.length;
+    if (length > limit) {
+      await reader.cancel();
+      throw new Error('isard: the zip file is not read: a part of its Shapefile inflates out of proportion');
+    }
+    chunks.push(read.value);
+  }
+
+  return new Uint8Array(await new Blob(chunks).arrayBuffer());
 };
 
 /** The parts of the Shapefile of base name `name` in a zip archive: found by the module, inflated by the browser */
 const partsInZip = async (archive: Uint8Array, name: string | undefined): Promise<ShapefileParts> => {
-  // For the .shp, .dbf, .prj and .cpg: start, end and compression, -1 for one missing
+  // For the .shp, .dbf, .prj and .cpg: start, end, compression and the most bytes inflated, -1 for one missing
   const places = shapefileInZip(archive, name ?? '');
   const part = (index: number): Promise<Uint8Array | undefined> => {
-    const [start = -1, end = -1, method = -1] = places.subarray(3 * index, 3 * index + 3);
+    const [start = -1, end = -1, method = -1, limit = 0] = places.subarray(4 * index, 4 * index + 4);
 
     if (start < 0) return Promise.resolve(undefined);
 
     const bytes = archive.subarray(start, end);
 
-    return method === 0 ? Promise.resolve(bytes) : inflate(bytes);
+    return method === 0 ? Promise.resolve(bytes) : inflate(bytes, limit);
   };
   const [shp, dbf, prj, cpg] = await Promise.all([0, 1, 2, 3].map(part));
 
