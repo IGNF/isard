@@ -519,7 +519,7 @@ export class GeoMap extends GeoMapApi {
   /**
    * After the GPU lost: a new engine with the same camera, settings and layers (same handles, same order), made
    * asynchronously and adopted once there; then `gpulost`, `restored` saying whether the map is drawn again. WebGPU
-   * giving no new device (an adapter refused): reported once, the map left blank
+   * giving no new device (an adapter refused): reported once, the map left blank, those waiting for it to be idle told
    */
   private async restore(loss: Omit<MapEvents['gpulost'], 'restored'>): Promise<void> {
     if (this.gone) return;
@@ -527,7 +527,16 @@ export class GeoMap extends GeoMapApi {
     const engine = await this.engines
       .create(this.canvas, () => this.requestRender(), this.settings, report)
       .catch((error: unknown) => {
-        report(new Error('isard: no new WebGPU device after the GPU was lost, the map left blank', { cause: error }));
+        const failure = new Error('isard: no new WebGPU device after the GPU was lost, the map left blank', {
+          cause: error,
+        });
+
+        this.#leftBlank = failure;
+        report(failure);
+        // No frame will come to tell them the map is idle
+        this.#idleWaits.forEach((done) => {
+          done(failure);
+        });
       });
 
     if (!engine) {
@@ -999,7 +1008,7 @@ export class GeoMap extends GeoMapApi {
   /**
    * The feature under a screen point (CSS pixels), or the nearest one within `radius` pixels: its layer handle, its
    * index there and, for line, circle and fill layers, the feature itself (an IFC model's element with its
-   * properties, read from its file then); undefined if none. `layers` restricts the search to some layers (the others
+   * properties, read from its file then: rejected when the worker keeping it failed); undefined if none. `layers` restricts the search to some layers (the others
    * hide nothing).
    */
   async pickFeature(point: Point, options: PickOptions = {}): Promise<FeatureHit | undefined> {
@@ -1211,21 +1220,26 @@ export class GeoMap extends GeoMapApi {
     return work;
   }
 
-  /** Those waiting for the map to be idle (`whenIdle`), told too when it is destroyed */
-  readonly #idleWaits = new Set<() => void>();
+  /** Those waiting for the map to be idle (`whenIdle`), told too when it is destroyed or left blank (with why) */
+  readonly #idleWaits = new Set<(failure?: Error) => void>();
+
+  /** Why the map draws nothing more: the GPU lost and no new device given; undefined while it can draw */
+  #leftBlank: Error | undefined;
 
   /** @internal Resolves once the map is idle (everything in view loaded and drawn), or destroyed: nothing more to wait
-   * for */
+   * for. Rejects when the GPU was lost and no new device given: nothing will be drawn */
   whenIdle(): Promise<void> {
     if (this.gone) return Promise.resolve();
+    if (this.#leftBlank) return Promise.reject(this.#leftBlank);
 
-    return new Promise((resolve) => {
-      const done = () => {
+    return new Promise((resolve, reject) => {
+      const done = (failure?: Error) => {
         off();
         this.#idleWaits.delete(done);
-        resolve();
+        if (failure) reject(failure);
+        else resolve();
       };
-      const off = this.on('idle', done);
+      const off = this.on('idle', () => done());
 
       this.#idleWaits.add(done);
       this.frames.requestIdle();

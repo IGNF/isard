@@ -403,6 +403,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- A layer's setter given the number, the text or the boolean the layer has already (`setStyle({ opacity })`,
+  `setVisible`, `setPaintProperty`) sends nothing and draws no frame, as MapLibre's. A function given again is still
+  called again.
 - Hiding a whole vector layer (`setVisible(false)`) brings its basemap's labels down from the roofs to the ground; they
   stayed at the height of buildings no longer shown.
 - The visibility, the opacity, the zooms and the filter of lines, circles, fills and volumes change without calling the
@@ -550,6 +553,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- What a `movestart`, `move`, `moveend` or `render` listener changes is drawn at once, a flight it starts goes on (a tour
+  of `flyTo`), and `idle` comes after it. It waited for the next gesture. A `render` listener that sets data or the
+  camera at each frame now keeps the map drawing, as with MapLibre.
+- A listener added while its event is told waits for the next one: the `ready` of a layer added in an `idle` listener
+  resolves once the layer is drawn.
+- Two maps on a page each read the tiles of their COGs and NITF files with their own workers. The last map made read
+  them for both; once it was removed (a minimap), the other decoded them on the main thread.
+- `layer.ready` rejects when the GPU is lost and the browser gives no new device, where it never ended.
+- Picking an element of an IFC model whose file was lost with its decoding worker rejects with the reason, where the
+  element came without its properties.
 - A basemap's labels go up on the roofs or down to the ground as soon as its buildings are shown, hidden, added or
   removed; they waited for the camera to stop.
 - The street wind downloads its tiles as the other layers do: given up when the server hangs, asked again when it fails
