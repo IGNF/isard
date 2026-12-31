@@ -552,6 +552,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   sun's shadows and the night are not worked out for the sky nor past the ground they cover.
 - The native application on Metal holds no memory for the samples of its frames on an Apple GPU, and takes
   `--no-antialias`, as the page's `antialias: false`, on both backends.
+- A layer's setter given the number, the text or the boolean the layer has already (`setStyle({ opacity })`,
+  `setVisible`, `setPaintProperty`) sends nothing and draws no frame, as MapLibre's. A function given again is still
+  called again.
 
 ### Fixed
 
@@ -1136,6 +1139,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - `pickFeature`, `pick` and 'hoverfeature' answer with the feature that was under the point when they were asked, though
   `setData` or `removeTile` changed the data before the answer.
 - A three.js layer with `renderer: 'webgl'` gives back its WebGL context when it is removed.
+- What a `movestart`, `move`, `moveend` or `render` listener changes is drawn at once, a flight it starts goes on (a tour
+  of `flyTo`), and `idle` comes after it. It waited for the next gesture. A `render` listener that sets data or the
+  camera at each frame now keeps the map drawing, as with MapLibre.
+- A listener added while its event is told waits for the next one: the `ready` of a layer added in an `idle` listener
+  resolves once the layer is drawn.
+- Two maps on a page each read the tiles of their COGs and NITF files with their own workers. The last map made read
+  them for both; once it was removed (a minimap), the other decoded them on the main thread.
+- `layer.ready` rejects when the GPU is lost and the browser gives no new device, where it never ended.
+- Picking an element of an IFC model whose file was lost with its decoding worker rejects with the reason, where the
+  element came without its properties.
 
 ## [2.38.1] - 2026-11-23
 

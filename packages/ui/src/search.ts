@@ -188,10 +188,14 @@ export class SearchControl implements Control {
     // at idle once the map has drawn, or as the box is focused if that comes first. A failed load fails the first
     // lookup too, reported there (`search`'s warning)
     if (!geocode) {
-      map.whenIdle().then(() => {
-        // Taken off the map, or the map destroyed, meanwhile
-        if (this.stop) prepareServices();
-      });
+      map.whenIdle().then(
+        () => {
+          // Taken off the map, or the map destroyed, meanwhile
+          if (this.stop) prepareServices();
+        },
+        // The GPU lost for good, reported by the map: loaded as the box is focused
+        () => undefined,
+      );
       input.addEventListener('focus', prepareServices, { once: true });
     }
     input.addEventListener('input', () => {

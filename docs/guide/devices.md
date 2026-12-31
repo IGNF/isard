@@ -221,7 +221,8 @@ A phone takes its GPU's memory back from a page that holds too much, or its GPU 
 map's device, and with it everything on the GPU. The map makes itself again at once, its camera, settings and layers
 as they were, and lighter so as not to lose it again: at each loss the low quality (one pixel a CSS pixel, no sun's
 shadows, fewer tiles far away) and half the GPU memory budget. Where the browser gives no new WebGPU device, the map
-reports it once (the browser's error as its `cause`) and draws nothing more.
+reports it once (the browser's error as its `cause`) and draws nothing more: the `ready` of its layers rejects with that
+error.
 
 The `'gpulost'` event tells each loss once its outcome is known: the new engine drawing (`restored: true`), or no new
 device (`restored: false`), for the page to say so or to make the map again later:

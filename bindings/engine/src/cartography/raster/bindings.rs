@@ -246,9 +246,9 @@ impl Engine {
         );
 
         layer.set_caps(&*self.shared.memory, self.grid.clone());
-        // The orthophotos' edges read by the decoding workers (`isard_layers::xyz::blank`)
+        // The orthophotos' edges (`isard_layers::xyz::blank`) and the tiles of files read by the map's page
         #[cfg(target_arch = "wasm32")]
-        layer.set_decoders(self.loader.clone());
+        layer.set_decoders(self.decoders.clone());
         self.add_layer(Box::new(layer))
     }
 

@@ -211,7 +211,8 @@ export class MapEngines {
   }
 
   /** The properties of element `element` of the IFC model of layer `layer` (a picked element: its attributes and its
-   * property and quantity sets by name), read from its file by the worker keeping it; `{}` for another layer */
+   * property and quantity sets by name), read from its file by the worker keeping it; `{}` for another layer, rejected
+   * when that worker failed */
   async ifcProperties(layer: number, element: number): Promise<Record<string, unknown>> {
     const request = this.modelRequests.get(layer);
 

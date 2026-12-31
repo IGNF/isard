@@ -57,19 +57,19 @@ impl<H: RasterHost> FileGrid<H> {
         &self,
         (url, template): (&str, &str),
         tile: TileId,
-        request: &TileRequest<'_, H::Abort>,
+        request: &TileRequest<'_, H>,
     ) -> Result<Vec<f32>, FetchFailure> {
         // The timeouts are those of the file's requests
         request.responded.set(true);
 
         let grid = self.grid(url).await?;
         let plan = grid.plan(template, tile, SIDE as u32).ok_or(FetchFailure::Missing)?;
-        let (reload, urgent) = (request.reload, request.urgent);
+        let asked = (request.reload, request.urgent);
         let tiles = futures_util::future::join_all(plan.sources.iter().map(|source| {
             let url = source.url.clone();
 
             grid.values
-                .get((source.url.clone(), (0, 0)), values::<H>(url, reload, urgent))
+                .get((source.url.clone(), (0, 0)), values::<H>(url, request.decoders.clone(), asked))
         }))
         .await;
         let mut found = Vec::with_capacity(tiles.len());
@@ -116,7 +116,11 @@ pub async fn tile_values<F: Fetch<Body: IntoBytes>>(
 }
 
 /// The values of the source tile at `url` (`tile_values`), under a tile's timeouts: the download is the tiles' that wait
-/// for it
-async fn values<H: RasterHost>(url: String, reload: bool, urgent: bool) -> Result<TileValues, FetchFailure> {
-    with_timeouts::<H, _>(&url, reload, urgent, async |request| H::file_values(request).await).await
+/// for it, read by the page's `decoders`; `asked`: whether past the HTTP cache, whether first
+async fn values<H: RasterHost>(
+    url: String,
+    decoders: H::Decoders,
+    asked: (bool, bool),
+) -> Result<TileValues, FetchFailure> {
+    with_timeouts::<H, _>(&url, &decoders, asked, async |request| H::file_values(request).await).await
 }

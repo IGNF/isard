@@ -586,7 +586,7 @@ describe('failures', () => {
       expect([worker(1).started().length, worker(2).started().length]).toEqual([2, 2]);
     });
 
-    test("an IFC model's file it kept: the properties being read fail, those asked later are empty", async () => {
+    test("an IFC model's file it kept: the properties being read fail, those asked later say so, until it is forgotten", async () => {
       const tasks = pool(1);
       const model = tasks.start({ task: 'ifc', input: input() }, nobody);
 
@@ -597,6 +597,8 @@ describe('failures', () => {
 
       worker(0).crash('unreachable');
       await expect(properties).rejects.toThrow('unreachable');
+      await expect(tasks.ifcProperties(model, 12)).rejects.toThrow('went with the worker that kept its file');
+      tasks.forget(model);
       expect(await tasks.ifcProperties(model, 12)).toBe('{}');
     });
   });

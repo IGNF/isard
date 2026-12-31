@@ -18,9 +18,14 @@ export class MapListeners<E = MapEvents> {
     return () => listeners.delete(listener);
   }
 
-  /** Calls the listeners; one that throws is reported and does not stop the others nor the frame */
+  /** Calls the listeners there are as the event is told: one added meanwhile waits for the next event, one removed is
+   * not called. One that throws is reported and does not stop the others nor the frame */
   emit<K extends keyof E>(type: K, event: E[K]): void {
-    this.listeners.get(type)?.forEach((listener) => {
+    const listeners = this.listeners.get(type);
+
+    if (!listeners) return;
+    [...listeners].forEach((listener) => {
+      if (!listeners.has(listener)) return;
       try {
         listener(event as never);
       } catch (error) {

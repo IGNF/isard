@@ -25,7 +25,8 @@ export abstract class Layer {
 
   #ready: Promise<void> | undefined;
 
-  /** Resolves once the map has drawn the layer, what it shows in view loaded (the map idle after it was added) */
+  /** Resolves once the map has drawn the layer, what it shows in view loaded (the map idle after it was added); rejects
+   * when the GPU was lost and no new device given: the map draws nothing more */
   get ready(): Promise<void> {
     this.#ready ??= this.map.whenIdle();
 
@@ -48,6 +49,24 @@ export abstract class Layer {
 
   /** @internal The map's quality changed (`GeoMap.setQuality`): what it draws by it sent again */
   qualityChanged(): void {}
+
+  /** @internal Whether `given` changes nothing of the values kept (`setStyle`): each one the number, the text or the
+   * boolean kept already. No frame then, as MapLibre's `setPaintProperty`: a 'render' listener setting the same opacity
+   * leaves the map at rest. A function, a list or an object is a change: what it reads or holds may be another now */
+  protected unchanged(kept: object, given: object): boolean {
+    const values = Object.entries<unknown>(given);
+
+    return (
+      values.length > 0 &&
+      values.every(
+        ([name, value]) =>
+          name in kept &&
+          typeof value !== 'object' &&
+          typeof value !== 'function' &&
+          value === Reflect.get(kept, name),
+      )
+    );
+  }
 
   /** @internal */
   protected abstract create(engine: Engine): number;

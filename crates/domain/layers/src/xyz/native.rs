@@ -133,7 +133,7 @@ pub fn set_network(network: Option<Rc<dyn LocalNetwork>>) {
 /// What a tile's file is read through: the application's network, given up with `abort`, at the tile's priority. The
 /// requests of the file have timeouts of their own: the tile's answer timeout is theirs
 fn file_fetch<'a>(
-    request: &TileRequest<'_, Abort>,
+    request: &TileRequest<'_, Native>,
     abort: &'a Abort,
 ) -> Result<(LocalFetch<'a>, isard_system::Priority), FetchFailure> {
     let network = NETWORK.with(|n| n.borrow().clone()).ok_or(FetchFailure::Missing)?;
@@ -151,7 +151,7 @@ fn file_fetch<'a>(
 
 /// The bytes of a tile of a file (`pmtiles://<file>/{z}/{x}/{y}`, `mbtiles://…`), read in place through the network;
 /// none there is no tile
-async fn archived(request: &TileRequest<'_, Abort>, tile: &ArchivedTile<'_>) -> Result<Vec<u8>, FetchFailure> {
+async fn archived(request: &TileRequest<'_, Native>, tile: &ArchivedTile<'_>) -> Result<Vec<u8>, FetchFailure> {
     let (fetch, priority) = file_fetch(request, request.abort)?;
     let bytes = archive::tile(&fetch, tile, priority)
         .await
@@ -162,7 +162,7 @@ async fn archived(request: &TileRequest<'_, Abort>, tile: &ArchivedTile<'_>) -> 
 
 /// The picture of a tile of a NITF file's image (`nitf://<file>/<image>/{z}/{x}/{y}`), made from the file read whole
 /// through the network (`super::nitf`), not given up with the tile that asked first; past the image is no tile
-async fn nitf_tile(request: &TileRequest<'_, Abort>, tile: &NitfTile<'_>) -> Result<Vec<u8>, FetchFailure> {
+async fn nitf_tile(request: &TileRequest<'_, Native>, tile: &NitfTile<'_>) -> Result<Vec<u8>, FetchFailure> {
     let of_the_file = Abort::default();
     let (fetch, priority) = file_fetch(request, &of_the_file)?;
     let picture = nitf::tile(&fetch, tile, priority)
@@ -272,7 +272,7 @@ async fn open_cog(
 /// The answer to a GET of a tile's URL through the application's network, its status sorted. It comes whole: when its
 /// server started to answer is not known, so that only its whole time counts (`BODY_TIMEOUT_MS`), a server that hangs
 /// being the application's network to give up
-async fn get(request: &TileRequest<'_, Abort>) -> Result<Vec<u8>, FetchFailure> {
+async fn get(request: &TileRequest<'_, Native>) -> Result<Vec<u8>, FetchFailure> {
     let Some(network) = NETWORK.with(|n| n.borrow().clone()) else {
         return Err(FetchFailure::Missing);
     };
@@ -318,7 +318,7 @@ impl RasterHost for Native {
     }
 
     async fn fetch_encoded_image(
-        request: &TileRequest<'_, Abort>,
+        request: &TileRequest<'_, Native>,
         blank: &[(u32, u64)],
     ) -> Result<Vec<u8>, FetchFailure> {
         let body = if let Some(tile) = ArchivedTile::of_url(request.url) {
@@ -363,7 +363,7 @@ impl RasterHost for Native {
         Ok(image)
     }
 
-    async fn cog_image(request: &TileRequest<'_, Abort>, colors: Option<&cog::Colors>) -> Result<Image, FetchFailure> {
+    async fn cog_image(request: &TileRequest<'_, Native>, colors: Option<&cog::Colors>) -> Result<Image, FetchFailure> {
         let tile = cog::CogTile::of_url(request.url).ok_or(FetchFailure::Missing)?;
         let (fetch, priority) = file_fetch(request, request.abort)?;
         let image = cog::image(&fetch, &tile, colors, priority)
@@ -394,7 +394,7 @@ impl RasterHost for Native {
         }
     }
 
-    async fn file_values(request: &TileRequest<'_, Abort>) -> Result<TileValues, FetchFailure> {
+    async fn file_values(request: &TileRequest<'_, Native>) -> Result<TileValues, FetchFailure> {
         let (fetch, priority) = file_fetch(request, request.abort)?;
         let values = tile_values(&fetch, request.url, priority)
             .await
@@ -412,7 +412,7 @@ impl RasterHost for Native {
             .map_err(|_| FetchFailure::Transient)
     }
 
-    async fn fetch_bytes(request: &TileRequest<'_, Abort>) -> Result<Vec<u8>, FetchFailure> {
+    async fn fetch_bytes(request: &TileRequest<'_, Native>) -> Result<Vec<u8>, FetchFailure> {
         get(request).await
     }
 }
@@ -460,13 +460,14 @@ mod tests {
         server
     }
 
-    fn request<'a>(url: &'a str, abort: &'a Abort, responded: &'a Cell<bool>) -> TileRequest<'a, Abort> {
+    fn request<'a>(url: &'a str, abort: &'a Abort, responded: &'a Cell<bool>) -> TileRequest<'a, Native> {
         TileRequest {
             url,
             abort,
             responded,
             reload: false,
             urgent: false,
+            decoders: &(),
         }
     }
 

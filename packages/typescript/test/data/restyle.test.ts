@@ -59,6 +59,18 @@ describe('a feature layer whose color is a function', () => {
     expect(calls.color).toBe(0);
   });
 
+  test('the opacity it has given again: nothing sent, its color not evaluated again', async () => {
+    const { engine, layer, calls } = await circles();
+
+    layer.setStyle({ opacity: 0.5 });
+
+    const sent = engine.args('restyleLayer').length;
+
+    layer.setStyle({ opacity: 0.5 });
+    expect(engine.args('restyleLayer')).toHaveLength(sent);
+    expect(calls.color).toBe(0);
+  });
+
   test('another color, the same function given again, new data: evaluated again', async () => {
     const { engine, layer, calls, color } = await circles();
 

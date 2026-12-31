@@ -170,8 +170,8 @@ pub struct RasterLayer<H: RasterHost, A: AltitudeSource<H> = ImagesOnly> {
     blank: Rc<Blank>,
     /// Whether a tile failed for good, said on the console, since the source was set
     failure_said: bool,
-    /// What reads its images' edges off the page's main thread (`set_decoders`), for a source padded with white
-    decoders: Rc<H::Decoders>,
+    /// What its page reads for it (`set_decoders`): the edges of a source padded with white, the tiles of files
+    pub(super) decoders: Rc<H::Decoders>,
 }
 
 impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {

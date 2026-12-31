@@ -25,6 +25,11 @@ off(); // stops listening
 `point` is in CSS pixels from the top left of the map; `lonLat` is the ground under it, on the relief itself, and
 undefined above the horizon.
 
+What a listener changes is drawn: in the same frame for `hover`, in one more frame for the others, `idle` told after it.
+Setting a layer's number, text or boolean to the value it has asks for no frame. New data, a camera or
+`map.requestRender()` always does: a `render` listener that sets one at each frame keeps the map drawing without end, as
+with MapLibre. A listener added while its event is told waits for the next one.
+
 ## Keyboard
 
 The map is reached with Tab (the canvas is focusable, outlined when focused from the keyboard, named by `ariaLabel`,

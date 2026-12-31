@@ -340,7 +340,10 @@ export abstract class PanoramasBase extends Layer {
    * own height counts from the ground, is placed again where it stands, its image kept.
    */
   async #followRelief(pano: Panorama): Promise<void> {
-    await Promise.race([this.#map.whenIdle(), new Promise((resolve) => setTimeout(resolve, RELIEF_WAIT_MS))]);
+    // The GPU lost for good is reported by the map
+    const idle = this.#map.whenIdle().catch(() => undefined);
+
+    await Promise.race([idle, new Promise((resolve) => setTimeout(resolve, RELIEF_WAIT_MS))]);
     if (this.removed) return;
 
     const before = pano.height;
