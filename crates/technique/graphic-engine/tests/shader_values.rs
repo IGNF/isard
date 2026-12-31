@@ -363,3 +363,43 @@ fn only_round_caps_lengthen_the_dashes_of_a_style_line() {
 
     assert_near(&found, &[0.0, 0.0, 0.5, 0.0]);
 }
+
+#[test]
+fn a_position_keeps_the_low_part_of_the_camera_s_offset_at_zoom_22() {
+    // The world 2^31 pixels wide, the camera 2^-30 of it past the layer's offset: 2 pixels, lost if a compiler adds
+    // the two parts of the camera's offset first (0.5 + 2^-30 is 0.5 in f32)
+    const UP: usize = 28;
+    let view = view_with(&[(UP, &[0.0, 0.0, 1.0, 2_147_483_648.0])]);
+    let mut anchor = [0.0; 32];
+
+    // Its `camera_hi`, its `camera_lo`
+    anchor[2..6].copy_from_slice(&[0.5, 0.5, 2f32.powi(-30), 0.0]);
+
+    let Some(found) = values(
+        &Shader::VectorLines,
+        &[((0, 0), &view), ((1, 0), &anchor)],
+        &["plane_of(vec2<f32>(0.5)).x", "plane_of(vec2<f32>(0.5)).y"],
+    ) else {
+        return;
+    };
+
+    assert_near(&found, &[-2.0, 0.0]);
+}
+
+#[test]
+fn a_wall_faces_one_direction_whatever_the_rounding_of_its_pixels_normals() {
+    // Two normals 6e-4 radians apart, as two pixels of a wall have them seen close
+    let Some(found) = values(
+        &Shader::Tiles3d { projected: false },
+        &[],
+        &[
+            "wall_direction(vec3<f32>(0.8, 0.6, 0.0)).x",
+            "wall_direction(vec3<f32>(0.8, 0.6, 0.0)).y",
+            "500.0 * distance(wall_direction(vec3<f32>(0.8, 0.6, 0.0)), wall_direction(vec3<f32>(0.79964, 0.60048, 0.0)))",
+        ],
+    ) else {
+        return;
+    };
+
+    assert_near(&found, &[0.8, 0.6, 0.0]);
+}
