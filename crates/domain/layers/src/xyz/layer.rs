@@ -321,7 +321,13 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
                     self.say_failure(&format!("{why}; asked again"));
                     self.tiles.failed(node, now);
                 }
-                Err(FetchFailure::Throttled) => self.tiles.throttled(node, now),
+                Err(FetchFailure::Throttled) => {
+                    self.say_failure(&format!(
+                        "{}: a tile could not be loaded (its server is down or asks for fewer requests); asked again",
+                        self.options.url
+                    ));
+                    self.tiles.throttled(node, now);
+                }
                 Err(FetchFailure::Refused(why)) => {
                     self.say_failure(&why);
                     self.tiles.failed(node, now);
@@ -597,9 +603,15 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
             .is_none_or(|pages| pages.generation() != pool.generation())
     }
 
-    /// Loads its tiles from another URL template (another time of a series), or its loader again: the tiles of the pool drawn
-    /// until each one's new image replaces it, the requests of the old source given up
-    pub fn set_source(&mut self, url: String) {
+    /// Loads its tiles from another URL template (another time of a series), or its loader again: the tiles of the pool
+    /// drawn until each one's new image replaces it, the requests of the old source given up. `timed`: the URL is at a time of the
+    /// map, in a series
+    pub fn set_source(&mut self, url: String, timed: bool) {
+        // Another source's first failure is told, whatever was told of this one; not another time's of the same series,
+        // whose server may still be down
+        if !timed && url != self.options.url {
+            self.failures.forget();
+        }
         self.blank = Rc::new(Blank::of(&url, &self.options.blank));
         self.options.url = url;
         self.abort_requests();
@@ -1045,15 +1057,32 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn a_layer_whose_source_changes_with_the_time_tells_a_server_down_once() {
+    fn a_server_that_asks_for_fewer_requests_is_told_once() {
+        for status in [429, 503] {
+            let (_, said) = a_minute_of(status);
+
+            assert_eq!(said.len(), 1, "{status}: {said:?}");
+        }
+    }
+
+    #[test]
+    fn a_server_down_is_told_once_over_a_series_and_again_for_another_source() {
         let mut layer = layer::<Scripted>();
         let before = scripted::said().len();
 
         for hour in 0..5 {
-            layer.set_source(format!("https://t/{hour}/{{z}}/{{x}}/{{y}}.png"));
+            layer.set_source(format!("https://t/{hour}/{{z}}/{{x}}/{{y}}.png"), true);
             layer.say_failure("HTTP 500");
         }
         assert_eq!(scripted::said().len() - before, 1);
+
+        // The same one read again, then another one
+        layer.set_source(layer.options.url.clone(), false);
+        layer.say_failure("HTTP 500");
+        assert_eq!(scripted::said().len() - before, 1);
+        layer.set_source("https://other/{z}/{x}/{y}.png".to_owned(), false);
+        layer.say_failure("HTTP 500");
+        assert_eq!(scripted::said().len() - before, 2);
     }
 
     /// Hands `layer` the answer to a request for a tile the view wants

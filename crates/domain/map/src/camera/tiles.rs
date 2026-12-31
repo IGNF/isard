@@ -386,7 +386,7 @@ fn sample_tile(view: &View, tile: TileId, (copies, axis): (&[f64], &Axis), tops:
 /// highest ground is. The lowest is the sea's level (the center's if lower) until the relief under the tile, or under
 /// one of its ancestors, is loaded: from then on, a far tile whose ground all stands above the top of the screen is
 /// left out, as `MapLibre`, Cesium and iTowns do. The highest is twice the altitude of the camera's center (a valley
-/// with summits round it), or the relief's top if higher. A center at sea level over flat ground tests sea level only.
+/// with summits round it), or the relief's top if higher. A center at sea level over flat ground, with no sea floor, tests sea level only.
 /// On the globe, the samples are tested raised by the sphere's bulge between them too (`bulge`)
 fn samples_in_view(view: &View, tile: TileId, shift: f64, points: &[DVec3], (up, tops): (DVec3, &ReliefTops)) -> bool {
     let mut samples = [DVec3::ZERO; MAX_RAISED_SAMPLES];
@@ -419,7 +419,7 @@ fn samples_in_view(view: &View, tile: TileId, shift: f64, points: &[DVec3], (up,
     // the bottom of the screen, the valleys that show past the ground at the center's altitude
     let top = tops.top(tile).map_or(0.0, |h| h * view.vertical);
     let lowest = tops.lowest(tile).map_or(view.lift.min(0.0), |h| h * view.vertical);
-    let in_view = if view.lift == 0.0 && top <= 0.0 {
+    let in_view = if view.lift == 0.0 && top <= 0.0 && lowest >= 0.0 {
         Frustum::reaches_points(&view.view_proj, samples, ALL_PLANES)
     } else {
         let mut column = [DVec3::ZERO; MAX_LIFTED_SAMPLES];

@@ -162,11 +162,16 @@ fn failure(url: &str, thrown: &JsValue) -> FetchFailure {
         (AskAgain::Never, message) => FetchFailure::Final(without_prefix(message)),
         (AskAgain::Refused, message) => FetchFailure::Refused(without_prefix(message)),
         (AskAgain::Slower, _) => FetchFailure::Throttled,
-        // The browser's own errors ("Failed to fetch") do not name what they are of
-        (AskAgain::Later, message) if !message.contains("://") => {
-            FetchFailure::Unread(format!("{url}: {message}").into())
+        (AskAgain::Later, message) => {
+            let why: std::rc::Rc<str> = without_prefix(message);
+
+            // The browser's own errors ("Failed to fetch") do not name what they are of
+            FetchFailure::Unread(if why.contains("://") {
+                why
+            } else {
+                format!("{url}: {why}").into()
+            })
         }
-        (AskAgain::Later, message) => FetchFailure::Unread(without_prefix(message)),
     }
 }
 

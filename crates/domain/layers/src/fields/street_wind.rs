@@ -552,10 +552,12 @@ impl StreetWindLayer {
                     } else {
                         self.failures = 0;
                     }
-                    if flows.missing.is_empty() {
-                        self.told.arrived();
-                    } else {
+                    if !flows.missing.is_empty() {
                         followed.to_say = self.tell(&flows.missing, now);
+                    }
+                    // Its server answers, though a tile it gave cannot be read
+                    if !flows.incomplete {
+                        self.told.arrived();
                     }
                     self.show(flows);
                     followed.changed = true;

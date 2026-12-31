@@ -50,7 +50,7 @@ const BETWEEN_FAILURES_MS: f64 = 60_000.0;
 /// is told, then the next one only if something of the layer arrived since the last one told and at least a minute
 /// passed. Whatever arrives counts, not only what had failed: a corrupt tile that never loads, or a tile the camera left,
 /// does not silence the layer for good
-#[derive(Clone, Default)]
+#[derive(Default)]
 pub struct LayerFailures {
     /// Where they are told, with the layer's id (0: the relief); none: only the console
     listened: Option<(Failures, u32)>,
@@ -73,6 +73,11 @@ impl LayerFailures {
     /// Something of the layer arrived
     pub fn arrived(&self) {
         self.arrived_since.set(true);
+    }
+
+    /// Forgets what was told: the next failure is a first one
+    pub fn forget(&self) {
+        self.told_at.set(None);
     }
 
     /// Something of the layer failed at `now` (ms): whether this failure is to be told, which it then counts as. For a
@@ -133,6 +138,8 @@ mod tests {
         assert!(!failures.is_to_tell(30_000.0), "a server that comes and goes");
         assert!(failures.is_to_tell(60_000.0));
         assert!(!failures.is_to_tell(200_000.0), "nothing arrived since");
+        failures.forget();
+        assert!(failures.is_to_tell(200_001.0), "another server");
     }
 
     #[test]
