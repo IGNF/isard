@@ -195,6 +195,7 @@ export abstract class ExtrusionLayerBase<P = Properties> extends Layer {
 
   /** @internal `setStyle` */
   protected restyle(style: Partial<ExtrusionStyle<P>>): void {
+    if (this.unchanged(this.style, style)) return;
     this.style = { ...this.style, ...style };
 
     const engine = this.map.engine;

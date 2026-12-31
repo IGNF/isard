@@ -63,6 +63,7 @@ export const dotStyle = <P>(options: DotOptions<P>): DotStyle<P> => {
 export abstract class FeatureLayer<P, S extends FeatureLayerStyle<P>, D = FeatureLayerData<P>, R extends FeatureRows<P> = FeatureLayerRows<P>> extends FeatureLayerBase<P, S, D, R> {
   /** Its style; a change gives some of it */
   setStyle(style: Partial<S>): void {
+    if (this.unchanged(this.style, style)) return;
     this.style = { ...this.style, ...style };
     if (this.id >= 0) this.sendStyle(this.map.engine, this.id, this.style);
     this.map.requestRender();
@@ -274,6 +275,7 @@ export class MarkLayer<P = Properties> extends MarkLayerBase<P> {
 
   /** Its style; a change gives some of it */
   setStyle(style: Partial<MarkStyle<P>>): void {
+    if (this.unchanged(this.style, style)) return;
     this.style = { ...this.style, ...style };
     if (this.id >= 0) this.sendStyle(this.map.engine, this.id, this.style);
     this.map.requestRender();
@@ -620,6 +622,7 @@ export class PinLayer extends Layer {
 
   /** Its pins' size, in pixels */
   setSize(size: number): void {
+    if (size === this.size) return;
     this.size = size;
     if (this.id >= 0) sendSize(this.map.engine, this.id, this.size);
     this.map.requestRender();
@@ -644,6 +647,7 @@ export class PinLayer extends Layer {
 
   /** Its glow, sent with the map's quality */
   setGlow(glow: number): void {
+    if (glow === this.glow) return;
     this.glow = glow;
     if (this.id >= 0) this.sendGlow(this.map.engine, this.id, this.glow);
     this.map.requestRender();
@@ -738,6 +742,7 @@ export class VectorLayer extends VectorLayerBase {
 
   /** Its walls' windows */
   setFacades(facades: boolean): void {
+    if (facades === this.facades) return;
     this.facades = facades;
     if (this.id >= 0) this.map.engine.setFacades(this.id, this.facades);
     this.host.setFacades(this.facades);
@@ -752,6 +757,7 @@ export class VectorLayer extends VectorLayerBase {
   /** A paint property */
   setPaintProperty(layer: string, name: string, value: Json): void {
     this.checkStyleLayer(layer);
+    if (this.unchanged(this.paint.get(layer) ?? {}, { [name]: value })) return;
     this.paint.set(layer, { ...this.paint.get(layer), [name]: value });
     this.propertiesChanged();
     if (this.styleSent()) this.map.engine.setVectorPaintProperty(this.id, layer, name, JSON.stringify(value));

@@ -825,10 +825,20 @@ const waitingSetter = (s: LayerSetting, wait: LayerWait): string[] => [
 const settingMembers = (s: LayerSetting, on = 'this.host'): string[] =>
   s.wait ? waitingSetter(s, s.wait) : plainSettingMembers(s, on);
 
+/** What leaves a setter given what is kept already: nothing sent, no frame. A value that is not a number nor a boolean
+ * may hold something else than when it was given: sent again */
+const sameValue = (s: LayerSetting): string[] => {
+  if (s.merge) return [`    if (this.unchanged(this.${s.name}, ${s.param})) return;`];
+  if (s.more.length > 0 || !['boolean', 'number'].includes(s.type)) return [];
+
+  return [`    if (${s.param} === this.${s.name}) return;`];
+};
+
 const plainSettingMembers = (s: LayerSetting, on: string): string[] => [
   tsDoc(s.doc, '  '),
   `  ${s.setter}(${[`${s.param}: ${s.merge ? `Partial<${s.type}>` : s.type}`, ...s.more.map((m) => `${m.name} = ${m.default}`)].join(', ')}): void {`,
   ...told(s.check, s.merge ? `{ ...this.${s.name}, ...${s.param} }` : s.param, on),
+  ...sameValue(s),
   `    this.${s.name} = ${s.merge ? `{ ...this.${s.name}, ...${s.param} }` : s.param};`,
   ...s.more.map((m) => `    this.${m.name} = ${m.name};`),
   `    if (this.id >= 0) ${sent(s, 'this.map.engine', 'this.id', settingValues(s))};`,
@@ -901,6 +911,7 @@ const keyedPropertyMembers = (k: LayerKeyed): string[] => [
   tsDoc(k.doc, '  '),
   `  ${k.setter}(layer: string, name: string, value: Json): void {`,
   '    this.checkStyleLayer(layer);',
+  `    if (this.unchanged(this.${k.group}.get(layer) ?? {}, { [name]: value })) return;`,
   `    this.${k.group}.set(layer, { ...this.${k.group}.get(layer), [name]: value });`,
   '    this.propertiesChanged();',
   `    if (this.styleSent()) this.map.engine.${k.engine}(this.id, layer, name, JSON.stringify(value));`,

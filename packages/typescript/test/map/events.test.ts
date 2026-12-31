@@ -49,6 +49,122 @@ describe('events', () => {
     expect(after).not.toHaveBeenCalled();
   });
 
+  test('a listener added while its event is told waits for the next one', async () => {
+    const { map } = await create();
+    const added = mock(() => {});
+
+    map.on('click', () => map.on('click', added));
+    map.emit('click', { point: [0, 0], lonLat: undefined });
+    expect(added).not.toHaveBeenCalled();
+    map.emit('click', { point: [0, 0], lonLat: undefined });
+    expect(added).toHaveBeenCalledTimes(1);
+  });
+
+  test("a layer added by an 'idle' listener is ready once drawn, not in that same 'idle'", async () => {
+    const { map } = await create();
+    const ready = mock(() => {});
+
+    frames.flush();
+
+    const off = map.on('idle', () => {
+      off();
+      map.addLines({ data: { type: 'FeatureCollection', features: [] } }).ready.then(ready);
+    });
+
+    // An idle map tells 'idle' again for who waits for it
+    void map.whenIdle();
+    frames.run();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(ready).not.toHaveBeenCalled();
+    frames.flush();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(ready).toHaveBeenCalledTimes(1);
+  });
+
+  (['movestart', 'move', 'moveend', 'render'] as const).forEach((type) => {
+    test(`what a '${type}' listener changes is drawn by one more frame, 'idle' told once after it`, async () => {
+      const { map, engine } = await create();
+
+      frames.flush();
+      map.setCamera({ zoom: 5 });
+      map.requestRender();
+
+      const told: string[] = [];
+      const drawn = () => engine.args('render').length;
+      const change = { drawnBefore: 0 };
+      const off = map.on(type, () => {
+        off();
+        change.drawnBefore = drawn();
+        map.requestRender();
+        told.push('changed');
+      });
+
+      map.on('idle', () => told.push('idle'));
+      while (change.drawnBefore === 0 && frames.pending > 0) frames.run();
+      expect(frames.pending).toBe(1);
+      expect(told).toEqual(['changed']);
+      frames.flush();
+      expect(drawn()).toBeGreaterThan(change.drawnBefore);
+      expect(told).toEqual(['changed', 'idle']);
+      expect(frames.pending).toBe(0);
+    });
+  });
+
+  test("a flight started by a 'moveend' listener goes on: a tour", async () => {
+    const { map, engine } = await create();
+
+    frames.flush();
+    map.setCamera({ zoom: 5 });
+    map.requestRender();
+
+    const off = map.on('moveend', () => {
+      off();
+      // What the engine does for `flyTo`: its flight set, a frame asked for
+      engine.flight = true;
+      map.requestRender();
+    });
+
+    // The move, its end, then the flight's frames
+    for (let i = 0; i < 5; i += 1) frames.run();
+    expect(frames.pending).toBe(1);
+    engine.flight = false;
+    frames.flush();
+    expect(frames.pending).toBe(0);
+  });
+
+  test("a map whose listener sets the same thing at each 'render' draws it once, then rests", async () => {
+    const { map, engine } = await create();
+    const layer = map.addLines({ data: { type: 'FeatureCollection', features: [] } });
+    const idle = mock(() => {});
+
+    frames.flush();
+    map.on('render', () => layer.setStyle({ opacity: 0.5 }));
+    map.on('idle', idle);
+
+    const before = engine.args('render').length;
+
+    map.requestRender();
+    frames.flush();
+    // The frame asked for, then the one that shows the opacity
+    expect(engine.args('render').length).toBe(before + 2);
+    expect(frames.pending).toBe(0);
+    expect(idle).toHaveBeenCalledTimes(1);
+  });
+
+  test("a map asked for a frame at each 'render' draws without end, as MapLibre's", async () => {
+    const { map } = await create();
+    const off = map.on('render', () => map.requestRender());
+
+    map.requestRender();
+    frames.flush(20);
+    expect(frames.pending).toBe(1);
+    off();
+    frames.flush();
+    expect(frames.pending).toBe(0);
+  });
+
   test('movestart, move and moveend around a camera change; idle once settled', async () => {
     const { map } = await create();
     const seen: string[] = [];

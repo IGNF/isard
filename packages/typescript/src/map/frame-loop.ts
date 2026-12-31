@@ -53,7 +53,8 @@ export class FrameLoop {
   private beatAt = Number.NEGATIVE_INFINITY;
   /** The page's frame the last beat fell on */
   private beatFrame = Number.NaN;
-  private inFrame = false;
+  /** A frame runs and the engine has not drawn yet: what changes now is in that frame */
+  private beforeDrawing = false;
   private animation: Step | undefined;
   /** The pointer's position for the next frame */
   private hoverPoint: Point | undefined;
@@ -107,8 +108,9 @@ export class FrameLoop {
 
   /** Asks for a frame; several calls before the next frame draw it once */
   request(): void {
-    // Changes made by listeners during a frame are drawn by that frame; nothing is drawn without a device
-    if (this.inFrame || this.host.lost()) return;
+    // Changed before the frame under way is drawn (an animation's step, a 'hover' listener): it shows them. Changed
+    // after (a 'move', 'moveend' or 'render' listener): another frame. Nothing is drawn without a device
+    if (this.beforeDrawing || this.host.lost()) return;
     this.requested ||= requestAnimationFrame((now) => this.frame(now));
   }
 
@@ -176,11 +178,11 @@ export class FrameLoop {
     }
     this.drawnAt = now;
     try {
-      this.inFrame = true;
+      this.beforeDrawing = true;
       this.draw(now);
     } finally {
       // Whatever throws in a frame, the next ones are still drawn
-      this.inFrame = false;
+      this.beforeDrawing = false;
     }
   }
 
@@ -229,15 +231,15 @@ export class FrameLoop {
 
     const t0 = performance.now();
 
-    // The engine asks for the next frame while it draws (uploads past the frame budget, fades): not ignored
-    this.inFrame = false;
+    // From here a frame asked for is the next one: by the engine as it draws (uploads past the frame budget, fades), by
+    // the listeners told after
+    this.beforeDrawing = false;
     const loading = host.engine().render();
 
     const ms = performance.now() - t0;
     // The engine's flight moved the camera in this frame and goes on in the next
     const flying = host.engine().flying();
 
-    this.inFrame = true;
     const moved = this.tellMoves(flying);
 
     host.drawn(hovered);
@@ -249,7 +251,6 @@ export class FrameLoop {
         watcher(frame);
       });
     }
-    this.inFrame = false;
     // A move goes on until a frame finds the camera still: that frame sends 'moveend'
     if (this.animation || flying || (moved && this.moving)) this.request();
     // Idle: nothing loading (nor the page's work for what it draws), no animation, no frame asked for (uploads
