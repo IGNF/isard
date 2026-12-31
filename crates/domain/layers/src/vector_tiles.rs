@@ -18,10 +18,9 @@
 //! - `style_layers`: a layer's style layers in its tiles: their translation on the ground, their patterns' origin, their
 //!   features' and parts' ranges
 //! - `pick`: a picked feature read from its source tile's bytes, kept engine-side with the tile
-//! - `prepare`: the task that prepares a tile for the engine in one call: read, styled, cut, made ready for the GPU
 //! - `packed`: a prepared tile in one buffer, handed to the engine in one call and read there without a copy
 //! - `task`: a tile asked of the `Tasks` port (its input, the style broadcast to the workers) and the one function
-//!   the workers and the native threads run
+//!   the workers and the native threads run: the tile read, styled, cut, made ready for the GPU, packed
 
 #[cfg(isard_api)]
 pub mod api;
@@ -33,7 +32,6 @@ pub mod loading;
 pub mod mesh;
 pub mod packed;
 pub mod pick;
-pub mod prepare;
 pub mod regrid;
 pub mod rules;
 pub mod source;

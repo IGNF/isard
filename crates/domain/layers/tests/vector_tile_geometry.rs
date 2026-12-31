@@ -11,8 +11,8 @@ mod common;
 use common::{gunzipped, root};
 use isard_layers::city::RoofMode;
 use isard_layers::maplibre_style::Style;
-use isard_layers::vector_tiles::prepare::prepare;
 use isard_layers::vector_tiles::styles::TileAt;
+use isard_layers::vector_tiles::task::prepare;
 use serde_json::{Value as Json, json};
 
 /// Numbers whose bytes and sum are fingerprinted

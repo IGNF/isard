@@ -5,8 +5,9 @@
 //! the source tile its own way (the workers through their cache of decoded tiles, the native threads through
 //! `download_or_read`).
 
-use super::packed::{self, pack, pack_styles};
-use super::prepare::{PreparedTile, prepare_decoded};
+use super::cut::cut_tile;
+use super::mesh::mesh_of;
+use super::packed::{self, PreparedTile, pack, pack_styles};
 use super::regrid::Regrid;
 use super::source::source_tile;
 use super::styles::{self, StyledTile, TileAt};
@@ -14,8 +15,8 @@ use crate::city::RoofMode;
 use crate::labels::candidates::{LabelStyle, LabelTile};
 use crate::labels::tile::{GlyphRange, GlyphRanges, TileLabels};
 use crate::maplibre_style::json::Json;
-use crate::maplibre_style::{self, Style};
-use crate::mvt;
+use crate::maplibre_style::{self, Drawn, Style};
+use crate::mvt::{self, TileLayer};
 use crate::tile_template::tile_url;
 use crate::xyz::download::download_or_read;
 use futures_util::future::try_join_all;
@@ -369,6 +370,39 @@ pub fn run_labelled(
     }
 
     Ok((packed, tile.styled.styles.patterns, tile_labels, missing))
+}
+
+/// Per layer of `style`, whether its polygons are raised into buildings (`fill-extrusion`)
+fn raised(style: &Style) -> Vec<bool> {
+    style.layers.iter().map(|l| l.drawn == Some(Drawn::Extrusion)).collect()
+}
+
+/// The tile `at` prepared from `bytes` (its tile of the source's deepest level past it; none: its backgrounds alone)
+/// under `style`, its buildings' roofs made by `roofs`
+///
+/// # Errors
+///
+/// The tile is malformed (`mvt::Error`)
+pub fn prepare(style: &Style, bytes: &[u8], at: TileAt, roofs: RoofMode) -> Result<PreparedTile, mvt::Error> {
+    let layers = mvt::decode(bytes, styles::source_layers(style))?;
+
+    Ok(prepare_decoded(style, layers, at, roofs))
+}
+
+/// The tile `at` prepared from its decoded `layers` (`prepare`), which may hold more layers than `style` reads (those
+/// its labels read)
+#[must_use]
+pub fn prepare_decoded(style: &Style, layers: Vec<TileLayer>, at: TileAt, roofs: RoofMode) -> PreparedTile {
+    let styled = styles::style_tile(style, &layers, at);
+    let cut = cut_tile(&styled.features, &layers, &at, roofs, style.layers.len());
+    let mesh = mesh_of(&cut, &raised(style));
+
+    PreparedTile {
+        styled,
+        layer_names: layers.into_iter().map(|l| l.name).collect(),
+        cut,
+        mesh,
+    }
 }
 
 /// The tile `task`'s labels are listed on, its source tile evaluated at the task's level, and past the source's

@@ -1,11 +1,12 @@
 //! A vector tile's geometry made ready for the GPU: its fills triangulated sublayer by sublayer (each style layer's
 //! polygons one after the other, cut along the grid), its lines cut into pieces
 //! around the tile's center, the polygons of its raised sublayers (a style's `fill-extrusion` layers) extruded into
-//! blocks around the same center (`city::extrusion`). Run in the task that prepares a tile (`prepare`), in the
+//! blocks around the same center (`city::extrusion`). Run in the task that prepares a tile (`task`), in the
 //! workers and on the native application's threads alike, so that the frame's thread only uploads what comes
 //! out.
 
-use crate::city::extrusion::{self, Block};
+use super::cut::CutTile;
+use crate::city::extrusion::{self, Block, Roofs};
 use glam::DVec2;
 use isard_graphic_engine::scene::pieces::Piece;
 use isard_graphic_engine::scene::polylines::{Polylines, lines_of};
@@ -335,6 +336,42 @@ pub fn tessellate(fills: &TileFills, lines: &TileLines) -> TileMesh {
         fill_boxes,
         line_boxes,
     }
+}
+
+/// A cut tile made ready for the GPU (`tessellate`): the polygons of the `raised` sublayers extruded
+#[must_use]
+pub fn mesh_of(cut: &CutTile, raised: &[bool]) -> TileMesh {
+    let (fills, lines) = (&cut.fills, &cut.lines);
+    let polygon_points = points(&fills.points);
+    let outlines = points(&fills.roof_outlines);
+    let fills = TileFills {
+        polygons: Polygons {
+            points: &polygon_points,
+            ring_start: &fills.ring_start,
+            polygon_start: &fills.polygon_start,
+        },
+        feature: &fills.feature,
+        start: &fills.fill_start,
+        raised,
+        tile: Some(tile_corners(cut.tile)),
+        roofs: Roofs {
+            shapes: &fills.roofs,
+            heights: &fills.roof_heights,
+            outlines: &outlines,
+            outline_start: &fills.roof_outline_start,
+            metres: fills.roof_metres,
+        },
+    };
+    let lines = TileLines {
+        lines: Polylines {
+            points: &lines.points,
+            start: &lines.start,
+            feature: &lines.feature,
+        },
+        start: &lines.line_start,
+    };
+
+    tessellate(&fills, &lines)
 }
 
 #[cfg(test)]
