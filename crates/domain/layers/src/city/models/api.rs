@@ -20,7 +20,12 @@
 )]
 impl ModelLayer {
     /// Shows the layer or hides it: hidden, it is not drawn, not picked and asks for no new tile; what it holds is kept
-    #[api(setting = "visible", engine = "setLayerVisible", default = "options.visible ?? true", companion = "visibilityChanged")]
+    #[api(
+        setting = "visible",
+        engine = "setLayerVisible",
+        default = "options.visible ?? true",
+        companion = "visibilityChanged"
+    )]
     fn set_visible(visible: bool) {}
 
     /// Where and how each instance stands; set again: moved, added, removed, the file staying on the GPU. Undefined:

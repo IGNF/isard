@@ -523,9 +523,7 @@ pub fn walk<'a, View>(scene: &Scene<'a, View>, targets: &'a Targets) -> Vec<Draw
                 }
             }
             Id::SceneDepth => {
-                let copied = scene
-                    .depth_copy
-                    .is_some_and(|copy| copy.list.draws_in(Pass::Offscreen));
+                let copied = scene.depth_copy.is_some_and(|copy| copy.list.draws_in(Pass::Offscreen));
 
                 if let Some((depth, _)) = &targets.camera
                     && (targets.camera_read || copied)

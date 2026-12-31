@@ -386,6 +386,7 @@ impl Timing {
 mod tests {
     use super::*;
     use crate::encode::{Commands, TimedPart};
+    use objc2_metal::MTLResource;
 
     #[test]
     fn a_frame_drawn_in_one_pass_holds_no_memory_for_its_samples() {

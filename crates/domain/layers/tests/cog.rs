@@ -124,11 +124,7 @@ fn an_image_without_a_pixel_or_without_a_place_is_refused() {
     // The full image's width set to 0: the first field 256 (a short, little-endian)
     let mut empty = File::named("rgb-lzw");
     let field = [256u16.to_le_bytes(), 3u16.to_le_bytes()].concat();
-    let at = empty
-        .0
-        .windows(4)
-        .position(|bytes| bytes == field)
-        .expect("a width");
+    let at = empty.0.windows(4).position(|bytes| bytes == field).expect("a width");
 
     empty.0[at + 8..at + 12].fill(0);
     assert_eq!(

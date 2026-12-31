@@ -320,7 +320,6 @@ impl MapModel {
         self.0.quality.sharpen();
     }
 }
-}
 
 impl MapModel {
     /// The time or the clock's running changed: the sun too when it follows the clock

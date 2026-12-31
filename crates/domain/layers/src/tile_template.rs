@@ -116,7 +116,9 @@ fn takes_latitude_first(template: &str) -> bool {
     };
 
     parameter("VERSION").is_some_and(|version| version.starts_with("1.3"))
-        && parameter("CRS").and_then(decoded).is_some_and(|crs| is_north_first(&crs))
+        && parameter("CRS")
+            .and_then(decoded)
+            .is_some_and(|crs| is_north_first(&crs))
 }
 
 /// The template of a series at one of its times: `{time}` (or `%7Btime%7D`, the template passed through a URL

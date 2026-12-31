@@ -272,12 +272,7 @@ impl Engine {
     pub fn set_panorama_image(&mut self, id: u32, index: usize, image: crate::host::GivenImage) {
         let image = crate::host::Image::from(image);
         // The set found in the layers directly, the GPU's memory borrowed beside it
-        let set = self
-            .map_view
-            .layered
-            .map
-            .layers
-            .layer_of_mut::<PanoramaSet>(id);
+        let set = self.map_view.layered.map.layers.layer_of_mut::<PanoramaSet>(id);
         let Some(set) = set else {
             image.close();
             return;

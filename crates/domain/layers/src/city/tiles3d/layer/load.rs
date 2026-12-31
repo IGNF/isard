@@ -64,7 +64,9 @@ impl Tiles3dLayer {
 
     /// Tells the host what of its tileset failed
     fn tell_failure(&self, why: &str) {
-        self.app.host.failed(&format!("3D Tiles {}: {why}", self.url), &self.url);
+        self.app
+            .host
+            .failed(&format!("3D Tiles {}: {why}", self.url), &self.url);
     }
 
     /// Reads the tileset (or implicit subtree) of tile `key` (node `node`), downloaded from `url`, into its children;

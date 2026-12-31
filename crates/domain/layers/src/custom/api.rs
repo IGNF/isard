@@ -58,7 +58,11 @@ impl ShaderLayer {
     fn set_anchor(#[api(ts = "LonLat")] anchor: LonLat, #[api(default = "0")] altitude: f64) {}
 
     /// Whether it is drawn
-    #[api(setting = "visible", engine = "setShaderVisible", default = "options.visible ?? true")]
+    #[api(
+        setting = "visible",
+        engine = "setShaderVisible",
+        default = "options.visible ?? true"
+    )]
     fn set_visible(visible: bool) {}
 }
 

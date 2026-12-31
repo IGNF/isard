@@ -499,7 +499,11 @@ fn street_wind_threads(http: Network, wake: &Wake) -> Result<Threads<()>, String
         2,
         "isard street wind",
         |_| Ok(()),
-        move |input, ()| block_on(isard_layers::fields::street_wind::download_and_solve(&http, &Thread, input)),
+        move |input, ()| {
+            block_on(isard_layers::fields::street_wind::download_and_solve(
+                &http, &Thread, input,
+            ))
+        },
         wake,
     )
     .map_err(|e| e.to_string())

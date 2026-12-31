@@ -175,10 +175,7 @@ impl RasterHost for Scripted {
     }
 
     #[expect(clippy::unused_async_trait_impl, reason = "no COG among the tests' sources")]
-    async fn cog_image(
-        request: &TileRequest<'_, Self>,
-        _: Option<&super::cog::Colors>,
-    ) -> Result<Image, FetchFailure> {
+    async fn cog_image(request: &TileRequest<'_, Self>, _: Option<&super::cog::Colors>) -> Result<Image, FetchFailure> {
         SCRIPT.with(|script| script.borrow_mut().readers.push(request.decoders));
 
         Err(FetchFailure::Missing)

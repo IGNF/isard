@@ -313,12 +313,11 @@ impl Defaults {
             Dimension::CubeArray => (5, MTLTextureType::TypeCubeArray),
         };
 
-        self.textures[row][column]
-            .get_or_init(|| {
-                let empty = (format, kind, MTLTextureUsage::ShaderRead);
+        self.textures[row][column].get_or_init(|| {
+            let empty = (format, kind, MTLTextureUsage::ShaderRead);
 
-                texture(&self.device, empty, (1, 1), (1, MTLStorageMode::Private))
-            })
+            texture(&self.device, empty, (1, 1), (1, MTLStorageMode::Private))
+        })
     }
 }
 

@@ -68,8 +68,10 @@ impl<H: RasterHost> FileGrid<H> {
         let tiles = futures_util::future::join_all(plan.sources.iter().map(|source| {
             let url = source.url.clone();
 
-            grid.values
-                .get((source.url.clone(), (0, 0)), values::<H>(url, request.decoders.clone(), asked))
+            grid.values.get(
+                (source.url.clone(), (0, 0)),
+                values::<H>(url, request.decoders.clone(), asked),
+            )
         }))
         .await;
         let mut found = Vec::with_capacity(tiles.len());

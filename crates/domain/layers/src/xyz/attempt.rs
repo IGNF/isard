@@ -41,11 +41,7 @@ pub enum ImagesOnly {}
 
 impl<H: RasterHost> AltitudeSource<H> for ImagesOnly {
     #[expect(clippy::unused_async_trait_impl, reason = "no value to call it on")]
-    async fn altitudes(
-        &self,
-        _: TileId,
-        _: &TileRequest<'_, H>,
-    ) -> Result<Option<Vec<f32>>, FetchFailure> {
+    async fn altitudes(&self, _: TileId, _: &TileRequest<'_, H>) -> Result<Option<Vec<f32>>, FetchFailure> {
         match *self {}
     }
 

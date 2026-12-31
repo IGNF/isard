@@ -190,7 +190,9 @@ pub fn write_glb(json: &str, bin: &[u8]) -> Vec<u8> {
 /// Not a glTF 2.0 binary, a chunk cut short, or a JSON chunk that does not parse
 pub fn parse_glb(bytes: &[u8]) -> Result<(Value, &[u8]), String> {
     if bytes.trim_ascii_start().starts_with(b"{") {
-        return Err("a glTF in JSON (.gltf) is not read: made a binary one (.glb), its buffers and images in it".into());
+        return Err(
+            "a glTF in JSON (.gltf) is not read: made a binary one (.glb), its buffers and images in it".into(),
+        );
     }
     if bytes.get(..4) != Some(b"glTF") || u32_at(bytes, 4)? != 2 {
         return Err("glTF 2.0 binary expected".into());
@@ -1760,7 +1762,11 @@ mod tests {
             sampled(json!({"wrapS": 10497, "wrapT": 33071})),
             [Wrap::Repeat, Wrap::Clamp]
         );
-        assert_eq!(sampled(json!({"wrapS": 1})), [Wrap::Repeat; 2], "a mode glTF does not have");
+        assert_eq!(
+            sampled(json!({"wrapS": 1})),
+            [Wrap::Repeat; 2],
+            "a mode glTF does not have"
+        );
     }
 
     #[test]

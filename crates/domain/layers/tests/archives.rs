@@ -260,7 +260,10 @@ fn an_mbtiles_file_has_no_tile_past_the_levels_it_can_write() {
         let url = format!("mbtiles://https://h/deep.mbtiles/{level}/0/0");
         let tile = archive::ArchivedTile::of_url(&url).unwrap();
 
-        assert!(now(archive::tile(&file, &tile, Priority::High)).unwrap().is_none(), "{level}");
+        assert!(
+            now(archive::tile(&file, &tile, Priority::High)).unwrap().is_none(),
+            "{level}"
+        );
     }
 }
 

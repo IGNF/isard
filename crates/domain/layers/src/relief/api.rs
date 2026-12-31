@@ -101,7 +101,11 @@ impl GroundLayer {
     fn set_bounds(#[api(ts = "[west: number, south: number, east: number, north: number]")] bounds: [f64; 4]) {}
 
     /// Whether it is drawn
-    #[api(setting = "visible", engine = "setGroundVisible", default = "options.visible ?? true")]
+    #[api(
+        setting = "visible",
+        engine = "setGroundVisible",
+        default = "options.visible ?? true"
+    )]
     fn set_visible(visible: bool) {}
 }
 

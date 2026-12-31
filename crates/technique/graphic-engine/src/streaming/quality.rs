@@ -160,10 +160,11 @@ impl Step {
         let drawn = self.pixel_ratio.min(device_ratio);
         // The GPU's time follows the pixels: the square of their ratio
         let affordable = drawn * (beat / mean).sqrt();
-        let mut under = PIXEL_RATIOS
-            .into_iter()
-            .filter(|ratio| !page_bound && *ratio < drawn);
-        let pixel_ratio = under.clone().find(|ratio| *ratio <= affordable).or_else(|| under.next_back());
+        let mut under = PIXEL_RATIOS.into_iter().filter(|ratio| !page_bound && *ratio < drawn);
+        let pixel_ratio = under
+            .clone()
+            .find(|ratio| *ratio <= affordable)
+            .or_else(|| under.next_back());
 
         if let Some(pixel_ratio) = pixel_ratio {
             return Some(Self { pixel_ratio, ..self });
@@ -264,7 +265,11 @@ impl Default for QualityWatch {
 impl QualityWatch {
     /// The highest pixel ratio drawn now
     fn pixel_ratio(&self) -> f64 {
-        if self.sharp { f64::INFINITY } else { self.step.pixel_ratio }
+        if self.sharp {
+            f64::INFINITY
+        } else {
+            self.step.pixel_ratio
+        }
     }
 
     /// `frame` about to be drawn: what it draws otherwise than the one before

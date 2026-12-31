@@ -298,7 +298,9 @@ impl Tiles3dSource {
                 read: Vec::new(),
             };
 
-            placeholder.expand(bytes, url, &mut graft)?.map(|index| graft.read[index])
+            placeholder
+                .expand(bytes, url, &mut graft)?
+                .map(|index| graft.read[index])
         } else {
             Some(self.read_tileset(key, bytes, url)?)
         };
@@ -661,19 +663,19 @@ mod tests {
 
         source.children(root, &mut below);
 
-        let external = below[1].key;
+        let place = below[1].key;
 
         // 4 tiles and 3 more: past the limit, refused, nothing read
         assert!(
             source
-                .read(external, external(2).as_bytes(), "https://example.org/x.json")
+                .read(place, external(2).as_bytes(), "https://example.org/x.json")
                 .unwrap_err()
                 .contains("more than 6")
         );
         assert_eq!(source.len(), 4);
         assert!(
             source
-                .read(external, external(1).as_bytes(), "https://example.org/x.json")
+                .read(place, external(1).as_bytes(), "https://example.org/x.json")
                 .is_ok()
         );
         assert_eq!(source.len(), 6);
@@ -702,7 +704,9 @@ mod tests {
         let mut former = None;
 
         for _ in 0..5_000 {
-            let children = source.read(tile, json.as_bytes(), "https://example.org/x.json").unwrap();
+            let children = source
+                .read(tile, json.as_bytes(), "https://example.org/x.json")
+                .unwrap();
 
             assert_eq!(source.len(), 14);
             // The keys of the tiles forgotten name none of those read in their place
@@ -713,7 +717,10 @@ mod tests {
         }
         assert_eq!((source.tiles.slots(), source.tilesets.slots()), (14, 2));
         // The rest of the tree as it was
-        assert_eq!(source.content(below[0].key), Some(&Content::Mesh("https://example.org/mesh/a.b3dm?key=1".into())));
+        assert_eq!(
+            source.content(below[0].key),
+            Some(&Content::Mesh("https://example.org/mesh/a.b3dm?key=1".into()))
+        );
         assert_eq!(source.root_tile(), Some(root));
     }
 
@@ -754,7 +761,13 @@ mod tests {
             .collect();
         let root = format!(
             r#"{{"asset":{{"version":"1.0"}},"geometricError":500,"root":{}}}"#,
-            sphere_tile(3.0, 50.0, 9000.0, 64.0, &format!(r#","children":[{}]"#, tiles.join(",")))
+            sphere_tile(
+                3.0,
+                50.0,
+                9000.0,
+                64.0,
+                &format!(r#","children":[{}]"#, tiles.join(","))
+            )
         );
         let mut source = Tiles3dSource::limited(URL, 250);
         let mut streaming = Streaming::<()>::new(DVec3::ZERO, 16.0, usize::MAX);

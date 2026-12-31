@@ -355,7 +355,9 @@ fn placement(full: &tiff::Directory, pixel_is_point: bool) -> Result<([f64; 2], 
     let is_placed = sx > 0.0 && sy > 0.0 && [ox, oy, sx, sy].iter().all(|number| number.is_finite());
 
     if !is_placed {
-        return Err(format!("a GeoTIFF whose pixels of {sx} by {sy} at {ox}, {oy} have no place"));
+        return Err(format!(
+            "a GeoTIFF whose pixels of {sx} by {sy} at {ox}, {oy} have no place"
+        ));
     }
 
     // A point's coordinates are those of its pixel's center

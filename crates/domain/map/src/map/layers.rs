@@ -270,9 +270,7 @@ impl<T> Layers<T> {
 
     /// The place of the lowest layer kept on top or label, hidden or not: where a new layer goes
     fn first_raised(&self) -> Option<usize> {
-        self.order
-            .iter()
-            .position(|id| self.ranks.iter().any(|(i, _)| i == id))
+        self.order.iter().position(|id| self.ranks.iter().any(|(i, _)| i == id))
     }
 }
 
@@ -395,7 +393,10 @@ mod tests {
 
         layers.set_visible(hidden, false);
         layers.remove(gone);
-        assert_eq!(layers.by_id_mut(hidden).map(|layer| layer.forgotten.clone()), Some(vec![gone]));
+        assert_eq!(
+            layers.by_id_mut(hidden).map(|layer| layer.forgotten.clone()),
+            Some(vec![gone])
+        );
 
         layers.remove(hidden);
         assert!(!layers.contains(hidden));

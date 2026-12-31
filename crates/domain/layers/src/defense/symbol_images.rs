@@ -363,8 +363,11 @@ mod tests {
     fn a_layer_lets_go_of_its_own_images_only() {
         let mut provider = Squares { asked: Vec::new() };
         let symbols = [symbol("SFGPUCI----D---", None)];
-        let mut names =
-            || SymbolImages::default().resolve(&symbols, None, Some(&mut provider), &mut |_, _| {})[0].image.clone();
+        let mut names = || {
+            SymbolImages::default().resolve(&symbols, None, Some(&mut provider), &mut |_, _| {})[0]
+                .image
+                .clone()
+        };
 
         assert_ne!(names(), names());
     }

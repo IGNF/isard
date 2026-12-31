@@ -301,8 +301,7 @@ impl PointCloudSource {
     /// to position its points (`frame::node_grid`); None for a node of no octree
     #[must_use]
     pub fn cube(&self, key: u64) -> Option<(([f64; 3], f64), Units)> {
-        let (EntryKind::Points { file, key, .. } | EntryKind::Page { file, key, .. }) =
-            self.entries.get(key)?.kind
+        let (EntryKind::Points { file, key, .. } | EntryKind::Page { file, key, .. }) = self.entries.get(key)?.kind
         else {
             return None;
         };
@@ -665,12 +664,7 @@ impl Source for PointCloudSource {
             return;
         }
 
-        out.extend(
-            self.entries[key]
-                .children
-                .iter()
-                .map(|&child| self.node(child)),
-        );
+        out.extend(self.entries[key].children.iter().map(|&child| self.node(child)));
     }
 
     fn weight(&self, key: u64) -> usize {

@@ -168,10 +168,8 @@ impl PointCloudLayer {
                 continue;
             };
 
-            if matches!(
-                loaded,
-                Ok(Loaded::Children(_) | Loaded::Files(_) | Loaded::Vertices(_))
-            ) && self.streaming.failed_before(node)
+            if matches!(loaded, Ok(Loaded::Children(_) | Loaded::Files(_) | Loaded::Vertices(_)))
+                && self.streaming.failed_before(node)
             {
                 self.host.recovered();
             }

@@ -33,11 +33,7 @@ pub struct Relief<H: RasterHost> {
 
 /// Shared by the requests of its tiles
 impl<H: RasterHost> AltitudeSource<H> for Rc<Relief<H>> {
-    async fn altitudes(
-        &self,
-        tile: TileId,
-        request: &TileRequest<'_, H>,
-    ) -> Result<Option<Vec<f32>>, FetchFailure> {
+    async fn altitudes(&self, tile: TileId, request: &TileRequest<'_, H>) -> Result<Option<Vec<f32>>, FetchFailure> {
         let downloads = HostDownloads { relief: self, request };
         let Some(mut heights) = self.source.altitudes(tile, &downloads).await? else {
             return Ok(None);

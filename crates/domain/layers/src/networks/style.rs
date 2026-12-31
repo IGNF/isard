@@ -252,7 +252,11 @@ mod tests {
             r#"{ "unreachedColor": "nocolor" }"#,
             r##"{ "ramp": [[0, "#fff"], [1, "nocolor"]] }"##,
         ] {
-            let option = if json.contains("ramp") { "ramp" } else { "unreachedColor" };
+            let option = if json.contains("ramp") {
+                "ramp"
+            } else {
+                "unreachedColor"
+            };
 
             assert_eq!(
                 NetworkStyle::from_json(json).unwrap_err(),

@@ -381,6 +381,19 @@ enum Keep {
     PerFeature(Vec<bool>),
 }
 
+impl Keep {
+    /// From a style's `filter`: a MapLibre expression, the application's answers one by one, or none
+    fn of(filter: Option<&Json>, compiler: &mut Compiler) -> Self {
+        match filter {
+            None | Some(Json::Null) => Self::All,
+            Some(json) => match per_feature(json) {
+                Some(values) => Self::PerFeature(values.iter().map(|v| matches!(v, Json::Bool(true))).collect()),
+                None => Self::Expression(Filter::compile(Some(json), compiler)),
+            },
+        }
+    }
+}
+
 /// Colors of the values `setValues` gives: 256 RGBA texels over a range of values
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ramp {

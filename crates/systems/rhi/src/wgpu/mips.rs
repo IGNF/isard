@@ -120,11 +120,7 @@ impl Mips {
             let size = texture.size().mip_level_size(level, wgpu::TextureDimension::D2);
 
             pass.set_bind_group(0, &group, &[]);
-            pass.dispatch_workgroups(
-                size.width.div_ceil(WORKGROUP),
-                size.height.div_ceil(WORKGROUP),
-                layers,
-            );
+            pass.dispatch_workgroups(size.width.div_ceil(WORKGROUP), size.height.div_ceil(WORKGROUP), layers);
         }
     }
 }

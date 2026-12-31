@@ -7,9 +7,9 @@
 use isard_rhi::encode::{
     Attachments, Backend, ColorFormat, Commands, DepthOps, PassInto, Pipelines, RenderPass, TimedPart,
 };
-use isard_rhi::memory::{Image, TargetFormat};
 #[cfg(feature = "reflect")]
 use isard_rhi::memory::{Group, Wrap};
+use isard_rhi::memory::{Image, TargetFormat};
 use isard_rhi::pipeline::{Blend, Compare, Stencil, Step, Topology, Vertices, Winding};
 use isard_rhi::reflect::Reflected;
 
@@ -240,9 +240,7 @@ const LENGTH: &str = "
 /// `LENGTH` drawn over a target with an array of three numbers; the target's image
 #[cfg(feature = "reflect")]
 fn length_drawn<B: Backend>(backend: &B) -> Image {
-    let values = backend
-        .memory()
-        .buffer(isard_rhi::memory::BufferUse::Storage, &[0; 12]);
+    let values = backend.memory().buffer(isard_rhi::memory::BufferUse::Storage, &[0; 12]);
 
     over_a_target(backend, LENGTH, &[(None, Group::tables(&[Some(values.object())]))])
 }
@@ -570,7 +568,10 @@ mod on_wgpu {
         let Some(backend) = backend() else {
             return;
         };
-        let image = backend.memory().image(&[255; 4 * 4 * 4], (4, 4), true).expect("an image");
+        let image = backend
+            .memory()
+            .image(&[255; 4 * 4 * 4], (4, 4), true)
+            .expect("an image");
 
         // No frame drawn meanwhile (a hidden canvas): the commands sent next do not name it, or the device's report
         // panics
