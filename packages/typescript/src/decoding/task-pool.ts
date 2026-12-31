@@ -97,6 +97,8 @@ export class TaskPool implements TileLoaderLike {
   private readonly pending = new Map<number, Pending>();
   /** The worker that keeps something for a task that ended (an IFC model's file, for its elements' properties) */
   private readonly kept = new Map<number, Channel>();
+  /** What a worker kept for these tasks went with it, and why it failed */
+  private readonly keptLost = new Map<number, Error>();
   /** The worker given to each affinity key, the first ones forgotten past `KEYS_REMEMBERED` */
   private readonly workerOfKey = new Map<bigint, number>();
   /** The number of the worker the next new key goes to (a remainder of it: the count grows) */
@@ -221,6 +223,8 @@ export class TaskPool implements TileLoaderLike {
 
   /** The result of task `request` is let go: what its worker kept for it goes too (`Tasks::forget`) */
   forget(request: number): void {
+    this.keptLost.delete(request);
+
     const channel = this.kept.get(request);
 
     if (!channel) return;
@@ -322,8 +326,15 @@ export class TaskPool implements TileLoaderLike {
   }
 
   /** The properties of element `element` of the IFC model of task `model`, read from its file by the worker keeping
-   * it (`IfcFile.properties`' JSON); `{}` for a model whose file is not kept */
+   * it (`IfcFile.properties`' JSON); `{}` for a model whose file is not kept, rejected when it went with its worker */
   async ifcProperties(model: number, element: number): Promise<string> {
+    const cause = this.keptLost.get(model);
+
+    if (cause) {
+      throw new Error("isard: an IFC model's properties went with the worker that kept its file: add its layer again", {
+        cause,
+      });
+    }
     if (!this.kept.has(model)) return '{}';
 
     const result = await this.run({ task: 'ifcProperties', model, element }, undefined, { beside: model });
@@ -350,6 +361,7 @@ export class TaskPool implements TileLoaderLike {
     });
     this.channels = [];
     this.kept.clear();
+    this.keptLost.clear();
 
     const pending = [...this.pending.values()];
 
@@ -503,14 +515,16 @@ export class TaskPool implements TileLoaderLike {
     }
   }
 
-  /** A channel stopped: the tasks it was running fail with `error`, what it kept for others is forgotten */
+  /** A channel stopped: the tasks it was running fail with `error`, as will those asking for what it kept */
   private lose(channel: Channel, error: Error): void {
     if (channel.lost) return;
     channel.lost = true;
     channel.busy = 0;
     channel.stop();
     this.kept.forEach((keeper, request) => {
-      if (keeper === channel) this.kept.delete(request);
+      if (keeper !== channel) return;
+      this.kept.delete(request);
+      this.keptLost.set(request, error);
     });
     this.pending.forEach((pending, request) => {
       if (pending.channel !== channel) return;
