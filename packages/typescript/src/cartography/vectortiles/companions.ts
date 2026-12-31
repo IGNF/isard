@@ -12,15 +12,14 @@ import type { RasterLayer } from '../../generated/cartography/raster.ts';
 import { VectorLayerCompanionsApi, type VectorsOptions } from '../../generated/cartography/vectors.ts';
 import type { Tiles3dLayer } from '../../generated/city/tiles3d.ts';
 import type { Engine, TaskHost } from '../../generated/wasm/isard_webgpu.js';
-import type { StyleLayer } from '../../style/style.ts';
+import { keptLayers, type StyleLayer } from '../../style/style.ts';
 import { warnOfUnsupported } from '../../style/unsupported.ts';
 import type { Drape } from '../../types.ts';
 import { latitude, longitude } from '../../util/geo.ts';
 import { report } from '../../util/report.ts';
 import type { VectorLayerBase } from '../vectors.ts';
-import type { VectorTilesContext } from './context.ts';
+import type { EngineStyle, LoadedStyle, VectorTilesContext } from '../vectortiles.ts';
 import { InFlight } from './in-flight.ts';
-import { type EngineStyle, keptLayers, type LoadedStyle } from './style.ts';
 
 /** Whether a style layer draws streets, which glow at night: its id names a road (OpenMapTiles' styles, PLAN IGN's),
  * not its casing, a railway, a path or a tunnel. Said by the engine (`isard_layers::vector_tiles::rules::is_street`):

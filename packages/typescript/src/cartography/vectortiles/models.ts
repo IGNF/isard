@@ -12,8 +12,8 @@ import type { FurnitureOptions, LampsOptions, TreesOptions } from '../../generat
 import type { TaskHost } from '../../generated/wasm/isard_webgpu.js';
 import type { Layer } from '../../layers/layers.ts';
 import type { StyleLayer } from '../../style/style.ts';
+import type { VectorTilesContext } from '../vectortiles.ts';
 import { isStreet } from './companions.ts';
-import type { VectorTilesContext } from './context.ts';
 import { InFlight } from './in-flight.ts';
 
 /** The kinds of street furniture, a model each, in the order of their numbers

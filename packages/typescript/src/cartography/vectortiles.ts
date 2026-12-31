@@ -8,12 +8,16 @@
  * Any subset of the style can be drawn on its own layer (`vectors({ layers })`), at its own place in the stack:
  * rivers from the basemap's data over a flood layer, for instance, restyled with `extraLayers`.
  *
- * The layers are made in `vectortiles/` (one module each), from what they use of the instance
- * (`VectorTilesContext`); the style's loading is in `vectortiles/style.ts`.
+ * A style is loaded by the engine (`isard_layers::maplibre_style::load`: its vector source resolved, its TileJSON
+ * fetched, its raster sources) with the archived sources it names read here (PMTiles, MBTiles); the known styles and
+ * their credits are in `generated/cartography/vectortiles/styles.ts`, made from
+ * `crates/domain/layers/data/vector-styles.json`. The layers are made in `vectortiles/` (one module each), from what
+ * they use of the instance (`VectorTilesContext`).
  */
 
 import { newLayerKey, type TaskPool } from '../decoding/task-pool.ts';
-import type { TaskAsked } from '../decoding/tasks.ts';
+import type { TaskAsked, TaskResult } from '../decoding/tasks.ts';
+import { engineBindings } from '../engine-loader.ts';
 import type { SymbolLayer } from '../generated/cartography/symbols.ts';
 import { VectorLayer, type VectorsOptions } from '../generated/cartography/vectors.ts';
 import {
@@ -24,16 +28,16 @@ import {
 } from '../generated/cartography/vectortiles/styles.ts';
 import type { ModelLayer } from '../generated/city/models.ts';
 import type { FurnitureOptions, LabelsOptions, LampsOptions, TreesOptions } from '../generated/types.ts';
+import type { LoadedVectorStyle } from '../generated/wasm/isard_webgpu.js';
 import type { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
-import type { Style, StyleLayer } from '../style/style.ts';
+import { isStyle, type RasterSource, type Style, type StyleLayer } from '../style/style.ts';
+import { archiveDescription, archiveUrl } from './archives.ts';
 import { decodeSheet } from './icons.ts';
 import { VectorLayerBase } from './vectors.ts';
 import { VectorLayerCompanions } from './vectortiles/companions.ts';
-import type { PlacementLayers, VectorTilesContext } from './vectortiles/context.ts';
 import { BasemapLabels } from './vectortiles/labels.ts';
 import { furniture, lamps, trees } from './vectortiles/models.ts';
-import { type LoadedStyle, loadVectorStyle } from './vectortiles/style.ts';
 
 // The names the package and its tests import from here, now made in `vectortiles/`
 export { OPENFREEMAP_STYLES, PLAN_STYLES, styleAttribution, VECTOR_BASEMAPS };
@@ -51,6 +55,110 @@ export interface VectorTilesOptions {
    * basemap, a backdrop */
   flatBuildings?: boolean;
 }
+
+/** A style loaded: its layers of its vector source (and of its raster sources), the source's tiles and deepest level */
+export interface LoadedStyle {
+  style: Style;
+  tiles: string;
+  maxzoom: number;
+  rasters: Record<string, RasterSource>;
+}
+
+/** A style loaded, with the engine's own copy of it, which says what its layers and its labels draw and loads its
+ * sprites; freed with its `VectorTiles` */
+export interface EngineStyle extends LoadedStyle {
+  engineStyle: LoadedVectorStyle;
+}
+
+/** The style layers things are placed on and their source, as the workers were told them under `key` */
+export interface PlacementLayers {
+  key: number;
+  maxzoom: number;
+  layers: StyleLayer[];
+}
+
+/** What the layers of a `VectorTiles` (`vectortiles/`, `vectors.ts`) use of it, its own fields staying private: made in
+ * its constructor */
+export interface VectorTilesContext {
+  readonly map: GeoMap;
+  /** The style once loaded, with its source resolved. Its `engineStyle` is freed once `destroyed`: checked before each
+   * use */
+  readonly ready: Promise<EngineStyle>;
+  /** Its layers, removed with it: a layer made is added to them */
+  readonly layers: Set<Layer>;
+  /** Its labels: told (`refresh`) when one of its vector layers raises buildings, no longer does, or is removed */
+  readonly labels: Set<BasemapLabels>;
+  /** Prefix of the names of its sprites' images among the map's icons */
+  readonly iconPrefix: string;
+  /** Whether it was destroyed */
+  destroyed(): boolean;
+  /** A new key for the state of one of its layers (a vector layer's style under `'vectors'`), which the workers
+   * forget with `forgetLayerKey` or when it is destroyed */
+  newLayerKey(task: 'vectors' | 'place'): number;
+  /** The layer of this key is gone: the workers let go of its state */
+  forgetLayerKey(key: number): void;
+  /** The state the tasks named `task` of the layer of key `key` read from now on, sent to every worker of its pool */
+  broadcastLayerState(task: 'vectors' | 'place', key: number, version: number, state: Uint8Array<ArrayBuffer>): void;
+  /** A task run on the worker of its source tile (`affinity`: the tile's key, as the engine gives it), counted among
+   * what the map is loading; rejects with an `AbortError` once `signal` cancels it */
+  runTileTask(asked: TaskAsked, signal: AbortSignal, affinity: bigint | undefined): Promise<TaskResult>;
+  /** Tells the workers the style layers `select` keeps and their source, for the tasks placing things on them */
+  broadcastPlacementLayers(select: (layer: StyleLayer) => boolean): Promise<PlacementLayers>;
+  /** The style's sprites loaded and given to the map's icons (under `iconPrefix`), once: the engine cuts the labels'
+   * icons and the fills' patterns from them */
+  addSprites(): Promise<void>;
+  /** Calls `stop` when it is destroyed or the layer removed, once */
+  stopWith(layer: Layer, stop: () => void): void;
+}
+
+/**
+ * An archived source's tiles and deepest level: a `pmtiles://` archive (its `url`, or a `tiles` template) read for its
+ * header (by the archives module, `archives.ts`), its tiles then named `pmtiles://<absolute archive URL>/{z}/{x}/{y}`
+ * for the workers; an `mbtiles://` file likewise, its deepest level from its metadata or its tiles; undefined for a
+ * source not in an archive. The rest of the style is loaded by the engine (`loadVectorStyle`)
+ */
+const archiveTiles = async (given: string): Promise<{ tiles: string; maxzoom?: number } | undefined> => {
+  const file = archiveUrl(given.replace(/\/\{z\}\/\{x\}\/\{y\}$/, ''));
+
+  if (!file) return undefined;
+
+  const { maxZoom } = await archiveDescription(file);
+
+  return { tiles: `${file}/{z}/{x}/{y}`, maxzoom: maxZoom };
+};
+
+/** What the engine's copy of a style says */
+const readStyle = (engineStyle: LoadedVectorStyle): LoadedStyle => {
+  const { style: text, tiles, maxzoom, rasters } = engineStyle.read();
+  const style: unknown = JSON.parse(text);
+
+  // The engine keeps the style's own shape: a failure here is the engine's
+  if (!isStyle(style)) throw new Error('isard: the engine loaded a style that is not one');
+
+  return {
+    style,
+    tiles,
+    maxzoom,
+    rasters: Object.fromEntries(rasters.map(({ name, ...raster }) => [name, raster])),
+  };
+};
+
+/** A style (its URL, or the style itself) loaded by the engine, with its first vector source resolved and its raster
+ * sources; its buildings drawn as flat fills when `flatBuildings`. The application's style object stays as it is */
+export const loadVectorStyle = async (input: string | Style, flatBuildings: boolean): Promise<EngineStyle> => {
+  const { loadVectorStyle: load } = await engineBindings();
+  const engineStyle =
+    typeof input === 'string'
+      ? await load(input, undefined, archiveTiles, flatBuildings)
+      : await load(undefined, JSON.stringify(input), archiveTiles, flatBuildings);
+
+  try {
+    return { ...readStyle(engineStyle), engineStyle };
+  } catch (error) {
+    engineStyle.free();
+    throw error;
+  }
+};
 
 export class VectorTiles {
   /** The pool its tasks run on */

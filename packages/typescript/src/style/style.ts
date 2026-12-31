@@ -47,3 +47,7 @@ export interface RasterSource {
   maxzoom: number;
   tileSize: number;
 }
+
+/** Which of a style's `layers` `keep` keeps, as the engine takes them: 1 for a layer kept, 0 for one left out */
+export const keptLayers = (layers: readonly StyleLayer[], keep: (layer: StyleLayer) => boolean): Uint8Array =>
+  Uint8Array.from(layers, (layer) => (keep(layer) ? 1 : 0));

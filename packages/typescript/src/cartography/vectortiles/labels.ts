@@ -7,10 +7,9 @@
 
 import type { SymbolLayer } from '../../generated/cartography/symbols.ts';
 import type { LabelsOptions } from '../../generated/types.ts';
-import type { StyleLayer } from '../../style/style.ts';
+import { keptLayers, type StyleLayer } from '../../style/style.ts';
 import { VectorLayerBase } from '../vectors.ts';
-import type { VectorTilesContext } from './context.ts';
-import { type EngineStyle, keptLayers } from './style.ts';
+import type { EngineStyle, VectorTilesContext } from '../vectortiles.ts';
 
 /** Which of the style's symbol layers `layers`, the application's function, keeps (`keptLayers`). Its failure is
  * reported here */
