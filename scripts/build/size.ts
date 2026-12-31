@@ -26,10 +26,10 @@ const MEASURED = {
   /** The package's modules (every .js under dist, its folders included, but the workers and the bindings in
    * dist/generated/wasm, budgets of their own), all together; each gzipped on its own here, smaller minified in an
    * application's bundle, and many in it only when imported */
-  modules: 292.5,
+  modules: 315.6,
   /** The engine's JavaScript bindings through WebGPU and the point cloud module's (wasm-bindgen), their doc comments
    * included: wasm-bindgen copies them as JSDoc */
-  bindings: 55.5,
+  bindings: 58.5,
   /** The other fetched modules' bindings in dist/generated/wasm (wasm-bindgen), the workers' ones bundled in
    * `decoder.worker.js` too */
   'other bindings': 79,

@@ -162,8 +162,9 @@ export const MODULES: WasmModule[] = [
     loads: 'worker',
     when: 'with the first GRIB2 or NetCDF file `map.readGrids` reads, or the first square of `map.addStreetWind`',
     what: "a file's grids read for the page, the potential flow round the buildings",
-    // Most of it the standard library's formatting and parsing of numbers (CF dates, the grids' JSON)
-    kilobytes: 101.5,
+    // Half of it the tiles' download, a map's own (PMTiles and MBTiles archives included), for the buildings of the
+    // street wind; then the standard library's formatting and parsing of numbers (CF dates, the grids' JSON)
+    kilobytes: 191.8,
   },
   {
     name: 'isard_coordinate_grids',
@@ -234,7 +235,7 @@ export const MODULES: WasmModule[] = [
     loads: 'embedded',
     when: 'compiled at the first `panoramaxPicture`, `panoramaxSequence`, `panoramaxPhoto` or `panoramaxPanoramas`',
     what: "Panoramax's photos and sequences read from its STAC API through the page's `fetch`, with the page's request rules (`isard_layers::imagery::panoramax`), apart from the imagery module so that a panorama set, a drone video or a photo does not compile the web fetch and these readers; `panoramaxStyle()` is a text the page builds, no module",
-    kilobytes: 97.3,
+    kilobytes: 104.9,
   },
   {
     name: 'isard_defense',
@@ -242,7 +243,7 @@ export const MODULES: WasmModule[] = [
     loads: 'embedded',
     when: 'compiled at the first tactical graphic or layer of military symbols',
     what: "a military plan's tactical graphics, the images a layer of symbols asked its provider for (`isard_layers::defense`)",
-    kilobytes: 97.3,
+    kilobytes: 104.9,
   },
   {
     name: 'isard_services',
