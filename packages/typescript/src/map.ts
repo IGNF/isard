@@ -98,6 +98,10 @@ const BODY_START: Camera = { center: [0, 0], zoom: 2, pitch: 0, bearing: 0 };
 /** The least GPU memory budget a lost device leaves the map (bytes, `lighten`) */
 const MIN_MEMORY = 64 * 2 ** 20;
 
+/** The layers by their id when a pick is asked, and their features as numbered then (`Layer.numbering`): the answer comes
+ * a frame or two later, after other data maybe, which gives a layer other features, or another id */
+type Asked = ReadonlyMap<number, { layer: Layer; numbered: ReturnType<Layer['numbering']> }>;
+
 /** A layer whose picked features come back with their properties (lines, circles, fills, extrusions, 3D Tiles…) */
 const hasFeatures = (layer: Layer): layer is Layer & { featureAt(index: number, node?: number): Feature | undefined } =>
   'featureAt' in layer && typeof layer.featureAt === 'function';
@@ -167,12 +171,16 @@ export class GeoMap extends GeoMapApi {
   /** The picking for 'hoverfeature', its answer emitted on a later frame */
   private readonly hoverPick = new HoverPick(
     () => this.engine,
-    (result) =>
-      this.emit('hoverfeature', {
-        point: [result.x, result.y],
-        lonLat: result.lonLat,
-        hit: result.hit && this.featureHit(result.hit, [result.x, result.y]),
-      }),
+    () => {
+      const asked = this.asked();
+
+      return (result) =>
+        this.emit('hoverfeature', {
+          point: [result.x, result.y],
+          lonLat: result.lonLat,
+          hit: result.hit && this.featureHit(result.hit, asked, [result.x, result.y]),
+        });
+    },
   );
   /** What 'hoverfeature' looks for: within `radius` CSS pixels, in `layers` only if given */
   hoverPicking: HoverPicking = {};
@@ -431,8 +439,9 @@ export class GeoMap extends GeoMapApi {
         engine: () => this.engine,
         center: () => this.getCamera().center,
         elevationAt: (lonLat) => this.elevationAt(lonLat),
-        featureAt: (hit) => this.featureHit(hit),
+        featureAt: (hit) => this.featureHit(hit, this.asked()),
         pause: (paused) => {
+          if (paused) this.frames.runWaiting();
           this.#immersive = paused;
           if (!paused) this.requestRender();
         },
@@ -990,7 +999,18 @@ export class GeoMap extends GeoMapApi {
    * the point of an offscreen picking pass, whatever the number of features, once the GPU is done (a frame or two
    * later: the GPU is not waited for). On hover, listen to 'hoverfeature' instead.
    */
-  async pick(point: Point, { radius = 0, layers }: PickOptions = {}): Promise<PickHit | undefined> {
+  async pick(point: Point, options: PickOptions = {}): Promise<PickHit | undefined> {
+    const asked = this.asked();
+    const hit = await this.pickHit(point, options);
+    const layer = hit && asked.get(hit.layer)?.layer;
+
+    if (!layer) return hit;
+
+    return layer.removed ? undefined : { ...hit, layer: layer.id };
+  }
+
+  /** What the engine answers a pick, its layer's id the one it had when asked */
+  private async pickHit(point: Point, { radius = 0, layers }: PickOptions): Promise<PickHit | undefined> {
     const only = layers && Uint32Array.from(layers.map((l) => l.id));
 
     return (await pickOnce(() => this.engine, point, radius, only))?.hit;
@@ -1003,8 +1023,9 @@ export class GeoMap extends GeoMapApi {
    * hide nothing).
    */
   async pickFeature(point: Point, options: PickOptions = {}): Promise<FeatureHit | undefined> {
-    const hit = await this.pick(point, options);
-    const found = hit && this.featureHit(hit, point);
+    const asked = this.asked();
+    const hit = await this.pickHit(point, options);
+    const found = hit && this.featureHit(hit, asked, point);
 
     // An IFC model's element: its properties read when it is picked, by the worker keeping its file
     if (found?.feature && found.layer instanceof ModelLayer && found.layer.getIfc()) {
@@ -1014,19 +1035,25 @@ export class GeoMap extends GeoMapApi {
     return found;
   }
 
-  /** A hit at `point` with its layer handle and feature (a custom layer's: what its `pick` answers there; none
-   * without a point, along a controller's ray); undefined if the layer is gone */
-  private featureHit(hit: PickHit, point?: Point): FeatureHit | undefined {
-    const layer = this.layers.find((l) => l.id === hit.layer);
+  /** The layers as a pick asked now finds them */
+  private asked(): Asked {
+    return new Map(this.layers.map((layer) => [layer.id, { layer, numbered: layer.numbering() }]));
+  }
 
-    if (!layer) return undefined;
+  /** A hit at `point` of a pick `asked` with these layers, with its layer handle and feature (a custom layer's: what its
+   * `pick` answers there; none without a point, along a controller's ray); undefined if the layer is gone */
+  private featureHit(hit: PickHit, asked: Asked, point?: Point): FeatureHit | undefined {
+    const { layer, numbered } = asked.get(hit.layer) ?? {};
+
+    if (!layer || layer.removed) return undefined;
     if (layer instanceof CustomLayer) {
       const object = point && layer.pickAt(point);
 
       return { layer, index: hit.index, feature: undefined, ...(object !== undefined && { object }) };
     }
 
-    const feature = hasFeatures(layer) ? layer.featureAt(hit.index, hit.node) : undefined;
+    const read = hasFeatures(layer) ? layer.featureAt(hit.index, hit.node) : undefined;
+    const feature = numbered ? (numbered(hit.index) as Feature | undefined) : read;
 
     return { layer, index: hit.index, ...(hit.node !== undefined && { node: hit.node }), feature };
   }
@@ -1380,6 +1407,12 @@ export class GeoMap extends GeoMapApi {
     return this.frames.due(now);
   }
 
+  /** @internal See `LayerHost.beforeNextFrame` */
+  beforeNextFrame(run: () => void): void {
+    if (this.#immersive) run();
+    else this.frames.beforeNext(run);
+  }
+
   /** @internal Runs `step` every frame until it returns false; replaces the running animation */
   animate(step: Step | undefined): void {
     this.frames.animate(step);
@@ -1437,9 +1470,10 @@ export class GeoMap extends GeoMapApi {
     this.resizeObserver.disconnect();
     this.interaction?.destroy();
     this.engines.destroy();
-    // Custom layers free their GPU objects, models their data, while the device is there
+    // What the layers started stops (a video, a download, a listener), and the custom layers free their GPU objects,
+    // while the device is there: it goes with the engine
     this.#layers.forEach((_, layer) => {
-      layer.dispose();
+      layer.end();
     });
     this.model.free();
     this.engine.free();

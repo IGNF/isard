@@ -247,6 +247,8 @@ export const addThreeLayer = (map: GeoMap, options: ThreeLayerOptions): ThreeLay
       target?.dispose();
       gpu?.dispose();
       gl?.dispose();
+      // Not lost by `dispose`: a page has few WebGL contexts, the oldest lost for a new one
+      gl?.forceContextLoss();
       packing?.dispose();
       target = undefined;
       webgpu = undefined;

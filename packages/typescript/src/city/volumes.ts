@@ -191,7 +191,7 @@ export abstract class VolumeLayerBase<P = Properties> extends FeatureLayer<
     const { radius, width } = this.#shaped;
 
     this.#shaped = { radius: style.radius, width: style.width };
-    if (style.radius !== radius || style.width !== width) this.upload(engine, id);
+    if (!this.rowsWait && (style.radius !== radius || style.width !== width)) this.upload(engine, id);
     super.sendStyle(engine, id, style);
   }
 
@@ -245,6 +245,7 @@ export abstract class VolumeLayerBase<P = Properties> extends FeatureLayer<
 
   /** @internal `at`: the engine's answer, the number of features holding the point, then them */
   protected holding(point: Position): number[] {
+    this.sendRows();
     if (this.id < 0) return [];
 
     return [...this.map.engine.volumesAt(this.id, ...this.track([point]))].slice(1);
@@ -252,6 +253,7 @@ export abstract class VolumeLayerBase<P = Properties> extends FeatureLayer<
 
   /** @internal `along`: the engine's stretches, three numbers each */
   protected stretches(track: readonly Position[]): VolumeStretch[] {
+    this.sendRows();
     if (this.id < 0) return [];
 
     const found = this.map.engine.volumeStretches(this.id, ...this.track(track));

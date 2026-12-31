@@ -7,6 +7,9 @@ import { domGlobals, Frames, setGlobals } from './shared/fakes.ts';
 
 afterAll(setGlobals(domGlobals(new Frames())));
 
+/** What the renderers were told as their layer went */
+const ended: string[] = [];
+
 mock.module('three', () => ({
   ...three,
   WebGLRenderer: class {
@@ -16,6 +19,12 @@ mock.module('three', () => ({
     setViewport() {}
     clear() {}
     render() {}
+    dispose() {
+      ended.push('disposed');
+    }
+    forceContextLoss() {
+      ended.push('context lost');
+    }
   },
 }));
 
@@ -42,4 +51,8 @@ test('a sprite, whose size follows the camera, is found under the point', () => 
   added[0]?.renderCanvas?.(frame as never);
   expect(raycast([100, 50]).map((hit) => hit.object)).toEqual([sprite]);
   expect(raycast([10, 10])).toEqual([]);
+
+  // Removed: its WebGL context given back, of the few a page has
+  added[0]?.onRemove?.(undefined, map as unknown as GeoMap);
+  expect(ended).toEqual(['disposed', 'context lost']);
 });

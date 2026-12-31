@@ -550,6 +550,16 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- In a browser, the GPU memory given back is freed at once: a removed layer's, an unloaded tile's, the canvas's targets
+  when it is resized, the whole device when the map is destroyed. It waited for the garbage collector, which does not see
+  its size. A custom layer's `color` and `depth` are those of the frame: do not keep them for the next one.
+- `map.destroy()` ends the layers as `layer.remove()` does: a video stops, the street view gives back the container's
+  wheel and keys, the memory of a model given as bytes is freed. `layer.removed` is then true.
+- In a hidden tab, `setData` on lines, circles, fills, volumes and extrusions no longer adds GPU memory at each call: the
+  last data is sent when the page is shown again. The layer's `features()` has it at once.
+- `pickFeature`, `pick` and 'hoverfeature' answer with the feature that was under the point when they were asked, though
+  `setData` or `removeTile` changed the data before the answer.
+- A three.js layer with `renderer: 'webgl'` gives back its WebGL context when it is removed.
 - A basemap's labels go up on the roofs or down to the ground as soon as its buildings are shown, hidden, added or
   removed; they waited for the camera to stop.
 - The street wind downloads its tiles as the other layers do: given up when the server hangs, asked again when it fails

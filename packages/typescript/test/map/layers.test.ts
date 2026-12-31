@@ -44,7 +44,77 @@ describe('lines in space', () => {
   });
 });
 
+describe('data given while the page is hidden', () => {
+  const ships = (lons: number[]): Feature[] =>
+    lons.map((lon) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [lon, 48] }, properties: { lon } }));
+  const hide = (hidden: boolean) => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
+  };
+
+  test('the last data alone is sent, when a frame is drawn again; whoever reads the layer has it at once', async () => {
+    const { map, engine } = await create();
+    const layer = map.addCircles({ data: ships([1, 2]) });
+
+    frames.flush();
+    hide(true);
+    try {
+      for (let lon = 0; lon < 100; lon += 1) layer.setData(ships([lon, lon + 1]));
+      layer.setStyle({ radius: 9 });
+      layer.setValues(Float32Array.of(5, 6));
+      expect(layer.features().map((f) => f.properties)).toEqual([{ lon: 99 }, { lon: 100 }]);
+      expect(engine.args('setCircles')).toHaveLength(0);
+      expect(engine.args('setFeatureValues')).toHaveLength(0);
+
+      hide(false);
+      frames.flush();
+      expect(engine.args('setCircles')).toHaveLength(1);
+      expect(engine.last('setFeatureValues')?.[1]).toEqual(Float32Array.of(5, 6));
+      expect(String(engine.last('styleFeatures')?.[2])).toContain('"radius":9');
+      // Shown: sent in the call
+      layer.setData(ships([7, 8]));
+      expect(engine.args('setCircles')).toHaveLength(2);
+    } finally {
+      hide(false);
+    }
+  });
+
+  test('another number of features: the layer made again once, as the frame is drawn', async () => {
+    const { map, engine } = await create();
+    const layer = map.addCircles({ data: ships([1, 2]) });
+
+    frames.flush();
+    hide(true);
+    try {
+      layer.setData(ships([1]));
+      layer.setData(ships([1, 2, 3]));
+      expect(engine.args('addCircles')).toHaveLength(1);
+      hide(false);
+      frames.flush();
+      expect(engine.args('addCircles')).toHaveLength(2);
+      expect(engine.last('addCircles')?.[2]).toBe(3);
+      expect(engine.args('removeLayer')).toHaveLength(1);
+    } finally {
+      hide(false);
+    }
+  });
+});
+
 describe('layers', () => {
+  test('a map destroyed ends its layers as their removal does, once', async () => {
+    const { map } = await create();
+    const layer = map.addCircles({ data: [] });
+    let ended = 0;
+
+    layer.whenRemoved.push(() => {
+      ended += 1;
+    });
+    map.destroy();
+    expect(ended).toBe(1);
+    expect(layer.removed).toBe(true);
+    layer.remove();
+    expect(ended).toBe(1);
+  });
+
   test("a raster's style: either value alone keeps the other", async () => {
     const { map, engine } = await create();
     const raster = map.addRaster({ url: 'https://tiles.example/{z}/{x}/{y}.png', opacity: 0.8, saturation: 0.5 });
