@@ -1357,6 +1357,11 @@ fn add_picked_layers(engine: &mut WgpuMap) -> Vec<u32> {
 /// pyramid of glass over it (its color's alpha under 1), glTF's Y up; written to `data/pictures/model.glb` for
 /// Metal (its test `models` decodes the same file)
 fn model_glb() -> Vec<u8> {
+    textured_box_glb(1.0)
+}
+
+/// `models`' file, the checker `times` along each side of the box's faces
+fn textured_box_glb(times: f32) -> Vec<u8> {
     let (w, h) = (20.0f32, 30.0f32);
     // The box: a face of four corners each, its texture's corners on it
     let faces: [[[f32; 3]; 4]; 6] = [
@@ -1368,7 +1373,9 @@ fn model_glb() -> Vec<u8> {
         [[-w, 0.0, -w], [w, 0.0, -w], [w, 0.0, w], [-w, 0.0, w]],
     ];
     let box_positions: Vec<f32> = faces.iter().flatten().flatten().copied().collect();
-    let box_uvs: Vec<f32> = (0..6).flat_map(|_| [0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0]).collect();
+    let box_uvs: Vec<f32> = (0..6)
+        .flat_map(|_| [0.0, times, times, times, times, 0.0, 0.0, 0.0])
+        .collect();
     let box_indices: Vec<u16> = (0..6u16).flat_map(|f| [0, 1, 2, 0, 2, 3].map(|k| f * 4 + k)).collect();
     let pyramid_positions: Vec<f32> = [[-w, h, w], [w, h, w], [w, h, -w], [-w, h, -w], [0.0, h + 25.0, 0.0]]
         .iter()
@@ -1455,33 +1462,59 @@ fn model_glb() -> Vec<u8> {
 
 /// `models`' file's URL, served by `Server`
 const MODEL_URL: &str = "https://models.test/model.glb";
+/// `models_repeated`'s
+const REPEATED_MODEL_URL: &str = "https://models.test/model_repeated.glb";
 
-/// A model layer (a glTF / GLB file: `Material::Models`), fetched through the application's network and decoded here,
-/// its image by the application's decoder: a textured box and a pyramid of glass at three instances, tilted: the picture
-/// Metal draws the same model to (its test `models`, from `data/pictures/model.glb`)
-#[test]
-fn models() {
+/// The model file at `url`, None for another URL
+fn model_file(url: &str) -> Option<Vec<u8>> {
+    match url {
+        MODEL_URL => Some(model_glb()),
+        REPEATED_MODEL_URL => Some(textured_box_glb(3.0)),
+        _ => None,
+    }
+}
+
+/// The models of the file at `url` at three instances, tilted: fetched through the application's network and decoded
+/// here, their image by the application's decoder; None without an adapter
+fn models_engine(url: &'static str) -> Option<WgpuMap> {
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
         Err(error) => {
             no_adapter(&error);
 
-            return;
+            return None;
         }
     };
 
     serve(Rc::new(Server));
-    if std::env::var_os("ISARD_NATIVE_UPDATE").is_some() {
-        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("data/pictures/model.glb");
-
-        std::fs::write(path, model_glb()).expect("the model written");
-    }
     engine.map_view.layered.model_files.set_host(Box::new(model_threads()));
     let instances = Instance::parse(&model_instances());
 
-    engine.add_model_file(MODEL_URL, ModelFormat::Glb, (instances, AltitudeReference::Ellipsoid));
+    engine.add_model_file(url, ModelFormat::Glb, (instances, AltitudeReference::Ellipsoid));
     set_camera(&mut engine, CENTER.0, CENTER.1, 15.6, 55.0, 20.0);
     draw_loaded_within(&mut engine, 10.0);
+
+    Some(engine)
+}
+
+/// `glb` written to `data/pictures/<name>.glb` with `ISARD_NATIVE_UPDATE=1`, for Metal's tests
+fn write_model(name: &str, glb: &[u8]) {
+    if std::env::var_os("ISARD_NATIVE_UPDATE").is_some() {
+        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("data/pictures/{name}.glb"));
+
+        std::fs::write(path, glb).expect("the model written");
+    }
+}
+
+/// A model layer (a glTF / GLB file: `Material::Models`), a textured box and a pyramid of glass: the picture Metal draws
+/// the same model to (its test `models`, from `data/pictures/model.glb`)
+#[test]
+fn models() {
+    let Some(mut engine) = models_engine(MODEL_URL) else {
+        return;
+    };
+
+    write_model("model", &model_glb());
 
     let frame = engine.read_frame().expect("a headless frame read back");
 
@@ -1494,6 +1527,21 @@ fn models() {
     let frame = engine.read_frame().expect("a headless frame read back");
 
     compare("models_clipped", &frame);
+}
+
+/// `models`, the image three times along each side of the box's faces, its texture without a sampler: repeated, not its
+/// last texels stretched over two thirds of each face; Metal draws the same (its test `models_repeated`)
+#[test]
+fn models_repeated() {
+    let Some(engine) = models_engine(REPEATED_MODEL_URL) else {
+        return;
+    };
+
+    write_model("model_repeated", &textured_box_glb(3.0));
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+
+    compare("models_repeated", &frame);
 }
 
 /// A pan alone changes the instances models draws: the view's matrix is of its local frame, around its center, the
@@ -1629,7 +1677,7 @@ fn model_threads_waking(wake: &Wake) -> isard_system::native::threads::Threads<(
     .expect("a thread")
 }
 
-/// The test's server of the model file, through the `Fetch` port
+/// The test's server of the model files, through the `Fetch` port
 struct ModelServer;
 
 impl isard_system::Fetch for ModelServer {
@@ -1639,7 +1687,7 @@ impl isard_system::Fetch for ModelServer {
         &self,
         request: &isard_system::Request,
     ) -> impl Future<Output = Result<Option<Vec<u8>>, isard_system::FetchError>> {
-        std::future::ready(Ok((request.url == MODEL_URL).then(model_glb)))
+        std::future::ready(Ok(model_file(&request.url)))
     }
 }
 

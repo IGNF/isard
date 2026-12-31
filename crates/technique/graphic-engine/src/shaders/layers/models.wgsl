@@ -21,10 +21,11 @@ struct Primitive {
 override TEXTURED: bool = true;
 
 @group(2) @binding(0) var<uniform> primitive: Primitive;
-@group(2) @binding(1) var linear: sampler;
 // A model with animations: the matrices its vertices follow, three rows each (`Rig::pose`)
 @group(2) @binding(2) var<uniform> palette: array<vec4<f32>, 768>;
 @group(3) @binding(1) var image: texture_2d<f32>;
+// Linear, wrapping past the image's edges as the model says
+@group(3) @binding(2) var image_sampler: sampler;
 
 struct Vertex {
   @location(0) position: vec3<f32>,
@@ -194,7 +195,7 @@ fn vertex_skinned(v: Vertex, i: Instance, s: Skin) -> ModelOut {
 @fragment
 fn fragment(in: ModelOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
   // Before any branch: the derivatives and the texture's sampling need every pixel of the quad
-  let sampled = textureSample(image, linear, in.uv);
+  let sampled = textureSample(image, image_sampler, in.uv);
   // The face's normal from the screen derivatives, turned towards the eye; light from above, the south-east
   // (the direction and the share of ambient light are chosen by eye)
   var n = normalize(cross(dpdx(in.local), dpdy(in.local)));

@@ -54,7 +54,8 @@ the horizon are left out), and a moving view costs the main thread nothing per i
 copy of the relief kept on the CPU (32 × 32 altitudes per tile): on steep slopes a small model may stand a little in or
 above the ground drawn; a finer relief (its `maxZoom`) makes it closer.
 
-Textured surfaces are drawn unlit, as the 3D Tiles are, their texture times their material's base color factor;
+Textured surfaces are drawn unlit, as the 3D Tiles are, their texture times their material's base color factor; a
+texture repeats, mirrors or clamps past its edges as its sampler says (`wrapS`, `wrapT`);
 surfaces without texture take that base color, lit from above so that their shape reads. `setGlow({ from, color })` lights
 at night the part of the model from `from` metres above its foot (a street lamp's head); `setGlow(undefined)` turns it off.
 

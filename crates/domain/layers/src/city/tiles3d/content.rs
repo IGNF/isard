@@ -226,6 +226,7 @@ fn decode_i3dm(
                 uvs: uvs.into(),
                 indices: indices.into(),
                 image: p.image,
+                wrap: p.wrap,
                 color: p.color,
                 features: Some(features.into()),
                 skin: None,

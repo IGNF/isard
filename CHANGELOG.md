@@ -565,6 +565,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   a moment. One tile that fails no longer loses the whole square, and a style's PMTiles and MBTiles sources are read.
 - `followWfs` no longer asks for ever what the server refuses (a type name it does not know, HTTP 400) or answers with
   something other than features.
+- A glTF texture is read past its edges as its sampler says (`wrapS`, `wrapT`: repeated by default, mirrored or
+  clamped), on the models and the 3D Tiles; its last pixels were stretched over the rest of the face.
 - `geoplateformeWfs`, and `geoplateforme_wfs` in Python, get every feature from a server that gives fewer in one answer
   than the 5000 asked; they stopped after the first page.
 

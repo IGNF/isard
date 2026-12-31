@@ -689,6 +689,7 @@ impl<S: BuildHasher> Reading<'_, S> {
                     uvs: uvs.into(),
                     indices: t.indices.into(),
                     image,
+                    wrap: Default::default(),
                     color: self.colors[t.material],
                     features: None,
                     skin: None,

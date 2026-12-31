@@ -53,7 +53,7 @@ struct Layer {
 
 @group(1) @binding(0) var<uniform> tile: Tile;
 @group(1) @binding(1) var<uniform> layer: Layer;
-// The draped raster's pool, and the sampler of the textures and the drape (linear, mipmapped)
+// The draped raster's pool, and its sampler (linear, mipmapped)
 @group(1) @binding(2) var drape_pool: texture_2d_array<f32>;
 @group(1) @binding(3) var linear: sampler;
 // The tile's features' colors (RGBA8 by feature, alpha 0: the layer's color) and its drape's page table (a group of
@@ -62,6 +62,8 @@ struct Layer {
 @group(2) @binding(2) var drape_page: texture_2d<u32>;
 // The primitive's texture (white for an untextured one; binding 0 unused, the splats' data there)
 @group(3) @binding(1) var image: texture_2d<f32>;
+// Linear, wrapping past the image's edges as the tile says (binding 2 is the splats')
+@group(3) @binding(3) var image_sampler: sampler;
 
 // Quantized in the tile's box and range: x and the low 11 bits of y, the high 10 bits of y and z (21 bits an axis);
 // u and v in unorm16
@@ -177,7 +179,7 @@ fn wall_number(n: vec3<f32>, local: vec3<f32>) -> f32 {
 @fragment
 fn fragment(in: MeshOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
   // Before any branch: the derivatives and the texture's sampling need every pixel of the quad
-  let sampled = textureSample(image, linear, in.uv);
+  let sampled = textureSample(image, image_sampler, in.uv);
   // The face's normal toward the camera, in the anchor's east, north and up: from the screen derivatives (flat faces),
   // the one down the screen first, since the window's y goes down
   let n = normalize(cross(dpdy(in.local), dpdx(in.local))) * anchor_axes();
