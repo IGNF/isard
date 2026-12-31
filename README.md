@@ -152,61 +152,9 @@ demand, decoding and vector tiles in workers. The details and the measures:
 
 ## Develop
 
-Rust (with `wasm32-unknown-unknown` and `wasm-bindgen-cli` 0.2.129) and Bun:
-
-```sh
-bun install
-bun run dev        # the demo on http://127.0.0.1:5180, the examples on /examples/, the benchmark on /bench/
-bun run check      # every step of the CI's checks, then a table of what passed (--visual: the visual tests too)
-bun run test       # Rust and TypeScript tests
-bun run lint       # Biome, clippy pedantic (native and wasm)
-bun run typecheck  # strict TypeScript
-bun run docs:dev   # the documentation, with the examples live
-```
-
-The root holds two workspaces side by side: Rust (`Cargo.toml`) and TypeScript (`package.json`), and `bun run build`
-drives both. Each crate has its README; [crates/README.md](crates/README.md) guides through them: `crates/` the libraries by
-level, `bindings/` their WebAssembly modules and the page's engine, `apps/` the applications.
-
-```
-crates/domain/geodesy/          ellipsoids, the French geoid, the projections, the meridians' convergence             tested natively
-crates/domain/, technique/, systems/   the other libraries: the map and its layers; the renderer; the GPU's and the outside's interfaces
-bindings/engine/                the page's engine: the map and its layers exported to JavaScript, drawn through WebGPU
-bindings/                       the WebAssembly modules loaded apart: decoders, projections, services
-apps/tools/                     the command line isard: data reprojected, heights, panoramas prepared before the map  tested natively
-packages/typescript/            the npm package isard: GeoMap, layer handles, overlays, workers
-packages/ui/                    isard/ui, in the same npm package: markers, popups, panels, controls, their React components
-packages/python/                the Python package isard-map: the map as a Jupyter widget (anywidget)
-apps/                           the demo, the viewer (local files, a bridge for other apps), the benchmark, the Expo app (mobile/),
-                                the native app (native/: the same crates in a window on Metal, Vulkan or DirectX 12, no browser)
-examples/                       one page per example; in React (react/), Python (python/)
-docs/                           the documentation site (VitePress)
-scripts/                        the tools by folder (scripts/README.md): build, test, lint, perf, docs, release, dev
-integrations/qgis/              the QGIS plugin (Python), its server tested with python3 -m unittest; integrations/README.md: the bridge
-```
-
-More in [Develop and release](https://ideal-adventure-zqn6y6p.pages.github.io/guide/develop).
-
-### How the repository is organized
-
-Built to be kept up for ten years by many trades, so each finds its own code in one place:
-
-- **Performance above everything**: nothing gets slower against `main`; a cost in bytes may be accepted on purpose, a
-  cost in time may not.
-- **Crates by layer**: the domain and the graphic engine, pure (no GPU, no browser); the systems, the only code that
-  knows the GPU and the browser, so that replacing WebGPU one day rewrites one backend; then what builds on them: the
-  page's engine, the native application, the command line. A module loaded apart (lidar, weather, 3D Tiles: maps without
-  them do not download them) is a crate of `bindings/`.
-- **Folders by trade**, the same English names in every layer: geodesy, services, data, networks, relief, weather, lidar, city,
-  cartography, imagery, defense, analysis (`packages/typescript/src/<trade>/`, `test/<trade>/`, the page's
-  engine's `src/<trade>/`; `crates/domain/layers` has a module per kind of data). The base holds only what every trade uses.
-- **Checked by `bun run lint`**: the dependencies between trades as `scripts/lint/trades.json` declares them, without cycles
-  (`scripts/lint/trades.ts`); no GPU or browser in a pure crate (`scripts/lint/dependency-rule.ts`); unit tests inline at the end
-  of their module, as Rust has them.
-
-The rules, why each one, and the table of the trades are in the repository ([domain.md](docs/contribute/domain.md)), beside
-the [architecture](docs/architecture.md) and the [decisions and their reasons](docs/contribute/decisions.md); on the site:
-[Trades, and where their code lives](https://ideal-adventure-zqn6y6p.pages.github.io/contribute/domain).
+To change isard, start with [A first change](https://ideal-adventure-zqn6y6p.pages.github.io/contribute/)
+([in the repository](docs/contribute/index.md)): what it is made of, how to build and test it, one change followed to the
+screen, then where to go for each task. [CONTRIBUTING.md](CONTRIBUTING.md) takes a change to `main`.
 
 ## Roadmap
 

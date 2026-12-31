@@ -5,6 +5,9 @@ pageClass: wide-page
 
 # Architecture
 
+This page is reference, to search rather than to read through. To work on isard for the first time, read
+[A first change](./contribute/).
+
 <ArchitectureDiagram />
 
 The diagram follows a map in a page. Natively, an application takes the page's and the workers' place (the native

@@ -1,7 +1,8 @@
 # Code assistants working on isard
 
-The rules of the repository are the same for people and for code assistants: read `CONTRIBUTING.md` and
-`docs/contribute/domain.md` first, then `docs/contribute/decisions.md` (why the architecture is what it is).
+The rules of the repository are the same for people and for code assistants. Read `docs/contribute/index.md` (a first
+change) and `CONTRIBUTING.md` first. Before adding or moving a file, a crate or a dependency, read the rules of
+`docs/contribute/domain.md`; before questioning the architecture, `docs/contribute/decisions.md`.
 
 ## Skills and agents
 

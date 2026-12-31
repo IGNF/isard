@@ -21,7 +21,8 @@ Start from the diff (`git diff main...HEAD --stat`) and go through this table:
 | Basemap, relief, IGN data, projections | `docs/guide/basemaps.md`, `geoplateforme.md`, `projections.md` |
 | Events, picking, markers, panoramas | `docs/guide/events.md`, `overlays.md`, `streetview.md` |
 | Performance, low-end devices | `docs/guide/performance.md`, `devices.md` |
-| Commands, build, release, repo structure | `docs/guide/develop.md` (and CONTRIBUTING) |
+| Commands, build, release, repo structure | `docs/guide/develop.md`, `docs/contribute/index.md` (at most 1,500 words), CONTRIBUTING |
+| The default blur of circles, or its path from `api.rs` to `circles.wgsl` | `docs/contribute/index.md`, which follows it |
 | Split of the engine, crates, workers, passes | `docs/architecture.md` |
 | A crate or a module moved, an architecture decision | `docs/contribute/decisions.md`, `crates/README.md` ("Where to start") |
 | React, Python, the Expo app | `docs/react/`, `docs/python/`, `docs/mobile/` |

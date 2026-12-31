@@ -1,5 +1,8 @@
 # Develop and release
 
+Reference for who works on the repository: the folders, the commands, the examples, the release. New to it: read
+[A first change](../contribute/) first.
+
 ## Layout
 
 The [architecture](../architecture) shows how the parts work together. The repository holds a Rust workspace (`Cargo.toml`: the crates) and a Bun workspace (`package.json`: the package,
@@ -96,9 +99,7 @@ package is tested by `bun test`.
 
 ## Commands
 
-Requires Rust (the version of `rust-toolchain.toml`, which rustup installs with its components and the
-`wasm32-unknown-unknown` target), `wasm-bindgen-cli` at the version of the `wasm-bindgen` crate in `Cargo.lock` (the
-build stops with the command to install it otherwise), and Bun.
+What they need on the machine: [Setup](../contribute/setup).
 
 ```sh
 bun install
@@ -136,27 +137,10 @@ cargo run -q -p isard-tools -- tiles --zoom 15 --pitch 60     # isard-map: the t
 cargo run -q -p isard-tools -- draws                          # isard-layers: the draw lists, the frame's passes
 ```
 
-## A layer from end to end
+## Adding an option to a layer
 
-A layer crosses four parts, the same way each time; `addCircles` as an example:
-
-1. **The API**: its method, its options and its style are declared in Rust
-   (`crates/domain/layers/src/feature_layers/api.rs`), from which `bun run api` generates `map.addCircles` and the class
-   `CircleLayer` (`generated/data/features.ts`), the handle the page keeps. Its hand-written base,
-   `FeatureLayerBase` (`packages/typescript/src/data/features.ts`), makes the data's geometry into arrays and hands the engine
-   the style as it was written, in JSON.
-2. **The bindings**: the engine's methods are Rust functions exported by `#[wasm_bindgen]`, under their JavaScript name
-   (`addCircles` in `bindings/engine/src/data/features/circles.rs`; `styleFeatures`, which reads a style and works out each
-   feature's values, in `bindings/engine/src/data/features/bindings.rs`); the build makes their TypeScript types
-   (`packages/typescript/src/generated/wasm/isard_webgpu.d.ts`).
-3. **The engine**: the layer itself, its state and its draw list, without a GPU (`CircleLayer` in
-   `crates/domain/layers/src/feature_layers/circles.rs`), drawn each frame among the others by the renderer, on wgpu or
-   Metal. Its WGSL is the graphic engine's, one source for every backend
-   (`crates/technique/graphic-engine/src/shaders/layers/features/circles.wgsl`).
-4. **The example and the docs**: the example in its four versions, its page in `docs/` and its entry in
-   `docs/examples/catalog.ts` (below), the method in `docs/api.md`.
-
-### Adding an option to a layer
+The path of an option, from its declaration to the shader: [one change, followed to the
+screen](../contribute/#one-change-followed-to-the-screen).
 
 1. Add the field to the layer's options in its trade's `api.rs`, with its doc comment and its `#[api(…)]` attribute: copy a
    neighbour's (`drape` in `crates/domain/layers/src/city/tiles3d/api.rs`), the attributes are explained at the top of
@@ -177,7 +161,7 @@ with `main`'s (`--browser=firefox` in Firefox); the pitfalls met are in `binding
 - **Its speed**: `bun run perf` and `bun run profile <examples>` (frames, CPU and GPU time per part), before and after
   on the same machine ([performance](./performance)); the benchmark (`bun run bench`) against iTowns.
 - **Its size**: the budgets of `scripts/build/size.ts`, which the build checks.
-- **The rest**: the list of `CONTRIBUTING.md`, "Before merging into `main`".
+- **The rest**: [what the review looks at](../contribute/pull-request#before-merging-into-main).
 
 ## The examples' four versions
 

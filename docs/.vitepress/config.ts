@@ -72,7 +72,7 @@ const guide = [
     items: [
       { text: 'Architecture', link: '/architecture' },
       { text: 'Develop and release', link: '/guide/develop' },
-      { text: 'Joining isard', link: '/contribute/' },
+      { text: 'A first change', link: '/contribute/' },
       { text: 'Roadmap', link: '/guide/roadmap' },
     ],
   },
@@ -141,19 +141,29 @@ export default defineConfigWithTheme<ThemeConfig>({
       '/architecture': guide,
       '/contribute/': [
         {
-          text: 'Joining isard',
+          text: 'Start here',
           items: [
-            { text: 'Where to start', link: '/contribute/' },
+            { text: 'A first change', link: '/contribute/' },
+            { text: 'Contributing', link: '/contribute/pull-request' },
+          ],
+        },
+        {
+          text: 'By task',
+          items: [
             { text: 'Setup', link: '/contribute/setup' },
             { text: 'Editors', link: '/contribute/editors' },
-            { text: 'Trades, and where their code lives', link: '/contribute/domain' },
-            { text: 'Architecture decisions, and why', link: '/contribute/decisions' },
-            { text: 'Changing the geodesy', link: '/contribute/geodesy' },
-            { text: 'The API generated from Rust', link: '/contribute/generated-api' },
-            { text: 'The host contract (draft)', link: '/contribute/host-contract' },
             { text: 'Debugging, and one test', link: '/contribute/debugging' },
             { text: 'Visual tests', link: '/contribute/visual-tests' },
-            { text: 'A pull request', link: '/contribute/pull-request' },
+            { text: 'Changing the geodesy', link: '/contribute/geodesy' },
+          ],
+        },
+        {
+          text: 'Reference',
+          items: [
+            { text: 'Trades, and where their code lives', link: '/contribute/domain' },
+            { text: 'The API generated from Rust', link: '/contribute/generated-api' },
+            { text: 'Architecture decisions, and why', link: '/contribute/decisions' },
+            { text: 'The host contract (draft)', link: '/contribute/host-contract' },
           ],
         },
       ],

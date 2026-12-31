@@ -1,6 +1,6 @@
 # Setup
 
-From a clean machine to the examples running locally.
+What a machine needs to build isard, for when [the short version](./#build-and-test) is not enough.
 
 ## The tools
 
@@ -21,30 +21,23 @@ grep -A1 '^name = "wasm-bindgen"$' Cargo.lock
 
 Behind a proxy, `cargo`, `rustup` and `bun` read `HTTPS_PROXY` (and `HTTP_PROXY`); set them in the shell's profile.
 
-## The first build
+## The build, and serving the examples
 
-```sh
-git clone git@github.com:IGNF/isard.git      # or https://github.com/IGNF/isard.git, where SSH is blocked (a proxy)
-cd isard
-bun install
-bun run setup:git    # once: the merge driver that merges CHANGELOG.md entry by entry
-bun run setup:agents # once, with a code assistant: its folders linked to .agents (AGENTS.md)
-bun run build        # the engine (WebGPU), the modules, the package, the demo, the examples
-bun run test         # the Rust tests, then the package's
-bun run dev          # the demo on http://127.0.0.1:5180, the examples on /examples/
-```
+The commands are in [A first change](./#build-and-test). What they do not say:
 
-Before the first build, an editor shows errors everywhere in the TypeScript: `packages/typescript/src/generated/`
-(the classes and types declared in Rust, the modules' bindings) is made by it and is not in git.
-
-The first build compiles wgpu and the crates: several minutes. The next ones only what changed. The server listens on
-127.0.0.1, not `localhost`: on the IGN network, `localhost` goes through the proxy. Served locally, the examples of the IGN's
-Bâtiments 3D (`batiments-3d`, `batiments-3d-theme`, `find-building`, `measure`, `ortho-roofs`) draw without their
-buildings: their bucket allows the documentation site's origin only (CORS), not a local one. See them on the site.
+- With a code assistant, run `bun run setup:agents` once: it links the assistant's folders to `.agents` (`AGENTS.md`).
+- Where SSH is blocked by a proxy, clone `https://github.com/IGNF/isard.git`.
+- `bun run dev` builds, with the benchmark's pages, then serves. `bun scripts/dev/serve.ts` only serves the last build:
+  the demo on `http://127.0.0.1:5180`, the examples on `/examples/`.
+- Before the first build, an editor shows errors everywhere in the TypeScript: `packages/typescript/src/generated/` is
+  made by the build and is not in git.
+- The server listens on 127.0.0.1, not `localhost`: on the IGN network, `localhost` goes through the proxy.
+- Served locally, the examples of the IGN's Bâtiments 3D (`batiments-3d`, `batiments-3d-theme`, `find-building`,
+  `measure`, `ortho-roofs`) draw without their buildings: their bucket allows the documentation site's origin only
+  (CORS). See them on the site.
 
 **Access.** The repository and its documentation site are private to the IGNF organization on GitHub: ask for access to
-`IGNF/isard` first. A member pushes a branch to `origin` and opens a pull request from it
-([A pull request](./pull-request)); no fork is needed.
+`IGNF/isard` first.
 
 ## Without a browser
 
@@ -73,16 +66,3 @@ The other scripts (`bun run perf`, `profile`, `port`, the thumbnails) draw on th
 installed Google Chrome or Chromium. `CHROME_PATH` overrides both.
 
 Then `bun run test:visual basic` draws one example: see [Visual tests](./visual-tests).
-
-## Everything the checks run
-
-```sh
-bun run check                      # build, lint, typecheck, test, test:tools, test:qgis, test:python, docs:check, docs:site
-bun run check --visual             # and the visual tests
-```
-
-`bun run check` ends with a table of what passed. Before a pull request, it is what the checks will say, but for
-three steps they alone run: the fuzz targets compiled, the dependencies' licences and vulnerabilities (cargo-deny), the bill
-of materials.
-
-One test at a time: [Debugging, and running one test](./debugging#running-one-test).
