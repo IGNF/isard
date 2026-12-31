@@ -43,7 +43,7 @@
       "about": "Elevation models, DTED, the relief composed of several sources, ground shaders",
       "ts": "relief",
       "rust": ["crates/domain/layers/src/relief"],
-      "uses": ["data", "geodesy"]
+      "uses": ["cartography", "data", "geodesy"]
     },
     "weather": {
       "about": "A model's grids (GRIB2, NetCDF), the wind, the particles carried by a flow",
@@ -72,7 +72,7 @@
         "crates/domain/layers/src/vector_tiles",
         "crates/domain/layers/src/xyz"
       ],
-      "uses": ["city", "data", "geodesy", "relief", "services", "weather"]
+      "uses": ["city", "data", "geodesy", "services", "weather"]
     },
     "imagery": {
       "about": "Panoramas, photos, Panoramax, videos and their KLV, images thrown from where they were taken",
@@ -93,11 +93,5 @@
       "uses": ["geodesy"]
     }
   },
-  "cyclesLeft": [
-    {
-      "from": "relief",
-      "to": "xyz",
-      "why": "The relief's tiles are read as the rasters' are (matrix grids, host, cache), and cartography uses relief"
-    }
-  ]
+  "cyclesLeft": []
 }

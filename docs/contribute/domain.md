@@ -140,9 +140,10 @@ the trades can be read, built and tested from the bottom up.
 undeclared one or a cycle, naming the file; between the trades' crates, the same of their `Cargo.toml` dependencies (a
 crate is a trade's when it is among the trade's Rust places). In `crates/domain/layers/src/`, it reads the
 `crate::<module>` paths and the trades' crates (`isard_geodesy`; the tests' left out), and fails on an import between two
-trades that is not declared, and on a cycle between modules. The imports that would close a cycle between trades cannot be
-declared: they are listed in `trades.json` (`cyclesLeft`), each with its reason, until the code moves. So a change of
-`xyz` also reaches relief, city and weather, and one of `vector_tiles` or `city` the feature layers. A helper or fixture of the tests' `shared/` used by one folder only fails too: its place is there.
+trades that is not declared, and on a cycle between modules. An import that would close a cycle between trades cannot be
+declared: it is listed in `trades.json` (`cyclesLeft`), with its reason, until the code moves. The list is empty.
+The relief depends on cartography, never the other way: its elevation tiles are raster tiles, asked, kept and cut as the
+others are (`xyz`), as MapLibre's `raster-dem` source extends its `raster` one. A helper or fixture of the tests' `shared/` used by one folder only fails too: its place is there.
 
 ### 6. Each crate in Cargo's layout, the tests beside their trade
 
@@ -223,11 +224,11 @@ the trade when it has one there.
 | **services** | Remote services, one question and one answer each: geocoding, routes and isochrones, altitudes at points, catalogs (WMTS capabilities, OGC API collections); the Géoplateforme's by default | `src/services/` | `crates/domain/services` | — |
 | **data** | Features and the exchange formats: GeoJSON, GeoArrow and columns, Shapefile, KML, GPX, CSV, TopoJSON, WKB, MVT, WFS; the feature layers | `src/data/` | `crates/domain/layers/src/feature_layers`, `crates/domain/layers/src/mvt` | geodesy |
 | **networks** | Networks and their flows of traffic | `src/networks/` | `crates/domain/layers/src/networks` | data |
-| **relief** | Elevation models, DTED, the relief composed of several sources, ground shaders | `src/relief/` | `crates/domain/layers/src/relief` | data, geodesy |
+| **relief** | Elevation models, DTED, the relief composed of several sources, ground shaders | `src/relief/` | `crates/domain/layers/src/relief` | cartography, data, geodesy |
 | **weather** | A model's grids (GRIB2, NetCDF), the wind, the particles carried by a flow | `src/weather/` | `crates/domain/layers/src/fields` | analysis, data, geodesy |
 | **lidar** | Point clouds (COPC, LAZ, EPT, Potree): their formats, their layer, a point picked | `src/lidar/` | `crates/domain/layers/src/lidar` | cartography, data, geodesy |
 | **city** | Buildings and the 3D city: extrusions and roofs, 3D Tiles, IFC, glTF and COLLADA models, trees, volumes | `src/city/` | `crates/domain/layers/src/city` | data, geodesy, networks |
-| **cartography** | Basemaps: raster sources (WMTS, TMS, COG, NITF, PMTiles, MBTiles, GeoPackage, OGC API tiles), rasters in another grid, vector tiles, labels, the Géoplateforme, the grids drawn on the map | `src/cartography/` | `crates/domain/layers/src/coordinate_grids`, `crates/domain/layers/src/labels`, `crates/domain/layers/src/vector_tiles`, `crates/domain/layers/src/xyz` | city, data, geodesy, relief, services, weather |
+| **cartography** | Basemaps: raster sources (WMTS, TMS, COG, NITF, PMTiles, MBTiles, GeoPackage, OGC API tiles), rasters in another grid, vector tiles, labels, the Géoplateforme, the grids drawn on the map | `src/cartography/` | `crates/domain/layers/src/coordinate_grids`, `crates/domain/layers/src/labels`, `crates/domain/layers/src/vector_tiles`, `crates/domain/layers/src/xyz` | city, data, geodesy, services, weather |
 | **imagery** | Panoramas, photos, Panoramax, videos and their KLV, images thrown from where they were taken | `src/imagery/` | `crates/domain/layers/src/imagery` | city, geodesy |
 | **defense** | Military symbols and tactical graphics (isard/military) | `src/defense/` | `crates/domain/layers/src/defense` | cartography, data, geodesy |
 | **analysis** | Lines of sight, viewsheds, clipping volumes, the wind through a city's streets | `src/analysis/` | `crates/domain/analysis` | geodesy |
