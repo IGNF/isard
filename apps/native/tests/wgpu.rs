@@ -2766,15 +2766,16 @@ fn set_vector_tile_styles(engine: &mut WgpuMap, id: u32, key: u32, styles: &[f32
     );
 }
 
-/// Style layers drawing `kinds` (0 fill, 1 line with round caps and joins, 2 fill-extrusion), as JSON
+/// Style layers drawing `kinds` (0 fill, 1 line with round caps and joins, 2 fill-extrusion), as JSON, in the colors
+/// their tiles' features have
 fn style_layers(kinds: &[u8]) -> String {
     let layers: Vec<String> = kinds
         .iter()
         .enumerate()
         .map(|(i, kind)| match kind {
-            1 => format!(r#"{{"id":"{i}","type":"line","layout":{{"line-cap":"round","line-join":"round"}}}}"#),
-            2 => format!(r#"{{"id":"{i}","type":"fill-extrusion"}}"#),
-            _ => format!(r#"{{"id":"{i}","type":"fill"}}"#),
+            1 => format!(r#"{{"id":"{i}","type":"line","layout":{{"line-cap":"round","line-join":"round"}},"paint":{{"line-color":["get","color"]}}}}"#),
+            2 => format!(r#"{{"id":"{i}","type":"fill-extrusion","paint":{{"fill-extrusion-color":["get","color"]}}}}"#),
+            _ => format!(r#"{{"id":"{i}","type":"fill","paint":{{"fill-color":["get","color"]}}}}"#),
         })
         .collect();
 
@@ -4536,9 +4537,16 @@ fn vector_tile_tasks() {
     engine.render();
     assert!(tasks.started.borrow().is_empty(), "no task for a visibility");
 
-    // A color restyles each tile drawn, by a task of its styles alone under the style's next version
+    recolor_without_a_task(&mut engine, id, &tasks);
+
+    // A color each feature may have restyles each tile drawn, by a task of its styles alone under the style's next version
     engine
-        .set_vector_paint_property(id, "bg", "background-color", r##""#ff0000""##)
+        .set_vector_paint_property(
+            id,
+            "bg",
+            "background-color",
+            r##"["coalesce",["get","color"],"#ff0000"]"##,
+        )
         .expect("a paint property");
     assert!(
         engine
@@ -4570,6 +4578,28 @@ fn vector_tile_tasks() {
         engine.vector_tiles_drawn(id).len(),
         drawn.len(),
         "the tiles kept, restyled"
+    );
+}
+
+/// Shows the background of vector tile layer `id` in green, the same for all its features: its tiles drawn so by the
+/// next frame, no task started
+fn recolor_without_a_task(engine: &mut WgpuMap, id: u32, tasks: &HeldTasks) {
+    engine
+        .set_vector_layout_property(id, "bg", "visibility", r#""visible""#)
+        .expect("a layout property");
+    engine
+        .set_vector_paint_property(id, "bg", "background-color", r##""#00ff00""##)
+        .expect("a paint property");
+    engine.render();
+    assert!(tasks.started.borrow().is_empty(), "no task for a color");
+
+    let frame = engine.read_frame().expect("a headless frame read back");
+    let middle = 4 * (HEIGHT / 2 * WIDTH + WIDTH / 2) as usize;
+
+    assert_eq!(
+        frame.pixels()[middle..middle + 3],
+        [0, 255, 0],
+        "the tiles in the new color"
     );
 }
 
@@ -4732,7 +4762,12 @@ fn a_vector_tile_in_flight_during_a_restyle_is_restyled_on_arrival() {
 
     // The style changes while the tiles are in flight: none drawn or waiting yet, so no restyle task now
     engine
-        .set_vector_paint_property(id, "bg", "background-color", r##""#ff0000""##)
+        .set_vector_paint_property(
+            id,
+            "bg",
+            "background-color",
+            r##"["coalesce",["get","color"],"#ff0000"]"##,
+        )
         .expect("a paint property");
     engine.render();
     assert!(
@@ -5057,7 +5092,7 @@ fn vector_fill_translated_on_the_screen_after_a_turn() {
     let Some(mut engine) = engine_with_a_raster() else {
         return;
     };
-    let style = r#"[{"id":"0","type":"fill"},{"id":"1","type":"fill","paint":{"fill-translate":[120,0],"fill-translate-anchor":"viewport"}}]"#;
+    let style = r#"[{"id":"0","type":"fill","paint":{"fill-color":["get","color"]}},{"id":"1","type":"fill","paint":{"fill-color":["get","color"],"fill-translate":[120,0],"fill-translate-anchor":"viewport"}}]"#;
     let square = ((0.0, 0.0), 8000.0, 0.0);
 
     add_vector_fills(

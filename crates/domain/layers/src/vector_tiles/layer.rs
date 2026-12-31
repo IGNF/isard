@@ -814,6 +814,11 @@ mod tests {
         }
     }
 
+    /// A color each feature gives: a change to it restyles the tiles
+    fn of_the_feature() -> Json {
+        Json::parse(r#"["get", "color"]"#).expect("an expression")
+    }
+
     #[test]
     fn a_style_s_first_labels_cut_and_restyle_nothing_again() {
         let started = Started::default();
@@ -835,7 +840,7 @@ mod tests {
         tasks.set_layer(layer()).expect("a style");
         tasks.dispatch(&mut load(6), 18, |_| key, |_| true);
         tasks
-            .set_property((Group::Paint, "water", "fill-color"), Json::String("red".to_owned()))
+            .set_property((Group::Paint, "water", "fill-color"), of_the_feature())
             .expect("set");
         tasks.dispatch(&mut load(7), 18, |_| key, |_| true);
 
@@ -875,7 +880,7 @@ mod tests {
         assert_eq!(ids(), [(7, false)]);
 
         tasks
-            .set_property((Group::Paint, "water", "fill-color"), Json::String("red".to_owned()))
+            .set_property((Group::Paint, "water", "fill-color"), of_the_feature())
             .expect("set");
         tasks.restyle(vec![7]);
         tasks.dispatch(&mut Work::<()>::default(), 18, |_| key, |_| true);
@@ -915,10 +920,8 @@ mod tests {
         assert_eq!(work.load.len(), 0);
 
         // The style changes while tile 7 is in flight: it comes back cut under the first, then is restyled
-        let red = Json::String("red".to_owned());
-
         tasks
-            .set_property((Group::Paint, "water", "fill-color"), red)
+            .set_property((Group::Paint, "water", "fill-color"), of_the_feature())
             .expect("a property");
         tasks.arrived(7);
         dispatch(&mut tasks, &mut work);
