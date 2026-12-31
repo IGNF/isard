@@ -10,12 +10,12 @@ afterEach(() => {
   globalThis.fetch = original;
 });
 
-/** A WFS of `matched` features numbered from 0, answering pages as the Géoplateforme does (5000 at most) */
-const serve = (matched: number, asked: string[]) => {
+/** A WFS of `matched` features numbered from 0, answering pages as the Géoplateforme does (5000 at most, or `most`) */
+const serve = (matched: number, asked: string[], most = 5000) => {
   globalThis.fetch = (async (requested: URL | string) => {
     const input = new URL(requested);
     const start = Number(input.searchParams.get('STARTINDEX') ?? 0);
-    const count = Math.min(Number(input.searchParams.get('COUNT')), 5000);
+    const count = Math.min(Number(input.searchParams.get('COUNT')), most);
 
     asked.push(`${start}+${count}`);
 
@@ -41,6 +41,14 @@ describe('geoplateformeWfs', () => {
     expect(asked).toEqual(['0+5000', '5000+5000', '10000+2345']);
     expect(collection.features.length).toBe(12_345);
     expect(new Set(collection.features.map((f) => f.id)).size).toBe(12_345);
+  });
+
+  test('a server whose limit is below the page asked: its own pages, no feature left out', async () => {
+    const asked: string[] = [];
+
+    serve(2500, asked, 1000);
+    expect((await geoplateformeWfs('BDTOPO_V3:batiment', [2.33, 48.87, 2.36, 48.89])).features.length).toBe(2500);
+    expect(asked).toEqual(['0+1000', '1000+1000', '2000+500']);
   });
 
   test('one page when it holds them all; at most `count` features', async () => {

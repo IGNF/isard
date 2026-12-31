@@ -50,9 +50,11 @@ def geoplateforme_wfs(type_name: str, bbox: Sequence[float], count: int = 50_000
     matched = first.get("numberMatched")
     # Some servers write the number as a text
     total = min(int(matched) if str(matched).strip().isdigit() else 0, count)
-    if len(features) >= PAGE and total > len(features):
-        for start in range(len(features), total, PAGE):
-            features = features + page(start, min(PAGE, total - start)).get("features", [])
+    # The next pages as large as the first came: the server may give fewer features than asked
+    received = len(features)
+    if received > 0:
+        for start in range(received, total, received):
+            features = features + page(start, min(received, total - start)).get("features", [])
     # Pages may overlap where the server's order shifts: each feature once, by its id
     seen: set[Any] = set()
     unique = [f for f in features if f.get("id") is None or not (f["id"] in seen or seen.add(f["id"]))]
