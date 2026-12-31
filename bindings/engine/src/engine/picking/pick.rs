@@ -275,6 +275,9 @@ impl Engine {
                     .flatten()
                     .and_then(|bytes| cloud.point(&hit, &bytes))
                     .map(|point| point_detail(&point));
+
+                buffer.destroy();
+
                 let details = &mut self.picking.details;
 
                 if let Some(value) = described {

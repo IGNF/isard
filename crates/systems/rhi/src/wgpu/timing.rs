@@ -182,3 +182,17 @@ impl Timing {
         self.last.borrow().clone()
     }
 }
+
+/// No more measured, between two frames: destroyed, as a browser keeps the memory of what is only dropped (`memory`)
+impl Drop for Timing {
+    fn drop(&mut self) {
+        self.queries.destroy();
+        self.resolve.destroy();
+        for buffer in self.spare.get_mut() {
+            buffer.destroy();
+        }
+        for pending in self.pending.get_mut() {
+            pending.buffer.destroy();
+        }
+    }
+}

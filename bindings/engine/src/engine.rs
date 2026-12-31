@@ -99,6 +99,16 @@ pub struct Engine {
     pub(crate) xr: Option<crate::xr::Xr>,
 }
 
+/// The engine freed: its map destroyed, or its device lost. The device is its own (`create` asks for it, none is ever
+/// given by the application), and goes with all that was made on it. In a browser a device only dropped keeps it all
+/// until the garbage collector passes; natively it goes with its last handle
+#[cfg(target_arch = "wasm32")]
+impl Drop for Engine {
+    fn drop(&mut self) {
+        self.wgpu.device.device.destroy();
+    }
+}
+
 /// The web adapter's constructor: the engine of a canvas
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen]

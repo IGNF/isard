@@ -1,7 +1,10 @@
 //! The GPU's memory port (`memory::Gpu`) on wgpu: the buffers and tables the layers hold by handle,
-//! made and written here, looked up when a pass is encoded (`objects`), freed once given back and the lists made again
-//! (`release`, at the start of a frame). The groups binding them are made here too, kept by the object each holds as
-//! its own (`try_group`: an index, no hashing a draw) and dropped with the first object they bind freed.
+//! made and written here, looked up when a pass is encoded (`objects`), destroyed once given back and the commands
+//! naming them sent (`release`, after a frame). The groups binding them are made here too, kept by the object each holds
+//! as its own (`try_group`: an index, no hashing a draw) and dropped with the first object they bind destroyed.
+//!
+//! Destroyed, not only dropped: in a browser an object dropped keeps its memory until the garbage collector passes, and
+//! the collector does not see how much that is.
 
 use super::device::DEPTH;
 use super::mips::Mips;
@@ -108,10 +111,9 @@ pub const fn target_format(format: TargetFormat) -> wgpu::TextureFormat {
 pub struct Objects {
     buffers: Slots<wgpu::Buffer>,
     tables: Slots<(wgpu::Texture, wgpu::TextureView)>,
-    /// The textures behind the images, by number: an array made here (`Gpu::array`: a raster source's pool, its
-    /// texture kept), or a view of the engine's kept by handle (`Memory::keep_view`: the icon atlas, the relief's
-    /// ground depth, a vector layer's pixels' colors)
-    images: Slots<(Option<wgpu::Texture>, wgpu::TextureView)>,
+    /// The textures behind the images, by number: made here (`Gpu::array`: a raster source's pool), or given
+    /// (`Memory::keep_image`)
+    images: Slots<(wgpu::Texture, wgpu::TextureView)>,
 }
 
 impl Objects {
@@ -154,13 +156,11 @@ impl Objects {
         })
     }
 
-    /// The texture of an array (`Gpu::array`), none for a view kept by handle or once freed: what the engine copies
-    /// the host's images into, and the mask cuts
+    /// The texture of an image, an array (`Gpu::array`) or another, none once freed: what the engine copies the host's
+    /// images into, and the mask cuts
     #[must_use]
     pub fn array(&self, image: &Image) -> Option<&wgpu::Texture> {
-        self.images
-            .get(Handle(image.id()))
-            .and_then(|(texture, _)| texture.as_ref())
+        self.images.get(Handle(image.id())).map(|(texture, _)| texture)
     }
 
     /// The buffer behind `object`, when it is a live buffer's
@@ -249,18 +249,32 @@ impl Memory {
             return;
         };
 
-        self.mips
-            .get_or_init(|| Mips::new(&self.device))
-            .generate(&self.device, encoder, (&texture, layers));
+        self.generate_mips(encoder, &texture, layers);
+    }
+
+    /// Computes the mipmaps of `texture`'s `layers` into `encoder`. Their numbers are given in a buffer whose handle is
+    /// dropped here: destroyed by the next `release`, once `encoder` is sent
+    fn generate_mips(&self, encoder: &mut wgpu::CommandEncoder, texture: &wgpu::Texture, layers: &[u32]) {
+        if layers.is_empty() {
+            return;
+        }
+
+        let bytes: Vec<u8> = layers.iter().flat_map(|layer| layer.to_le_bytes()).collect();
+        let numbers = self.buffer(BufferUse::Storage, &bytes);
+
+        self.mips.get_or_init(|| Mips::new(&self.device)).generate(
+            &self.device,
+            encoder,
+            texture,
+            (self.objects().buffer(&numbers), layers.len() as u32),
+        );
     }
 
     /// Computes the mipmaps of the images given since the last frame (`Gpu::image`, `copy_image`) into `encoder`,
     /// before anything it draws reads them: one submission a frame, however many tiles arrived
     pub fn encode_mips(&self, encoder: &mut wgpu::CommandEncoder) {
         for (texture, layer) in self.unmipped.borrow_mut().drain(..) {
-            self.mips
-                .get_or_init(|| Mips::new(&self.device))
-                .generate(&self.device, encoder, (&texture, &[layer]));
+            self.generate_mips(encoder, &texture, &[layer]);
         }
     }
 
@@ -306,7 +320,7 @@ impl Memory {
                 *reading = Reading::Failed;
                 continue;
             };
-            let Some((Some(texture), _)) = objects.images.get(Handle(id)) else {
+            let Some((texture, _)) = objects.images.get(Handle(id)) else {
                 *reading = Reading::Failed;
                 continue;
             };
@@ -368,19 +382,13 @@ impl Memory {
         self.objects.borrow()
     }
 
-    /// A texture the engine made, kept by handle (its view, as the groups bind it)
-    pub fn keep_view(&self, view: wgpu::TextureView) -> Image {
-        let Handle(id) = self.objects.borrow_mut().images.insert((None, view));
-
-        Image::new(id, self.released.clone())
-    }
-
-    /// An image of the backend's own format kept by handle: drawn into by a pass, bound by a group. Also a texture a
-    /// host was given (an immersive session's layer), drawn into as a target of the memory's: let go with its handle,
-    /// never destroyed
+    /// An image of the backend's own format kept by handle: drawn into by a pass, bound by a group, destroyed once its
+    /// handle is given back. Also a texture a host was given (an immersive session's layer,
+    /// `create_texture_from_webgpu_handle`), drawn into as a target of the memory's: wgpu leaves that one to its owner,
+    /// its `destroy` does nothing
     pub fn keep_image(&self, texture: wgpu::Texture) -> Image {
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let Handle(id) = self.objects.borrow_mut().images.insert((Some(texture), view));
+        let Handle(id) = self.objects.borrow_mut().images.insert((texture, view));
 
         Image::new(id, self.released.clone())
     }
@@ -528,7 +536,7 @@ impl Memory {
             dimension: layers.map(|_| wgpu::TextureViewDimension::D2Array),
             ..Default::default()
         });
-        let Handle(id) = self.objects.borrow_mut().images.insert((Some(texture), view));
+        let Handle(id) = self.objects.borrow_mut().images.insert((texture, view));
 
         Ok(Image::new(id, self.released.clone()))
     }
@@ -561,6 +569,7 @@ impl Gpu for Memory {
             Reading::Copied(buffer, row, (width, height), mapped) => match mapped.get() {
                 None => None,
                 Some(false) => {
+                    buffer.destroy();
                     *reading = Reading::Failed;
 
                     Some(Err("a read's buffer not mapped".to_owned()))
@@ -576,6 +585,7 @@ impl Gpu for Memory {
                     });
 
                     buffer.unmap();
+                    buffer.destroy();
                     *reading = Reading::Failed;
 
                     Some(bytes.ok_or_else(|| "a read's range not mapped".to_owned()))
@@ -704,7 +714,7 @@ impl Gpu for Memory {
             }),
             ..Default::default()
         });
-        let Handle(id) = self.objects.borrow_mut().images.insert((Some(texture), view));
+        let Handle(id) = self.objects.borrow_mut().images.insert((texture, view));
 
         Ok(Image::new(id, self.released.clone()))
     }
@@ -799,7 +809,7 @@ impl Gpu for Memory {
         }
 
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let Handle(id) = self.objects.borrow_mut().images.insert((Some(texture), view));
+        let Handle(id) = self.objects.borrow_mut().images.insert((texture, view));
 
         Ok(Image::new(id, self.released.clone()))
     }
@@ -869,7 +879,7 @@ impl Gpu for Memory {
         }
 
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let Handle(id) = self.objects.borrow_mut().images.insert((Some(texture), view));
+        let Handle(id) = self.objects.borrow_mut().images.insert((texture, view));
 
         Ok(Image::new(id, self.released.clone()))
     }
@@ -972,7 +982,7 @@ impl Gpu for Memory {
             view_formats: &[],
         });
         let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let Handle(id) = self.objects.borrow_mut().images.insert((Some(texture), view));
+        let Handle(id) = self.objects.borrow_mut().images.insert((texture, view));
 
         Ok(Image::new(id, self.released.clone()))
     }
@@ -983,10 +993,28 @@ impl Gpu for Memory {
 
         for &object in &freed {
             match object {
-                Object::Buffer(id) => drop(objects.buffers.remove(Handle(id))),
-                Object::Table(id) => drop(objects.tables.remove(Handle(id))),
-                Object::Image(id) => drop(objects.images.remove(Handle(id))),
-                Object::Read(id) => drop(self.reads.borrow_mut().remove(Handle(id))),
+                Object::Buffer(id) => {
+                    if let Some(buffer) = objects.buffers.remove(Handle(id)) {
+                        buffer.destroy();
+                    }
+                }
+                Object::Table(id) => {
+                    if let Some((texture, _)) = objects.tables.remove(Handle(id)) {
+                        texture.destroy();
+                    }
+                }
+                Object::Image(id) => {
+                    if let Some((texture, _)) = objects.images.remove(Handle(id)) {
+                        // Given since the last commands, its mipmaps still wait (no frame drawn: the canvas is hidden)
+                        self.unmipped.borrow_mut().retain(|(waiting, _)| *waiting != texture);
+                        texture.destroy();
+                    }
+                }
+                Object::Read(id) => {
+                    if let Some(Reading::Copied(buffer, ..)) = self.reads.borrow_mut().remove(Handle(id)) {
+                        buffer.destroy();
+                    }
+                }
             }
         }
         // Their numbers given again from now on: the groups binding them dropped first
