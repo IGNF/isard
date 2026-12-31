@@ -14,6 +14,7 @@ use isard_graphic_engine::streaming::{Motion, Streaming};
 use isard_map::camera::View;
 use isard_map::camera::tiles::key_tile;
 use isard_map::camera::tiles::{ReliefTops, StreamedTiles, TileMeasure};
+use isard_map::map::failures::LayerFailures;
 use isard_map::ground::pyramid::{MAX_LEVEL, RASTER_PIXELS, XyzSource};
 use isard_system::FetchError;
 use isard_system::ports::fetch::has_body;
@@ -45,6 +46,8 @@ pub struct Follow {
     /// The tiles last handed to the layer (`take_shown`), and whether a tile's features arrived or went since
     published: Vec<u32>,
     changed: bool,
+    /// Which of its tiles' failures the page tells
+    failures: LayerFailures,
 }
 
 /// The WFS services a map follows, each under the id it was given
@@ -82,11 +85,12 @@ impl Follows {
         self.0.get_mut(&id).is_some_and(|follow| follow.loaded(node))
     }
 
-    /// Follow `id`'s tile `node` failed at `now` (ms), the server's answer of `status` (`Follow::failed`)
-    pub fn failed(&mut self, id: u32, node: u32, status: Option<u16>, now: f64) {
-        if let Some(follow) = self.0.get_mut(&id) {
-            follow.failed(node, status, now);
-        }
+    /// Follow `id`'s tile `node` failed at `now` (ms), the server's answer of `status`: whether the page tells it
+    /// (`Follow::failed`)
+    pub fn failed(&mut self, id: u32, node: u32, status: Option<u16>, now: f64) -> bool {
+        self.0
+            .get_mut(&id)
+            .is_some_and(|follow| follow.failed(node, status, now))
     }
 }
 
@@ -127,6 +131,7 @@ impl Follow {
             streaming,
             published: Vec::new(),
             changed: false,
+            failures: LayerFailures::default(),
         }
     }
 
@@ -162,13 +167,15 @@ impl Follow {
     pub fn loaded(&mut self, node: u32) -> bool {
         // Kept or dropped by the page, its tiles' features changed
         self.changed = true;
+        self.failures.arrived();
         self.streaming.loaded(node, (), 1).is_ok()
     }
 
     /// The request of tile `node` failed at `now` (ms). `status` is the server's answer, a success for one that is not
     /// features; None without an answer. Asked again after a pause, but for what the same request would get again
-    /// (`ask_again`: a type name the server does not know, an answer that is not features) and where nothing is there
-    pub fn failed(&mut self, node: u32, status: Option<u16>, now: f64) {
+    /// (`ask_again`: a type name the server does not know, an answer that is not features) and where nothing is there.
+    /// Whether the page, which has the error, tells it (`LayerFailures`)
+    pub fn failed(&mut self, node: u32, status: Option<u16>, now: f64) -> bool {
         let again = match status.map(has_body) {
             None => AskAgain::Later,
             Some(Ok(false)) => AskAgain::Never,
@@ -181,6 +188,8 @@ impl Follow {
         } else {
             self.streaming.failed(node, now);
         }
+
+        self.failures.is_to_tell(now)
     }
 
     /// The tiles the view shows, loaded: those whose features the layer draws, the `MAX_TILES` most wanted (the
@@ -409,7 +418,7 @@ mod tests {
             let mut follow = buildings(16, 64);
             let (node, _) = follow.update(&paris(2.3376), &tops, 0.0).load[0];
 
-            follow.failed(node, status, 0.0);
+            assert!(follow.failed(node, status, 0.0), "the first failure is told");
             // The view kept as it is: the first pause is a second
             (1..10).any(|step| {
                 let work = follow.update(&paris(2.3376), &tops, f64::from(step) * 1000.0);

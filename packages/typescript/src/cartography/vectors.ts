@@ -299,9 +299,10 @@ export abstract class VectorLayerBase extends Layer {
     if (this.style && this.labels && symbols >= 0) engine.setVectorTileLabels(id, symbols, this.labels.spritePrefix);
   }
 
-  /** @internal Tile `key` failed to come: the engine asks for it again after a pause */
-  tileFailed(key: number): void {
-    if (this.id >= 0) this.map.engine.vectorTileFailed(this.id, key);
+  /** @internal Tile `key` failed to come: the engine asks for it again after a pause. Whether the map is to tell
+   * this failure */
+  tileFailed(key: number): boolean {
+    return this.id >= 0 && this.map.engine.vectorTileFailed(this.id, key);
   }
 
   /** @internal Tile `key` (or its styles alone, restyled), prepared by the workers: the engine uploads it on a coming

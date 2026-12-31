@@ -40,8 +40,8 @@ impl Tiles3dLayer {
 
         let key = self.streaming.tree().key(node);
 
-        if matches!(arrival, Arrival::Tileset(..) | Arrival::Mesh(..)) && self.streaming.failed_before(node) {
-            self.app.host.recovered();
+        if matches!(arrival, Arrival::Tileset(..) | Arrival::Mesh(..)) {
+            self.app.host.arrived();
         }
 
         match arrival {

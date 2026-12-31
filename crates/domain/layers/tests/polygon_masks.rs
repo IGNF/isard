@@ -15,6 +15,7 @@ use isard_layers::xyz::layer::{RasterLayer, RasterOptions, UNCLIPPED};
 use isard_layers::xyz::mask::DataMask;
 use isard_layers::xyz::native::Native;
 use isard_map::map::Map;
+use isard_map::map::failures::LayerFailures;
 use isard_map::map::layer::Layer;
 use isard_map::map::update::{FrameHooks, FrameInputs, FrameLoading, Step};
 use isard_rhi::memory::Numbers;
@@ -61,7 +62,7 @@ fn cut_raster(gpu: &Numbers, ground: bool) -> (Vectors, u32, u32) {
 
     let mask = map.layers.add(Box::new(vector));
 
-    vector_tiles.add(mask);
+    vector_tiles.add(mask, LayerFailures::default());
     let options = RasterOptions {
         url: "https://tiles.test/{z}/{x}/{y}.png".into(),
         min_z: 0,

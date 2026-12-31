@@ -145,6 +145,9 @@ impl PointCloudLayer {
         for (node, id, files) in own {
             if self.requests.get(&node).is_some_and(|request| request.id == id) {
                 self.requests.remove(&node);
+                if files.is_ok() {
+                    self.host.arrived();
+                }
                 self.receive_files(node, files, now);
             }
         }
@@ -168,10 +171,8 @@ impl PointCloudLayer {
                 continue;
             };
 
-            if matches!(loaded, Ok(Loaded::Children(_) | Loaded::Files(_) | Loaded::Vertices(_)))
-                && self.streaming.failed_before(node)
-            {
-                self.host.recovered();
+            if matches!(loaded, Ok(Loaded::Children(_) | Loaded::Files(_) | Loaded::Vertices(_))) {
+                self.host.arrived();
             }
 
             match loaded {
@@ -192,10 +193,8 @@ impl PointCloudLayer {
                     self.fail(self.url_of(node), &why);
                     self.streaming.missing(node);
                 }
-                Ok(Loaded::Refused) => {
-                    self.fail(self.url_of(node), "outside the allowed origins (`setAllowedOrigins`)");
-                    self.streaming.missing(node);
-                }
+                // The page's rules (`setAllowedOrigins`) have said it
+                Ok(Loaded::Refused) => self.streaming.missing(node),
                 Ok(Loaded::Throttled) => self.streaming.throttled(node, now),
                 Err(e) => {
                     self.fail(self.url_of(node), &format!("{e}; retried"));
@@ -252,7 +251,9 @@ impl PointCloudLayer {
                 self.streaming.children_loaded(node, &*source, &children);
             }
             Err(e) => {
-                self.host.failed(&format!("isard: a point cloud's files: {e}"), "");
+                let url = self.url_of(node);
+
+                self.host.failed(&format!("isard: a point cloud's files: {e}"), url);
                 self.streaming.failed(node, now);
             }
         }

@@ -6,8 +6,7 @@ import { creditsOf, FakeElement, FakeEngine, TERRAIN_CREDITS } from '../shared/f
 import { mapHarness } from '../shared/map-harness.ts';
 
 const { GeoMap, create, canvasOf, frames, maps, loseDevice, restoreDevice, reported } = await mapHarness();
-const { memoryBudget, reportingFirstFailure } = await import('../../src/settings.ts');
-const { errorAskingAgain } = await import('../../src/util/fetch.ts');
+const { memoryBudget } = await import('../../src/settings.ts');
 const { geoplateformeWms, geoplateformeWmts } = await import('../../src/cartography/geoplateforme.ts');
 const { IGN_ATTRIBUTION, OPENFREEMAP_ATTRIBUTION } = await import('../../src/cartography/basemaps.ts');
 
@@ -585,44 +584,6 @@ describe('options', () => {
     expect(engine.last('setZoomRange')).toEqual([4, 18]);
     map.setMaxZoom(10);
     expect(engine.last('setZoomRange')).toEqual([4, 10]);
-  });
-});
-
-describe("the tiles of files' failures", () => {
-  test('the first failure of each file said once on the console, a request given up never; the error still thrown', async () => {
-    const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
-    const failure = new Error('isard: nitf://https://h/a.ntf/0/1/0/0: no isard_nitf_bg.wasm to read it');
-    const read = reportingFirstFailure(async (url: string, _priority: string) => {
-      if (url.includes('given-up')) throw new DOMException('isard: aborted', 'AbortError');
-      if (url.includes('fine')) return url;
-      throw failure;
-    });
-
-    expect(await read('pmtiles://https://h/fine.pmtiles/3/4/5', 'auto')).toBe('pmtiles://https://h/fine.pmtiles/3/4/5');
-    await expect(read('cog://https://h/given-up.tif/0/0/0', 'auto')).rejects.toThrow('aborted');
-    expect(warn).not.toHaveBeenCalled();
-
-    await expect(read('nitf://https://h/a.ntf/0/1/0/0', 'auto')).rejects.toBe(failure);
-    await expect(read('nitf://https://h/a.ntf/0/1/1/0', 'low')).rejects.toBe(failure);
-    expect(warn.mock.calls).toEqual([
-      ['isard: nitf://https://h/a.ntf/0: a tile could not be read (its next failures not reported)', failure],
-    ]);
-
-    // Another file: said too
-    await expect(read('cog://https://h/b.tif/2/0/0', 'auto')).rejects.toBe(failure);
-    expect(warn).toHaveBeenCalledTimes(2);
-
-    // One never asked again, one whose credentials are refused: their layer says them
-    for (const askAgain of ['never', 'refused'] as const) {
-      const failure = errorAskingAgain(`isard: cog://https://h/${askAgain}.tif/0/0/0: it failed`, askAgain);
-      const failing = reportingFirstFailure(async (_url: string) => {
-        throw failure;
-      });
-
-      await expect(failing(`cog://https://h/${askAgain}.tif/0/0/0`)).rejects.toBe(failure);
-    }
-    expect(warn).toHaveBeenCalledTimes(2);
-    warn.mockRestore();
   });
 });
 

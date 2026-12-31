@@ -41,6 +41,9 @@ const followed = async (
     },
     followFailed: (...args: unknown[]) => {
       told.push(['failed', ...args]);
+
+      // The first failure alone is to be told (`isard_map::map::failures::LayerFailures`)
+      return args[1] === 7;
     },
     removeFollow: () => undefined,
   };
@@ -71,7 +74,7 @@ const followed = async (
   return { told, added, pending, warnings: warn.mock.calls.map((said) => String(said[0])) };
 };
 
-test('an answer that is not features (a server error page) is told to the engine as a failure, said once', async () => {
+test('an answer that is not features (a server error page) is told to the engine as a failure, said when it answers so', async () => {
   const { told, pending, warnings } = await followed('<ExceptionReport>too many requests</ExceptionReport>');
 
   expect(told).toEqual([
@@ -79,7 +82,7 @@ test('an answer that is not features (a server error page) is told to the engine
     ['failed', 1, 8, 200],
   ]);
   expect(pending).toBe(0);
-  expect(warnings).toEqual(['isard: BDTOPO_V3:batiment: a tile could not be read (its next failures not reported)']);
+  expect(warnings).toEqual(['isard: BDTOPO_V3:batiment: a tile could not be read']);
 });
 
 test("a server's refusal is told to the engine with its status, which says whether to ask again", async () => {

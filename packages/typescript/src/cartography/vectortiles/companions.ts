@@ -39,10 +39,6 @@ export const patternPlaces = (names: readonly string[], engine: Engine, prefix: 
   return places ?? new Float32Array(names.length * 5);
 };
 
-/** Milliseconds at least between two failures told of one layer's tiles: with a server down, every tile fails, and is
- * asked for again (the engine's layers do the same, `isard_map::map::failures::Outage`) */
-const BETWEEN_FAILURES_MS = 60_000;
-
 /**
  * What a vector layer's `VectorTiles` does for it (`VectorLayerCompanionsApi`, declared in Rust): its 3D buildings, its
  * patterns' places in the icon atlas, the page's side of its tiles' tasks (each run on the worker of its source tile,
@@ -62,9 +58,6 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
   private readonly key: number;
   /** The tasks the engine started, by id, each aborted if the engine cancels it */
   private readonly inFlight = new InFlight();
-  /** When a tile's failure was last told, and whether a tile arrived since */
-  private toldAt: number | undefined;
-  private arrivedSince = false;
   /** The page's side of the layer's tasks, which the engine starts after each frame */
   private readonly tasks: TaskHost = {
     broadcast: (_task, version, style) => {
@@ -266,20 +259,13 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
     return covered?.length ? { covered: Float64Array.from(covered) } : {};
   }
 
-  /** Tells that a tile failed: the first one, then once at most each `BETWEEN_FAILURES_MS` and after others arrived */
+  /** Tells that a tile failed: the map's `error` event, else the console */
   private tellFailure(error: unknown): void {
-    const now = performance.now();
-
-    if (this.toldAt !== undefined && !(this.arrivedSince && now - this.toldAt >= BETWEEN_FAILURES_MS)) return;
-    this.toldAt = now;
-    this.arrivedSince = false;
-    this.context.map.failed(error, { layer: this.vector.worksFor ?? this.vector }, (e) =>
-      console.warn(`${String(e)} (the next failed tiles not reported)`),
-    );
+    this.context.map.failed(error, { layer: this.vector.worksFor ?? this.vector }, (e) => console.warn(String(e)));
   }
 
   /** Task `id` run on the worker of its source tile (`source`: its key, the task's affinity), its result handed to the
-   * engine; a failure told to the engine, which asks for the tile again after a pause */
+   * engine; a failure told to the engine, which asks for the tile again after a pause and says whether the map tells it */
   private async run(
     id: number,
     input: Uint8Array<ArrayBuffer>,
@@ -289,6 +275,7 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
     const controller = this.inFlight.start(id);
 
     try {
+      let failure: unknown;
       const covered = await this.coveredOver(source);
 
       const result = await this.context
@@ -306,9 +293,7 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
           source,
         )
         .catch((error: unknown) => {
-          const cancelled = error instanceof DOMException && error.name === 'AbortError';
-
-          if (!cancelled) this.tellFailure(error);
+          failure = error;
 
           return undefined;
         });
@@ -318,11 +303,10 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
       if (result?.task === 'vectors' && result.attached.length > 0) await this.sprites;
       if (controller.signal.aborted) return;
       if (result?.task !== 'vectors') {
-        this.vector.tileFailed(id);
+        if (this.vector.tileFailed(id)) this.tellFailure(failure);
 
         return;
       }
-      this.arrivedSince = true;
 
       const { engine } = this.context.map;
       const vectors = { packed: result.words, patterns: result.attached };

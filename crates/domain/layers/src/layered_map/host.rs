@@ -3,8 +3,7 @@
 //! for by the engine's own callback.
 
 use crate::xyz::host::RasterHost;
-use isard_map::map::failures::{Failure, Failures, Outage};
-use std::cell::RefCell;
+use isard_map::map::failures::{Failures, LayerFailures};
 use std::marker::PhantomData;
 use std::rc::Rc;
 
@@ -12,10 +11,8 @@ use std::rc::Rc;
 pub struct LayersHost<H> {
     /// Asks the engine for a frame
     pub redraw: Rc<dyn Fn()>,
-    /// Where a layer's failures are told, with its id (`of_layer`)
-    layer: Option<(Failures, u32)>,
-    /// The layer's present outage, told once
-    outage: RefCell<Outage>,
+    /// The layer's failures (`of_layer`)
+    failures: LayerFailures,
     host: PhantomData<H>,
 }
 
@@ -25,8 +22,7 @@ impl<H> LayersHost<H> {
     pub fn new(redraw: Rc<dyn Fn()>) -> Self {
         Self {
             redraw,
-            layer: None,
-            outage: RefCell::default(),
+            failures: LayerFailures::default(),
             host: PhantomData,
         }
     }
@@ -35,7 +31,7 @@ impl<H> LayersHost<H> {
     #[must_use]
     pub fn of_layer(self, id: u32, failures: Failures) -> Self {
         Self {
-            layer: Some((failures, id)),
+            failures: LayerFailures::new(failures, id),
             ..self
         }
     }
@@ -71,24 +67,12 @@ impl<H: RasterHost> isard_map::map::host::LayerHost for LayersHost<H> {
     }
 
     fn failed(&self, message: &str, url: &str) {
-        if !self.outage.borrow_mut().failed(H::now()) {
-            return;
-        }
-
-        let told = self.layer.as_ref().is_some_and(|(failures, layer)| {
-            failures.tell(Failure {
-                layer: *layer,
-                message,
-                url,
-            })
-        });
-
-        if !told {
+        if self.failures.tell(H::now(), message, url) {
             H::error(message);
         }
     }
 
-    fn recovered(&self) {
-        self.outage.borrow_mut().recovered();
+    fn arrived(&self) {
+        self.failures.arrived();
     }
 }

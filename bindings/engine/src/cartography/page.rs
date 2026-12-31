@@ -19,7 +19,6 @@ use isard_system::web::failures;
 use isard_system::web::images::{Images, bitmap_options};
 use isard_system::web::rules::{self, allowed_url, fetch_priority};
 use isard_system::{DecodeSize, Decoded, ImageDecode, Priority};
-use std::cell::Cell;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
@@ -141,20 +140,18 @@ impl GivesGrid<Browser> for PageGrid {
             return self.known().map(GridSource::Known);
         };
 
-        let said = std::rc::Rc::new(Cell::new(false));
-
         Some(GridSource::File(std::rc::Rc::new(FileGrid::new(Box::new(
             move |url| {
-                let (open, url, said) = (open.clone(), url.to_owned(), said.clone());
+                let (open, url) = (open.clone(), url.to_owned());
 
-                async move { opened(&open, &url, &said).await }.boxed_local()
+                async move { opened(&open, &url).await }.boxed_local()
             },
         )))))
     }
 }
 
-/// Why a file of the page could not be read, from the error its module or its worker threw
-fn failure(thrown: &JsValue) -> FetchFailure {
+/// Why the file of the page at `url` could not be read, from the error its module or its worker threw
+fn failure(url: &str, thrown: &JsValue) -> FetchFailure {
     // The layer writes its own `isard: ` before the message
     let without_prefix = |message: String| match message.split_once("isard: ") {
         Some((_, sentence)) => sentence.into(),
@@ -165,29 +162,17 @@ fn failure(thrown: &JsValue) -> FetchFailure {
         (AskAgain::Never, message) => FetchFailure::Final(without_prefix(message)),
         (AskAgain::Refused, message) => FetchFailure::Refused(without_prefix(message)),
         (AskAgain::Slower, _) => FetchFailure::Throttled,
-        (AskAgain::Later, _) => FetchFailure::Transient,
+        // The browser's own errors ("Failed to fetch") do not name what they are of
+        (AskAgain::Later, message) if !message.contains("://") => {
+            FetchFailure::Unread(format!("{url}: {message}").into())
+        }
+        (AskAgain::Later, message) => FetchFailure::Unread(without_prefix(message)),
     }
 }
 
-/// The grid of the file at `url` as the page's `open` reads it. A failure that may pass is said on the console the
-/// first time (`said`): asked again without a word, a module that is not found would fail in silence for ever
-async fn opened(
-    open: &js_sys::Function,
-    url: &str,
-    said: &Cell<bool>,
-) -> Result<std::rc::Rc<Grid<Browser>>, FetchFailure> {
-    let failed = |thrown: JsValue| {
-        let failure = failure(&thrown);
-
-        if !matches!(failure, FetchFailure::Refused(_) | FetchFailure::Final(_)) && !said.replace(true) {
-            web_sys::console::warn_2(
-                &JsValue::from_str(&format!("isard: {url} could not be read, asked again:")),
-                &thrown,
-            );
-        }
-
-        failure
-    };
+/// The grid of the file at `url` as the page's `open` reads it
+async fn opened(open: &js_sys::Function, url: &str) -> Result<std::rc::Rc<Grid<Browser>>, FetchFailure> {
+    let failed = |thrown: JsValue| failure(url, &thrown);
     let promise = open
         .call1(&JsValue::NULL, &JsValue::from_str(url))
         .and_then(JsCast::dyn_into::<js_sys::Promise>)
@@ -425,7 +410,7 @@ async fn archived(request: &TileRequest<'_>, cog: &JsValue) -> Result<JsValue, F
         )
         .and_then(JsCast::dyn_into::<js_sys::Promise>)
         .map_err(|_| FetchFailure::Transient)?;
-    let tile = JsFuture::from(read).await.map_err(|thrown| failure(&thrown))?;
+    let tile = JsFuture::from(read).await.map_err(|thrown| failure(request.url, &thrown))?;
 
     if tile.is_undefined() {
         return Err(FetchFailure::Missing);

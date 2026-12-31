@@ -41,7 +41,7 @@ use isard_map::camera::View;
 use isard_map::camera::tiles::TileId;
 use isard_map::ground::kept::KeptAltitudes;
 use isard_map::ground::pyramid::TILE;
-use isard_map::map::failures::{Failure, Failures, Outage};
+use isard_map::map::failures::{Failures, LayerFailures};
 use isard_map::map::layer::{FrameScene, Layer};
 use isard_map::map::update::FrameLoading;
 use isard_rhi::memory::Gpu;
@@ -169,10 +169,8 @@ pub struct RasterLayer<H: RasterHost, A: AltitudeSource<H> = ImagesOnly> {
     pub caps: Option<super::caps::Caps<H>>,
     /// Its server's blank tiles, the page's and those known of its URL (`Blank::of`)
     blank: Rc<Blank>,
-    /// The present outage of its source, told once
-    outage: Outage,
     /// Where its failures are told, with its id on the map (`tell_failures`); none: the console
-    failures: Option<(Failures, u32)>,
+    failures: LayerFailures,
     /// What its page reads for it (`set_decoders`): the edges of a source padded with white, the tiles of files
     pub(super) decoders: Rc<H::Decoders>,
 }
@@ -205,8 +203,7 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
 
         Self {
             blank: Rc::new(Blank::of(&options.url, &options.blank)),
-            outage: Outage::default(),
-            failures: None,
+            failures: LayerFailures::default(),
             decoders: Rc::default(),
             options,
             tiles,
@@ -243,7 +240,7 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
 
     /// Its failures are told to `failures`, under its id on the map (0: the relief)
     pub fn tell_failures(&mut self, id: u32, failures: Failures) {
-        self.failures = Some((failures, id));
+        self.failures = LayerFailures::new(failures, id);
     }
 
     /// What reads its images' edges off the page's main thread: the page's decoding workers in a browser
@@ -309,9 +306,7 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
             self.requests.remove(&node);
             match pixels {
                 Ok(pixels) => {
-                    if self.tiles.failed_before(node) {
-                        self.outage.recovered();
-                    }
+                    self.failures.arrived();
                     self.queue.push_back((node, tile, pixels));
                 }
                 Err(FetchFailure::Missing) => self.tiles.missing(node),
@@ -320,6 +315,10 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
                         "{}: a tile could not be loaded (no answer, or its server's error); asked again",
                         self.options.url
                     ));
+                    self.tiles.failed(node, now);
+                }
+                Err(FetchFailure::Unread(why)) => {
+                    self.say_failure(&format!("{why}; asked again"));
                     self.tiles.failed(node, now);
                 }
                 Err(FetchFailure::Throttled) => self.tiles.throttled(node, now),
@@ -335,23 +334,11 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
         }
     }
 
-    /// Tells a failure (`Failures`, the console when nobody listens): the first of an outage, the others being most
-    /// often the same
-    pub(super) fn say_failure(&mut self, why: &str) {
-        if !self.outage.failed(H::now()) {
-            return;
-        }
+    /// Tells a failure, unless it is one too many of the same (`LayerFailures`); on the console when nobody listens
+    pub(super) fn say_failure(&self, why: &str) {
+        let message = format!("isard: {why}");
 
-        let message = format!("isard: {why} (this layer's next failures not reported until it loads again)");
-        let told = self.failures.as_ref().is_some_and(|(failures, layer)| {
-            failures.tell(Failure {
-                layer: *layer,
-                message: &message,
-                url: &self.options.url,
-            })
-        });
-
-        if !told {
+        if self.failures.tell(H::now(), &message, &self.options.url) {
             H::warn(&message);
         }
     }
@@ -525,7 +512,7 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
 
                 cancelled = abort.aborted();
                 match fetched {
-                    Err(FetchFailure::Transient) if attempt + 1 < RETRY_PAUSES_MS.len() && !cancelled => {
+                    Err(FetchFailure::Transient | FetchFailure::Unread(_)) if attempt + 1 < RETRY_PAUSES_MS.len() && !cancelled => {
                         H::sleep(*pause).await;
                         cancelled = abort.aborted();
                     }
@@ -613,7 +600,6 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
     pub fn set_source(&mut self, url: String) {
         self.blank = Rc::new(Blank::of(&url, &self.options.blank));
         self.options.url = url;
-        self.outage = Outage::default();
         self.abort_requests();
         self.tiles.invalidate();
     }
