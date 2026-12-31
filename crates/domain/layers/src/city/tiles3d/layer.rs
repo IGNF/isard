@@ -794,8 +794,13 @@ impl Layer for Tiles3dLayer {
         self.streaming.unload(node);
     }
 
-    fn solid(&self) -> bool {
-        true
+    fn solid(&self, _zoom: f64) -> bool {
+        self.shown
+    }
+
+    /// Its splats are hidden by the scene's depth (`SplatsInto::Alone`)
+    fn wants_scene_depth(&self) -> bool {
+        self.shown && self.streaming.contents().any(|(_, content)| content.has_splats())
     }
 
     fn carries_ground(&self) -> bool {
@@ -1028,9 +1033,12 @@ mod tests {
         city.layer.shown = false;
         city.frame();
         assert_eq!(city.layer.stats.drawn, 0);
+        assert!(!city.layer.solid(16.0), "nothing of it in the scene's depth");
         city.layer.shown = true;
         city.frame();
         assert_eq!(city.layer.stats.drawn, 2);
+        assert!(city.layer.solid(16.0));
+        assert!(!city.layer.wants_scene_depth(), "no splats to hide behind the scene");
     }
 
     #[test]

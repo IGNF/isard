@@ -383,7 +383,7 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
             sun: self.sun_view.as_ref(),
             night: self.shadows.as_ref().map_or(0.0, Shadows::night),
             swipe: self.swipe.as_ref(),
-            scene_depth: self.targets.camera_depth(),
+            scene_depth: self.targets.depth_for_layers(),
             labels_fading: false,
         };
         let (steps, loading) = map.map.update(&inputs, around, &mut hooks);
@@ -431,7 +431,9 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
     /// Prepares the frame graph's targets for a canvas of `size` device pixels: the sun's map with a sun; the camera's
     /// depth of the solid scene for its readers (the shadows, a viewshed, the layers hidden behind the buildings, what
     /// is under a screen point once something solid stands on the ground, and the host when `host_depth`); the
-    /// features' ids when the host reads them (`ids`); the relief's ground alone for the fills' patterns over it
+    /// features' ids when the host reads them (`ids`); the relief's ground alone for the fills' patterns over it. What
+    /// is under a screen point reads the depth in the frames that copy it alone (`prepare_depth_copy`): without
+    /// another reader, the others keep the target and do not draw into it
     ///
     /// # Errors
     ///
@@ -444,15 +446,17 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
     ) -> Result<(), String> {
         let map = &self.layered.map;
         let sun = self.shadows.is_some();
-        let depth = sun
+        let zoom = map.nav.camera.zoom;
+        let read = sun
             || host_depth
             || self.layered.viewshed.wanted()
-            || map
-                .layers
-                .iter()
-                .any(|(_, layer)| layer.wants_scene_depth() || layer.solid());
+            || map.layers.iter().any(|(_, layer)| layer.wants_scene_depth());
+        let solid = map.layers.iter().any(|(_, layer)| layer.solid(zoom));
 
-        self.targets.prepare(gpu, size, (sun, depth, ids))
+        self.targets.prepare(gpu, size, (sun, read || solid, ids))?;
+        self.targets.read_camera_depth(read);
+
+        Ok(())
     }
 
     /// Uploads the instances and the uniforms of the ground's draws of the frame; nothing without a draw

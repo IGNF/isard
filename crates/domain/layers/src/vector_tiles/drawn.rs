@@ -485,10 +485,12 @@ impl VectorLayer {
             .sum()
     }
 
-    /// Whether it has blocks (it stands in the scene's depth)
+    /// Whether it draws blocks at `zoom` (it stands in the scene's depth)
     #[must_use]
-    pub fn solid(&self) -> bool {
-        self.rules.iter().any(|r| r.kind == Kind::Extrusion)
+    pub fn solid(&self, zoom: f64) -> bool {
+        self.rules
+            .iter()
+            .any(|rule| rule.kind == Kind::Extrusion && self.rule_at(rule, zoom).shows)
     }
 
     /// `rule` at the camera's `zoom`, shown only if the layer is: its fills and lines at the camera's level
@@ -893,8 +895,8 @@ impl isard_map::map::layer::Layer for VectorLayer {
         self.streaming.unload(tile as u32);
     }
 
-    fn solid(&self) -> bool {
-        Self::solid(self)
+    fn solid(&self, zoom: f64) -> bool {
+        Self::solid(self, zoom)
     }
 
     fn page_content(
@@ -1110,6 +1112,24 @@ fn tile_grid(min: DVec2, max: DVec2) -> Grid {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use isard_rhi::memory::Numbers;
+
+    #[test]
+    fn a_style_with_buildings_is_solid_where_it_draws_them() {
+        let mut layer = VectorLayer::new(&Numbers::default());
+
+        layer.set_rules(vec![
+            LayerRule::new(Kind::Fill),
+            LayerRule {
+                min_zoom: 15.0,
+                ..LayerRule::new(Kind::Extrusion)
+            },
+        ]);
+        assert!(!layer.solid(6.0), "no building at this zoom");
+        assert!(layer.solid(16.0));
+        layer.shown = false;
+        assert!(!layer.solid(16.0), "the layer hidden");
+    }
 
     #[test]
     fn a_tile_with_no_extent_has_a_grid_still() {

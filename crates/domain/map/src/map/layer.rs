@@ -102,8 +102,9 @@ pub trait Layer {
 
     // How it stands in the scene
 
-    /// Whether it draws a solid surface into the scene's depth: what is under a screen point is read from that depth
-    fn solid(&self) -> bool {
+    /// Whether it draws a solid surface into the scene's depth at the camera's `zoom`: what is under a screen point is
+    /// read from that depth. False for a layer hidden or out of its zooms: the depth is then not made for it
+    fn solid(&self, _zoom: f64) -> bool {
         false
     }
 
@@ -120,7 +121,8 @@ pub trait Layer {
         true
     }
 
-    /// Whether it needs the solid scene's depth (`FrameImages::scene_depth`): the labels hidden behind the buildings
+    /// Whether it needs the solid scene's depth (`FrameImages::scene_depth`): the labels hidden behind the
+    /// buildings, the splats. Asked before its `update`, at every frame: without it the layer is given no depth
     fn wants_scene_depth(&self) -> bool {
         false
     }
@@ -268,8 +270,8 @@ impl<T: Layer + ?Sized> Layer for Box<T> {
         (**self).unload(tile);
     }
 
-    fn solid(&self) -> bool {
-        (**self).solid()
+    fn solid(&self, zoom: f64) -> bool {
+        (**self).solid(zoom)
     }
 
     fn above_shadows(&self) -> bool {
