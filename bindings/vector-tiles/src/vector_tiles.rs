@@ -11,9 +11,9 @@
 use isard_geodesy::body::Body;
 use isard_layers::city::placed::layer;
 use isard_layers::maplibre_style::Style;
+use isard_layers::tile_template::tile_url;
 use isard_layers::vector_tiles::task;
 use isard_layers::xyz::download;
-use isard_layers::xyz::template::tile_url;
 use isard_system::FetchError;
 use isard_system::web::{Browser, FetchPriority};
 use std::rc::Rc;

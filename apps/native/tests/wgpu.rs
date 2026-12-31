@@ -29,7 +29,7 @@ use isard_layers::lidar::style::{ClassStyle, Edl, PointCloudStyle, PointColor, S
 use isard_layers::vector_tiles::layer::VectorTileLayer;
 use isard_layers::vector_tiles::mesh as vector_tiles;
 use isard_layers::xyz::host::FetchFailure;
-use isard_layers::xyz::native::{Image, Images, TileLoader, Tiles, cog_grid, geopackage_grid, set_images, set_network};
+use isard_layers::xyz::native::{Image, TileLoader, Tiles, cog_grid, geopackage_grid, set_network};
 use isard_map::camera::Pose;
 use isard_map::camera::tiles::TileId;
 use isard_map::ground::AltitudeReference;
@@ -37,6 +37,7 @@ use isard_map::navigation::Movement;
 use isard_map::time::feature_time::FeatureTime;
 use isard_native::{NativeBackend as _, PickAnswer};
 use isard_system::Answer;
+use isard_system::native::images::{Images, set_images};
 use isard_system::native::local::{Abort, LocalFuture, LocalNetwork, run_tasks};
 use isard_system::native::threads::Wake;
 use scenes::adapter::no_adapter;

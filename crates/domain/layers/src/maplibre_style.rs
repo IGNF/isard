@@ -7,6 +7,7 @@
 //! - `filter`: a layer's filter, legacy parts and expressions
 //! - `function`: the legacy functions, written as the expressions MapLibre converts them to
 //! - `json`: the style's JSON, read and written back
+//! - `known_styles`: the vector styles isard knows by name and their credits (`data/vector-styles.json`)
 //! - `load`: a style loaded, its vector source resolved (its TileJSON fetched), its raster sources
 //! - `color`: CSS colors
 //! - `value`: the values expressions take and give
@@ -24,6 +25,7 @@ pub mod expression;
 pub mod filter;
 pub mod function;
 pub mod json;
+pub mod known_styles;
 pub mod load;
 pub mod paint;
 pub mod rasters;

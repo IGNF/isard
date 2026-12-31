@@ -21,7 +21,7 @@ pub mod lines;
 
 use crate::engine::Engine;
 pub use isard_graphic_engine::renderer::feature_tables::FeatureTables;
-use isard_layers::feature_layers::tables::with_features;
+use isard_layers::layered_map::feature_tables::with_features;
 use isard_rhi::memory::Gpu;
 
 impl Engine {

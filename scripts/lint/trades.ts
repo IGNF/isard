@@ -11,7 +11,8 @@
  * Each checked tree is a `Tree` (its folders and the imports between them): the SDK's sources, its tests, the crates'
  * dependencies on each other, and the modules of the page's engine (`bindings/engine/src`, the exports of a trade in
  * the module of its name). The modules of `crates/domain/layers/src` are checked between themselves
- * (`moduleProblems`): each belongs to a trade or to the base, and their imports have no cycle but those left to break
+ * (`moduleProblems`): each belongs to a trade or to the base, an import into another trade's module or crate is
+ * declared (`uses`), and none closes a cycle, between modules or between trades, but those left to break
  * (`cyclesLeft`), a list that only shrinks.
  *
  *   bun scripts/lint/trades.ts            check
@@ -39,11 +40,11 @@ export interface Table {
    * no trade's */
   base: { about: string; src: string[]; test: string[]; rust: string[]; engine: string[] };
   trades: Record<string, Trade>;
-  /** The imports between the layers' Rust modules that close a cycle, left to break */
+  /** The imports between the layers' Rust modules that close a cycle, of modules or of trades, left to break */
   cyclesLeft: CycleLeft[];
 }
 
-/** An import that closes a cycle between two Rust modules, and why it is there */
+/** An import from a Rust module into another that closes a cycle, and why it is there */
 export interface CycleLeft {
   from: string;
   to: string;
@@ -332,16 +333,54 @@ const LAYERS = 'crates/domain/layers/src';
 /** The base's module that assembles the trades into a map: it imports them, none of them imports it */
 const ASSEMBLY = 'layered_map';
 
-/** The modules of its own crate a Rust source uses (`crate::<module>`), its comments and its unit tests left out */
-export const cratePaths = (source: string): string[] => {
-  const code = source.split(/^#\[cfg\((?:all\()?test\b.*\n(?:#\[.*\n)*(?:pub(?:\([^)]*\))? )?mod tests\b/m)[0] ?? '';
-  const paths = code.replace(/\/\/.*$/gm, '').matchAll(/\bcrate::([a-z]\w*)/g);
+/** A Rust source without its comments nor its unit tests */
+export const shippedCode = (source: string): string =>
+  (source.split(/^#\[cfg\((?:all\()?test\b.*\n(?:#\[.*\n)*(?:pub(?:\([^)]*\))? )?mod tests\b/m)[0] ?? '').replace(
+    /\/\/.*$/gm,
+    '',
+  );
 
-  return [...new Set([...paths].flatMap((match) => match[1] ?? []))];
+/** A text without its `{…}` groups, nested ones included */
+const withoutGroups = (text: string): string => {
+  const shorter = text.replace(/\{[^{}]*\}/g, '');
+
+  return shorter === text ? text : withoutGroups(shorter);
 };
 
+/** The modules of its own crate a Rust source uses (`crate::<module>`, `crate::{<module>…}`) and isard's other crates
+ * (`isard_geodesy`), its comments and its unit tests left out */
+export const cratePaths = (source: string): string[] => {
+  const code = shippedCode(source);
+  const paths = [...code.matchAll(/\bcrate::([a-z]\w*)|\b(isard_[a-z_]+)\b/g)].flatMap(
+    ([, module, crate]) => module ?? crate ?? [],
+  );
+  const grouped = code
+    .split(/\bcrate::\{/)
+    .slice(1)
+    .flatMap((rest) => withoutGroups(rest.split(';')[0] ?? '').split(','))
+    .flatMap((path) => /^\s*([a-z]\w*)/.exec(path)?.[1] ?? []);
+
+  return [...new Set([...paths, ...grouped])];
+};
+
+/** The trade of each module of the crate's sources `dir`, by its name, and of each crate, by its Rust name
+ * (`isard_geodesy`) */
+const tradesOfRustNames = (table: Table, dir: string): Map<string, string> =>
+  new Map(
+    Object.entries(table.trades).flatMap(([name, trade]) =>
+      trade.rust.map((path) => {
+        const rustName = path.startsWith(`${dir}/`)
+          ? path.slice(dir.length + 1).replace(/\.rs$/, '')
+          : `isard_${path.slice(path.lastIndexOf('/') + 1).replaceAll('-', '_')}`;
+
+        return [rustName, name] as const;
+      }),
+    ),
+  );
+
 /** What is wrong between the Rust modules of `dir` (`modules`: those each imports): one of no trade and not of the
- * base, one importing the assembled map (`ASSEMBLY`), a cycle not listed in `cyclesLeft`, an import listed there that closes none any more */
+ * base, one importing the assembled map (`ASSEMBLY`), an import between trades neither declared nor listed in
+ * `cyclesLeft`, a cycle not listed there, an import listed there that closes none any more */
 export const moduleProblems = (table: Table, dir: string, modules: Record<string, string[]>): string[] => {
   const placed = new Set(
     [...table.base.rust, ...Object.values(table.trades).flatMap((trade) => trade.rust)]
@@ -355,6 +394,34 @@ export const moduleProblems = (table: Table, dir: string, modules: Record<string
     .filter(([, uses]) => uses.includes(ASSEMBLY))
     .map(
       ([module]) => `${dir}: ${module} imports ${ASSEMBLY}, which assembles the trades: it imports them, not they it`,
+    );
+  const declared = Object.fromEntries(Object.entries(table.trades).map(([name, trade]) => [name, trade.uses]));
+  const tradeOf = tradesOfRustNames(table, dir);
+  // The imports from a trade into another that `uses` does not declare
+  const undeclared = Object.entries(modules).flatMap(([from, uses]) =>
+    uses.flatMap((to) => {
+      const [importer, imported] = [tradeOf.get(from), tradeOf.get(to)];
+
+      return importer === undefined ||
+        imported === undefined ||
+        importer === imported ||
+        declared[importer]?.includes(imported)
+        ? []
+        : [{ from, to, importer, imported }];
+    }),
+  );
+  const unlisted = undeclared
+    .filter(({ from, to }) => !table.cyclesLeft.some((edge) => edge.from === from && edge.to === to))
+    .map(({ from, to, importer, imported }) => {
+      const rule = `${dir}: ${from} imports ${to}: ${importer} → ${imported} is not declared`;
+
+      return reached(declared, imported).has(importer) ? `${rule}, and would close a cycle between trades` : rule;
+    });
+  /** Whether an import would close a cycle between trades, were it declared */
+  const closesTradeCycle = (edge: CycleLeft) =>
+    undeclared.some(
+      ({ from, to, importer, imported }) =>
+        from === edge.from && to === edge.to && reached(declared, imported).has(importer),
     );
   const cyclesWithout = (left: CycleLeft[]) =>
     cycles(
@@ -372,17 +439,19 @@ export const moduleProblems = (table: Table, dir: string, modules: Record<string
     .filter(
       (edge) =>
         !modules[edge.from]?.includes(edge.to) ||
-        !cyclesWithout(table.cyclesLeft.filter((other) => other !== edge)).some(
-          (cycle) => cycle.includes(edge.from) && cycle.includes(edge.to),
-        ),
+        (!closesTradeCycle(edge) &&
+          !cyclesWithout(table.cyclesLeft.filter((other) => other !== edge)).some(
+            (cycle) => cycle.includes(edge.from) && cycle.includes(edge.to),
+          )),
     )
     .map((edge) => `${dir}: ${edge.from} → ${edge.to} closes no cycle any more: take it out of \`cyclesLeft\``);
 
-  return [...stray, ...importers, ...found, ...unneeded];
+  return [...stray, ...importers, ...unlisted, ...found, ...unneeded];
 };
 
-/** The modules of a crate's sources `dir`, each with those it imports; the crate's root gathers them */
-const rustModules = (dir: string): Record<string, string[]> => {
+/** The modules of a crate's sources `dir`, each with those it imports and isard's other crates it uses; the crate's root
+ * gathers them */
+export const rustModules = (dir: string): Record<string, string[]> => {
   const src = join(root, dir);
   const modules: Record<string, string[]> = {};
 
@@ -514,6 +583,6 @@ if (import.meta.main) {
     process.exit(1);
   }
   console.log(
-    `trades: ${Object.keys(table.trades).length} trades, their imports as declared, without a cycle, the engine's modules named as they are; ${table.cyclesLeft.length} left between the layers' Rust modules`,
+    `trades: ${Object.keys(table.trades).length} trades, their imports as declared, without a cycle, the engine's modules named as they are; ${table.cyclesLeft.length} imports between the layers' Rust modules left to break (cyclesLeft)`,
   );
 }

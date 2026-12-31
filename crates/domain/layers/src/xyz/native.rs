@@ -16,7 +16,8 @@ use isard_geodesy::file_crs::WktCrs;
 use isard_graphic_engine::formats::bmp;
 use isard_map::camera::tiles::TileId;
 use isard_map::ground::kept::SIDE;
-pub use isard_system::native::images::{Image, Images};
+pub use isard_system::native::images::Image;
+use isard_system::native::images::decoding_threads;
 pub use isard_system::native::local::Abort;
 use isard_system::native::local::{LocalFetch, LocalFuture, LocalNetwork};
 use isard_system::platform;
@@ -122,25 +123,11 @@ async fn sized(image: Image, size: u32) -> Result<Image, FetchFailure> {
 thread_local! {
     /// The application's network (`set_network`)
     static NETWORK: RefCell<Option<Rc<dyn LocalNetwork>>> = const { RefCell::new(None) };
-    /// The images' decoding threads (`set_images`)
-    static IMAGES: RefCell<Option<Images>> = const { RefCell::new(None) };
 }
 
 /// The network the requests by URL go through; none: such tiles are missing
 pub fn set_network(network: Option<Rc<dyn LocalNetwork>>) {
     NETWORK.with(|n| *n.borrow_mut() = network);
-}
-
-/// The threads decoding the images, made with the application's wake (`Images::new`): each image decoded wakes its
-/// event loop. Without, no image is decoded: the raster tiles are missing, the models' textures left out
-pub fn set_images(images: Images) {
-    IMAGES.with(|i| *i.borrow_mut() = Some(images));
-}
-
-/// The images' decoding threads (`set_images`)
-#[must_use]
-pub fn decoding_threads() -> Option<Images> {
-    IMAGES.with(|i| i.borrow().clone())
 }
 
 /// What a tile's file is read through: the application's network, given up with `abort`, at the tile's priority. The
@@ -434,6 +421,7 @@ impl RasterHost for Native {
 mod tests {
     use super::*;
     use isard_system::native::block_on;
+    use isard_system::native::images::{Images, set_images};
     use std::cell::Cell;
     use std::ops::Range;
     use std::pin::pin;

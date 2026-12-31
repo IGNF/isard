@@ -8,7 +8,6 @@
 //! - `cog`: a Cloud-Optimized `GeoTIFF` (on `graphic_engine::formats::tiff`): its levels as a grid, its tiles as
 //!   images or values
 //! - `tile_matrix_set`: the levels a raster is served in, read from a WMTS's capabilities or OGC's JSON
-//! - `template`: a tile's URL from its source's template
 //! - `reprojection`: a source in another grid (Lambert-93, longitudes and latitudes, a WMS in its CRS) planned into
 //!   Web Mercator tiles: which source tiles each one draws from, and where its points fall in them
 //! - `tiles`: a raster's tiles without a network: its tree streamed by the view, its pool, what the ground draws
@@ -53,6 +52,5 @@ pub mod reprojection;
 #[cfg(all(test, feature = "native"))]
 pub(crate) mod scripted;
 pub mod source_images;
-pub mod template;
 pub mod tile_matrix_set;
 pub mod tiles;

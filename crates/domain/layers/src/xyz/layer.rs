@@ -15,7 +15,7 @@
 //! same tiles: each is planned as it is asked (`super::reprojection`), its source tiles are downloaded
 //! into a mosaic, and the GPU draws the tile into its slot from it (`isard_graphic_engine::renderer::pages::slots`).
 //!
-//! - `super`: its tiles streamed (`tiles`), their URLs (`template`), their download's timeouts, the plan
+//! - `super`: its tiles streamed (`tiles`), their URLs (`crate::tile_template`), their download's timeouts, the plan
 //!   of a tile of another grid (`reprojection`, `grid`, `file_grid`, `source_images`), one attempt at a tile through
 //!   the host (`attempt`, `host`), a server's answers for no data (`blank`), what a layer's mask leaves of a tile
 //!   (`mask`)
@@ -23,12 +23,13 @@
 
 use super::attempt::{self, AltitudeSource, ImagesOnly, Pixels};
 use super::blank::Blank;
+use super::download;
 use super::file_grid::FileGrid;
 use super::grid::Grid;
 use super::host::{Aborts, DecodedImage, FetchFailure, RasterHost, timed_out};
 use super::mask::{Cover, DataMask, Mask};
 use super::tiles::{Kind, RasterTiles};
-use super::{download, template};
+use crate::tile_template::tile_url;
 use futures_util::future::{Either, select};
 use isard_graphic_engine::renderer::frame::LayerFrame;
 use isard_graphic_engine::renderer::graph::Layering;
@@ -442,7 +443,7 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
         self.requests_made += 1;
 
         let number = self.requests_made;
-        let url = template::tile_url(&self.options.url, (tile.z, tile.x, tile.y), &self.options.body);
+        let url = tile_url(&self.options.url, (tile.z, tile.x, tile.y), &self.options.body);
         let relief = self.options.relief.clone();
         let size = self.options.size as u32;
         let loader = self.options.loader.clone();

@@ -28,15 +28,19 @@ and TS sides, without a cycle. Going through the base to avoid declaring an edge
 ## 2. A crate or a folder?
 
 A folder of the trade in its layer's crate, by default (`crates/domain/layers/src/<trade>/` for pure computation,
-`bindings/engine/src/<trade>` for its exports to the page). A separate crate only if the trade is **loaded
-separately** (a wasm module downloaded only when the map uses it, like `lidar`, `weather`, `tiles3d`) or
-**owned separately** (like `geodesy`). Decoding a heavy format goes in a worker, never on the main thread.
+`bindings/engine/src/<trade>` for its exports to the page). A crate of the trade under `crates/domain/` only if it is
+**owned separately** (like `geodesy`) or is **not data the map displays** (like `analysis`, `services`): rule 2 of
+`docs/contribute/domain.md`. A trade **loaded separately** (a wasm module downloaded only when the map uses it, like the
+point clouds or the weather grids) stays a module of `isard-layers`: its module is a crate of `bindings/`
+(`bindings/points`, `bindings/fields`) that converts and calls, and computes nothing. Decoding a heavy format goes in a worker, never on the main thread.
 
 ## 3. The code
 
 - **Rust**: computation and decoding in a pure crate (without wgpu or the browser: `scripts/lint/dependency-rule.ts`); the
-  drawing in the engine, through the draw list (`isard_graphic_engine::renderer::draw`, #501), the shaders the engine's
-  (`isard_graphic_engine::shaders`). Unit tests inline at the end of the module (`#[cfg(test)] mod tests { use super::*; … }`), integration in `<crate>/tests/`, the crate's own data and
+  drawing in the engine, through the draw list (`isard_graphic_engine::renderer::draw`, #501), the shaders and
+  the passes the engine's, a trade's too (`isard_graphic_engine::shaders`, `renderer::graph`; the viewshed is the example
+  to follow). A domain crate brings WGSL only as a material of its own on its geometry (`CustomMaterial`, as
+  `isard_layers::custom`): `docs/contribute/decisions.md`, "Shaders". Unit tests inline at the end of the module (`#[cfg(test)] mod tests { use super::*; … }`), integration in `<crate>/tests/`, the crate's own data and
   fixtures in `<crate>/data/`.
 - **TypeScript**: `packages/typescript/src/<trade>/` (the trade's source, decoder, layer, style); the public export
   in `index.ts` or the fitting entry point; the tests in `test/<trade>/`, shared helpers in

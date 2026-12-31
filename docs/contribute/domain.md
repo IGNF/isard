@@ -33,7 +33,8 @@ Rust's crates are cut by layer, not by trade: **`isard-geodesy`**, **`isard-map`
 map's time, the order of its layers) and **`isard-layers`** (`crates/domain/layers`: the data the map displays, their
 state and what they prepare each frame), pure (no GPU, no browser, no I/O: their draws are lists, their GPU memory
 handles); **`isard-graphic-engine`** and **`isard-data`** (`crates/technique/`), which draw and hold features without
-knowing the trades; **`isard-rhi`** (`crates/systems/rhi`), the interface of the GPU and its backends, wgpu and Metal,
+knowing the trades' rules (the engine holds the shaders of a few, the viewshed's or the flows':
+[why](./decisions#shaders)); **`isard-rhi`** (`crates/systems/rhi`), the interface of the GPU and its backends, wgpu and Metal,
 on which the graphic engine's renderer draws the same lists and the same WGSL, the Metal one never depending on wgpu
 ([#529](https://github.com/IGNF/isard/issues/529)); **`isard-system`** (`crates/systems/system`), the ports to the rest
 of the outside (the clock, the tasks, the network, the images) and their implementations, a browser's and a native
@@ -53,7 +54,7 @@ There are no small crates such as an `isard-networks`.
 
 The layers and the map are pure (no I/O either: their state and draws given what arrived, tested in milliseconds);
 what makes things arrive is their host, behind ports a browser or a native app implements. `scripts/lint/dependency-rule.ts`
-holds them to it (`PURE`). The pictures both renderers draw of the same scenes are the
+keeps the GPU and the browser out of them (`PURE`), `scripts/lint/crate-borders.ts` the files and the network. The pictures both renderers draw of the same scenes are the
 native application's tests (`apps/native/tests/`).
 
 An **application** (`apps/<name>`, `isard-native`) is a host, not a layer: it may depend on the layers, nothing
@@ -75,7 +76,8 @@ A WebAssembly module keeps its name when the crate that builds it changes: `isar
 gains.
 
 **What keeps it true.** `scripts/lint/dependency-rule.ts`, in `bun run lint` (rule 7), which also forbids the pure crates
-the applications; the size budgets, which fail the build when a module loaded on demand grows into the engine's.
+the applications; `scripts/lint/crate-borders.ts`, which fails on a layer or the map importing the services or the
+widgets; the size budgets, which fail the build when a module loaded on demand grows into the engine's.
 
 ### 3. The folders follow the trades, with the same names everywhere
 
@@ -112,8 +114,9 @@ view (`crates/domain/map/src/camera/`), the reading of what `GeoMap.report` reco
 (`crates/domain/map/src/report.rs`), and in `crates/technique/graphic-engine/src/` the tiles' loading (`streaming`),
 the raster tiles' pool and its page tables (`renderer/pages`: the ground's imagery, the relief and the draped layers
 share it), the draw list (`renderer/frame`) and picking (`renderer/picking`). In `isard-layers`, the base is
-`backdrop` (the sky and the body), `custom` (an application's own layer), `maplibre_style` (the style expressions) and
-`layered_map` (what assembles the trades' layers for a host: it imports them, none imports it).
+`backdrop` (the sky and the body), `custom` (an application's own layer), `maplibre_style` (the style expressions, the
+known styles), `tile_template` (the URL of a tile from its source's template) and `layered_map` (what assembles the
+trades' layers for a host: it imports them, none imports it).
 
 **Why.** A base that takes what does not fit elsewhere becomes a catch-all, where every trade depends on everything and
 no one owns anything.
@@ -136,8 +139,11 @@ the trades can be read, built and tested from the bottom up.
 **What keeps it true.** `scripts/lint/trades.ts` reads every import between the trades' folders of `src/` and fails on an
 undeclared one or a cycle, naming the file; between the trades' crates, the same of their `Cargo.toml` dependencies (a
 crate is a trade's when it is among the trade's Rust places). In `crates/domain/layers/src/`, it reads the
-`crate::<module>` paths (the tests' left out) and fails on a cycle between modules. None is left; an import that
-closes one would have to be listed in `trades.json` (`cyclesLeft`) with its reason. A helper or fixture of the tests' `shared/` used by one folder only fails too: its place is there.
+`crate::<module>` paths and the trades' crates (`isard_geodesy`; the tests' left out), and fails on an import between two
+trades that is not declared, and on a cycle between modules. An import that would close a cycle between trades cannot be
+declared: it is listed in `trades.json` (`cyclesLeft`), with its reason, until the code moves. The list is empty.
+The relief depends on cartography, never the other way: its elevation tiles are raster tiles, asked, kept and cut as the
+others are (`xyz`), as MapLibre's `raster-dem` source extends its `raster` one. A helper or fixture of the tests' `shared/` used by one folder only fails too: its place is there.
 
 ### 6. Each crate in Cargo's layout, the tests beside their trade
 
@@ -193,16 +199,16 @@ that neither is written twice:
 | Widgets | `isard-widgets`: what they show, computed | none: the entry points draw them |
 | Formats | in the module of their data type (MVT, COPC, `tileset.json`, GRIB2, the tile archives) | `formats` for those without a map's meaning (glTF, COLLADA, meshopt, Draco, KTX2, TIFF, NITF's blocks, protobuf, SQLite); `isard-data::features::formats` for the feature exchange formats |
 
-Inside a crate, where the compiler checks nothing, the same direction holds: in the graphic engine, `formats`
-and `scene` never import `renderer`, and `streaming` knows only the tree (`spatial`); in the domain, `isard-map` imports
-neither the layers, the services nor the widgets.
+Inside a crate, where the compiler checks nothing, the same direction holds: in the graphic engine, `formats` and
+`spatial` import no other module, `scene` only `formats`, `streaming` only the tree (`spatial`); in the domain,
+`isard-map` imports neither the layers, the services nor the widgets.
 
 **Why.** A notion written twice drifts apart unseen; one that mixes its rules with its drawing cannot be changed by
 the person of the trade without the engine, nor the engine replaced without the trade.
 
 **What keeps it true.** The review (the skill `place-the-code` gives the questions to ask, in order);
-`scripts/lint/dependency-rule.ts` for the direction between levels, `scripts/lint/trades.ts` between the modules of
-`isard-layers`.
+`scripts/lint/dependency-rule.ts` for the direction between levels, `scripts/lint/crate-borders.ts` between the modules of
+the graphic engine and between the domain's crates, `scripts/lint/trades.ts` between the modules of `isard-layers`.
 
 ## The trades
 
@@ -218,15 +224,15 @@ the trade when it has one there.
 | **services** | Remote services, one question and one answer each: geocoding, routes and isochrones, altitudes at points, catalogs (WMTS capabilities, OGC API collections); the Géoplateforme's by default | `src/services/` | `crates/domain/services` | — |
 | **data** | Features and the exchange formats: GeoJSON, GeoArrow and columns, Shapefile, KML, GPX, CSV, TopoJSON, WKB, MVT, WFS; the feature layers | `src/data/` | `crates/domain/layers/src/feature_layers`, `crates/domain/layers/src/mvt` | geodesy |
 | **networks** | Networks and their flows of traffic | `src/networks/` | `crates/domain/layers/src/networks` | data |
-| **relief** | Elevation models, DTED, the relief composed of several sources, ground shaders | `src/relief/` | `crates/domain/layers/src/relief` | data |
-| **weather** | A model's grids (GRIB2, NetCDF), the wind, the particles carried by a flow | `src/weather/` | `crates/domain/layers/src/fields` | analysis, geodesy |
-| **lidar** | Point clouds (COPC, LAZ, EPT, Potree): their formats, their layer, a point picked | `src/lidar/` | `crates/domain/layers/src/lidar` | data, geodesy |
+| **relief** | Elevation models, DTED, the relief composed of several sources, ground shaders | `src/relief/` | `crates/domain/layers/src/relief` | cartography, data, geodesy |
+| **weather** | A model's grids (GRIB2, NetCDF), the wind, the particles carried by a flow | `src/weather/` | `crates/domain/layers/src/fields` | analysis, data, geodesy |
+| **lidar** | Point clouds (COPC, LAZ, EPT, Potree): their formats, their layer, a point picked | `src/lidar/` | `crates/domain/layers/src/lidar` | cartography, data, geodesy |
 | **city** | Buildings and the 3D city: extrusions and roofs, 3D Tiles, IFC, glTF and COLLADA models, trees, volumes | `src/city/` | `crates/domain/layers/src/city` | data, geodesy, networks |
-| **cartography** | Basemaps: raster sources (WMTS, TMS, COG, NITF, PMTiles, MBTiles, GeoPackage, OGC API tiles), rasters in another grid, vector tiles, labels, the Géoplateforme, the grids drawn on the map | `src/cartography/` | `crates/domain/layers/src/coordinate_grids`, `crates/domain/layers/src/labels`, `crates/domain/layers/src/vector_tiles`, `crates/domain/layers/src/xyz` | city, data, geodesy, relief, services, weather |
+| **cartography** | Basemaps: raster sources (WMTS, TMS, COG, NITF, PMTiles, MBTiles, GeoPackage, OGC API tiles), rasters in another grid, vector tiles, labels, the Géoplateforme, the grids drawn on the map | `src/cartography/` | `crates/domain/layers/src/coordinate_grids`, `crates/domain/layers/src/labels`, `crates/domain/layers/src/vector_tiles`, `crates/domain/layers/src/xyz` | city, data, geodesy, services, weather |
 | **imagery** | Panoramas, photos, Panoramax, videos and their KLV, images thrown from where they were taken | `src/imagery/` | `crates/domain/layers/src/imagery` | city, geodesy |
-| **defense** | Military symbols and tactical graphics (isard/military) | `src/defense/` | `crates/domain/layers/src/defense` | cartography, data |
+| **defense** | Military symbols and tactical graphics (isard/military) | `src/defense/` | `crates/domain/layers/src/defense` | cartography, data, geodesy |
 | **analysis** | Lines of sight, viewsheds, clipping volumes, the wind through a city's streets | `src/analysis/` | `crates/domain/analysis` | geodesy |
-| *base* | What every trade uses: the map's shell, the layers' base, the entries of the widgets (`packages/ui`), the bindings, the workers, the style expressions, the decoding plumbing, the helpers | `src/bind/`, `src/decoding/`, `src/generated/`, `src/layers/`, `src/map/`, `src/react/`, `src/style/`, `src/ui/`, `src/util/`, `src/workers/`, the files at the root of `src/` | `crates/domain/layers/src/backdrop.rs`, `crates/domain/layers/src/custom`, `crates/domain/layers/src/layered_map`, `crates/domain/layers/src/maplibre_style`, `crates/domain/layers/src/task_words.rs` | |
+| *base* | What every trade uses: the map's shell, the layers' base, the entries of the widgets (`packages/ui`), the bindings, the workers, the style expressions, the decoding plumbing, the helpers | `src/bind/`, `src/decoding/`, `src/generated/`, `src/layers/`, `src/map/`, `src/react/`, `src/style/`, `src/ui/`, `src/util/`, `src/workers/`, the files at the root of `src/` | `crates/domain/layers/src/backdrop.rs`, `crates/domain/layers/src/custom`, `crates/domain/layers/src/layered_map`, `crates/domain/layers/src/maplibre_style`, `crates/domain/layers/src/task_words.rs`, `crates/domain/layers/src/tile_template.rs` | |
 
 <!-- trades: end -->
 

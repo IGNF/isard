@@ -87,7 +87,7 @@ impl<H: RasterHost> Pixels<H> {
 pub struct Attempt<'a, H: RasterHost, A: AltitudeSource<H>> {
     /// The tile
     pub tile: TileId,
-    /// Its URL (`super::template::tile_url`), unless the application's loader draws it
+    /// Its URL (`crate::tile_template::tile_url`), unless the application's loader draws it
     pub url: &'a str,
     /// The application's loader, drawing it in place of a download
     pub loader: Option<&'a H::TileLoader>,

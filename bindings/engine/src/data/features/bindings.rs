@@ -6,7 +6,7 @@ use isard_graphic_engine::renderer::feature_tables::FeatureTables;
 use isard_layers::city::extrusion::ExtrusionLayer;
 use isard_layers::feature_layers::identities::Identities;
 use isard_layers::feature_layers::style::{FeatureStyle, LayerRestyle, StyledFeatures};
-use isard_layers::feature_layers::tables::with_features;
+use isard_layers::layered_map::feature_tables::with_features;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]

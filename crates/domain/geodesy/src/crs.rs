@@ -162,9 +162,15 @@ pub const fn is_geographic_epsg(code: u32) -> bool {
 
 /// Whether EPSG gives the latitude or the northing before the longitude or the easting: its geographic CRSs, and the
 /// two UPS zones of WGS 84 (the other CRSs built in are easting first)
-#[must_use]
-pub const fn is_north_first_epsg(code: u32) -> bool {
+const fn is_north_first_epsg(code: u32) -> bool {
     is_geographic_epsg(code) || matches!(code, 32_661 | 32_761)
+}
+
+/// Whether the coordinates of a CRS of this name are written latitude or northing first: as EPSG orders its axes when it
+/// is named by its code there (`CRS:84` and the IGN's `IGNF:WGS84G`, the same CRS, are longitude first)
+#[must_use]
+pub fn is_north_first(name: &str) -> bool {
+    name.to_ascii_uppercase().contains("EPSG") && epsg_code(name).is_some_and(is_north_first_epsg)
 }
 
 impl Crs {
@@ -604,6 +610,16 @@ impl<A> Registry<A> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_geographic_crs_is_north_first_by_its_epsg_code_only() {
+        for name in ["EPSG:4326", "urn:ogc:def:crs:EPSG::4171", "epsg:32661"] {
+            assert!(is_north_first(name), "{name}");
+        }
+        for name in ["CRS:84", "IGNF:WGS84G", "EPSG:2154", "nowhere"] {
+            assert!(!is_north_first(name), "{name}");
+        }
+    }
 
     #[test]
     fn parameters_cross_as_numbers_and_make_the_same_crs() {

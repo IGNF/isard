@@ -14,9 +14,9 @@ use super::layer::FlowLayer;
 use super::wind::FlowField;
 use crate::maplibre_style::load::{Archives, SourceTiles, StyleInput, load_style};
 use crate::mvt::{self, GeometryType};
-use crate::xyz::archive::{self, Kind};
+use crate::tile_template::{FileKind, tile_url};
+use crate::xyz::archive;
 use crate::xyz::download::download_or_read;
-use crate::xyz::template::tile_url;
 use futures_util::future::join_all;
 use glam::DVec2;
 use isard_geodesy::body::Body;
@@ -170,7 +170,7 @@ impl<F: Fetch<Body: IntoBytes>> Archives for ReadArchives<'_, F> {
     async fn tiles(&self, url: &str) -> Result<Option<SourceTiles>, String> {
         let file = url.strip_suffix("/{z}/{x}/{y}").unwrap_or(url);
 
-        if !matches!(Kind::of_url(file), Some((Kind::Pmtiles | Kind::Mbtiles, _))) {
+        if !matches!(FileKind::of_url(file), Some((FileKind::Pmtiles | FileKind::Mbtiles, _))) {
             return Ok(None);
         }
 

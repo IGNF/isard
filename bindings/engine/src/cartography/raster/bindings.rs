@@ -180,8 +180,8 @@ impl Engine {
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
 impl Engine {
     /// Raster tiles in Web Mercator, or in another `grid`; `url` holds {z}, {x} and {y} (or `{bbox}`, `{width}`,
-    /// `{height}` for a WMS: `isard_layers::xyz::template`), and `{time}` for a series, replaced by `time` (the time
-    /// shown, as the server takes it: `isard_layers::xyz::template::at_time`). `min_z`, `max_z`: its zooms (default
+    /// `{height}` for a WMS: `isard_layers::tile_template`), and `{time}` for a series, replaced by `time` (the time
+    /// shown, as the server takes it: `isard_layers::tile_template::at_time`). `min_z`, `max_z`: its zooms (default
     /// 0 and 19, or those its grid spans: `Grid::zooms`). `size`: side of the tiles' textures (256 by default);
     /// `loader`: draws each tile instead of fetching `url`, `(z, x, y, signal) => Promise<ImageBitmap |
     /// null>`, an image of `size` × `size` (null: nothing there); `ground: false`: draped on 3D layers only; `grid`: the grid its tiles are in where it is
@@ -268,7 +268,7 @@ impl Engine {
 /// A raster's URL at the time it shows: its template as it is when it does not follow the map's time
 fn url_at_time(template: String, time: Option<String>) -> String {
     match time {
-        Some(time) => isard_layers::xyz::template::at_time(&template, &time),
+        Some(time) => isard_layers::tile_template::at_time(&template, &time),
         None => template,
     }
 }

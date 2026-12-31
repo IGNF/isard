@@ -8,7 +8,7 @@ use super::composed::{Extent, TerrainMode};
 use super::dted;
 use super::encodings::Encoding;
 use super::source::{Altitudes, ReliefSource, Source};
-use crate::vector_tiles::known_styles;
+use crate::maplibre_style::known_styles;
 use crate::xyz::archive::geopackage::elevations::{self, is_geopackage};
 use crate::xyz::cog::{self, is_cog};
 use glam::DVec2;

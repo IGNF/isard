@@ -148,6 +148,7 @@ export default defineConfigWithTheme<ThemeConfig>({
             { text: 'Trades, and where their code lives', link: '/contribute/domain' },
             { text: 'Architecture decisions, and why', link: '/contribute/decisions' },
             { text: 'Changing the geodesy', link: '/contribute/geodesy' },
+            { text: 'The API generated from Rust', link: '/contribute/generated-api' },
             { text: 'The host contract (draft)', link: '/contribute/host-contract' },
             { text: 'Debugging, and one test', link: '/contribute/debugging' },
             { text: 'Visual tests', link: '/contribute/visual-tests' },

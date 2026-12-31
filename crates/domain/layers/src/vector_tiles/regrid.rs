@@ -12,8 +12,8 @@
 
 use crate::mvt::writer::LayerWriter;
 use crate::mvt::{self, GeometryType, RingKind, RingTurns};
+use crate::tile_template::grid_tile_url;
 use crate::xyz::reprojection::{Bounds, Matrix, Reprojection};
-use crate::xyz::template::grid_tile_url;
 use crate::xyz::tile_matrix_set::TileMatrixSet;
 use glam::DVec2;
 use isard_geodesy::crs::{Crs, lon_lat, mercator};
