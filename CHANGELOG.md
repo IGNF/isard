@@ -406,7 +406,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - The examples *3D Tiles in Draco* and, with both grids side by side, *Lambert-93*.
 - A geometry alone is a layer's `data`, as GeoJSON allows. `GeoMap.create` takes an element's `id`. The camera reads
   `center: { lng, lat }` and `flyTo({ center, zoom, duration })` as MapLibre writes them (the types `CameraCenter`,
-  `CameraTarget` and `CameraMove`); `getCamera` gives a pair.
+  `CameraTarget` and `CameraMove`), the `camera` of `<IsardMap>` and of `<isard-map>` too; `getCamera` gives a pair.
 - `setVisible(visible)` on every layer handle, with the option `visible` at creation: 3D Tiles, models, point clouds,
   rasters, networks, flows, street wind, projected images, videos, panoramas, custom layers (`addCustomLayer`,
   `addThreeLayer`) and `VectorTiles` had none. A hidden layer is not drawn, not picked and asks for no new tile; it keeps
@@ -1205,8 +1205,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   nor does a map destroyed by one of its own listeners; adding a layer throws `isard: the map was destroyed`.
 - `gestures` changed in React or by `map.setSpec` is taken. An option of `<IsardMap>` written inline
   (`gestures={{ … }}`) is no longer set again at each render, over the application's own `setGestures`.
-- React: a layer's style, a style layer's paint property or an option of the map that is refused (a color that is none)
-  is told by `onMapError`, else the console, the layer left as it was; it unmounted the whole application.
+- React: a layer's style or an option of the map that is refused (a color that is none), or a property set on a style
+  layer the vector layer does not draw, is told by `onMapError`, else the console; it unmounted the whole application.
+  It is told once, until the value or the error changes, and the other props given with it are applied. `map.setSpec`
+  applies them too and rejects with the refusal; the description before, given again, sets the map back.
+- `setData`, or `setTile` on extrusions, with data a function of the style throws for leaves the former data drawn and
+  the layer usable; one such tile of buildings kept the layer from being hidden, filtered or styled.
+- Hidden vector tiles and hidden labels ask for no tile as the camera moves, unless they mask a shown raster layer.
 - A layer whose first style is refused is not left drawn, and a refused `setStyle` leaves the style as it was, in a
   hidden page too, where it was accepted and failed at the next frame. An error in what waits for a frame no longer
   stops that frame.

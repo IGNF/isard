@@ -20,7 +20,7 @@ off(); // stops listening
 | `time` | the map's time changed, or its clock started or stopped ([Time](./time)) | `{ time, playing }` |
 | `quality` | `setQuality`, or `quality: 'auto'` a level down or up ([performance](./performance#quality)) | `{ quality }` |
 | `clipvolume` | the clipping volume moved or was sized by its handles (`setClipVolume` does not send it) | |
-| `error` | something could not be loaded: a layer's tiles or file, the relief, a layer of `create`'s `layers` ([Errors](#errors)) | `{ error, message, layer, id, source, url }` |
+| `error` | something could not be loaded: a layer's tiles or file, the relief, a layer of `create`'s `layers`; in React, a style or an option refused ([Errors](#errors)) | `{ error, message, layer, id, source, url }` |
 | `gpulost` | the WebGPU device was lost (a phone taking its memory back) and the map made again, lighter, once the new device is there; `restored` false when the browser gives none, the map then blank ([devices](./devices#a-gpu-device-lost)) | `{ reason, message, losses, restored }` |
 
 `point` is in CSS pixels from the top left of the map; `lonLat` is the ground under it, on the relief itself, and
@@ -36,6 +36,8 @@ with MapLibre. A listener added while its event is told waits for the next one.
 ```ts
 map.on('error', ({ message, layer, url }) => { /* … */ });
 ```
+
+In React, a layer's style or an option of the map that is refused is told there too (`onMapError`), rather than thrown.
 
 As in MapLibre, a failure goes to the listeners of `error`, or to the console when there are none. A server that is down
 is told once for each layer, not at each tile nor each retry. The next failure of the layer is told once something of it
