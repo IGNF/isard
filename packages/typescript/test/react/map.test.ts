@@ -373,6 +373,46 @@ test('data refused beside the style, the filter or the values it replaces comes 
   await page.unmount();
 });
 
+test('values a network refuses, at its mount or later: told once, the network there before kept, none left behind', async () => {
+  const told: string[] = [];
+  const made: unknown[] = [];
+  const network = { type: 'network', nodes: new Float64Array([5, 45, 6, 45]), edges: Uint32Array.of(0, 1) };
+  const page = mounted();
+  const show = async (values: Float32Array) => {
+    await page.render(
+      createElement(
+        IsardMap,
+        {
+          ...QUIET,
+          onMapError: ({ message }) => told.push(message),
+          onLoad: (map) => {
+            maps.push(map);
+            Object.assign(map.engine, {
+              setNetworkValues: (_: number, given: Float32Array) => {
+                if (given.length !== 2) throw new Error('one value per node');
+              },
+            });
+          },
+        },
+        createElement(Layer, { ...network, values, onLayer: (layer: unknown) => made.push(layer) } as never),
+      ),
+    );
+    await settled();
+  };
+  const onMap = () => (maps.at(-1) as unknown as { layers: unknown[] }).layers;
+
+  await show(Float32Array.of(1));
+  await show(Float32Array.of(1));
+  expect([onMap().length, made.length, told.length]).toEqual([0, 0, 1]);
+  await show(Float32Array.of(1, 2));
+  expect([onMap().length, made.length, told.length]).toEqual([1, 1, 1]);
+  await show(Float32Array.of(3));
+  await show(Float32Array.of(4));
+  expect([onMap().length, made.length, told.length]).toEqual([1, 1, 2]);
+  expect(onMap()).toEqual([made[0]]);
+  await page.unmount();
+});
+
 test('a camera refused, written inline, is told once though telling it renders again', async () => {
   const told: string[] = [];
   const onMapError = ({ message }: MapEvents['error']) => told.push(message);

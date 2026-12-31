@@ -183,23 +183,23 @@ const describedWithout = (refused: Iterable<string>, prev: BoundLayerSpec, next:
   return followed;
 };
 
-/** Adds a layer from its description, its values set */
+/** Adds a layer from its description, its values set; none is left on the map if they are refused */
 export const addBoundLayer = (map: GeoMap, { values, ...spec }: BoundLayerSpec): Layer => {
   const layer = map.add(spec as LayerSpec);
 
-  if (values) set(layer, 'setValues', values);
+  try {
+    if (values) set(layer, 'setValues', values);
+  } catch (error) {
+    layer.remove();
+    throw error;
+  }
 
   return layer;
 };
 
-/** A layer made anew from its description in the place of `old`, its values set */
-export const rebuildBoundLayer = (map: GeoMap, old: Layer, { values, ...spec }: BoundLayerSpec): Layer => {
-  const layer = map.rebuildLayer(old, spec as LayerSpec);
-
-  if (values) set(layer, 'setValues', values);
-
-  return layer;
-};
+/** A layer made anew from its description in the place of `old`, which stays if the description is refused */
+export const rebuildBoundLayer = (map: GeoMap, old: Layer, spec: BoundLayerSpec): Layer =>
+  map.rebuildLayer(old, () => addBoundLayer(map, spec), 'before' in spec ? spec.before : undefined);
 
 /**
  * The layers of a binding in their declared order: `order` (default 0) from the bottom up, layers of the same order by

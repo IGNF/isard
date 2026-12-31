@@ -731,6 +731,10 @@ export class GeoMap extends GeoMapApi {
     try {
       layer.attach(this.engine);
     } catch (error) {
+      // The layer of its mask's polygons, on the map before it
+      layer.companions.forEach((companion) => {
+        companion.remove();
+      });
       layer.end();
       throw error;
     }
@@ -1338,14 +1342,15 @@ export class GeoMap extends GeoMapApi {
     return this.#description.setSpec(spec);
   }
 
-  /** @internal A layer made anew from its description, in the place of `old` in the drawing order (old removed) */
-  rebuildLayer<P = Record<string, unknown>>(old: Layer, spec: LayerSpec<P>): Layer {
+  /** @internal A layer made anew by `add`, in the place of `old` in the drawing order (old removed, unless `add`
+   * throws); `before`: it was added under that layer, and stays there */
+  rebuildLayer(old: Layer, add: () => Layer, before?: Layer): Layer {
     const index = this.layers.indexOf(old);
     // The first layer above that goes not with it: its companions are removed with it
     const above = index >= 0 ? this.layers.slice(index + 1).find((l) => !old.companions.includes(l)) : undefined;
-    const layer = this.add(spec);
+    const layer = add();
 
-    if (!('before' in spec && spec.before) && index >= 0) layer.moveBefore(above);
+    if (!before && index >= 0) layer.moveBefore(above);
     old.remove();
 
     return layer;
