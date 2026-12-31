@@ -4,7 +4,7 @@
 //!
 //! A task's input is a square of the map (`StreetWindTask`: the basemap's style, the layers of buildings in its
 //! tiles, the square in Mercator, its grid of cells). Its function loads the style to find the vector tiles, downloads
-//! those over the square through the `Fetch` port, reads their buildings (`mvt`), lays them on the
+//! those over the square as any tile (`xyz::download`, a file's too), reads their buildings (`mvt`), lays them on the
 //! square's cells and solves the flow round them for a wind towards the east and one towards the north
 //! (`isard_analysis::street_wind`), given back as words (`to_words`, read back by `flows_from_words`). The layer mixes
 //! the two by the wind far away (`set_wind`): a new wind needs no new solution.
@@ -12,10 +12,12 @@
 use super::bytes::{Reader, Writer};
 use super::layer::FlowLayer;
 use super::wind::FlowField;
-use crate::maplibre_style::load::{NoArchives, StyleInput, load_style};
+use crate::maplibre_style::load::{Archives, SourceTiles, StyleInput, load_style};
 use crate::mvt::{self, GeometryType};
+use crate::xyz::archive::{self, Kind};
+use crate::xyz::download::download_or_read;
 use crate::xyz::template::tile_url;
-use futures_util::future::try_join_all;
+use futures_util::future::join_all;
 use glam::DVec2;
 use isard_geodesy::body::Body;
 use isard_geodesy::crs::lon_lat;
@@ -25,7 +27,7 @@ use isard_graphic_engine::streaming::retry_pause;
 use isard_map::camera::Camera;
 use isard_map::map::layer::FrameScene;
 use isard_rhi::memory::Gpu;
-use isard_system::{Fetch, HostedTasks, IntoBytes, Output, Priority, Request, Task, next_task_id};
+use isard_system::{Clock, Fetch, HostedTasks, IntoBytes, Output, Priority, Task, next_task_id};
 use serde::Deserialize;
 
 /// A square of the map to solve
@@ -110,34 +112,75 @@ impl StreetWindTask {
 
 /// A task run (`input`: `StreetWindTask::to_bytes`): the style loaded for its vector tiles, those over the square
 /// downloaded together at their deepest level (`level_over`), their buildings laid on its cells, the flows solved, given back in words
-/// (`to_words`). A tile with nothing there holds no building
+/// (`to_words`). A tile with nothing there holds no building. The square is solved without the buildings of a tile that
+/// failed, which is said in the console
 ///
 /// # Errors
 ///
-/// `input` is not a task's, the style does not load, a download failed, or a tile does not decode
-pub async fn download_and_solve<F: Fetch<Body: IntoBytes>>(fetch: &F, input: &[u8]) -> Output {
+/// `input` is not a task's, the style does not load, or every tile failed
+pub async fn download_and_solve<F>(fetch: &F, clock: &impl Clock, input: &[u8]) -> Output
+where
+    F: Fetch<Body: IntoBytes + for<'a> From<&'a [u8]>>,
+{
     let task = StreetWindTask::from_bytes(input)?;
-    let style = load_style(fetch, &NoArchives, StyleInput::Url(&task.style))
+    let style = load_style(fetch, &ReadArchives(fetch), StyleInput::Url(&task.style))
         .await
         .map_err(|e| e.to_string())?;
     let z = level_over(task.bounds, u32::from(style.max_zoom));
     let tiles = tiles_over(task.bounds, z);
     let template = &style.tiles;
-    let bodies = try_join_all(tiles.iter().map(|&(column, row)| async move {
+    let bodies = join_all(tiles.iter().map(|&(column, row)| async move {
         let url = tile_url(template, (z as u8, world_column(column, z), row), &Body::EARTH);
 
-        fetch.fetch(&Request::new(url)).await.map_err(|e| e.to_string())
+        download_or_read(fetch, clock, &url, Priority::Auto)
+            .await
+            .map_err(|e| format!("{url}: {e}"))
     }))
-    .await?;
+    .await;
     let mut rings = Rings::default();
+    let mut failures = Vec::new();
 
     for (&tile, body) in tiles.iter().zip(bodies) {
-        if let Some(body) = body {
-            rings.add_tile(&task, z, tile, &body.into_bytes())?;
+        let added = body.and_then(|body| match body {
+            Some(body) => rings.add_tile(&task, z, tile, &body.into_bytes()),
+            None => Ok(()),
+        });
+
+        failures.extend(added.err());
+    }
+
+    if let Some(first) = failures.first() {
+        if failures.len() == tiles.len() {
+            return Err(first.clone());
         }
+        isard_system::platform::warn(&format!(
+            "isard: the streets' wind without the buildings of {} of its {} tiles ({first})",
+            failures.len(),
+            tiles.len()
+        ));
     }
 
     Ok(to_words(&solve(&task, &rings)))
+}
+
+/// The archives a style names, read through the `Fetch` its tiles are: a task has no page beside it to read them
+struct ReadArchives<'a, F>(&'a F);
+
+impl<F: Fetch<Body: IntoBytes>> Archives for ReadArchives<'_, F> {
+    async fn tiles(&self, url: &str) -> Result<Option<SourceTiles>, String> {
+        let file = url.strip_suffix("/{z}/{x}/{y}").unwrap_or(url);
+
+        if !matches!(Kind::of_url(file), Some((Kind::Pmtiles | Kind::Mbtiles, _))) {
+            return Ok(None);
+        }
+
+        let description = archive::describe(self.0, file).await.map_err(|e| e.to_string())?;
+
+        Ok(Some(SourceTiles {
+            tiles: format!("{file}/{{z}}/{{x}}/{{y}}"),
+            max_zoom: Some(description.zooms.1),
+        }))
+    }
 }
 
 /// The level whose tiles a square is read from: `deepest`, or the first shallower one of at most `MAX_TILES` over it

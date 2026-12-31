@@ -26,7 +26,7 @@ use isard_layers::xyz::layer::{RasterOptions, UNCLIPPED};
 use isard_layers::xyz::native::{Images, Native, set_images, set_network};
 use isard_map::camera::MAX_PITCH;
 use isard_system::native::threads::Threads;
-use isard_system::native::{Network, block_on, cache_folder};
+use isard_system::native::{Network, Thread, block_on, cache_folder};
 use std::cell::Cell;
 use std::io::{Read as _, Seek as _, SeekFrom};
 use std::rc::Rc;
@@ -498,7 +498,7 @@ fn street_wind_threads(http: Network, wake: &Wake) -> Result<Threads<()>, String
         2,
         "isard street wind",
         |_| Ok(()),
-        move |input, ()| block_on(isard_layers::fields::street_wind::download_and_solve(&http, input)),
+        move |input, ()| block_on(isard_layers::fields::street_wind::download_and_solve(&http, &Thread, input)),
         wake,
     )
     .map_err(|e| e.to_string())

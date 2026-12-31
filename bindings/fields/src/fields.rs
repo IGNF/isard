@@ -30,10 +30,11 @@ pub async fn run_grids_task(input: Vec<u8>, signal: web_sys::AbortSignal) -> Res
 ///
 /// # Errors
 ///
-/// `input` is not a task's, a download failed, or the style or a tile does not read
+/// `input` is not a task's, the style does not load, or every tile failed
 #[wasm_bindgen(js_name = runStreetWindTask, unchecked_return_type = "BigUint64Array<ArrayBuffer>")]
 pub async fn run_street_wind_task(input: Vec<u8>, signal: web_sys::AbortSignal) -> Result<JsValue, JsError> {
-    let words = street_wind::download_and_solve(&Browser::new(Some(signal)), &input)
+    let browser = Browser::new(Some(signal));
+    let words = street_wind::download_and_solve(&browser, &browser, &input)
         .await
         .map_err(|e| JsError::new(&format!("isard: {e}")))?;
 
