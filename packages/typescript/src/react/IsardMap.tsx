@@ -209,6 +209,7 @@ export const IsardMap = forwardRef<GeoMap | undefined, IsardMapProps>(function I
   const cameraRefusal = useRef<string>(undefined);
 
   useEffect(() => {
+    if (!camera) cameraRefusal.current = undefined;
     if (!map || !camera) return;
     try {
       if (!sameCamera(map.getCamera(), camera)) map.setCamera(camera);

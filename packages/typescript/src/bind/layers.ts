@@ -87,13 +87,10 @@ export const applyLayerChange = (
   const refusals = new Map<string, unknown>();
   /** The entries taken of each dictionary */
   const entries = new Map<string, Record<string, unknown>>();
-  /** The calls refused before the style was given: data may be refused for the style it replaces with it */
-  const again: { keys: readonly string[]; call: () => void }[] = [];
   const attempt = (keys: readonly string[], setter: string, ...args: unknown[]): void => {
     try {
       set(layer, setter, ...args);
     } catch (error) {
-      again.push({ keys, call: () => attempt(keys, setter, ...args) });
       keys.forEach((key) => {
         refusals.set(key, error);
       });
@@ -107,7 +104,11 @@ export const applyLayerChange = (
       return own && 'given' in own && own.setter === setter;
     });
 
-  Object.entries(change.own).forEach(([key, value]) => {
+  // New data first, which drops the values of the former: the described ones given after it
+  const { data } = change.own;
+  const given = data === undefined ? change.own : { data, ...change.own, ...(next.values && { values: next.values }) };
+
+  Object.entries(given).forEach(([key, value]) => {
     const own = setters[key];
 
     if (!own) return;
@@ -130,19 +131,9 @@ export const applyLayerChange = (
     } else attempt([key], own[0], value ?? own[1]);
   });
 
-  const refused = [...again];
-
   applyStyle(layer, change.style).forEach((error, key) => {
     refusals.set(key, error);
   });
-  if (Object.keys(change.style).length > 0) {
-    refused.forEach(({ keys, call }) => {
-      keys.forEach((key) => {
-        refusals.delete(key);
-      });
-      call();
-    });
-  }
 
   const followed = describedWithout(refusals.keys(), prev, next);
 
@@ -180,13 +171,8 @@ const applyStyle = (layer: Layer, style: Record<string, unknown>): Refusals => {
   return refusals;
 };
 
-/** The description `next` with the keys `refused` as they are in `prev`: what a layer that followed `prev` follows once
- * given the rest of `next` */
-export const describedWithout = (
-  refused: Iterable<string>,
-  prev: BoundLayerSpec,
-  next: BoundLayerSpec,
-): BoundLayerSpec => {
+/** The description `next` with the keys `refused` as they are in `prev` */
+const describedWithout = (refused: Iterable<string>, prev: BoundLayerSpec, next: BoundLayerSpec): BoundLayerSpec => {
   const followed = { ...next };
 
   [...refused].forEach((key) => {

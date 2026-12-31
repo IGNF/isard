@@ -1,6 +1,6 @@
 /** What the framework bindings do when a layer's description changes, and the order of their layers */
 import { describe, expect, test } from 'bun:test';
-import { applyLayerChange, LayerOrder, layerChange } from '../../src/bind/layers.ts';
+import { applyLayerChange, type BoundLayerSpec, LayerOrder, layerChange } from '../../src/bind/layers.ts';
 import { arrange, arrangeOne } from '../../src/layers/arrange.ts';
 import type { Layer } from '../../src/layers/layers.ts';
 import type { GeoMap, LayerSpec } from '../../src/map.ts';
@@ -139,26 +139,22 @@ describe('applyLayerChange', () => {
     expect(followed).toEqual({ type: 'lines', data, width: 2 });
   });
 
-  test('data refused for the style it replaces is given again once the new style is there', () => {
-    const had = { style: 'old' };
-    const layer = {
-      setData: () => {
-        if (had.style === 'old') throw new Error('not for the old style');
-      },
-      setStyle: () => {
-        had.style = 'new';
-      },
-    } as unknown as Layer;
-    const prev: LayerSpec = { type: 'lines', data: [], width: 1 };
-    const next: LayerSpec = { type: 'lines', data, width: 2 };
-    const change = layerChange(prev, next);
+  test('values are given after new data, which drops those of the former, though they did not change', () => {
+    const calls: string[] = [];
+    const layer = { setData: () => calls.push('data'), setValues: () => calls.push('values') } as unknown as Layer;
+    const values = Float32Array.of(1, 2);
+    const prev: BoundLayerSpec = { type: 'circles', values, data: [] };
 
-    if (!change || change.rebuild) throw new Error('rebuilt');
+    for (const next of [
+      { ...prev, data },
+      { ...prev, values: Float32Array.of(3), data },
+    ]) {
+      const change = layerChange(prev, next);
 
-    const { refusals, followed } = applyLayerChange(layer, prev, next, change);
-
-    expect(refusals.size).toBe(0);
-    expect(followed).toEqual(next);
+      if (!change || change.rebuild) throw new Error('rebuilt');
+      applyLayerChange(layer, prev, next, change);
+    }
+    expect(calls).toEqual(['data', 'values', 'data', 'values']);
   });
 
   test('a dictionary refused in part: the entries taken are followed, so that the former ones set them back', () => {

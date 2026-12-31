@@ -246,6 +246,7 @@ export abstract class ExtrusionLayerBase<P = Properties> extends Layer {
     this.style = { ...before, ...style };
     try {
       this.checkStyle(engine, style);
+      this.checkWaiting(style);
       sends.push(...restyled.map((tile) => (reshaped ? this.prepareTile(tile) : this.prepareStyle(tile))));
     } catch (error) {
       this.style = before;
@@ -381,12 +382,6 @@ export abstract class ExtrusionLayerBase<P = Properties> extends Layer {
 
     return (engine, id) => {
       this.keepDrawn();
-      this.#sent.set(tile.batch, tile);
-      tile.waits = false;
-      // A batch sent anew: the engine forgets its properties and its identities
-      tile.propertiesSent = false;
-      tile.identitiesSent = false;
-
       engine.setExtrusionBatch(
         id,
         tile.batch,
@@ -398,6 +393,11 @@ export abstract class ExtrusionLayerBase<P = Properties> extends Layer {
         roofs,
         heights,
       );
+      this.#sent.set(tile.batch, tile);
+      tile.waits = false;
+      // A batch sent anew: the engine forgot its properties and its identities
+      tile.propertiesSent = false;
+      tile.identitiesSent = false;
       sendStyle(engine, id);
       if (tile.values) engine.setFeatureValues(id, tile.values, tile.batch);
       if (tile.anchors) engine.setExtrusionAnchors(id, tile.batch, tile.anchors);
@@ -451,19 +451,23 @@ export abstract class ExtrusionLayerBase<P = Properties> extends Layer {
     return { color, height, base, opacity, minZoom, maxZoom, visible, filter, time, ramp };
   }
 
-  /** Has the engine read the style given, and its functions called for the tiles that wait for a frame: what is refused
-   * is now, before any tile is sent */
+  /** Has the engine read the style given: what it refuses is now, before any tile is sent */
   private checkStyle(engine: Engine, given: Partial<ExtrusionStyle<P>>): void {
-    const style = this.evaluatedStyle(given);
-    const waiting = [...this.tiles.values()].filter((tile) => tile.waits);
-
     engine.checkFeatureStyle(
       'extrusions',
-      styleJson(style, () => undefined, 0),
+      styleJson(this.evaluatedStyle(given), () => undefined, 0),
     );
-    waiting.forEach((tile) => {
+  }
+
+  /** Calls the functions of the style given for the tiles that wait for a frame: one that throws does now */
+  private checkWaiting(given: Partial<ExtrusionStyle<P>>): void {
+    const style = this.evaluatedStyle(given);
+    const reshaped = given.roof !== undefined || given.roofHeight !== undefined;
+
+    this.tiles.forEach((tile) => {
+      if (!tile.waits) return;
       styleJson(style, (index) => tile.properties[index], tile.properties.length);
-      this.roofsOf(tile);
+      if (reshaped) this.roofsOf(tile);
     });
   }
 
@@ -482,7 +486,6 @@ export abstract class ExtrusionLayerBase<P = Properties> extends Layer {
     return this.withSettings(engine, id, () => {
       this.checkStyle(engine, this.style);
       engine.setFacades(id, this.style.facades);
-      this.#sent.clear();
       this.tiles.forEach((tile) => {
         if (!tile.waits) this.prepareTile(tile)(engine, id);
       });

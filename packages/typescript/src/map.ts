@@ -728,7 +728,12 @@ export class GeoMap extends GeoMapApi {
 
   /** Creates the layer in the engine, then puts it on the map: a layer whose creation throws is not kept */
   private addLayer<L extends Layer>(layer: L): L {
-    layer.attach(this.engine);
+    try {
+      layer.attach(this.engine);
+    } catch (error) {
+      layer.end();
+      throw error;
+    }
 
     const id = this.model.add();
 

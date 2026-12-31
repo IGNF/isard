@@ -165,4 +165,29 @@ describe('extrusion layers', () => {
     expect(JSON.parse(String(engine.last('styleFeatures')?.[2]))).toMatchObject({ opacity: 0.5 });
     expect(reported.map(String)).toEqual(['Error: no color for ridge 2']);
   });
+
+  test('while the page is hidden, a tile whose roof throws keeps nothing from the layer; the GPU lost then, the tile drawn before stays', async () => {
+    const { map, engine } = await create();
+    const roof = ({ ridge }: Building) => {
+      if (ridge === 2) throw new Error('no roof');
+
+      return 'gabled' as const;
+    };
+    const layer = map.addExtrusions<Building>({ color: 'blue', roof });
+
+    layer.setTile('a', [building({ ridge: 1 })]);
+    frames.flush();
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    try {
+      layer.setTile('a', [building({ ridge: 2 })]);
+      layer.setStyle({ opacity: 0.5 });
+      layer.setVisible(false);
+      layer.attach(engine as never);
+    } finally {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+    }
+    expect(layer.properties('a')).toEqual([{ ridge: 1 }]);
+    expect(reported.map(String)).toEqual(['Error: no roof']);
+    expect(JSON.parse(String(engine.last('styleFeatures')?.[2]))).toMatchObject({ opacity: 0.5, visible: false });
+  });
 });

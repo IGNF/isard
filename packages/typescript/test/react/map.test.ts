@@ -299,43 +299,76 @@ test('a refused prop is told once while others written inline change; what was t
   await page.unmount();
 });
 
-test('new data and the new style that goes with it, each refused beside the former other, are taken together', async () => {
+test('data refused beside the style, the filter or the values it replaces comes with those it is given with', async () => {
   const told: string[] = [];
-  const point = (properties: object) => [
-    { type: 'Feature', properties, geometry: { type: 'Point', coordinates: [1, 45] } },
-  ];
+  const point = (properties: object) => ({
+    type: 'Feature',
+    properties,
+    geometry: { type: 'Point', coordinates: [1, 45] },
+  });
   const by = (name: string) => (properties: Record<string, string>) => {
     if (!properties[name]) throw new Error(`no ${name}`);
 
     return properties[name];
   };
-  const [first, second] = [point({ hue: 'red' }), point({ tint: 'blue' })];
+  const [first, second] = [[point({ hue: 'red' })], [point({ tint: 'blue' }), point({ tint: 'green' })]];
   const [byHue, byTint] = [by('hue'), by('tint')];
-  let handle: { features(): unknown[] } | undefined;
+  const [hasHue, hasTint] = [by('hue'), by('tint')];
+  const [one, two] = [Float32Array.of(1), Float32Array.of(2, 3)];
+  const made: { features(): unknown[]; getStyle(): object }[] = [];
+  const onLayer = (layer: unknown) => made.push(layer as (typeof made)[number]);
   const page = mounted();
-  const show = async (data: unknown, color: unknown) => {
-    const child = createElement(Layer, {
-      type: 'circles',
-      data,
-      color,
-      onLayer: (made: unknown) => {
-        handle = made as typeof handle;
-      },
-    } as never);
-
+  const show = async (description: object) => {
     await page.render(
       createElement(
         IsardMap,
         { ...QUIET, onMapError: ({ message }) => told.push(message), onLoad: (map) => maps.push(map) },
-        child,
+        createElement(Layer, { type: 'circles', onLayer, ...description } as never),
       ),
     );
     await settled();
   };
+  const sequences: { given: object[]; refusals: number }[] = [
+    // Each refused beside the other's former value
+    { given: [{ data: second, color: byTint }], refusals: 0 },
+    // Refused with the former style, then valid with the next
+    {
+      given: [
+        { data: second, color: byHue },
+        { data: second, color: 'red' },
+      ],
+      refusals: 1,
+    },
+    {
+      given: [
+        { data: second, color: byHue },
+        { data: second, color: byTint },
+      ],
+      refusals: 1,
+    },
+    { given: [{ data: second, color: 'red', values: two }], refusals: 0 },
+  ];
 
-  await show(first, byHue);
-  await show(second, byTint);
-  expect(handle?.features()).toEqual(second as never);
+  for (const { given, refusals } of sequences) {
+    await show({ data: first, color: byHue, values: one });
+    told.length = 0;
+    for (const description of given) await show({ values: one, ...description });
+    // The same again: nothing refused, nothing made
+    const layers = made.length;
+
+    await show({ values: one, ...given.at(-1) });
+    expect(made).toHaveLength(layers);
+    expect(made.at(-1)?.features()).toEqual(second as never);
+    expect(told).toHaveLength(refusals);
+  }
+
+  const engine = maps.at(-1)?.engine as unknown as FakeEngine;
+
+  expect(engine.last('setFeatureValues')?.[1]).toEqual(two);
+  await show({ data: first, color: 'red', filter: hasHue });
+  told.length = 0;
+  await show({ data: second, color: 'red', filter: hasTint });
+  expect(made.at(-1)?.features()).toEqual(second as never);
   expect(told).toEqual([]);
   await page.unmount();
 });
@@ -350,6 +383,9 @@ test('a camera refused, written inline, is told once though telling it renders a
   await give({ onMapError, camera: { center: [2, 45] } });
   await give({ onMapError, camera: { center: [Number.NaN, 0] } });
   expect(told).toHaveLength(2);
+  await give({ onMapError });
+  await give({ onMapError, camera: { center: [Number.NaN, 0] } });
+  expect(told).toHaveLength(3);
   await page.unmount();
 });
 

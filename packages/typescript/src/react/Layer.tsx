@@ -15,8 +15,6 @@ import {
   addBoundLayer,
   applyLayerChange,
   type BoundLayerSpec,
-  describedWithout,
-  type LayerChange,
   layerChange,
   type Refusals,
   rebuildBoundLayer,
@@ -42,75 +40,52 @@ export type LayerProps<P = Record<string, unknown>, T extends LayerType = LayerT
 interface Mounted {
   /** Undefined while the map refuses its description */
   layer: LayerHandle | undefined;
-  /** The description the layer follows */
+  /** The description the layer follows: the last one given, but for what the map refused of it */
   spec: BoundLayerSpec | undefined;
-  /** What the map refused, by key of the description (`WHOLE`: all of it, no layer made): not given again until it
-   * changes */
-  refused: Map<string, { value: unknown; message: string }>;
+  /** The last description given */
+  given: BoundLayerSpec | undefined;
+  /** The messages of what the map refused of it, by key (`WHOLE`: all of it) */
+  refused: ReadonlyMap<string, string>;
   order: number;
 }
 
 const WHOLE = '';
 
-/** Whether a layer refused keys both of its style and besides it */
-const hasBoth = ({ own, style }: Extract<LayerChange, { rebuild: false }>, refusals: Refusals): boolean =>
-  Object.keys(own).some((key) => refusals.has(key)) && Object.keys(style).some((key) => refusals.has(key));
-
-/** Gives the map the description `spec`: the layer added, what changed of it sent, or the layer made anew in its place.
- * What it refuses is told, the rest is followed; a value written inline is another one at each render, so an error is
- * told again only when its message changes */
+/** Gives the map the description `spec`, if it is another one: the layer added, what changed of it sent, or the layer
+ * made anew in its place. What the map refuses is told, the rest is followed; a value written inline is another one at
+ * each render, so an error is told again only when its message changes */
 const follow = (map: GeoMap, current: Mounted, spec: BoundLayerSpec): void => {
   const { layer: old, spec: prev, refused } = current;
-  const held = new Map(
-    [...refused].filter(([key, { value }]) => key !== WHOLE && Object.is(Reflect.get(spec, key), value)),
-  );
-  const next = prev ? describedWithout(held.keys(), prev, spec) : spec;
-  const change = prev ? layerChange(prev, next) : { rebuild: true as const };
-  const whole = refused.get(WHOLE);
 
-  current.refused = held;
-  if (!change) return;
-  if (change.rebuild && whole && !layerChange(whole.value as BoundLayerSpec, next)) {
-    held.set(WHOLE, whole);
+  if (current.given && !layerChange(current.given, spec)) return;
+  current.given = spec;
 
-    return;
-  }
-
+  const change = prev ? layerChange(prev, spec) : { rebuild: true as const };
   let refusals: Refusals = new Map();
+  let anew = change?.rebuild;
 
-  if (old && prev && !change.rebuild) {
-    const applied = applyLayerChange(old, prev, next, change);
+  if (old && prev && change && !change.rebuild) {
+    const applied = applyLayerChange(old, prev, spec, change);
 
     refusals = applied.refusals;
     current.spec = applied.followed;
-    // New data and the new style that goes with it, each refused beside the other's former value: taken together by a
-    // layer made anew
-    if (hasBoth(change, refusals)) {
-      try {
-        current.layer = rebuildBoundLayer(map, old, next);
-        current.spec = next;
-        refusals = new Map();
-      } catch {
-        // Refused together too: the layer stays, and what it refused is told
-      }
-    }
-  } else {
+    // Data may be refused only beside the style or the filter it had to replace: the whole description is tried
+    anew = Object.keys(change.own).some((key) => refusals.has(key));
+  }
+  if (anew) {
     try {
-      current.layer = old ? rebuildBoundLayer(map, old, next) : addBoundLayer(map, next);
-      current.spec = next;
+      current.layer = old ? rebuildBoundLayer(map, old, spec) : addBoundLayer(map, spec);
+      current.spec = spec;
+      refusals = new Map();
     } catch (error) {
-      refusals = new Map([[WHOLE, error]]);
+      // Else what the layer refused is told, key by key
+      if (refusals.size === 0) refusals = new Map([[WHOLE, error]]);
     }
   }
 
-  const told = new Set<unknown>();
+  const told = new Set([...refusals].filter(([key, error]) => refused.get(key) !== String(error)).map(([, e]) => e));
 
-  refusals.forEach((error, key) => {
-    const message = String(error);
-
-    held.set(key, { value: key === WHOLE ? next : Reflect.get(next, key), message });
-    if (refused.get(key)?.message !== message) told.add(error);
-  });
+  current.refused = new Map([...refusals].map(([key, error]) => [key, String(error)]));
   told.forEach((error) => {
     tellRefusal(map, { layer: old }, error);
   });
@@ -133,7 +108,13 @@ const LayerComponent = forwardRef<LayerHandle | undefined, Omit<LayerProps, 'ref
   useEffect(() => {
     if (!binding) return;
 
-    mounted.current = { layer: undefined, spec: undefined, order: latest.current.order, refused: new Map() };
+    mounted.current = {
+      layer: undefined,
+      spec: undefined,
+      given: undefined,
+      order: latest.current.order,
+      refused: new Map(),
+    };
 
     return () => {
       const layer = mounted.current?.layer;
