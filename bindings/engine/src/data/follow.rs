@@ -93,14 +93,20 @@ impl Engine {
         self.map_view.layered.follows.take_shown(id)
     }
 
-    /// Follow `id`'s tile `node` answered: arrived (`arrived`), or failed (asked again after a pause). True when it
-    /// arrived and is still wanted; false for the page to drop its features
-    #[wasm_bindgen(js_name = followAnswered)]
-    pub fn follow_answered(&mut self, id: u32, node: u32, arrived: bool) -> bool {
+    /// Follow `id`'s tile `node` arrived. True when it is still wanted; false for the page to drop its features
+    #[wasm_bindgen(js_name = followArrived)]
+    pub fn follow_arrived(&mut self, id: u32, node: u32) -> bool {
+        self.map_view.layered.follows.arrived(id, node)
+    }
+
+    /// Follow `id`'s tile `node` failed: `status` the server's answer (a success: an answer that is not features),
+    /// undefined without one. Asked again after a pause, unless the same request would get the same answer
+    #[wasm_bindgen(js_name = followFailed)]
+    pub fn follow_failed(&mut self, id: u32, node: u32, status: Option<u16>) {
         self.map_view
             .layered
             .follows
-            .answered(id, node, arrived, isard_system::platform::now())
+            .failed(id, node, status, isard_system::platform::now());
     }
 
     /// Stops following `id`

@@ -16,7 +16,10 @@ afterEach(() => {
 
 /** A follow whose engine asks for the tiles 7 and 8, each answered with `body`; what the engine was told and the
  * warnings, once both are */
-const followed = async (body: string, params?: Record<string, string>) => {
+const followed = async (
+  body: string,
+  { params, status = 200 }: { params?: Record<string, string>; status?: number } = {},
+) => {
   const told: unknown[][] = [];
   const added: unknown[][] = [];
   const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
@@ -31,15 +34,18 @@ const followed = async (body: string, params?: Record<string, string>) => {
       return 1;
     },
     updateFollow: () => ({ ...(asks.shift() ?? { load: none, urls: [], cancel: none, unload: none }), free() {} }),
-    followAnswered: (...args: unknown[]) => {
-      told.push(args);
+    followArrived: (...args: unknown[]) => {
+      told.push(['arrived', ...args]);
 
       return true;
+    },
+    followFailed: (...args: unknown[]) => {
+      told.push(['failed', ...args]);
     },
     removeFollow: () => undefined,
   };
 
-  fetchMock.mockImplementation(async () => new Response(body));
+  fetchMock.mockImplementation(async () => new Response(body, { status }));
 
   const layer = { geometryKind: 'points' } as unknown as FollowedLayer;
   const follow = new WfsFollow({ onViewChange: () => () => undefined, forget: () => undefined }, layer, {
@@ -61,26 +67,35 @@ test('an answer that is not features (a server error page) is told to the engine
   const { told, pending, warnings } = await followed('<ExceptionReport>too many requests</ExceptionReport>');
 
   expect(told).toEqual([
-    [1, 7, false],
-    [1, 8, false],
+    ['failed', 1, 7, 200],
+    ['failed', 1, 8, 200],
   ]);
   expect(pending).toBe(0);
   expect(warnings).toEqual(['isard: BDTOPO_V3:batiment: a tile could not be read (its next failures not reported)']);
+});
+
+test("a server's refusal is told to the engine with its status, which says whether to ask again", async () => {
+  const { told } = await followed('<ExceptionReport>unknown type name</ExceptionReport>', { status: 400 });
+
+  expect(told).toEqual([
+    ['failed', 1, 7, 400],
+    ['failed', 1, 8, 400],
+  ]);
 });
 
 test('features are told to the engine as an answer', async () => {
   const { told, warnings } = await followed('{"type":"FeatureCollection","features":[]}');
 
   expect(told).toEqual([
-    [1, 7, true],
-    [1, 8, true],
+    ['arrived', 1, 7],
+    ['arrived', 1, 8],
   ]);
   expect(warnings).toEqual([]);
 });
 
 test('a parameter left undefined is not sent, the others as text', async () => {
   const params = { CQL_FILTER: 'hauteur > 10', startIndex: 0, sortBy: undefined } as unknown as Record<string, string>;
-  const { added } = await followed('{"type":"FeatureCollection","features":[]}', params);
+  const { added } = await followed('{"type":"FeatureCollection","features":[]}', { params });
 
   expect(added[0]?.[4]).toEqual(['CQL_FILTER', 'hauteur > 10', 'startIndex', '0']);
 });
@@ -123,8 +138,8 @@ describe('map.followWfs', () => {
       addFollow: () => 1,
       updateFollow: () => asks.shift() ?? asked({}),
       followShown: () => state.shown,
-      followAnswered: (...args: unknown[]) => {
-        told.push(args);
+      followArrived: (...args: unknown[]) => {
+        told.push(['arrived', ...args]);
 
         return true;
       },
@@ -163,8 +178,8 @@ describe('map.followWfs', () => {
     await until(() => names().length > 0);
     expect(names()).toEqual(['ash', 'elm', 'oak']);
     expect(told).toEqual([
-      [1, 7, true],
-      [1, 8, true],
+      ['arrived', 1, 7],
+      ['arrived', 1, 8],
     ]);
   });
 

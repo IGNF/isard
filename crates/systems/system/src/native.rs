@@ -23,7 +23,7 @@ pub mod video;
 use crate::fnv1a;
 use crate::ports::cache::Cache;
 use crate::ports::clock::Clock;
-use crate::ports::fetch::{Answer, Fetch, FetchError, Request, Timeout, has_body, range_header};
+use crate::ports::fetch::{Answer, Fetch, FetchError, Request, SILENCE, Timeout, has_body, range_header};
 use crate::url::{origin, resolve};
 use cache::{DiskCache, MemoryCache};
 use cache_rules::{Freshness, Record, Redirects};
@@ -37,9 +37,6 @@ use std::task::{Context, Poll, Wake, Waker};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use ureq::http::HeaderMap;
 
-/// A server silent this long, before its answer or in the middle of a body, is a network error (a request's own
-/// `Timeout` set aside). A body may take longer as long as it comes: a video, a city model on a slow line
-const SILENCE: Duration = Duration::from_secs(30);
 /// While an expired answer is held that may be given instead: a second for the server to answer, five for the whole
 /// body, as the map waits for it; a server that is only slower is asked again by a thread that has the time
 const HELD_TIMEOUT: Timeout = Timeout {

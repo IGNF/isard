@@ -15,6 +15,9 @@ use isard_map::camera::View;
 use isard_map::camera::tiles::key_tile;
 use isard_map::camera::tiles::{ReliefTops, StreamedTiles, TileMeasure};
 use isard_map::ground::pyramid::{MAX_LEVEL, RASTER_PIXELS, XyzSource};
+use isard_system::FetchError;
+use isard_system::ports::fetch::has_body;
+use isard_system::retry::{AskAgain, ask_again};
 use std::f64::consts::PI;
 
 /// How far the tiles are asked for, in distances from the camera to the view's center: the same whatever the map's
@@ -74,19 +77,16 @@ impl Follows {
         self.0.get_mut(&id)?.take_shown()
     }
 
-    /// Follow `id`'s tile `node` arrived (`arrived`) or failed at `now` (ms); true when it arrived and is still wanted,
-    /// false for the page to drop its features
-    pub fn answered(&mut self, id: u32, node: u32, arrived: bool, now: f64) -> bool {
-        let Some(follow) = self.0.get_mut(&id) else {
-            return false;
-        };
+    /// Follow `id`'s tile `node` arrived: false for the page to drop its features (`Follow::loaded`)
+    pub fn arrived(&mut self, id: u32, node: u32) -> bool {
+        self.0.get_mut(&id).is_some_and(|follow| follow.loaded(node))
+    }
 
-        if arrived {
-            return follow.loaded(node);
+    /// Follow `id`'s tile `node` failed at `now` (ms), the server's answer of `status` (`Follow::failed`)
+    pub fn failed(&mut self, id: u32, node: u32, status: Option<u16>, now: f64) {
+        if let Some(follow) = self.0.get_mut(&id) {
+            follow.failed(node, status, now);
         }
-        follow.failed(node, now);
-
-        false
     }
 }
 
@@ -165,9 +165,22 @@ impl Follow {
         self.streaming.loaded(node, (), 1).is_ok()
     }
 
-    /// The request of tile `node` failed at `now` (ms): asked again after a pause
-    pub fn failed(&mut self, node: u32, now: f64) {
-        self.streaming.failed(node, now);
+    /// The request of tile `node` failed at `now` (ms). `status` is the server's answer, a success for one that is not
+    /// features; None without an answer. Asked again after a pause, but for what the same request would get again
+    /// (`ask_again`: a type name the server does not know, an answer that is not features) and where nothing is there
+    pub fn failed(&mut self, node: u32, status: Option<u16>, now: f64) {
+        let again = match status.map(has_body) {
+            None => AskAgain::Later,
+            Some(Ok(false)) => AskAgain::Never,
+            Some(Ok(true)) => ask_again(&FetchError::Unreadable("not features".to_owned())),
+            Some(Err(error)) => ask_again(&error),
+        };
+
+        if again == AskAgain::Never {
+            self.streaming.missing(node);
+        } else {
+            self.streaming.failed(node, now);
+        }
     }
 
     /// The tiles the view shows, loaded: those whose features the layer draws, the `MAX_TILES` most wanted (the
@@ -387,6 +400,38 @@ mod tests {
         // A tile answered, even one no longer wanted, sets the features again
         follow.loaded(first.load[1].0);
         assert!(follow.take_shown().is_some());
+    }
+
+    #[test]
+    fn a_tile_is_asked_again_only_when_the_same_request_may_get_another_answer() {
+        let tops = ReliefTops::default();
+        let asked_again = |status: Option<u16>| {
+            let mut follow = buildings(16, 64);
+            let (node, _) = follow.update(&paris(2.3376), &tops, 0.0).load[0];
+
+            follow.failed(node, status, 0.0);
+            // The view kept as it is: the first pause is a second
+            (1..10).any(|step| {
+                let work = follow.update(&paris(2.3376), &tops, f64::from(step) * 1000.0);
+
+                // Nothing shallower is asked in its place
+                assert!(
+                    work.load
+                        .iter()
+                        .all(|(loaded, _)| tiles(&follow, &[*loaded])[0].0 == 16)
+                );
+
+                work.load.iter().any(|(loaded, _)| *loaded == node)
+            })
+        };
+
+        for status in [None, Some(503), Some(429), Some(401), Some(403)] {
+            assert!(asked_again(status), "{status:?}");
+        }
+        // A request it does not understand, nothing there, an answer that is not features
+        for status in [400, 404, 204, 200] {
+            assert!(!asked_again(Some(status)), "{status}");
+        }
     }
 
     #[test]

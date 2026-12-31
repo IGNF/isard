@@ -14,7 +14,7 @@ import type { FollowWfsOptions } from '../generated/types.ts';
 import { FollowedTiles } from '../generated/wasm/isard_features.js';
 import type { Engine } from '../generated/wasm/isard_webgpu.js';
 import { prepareGeodesy } from '../geodesy/module.ts';
-import { fetchOk } from '../util/fetch.ts';
+import { httpError, request } from '../util/fetch.ts';
 import { report } from '../util/report.ts';
 import type { InScene } from './in-scene.ts';
 
@@ -153,37 +153,55 @@ export class WfsFollow<P = Properties> implements InScene, FollowedWfs {
     this.publishSoon();
   }
 
-  /** Tile `node` downloaded and read; asked again after a pause when it fails */
+  /** Tile `node` downloaded and read. When it fails, the engine is told the server's answer: it says whether to ask
+   * again */
   private async download(engine: Engine, id: number, node: number, url: string): Promise<void> {
     const controller = new AbortController();
 
     this.#requests.set(node, controller);
 
-    const failure = await this.read(node, url, controller).then(
-      () => undefined,
-      (error: unknown) => ({ error }),
-    );
+    const failure = await this.read(node, url, controller);
 
     // Cancelled, or the engine lost meanwhile
     if (this.#requests.get(node) !== controller) return;
     this.#requests.delete(node);
     if (failure) {
       this.sayFailure(failure.error);
-      engine.followAnswered(id, node, false);
+      engine.followFailed(id, node, failure.status);
     } else {
       this.#properties.delete(node);
-      if (!engine.followAnswered(id, node, true)) this.forgetTile(node);
+      if (!engine.followArrived(id, node)) this.forgetTile(node);
     }
     // A request done: the next waiting its turn asked for
     this.update();
   }
 
-  /** Tile `node`'s answer among the tiles, unless its request was cancelled meanwhile; rejected by an answer that is
-   * not features (a server's error page) as by a failed download */
-  private async read(node: number, url: string, controller: AbortController): Promise<void> {
-    const answer = new Uint8Array(await (await fetchOk(url, { signal: controller.signal })).arrayBuffer());
+  /** Tile `node`'s answer among the tiles, unless its request was cancelled meanwhile. Its failure otherwise, with the
+   * status of a whole answer: an error's, or a success's when it is not features (a server's error page) */
+  private async read(
+    node: number,
+    url: string,
+    controller: AbortController,
+  ): Promise<{ error: unknown; status: number | undefined } | undefined> {
+    let status: number | undefined;
 
-    if (this.#requests.get(node) === controller) this.#tiles.add(node, answer);
+    try {
+      const response = await request(url, { signal: controller.signal });
+
+      if (!response.ok) {
+        status = response.status;
+        throw httpError(url, status);
+      }
+
+      const answer = new Uint8Array(await response.arrayBuffer());
+
+      status = response.status;
+      if (this.#requests.get(node) === controller) this.#tiles.add(node, answer);
+
+      return undefined;
+    } catch (error) {
+      return { error, status };
+    }
   }
 
   private sayFailure(error: unknown): void {

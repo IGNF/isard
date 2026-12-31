@@ -26,9 +26,28 @@ export const askAgainOf = (error: unknown): AskAgain | undefined => {
 export const errorAskingAgain = (message: string, askAgain: AskAgain | undefined): Error =>
   Object.assign(new Error(message), askAgain && { askAgain });
 
-/** A request with the page's rules (`requestInit`: its headers, refused outside the allowed origins: a rejection) */
-export const request = async (url: string | URL, init?: RequestInit): Promise<Response> =>
-  fetch(url, requestInit(url, init));
+/** Milliseconds a server may take to answer; its body then comes as slowly as it must. The native client's limit
+ * (`isard_system::ports::fetch::SILENCE`), written here as no module is loaded yet for the first requests */
+export const ANSWER_TIMEOUT_MS = 30_000;
+
+/** A request with the page's rules (`requestInit`: its headers, refused outside the allowed origins: a rejection).
+ * Rejected with a `TimeoutError` when no answer began within `ANSWER_TIMEOUT_MS` */
+export const request = async (url: string | URL, init?: RequestInit): Promise<Response> => {
+  const given = requestInit(url, init);
+  const late = new AbortController();
+  const timer = setTimeout(() => {
+    late.abort(new DOMException(`isard: ${String(url)}: no answer in ${ANSWER_TIMEOUT_MS / 1000} s`, 'TimeoutError'));
+  }, ANSWER_TIMEOUT_MS);
+
+  try {
+    return await fetch(url, {
+      ...given,
+      signal: given.signal ? AbortSignal.any([given.signal, late.signal]) : late.signal,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+};
 
 /** A request with the page's rules whose response is ok, else an `httpError` */
 export const fetchOk = async (url: string | URL, init?: RequestInit): Promise<Response> => {
