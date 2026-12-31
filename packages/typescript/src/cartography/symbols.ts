@@ -233,6 +233,8 @@ export abstract class SymbolLayerBase<P = Properties> extends Layer {
   private current = false;
   /** The images its icons named when last labelled, there or not */
   private readonly images = new Set<string>();
+  /** The icons its labels draw, whose places in the atlas are theirs (`Icons.hold`) */
+  private icons: ReadonlySet<Icon> = new Set();
   /** A labelling is about to start for the images changed (`imageChanged`) */
   private relabelling = false;
 
@@ -279,29 +281,54 @@ export abstract class SymbolLayerBase<P = Properties> extends Layer {
     const generation = ++this.generation;
     const features = this.list;
     const pieces: Piece[] = [];
+    const icons = new Set<Icon>();
+    // Let go of at the end: the icons of this labelling if it is dropped, else those of the labels it replaces
+    let unused: ReadonlySet<Icon> = icons;
     let since = performance.now();
 
     this.shapedStyle = this.style;
     this.current = false;
     this.images.clear();
 
-    // A frame let through past `SLICE_MS`
-    for (let from = 0; from < features.length; from += SLICE_FEATURES) {
-      if (performance.now() - since > SLICE_MS) {
-        await pause();
-        if (generation !== this.generation) return;
-        since = performance.now();
+    try {
+      // A frame let through past `SLICE_MS`
+      for (let from = 0; from < features.length; from += SLICE_FEATURES) {
+        if (performance.now() - since > SLICE_MS) {
+          await pause();
+          if (generation !== this.generation) return;
+          since = performance.now();
+        }
+
+        const piece = await this.labelled(this.styled(features, from, from + SLICE_FEATURES, icons), generation);
+
+        if (!piece) return;
+        pieces.push(piece);
       }
-
-      const piece = await this.labelled(this.styled(features, from, from + SLICE_FEATURES), generation);
-
-      if (!piece) return;
-      pieces.push(piece);
+      this.labels = concat(pieces);
+      this.current = true;
+      if (this.id >= 0) this.send(this.map.engine, this.id);
+      if (!this.removed) {
+        unused = this.icons;
+        this.icons = icons;
+      }
+      this.map.requestRender();
+    } finally {
+      this.letGo(unused);
     }
-    this.labels = concat(pieces);
-    this.current = true;
-    if (this.id >= 0) this.send(this.map.engine, this.id);
-    this.map.requestRender();
+  }
+
+  /** Its labels no longer draw `icons` */
+  private letGo(icons: ReadonlySet<Icon>): void {
+    icons.forEach((icon) => {
+      this.host.icons.letGo(icon);
+    });
+  }
+
+  /** @internal */
+  override dispose(): void {
+    super.dispose();
+    this.letGo(this.icons);
+    this.icons = new Set();
   }
 
   /**
@@ -364,9 +391,9 @@ export abstract class SymbolLayerBase<P = Properties> extends Layer {
   }
 
   /** The labels of the features `from` to `to` (excluded) as the engine reads them, and the map's images their icons
-   * name (their places in the icon atlas and how they stretch, a sprite's index); a feature filtered out, or with
-   * neither text nor icon, has none */
-  private styled(features: readonly Feature<P>[], from: number, to: number): StyledLabels {
+   * name (their places in the icon atlas and how they stretch, a sprite's index), each held and added to `held`; a
+   * feature filtered out, or with neither text nor icon, has none */
+  private styled(features: readonly Feature<P>[], from: number, to: number, held: Set<Icon>): StyledLabels {
     const { filter, ...st } = this.style;
     const labels: FeatureLabel[] = [];
     const rings = new Rings();
@@ -391,6 +418,10 @@ export abstract class SymbolLayerBase<P = Properties> extends Layer {
 
       if (!parts.some((t) => t.text) && !icon) return;
       if (icon) images[iconName] = icon;
+      if (icon && !held.has(icon)) {
+        held.add(icon);
+        this.host.icons.hold(icon);
+      }
 
       const alongLine = read(st.placement) === 'line';
       const alignment = read(st.iconRotationAlignment) ?? 'auto';

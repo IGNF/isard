@@ -122,9 +122,22 @@ impl MilitarySymbolImages {
     /// # Errors
     ///
     /// Throws when `symbols` are not symbols
-    pub fn icons(&self, symbols: &str, size: Option<f64>) -> Result<String, JsError> {
+    pub fn icons(&mut self, symbols: &str, size: Option<f64>) -> Result<String, JsError> {
         let symbols: Vec<Symbol> = serde_json::from_str(symbols).map_err(|e| JsError::new(&format!("isard: {e}")))?;
 
         Ok(json(&self.images.icons(&symbols, size)))
+    }
+
+    /// Forgets the images no symbol had when the icons were last read (`icons`): the names of those to remove from the
+    /// map
+    #[wasm_bindgen(js_name = forgetUnused)]
+    pub fn forget_unused(&mut self) -> Vec<String> {
+        self.images.forget_unused()
+    }
+
+    /// Forgets every image, the layer being removed: the names of those to remove from the map
+    #[wasm_bindgen(js_name = forgetAll)]
+    pub fn forget_all(&mut self) -> Vec<String> {
+        self.images.forget_all()
     }
 }

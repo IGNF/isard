@@ -26,6 +26,7 @@ const fakeMap = () => {
   const layers: SymbolOptions<Record<string, unknown>>[] = [];
   const map = {
     addImage: (name: string, _image: unknown, options: unknown) => images.set(name, options),
+    removeImage: (name: string) => images.delete(name),
     addSymbols: (options: SymbolOptions<Record<string, unknown>>) => {
       layers.push(options);
 
@@ -91,6 +92,31 @@ describe('military symbols', () => {
     symbols.setData(UNITS);
     expect(asked).toHaveLength(2);
     symbols.remove();
+  });
+
+  test('a day of units whose field changes: the images of the last ones only, none once removed', async () => {
+    const { provider, asked } = fakeProvider();
+    const { map, images } = fakeMap();
+    const at = (minute: number) =>
+      UNITS.slice(0, 1).map((unit) => ({ ...unit, properties: { ...unit.properties, name: String(minute) } }));
+    const symbols = addMilitarySymbols(map, {
+      provider,
+      data: at(0),
+      sidc: (p) => String(p.sidc),
+      symbol: (p) => ({ speed: p.name }),
+    });
+
+    for (let minute = 1; minute < 2_000; minute += 1) {
+      symbols.setData(at(minute));
+      await Promise.resolve();
+      expect(images.size).toBe(1);
+    }
+    expect(asked).toHaveLength(2_000);
+    // Back to a symbol let go: asked again
+    symbols.setData(at(0));
+    expect(asked).toHaveLength(2_001);
+    symbols.remove();
+    expect(images.size).toBe(0);
   });
 
   test('a code the provider does not draw has no icon', () => {
