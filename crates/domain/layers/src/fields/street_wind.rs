@@ -14,7 +14,7 @@ use super::layer::FlowLayer;
 use super::wind::FlowField;
 use crate::maplibre_style::load::{NoArchives, StyleInput, load_style};
 use crate::mvt::{self, GeometryType};
-use crate::xyz::template::tile_url;
+use crate::tile_template::tile_url;
 use futures_util::future::try_join_all;
 use glam::DVec2;
 use isard_geodesy::body::Body;

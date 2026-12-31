@@ -19,6 +19,7 @@ mod pmtiles;
 use super::cog::TileValues;
 use super::download::{ANSWER_TIMEOUT, BODY_TIMEOUT};
 use super::kept::Once;
+use crate::tile_template::FileKind;
 use geopackage::elevations::{ElevationTile, Elevations};
 use geopackage::{Content, FeatureTable, Geopackage, Srs, TileTable};
 use isard_data::bounds;
@@ -45,7 +46,7 @@ const WHOLE_FILE_MAX: usize = 64 << 20;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ArchivedTile<'a> {
     /// The file's kind
-    pub kind: Kind,
+    pub kind: FileKind,
     /// The file's URL
     pub file: &'a str,
     /// Its level, column and row (from the north)
@@ -54,39 +55,12 @@ pub struct ArchivedTile<'a> {
     pub table: &'a str,
 }
 
-/// The kinds of files that hold tiles
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kind {
-    /// A `PMTiles` archive (`pmtiles://`)
-    Pmtiles,
-    /// An `MBTiles` file (`mbtiles://`)
-    Mbtiles,
-    /// A `GeoPackage`'s tile tables (`gpkg://`)
-    Geopackage,
-    /// A Cloud-Optimized `GeoTIFF`: no URL of these names it, its tiles are read by `super::cog` (`cog://`)
-    Cog,
-}
-
-impl Kind {
-    /// The kind of a URL `pmtiles://…`, `mbtiles://…` or `gpkg://…` and the file's URL after it; None for another URL
-    #[must_use]
-    pub fn of_url(url: &str) -> Option<(Self, &str)> {
-        [
-            ("pmtiles://", Self::Pmtiles),
-            ("mbtiles://", Self::Mbtiles),
-            ("gpkg://", Self::Geopackage),
-        ]
-        .into_iter()
-        .find_map(|(scheme, kind)| url.strip_prefix(scheme).map(|file| (kind, file)))
-    }
-}
-
 impl<'a> ArchivedTile<'a> {
     /// The tile a URL `pmtiles://<archive>/{z}/{x}/{y}`, `mbtiles://<file>/{z}/{x}/{y}` or
     /// `gpkg://<file>/<table>/{z}/{x}/{y}` names; None for another URL
     #[must_use]
     pub fn of_url(url: &'a str) -> Option<Self> {
-        let (kind, rest) = Kind::of_url(url)?;
+        let (kind, rest) = FileKind::of_url(url)?;
         let mut parts = rest.rsplitn(4, '/');
         let y = parts.next()?.parse().ok()?;
         let x = parts.next()?.parse().ok()?;
@@ -94,7 +68,7 @@ impl<'a> ArchivedTile<'a> {
         let file = parts.next().filter(|file| !file.is_empty())?;
         // A GeoPackage's table after its file
         let (file, table) = match kind {
-            Kind::Geopackage => file.rsplit_once('/').filter(|(file, _)| !file.is_empty())?,
+            FileKind::Geopackage => file.rsplit_once('/').filter(|(file, _)| !file.is_empty())?,
             _ => (file, ""),
         };
 
@@ -150,7 +124,7 @@ thread_local! {
 }
 
 /// The file at `url` of `kind`, opened the first time
-pub(super) fn opened(kind: Kind, url: &str) -> Rc<Opened> {
+pub(super) fn opened(kind: FileKind, url: &str) -> Rc<Opened> {
     OPEN.with_borrow_mut(|open| {
         if let Some(at) = open.iter().position(|(file, _)| file == url) {
             let entry = open.remove(at);
@@ -162,10 +136,10 @@ pub(super) fn opened(kind: Kind, url: &str) -> Rc<Opened> {
         }
 
         let archive = match kind {
-            Kind::Pmtiles => Archive::Pmtiles(Pmtiles::default()),
-            Kind::Mbtiles => Archive::Mbtiles(Mbtiles::default()),
-            Kind::Geopackage => Archive::Geopackage(Geopackage::default()),
-            Kind::Cog => Archive::Cog(Once::default()),
+            FileKind::Pmtiles => Archive::Pmtiles(Pmtiles::default()),
+            FileKind::Mbtiles => Archive::Mbtiles(Mbtiles::default()),
+            FileKind::Geopackage => Archive::Geopackage(Geopackage::default()),
+            FileKind::Cog => Archive::Cog(Once::default()),
         };
         let file = Rc::new(Opened {
             archive,
@@ -298,7 +272,7 @@ async fn of_geopackage<F: Fetch<Body: IntoBytes>, T>(
     read: impl AsyncFnOnce(&Geopackage, &Ranges<'_, F>) -> Result<T, String>,
 ) -> Result<T, String> {
     let file_url = url.strip_prefix("gpkg://").ok_or("not a gpkg:// URL")?;
-    let file = opened(Kind::Geopackage, file_url);
+    let file = opened(FileKind::Geopackage, file_url);
     let Archive::Geopackage(geopackage) = &file.archive else {
         return Err("not opened as a GeoPackage".to_owned());
     };
@@ -346,7 +320,7 @@ pub async fn geopackage_elevations<F: Fetch<Body: IntoBytes>>(
     file: &str,
     priority: Priority,
 ) -> Result<Rc<Elevations>, FetchError> {
-    let opened = opened(Kind::Geopackage, file);
+    let opened = opened(FileKind::Geopackage, file);
     let bytes = Ranges::new(fetch, file, priority, &opened);
 
     elevations_of(&opened, &bytes).await
@@ -363,7 +337,7 @@ pub async fn geopackage_elevation_tile<F: Fetch<Body: IntoBytes>>(
     tile: &ElevationTile<'_>,
     priority: Priority,
 ) -> Result<Option<TileValues>, FetchError> {
-    let opened = opened(Kind::Geopackage, tile.file);
+    let opened = opened(FileKind::Geopackage, tile.file);
     let bytes = Ranges::new(fetch, tile.file, priority, &opened);
     let elevations = elevations_of(&opened, &bytes).await?;
 
@@ -419,7 +393,7 @@ pub async fn geopackage_features<F: Fetch<Body: IntoBytes>>(
 ///
 /// Not such a URL, the file could not be read, or is not of its kind
 pub async fn describe<F: Fetch<Body: IntoBytes>>(fetch: &F, url: &str) -> Result<Description, String> {
-    let (kind, file_url) = Kind::of_url(url).ok_or("not a pmtiles:// or mbtiles:// URL")?;
+    let (kind, file_url) = FileKind::of_url(url).ok_or("not a pmtiles:// or mbtiles:// URL")?;
     let file = opened(kind, file_url);
     let bytes = Ranges::new(fetch, file_url, Priority::High, &file);
 
@@ -503,7 +477,7 @@ mod tests {
         assert_eq!(
             ArchivedTile::of_url("pmtiles://https://h/a.pmtiles/3/4/5"),
             Some(ArchivedTile {
-                kind: Kind::Pmtiles,
+                kind: FileKind::Pmtiles,
                 file: "https://h/a.pmtiles",
                 zxy: (3, 4, 5),
                 table: ""
@@ -512,7 +486,7 @@ mod tests {
         assert_eq!(
             ArchivedTile::of_url("gpkg://https://h/a.gpkg/plan%20IGN/3/4/5"),
             Some(ArchivedTile {
-                kind: Kind::Geopackage,
+                kind: FileKind::Geopackage,
                 file: "https://h/a.gpkg",
                 zxy: (3, 4, 5),
                 table: "plan%20IGN"
@@ -520,7 +494,7 @@ mod tests {
         );
         assert_eq!(
             ArchivedTile::of_url("mbtiles://blob:x/0/0/0").map(|t| (t.kind, t.file)),
-            Some((Kind::Mbtiles, "blob:x"))
+            Some((FileKind::Mbtiles, "blob:x"))
         );
         assert_eq!(ArchivedTile::of_url("https://h/3/4/5.pbf"), None);
         assert_eq!(ArchivedTile::of_url("pmtiles://h/a.pmtiles/{z}/{x}/{y}"), None);

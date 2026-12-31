@@ -8,6 +8,8 @@
 //!   engine draws (`isard-data::style`)
 //! - `backdrop`: the space, the sky and the sphere of the body, behind and under the tiles
 //! - `city`: extruded buildings and their roofs, models, 3D Tiles, Gaussian splats, trees and street lamps, volumes
+//! - `tile_template`: a tile's URL from its source's template, which the rasters, the relief, the vector tiles and the
+//!   street wind write
 //! - `xyz`: tiles by level, column and row: a tile's bytes (downloaded, or read from a `PMTiles` or `MBTiles` archive),
 //!   the tile matrix sets rasters are served in (WMTS, OGC's JSON), the raster layer
 //! - `relief`: the relief: its sources, their altitudes made ready, the altitude under a point
@@ -47,6 +49,7 @@ pub mod networks;
 pub mod relief;
 #[cfg(any(feature = "lidar", feature = "tiles3d"))]
 mod task_words;
+pub mod tile_template;
 pub mod vector_tiles;
 pub mod xyz;
 

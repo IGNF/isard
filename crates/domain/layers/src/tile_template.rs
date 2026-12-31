@@ -1,19 +1,46 @@
-//! The URL of a tile from its source's template: `{z}`, `{x}`, `{y}` (WMTS, XYZ), `{-y}` (TMS) or `{bbox}` (a WMS `GetMap` in
-//! EPSG:3857, an `ArcGIS` `exportImage`), a file of tiles' URL (`pmtiles://`, `mbtiles://`), the template of a series
-//! at one of its times (`{time}`), and a value put in it as JavaScript's `encodeURIComponent` puts it
+//! Domain · tile_template — the URL of a tile from its source's template: `{z}`, `{x}`, `{y}` (WMTS, XYZ), `{-y}` (TMS)
+//! or `{bbox}` (a WMS `GetMap` in EPSG:3857, an `ArcGIS` `exportImage`), a file of tiles' URL (`pmtiles://`,
+//! `mbtiles://`), and the template of a series at one of its times (`{time}`); does not know what the tiles hold, nor
+//! how they are downloaded.
 
-use super::archive::Kind;
-use super::tile_matrix_set::north_first;
 use isard_geodesy::body::Body;
+use isard_geodesy::crs::is_north_first;
 use isard_system::url::decoded;
 use std::str::FromStr;
+
+/// The kinds of files that hold tiles
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FileKind {
+    /// A `PMTiles` archive (`pmtiles://`)
+    Pmtiles,
+    /// An `MBTiles` file (`mbtiles://`)
+    Mbtiles,
+    /// A `GeoPackage`'s tile tables (`gpkg://`)
+    Geopackage,
+    /// A Cloud-Optimized `GeoTIFF`: no URL of these names it, its tiles are read by `xyz::cog` (`cog://`)
+    Cog,
+}
+
+impl FileKind {
+    /// The kind of a URL `pmtiles://…`, `mbtiles://…` or `gpkg://…` and the file's URL after it; None for another URL
+    #[must_use]
+    pub fn of_url(url: &str) -> Option<(Self, &str)> {
+        [
+            ("pmtiles://", Self::Pmtiles),
+            ("mbtiles://", Self::Mbtiles),
+            ("gpkg://", Self::Geopackage),
+        ]
+        .into_iter()
+        .find_map(|(scheme, kind)| url.strip_prefix(scheme).map(|file| (kind, file)))
+    }
+}
 
 /// The URL of tile `z/x/y` from `template`: `{z}`, `{x}`, `{y}` (its row from the north) or `{-y}` (from the south, as a
 /// TMS server counts them), or `{bbox}` in the Mercator metres of `body`; a
 /// file's URL (`pmtiles://<file>`, `mbtiles://<file>`) names its tiles `<file>/{z}/{x}/{y}`, as MapLibre's protocol
 #[must_use]
 pub fn tile_url(template: &str, (z, x, y): (u8, u32, u32), body: &Body) -> String {
-    if Kind::of_url(template).is_some() && !template.contains("{z}") {
+    if FileKind::of_url(template).is_some() && !template.contains("{z}") {
         return format!("{template}/{z}/{x}/{y}");
     }
 
@@ -35,7 +62,7 @@ pub fn tile_url(template: &str, (z, x, y): (u8, u32, u32), body: &Body) -> Strin
 
 /// The file and the position (level, column, row) of the tile a URL `<scheme><file>/<level>/<column>/<row>` names; None
 /// for another URL
-pub(super) fn tile_of_file<'a, Level: FromStr>(url: &'a str, scheme: &str) -> Option<(&'a str, (Level, u32, u32))> {
+pub(crate) fn tile_of_file<'a, Level: FromStr>(url: &'a str, scheme: &str) -> Option<(&'a str, (Level, u32, u32))> {
     let mut parts = url.strip_prefix(scheme)?.rsplitn(4, '/');
     let row = parts.next()?.parse().ok()?;
     let column = parts.next()?.parse().ok()?;
@@ -45,7 +72,7 @@ pub(super) fn tile_of_file<'a, Level: FromStr>(url: &'a str, scheme: &str) -> Op
     Some((file, (level, column, row)))
 }
 
-/// The URL of a tile of a source in another grid (`reprojection`): `{z}` its matrix's identifier, `{x}` its column,
+/// The URL of a tile of a source in another grid (`xyz::reprojection`): `{z}` its matrix's identifier, `{x}` its column,
 /// `{y}` its row from the north, `{bbox}` its box in the source's CRS (minimum x, minimum y, maximum x, maximum y; the
 /// latitudes before the longitudes where WMS 1.3 wants them, `takes_latitude_first`), `{width}` and `{height}` its pixels, the numbers written as JavaScript writes them
 #[must_use]
@@ -89,7 +116,7 @@ fn takes_latitude_first(template: &str) -> bool {
     };
 
     parameter("VERSION").is_some_and(|version| version.starts_with("1.3"))
-        && parameter("CRS").and_then(decoded).is_some_and(|crs| north_first(&crs))
+        && parameter("CRS").and_then(decoded).is_some_and(|crs| is_north_first(&crs))
 }
 
 /// The template of a series at one of its times: `{time}` (or `%7Btime%7D`, the template passed through a URL

@@ -6,9 +6,9 @@
 //! `gpkg-elevations://<file>/{z}/{x}/{y}`.
 
 use super::{Geopackage, Record, TileTable, number, text};
+use crate::tile_template::tile_of_file;
 use crate::xyz::archive::slice;
 use crate::xyz::cog::TileValues;
-use crate::xyz::template::tile_of_file;
 use isard_data::bounds;
 use isard_graphic_engine::formats::bytes::ReadBytes;
 use isard_graphic_engine::formats::sqlite::SqlValue;
@@ -20,7 +20,7 @@ use std::rc::Rc;
 const SCHEME: &str = "gpkg-elevations://";
 
 /// The template of the tiles of elevations of the `GeoPackage` at `file`, for its grid's plans
-/// (`template::grid_tile_url`)
+/// (`tile_template::grid_tile_url`)
 #[must_use]
 pub fn template(file: &str) -> String {
     format!("{SCHEME}{file}/{{z}}/{{x}}/{{y}}")

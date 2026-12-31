@@ -111,7 +111,8 @@ name; `isard-layers` has a module per kind of data it displays, each of them a t
 the SDK             packages/typescript/src/<trade>/ and test/<trade>/       + its base: map/, layers/, ui/, react/,
                                                                                bind/, workers/, style/, util/…
 the page's engine   bindings/engine/src/<trade> (its exports)          + the frame's host, the page's own layers
-the layers (pure)   crates/domain/layers/src/<module>/                    + backdrop, custom, layered_map, maplibre_style
+the layers (pure)   crates/domain/layers/src/<module>/                    + backdrop, custom, layered_map, maplibre_style,
+                                                                               tile_template
 crates of a trade   geodesy (owned apart), analysis and services (no data the map displays)
 the tools           the command line isard
 ```
@@ -131,7 +132,7 @@ kind of data has a module. Another team may own a crate (`geodesy`):
 |---|---|
 | `crates/domain/geodesy` | the bodies (Earth, Moon, Mars) and their ECEF and east-north-up frames, the French geoid, the built-in projections (Lambert-93, the CC zones, UTM, the overseas and polar grids) forward and inverse with their meridians' convergence and scale factor, attitudes turned to true north; checked against PROJ (`tests/fixtures/crs.json`, `tests/fixtures/geoid.json`) |
 | `crates/domain/map` | the map's state: the camera and its views, how it moves (gestures, keys, `easeTo`, `flyTo`), the ground the eye is kept above, the map's time (dates, steps, clock, sun), the layers' order and what a layer is to the map (the trait `Layer`), and the reading of what `GeoMap.report` recorded |
-| `crates/domain/layers` | the data the map displays, a module each: `xyz` (raster tiles: their sources, grids, archives and requests), `vector_tiles` and `mvt`, `labels`, `maplibre_style`, `relief`, `city` (extrusions, models, 3D Tiles, splats, trees and lamps, volumes), `lidar` (point clouds), `fields` (weather and ocean grids, flows), `feature_layers` (lines, fills and circles), `networks`, `imagery` (panoramas, projected photos), `defense`, `coordinate_grids`, `backdrop` (sky and body), `custom` (an application's WGSL); each layer's state and its draw list, without a GPU. `layered_map` holds them together for a host |
+| `crates/domain/layers` | the data the map displays, a module each: `xyz` (raster tiles: their sources, grids, archives and requests), `vector_tiles` and `mvt`, `labels`, `maplibre_style`, `relief`, `city` (extrusions, models, 3D Tiles, splats, trees and lamps, volumes), `lidar` (point clouds), `fields` (weather and ocean grids, flows), `feature_layers` (lines, fills and circles), `networks`, `imagery` (panoramas, projected photos), `defense`, `coordinate_grids`, `backdrop` (sky and body), `custom` (an application's WGSL), `tile_template` (the URL of a tile from its source's template); each layer's state and its draw list, without a GPU. `layered_map` holds them together for a host |
 | `crates/domain/analysis` | the computations on the scene: lines of sight, viewsheds, the clipping volume, the wind through a city's streets |
 | `crates/domain/services` | the remote services, one question and one answer each: geocoding, routes and isochrones, altitudes at points, catalogs; the Géoplateforme's by default |
 | `crates/domain/widgets` | the logic of the controls, without drawing them: the scale bar, the coordinates' text, the minimap's view |

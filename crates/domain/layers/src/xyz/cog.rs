@@ -9,9 +9,9 @@
 //! past the image's edge left out. The values of a Web Mercator tile are sampled from the mosaic of its plan
 //! (`resample_values`), as the GPU samples the colors.
 
-use super::archive::{self, Kind, Ranges};
+use super::archive::{self, Ranges};
 use super::reprojection::{Matrix, Plan, SourceCrs};
-use super::template::tile_of_file;
+use crate::tile_template::{FileKind, tile_of_file};
 use isard_graphic_engine::formats::bytes::ReadBytes;
 use isard_graphic_engine::formats::tiff::{self, Decoding, SampleFormat, Samples, Tiles, photometric, tag};
 use isard_graphic_engine::renderer::pages::slots::CELLS;
@@ -99,7 +99,7 @@ impl<'a> CogTile<'a> {
     }
 }
 
-/// The template of the tiles of the COG at `file`, for its grid's plans (`template::grid_tile_url`)
+/// The template of the tiles of the COG at `file`, for its grid's plans (`crate::tile_template::grid_tile_url`)
 #[must_use]
 pub fn template(file: &str) -> String {
     format!("cog://{file}/{{z}}/{{x}}/{{y}}")
@@ -401,7 +401,7 @@ pub fn lon_lat_bounds([x0, y0, x1, y1]: [f64; 4], crs: &mut dyn SourceCrs) -> Op
 ///
 /// The request that failed, else `Cog::read`'s (`FetchError::Unreadable`)
 pub async fn open<F: Fetch<Body: IntoBytes>>(fetch: &F, url: &str, priority: Priority) -> Result<Rc<Cog>, FetchError> {
-    let file = archive::opened(Kind::Cog, url);
+    let file = archive::opened(FileKind::Cog, url);
     let cog = file
         .cog()
         .ok_or_else(|| FetchError::Unreadable("not opened as a COG".to_owned()))?;
@@ -431,7 +431,7 @@ async fn read<F: Fetch<Body: IntoBytes>>(
     let Some(((offset, length), within)) = tiles.tile(col, row) else {
         return Ok(None);
     };
-    let file = archive::opened(Kind::Cog, tile.file);
+    let file = archive::opened(FileKind::Cog, tile.file);
     let file = Ranges::new(fetch, tile.file, priority, &file);
     let bytes = file.read_bytes(offset, length).await.map_err(|why| file.failure(why))?;
     let read = if let Some(image) = cog.decoding.encoded_image(&bytes) {

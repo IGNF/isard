@@ -114,8 +114,9 @@ view (`crates/domain/map/src/camera/`), the reading of what `GeoMap.report` reco
 (`crates/domain/map/src/report.rs`), and in `crates/technique/graphic-engine/src/` the tiles' loading (`streaming`),
 the raster tiles' pool and its page tables (`renderer/pages`: the ground's imagery, the relief and the draped layers
 share it), the draw list (`renderer/frame`) and picking (`renderer/picking`). In `isard-layers`, the base is
-`backdrop` (the sky and the body), `custom` (an application's own layer), `maplibre_style` (the style expressions) and
-`layered_map` (what assembles the trades' layers for a host: it imports them, none imports it).
+`backdrop` (the sky and the body), `custom` (an application's own layer), `maplibre_style` (the style expressions, the
+known styles), `tile_template` (the URL of a tile from its source's template) and `layered_map` (what assembles the
+trades' layers for a host: it imports them, none imports it).
 
 **Why.** A base that takes what does not fit elsewhere becomes a catch-all, where every trade depends on everything and
 no one owns anything.
@@ -230,7 +231,7 @@ the trade when it has one there.
 | **imagery** | Panoramas, photos, Panoramax, videos and their KLV, images thrown from where they were taken | `src/imagery/` | `crates/domain/layers/src/imagery` | city, geodesy |
 | **defense** | Military symbols and tactical graphics (isard/military) | `src/defense/` | `crates/domain/layers/src/defense` | cartography, data, geodesy |
 | **analysis** | Lines of sight, viewsheds, clipping volumes, the wind through a city's streets | `src/analysis/` | `crates/domain/analysis` | geodesy |
-| *base* | What every trade uses: the map's shell, the layers' base, the entries of the widgets (`packages/ui`), the bindings, the workers, the style expressions, the decoding plumbing, the helpers | `src/bind/`, `src/decoding/`, `src/generated/`, `src/layers/`, `src/map/`, `src/react/`, `src/style/`, `src/ui/`, `src/util/`, `src/workers/`, the files at the root of `src/` | `crates/domain/layers/src/backdrop.rs`, `crates/domain/layers/src/custom`, `crates/domain/layers/src/layered_map`, `crates/domain/layers/src/maplibre_style`, `crates/domain/layers/src/task_words.rs` | |
+| *base* | What every trade uses: the map's shell, the layers' base, the entries of the widgets (`packages/ui`), the bindings, the workers, the style expressions, the decoding plumbing, the helpers | `src/bind/`, `src/decoding/`, `src/generated/`, `src/layers/`, `src/map/`, `src/react/`, `src/style/`, `src/ui/`, `src/util/`, `src/workers/`, the files at the root of `src/` | `crates/domain/layers/src/backdrop.rs`, `crates/domain/layers/src/custom`, `crates/domain/layers/src/layered_map`, `crates/domain/layers/src/maplibre_style`, `crates/domain/layers/src/task_words.rs`, `crates/domain/layers/src/tile_template.rs` | |
 
 <!-- trades: end -->
 
