@@ -12,6 +12,7 @@ these pages say how to work on it.
    the camera, labels and the rest, the files that compute, draw and expose each. **[Changing the geodesy](./geodesy)**:
    the projections and the geoid for a geodesist, their acceptance test against PROJ. **[The host contract
    (draft)](./host-contract)**: what a renderer or a host's own 3D engine implements to draw isard's scene.
+   **[The API generated from Rust](./generated-api)**: what wasm-facade writes, from what, and how to do without it.
    **[the architecture decisions](./decisions)**: the crates, the shared notions, the rules that go with them.
 5. **[Debugging, and running one test](./debugging)**: where an error shows, how to stop in the code.
 6. **[Visual tests](./visual-tests)**: how the examples are drawn and compared, reading a failure, updating a picture.
