@@ -1204,7 +1204,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - After `map.destroy()`, `setTime`, `getTime`, `play`, `setSun` and `setQuality` no longer throw a WebAssembly error,
   nor does a map destroyed by one of its own listeners; adding a layer throws `isard: the map was destroyed`.
 - `gestures` changed in React or by `map.setSpec` is taken. An option of `<IsardMap>` written inline
-  (`gestures={{ … }}`) is no longer set again at each render, over the application's own `setGestures`.
+  (an object in `gestures`) is no longer set again at each render, over the application's own `setGestures`.
 - React: a layer's style or an option of the map that is refused (a color that is none), or a property set on a style
   layer the vector layer does not draw, is told by `onMapError`, else the console; it unmounted the whole application.
   It is told once, until the value or the error changes (a camera too), and the other props given with it are applied;
