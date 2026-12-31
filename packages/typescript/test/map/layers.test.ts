@@ -700,10 +700,10 @@ describe('what is given for data or a layer', () => {
 
   test('data a function of the style throws for is refused: the layer drawn before stays, and is still the one changed', async () => {
     const { map, engine } = await create();
-    const point = (name?: string) => ({
-      type: 'Feature' as const,
+    const point = (name?: string): Feature<{ name: string | undefined }> => ({
+      type: 'Feature',
       properties: { name },
-      geometry: { type: 'Point' as const, coordinates: [5, 45] },
+      geometry: { type: 'Point', coordinates: [5, 45] },
     });
     const color = ({ name }: { name?: string | undefined }) => {
       if (!name) throw new Error('no name');
@@ -731,10 +731,10 @@ describe('what is given for data or a layer', () => {
 
   test('data refused as the frame is drawn, after a style accepted for other data: the former data in a style it takes', async () => {
     const { map, engine } = await create();
-    const point = (properties: Record<string, string>) => ({
-      type: 'Feature' as const,
+    const point = (properties: Record<string, string>): Feature<Record<string, string | undefined>> => ({
+      type: 'Feature',
       properties,
-      geometry: { type: 'Point' as const, coordinates: [5, 45] },
+      geometry: { type: 'Point', coordinates: [5, 45] },
     });
     const by = (name: string) => (properties: Record<string, string | undefined>) => {
       const value = properties[name];

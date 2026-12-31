@@ -10119,7 +10119,7 @@
             "setting": "visible"
           },
           "async": false,
-          "doc": "Shows the layer or hides it: hidden, it is not drawn, not picked and asks for no new tile; what it holds is kept.\nA raster layer it masks (`RasterTilesMask`) is still masked, its tiles still loaded for it; a 3D layer it is\ndraped on (`Drape`) shows without it",
+          "doc": "Shows the layer or hides it: hidden, it is not drawn, not picked and asks for no new tile; what it holds is\nkept. A raster layer it masks (`RasterTilesMask`) is still masked, its tiles still loaded for it; a 3D layer it\nis draped on (`Drape`) shows without it",
           "export": "set_visible",
           "flags": [],
           "name": "set_visible",

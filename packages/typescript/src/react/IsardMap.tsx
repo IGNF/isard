@@ -58,10 +58,10 @@ const EVENT_PROPS = {
 
 export interface IsardMapProps extends Omit<GeoMapOptions, keyof Camera>, MapEventProps {
   /** The camera at creation, then left to the user's gestures */
-  center?: CameraCenter;
-  zoom?: number;
-  pitch?: number;
-  bearing?: number;
+  center?: CameraCenter | undefined;
+  zoom?: number | undefined;
+  pitch?: number | undefined;
+  bearing?: number | undefined;
   /** A camera the map follows: set again whenever it changes (with `onMove` to keep it in a state) */
   camera?: CameraTarget;
   /** What `onHoverFeature` picks: within `radius` CSS pixels, among `layers` (default every layer) */
