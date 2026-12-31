@@ -215,6 +215,8 @@ pub enum DescriptionKey {
     Background,
     /// The sun casting shadows
     Sun,
+    /// The map's time
+    Time,
     /// The quality settings
     Quality,
     /// When the tiles are loaded

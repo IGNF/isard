@@ -4,7 +4,7 @@
 //! `LiDAR HD` code, the default ramp of the altitudes, the textures the engines draw them from (256 RGBA texels each),
 //! and the range of the intensities read from the first points.
 
-use crate::maplibre_style::color::parse_css_color;
+use crate::maplibre_style::color::{css_color, parse_css_color};
 use isard_graphic_engine::renderer::feature_tables::RAMP_TEXELS;
 use isard_graphic_engine::renderer::meshes::vertices::points::{INTENSITY, STRIDE};
 use isard_graphic_engine::renderer::points::{self, PointLook};
@@ -165,9 +165,30 @@ impl PointCloudStyle {
     ///
     /// # Errors
     ///
-    /// The JSON is not a point cloud's style (a field of another type, a color by something unknown)
+    /// The JSON is not a point cloud's style (a field of another type, a color by something unknown, a color that is not
+    /// a CSS color)
     pub fn from_json(json: &str) -> Result<Self, String> {
-        serde_json::from_str(json).map_err(|e| format!("a point cloud's style: {e}"))
+        let style: Self = serde_json::from_str(json).map_err(|e| format!("a point cloud's style: {e}"))?;
+
+        style
+            .check_colors()
+            .map_err(|e| format!("a point cloud's style: {e}"))?;
+
+        Ok(style)
+    }
+
+    /// Whether its classes and its ramp are given CSS colors, an error naming the first that is not
+    fn check_colors(&self) -> Result<(), String> {
+        for (code, class) in &self.classifications {
+            if let Some(css) = &class.color {
+                css_color(&format!("classifications {code}: color"), css)?;
+            }
+        }
+        for (_, css) in self.elevation_ramp.iter().flatten() {
+            css_color("elevationRamp", css)?;
+        }
+
+        Ok(())
     }
 
     /// The numbers its points are drawn and loaded by: a size out of its range, or a budget, at its default
@@ -469,6 +490,20 @@ mod tests {
             (1.0, 1.4)
         );
         assert!(PointCloudStyle::from_json(r#"{"colorBy":"height"}"#).is_err());
+    }
+
+    #[test]
+    fn a_color_that_is_not_one_is_refused_with_its_option() {
+        let refused = |json: &str| PointCloudStyle::from_json(json).unwrap_err();
+
+        assert_eq!(
+            refused(r#"{"classifications":{"6":{"color":"nocolor"}}}"#),
+            "a point cloud's style: classifications 6: color: \"nocolor\" is not a CSS color"
+        );
+        assert_eq!(
+            refused(r##"{"elevationRamp":[[0,"#fff"],[9,"nocolor"]]}"##),
+            "a point cloud's style: elevationRamp: \"nocolor\" is not a CSS color"
+        );
     }
 
     #[test]

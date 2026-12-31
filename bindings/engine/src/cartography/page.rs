@@ -4,6 +4,7 @@
 //! console are `isard_system::web`'s.
 
 use isard_layers::feature_layers::style::ramp_of;
+use isard_layers::maplibre_style::color::css_color;
 use isard_layers::xyz::archive::ArchivedTile;
 use isard_layers::xyz::blank::{is_blank, may_be_blank};
 use isard_layers::xyz::file_grid::FileGrid;
@@ -227,6 +228,10 @@ impl PageGrid {
             let colors = values.map(|values| {
                 let css = crate::js::list(&crate::js::get(&ramp, "css"), "a ramp's colors").unwrap_or_default();
                 let css: Vec<String> = css.iter().map(|c| c.as_string().unwrap_or_default()).collect();
+
+                if let Some(error) = css.iter().find_map(|color| css_color("ramp", color).err()) {
+                    isard_system::platform::warn(&format!("isard: {error}: drawn black"));
+                }
 
                 let rgba = ramp_of(values.iter().copied().zip(css.iter().map(String::as_str)));
 

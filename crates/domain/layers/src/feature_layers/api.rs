@@ -167,7 +167,7 @@ pub struct LineStyle {
     /// What every feature layer's style has
     #[api(flatten)]
     pub layer: FeatureLayerStyle,
-    /// CSS color: `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()` (default `#000`)
+    /// CSS color: `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()`, `hsl()`, a name (`red`) (default `#000`)
     #[api(default = "'#000'")]
     pub color: Styled<Color>,
     /// CSS pixels (default 1)
