@@ -130,3 +130,12 @@ pub struct ShaderLayerOptions {
     /// Shown (default true); `setVisible` after
     pub visible: Option<bool>,
 }
+
+/// The options of `map.addCustomLayer`
+#[api(interface)]
+pub struct CustomLayerOptions {
+    #[api(flatten)]
+    pub placement: Placement,
+    /// Shown (default true); `setVisible` after
+    pub visible: Option<bool>,
+}

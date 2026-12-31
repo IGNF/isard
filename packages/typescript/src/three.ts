@@ -42,6 +42,8 @@ export interface ThreeLayerOptions {
   id?: string;
   /** Drawn under this layer */
   before?: Layer;
+  /** Shown (default true); `layer.setVisible` after */
+  visible?: boolean;
 }
 
 /** A three.js scene drawn in the map (`addThreeLayer`) */
@@ -257,7 +259,10 @@ export const addThreeLayer = (map: GeoMap, options: ThreeLayerOptions): ThreeLay
       packing = undefined;
     },
   };
-  const layer = map.addCustomLayer(implementation, options.before ? { before: options.before } : {});
+  const layer = map.addCustomLayer(implementation, {
+    ...(options.before && { before: options.before }),
+    visible: options.visible ?? true,
+  });
 
   return { layer, camera, raycast };
 };

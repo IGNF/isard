@@ -15,7 +15,7 @@ import { isLiveOption, LIVE_OPTIONS } from '../map/live-options.ts';
 import { GeoMap } from '../map.ts';
 import type { GeoMapOptions, LonLat, MapEvents } from '../types.ts';
 import { defined } from '../util/defined.ts';
-import { type Binding, MapContext } from './context.ts';
+import { type Binding, MapContext, propsKey, tellRefusal } from './context.ts';
 
 /** The props of the map's events: `onClick` for 'click', `onMoveEnd` for 'moveend'… */
 export interface MapEventProps {
@@ -187,11 +187,14 @@ export const IsardMap = forwardRef<GeoMap | undefined, IsardMapProps>(function I
       .filter(isLiveOption)
       .forEach((key) => {
         const apply = LIVE_OPTIONS[key];
-        const changed = !Object.is(last[key], props[key]);
+        // By value: an object written inline in the JSX, the same from render to render, is not set again over what
+        // the application set itself (`map.setGestures`)
+        const changed =
+          !Object.is(last[key], props[key]) && propsKey({ value: last[key] }) !== propsKey({ value: props[key] });
 
         if (!apply || done.has(apply) || !changed) return;
         done.add(apply);
-        apply(map, props);
+        tellRefusal(map, {}, () => apply(map, props));
       });
   });
 

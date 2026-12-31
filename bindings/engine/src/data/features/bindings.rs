@@ -9,8 +9,22 @@ use isard_layers::feature_layers::style::{FeatureStyle, LayerRestyle, StyledFeat
 use isard_layers::layered_map::feature_tables::with_features;
 use wasm_bindgen::prelude::*;
 
+/// A feature layer's style from its JSON, its refusal as the page's error
+fn read_style(kind: &str, style: &str) -> Result<FeatureStyle, JsError> {
+    FeatureStyle::parse(kind, style).map_err(|e| JsError::new(&format!("isard: {e}")))
+}
+
 #[wasm_bindgen]
 impl Engine {
+    /// Reads a style as `styleFeatures` does and changes nothing: for features the page has not sent yet
+    ///
+    /// # Errors
+    /// What `styleFeatures` refuses
+    #[wasm_bindgen(js_name = checkFeatureStyle)]
+    pub fn check_feature_style(&self, kind: &str, style: &str) -> Result<(), JsError> {
+        read_style(kind, style).map(|_| ())
+    }
+
     /// Style of the features of a line, circle, fill, volume or extrusion layer (batch `key` of the last), `kind` the
     /// layer's (`lines`, `circles`, `fills`, `volumes`, `extrusions`): a JSON object of the public API's style (`color`, `width`, `radius`,
     /// `strokeColor`, `strokeWidth`, `outlineColor`, `outlineWidth`, `height`, `base`, `opacity`, `minZoom`, `maxZoom`, `visible`, `filter`, `time`,
@@ -28,7 +42,7 @@ impl Engine {
         now: f64,
         key: Option<u32>,
     ) -> Result<(), JsError> {
-        let style = FeatureStyle::parse(kind, style).map_err(|e| JsError::new(&format!("isard: {e}")))?;
+        let style = read_style(kind, style)?;
 
         for warning in style.unsupported_warnings(&mut self.unsupported) {
             isard_system::platform::warn(&warning);

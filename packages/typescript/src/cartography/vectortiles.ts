@@ -23,10 +23,16 @@ import {
   VECTOR_BASEMAPS,
 } from '../generated/cartography/vectortiles/styles.ts';
 import type { ModelLayer } from '../generated/city/models.ts';
-import type { FurnitureOptions, LabelsOptions, LampsOptions, TreesOptions } from '../generated/types.ts';
+import type {
+  FurnitureOptions,
+  LabelsOptions,
+  LampsOptions,
+  TreesOptions,
+  VectorTilesOptions,
+} from '../generated/types.ts';
 import type { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
-import type { Style, StyleLayer } from '../style/style.ts';
+import type { StyleLayer } from '../style/style.ts';
 import { decodeSheet } from './icons.ts';
 import { VectorLayerBase } from './vectors.ts';
 import { VectorLayerCompanions } from './vectortiles/companions.ts';
@@ -37,20 +43,6 @@ import { type LoadedStyle, loadVectorStyle } from './vectortiles/style.ts';
 
 // The names the package and its tests import from here, now made in `vectortiles/`
 export { OPENFREEMAP_STYLES, PLAN_STYLES, styleAttribution, VECTOR_BASEMAPS };
-
-export interface VectorTilesOptions {
-  /** A style URL or object (default OpenFreeMap's Positron) */
-  style?: string | Style;
-  /** Workers preparing the tiles (default cores - 1, 1 to 4). The vector tiles of a map share its workers (and the
-   * source tiles they keep); another count gives these tiles workers of their own */
-  workers?: number;
-  /** Credits of the tiles, shown while its vector layers are on the map (default: OpenFreeMap's for its styles, the
-   * IGN's for PLAN.IGN's) */
-  attribution?: string;
-  /** @internal The style's `fill-extrusion` layers drawn as flat fills in their color: the map's
-   * basemap, a backdrop */
-  flatBuildings?: boolean;
-}
 
 export class VectorTiles {
   /** The pool its tasks run on */
@@ -67,6 +59,8 @@ export class VectorTiles {
   private readonly attribution: string | undefined;
   /** Its layers, removed with it */
   private readonly layers = new Set<Layer>();
+  /** Its layers are shown (`setVisible`), those it makes later too */
+  private visible: boolean;
   /** What its layers made in `vectortiles/` use of it */
   private readonly context: VectorTilesContext;
   /** The style once loaded, with its source resolved */
@@ -83,6 +77,7 @@ export class VectorTiles {
   ) {
     const { pool, own } = map.vectorTasks(options.workers);
 
+    this.visible = options.visible ?? true;
     this.pool = pool;
     this.ownPool = own;
     // The workers start and load the vector tiles module while the style downloads, not with the first tile
@@ -165,11 +160,26 @@ export class VectorTiles {
     this.map.icons.addSprites(this.iconPrefix, engineStyle);
   }
 
-  /** Shows all its layers or hides them: hidden, they ask for no new tile */
+  /** Shows its layers or hides them all, those made later too: hidden, they ask for no new tile. A layer hidden by its
+   * own `setVisible` stays hidden when they are shown again */
   setVisible(visible: boolean): void {
+    this.visible = visible;
     this.layers.forEach((layer) => {
-      layer.setVisible(visible);
+      layer.setGroupVisible(visible);
     });
+  }
+
+  getVisible(): boolean {
+    return this.visible;
+  }
+
+  /** A layer just made, hidden with the others if they are, and what is drawn with it */
+  private withVisibility<L extends Layer>(layer: L): L {
+    layer.group.forEach((made) => {
+      if (this.layers.has(made)) made.setGroupVisible(this.visible);
+    });
+
+    return layer;
   }
 
   /** Prefix of the names of its sprites' images among the map's icons */
@@ -208,7 +218,7 @@ export class VectorTiles {
    * 25000); at most `maxTiles` tiles (default 9) and `maxTrees` trees in each (default 30000).
    */
   trees(options: TreesOptions = {}): ModelLayer {
-    return trees(this.context, options);
+    return this.withVisibility(trees(this.context, options));
   }
 
   /**
@@ -218,7 +228,7 @@ export class VectorTiles {
    * them near the ground under the camera, fewer and fewer away from it, at most `maxInstances` drawn (default 15000).
    */
   lamps(options: LampsOptions = {}): ModelLayer {
-    return lamps(this.context, options);
+    return this.withVisibility(lamps(this.context, options));
   }
 
   /**
@@ -229,7 +239,7 @@ export class VectorTiles {
    * `companions`); removed with it
    */
   furniture(options: FurnitureOptions = {}): ModelLayer {
-    return furniture(this.context, options);
+    return this.withVisibility(furniture(this.context, options));
   }
 
   /**
@@ -253,7 +263,9 @@ export class VectorTiles {
    * a road, not its casing, a railway, a path or a tunnel).
    */
   vectors(options: VectorsOptions = {}): VectorLayer {
-    return this.map.placeLayer(new VectorLayer(this.map, this, options), options.before, this.attribution);
+    const layer = this.map.placeLayer(new VectorLayer(this.map, this, options), options.before, this.attribution);
+
+    return this.withVisibility(layer);
   }
 
   /** @internal What it does for vector layer `layer`: its tasks, its 3D buildings, its sprites */
@@ -278,7 +290,7 @@ export class VectorTiles {
       new BasemapLabels(this.context, symbols, options, () => this.vectors({ layers: () => false })),
     );
 
-    return symbols;
+    return this.withVisibility(symbols);
   }
 
   /** Calls `stop` when destroyed or once `layer` is removed, whichever comes first; a removed layer is kept no longer */

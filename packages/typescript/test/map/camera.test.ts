@@ -21,6 +21,23 @@ describe('camera', () => {
     expect(engine.last('fitBounds')).toEqual([[4, 44, 5, 45], { fly: true }]);
   });
 
+  test("a center as MapLibre's objects and a move with its options in one object, as the engine reads them", async () => {
+    const { map, engine } = await create();
+    const flight = { center: { lng: 2.35, lat: 48.85 }, zoom: 12, duration: 500, curve: 1.2 };
+
+    // What these calls take is checked by the types too (`bun run typecheck`)
+    map.flyTo(flight);
+    map.easeTo({ center: { lon: 2.35, lat: 48.85 }, duration: 300 });
+    map.setCamera({ center: { lng: 5, lat: 45 } });
+    expect(engine.last('flyTo')?.[0]).toBe(flight);
+    expect(engine.last('easeTo')?.[0]).toEqual({ center: { lon: 2.35, lat: 48.85 }, duration: 300 });
+
+    // The camera read stays a pair
+    const { center }: { center: [lon: number, lat: number] } = map.getCamera();
+
+    expect(center).toHaveLength(2);
+  });
+
   test('setCamera merges a partial camera; getCamera and getBounds read the engine', async () => {
     const { map } = await create({ center: [1, 2], zoom: 3, pitch: 10, bearing: 20 });
 

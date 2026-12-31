@@ -1065,7 +1065,7 @@
       "api": {
         "keywords": true
       },
-      "doc": "Camera, with the conventions of `MapLibre` (the methods take a `Partial<Camera>`: what is left out stays; in Python\nits fields are keywords, `m.fly_to(center, zoom=16)`). `py_default`: the Python widget's start view (`Map()`, all of\nFrance), not the TypeScript map's default",
+      "doc": "Camera, with the conventions of `MapLibre` (the methods take a `CameraTarget`: what is left out stays; in Python\nits fields are keywords, `m.fly_to(center, zoom=16)`). `py_default`: the Python widget's start view (`Map()`, all of\nFrance), not the TypeScript map's default",
       "fields": [
         {
           "api": {
@@ -1164,6 +1164,15 @@
       ],
       "kind": "struct",
       "name": "CameraCalibration"
+    },
+    {
+      "api": {
+        "alias": "[lon: number, lat: number] | { lng: number; lat: number } | { lon: number; lat: number }"
+      },
+      "doc": "The center a camera is asked for, in degrees: a pair, longitude first, or an object as `MapLibre`'s",
+      "fields": [],
+      "kind": "struct",
+      "name": "CameraCenter"
     },
     {
       "api": {
@@ -1290,7 +1299,7 @@
           "params": [
             {
               "api": {
-                "ts": "Partial<Camera>"
+                "ts": "CameraTarget"
               },
               "name": "camera",
               "type": "Camera"
@@ -1310,7 +1319,7 @@
           "params": [
             {
               "api": {
-                "ts": "Partial<Camera>"
+                "ts": "CameraMove"
               },
               "name": "camera",
               "type": "Camera"
@@ -1338,7 +1347,7 @@
           "params": [
             {
               "api": {
-                "ts": "Partial<Camera>"
+                "ts": "CameraMove"
               },
               "name": "camera",
               "type": "Camera"
@@ -1533,6 +1542,66 @@
         }
       ],
       "name": "CameraMethods"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "A camera to move to and how, in one object as `MapLibre`'s (`flyTo({ center, zoom, duration })`); the options are\nread there when they are not given apart. `curve` and `speed` are a flight's (`flyTo`)",
+      "fields": [
+        {
+          "api": {
+            "flatten": true
+          },
+          "doc": "",
+          "name": "target",
+          "type": "CameraTarget"
+        },
+        {
+          "api": {
+            "flatten": true
+          },
+          "doc": "",
+          "name": "flight",
+          "type": "FlyToOptions"
+        }
+      ],
+      "kind": "struct",
+      "name": "CameraMove"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "The camera asked for: what is left out stays as it is",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Where it looks (degrees)",
+          "name": "center",
+          "type": "Option<CameraCenter>"
+        },
+        {
+          "api": {},
+          "doc": "Zoom level",
+          "name": "zoom",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Degrees from straight down, 0 to the map's `maxPitch`",
+          "name": "pitch",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Degrees clockwise from north",
+          "name": "bearing",
+          "type": "Option<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "CameraTarget"
     },
     {
       "api": {
@@ -2415,6 +2484,30 @@
       ],
       "kind": "struct",
       "name": "CrsGridOptions"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "The options of `map.addCustomLayer`",
+      "fields": [
+        {
+          "api": {
+            "flatten": true
+          },
+          "doc": "",
+          "name": "placement",
+          "type": "Placement"
+        },
+        {
+          "api": {},
+          "doc": "Shown (default true); `setVisible` after",
+          "name": "visible",
+          "type": "Option<bool>"
+        }
+      ],
+      "kind": "struct",
+      "name": "CustomLayerOptions"
     },
     {
       "api": {
@@ -14190,6 +14283,49 @@
       ],
       "kind": "struct",
       "name": "VectorTilesMask"
+    },
+    {
+      "api": {
+        "interface": true,
+        "types": "style/style.ts: Style"
+      },
+      "doc": "The options of `map.vectorTiles`",
+      "fields": [
+        {
+          "api": {
+            "ts": "string | Style"
+          },
+          "doc": "A style URL or object (default OpenFreeMap's Positron)",
+          "name": "style",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {},
+          "doc": "Workers preparing the tiles (default cores - 1, 1 to 4). The vector tiles of a map share its workers (and the\nsource tiles they keep); another count gives these tiles workers of their own",
+          "name": "workers",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Credits of the tiles, shown while its vector layers are on the map (default: OpenFreeMap's for its styles, the\nIGN's for PLAN.IGN's)",
+          "name": "attribution",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "Its layers shown (default true); `setVisible` after",
+          "name": "visible",
+          "type": "Option<bool>"
+        },
+        {
+          "api": {},
+          "doc": "@internal The style's `fill-extrusion` layers drawn as flat fills in their color: the map's basemap, a backdrop",
+          "name": "flat_buildings",
+          "type": "Option<bool>"
+        }
+      ],
+      "kind": "struct",
+      "name": "VectorTilesOptions"
     },
     {
       "api": {

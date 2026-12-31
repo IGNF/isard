@@ -55,6 +55,8 @@ export abstract class ProjectedImageBase extends Layer {
 export abstract class VideoBase extends Layer {
   /** The video element: the page's, or the one made for the URL */
   readonly element: HTMLVideoElement;
+  /** Its metadata was given (`setKlvBytes`): what a URL still being read brings is no longer waited for */
+  #klvGiven = false;
 
   /** @internal */
   constructor(map: GeoMap, { video, klv }: VideoOptions) {
@@ -65,10 +67,13 @@ export abstract class VideoBase extends Layer {
     if (typeof klv === 'string') {
       fetchOk(klv)
         .then((response) => response.arrayBuffer())
-        .then((bytes) => this.setKlvBytes(bytes))
-        .catch((error: unknown) =>
-          map.failed(error, { layer: this, url: klv }, (e) => console.warn('isard: video metadata', e)),
-        );
+        .then((bytes) => {
+          if (!this.#klvGiven) this.setKlvBytes(bytes);
+        })
+        .catch((error: unknown) => {
+          if (this.#klvGiven) return;
+          map.failed(error, { layer: this, url: klv }, (e) => console.warn('isard: video metadata', e));
+        });
     }
   }
 
@@ -98,6 +103,7 @@ export abstract class VideoBase extends Layer {
 
   /** @internal Its metadata given to the engine: the camera at the video's time */
   protected klvBytesChanged(bytes: ArrayBuffer | Uint8Array | undefined): void {
+    this.#klvGiven = true;
     if (bytes !== undefined) this.sendTime();
   }
 

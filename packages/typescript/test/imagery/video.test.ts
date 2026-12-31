@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test';
 import { mapHarness } from '../shared/map-harness.ts';
 
-const { create, loseDevice, restoreDevice } = await mapHarness();
+const { create, fetchMock, loseDevice, restoreDevice } = await mapHarness();
 
 /** A video element of the page: its size, its listeners, a frame callback run by hand */
 const fakeVideo = () => {
@@ -36,6 +36,25 @@ describe('videos in the scene', () => {
     expect(callbacks).toHaveLength(1);
     expect(listeners.size).toBe(0);
     expect(shown.removed).toBe(true);
+  });
+
+  test('metadata given while its URL is read: the URL brings nothing more, nor its failure', async () => {
+    const { map, engine } = await create();
+    const { video } = fakeVideo();
+    const told: unknown[] = [];
+    const klv = new Uint8Array([1]);
+
+    map.on('error', (event) => told.push(event));
+    for (const status of [200, 404]) {
+      fetchMock.mockImplementationOnce(async () => new Response(new Uint8Array([2]), { status }));
+
+      const shown = map.addVideo({ video: video as unknown as HTMLVideoElement, klv: 'https://t.test/a.klv' });
+
+      shown.setKlvBytes(klv);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      expect(engine.last('setSceneImageKlv')?.[1]).toBe(klv);
+    }
+    expect(told).toEqual([]);
   });
 
   test("from its KLV metadata: its bytes read by the engine, which takes each frame's camera from them at the video's time", async () => {

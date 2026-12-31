@@ -21,7 +21,7 @@ import {
 import type { LayerHandles } from '../generated/react/components.tsx';
 import type { Layer as LayerHandle } from '../layers/layers.ts';
 import type { LayerSpec } from '../map.ts';
-import { MapContext, SwipeContext, useRank } from './context.ts';
+import { MapContext, SwipeContext, tellRefusal, useRank } from './context.ts';
 
 export type LayerType = LayerSpec['type'];
 
@@ -37,8 +37,12 @@ export type LayerProps<P = Record<string, unknown>, T extends LayerType = LayerT
 };
 
 interface Mounted {
-  layer: LayerHandle;
-  spec: BoundLayerSpec;
+  /** Undefined while the map refuses its description */
+  layer: LayerHandle | undefined;
+  /** The description the layer follows */
+  spec: BoundLayerSpec | undefined;
+  /** The last description, refused by the map: not given again until it changes */
+  refused?: BoundLayerSpec | undefined;
   order: number;
 }
 
@@ -55,59 +59,57 @@ const LayerComponent = forwardRef<LayerHandle | undefined, Omit<LayerProps, 'ref
   latest.current = { spec, order, onLayer };
   useImperativeHandle(ref, () => layer, [layer]);
 
-  // Added once the map is there, removed when unmounted (or when the map goes)
+  // Watched once the map is there: the effect below adds the layer; removed when unmounted (or when the map goes)
   useEffect(() => {
     if (!binding) return;
 
-    const { spec, order, onLayer } = latest.current;
-    const created = addBoundLayer(binding.map, spec);
-
-    binding.order.place(created, order, { rank });
-    mounted.current = { layer: created, spec, order };
-    swipe?.set(created);
-    setLayer(created);
-    onLayer?.(created as never);
+    mounted.current = { layer: undefined, spec: undefined, order: latest.current.order };
 
     return () => {
-      const current = mounted.current;
+      const layer = mounted.current?.layer;
 
       mounted.current = undefined;
-      if (!current) return;
-      binding.order.remove(current.layer);
-      swipe?.unset(current.layer);
-      if (binding.map.hasLayer(current.layer)) current.layer.remove();
+      if (!layer) return;
+      binding.order.remove(layer);
+      swipe?.unset(layer);
+      if (binding.map.hasLayer(layer)) layer.remove();
     };
-  }, [binding, swipe, rank]);
+  }, [binding, swipe]);
 
-  // Each render: what changed sent, or the layer made anew in its place
+  // Each render: the layer added, what changed sent, or the layer made anew in its place. A description the map refuses
+  // is told as the layer's failure, the layer left as it was
   useEffect(() => {
     const current = mounted.current;
 
     if (!binding || !current) return;
 
-    const change = layerChange(current.spec, spec);
+    const { map } = binding;
+    const old = current.layer;
+    const change = current.spec ? layerChange(current.spec, spec) : { rebuild: true as const };
+    const refusedAlready = current.refused !== undefined && !layerChange(current.refused, spec);
 
-    current.spec = spec;
-    if (change?.rebuild) {
-      const old = current.layer;
-      const fresh = rebuildBoundLayer(binding.map, old, spec);
+    if (!change) current.refused = undefined;
+    else if (!refusedAlready) {
+      const done = tellRefusal(map, { layer: old }, () => {
+        if (!change.rebuild) applyLayerChange(old as LayerHandle, spec, change);
+        else current.layer = old ? rebuildBoundLayer(map, old, spec) : addBoundLayer(map, spec);
+      });
 
-      binding.order.place(fresh, order, { old });
-      swipe?.unset(old);
-      swipe?.set(fresh);
-      current.layer = fresh;
-      current.order = order;
-      setLayer(fresh);
-      latest.current.onLayer?.(fresh as never);
-
-      return;
+      current.refused = done ? undefined : spec;
+      if (done) current.spec = spec;
     }
 
-    if (change) applyLayerChange(current.layer, spec, change);
-    if (current.order !== order) {
-      current.order = order;
-      binding.order.place(current.layer, order, { old: current.layer });
-    }
+    const { layer } = current;
+
+    if (!layer) return;
+    if (layer !== old) {
+      binding.order.place(layer, order, old ? { old } : { rank });
+      if (old) swipe?.unset(old);
+      swipe?.set(layer);
+      setLayer(layer);
+      latest.current.onLayer?.(layer as never);
+    } else if (current.order !== order) binding.order.place(layer, order, { old: layer });
+    current.order = order;
   });
 
   return null;

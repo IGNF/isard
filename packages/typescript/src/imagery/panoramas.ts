@@ -94,13 +94,19 @@ export abstract class PanoramasBase extends Layer {
     super(map);
     this.#map = map;
     this.#backgroundDistance = options.backgroundDistance ?? 1000;
+
+    let failedUrl: string | undefined;
+    const failed = (url: string) => {
+      failedUrl ??= url;
+    };
+
     // 360° photos at once, a vehicle's once its files are read
     this.#read = options.photos
       ? Promise.resolve(this.#take(photoPanoramas(map, options.photos)))
-      : map.track(calibratedPanoramas(map, options)).then((read) => this.#take(read));
+      : map.track(calibratedPanoramas(map, options, failed)).then((read) => this.#take(read));
     // Told once here; `ready` rejects with it for whoever waits
     this.#read.catch((error: unknown) =>
-      map.failed(error, { layer: this, url: options.orientationsUrl }, (e) => console.warn('isard: panoramas', e)),
+      map.failed(error, { layer: this, url: failedUrl }, (e) => console.warn('isard: panoramas', e)),
     );
     this.whenRemoved.push(() => {
       this.#shown++;
@@ -411,10 +417,12 @@ const photoPanoramas = (
   };
 };
 
-/** A vehicle's panoramas: their positions and attitudes, the calibration of their cameras, read from their files */
+/** A vehicle's panoramas: their positions and attitudes, the calibration of their cameras, read from their files;
+ * `failed` is told the URL of a file that could not be downloaded or read */
 const calibratedPanoramas = async (
   map: GeoMap,
   options: PanoramaOptions,
+  failed: (url: string) => void,
 ): Promise<{ list: Panorama[]; source: PanoramaSource }> => {
   const { url, orientationsUrl, calibrationUrl } = options;
 
@@ -422,9 +430,18 @@ const calibratedPanoramas = async (
     throw new Error('isard: panoramas take photos, or url, orientationsUrl and calibrationUrl');
   }
 
-  const text = async (src: string) => (await fetchOk(src)).text();
-  const [orientations, calibrations] = await Promise.all([text(orientationsUrl), text(calibrationUrl)]);
-  const read = readPanoramaOrientations(orientations);
+  const file = async <T>(src: string, parse: (text: string) => T): Promise<T> => {
+    try {
+      return parse(await (await fetchOk(src)).text());
+    } catch (error) {
+      failed(src);
+      throw error;
+    }
+  };
+  const [read, cameras] = await Promise.all([
+    file(orientationsUrl, readPanoramaOrientations),
+    file(calibrationUrl, readPanoramaCalibrations),
+  ]);
   // Any CRS the geodesy module knows: built in, registered by a proj4 definition or computed by the application
   const crs = options.crs ?? read.crs;
   // Their positions back to longitudes and latitudes, and their grid's north there, by the geodesy module
@@ -435,7 +452,6 @@ const calibratedPanoramas = async (
   const gridNorths = Float64Array.from(read.panoramas, (_, i) => gridNorth(crs, lonLatOf(i)));
   // Ten numbers each: the heading from true north, then the frame to east, north, up
   const frames = panoramasToTrueNorth(new Float64Array(read.panoramas.flatMap((p) => p.attitude)), gridNorths);
-  const cameras = readPanoramaCalibrations(calibrations);
   const camerasJson = JSON.stringify(cameras);
   // Altitudes above the geoid (NGF-IGN69) in Lambert-93 and the CC zones, as a point cloud's
   const geoid = options.geoid ?? geoidByDefault(crs);

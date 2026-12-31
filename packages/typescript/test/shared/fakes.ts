@@ -100,7 +100,13 @@ export class FakeEngine {
     });
     FakeEngine.failNext.clear();
 
+    // The engine refuses a style whose color is none (`FeatureStyle::parse`)
+    const readStyle = (style: string) => {
+      if (style.includes('"nocolor"')) throw new Error('isard: color: "nocolor" is not a CSS color');
+    };
     const own: Record<string, (...args: never[]) => unknown> = {
+      styleFeatures: (_id: number, _kind: string, style: string) => readStyle(style),
+      checkFeatureStyle: (_kind: string, style: string) => readStyle(style),
       gpuDevice: () => this.device,
       // The engine reads it and refuses a color that is not a text (`Atmosphere::from_json`)
       setAtmosphere: (atmosphere?: { skyColor?: unknown }) => {

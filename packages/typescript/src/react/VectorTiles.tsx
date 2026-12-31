@@ -12,10 +12,16 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { VectorTiles as VectorTilesHandle, VectorTilesOptions } from '../cartography/vectortiles.ts';
+import type { VectorTiles as VectorTilesHandle } from '../cartography/vectortiles.ts';
 import type { SymbolLayer } from '../generated/cartography/symbols.ts';
 import type { ModelLayer } from '../generated/city/models.ts';
-import type { FurnitureOptions, LabelsOptions, LampsOptions, TreesOptions } from '../generated/types.ts';
+import type {
+  FurnitureOptions,
+  LabelsOptions,
+  LampsOptions,
+  TreesOptions,
+  VectorTilesOptions,
+} from '../generated/types.ts';
 import type { Layer as LayerHandle } from '../layers/layers.ts';
 import { MapContext, useStableOptions, VectorTilesContext } from './context.ts';
 
@@ -29,29 +35,34 @@ export interface VectorTilesProps extends VectorTilesOptions {
 }
 
 const VectorTilesComponent = forwardRef<VectorTilesHandle | undefined, Omit<VectorTilesProps, 'ref'>>(
-  function VectorTiles({ children, onTiles, ...options }, ref) {
+  function VectorTiles({ children, onTiles, visible = true, ...options }, ref) {
     const binding = useContext(MapContext);
     const stable = useStableOptions(options);
-    const latest = useRef(onTiles);
+    const latest = useRef({ onTiles, visible });
     const [tiles, setTiles] = useState<VectorTilesHandle>();
 
-    latest.current = onTiles;
+    latest.current = { onTiles, visible };
     useImperativeHandle(ref, () => tiles, [tiles]);
 
     // Made once the map is there, anew when its options change; destroyed with its parts when unmounted
     useEffect(() => {
       if (!binding) return;
 
-      const made = binding.map.vectorTiles(stable);
+      const made = binding.map.vectorTiles({ ...stable, visible: latest.current.visible });
 
       setTiles(made);
-      latest.current?.(made);
+      latest.current.onTiles?.(made);
 
       return () => {
         made.remove();
         setTiles(undefined);
       };
     }, [binding, stable]);
+
+    // Shown or hidden, its tiles kept
+    useEffect(() => {
+      tiles?.setVisible(visible);
+    }, [tiles, visible]);
 
     return <VectorTilesContext.Provider value={tiles}>{children}</VectorTilesContext.Provider>;
   },

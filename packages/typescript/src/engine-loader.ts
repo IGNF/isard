@@ -8,7 +8,7 @@ import { qualitySettings } from './generated/map/module.ts';
 import type { MapModel } from './generated/wasm/isard_map.js';
 import type { Camera, Engine } from './generated/wasm/isard_webgpu.js';
 import type { LonLat } from './geodesy/lon-lat.ts';
-import type { GeoMapOptions } from './types.ts';
+import type { CameraCenter, CameraTarget, GeoMapOptions } from './types.ts';
 import { absoluteUrl } from './util/absolute-url.ts';
 import { compileModule } from './util/compile.ts';
 import { touchScreen } from './util/device.ts';
@@ -323,8 +323,11 @@ const standIn = <T extends object>(answers: Partial<T>): T =>
   ) as T;
 
 /** A center as the engine reads it: a pair, or MapLibre's `{ lng, lat }` and `{ lon, lat }` */
-const pairOf = (center: LonLat | { lng?: number; lon?: number; lat: number }): LonLat =>
-  Array.isArray(center) ? center : [center.lng ?? center.lon ?? Number.NaN, center.lat];
+const pairOf = (center: CameraCenter): LonLat => {
+  if (Array.isArray(center)) return center;
+
+  return ['lng' in center ? center.lng : center.lon, center.lat];
+};
 
 /** The engine of a map that has none, destroyed or while its device is lost: every method a no-op returning
  * undefined, but the camera (the last one set: the next engine takes it) and the answers their callers read at once,
@@ -335,7 +338,7 @@ export const destroyedEngine = (camera: Camera): Engine => {
   return standIn<Engine>({
     camera: () => state.camera,
     // What it leaves out (or gives undefined) kept, as the engine's `setCamera`
-    setCamera: ({ center, ...angles }: Partial<Camera>) => {
+    setCamera: ({ center, ...angles }: CameraTarget) => {
       const given = Object.entries(angles).filter(([, value]) => value !== undefined);
 
       state.camera = { ...state.camera, ...Object.fromEntries(given), ...(center && { center: pairOf(center) }) };

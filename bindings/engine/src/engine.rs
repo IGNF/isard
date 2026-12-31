@@ -32,7 +32,7 @@ use wasm_bindgen::prelude::*;
 // exported again from here
 #[wasm_bindgen(typescript_custom_section)]
 const TYPES: &str = r#"
-import type { AnimationOptions, AtmosphereOptions, Camera, CelestialBody, ClipVolume, FirstPersonView, FitBoundsOptions, FitBox, FlyToOptions, Grid, IfcElement, IfcSummary, PointCloudFiles, PointCloudFilesSource } from '../types.js';
+import type { AnimationOptions, AtmosphereOptions, Camera, CameraMove, CameraTarget, CelestialBody, ClipVolume, FirstPersonView, FitBoundsOptions, FitBox, FlyToOptions, Grid, IfcElement, IfcSummary, PointCloudFiles, PointCloudFilesSource } from '../types.js';
 export type { AnimationOptions, Camera, FirstPersonView, FitBoundsOptions, FitBox, FlyToOptions, IfcElement, IfcSummary, PointCloudFiles, PointCloudFilesSource };
 "#;
 
@@ -355,6 +355,15 @@ impl Engine {
     #[wasm_bindgen(js_name = setLayerVisible)]
     pub fn set_layer_visible(&mut self, id: u32, visible: bool) {
         if self.map_view.layered.map.layers.set_visible(id, visible) {
+            (self.map_view.redraw)();
+        }
+    }
+
+    /// Shows or hides a layer with the group it is made by (`VectorTiles.setVisible`), its own visibility kept: drawn
+    /// when both show it
+    #[wasm_bindgen(js_name = setLayerGroupVisible)]
+    pub fn set_layer_group_visible(&mut self, id: u32, visible: bool) {
+        if self.map_view.layered.map.layers.set_group_visible(id, visible) {
             (self.map_view.redraw)();
         }
     }
