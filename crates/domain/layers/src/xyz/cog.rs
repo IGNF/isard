@@ -343,6 +343,8 @@ fn placement(full: &tiff::Directory, pixel_is_point: bool) -> Result<([f64; 2], 
         let &[sx, sy, ..] = full.numbers(tag::PIXEL_SCALE) else {
             return Err("a GeoTIFF without its place (no pixel scale)".to_owned());
         };
+        // A negative height is read as a positive one: as GDAL, which takes the file for north up
+        let sy = sy.abs();
         // Pixel (i, j) stands at (x, y)
         let &[column, row, _, x, y, ..] = full.numbers(tag::TIEPOINT) else {
             return Err("a GeoTIFF without its place (no tie point)".to_owned());

@@ -2,7 +2,7 @@
 //! and halo are drawn by each frame (`LineStyle`); does not know the GPU.
 
 use crate::feature_layers::style::ramp_of;
-use crate::maplibre_style::color::parse_css_color;
+use crate::maplibre_style::color::{css_color, parse_css_color};
 use isard_graphic_engine::scene::stops::Stops;
 use serde::Deserialize;
 
@@ -100,9 +100,23 @@ impl NetworkStyle {
     ///
     /// # Errors
     ///
-    /// The JSON is not a network's style (a field of another type)
+    /// The JSON is not a network's style (a field of another type, a color that is not a CSS color)
     pub fn from_json(json: &str) -> Result<Self, String> {
-        serde_json::from_str(json).map_err(|e| format!("a network's style: {e}"))
+        let style: Self = serde_json::from_str(json).map_err(|e| format!("a network's style: {e}"))?;
+
+        style.check_colors().map_err(|e| format!("a network's style: {e}"))?;
+
+        Ok(style)
+    }
+
+    /// Whether its colors are CSS colors, an error naming the first that is not
+    fn check_colors(&self) -> Result<(), String> {
+        css_color("unreachedColor", &self.unreached_color)?;
+        for (_, css) in self.ramp.iter().flatten() {
+            css_color("ramp", css)?;
+        }
+
+        Ok(())
     }
 
     /// The numbers its lines and halo are drawn by; an unreached color that is not a CSS color is transparent
@@ -230,6 +244,21 @@ mod tests {
         assert_eq!(lines.halo_opacity.to_bits(), 0.4f32.to_bits());
         assert_eq!(lines.unreached, [0.2, 0.4, 0.6, 1.0]);
         assert!(NetworkStyle::from_json(r#"{ "max": "far" }"#).is_err());
+    }
+
+    #[test]
+    fn a_color_that_is_not_one_is_refused_with_its_option() {
+        for json in [
+            r#"{ "unreachedColor": "nocolor" }"#,
+            r##"{ "ramp": [[0, "#fff"], [1, "nocolor"]] }"##,
+        ] {
+            let option = if json.contains("ramp") { "ramp" } else { "unreachedColor" };
+
+            assert_eq!(
+                NetworkStyle::from_json(json).unwrap_err(),
+                format!("a network's style: {option}: \"nocolor\" is not a CSS color")
+            );
+        }
     }
 
     #[test]

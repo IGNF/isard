@@ -17,6 +17,7 @@ import type { Engine } from '../generated/wasm/isard_webgpu.js';
 import { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
 import { absoluteUrl } from '../util/absolute-url.ts';
+import { timeMs } from '../util/time.ts';
 import { isArchiveUrl } from './archives.ts';
 import { cogGrid } from './cog-grid.ts';
 
@@ -280,7 +281,7 @@ const sortedTimes = new WeakMap<RasterTime, Float64Array>();
  * before them all), formatted */
 export const formatTime = (time: RasterTime, now: number): string => {
   const { times, format = isoDay } = time;
-  const sorted = sortedTimes.get(time) ?? Float64Array.from(times ?? [], Number).sort();
+  const sorted = sortedTimes.get(time) ?? Float64Array.from(times ?? [], (at) => timeMs('time: times', at)).sort();
 
   sortedTimes.set(time, sorted);
   return format(new Date(sorted[stepAtOrBefore(sorted, now)] ?? now));

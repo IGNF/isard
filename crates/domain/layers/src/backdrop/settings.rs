@@ -2,7 +2,7 @@
 //! the color of its globe, the atmosphere over the plane (`GeoMapOptions.atmosphere`), their defaults filled in.
 
 use super::{Atmosphere, EARTH_COLOR, HALO, NO_HALO};
-use crate::maplibre_style::color::parse_css_color;
+use crate::maplibre_style::color::css_color;
 use isard_geodesy::body::Body;
 use serde::Deserialize;
 
@@ -170,9 +170,7 @@ impl Atmosphere {
 
 /// The color `css` of `option`, RGB and alpha (0-1); an error naming the option when it is not a CSS color
 fn color(option: &str, css: &str) -> Result<[f32; 4], String> {
-    parse_css_color(css)
-        .map(|color| color.0.map(|channel| channel as f32))
-        .ok_or_else(|| format!("{option}: \"{css}\" is not a CSS color"))
+    css_color(option, css).map(|color| color.0.map(|channel| channel as f32))
 }
 
 /// The color `css` of `option`, its alpha dropped

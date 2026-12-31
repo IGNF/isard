@@ -91,6 +91,18 @@ export abstract class Layer {
     }
   }
 
+  /** @internal Sends the settings of the layer just added to the engine as `id`: one refused, it is taken off again */
+  protected withSettings(engine: Engine, id: number, send: () => void): number {
+    try {
+      send();
+    } catch (error) {
+      engine.removeLayer(id);
+      throw error;
+    }
+
+    return id;
+  }
+
   /** @internal Layers drawn with this one, removed and moved with it (the conifers of a basemap's trees) */
   readonly companions: Layer[] = [];
 
@@ -148,6 +160,19 @@ export abstract class Layer {
     this.map.moveLayers(this.group, other);
   }
 }
+
+/** @internal The layers `option` names, checked: a layer's id in Python or in a description is not the layer */
+export const layersGiven = (option: string, layers: readonly Layer[]): readonly Layer[] => {
+  const other = layers.findIndex((layer) => typeof layer?.id !== 'number');
+
+  if (other >= 0) {
+    throw new TypeError(
+      `isard: ${option}: the layers themselves expected (what add… returned), "${layers[other]}" given`,
+    );
+  }
+
+  return layers;
+};
 
 /** @internal Sends the raster draped on 3D layer `id` (3D Tiles, extrusions): none until its raster is on the map */
 export const sendDrape = (engine: Engine, id: number, drape: Drape | undefined): void => {

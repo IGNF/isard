@@ -281,6 +281,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - Python: `set_data` and `remove` raise `KeyError` for an unknown id and `TypeError` for a handle, where they did
   nothing. `ref(…)` to a name isard does not export is an error. A Python function as a layer's option is a `TypeError`
   (`prop` or `js` instead), and `values` with data the page holds a `ValueError`: both were ignored.
+- **What was ignored is an error, told at the call**: `map.on` with an event the map does not have (`'load'`) or a
+  listener that is no function, `data` that is no GeoJSON (a URL: `map.load`), a `before` that is not on the map, a
+  camera's `center` that is no position, a date's text that is none, `GeoMap.create` without its element, and a color
+  that is not a CSS color in a style, a ramp or `background` (drawn black before).
 
 ### Added
 
@@ -400,6 +404,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   for three bands of integers.
 
 - The examples *3D Tiles in Draco* and, with both grids side by side, *Lambert-93*.
+- A geometry alone is a layer's `data`, as GeoJSON allows. `GeoMap.create` takes an element's `id`. The camera reads
+  `center: { lng, lat }` and `flyTo({ center, zoom, duration })` as MapLibre writes them.
 
 ### Changed
 
@@ -1155,6 +1161,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - Military symbols whose fields change with each `setData` no longer fill the icon atlas: an image no point has any more
   is removed. An image replaced (`addImage`) or removed (`removeImage`) gives its place back once no label draws it.
 - A worker that read a very large file is stopped once idle, and its memory freed; the next task starts another.
+- A date in a JSON description (`time`, `sun: { date }`, a raster's `times`, a model's path) is read from its text:
+  `GeoMap.create(element, JSON.parse(JSON.stringify(map.toSpec())))` opens at the same time, under the same sun.
+- After `map.destroy()`, `setTime`, `getTime`, `play`, `setSun` and `setQuality` no longer throw a WebAssembly error,
+  nor does a map destroyed by one of its own listeners; adding a layer throws `isard: the map was destroyed`.
+- `gestures` changed in React or by `map.setSpec` is taken.
+- A layer whose first style is refused is not left drawn, and a refused `setStyle` leaves the style as it was.
+- Python: a layer's id given where the layer is expected (`set_swipe(layers=…)`, `before=…`) raises `TypeError`.
 
 ## [2.38.1] - 2026-11-23
 

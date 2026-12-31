@@ -18,8 +18,8 @@ off(); // stops listening
 | `render` | a frame was drawn | `{ ms }`: the engine's time |
 | `idle` | everything in view is loaded and drawn | |
 | `time` | the map's time changed, or its clock started or stopped ([Time](./time)) | `{ time, playing }` |
-| `quality` | `quality: 'auto'` stepped a level down ([performance](./performance#quality)) | `{ quality }` |
-| `clipvolume` | the clipping volume changed, by its handles or by the page | |
+| `quality` | the quality changed, by `setQuality` or stepped down by `'auto'` ([performance](./performance#quality)) | `{ quality }` |
+| `clipvolume` | the clipping volume moved or was sized by its handles (`setClipVolume` does not send it) | |
 | `gpulost` | the WebGPU device was lost (a phone taking its memory back) and the map made again, lighter, once the new device is there; `restored` false when the browser gives none, the map then blank ([devices](./devices#a-gpu-device-lost)) | `{ reason, message, losses, restored }` |
 
 `point` is in CSS pixels from the top left of the map; `lonLat` is the ground under it, on the relief itself, and

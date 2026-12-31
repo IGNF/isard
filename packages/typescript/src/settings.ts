@@ -25,7 +25,7 @@ import type {
   Projection,
 } from './types.ts';
 import { absoluteUrl } from './util/absolute-url.ts';
-import { parseCssColor } from './util/color.ts';
+import { colorOf } from './util/color.ts';
 import { touchScreen } from './util/device.ts';
 import { askAgainOf } from './util/fetch.ts';
 import { requestRules, sendRules } from './util/requests.ts';
@@ -112,9 +112,9 @@ export const terrainSettings = (terrain: boolean | TerrainModel | TerrainOptions
   return { options: JSON.stringify(given), fileGrids, attributions: [] };
 };
 
-/** A CSS color to RGB 0-1 (its alpha dropped); black if unknown */
-export const rgb = (color: string): [r: number, g: number, b: number] => {
-  const [r, g, b] = parseCssColor(color) ?? [0, 0, 0, 1];
+/** A CSS color to RGB 0-1 (its alpha dropped); an error naming `option` for what is not one */
+export const rgb = (color: string, option = 'background'): [r: number, g: number, b: number] => {
+  const [r, g, b] = colorOf(option, color);
 
   return [r, g, b];
 };

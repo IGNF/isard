@@ -5,7 +5,9 @@
 
 import { TaskPool } from './decoding/task-pool.ts';
 import { qualitySettings } from './generated/map/module.ts';
+import type { MapModel } from './generated/wasm/isard_map.js';
 import type { Camera, Engine } from './generated/wasm/isard_webgpu.js';
+import type { LonLat } from './geodesy/lon-lat.ts';
 import type { GeoMapOptions } from './types.ts';
 import { absoluteUrl } from './util/absolute-url.ts';
 import { compileModule } from './util/compile.ts';
@@ -365,38 +367,55 @@ export const startTaskPool = (
     tiles?.keptMegabytes,
   );
 
+/** An object of a module in the place of one that is gone: every method a no-op returning undefined, but `answers` */
+const standIn = <T extends object>(answers: Partial<T>): T =>
+  new Proxy(
+    {},
+    {
+      // `then`: not a promise, an `async` function may return it
+      get: (_, name) => (name === 'then' ? undefined : (Reflect.get(answers, name) ?? (() => undefined))),
+    },
+  ) as T;
+
+/** A center as the engine reads it: a pair, or MapLibre's `{ lng, lat }` and `{ lon, lat }` */
+const pairOf = (center: LonLat | { lng?: number; lon?: number; lat: number }): LonLat =>
+  Array.isArray(center) ? center : [center.lng ?? center.lon ?? Number.NaN, center.lat];
+
 /** The engine of a map that has none, destroyed or while its device is lost: every method a no-op returning
  * undefined, but the camera (the last one set: the next engine takes it) and the answers their callers read at once,
  * empty: a method whose result is indexed or walked without a test needs its own here */
 export const destroyedEngine = (camera: Camera): Engine => {
   const state = { camera };
-  const answers: Partial<Engine> = {
+
+  return standIn<Engine>({
+    camera: () => state.camera,
+    // What it leaves out (or gives undefined) kept, as the engine's `setCamera`
+    setCamera: ({ center, ...angles }: Partial<Camera>) => {
+      const given = Object.entries(angles).filter(([, value]) => value !== undefined);
+
+      state.camera = { ...state.camera, ...Object.fromEntries(given), ...(center && { center: pairOf(center) }) };
+    },
     bounds: () => [-180, -85, 180, 85],
     memory: () => new Float64Array(),
     gpuTimings: () => new Float64Array(),
     stats: () => [],
     // What stands behind the camera: a `Panel` hides
     localMatrix: () => new Float32Array(16),
-  };
+  });
+};
 
-  return new Proxy(
-    {},
-    {
-      get: (_, name) => {
-        // Not a promise: an `async` function may return it
-        if (name === 'then') return undefined;
-        if (name === 'camera') return () => state.camera;
-        if (name === 'setCamera') {
-          // What it leaves out (or gives undefined) kept, as the engine's `setCamera`
-          return (camera: Partial<Camera>) => {
-            const given = Object.entries(camera).filter(([, value]) => value !== undefined);
+/** The map kept across the engines (`MapModel`) once its map is destroyed: its time, its clock and its quality as they
+ * were, every change without effect */
+export const destroyedModel = (model: MapModel): MapModel => {
+  const [time, clock, quality] = [model.timeMs(), model.clock(), model.quality()];
 
-            state.camera = { ...state.camera, ...Object.fromEntries(given) };
-          };
-        }
-
-        return Reflect.get(answers, name) ?? (() => undefined);
-      },
-    },
-  ) as Engine;
+  return standIn<MapModel>({
+    time: () => new Date(time),
+    timeMs: () => time,
+    clock: () => clock,
+    playing: () => false,
+    quality: () => quality,
+    ids: () => new Uint32Array(),
+    sunLight: () => new Float64Array(),
+  });
 };

@@ -87,12 +87,30 @@ def _table(value: Any) -> Any:
     return plain(value)
 
 
+#: Options naming layers of the map: what `m.js.add_…` or `m.add_raster` returned, not an id
+LAYER_OPTIONS = {"layers", "other", "before"}
+
+
+def _refuse_ids(widget: Map, value: Any, key: str) -> None:
+    """An error for the id of one of the widget's layers where the page expects the layer. Another text passes (a WMS's
+    `layers`)"""
+    ids = {layer["id"] for layer in widget.layers}
+    for item in value if isinstance(value, (list, tuple)) else [value]:
+        if isinstance(item, str) and item in ids:
+            raise TypeError(
+                f"isard: {key}: {item!r} is a layer's id, the layer itself is expected: add it by m.js.add_…, "
+                "which returns it"
+            )
+
+
 def to_js(widget: Map, value: Any, key: str | None = None) -> Any:
     """A Python value as the page reads it: the map and its objects as handles, dates, functions as callbacks, frames
     as GeoJSON, columns as lists; the keys of options in camelCase (not those of data). A `datetime` without a time zone
     is taken in UTC, whatever the kernel's: a notebook gives the same map on every machine"""
     from ._map import Map
 
+    if key in LAYER_OPTIONS:
+        _refuse_ids(widget, value, key)
     if isinstance(value, Map):
         return {"$handle": "map"}
     if isinstance(value, JsObject):

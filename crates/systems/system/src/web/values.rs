@@ -39,12 +39,14 @@ pub fn number(value: &JsValue, key: &str) -> Option<f64> {
     get(value, key).as_f64()
 }
 
-/// A time given as a `Date` or as ms since 1970; None for an invalid `Date` or what is not a finite number
+/// A time given as a `Date`, as ms since 1970, or as text (what `JSON.stringify` writes of a `Date`); None for an invalid
+/// `Date`, a text that is no date, or what is not a finite number
 #[must_use]
 pub fn milliseconds(value: &JsValue) -> Option<f64> {
     value
         .as_f64()
         .or_else(|| value.dyn_ref::<Date>().map(Date::get_time))
+        .or_else(|| value.as_string().map(|text| Date::parse(&text)))
         .filter(|time| time.is_finite())
 }
 

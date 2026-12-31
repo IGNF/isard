@@ -25,6 +25,16 @@ describe('events', () => {
     expect(seen).toEqual([1]);
   });
 
+  test('an event the map does not have, or a listener that is none, is refused at the call', async () => {
+    const { map } = await create();
+    const on = map.on.bind(map) as unknown as (...args: unknown[]) => void;
+
+    expect(() => on('load', () => {})).toThrow('once GeoMap.create resolves');
+    expect(() => on('mousemove', () => {})).toThrow("'hover'");
+    expect(() => on('nothing', () => {})).toThrow("no event 'nothing'");
+    expect(() => on('click', 'my-layer', () => {})).toThrow('needs a function');
+  });
+
   test('a listener that throws is reported and does not stop the others', async () => {
     const { map } = await create();
     const error = new Error('listener');

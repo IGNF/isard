@@ -839,9 +839,24 @@ const plainSettingMembers = (s: LayerSetting, on: string): string[] => [
   `  ${s.setter}(${[`${s.param}: ${s.merge ? `Partial<${s.type}>` : s.type}`, ...s.more.map((m) => `${m.name} = ${m.default}`)].join(', ')}): void {`,
   ...told(s.check, s.merge ? `{ ...this.${s.name}, ...${s.param} }` : s.param, on),
   ...sameValue(s),
-  `    this.${s.name} = ${s.merge ? `{ ...this.${s.name}, ...${s.param} }` : s.param};`,
-  ...s.more.map((m) => `    this.${m.name} = ${m.name};`),
-  `    if (this.id >= 0) ${sent(s, 'this.map.engine', 'this.id', settingValues(s))};`,
+  ...(s.merge
+    ? [
+        `    const before = this.${s.name};`,
+        '',
+        `    this.${s.name} = { ...before, ...${s.param} };`,
+        '    try {',
+        `      if (this.id >= 0) ${sent(s, 'this.map.engine', 'this.id', settingValues(s))};`,
+        '    } catch (error) {',
+        '      // Refused: the one drawn stays',
+        `      this.${s.name} = before;`,
+        '      throw error;',
+        '    }',
+      ]
+    : [
+        `    this.${s.name} = ${s.param};`,
+        ...s.more.map((m) => `    this.${m.name} = ${m.name};`),
+        `    if (this.id >= 0) ${sent(s, 'this.map.engine', 'this.id', settingValues(s))};`,
+      ]),
   ...told(s.companion, `this.${s.name}`, on),
   '    this.map.requestRender();',
   '  }',
@@ -1228,6 +1243,14 @@ const queryMembers = (q: LayerQuery): string[] => {
 const mapLayerCreation = (layer: MapLayer): string[] => {
   // The values of its creation: made by its base each time (`values`), or kept from its options
   const creationOf = layer.values ? 'values' : 'this.creation';
+  const sends = [
+    ...layer.entries.flatMap((e) => [
+      `this.${e.name}.forEach((value, name) => {`,
+      `  ${e.convert}(engine, id, name, value);`,
+      '});',
+    ]),
+    ...layer.settings.filter((s) => s.created.length === 0).map((s) => sentOnCreation(s, 'engine', 'id')),
+  ];
 
   return [
     '  /** @internal Added to the engine with the values of its creation, then its settings */',
@@ -1235,14 +1258,13 @@ const mapLayerCreation = (layer: MapLayer): string[] => {
     ...(layer.values ? [`    const values = this.${layer.values}();`] : []),
     `    const id = engine.${layer.add.name}(${layer.creation.map((value) => creationValue(value, creationOf)).join(', ')});`,
     '',
-    ...layer.entries.flatMap((e) => [
-      `    this.${e.name}.forEach((value, name) => {`,
-      `      ${e.convert}(engine, id, name, value);`,
-      '    });',
-    ]),
-    ...layer.settings.filter((s) => s.created.length === 0).map((s) => `    ${sentOnCreation(s, 'engine', 'id')}`),
-    '',
-    '    return id;',
+    ...(sends.length > 0
+      ? [
+          '    return this.withSettings(engine, id, () => {',
+          ...sends.map((line) => `      ${line}`),
+          '    });',
+        ]
+      : ['    return id;']),
     '  }',
     ...(layer.settings.some((s) => s.relink)
       ? [

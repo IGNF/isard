@@ -28,7 +28,7 @@ impl Engine {
         now: f64,
         key: Option<u32>,
     ) -> Result<(), JsError> {
-        let style = FeatureStyle::parse(kind, style).map_err(|e| JsError::new(&e))?;
+        let style = FeatureStyle::parse(kind, style).map_err(|e| JsError::new(&format!("isard: {e}")))?;
 
         for warning in style.unsupported_warnings(&mut self.unsupported) {
             isard_system::platform::warn(&warning);
@@ -83,7 +83,7 @@ impl Engine {
     /// If the style is not JSON
     #[wasm_bindgen(js_name = restyleLayer)]
     pub fn restyle_layer(&mut self, id: u32, style: &str) -> Result<(), JsError> {
-        let change = LayerRestyle::parse(style).map_err(|e| JsError::new(&e))?;
+        let change = LayerRestyle::parse(style).map_err(|e| JsError::new(&format!("isard: {e}")))?;
 
         for warning in change.unsupported_warnings(&mut self.unsupported) {
             isard_system::platform::warn(&warning);

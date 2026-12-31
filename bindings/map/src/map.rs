@@ -71,12 +71,17 @@ pub struct MapModel(Model<Placed>);
 
 #[wasm_bindgen]
 impl MapModel {
-    /// A map without layers nor sun, its clock stopped at `time` (ms since 1970), now if it is not finite (an invalid
-    /// `Date`)
+    /// A map without layers nor sun, its clock stopped at `time` (a `Date`, ms since 1970, a date as text), now without
+    /// one or for an invalid `Date`
+    ///
+    /// # Errors
+    ///
+    /// `time` is a text that is no date
     #[wasm_bindgen(constructor)]
-    #[must_use]
-    pub fn new(time: f64) -> Self {
-        Self(Model::new(if time.is_finite() { time } else { Date::now() }))
+    pub fn new(
+        #[wasm_bindgen(unchecked_param_type = "Date | number | string | undefined")] time: &JsValue,
+    ) -> Result<Self, JsError> {
+        Ok(Self(Model::new(date(time, "time")?.unwrap_or_else(Date::now))))
     }
 
     // ── Layers
@@ -125,16 +130,24 @@ impl MapModel {
 
     // ── Time
 
-    /// Sets the time (a `Date` or ms since 1970), held within the clock's range when it has one; an invalid `Date` or a
-    /// number that is not finite ignored
+    /// Sets the time (a `Date`, ms since 1970, a date as text), held within the clock's range when it has one; an
+    /// invalid `Date` or a number that is not finite ignored
+    ///
+    /// # Errors
+    ///
+    /// `time` is a text that is no date
     #[wasm_bindgen(js_name = setTime)]
-    pub fn set_time(&mut self, #[wasm_bindgen(unchecked_param_type = "Date | number")] time: &JsValue) -> u8 {
-        let Some(time) = values::milliseconds(time) else {
-            return 0;
+    pub fn set_time(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "Date | number | string")] time: &JsValue,
+    ) -> Result<u8, JsError> {
+        let Some(time) = date(time, "time")? else {
+            return Ok(0);
         };
 
         self.0.clock.set(time);
-        self.time_changed()
+
+        Ok(self.time_changed())
     }
 
     /// The time, as a `Date`
@@ -210,10 +223,18 @@ impl MapModel {
     // ── Sun
 
     /// Sets the sun (`SunOptions`), undefined removes it
+    ///
+    /// # Errors
+    ///
+    /// Its `date` is a text that is no date
     #[wasm_bindgen(js_name = setSun)]
-    pub fn set_sun(&mut self, #[wasm_bindgen(unchecked_param_type = "object | undefined")] options: &JsValue) -> u8 {
-        self.0.sun = sun(options);
-        SUN
+    pub fn set_sun(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "object | undefined")] options: &JsValue,
+    ) -> Result<u8, JsError> {
+        self.0.sun = sun(options)?;
+
+        Ok(SUN)
     }
 
     /// The sun's light over `lon`, `lat` (degrees): its azimuth, altitude, shadows' opacity and night; without
@@ -276,7 +297,18 @@ fn rank_of(rank: LayerRank) -> Rank {
     }
 }
 
-/// Times given as `Date`s or ms since 1970, those that are neither left out
+/// The time `option` gives (`values::milliseconds`), None without one; an error naming the option for a text that is no
+/// date
+fn date(value: &JsValue, option: &str) -> Result<Option<f64>, JsError> {
+    match (values::milliseconds(value), value.as_string()) {
+        (None, Some(text)) => Err(JsError::new(&format!(
+            "isard: {option}: \"{text}\" is not a date (a Date, milliseconds or \"2026-06-21T15:00:00Z\" expected)"
+        ))),
+        (time, _) => Ok(time),
+    }
+}
+
+/// Times given as `values::milliseconds` reads them, those that are none left out
 fn times(value: &JsValue) -> Option<Vec<f64>> {
     value
         .dyn_ref::<Array>()
@@ -295,23 +327,23 @@ fn clock_options(options: &JsValue) -> ClockOptions {
 }
 
 /// The page's `SunOptions`; none for undefined
-fn sun(options: &JsValue) -> Option<Sun> {
+fn sun(options: &JsValue) -> Result<Option<Sun>, JsError> {
     if !options.is_object() {
-        return None;
+        return Ok(None);
     }
 
     let azimuth = values::get(options, "azimuth").as_f64();
     let altitude = values::get(options, "altitude").as_f64();
 
-    Some(Sun {
-        date: values::milliseconds(&values::get(options, "date")),
+    Ok(Some(Sun {
+        date: date(&values::get(options, "date"), "sun: date")?,
         clock: values::get(options, "clock").as_bool().unwrap_or(false),
         placed: azimuth
             .zip(altitude)
             .map(|(azimuth, altitude)| SunPosition { azimuth, altitude }),
         opacity: values::get(options, "opacity").as_f64(),
         night: values::get(options, "night").as_f64(),
-    })
+    }))
 }
 
 #[cfg(test)]

@@ -15,7 +15,8 @@ import type {
 } from '../generated/types.ts';
 import type { Engine } from '../generated/wasm/isard_webgpu.js';
 import { absoluteUrl } from '../util/absolute-url.ts';
-import { parseColor } from '../util/color.ts';
+import { colorOf } from '../util/color.ts';
+import { timeMs } from '../util/time.ts';
 import type { Feature } from '../util/geojson.ts';
 
 /** The numbers of instances for the engine: longitude, latitude, altitude, heading, pitch, roll, scale */
@@ -42,7 +43,7 @@ const pathNumbers = (instances: readonly ModelInstance[]) => {
 
   return {
     indices: Uint32Array.from(moving.map(({ i }) => i)),
-    times: Float64Array.from(moving.flatMap(({ times }) => times.map(Number))),
+    times: Float64Array.from(moving.flatMap(({ times }) => times.map((time) => timeMs('path: times', time)))),
     points: Float64Array.from(
       moving.flatMap(({ points }) => points.flatMap(([lon = 0, lat = 0, altitude = 0]) => [lon, lat, altitude])),
     ),
@@ -143,7 +144,7 @@ export const sendInstances = (
 
 /** @internal The glow to engine `engine`'s layer `id`: its height and linear color; none as a height that is not a number */
 export const sendGlow = (engine: Engine, id: number, glow: ModelGlow | undefined): void => {
-  const [r = 0, g = 0, b = 0] = glow ? parseColor(glow.color) : [];
+  const [r = 0, g = 0, b = 0] = glow ? colorOf('glow: color', glow.color) : [];
 
   engine.setModelGlow(id, glow ? glow.from : Number.NaN, r, g, b);
 };
@@ -151,7 +152,7 @@ export const sendGlow = (engine: Engine, id: number, glow: ModelGlow | undefined
 /** @internal The highlight to engine `engine`'s layer `id`: its feature and color (amber by default); none as a feature that is
  * not a number */
 export const sendHighlight = (engine: Engine, id: number, highlight: ModelHighlight | undefined): void => {
-  const [r = 0, g = 0, b = 0] = highlight ? parseColor(highlight.color ?? '#ffb000') : [];
+  const [r = 0, g = 0, b = 0] = highlight ? colorOf('highlight: color', highlight.color ?? '#ffb000') : [];
 
   engine.setModelHighlight(id, highlight ? highlight.feature : Number.NaN, r, g, b);
 };

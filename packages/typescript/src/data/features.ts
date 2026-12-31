@@ -19,7 +19,16 @@ import { Layer } from '../layers/layers.ts';
 import type { Json } from '../style/style.ts';
 import type { LayerHost } from '../types.ts';
 import { parseColor, type Ramp } from '../util/color.ts';
-import type { Feature, FeatureCollection, FeatureData, Geometry, Position, Properties } from '../util/geojson.ts';
+import {
+  type Feature,
+  type FeatureCollection,
+  type FeatureData,
+  type Geometry,
+  givenFeatures,
+  isCollection,
+  type Position,
+  type Properties,
+} from '../util/geojson.ts';
 import { isRecord } from '../util/guards.ts';
 import { report } from '../util/report.ts';
 import {
@@ -69,9 +78,9 @@ export type Styled<T, P = Properties> = T | ((properties: P, index: number) => T
 const reprojected = new WeakMap<object, Feature<unknown>[]>();
 
 export const featuresOf = <P>(data: FeatureData<P>): Feature<P>[] => {
-  if (Array.isArray(data)) return data;
-  if (data.type !== 'FeatureCollection') return [data];
-  if (crsOf(data) === undefined) return data.features;
+  const given = givenFeatures(data);
+
+  if (!isCollection(data) || crsOf(data) === undefined) return given;
 
   const cached = reprojected.get(data) as Feature<P>[] | undefined;
 
@@ -90,10 +99,9 @@ export const featuresOf = <P>(data: FeatureData<P>): Feature<P>[] => {
 export const sourceOf = <P>(
   data: FeatureData<P>,
 ): { features: Feature<P>[]; crs: Crs | ApplicationCrs | undefined } => {
-  if (Array.isArray(data)) return { features: data, crs: undefined };
-  if (data.type !== 'FeatureCollection') return { features: [data], crs: undefined };
+  const features = givenFeatures(data);
 
-  return { features: data.features, crs: projectedCrs(crsOf(data)) };
+  return { features, crs: isCollection(data) ? projectedCrs(crsOf(data)) : undefined };
 };
 
 /** Whether data is a file to read (`{ url | bytes | parts, format }`) */
@@ -389,10 +397,11 @@ export abstract class FeatureLayerBase<
     this.#propertiesSent = undefined;
     this.#identitiesSent = undefined;
     this.#styleSent = undefined;
-    this.sendStyle(engine, id, this.style);
-    if (this.values) this.sendValues(engine, id, this.values);
 
-    return id;
+    return this.withSettings(engine, id, () => {
+      this.sendStyle(engine, id, this.style);
+      if (this.values) this.sendValues(engine, id, this.values);
+    });
   }
 
   /** @internal Adds the geometry to the engine, returns the layer id */

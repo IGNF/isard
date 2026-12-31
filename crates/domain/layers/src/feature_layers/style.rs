@@ -11,7 +11,7 @@
 //! `tests/fixtures/feature-styles.json` holds what each kind of value gives.
 
 use crate::feature_layers::identities::Identities;
-use crate::maplibre_style::color::parse_css_color;
+use crate::maplibre_style::color::{css_color, parse_css_color};
 use crate::maplibre_style::expression::{Compiler, Context, Expression, Name, NoProperties, Properties};
 use crate::maplibre_style::filter::Filter;
 use crate::maplibre_style::json::Json;
@@ -23,7 +23,7 @@ use isard_graphic_engine::renderer::feature_tables::{COLOR, FLOATS, RAMP_TEXELS,
 use isard_graphic_engine::scene::stops::Stops;
 use isard_map::time::dates;
 use isard_map::time::feature_time::{FeatureTime, span, stands_at};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A ramp's texels (`RAMP_TEXELS`, RGBA bytes over its range of values) from its values, in any order, and the CSS
 /// color at each: black for what is not a color
@@ -64,8 +64,8 @@ pub enum Binding<T> {
 
 /// A value of the style read from its JSON and from an expression's result: a color or a size
 pub trait StyleValue: Copy {
-    /// From the JSON of a constant (`"#f00"`, `6`, `[[10, 1], [14, 4]]`)
-    fn of_json(json: &Json) -> Self;
+    /// From the JSON of a constant (`"#f00"`, `6`, `[[10, 1], [14, 4]]`); None for a color that is not one
+    fn of_json(json: &Json) -> Option<Self>;
     /// From what an expression gave
     fn of_value(value: &Value) -> Self;
 }
@@ -79,8 +79,8 @@ fn css(color: &str) -> Rgba {
 }
 
 impl StyleValue for Rgba {
-    fn of_json(json: &Json) -> Self {
-        json.as_str().map_or(BLACK, css)
+    fn of_json(json: &Json) -> Option<Self> {
+        parse_css_color(json.as_str()?).map(|c| c.0.map(|v| v as f32))
     }
 
     fn of_value(value: &Value) -> Self {
@@ -88,20 +88,25 @@ impl StyleValue for Rgba {
     }
 }
 
+/// A size's JSON: a number or zoom stops; 0 for anything else
+fn stops_of(json: &Json) -> Stops {
+    match json {
+        Json::Array(stops) => Stops::of(
+            &stops
+                .iter()
+                .filter_map(|s| match s.as_array()?.as_slice() {
+                    [zoom, value] => Some([zoom.as_f64()?, value.as_f64()?]),
+                    _ => None,
+                })
+                .collect::<Vec<_>>(),
+        ),
+        _ => Stops::constant(json.as_f64().unwrap_or(0.0)),
+    }
+}
+
 impl StyleValue for Stops {
-    fn of_json(json: &Json) -> Self {
-        match json {
-            Json::Array(stops) => Self::of(
-                &stops
-                    .iter()
-                    .filter_map(|s| match s.as_array()?.as_slice() {
-                        [zoom, value] => Some([zoom.as_f64()?, value.as_f64()?]),
-                        _ => None,
-                    })
-                    .collect::<Vec<_>>(),
-            ),
-            _ => Self::constant(json.as_f64().unwrap_or(0.0)),
-        }
+    fn of_json(json: &Json) -> Option<Self> {
+        Some(stops_of(json))
     }
 
     fn of_value(value: &Value) -> Self {
@@ -114,8 +119,8 @@ impl StyleValue for Stops {
 
 /// A value with none as its default: another of the style then stands for it
 impl<T: StyleValue> StyleValue for Option<T> {
-    fn of_json(json: &Json) -> Self {
-        Some(T::of_json(json))
+    fn of_json(json: &Json) -> Option<Self> {
+        T::of_json(json).map(Some)
     }
 
     fn of_value(value: &Value) -> Self {
@@ -135,27 +140,48 @@ fn per_feature(json: &Json) -> Option<&Vec<Json>> {
     json.get("values")?.as_array()
 }
 
+/// A style being read: its expressions compiled, and what its features were given that is not a color
+struct Reading<'a> {
+    style: &'a Json,
+    compiler: Compiler,
+    /// By the name of the style's value, the first text given for a feature that is not a color
+    not_colors: BTreeMap<String, String>,
+}
+
+/// A value given for a color, as the page wrote it
+fn written(json: &Json) -> String {
+    json.as_str().map_or_else(|| format!("{json:?}"), str::to_owned)
+}
+
 impl<T: StyleValue> Binding<T> {
-    /// From the style's JSON; `default` where the style has none, or where its expression or the application's function
-    /// has no value
-    fn of(json: Option<&Json>, default: T, compiler: &mut Compiler) -> Self {
-        match json {
-            None | Some(Json::Null) => Self::Constant(default),
-            Some(json) if is_expression(json) => Self::Expression(compiler.value(json), default),
-            Some(json) => match per_feature(json) {
-                Some(values) => Self::PerFeature(
-                    values
-                        .iter()
-                        .map(|value| match value {
-                            Json::Null => default,
-                            value => T::of_json(value),
-                        })
-                        .collect(),
-                    default,
-                ),
-                None => Self::Constant(T::of_json(json)),
-            },
-        }
+    /// The value `key` of the style; `default` where the style has none, or where its expression or the application's
+    /// function has no value or gives what is not a color. An error for a constant that is not a color: the page's
+    /// mistake, not its data's
+    fn of(reading: &mut Reading<'_>, key: &str, default: T) -> Result<Self, String> {
+        let style = reading.style;
+        let json = match style.get(key) {
+            None | Some(Json::Null) => return Ok(Self::Constant(default)),
+            Some(json) if is_expression(json) => {
+                return Ok(Self::Expression(reading.compiler.value(json), default));
+            }
+            Some(json) => json,
+        };
+        let Some(values) = per_feature(json) else {
+            return T::of_json(json).map(Self::Constant).ok_or_else(|| {
+                // The one sentence of a color that is not one
+                css_color(key, &written(json)).err().unwrap_or_default()
+            });
+        };
+        let not_colors = &mut reading.not_colors;
+        let value_of = |value: &Json| match value {
+            Json::Null => default,
+            value => T::of_json(value).unwrap_or_else(|| {
+                not_colors.entry(key.to_owned()).or_insert_with(|| written(value));
+                default
+            }),
+        };
+
+        Ok(Self::PerFeature(values.iter().map(value_of).collect(), default))
     }
 
     /// Whether every feature has the same value
@@ -230,31 +256,31 @@ impl Look {
     /// The values of the style of a layer of `kind` (`lines`, `circles`, `fills`, `volumes`, `extrusions`), their
     /// defaults those the public API declares (`LineStyle`… in the `api.rs` files, which are not compiled: the test
     /// `feature_layers_style` compares the two)
-    fn of(kind: &str, style: &Json, compiler: &mut Compiler) -> Result<Self, String> {
+    fn of(kind: &str, reading: &mut Reading<'_>) -> Result<Self, String> {
         Ok(match kind {
             "lines" => Self::Line {
-                color: Binding::of(style.get("color"), BLACK, compiler),
-                width: Binding::of(style.get("width"), Stops::constant(1.0), compiler),
+                color: Binding::of(reading, "color", BLACK)?,
+                width: Binding::of(reading, "width", Stops::constant(1.0))?,
             },
             "circles" => Self::Circle {
-                color: Binding::of(style.get("color"), BLACK, compiler),
-                radius: Binding::of(style.get("radius"), Stops::constant(5.0), compiler),
-                stroke_color: Binding::of(style.get("strokeColor"), [1.0; 4], compiler),
-                stroke_width: Binding::of(style.get("strokeWidth"), Stops::constant(0.0), compiler),
+                color: Binding::of(reading, "color", BLACK)?,
+                radius: Binding::of(reading, "radius", Stops::constant(5.0))?,
+                stroke_color: Binding::of(reading, "strokeColor", [1.0; 4])?,
+                stroke_width: Binding::of(reading, "strokeWidth", Stops::constant(0.0))?,
             },
             "fills" => Self::Fill {
-                color: Binding::of(style.get("color"), BLACK, compiler),
+                color: Binding::of(reading, "color", BLACK)?,
             },
             "volumes" => Self::Volume {
-                color: Binding::of(style.get("color"), css("#1c7ed6"), compiler),
-                outline_color: Binding::of(style.get("outlineColor"), None, compiler),
-                outline_width: Binding::of(style.get("outlineWidth"), Stops::constant(1.5), compiler),
+                color: Binding::of(reading, "color", css("#1c7ed6"))?,
+                outline_color: Binding::of(reading, "outlineColor", None)?,
+                outline_width: Binding::of(reading, "outlineWidth", Stops::constant(1.5))?,
             },
             "extrusions" => Self::Extrusion {
-                color: Binding::of(style.get("color"), css("#e4e1dc"), compiler),
+                color: Binding::of(reading, "color", css("#e4e1dc"))?,
                 // Not the public default of 6 metres: a building of unknown height is not drawn, rather than given one
-                height: Binding::of(style.get("height"), Stops::constant(0.0), compiler),
-                base: Binding::of(style.get("base"), Stops::constant(0.0), compiler),
+                height: Binding::of(reading, "height", Stops::constant(0.0))?,
+                base: Binding::of(reading, "base", Stops::constant(0.0))?,
             },
             _ => return Err(format!("no feature layer of kind {kind}")),
         })
@@ -368,25 +394,35 @@ pub struct Ramp {
 
 impl Ramp {
     /// From its stops (`[[value, color], …]`, in any order, linear between them); None without any
-    fn of(json: &Json) -> Option<Self> {
+    ///
+    /// # Errors
+    ///
+    /// One of its colors is not a CSS color
+    fn of(json: &Json) -> Result<Option<Self>, String> {
         let stops: Vec<(f64, &str)> = json
-            .as_array()?
-            .iter()
+            .as_array()
+            .into_iter()
+            .flatten()
             .filter_map(|stop| match stop.as_array()?.as_slice() {
                 [value, color] => Some((value.as_f64()?, color.as_str().unwrap_or_default())),
                 _ => None,
             })
             .collect();
-        let values = stops.iter().map(|stop| stop.0);
-        let min = values.clone().reduce(f64::min)?;
-        let max = values.reduce(f64::max)?;
-        let rgba = ramp_of(stops.iter().copied());
 
-        Some(Self {
-            rgba,
+        for (_, color) in &stops {
+            css_color("ramp", color)?;
+        }
+
+        let values = stops.iter().map(|stop| stop.0);
+        let (Some(min), Some(max)) = (values.clone().reduce(f64::min), values.reduce(f64::max)) else {
+            return Ok(None);
+        };
+
+        Ok(Some(Self {
+            rgba: ramp_of(stops.iter().copied()),
             min: min as f32,
             max: max as f32,
-        })
+        }))
     }
 }
 
@@ -402,13 +438,27 @@ pub struct FeatureStyle {
     pub layer: LayerStyle,
     /// The operators of its expressions isard does not know (they give no value)
     unsupported: BTreeSet<String>,
+    /// By the name of its value, the first text given for a feature that is not a color
+    not_colors: BTreeMap<String, String>,
 }
 
 impl FeatureStyle {
-    /// What to say in the console of the operators isard does not know, those `said` already left out
+    /// What to say in the console: the operators isard does not know, the colors of features that are not one (once for
+    /// each value of the style), those `said` already left out
     #[must_use]
     pub fn unsupported_warnings(&self, said: &mut BTreeSet<String>) -> Vec<String> {
-        warnings_of(&self.unsupported, said)
+        let mut warnings = warnings_of(&self.unsupported, said);
+
+        warnings.extend(
+            self.not_colors
+                .iter()
+                .filter(|(key, _)| said.insert((*key).clone()))
+                .map(|(key, css)| {
+                    format!("isard: {key}: \"{css}\", given for a feature, is not a CSS color: its default drawn")
+                }),
+        );
+
+        warnings
     }
 
     /// From the JSON of a layer's style (`kind`: `lines`, `circles`, `fills`, `extrusions`, `volumes`): the public
@@ -417,11 +467,20 @@ impl FeatureStyle {
     /// function gave)
     ///
     /// # Errors
-    /// If the text is not JSON or the kind is not a feature layer's
+    /// If the text is not JSON, the kind is not a feature layer's, or a color (a constant, the ramp's) is not one
     pub fn parse(kind: &str, text: &str) -> Result<Self, String> {
         let style = json_of(text)?;
-        let mut compiler = Compiler::default();
-        let look = Look::of(kind, &style, &mut compiler)?;
+        let mut reading = Reading {
+            style: &style,
+            compiler: Compiler::default(),
+            not_colors: BTreeMap::new(),
+        };
+        let look = Look::of(kind, &mut reading)?;
+        let Reading {
+            mut compiler,
+            not_colors,
+            ..
+        } = reading;
         let keep = Keep::of(style.get("filter"), &mut compiler);
         let time = style.get("time").filter(|t| t.is_object()).map(|t| FeatureTime {
             start: t.get("start").and_then(Json::as_str).map(str::to_owned),
@@ -435,9 +494,10 @@ impl FeatureStyle {
             look,
             keep,
             time,
-            ramp: style.get("ramp").and_then(Ramp::of),
+            ramp: style.get("ramp").map(Ramp::of).transpose()?.flatten(),
             layer,
             unsupported: compiler.unsupported,
+            not_colors,
         })
     }
 
@@ -520,7 +580,7 @@ fn json_of(text: &str) -> Result<Json, String> {
 
 /// The layer-wide values of a style, those not given at their defaults
 fn layer_style(style: &Json) -> LayerStyle {
-    let opacity = Stops::of_json(style.get("opacity").unwrap_or(&Json::Number(1.0)));
+    let opacity = stops_of(style.get("opacity").unwrap_or(&Json::Number(1.0)));
 
     LayerStyle {
         opacity: [opacity.zooms, opacity.values],
@@ -828,6 +888,50 @@ mod tests {
             Some([255, 255, 0].as_slice())
         );
         assert_eq!(features.set_time(1.6e12), Some([255, 255, 255].as_slice()));
+    }
+
+    #[test]
+    fn a_constant_color_that_is_not_one_is_refused_with_its_option() {
+        for (kind, option) in [
+            ("lines", "color"),
+            ("circles", "color"),
+            ("circles", "strokeColor"),
+            ("fills", "color"),
+            ("volumes", "color"),
+            ("volumes", "outlineColor"),
+            ("extrusions", "color"),
+        ] {
+            let refused = FeatureStyle::parse(kind, &format!(r#"{{ "{option}": "nocolor" }}"#)).expect_err("refused");
+
+            assert_eq!(refused, format!("{option}: \"nocolor\" is not a CSS color"), "{kind}");
+        }
+
+        let ramp = r##"{ "ramp": [[0, "#fff"], [9, "nocolor"]] }"##;
+
+        assert_eq!(
+            FeatureStyle::parse("fills", ramp).expect_err("refused"),
+            "ramp: \"nocolor\" is not a CSS color"
+        );
+    }
+
+    #[test]
+    fn a_feature_s_color_that_is_not_one_is_the_default_and_said_once() {
+        let text = r#"{ "strokeColor": { "values": ["nocolor", "neither", "red"] } }"#;
+        let style = FeatureStyle::parse("circles", text).expect("a style");
+        let mut said = BTreeSet::new();
+
+        assert_eq!(
+            style.unsupported_warnings(&mut said),
+            ["isard: strokeColor: \"nocolor\", given for a feature, is not a CSS color: its default drawn"]
+        );
+        assert!(style.unsupported_warnings(&mut said).is_empty());
+
+        let mut features = StyledFeatures::new(3);
+        let (floats, _) = features.set_style(style, 0.0);
+        let stroke = |feature: usize| &floats[feature * FLOATS + SECOND_COLOR..feature * FLOATS + SECOND_COLOR + 4];
+
+        assert_eq!(stroke(0), [1.0; 4]);
+        assert_eq!(stroke(2), [1.0, 0.0, 0.0, 1.0]);
     }
 
     #[test]

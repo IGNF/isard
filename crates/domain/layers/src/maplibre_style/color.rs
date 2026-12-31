@@ -242,6 +242,15 @@ pub fn parse_css_color(text: &str) -> Option<Color> {
     }
 }
 
+/// The CSS color `option` is given
+///
+/// # Errors
+///
+/// `css` is not a CSS color: the error names the option and what it was given
+pub fn css_color(option: &str, css: &str) -> Result<Color, String> {
+    parse_css_color(css).ok_or_else(|| format!("{option}: \"{css}\" is not a CSS color"))
+}
+
 /// The three channels of a color function, then its alpha if any, from what is between its parentheses: commas between
 /// all of them, or spaces between the channels and a slash before the alpha; None for a mix of the two
 fn color_parts(inside: &str) -> Option<Vec<&str>> {

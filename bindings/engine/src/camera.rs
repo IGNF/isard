@@ -264,24 +264,46 @@ impl Engine {
     }
 }
 
-/// The camera a JavaScript `Partial<Camera>` asks for: what it leaves out (or gives as no number) left out
+/// The center a JavaScript `Partial<Camera>` gives, longitude then latitude; None where it leaves it out. As a pair, or
+/// as MapLibre's `{ lng, lat }` and `{ lon, lat }`
 #[cfg(target_arch = "wasm32")]
-fn camera_request(camera: &JsValue) -> CameraRequest {
+fn center_request(camera: &JsValue) -> Result<Option<[f64; 2]>, crate::host::Error> {
     let center = js::get(camera, "center");
-    let coordinate = |i: u32| js_sys::Reflect::get_u32(&center, i).ok().and_then(|v| v.as_f64());
-    let (lon, lat) = if center.is_object() {
-        (coordinate(0), coordinate(1))
-    } else {
-        (None, None)
-    };
 
-    CameraRequest {
-        lon,
-        lat,
+    if center.is_undefined() || center.is_null() {
+        return Ok(None);
+    }
+
+    js::number(&center, "lng")
+        .or_else(|| js::number(&center, "lon"))
+        .zip(js::number(&center, "lat"))
+        .map(|(lon, lat)| [lon, lat])
+        .filter(|position| position.iter().all(|x| x.is_finite()))
+        .or_else(|| js::numbers::<2>(&center, "center").ok())
+        .map(Some)
+        .ok_or_else(|| "isard: center: [longitude, latitude] or { lng, lat } expected, in degrees".into())
+}
+
+/// The camera a JavaScript `Partial<Camera>` asks for: what it leaves out (or an angle or a zoom that is no number) left
+/// out
+#[cfg(target_arch = "wasm32")]
+fn camera_request(camera: &JsValue) -> Result<CameraRequest, crate::host::Error> {
+    let center = center_request(camera)?;
+
+    Ok(CameraRequest {
+        lon: center.map(|[lon, _]| lon),
+        lat: center.map(|[_, lat]| lat),
         zoom: js::number(camera, "zoom"),
         pitch: js::number(camera, "pitch"),
         bearing: js::number(camera, "bearing"),
-    }
+    })
+}
+
+/// The options of a move to `camera`: those given, else what `camera` holds itself, as MapLibre's one object
+/// (`flyTo({ center, zoom, duration })`)
+#[cfg(target_arch = "wasm32")]
+fn options_or<'a>(options: &'a JsValue, camera: &'a JsValue) -> &'a JsValue {
+    if options.is_undefined() { camera } else { options }
 }
 
 /// How the JavaScript options animate a move (`AnimationOptions`, `FlyToOptions`, or a number of milliseconds)
@@ -336,11 +358,20 @@ impl Engine {
 
     /// Sets the camera (`GeoMap.setCamera`): what it leaves out kept; stops a flight, leaves a street-level view, and
     /// the camera keeps this center as the relief comes in
+    ///
+    /// # Errors
+    ///
+    /// Throws (to JavaScript) for a center that is no position
     #[wasm_bindgen(js_name = setCamera)]
-    pub fn set_camera(&mut self, #[wasm_bindgen(unchecked_param_type = "Partial<Camera>")] camera: &JsValue) {
-        let pose = camera_request(camera).over(self.map_view.layered.map.nav.pose());
+    pub fn set_camera(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "Partial<Camera>")] camera: &JsValue,
+    ) -> Result<(), crate::host::Error> {
+        let pose = camera_request(camera)?.over(self.map_view.layered.map.nav.pose());
 
         self.move_to(pose, Movement::Jump);
+
+        Ok(())
     }
 
     /// Eases the camera to `camera` (`GeoMap.easeTo`): over `options` ms or its `duration` (default 600), ease-out
@@ -348,16 +379,16 @@ impl Engine {
     ///
     /// # Errors
     ///
-    /// Throws (to JavaScript) what `easing` throws, or when it gives no number
+    /// Throws (to JavaScript) for a center that is no position, and what `easing` throws, or when it gives no number
     #[wasm_bindgen(js_name = easeTo)]
     pub fn ease_to(
         &mut self,
         #[wasm_bindgen(unchecked_param_type = "Partial<Camera>")] camera: &JsValue,
         #[wasm_bindgen(unchecked_param_type = "number | AnimationOptions | undefined")] options: &JsValue,
     ) -> Result<(), crate::host::Error> {
-        let pose = camera_request(camera).over(self.map_view.layered.map.nav.pose());
+        let pose = camera_request(camera)?.over(self.map_view.layered.map.nav.pose());
 
-        self.move_to(pose, animation_request(options)?.ease());
+        self.move_to(pose, animation_request(options_or(options, camera))?.ease());
 
         Ok(())
     }
@@ -366,20 +397,20 @@ impl Engine {
     ///
     /// # Errors
     ///
-    /// Throws (to JavaScript) what `easing` throws, or when it gives no number
+    /// Throws (to JavaScript) for a center that is no position, and what `easing` throws, or when it gives no number
     #[wasm_bindgen(js_name = flyTo)]
     pub fn fly_to(
         &mut self,
         #[wasm_bindgen(unchecked_param_type = "Partial<Camera>")] camera: &JsValue,
         #[wasm_bindgen(unchecked_param_type = "FlyToOptions | undefined")] options: &JsValue,
     ) -> Result<(), crate::host::Error> {
-        let pose = camera_request(camera).over(self.map_view.layered.map.nav.pose());
+        let pose = camera_request(camera)?.over(self.map_view.layered.map.nav.pose());
         let movement = self
             .map_view
             .layered
             .map
             .nav
-            .flight_movement(animation_request(options)?);
+            .flight_movement(animation_request(options_or(options, camera))?);
 
         self.move_to(pose, movement);
 
