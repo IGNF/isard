@@ -103,7 +103,8 @@ export class FakeEngine {
     // The engine refuses a style whose color is none (`FeatureStyle::parse`), but for one a function gave a feature
     // alone: drawn in the default, with a warning
     const readStyle = (style: string) => {
-      if (Object.values(JSON.parse(style)).includes('nocolor')) throw new Error('isard: color: "nocolor" is not a CSS color');
+      if (Object.values(JSON.parse(style)).includes('nocolor'))
+        throw new Error('isard: color: "nocolor" is not a CSS color');
     };
     const own: Record<string, (...args: never[]) => unknown> = {
       styleFeatures: (_id: number, _kind: string, style: string) => readStyle(style),

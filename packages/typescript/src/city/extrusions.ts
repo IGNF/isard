@@ -431,7 +431,10 @@ export abstract class ExtrusionLayerBase<P = Properties> extends Layer {
     const style = this.evaluatedStyle(given);
     const waiting = [...this.tiles.values()].filter((tile) => tile.waits).map((tile) => tile.properties);
 
-    engine.checkFeatureStyle('extrusions', styleJson(style, () => undefined, 0));
+    engine.checkFeatureStyle(
+      'extrusions',
+      styleJson(style, () => undefined, 0),
+    );
     waiting.forEach((properties) => {
       styleJson(style, (index) => properties[index], properties.length);
     });
