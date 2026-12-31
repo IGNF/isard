@@ -318,12 +318,6 @@ impl RasterTiles {
         self.stream.failed(node, now);
     }
 
-    /// Whether the last requests for `node`'s tile failed (`Streaming::failed_before`)
-    #[must_use]
-    pub fn failed_before(&self, node: u32) -> bool {
-        self.stream.failed_before(node)
-    }
-
     /// The server of `node`'s tile asked for fewer requests at `now` (ms) (`Streaming::throttled`)
     pub fn throttled(&mut self, node: u32, now: f64) {
         self.stream.throttled(node, now);

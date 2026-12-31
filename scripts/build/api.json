@@ -2681,7 +2681,7 @@
             "required": true,
             "ts": "RasterLayer"
           },
-          "doc": "The raster layer, on the same map (with `ground: false`, on the 3D layers only)",
+          "doc": "The raster layer, on the same map (with `ground: false`, on the 3D layers only); hidden, it is off the 3D layers\ntoo",
           "name": "raster",
           "type": "Page"
         },
@@ -10119,7 +10119,7 @@
             "setting": "visible"
           },
           "async": false,
-          "doc": "Shows the layer or hides it: hidden, it is not drawn, not picked and asks for no new tile; what it holds is kept",
+          "doc": "Shows the layer or hides it: hidden, it is not drawn, not picked and asks for no new tile; what it holds is kept.\nA raster layer it masks (`RasterTilesMask`) is still masked, its tiles still loaded for it; a 3D layer it is\ndraped on (`Drape`) shows without it",
           "export": "set_visible",
           "flags": [],
           "name": "set_visible",
@@ -10430,7 +10430,7 @@
           "api": {
             "ts": "RasterLayer"
           },
-          "doc": "Another raster layer of the map: shown where its tiles are opaque; or, with `range`, by its altitudes. Read at\nthe other layer's own levels, its own mask counted; nothing is shown where the other layer has no tile loaded",
+          "doc": "Another raster layer of the map: shown where its tiles are opaque; or, with `range`, by its altitudes. Read at\nthe other layer's own levels, its own mask counted; nothing is shown where the other layer has no tile loaded.\nThe other layer hidden (`setVisible(false)`) still masks, its tiles loaded for that",
           "name": "raster",
           "type": "Page"
         },

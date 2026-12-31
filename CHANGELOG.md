@@ -410,7 +410,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - `setVisible(visible)` on every layer handle, with the option `visible` at creation: 3D Tiles, models, point clouds,
   rasters, networks, flows, street wind, projected images, videos, panoramas, custom layers (`addCustomLayer`,
   `addThreeLayer`) and `VectorTiles` had none. A hidden layer is not drawn, not picked and asks for no new tile; it keeps
-  what it holds.
+  what it holds. A hidden raster layer still masks the others (`setMask({ raster })`), its tiles loaded for that; it is
+  no longer draped on the 3D layers.
 - `VectorTiles.setVisible` holds for the layers made after it too, and a layer hidden by its own `setVisible` stays
   hidden when they are shown again; `VectorTiles.getVisible()`, and `visible` on `<VectorTiles>` in React.
 - The map's `error` event (`map.on('error')`, `onMapError` in React, `isard-error` on `<isard-map>`): a layer's tiles or
@@ -578,8 +579,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   called again.
 - A layer of `create({ layers })` that cannot be added no longer makes `create` reject: the map is there without it, and
   the `error` event tells it. `map.load` and `map.setSpec` still reject.
-- A raster layer or a relief whose server is down or silent is told once; it was not at all. A 3D Tiles layer or a point
-  cloud is told once too, no longer at each retry.
+- A raster layer or a relief whose server is down or silent is told once; it was not at all. The 3D Tiles, the point
+  clouds, the vector tiles and the features followed are told once too, no longer at each retry. The next failure of the
+  layer is told once something of it has loaded since, a minute later at the earliest.
+- The tiles of a file (COG, PMTiles, MBTiles, GeoPackage, NITF) that cannot be read are told by the `error` event alone,
+  with the reason; the console repeated it.
+- A point cloud's URL refused by `setAllowedOrigins` is told once, by the rule itself, no longer by the layer too; a
+  Virtual Point Cloud that cannot be read is told with its URL.
 - `quality: 'auto'` keeps the map fluid when the GPU is busy with another application too. A slow move is drawn with fewer
   pixels within a second, the still map sharp again; the levels (`'medium'`, `'low'`) come after, and at once when it is
   the page that is slow. It goes back up by itself once the frames are fast: the `'quality'` event also tells a level up.
@@ -600,6 +606,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   removed; they waited for the camera to stop.
 - The street wind downloads its tiles as the other layers do: given up when the server hangs, asked again when it fails
   a moment. One tile that fails no longer loses the whole square, and a style's PMTiles and MBTiles sources are read.
+- The street wind solved without the buildings of a tile that failed is solved again after a pause when the failure may
+  pass (a server down); it kept its streets without them until the view moved.
 - `followWfs` no longer asks for ever what the server refuses (a type name it does not know, HTTP 400) or answers with
   something other than features.
 - `geoplateformeWfs`, and `geoplateforme_wfs` in Python, get every feature from a server that gives fewer in one answer

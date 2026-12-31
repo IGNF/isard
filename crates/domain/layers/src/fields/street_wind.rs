@@ -27,6 +27,7 @@ use isard_graphic_engine::streaming::retry_pause;
 use isard_map::camera::Camera;
 use isard_map::map::layer::FrameScene;
 use isard_rhi::memory::Gpu;
+use isard_system::retry::{AskAgain, ask_again};
 use isard_system::{Clock, Fetch, HostedTasks, IntoBytes, Output, Priority, Task, next_task_id};
 use serde::Deserialize;
 
@@ -53,6 +54,8 @@ pub struct StreetFlows {
     pub east: (Vec<f32>, Vec<f32>),
     /// For the wind towards the north: its east and north velocities
     pub north: (Vec<f32>, Vec<f32>),
+    /// Some of its buildings are missing, a failure that may pass having kept their tile away: to solve again later
+    pub incomplete: bool,
 }
 
 impl StreetWindTask {
@@ -113,7 +116,7 @@ impl StreetWindTask {
 /// A task run (`input`: `StreetWindTask::to_bytes`): the style loaded for its vector tiles, those over the square
 /// downloaded together at their deepest level (`level_over`), their buildings laid on its cells, the flows solved, given back in words
 /// (`to_words`). A tile with nothing there holds no building. The square is solved without the buildings of a tile that
-/// failed, which is said in the console
+/// failed, which is said in the console, and is `incomplete` when that failure may pass (`ask_again`)
 ///
 /// # Errors
 ///
@@ -132,19 +135,28 @@ where
     let bodies = join_all(tiles.iter().map(|&(column, row)| async move {
         let url = tile_url(template, (z as u8, world_column(column, z), row), &Body::EARTH);
 
-        download_or_read(fetch, clock, &url, Priority::Auto)
-            .await
-            .map_err(|e| format!("{url}: {e}"))
+        download_or_read(fetch, clock, &url, Priority::Auto).await.map_err(|e| {
+            // Said without its query, where a server's key is
+            let shown = url.split('?').next().unwrap_or_default();
+
+            (format!("{shown}: {e}"), ask_again(&e) != AskAgain::Never)
+        })
     }))
     .await;
     let mut rings = Rings::default();
     let mut failures = Vec::new();
+    let mut incomplete = false;
 
     for (&tile, body) in tiles.iter().zip(bodies) {
-        let added = body.and_then(|body| match body {
-            Some(body) => rings.add_tile(&task, z, tile, &body.into_bytes()),
-            None => Ok(()),
-        });
+        let added = match body {
+            Ok(Some(body)) => rings.add_tile(&task, z, tile, &body.into_bytes()),
+            Ok(None) => Ok(()),
+            Err((error, may_pass)) => {
+                incomplete |= may_pass;
+
+                Err(error)
+            }
+        };
 
         failures.extend(added.err());
     }
@@ -160,7 +172,10 @@ where
         ));
     }
 
-    Ok(to_words(&solve(&task, &rings)))
+    Ok(to_words(&StreetFlows {
+        incomplete,
+        ..solve(&task, &rings)
+    }))
 }
 
 /// The archives a style names, read through the `Fetch` its tiles are: a task has no page beside it to read them
@@ -306,10 +321,11 @@ pub fn solve(task: &StreetWindTask, rings: &Rings) -> StreetFlows {
     StreetFlows {
         east: isard_analysis::street_wind::flow(&solid, width, height, true, iterations),
         north: isard_analysis::street_wind::flow(&solid, width, height, false, iterations),
+        incomplete: false,
     }
 }
 
-/// The flows in words: the count of cells, then the four arrays of f32 (east u, east v, north u, north v), two values
+/// The flows in words: the count of cells, whether they are `incomplete` (1), then the four arrays of f32 (east u, east v, north u, north v), two values
 /// a word
 #[must_use]
 pub fn to_words(flows: &StreetFlows) -> Box<[u64]> {
@@ -317,7 +333,7 @@ pub fn to_words(flows: &StreetFlows) -> Box<[u64]> {
     let values = [&flows.east.0, &flows.east.1, &flows.north.0, &flows.north.1]
         .into_iter()
         .flat_map(|array| array.iter().copied().chain((cells % 2 == 1).then_some(0.0)));
-    let mut words = vec![cells as u64];
+    let mut words = vec![cells as u64, u64::from(flows.incomplete)];
     let mut pair = None;
 
     for value in values {
@@ -337,7 +353,9 @@ pub fn to_words(flows: &StreetFlows) -> Box<[u64]> {
 /// Words cut short or not made by `to_words`
 pub fn flows_from_words(words: &[u64]) -> Result<StreetFlows, String> {
     let cut = || "a street wind task's words: cut short".to_owned();
-    let (&cells, words) = words.split_first().ok_or_else(cut)?;
+    let Some((&[cells, incomplete], words)) = words.split_first_chunk() else {
+        return Err(cut());
+    };
     let cells = usize::try_from(cells).map_err(|_| cut())?;
     let per_array = cells.div_ceil(2);
 
@@ -356,6 +374,7 @@ pub fn flows_from_words(words: &[u64]) -> Result<StreetFlows, String> {
     Ok(StreetFlows {
         east: (array(0), array(1)),
         north: (array(2), array(3)),
+        incomplete: incomplete != 0,
     })
 }
 
@@ -435,6 +454,8 @@ pub struct StreetWindLayer {
     shown: Option<Square>,
     /// The task solving it, until its flows arrive
     asked: Option<u32>,
+    /// The square shown is `StreetFlows::incomplete`: solved again from `retry_at` on, though the view stays in it
+    incomplete: bool,
     /// After a failure, no square asked for before this time (ms, the host's clock)
     retry_at: f64,
     /// Failures since the last square solved: the more, the longer the pause (`retry_pause`)
@@ -452,6 +473,7 @@ impl StreetWindLayer {
             square: None,
             shown: None,
             asked: None,
+            incomplete: false,
             retry_at: f64::NEG_INFINITY,
             failures: 0,
         }
@@ -481,7 +503,7 @@ impl StreetWindLayer {
         self.asked.is_some()
     }
 
-    /// When the square that failed is asked for again (ms, the host's clock): a frame is due then though nothing
+    /// When the square that failed, or that lacks some of its buildings, is asked for again (ms, the host's clock): a frame is due then though nothing
     /// moves. Minus infinity when none failed
     #[must_use]
     pub const fn retry_at(&self) -> f64 {
@@ -503,8 +525,13 @@ impl StreetWindLayer {
             self.asked = None;
             match output.and_then(|words| flows_from_words(&words)) {
                 Ok(flows) => {
+                    if flows.incomplete {
+                        self.incomplete = true;
+                        self.pause(now);
+                    } else {
+                        self.failures = 0;
+                    }
                     self.show(flows);
-                    self.failures = 0;
                     changed = true;
                 }
                 Err(error) => return Err(self.failed(&error, now)),
@@ -530,10 +557,12 @@ impl StreetWindLayer {
         }) = self.square
             && (x - f64::midpoint(west, east)).abs() < half / 3.0
             && (y - f64::midpoint(north, south)).abs() < half / 3.0
+            && !(self.incomplete && now >= self.retry_at)
         {
             return Ok(changed);
         }
-        if now < self.retry_at {
+        // An incomplete square makes no other one wait
+        if now < self.retry_at && !self.incomplete {
             return Ok(changed);
         }
 
@@ -552,6 +581,7 @@ impl StreetWindLayer {
         let id = next_task_id();
 
         self.cancel(tasks);
+        self.incomplete = false;
         if let Err(error) = tasks.start(task.task(id)) {
             return Err(self.failed(&error, now));
         }
@@ -620,11 +650,16 @@ impl StreetWindLayer {
         }
     }
 
+    /// No square asked for again before a pause from `now` (ms), the longer after each failure
+    fn pause(&mut self, now: f64) {
+        self.retry_at = now + retry_pause(self.failures);
+        self.failures = self.failures.saturating_add(1);
+    }
+
     /// A square failed: asked for again after a pause, doubled for the next failure; the error said
     fn failed(&mut self, error: &str, now: f64) -> String {
         self.square = None;
-        self.retry_at = now + retry_pause(self.failures);
-        self.failures = self.failures.saturating_add(1);
+        self.pause(now);
 
         format!("the streets' wind not computed, tried again: {error}")
     }
@@ -782,6 +817,7 @@ mod tests {
         let flows = StreetFlows {
             east: (vec![1.0, 2.0, 3.0], vec![-1.0, 0.5, 0.0]),
             north: (vec![0.0, 0.25, 9.0], vec![4.0, 5.0, 6.0]),
+            incomplete: true,
         };
 
         assert_eq!(flows_from_words(&to_words(&flows)), Ok(flows));
@@ -891,6 +927,7 @@ mod tests {
         layer.show(StreetFlows {
             east: flow(),
             north: flow(),
+            incomplete: false,
         });
         camera.center.x += 2e-5;
         // No host any more: the next square fails
@@ -899,6 +936,43 @@ mod tests {
         camera.zoom = 12.0;
         assert_eq!(layer.follow(&mut tasks, &camera, 2.0), Ok(true));
         assert_eq!(layer.shown, None);
+    }
+
+    #[test]
+    fn a_square_lacking_buildings_is_shown_and_asked_for_again_after_the_pause() {
+        let (held, mut tasks) = (Held::default(), HostedTasks::default());
+
+        tasks.set_host(Box::new(held.clone()));
+
+        let mut layer = layer(&mut tasks);
+        let camera = Camera::new(2.3, 48.8, 16.0);
+        let asked = || held.0.borrow().0.clone();
+        let flows = |incomplete| {
+            let flow = || (vec![1.0; 300 * 300], vec![0.0; 300 * 300]);
+
+            Ok(to_words(&StreetFlows {
+                east: flow(),
+                north: flow(),
+                incomplete,
+            }))
+        };
+
+        layer.follow(&mut tasks, &camera, 0.0).unwrap();
+        tasks.arrived(asked()[0], flows(true));
+        assert_eq!(layer.follow(&mut tasks, &camera, 10.0), Ok(true), "shown all the same");
+        assert_eq!(layer.retry_at(), 1010.0);
+        layer.follow(&mut tasks, &camera, 1000.0).unwrap();
+        assert_eq!(asked().len(), 1, "before the pause is over");
+
+        layer.follow(&mut tasks, &camera, 1010.0).unwrap();
+        layer.follow(&mut tasks, &camera, 1020.0).unwrap();
+        assert_eq!(asked().len(), 2, "asked again, once");
+        assert!(layer.shown.is_some(), "the former one shown meanwhile");
+
+        tasks.arrived(asked()[1], flows(false));
+        layer.follow(&mut tasks, &camera, 1030.0).unwrap();
+        layer.follow(&mut tasks, &camera, 100_000.0).unwrap();
+        assert_eq!(asked().len(), 2, "whole: kept");
     }
 
     #[test]

@@ -167,6 +167,10 @@ fn a_tile_that_fails_leaves_the_square_the_buildings_of_the_others() {
     let words = solved(&refused, &across_two_tiles()).expect("solved without that tile");
 
     assert!(cells_in_a_building(&words) > 0);
+    assert!(
+        !flows_from_words(&words).unwrap().incomplete,
+        "the same request again would fail alike"
+    );
     // Each given up when its server hangs
     assert!(refused.tiles.borrow().iter().all(|request| request.timeout.is_some()));
 
@@ -187,6 +191,18 @@ fn a_tile_whose_server_fails_a_moment_is_asked_again() {
     solved(&served, &across_two_tiles()).expect("a square solved");
     assert!(served.answers.borrow().is_empty());
     assert_eq!(served.tiles.borrow().len(), 3, "two tiles, one asked twice");
+}
+
+#[test]
+fn a_square_without_a_tile_whose_server_is_down_is_incomplete() {
+    let served = Failing {
+        answers: RefCell::new(vec![Err(FetchError::Status(500)); 10]),
+        none: false,
+        tiles: RefCell::default(),
+    };
+    let words = solved(&served, &across_two_tiles()).expect("solved without that tile");
+
+    assert!(flows_from_words(&words).unwrap().incomplete);
 }
 
 /// A `PMTiles` archive (version 3, nothing compressed) whose one tile, 0/0/0, is `tile`

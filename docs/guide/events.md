@@ -38,8 +38,8 @@ map.on('error', ({ message, layer, url }) => { /* … */ });
 ```
 
 As in MapLibre, a failure goes to the listeners of `error`, or to the console when there are none. A server that is down
-is told once for each layer, not at each tile nor each retry; again if it fails after it came back, a minute later at
-the earliest. A tile that does not exist (404) is not an error.
+is told once for each layer, not at each tile nor each retry. The next failure of the layer is told once something of it
+has loaded since, a minute later at the earliest. A tile that does not exist (404) is not an error.
 
 `layer` is the layer concerned; `source` is `'terrain'` for the relief; `id` names a layer of `create`'s `layers` that
 could not be added (its `id`, else its place: `'layers[2]'`): the map is there without it. What failed during `create`

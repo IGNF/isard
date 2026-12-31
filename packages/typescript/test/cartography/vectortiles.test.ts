@@ -127,6 +127,8 @@ describe('vectors', () => {
 
               return true;
             }
+            // The first failure alone is to be told (`isard_map::map::failures::LayerFailures`)
+            if (name === 'vectorTileFailed') return calls.filter(([n]) => n === name).length === 1;
             // A picked feature: read from the source the engine keeps for that tile
             if (name === 'vectorFeature') {
               const [, node, index] = args as number[];
@@ -146,6 +148,8 @@ describe('vectors', () => {
       },
     );
     const state = {
+      /** The failures the map was given to tell */
+      told: [] as string[],
       /** The page's side of the layer's tasks, which the engine starts (`setVectorTileTasks`) */
       host: undefined as TaskHost | undefined,
       /** The version of the style the engine last broadcast, and its bytes */
@@ -162,7 +166,9 @@ describe('vectors', () => {
     const map = {
       engine,
       requestRender: () => {},
-      failed: () => {},
+      failed: (error: unknown) => {
+        state.told.push(String(error));
+      },
       track: <T>(work: Promise<T>) => work,
       vectorTasks: () => ({ pool, own: true }),
       hasLayer: () => false,
@@ -397,19 +403,23 @@ describe('vectors', () => {
     tiles.remove();
   });
 
-  test('a tile the worker failed to prepare (a trap of its module): told to the engine, which asks for it again', async () => {
-    const { tiles, vector, flush, asked, answer, calls, start } = harness();
+  test('a tile the worker failed to prepare (a trap of its module): told to the engine, which asks for it again and says whether the map tells it', async () => {
+    const { tiles, vector, flush, asked, answer, calls, start, state } = harness();
 
     await flush();
     start(4, 2, 1, 1);
+    start(5, 2, 1, 2);
     await flush();
-
-    const [a] = asked();
-
-    answer(a?.id ?? 0, { error: 'Error: isard: the vector tiles module trapped on the vector tile 2/1/1' });
+    for (const { id } of asked())
+      answer(id, { error: 'Error: isard: the vector tiles module trapped on the vector tile 2/1/1' });
     await flush();
     expect(vector.getTileKeys()).not.toContain('2/1/1');
-    expect(calls.filter(([n]) => n === 'vectorTileFailed').map(([, args]) => args)).toEqual([[7, 4]]);
+    expect(calls.filter(([n]) => n === 'vectorTileFailed').map(([, args]) => args)).toEqual([
+      [7, 4],
+      [7, 5],
+    ]);
+    expect(state.told).toHaveLength(1);
+    expect(state.told[0]).toContain('trapped on the vector tile 2/1/1');
     tiles.remove();
   });
 

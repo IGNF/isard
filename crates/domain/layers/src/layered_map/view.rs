@@ -392,8 +392,9 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
         let (steps, loading) = map.map.update(&inputs, around, &mut hooks);
         let labels_fading = hooks.labels_fading;
 
-        // What the raster layers draw into the slots their tiles were just copied into
-        for (_, layer) in map.map.layers.iter_mut() {
+        // What the raster layers draw into the slots their tiles were just copied into, the hidden ones that mask
+        // another too
+        for (_, layer) in map.map.layers.all_mut() {
             if let Some(source) = as_raster_mut::<dyn Layer, H>(&mut **layer) {
                 source.prepare_slots(gpu);
             }
@@ -796,7 +797,7 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
         let map = &mut self.layered;
 
         map.map.keep_to_budgets();
-        for (_, layer) in map.map.layers.iter_mut() {
+        for (_, layer) in map.map.layers.all_mut() {
             if let Some(source) = as_raster_mut::<dyn Layer, H>(&mut **layer) {
                 source.frame_drawn();
             }
