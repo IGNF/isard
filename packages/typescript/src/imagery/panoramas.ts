@@ -32,6 +32,7 @@ import { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
 import type { LonLat } from '../types.ts';
 import { fetchOk } from '../util/fetch.ts';
+import { errorWithoutSecrets } from '../util/secrets.ts';
 
 /** A panorama: where it is and which way the vehicle faced */
 export interface Panorama {
@@ -465,5 +466,5 @@ const calibratedPanoramas = async (
 
 /** A step of the walk that failed (an image not found): told, the walk going on */
 const report = (error: unknown): void => {
-  console.warn('isard: panorama', error);
+  console.warn('isard: panorama', errorWithoutSecrets(error));
 };

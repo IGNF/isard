@@ -7,6 +7,7 @@
 
 import type { Engine } from '../generated/wasm/isard_webgpu.js';
 import { httpError, mayPass, request } from '../util/fetch.ts';
+import { errorWithoutSecrets, withoutSecrets } from '../util/secrets.ts';
 
 /** OpenFreeMap's fonts, those of its styles (Noto Sans Regular, Bold, Italic) */
 export const GLYPHS_URL = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
@@ -72,7 +73,7 @@ export class Glyphs {
       try {
         this.engine().addGlyphRange(font, start, bytes);
       } catch (error) {
-        console.warn(`isard: glyphs ${url}`, error);
+        console.warn(`isard: glyphs ${withoutSecrets(url)}`, errorWithoutSecrets(error));
       }
 
       return undefined;
@@ -87,7 +88,7 @@ export class Glyphs {
   private sayOnce(url: string, error: unknown): void {
     const failure = `${url} ${String(error)}`;
 
-    if (!this.said.has(failure)) console.warn('isard: glyphs', error);
+    if (!this.said.has(failure)) console.warn('isard: glyphs', errorWithoutSecrets(error));
     this.said.add(failure);
   }
 }

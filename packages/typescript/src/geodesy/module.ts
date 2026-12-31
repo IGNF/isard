@@ -1,13 +1,13 @@
 /**
  * The geodesy module (`bindings/geodesy` on `crates/domain/geodesy`): the projections of the built-in CRSs, the same
  * code the engine places its flat views with and the command line prepares data with. Its bytes are embedded in the
- * package (`wasm/isard_geodesy_wasm.js`, some 42 KB gzipped) and compiled the first time a CRS needs them
+ * package (`generated/wasm/isard_geodesy_wasm.js`, some 42 KB gzipped) and compiled the first time a CRS needs them
  * (`geodesy()`), so that `getCrs`, `reproject` and the rest (`generated/geodesy/geodesy.ts`, generated) stay
  * synchronous, without a URL to resolve, and a map without a CRS never pays for them. The page alone uses it: no worker
  * loads it.
  *
  * MGRS, the `.prj` reading and the proj4 definitions' (`registerCrs`) are a second module (`bindings/geodesy-texts`,
- * `wasm/isard_geodesy_texts_wasm.js`), embedded the same way and compiled at their first call (`geodesyTexts()`), so
+ * `generated/wasm/isard_geodesy_texts_wasm.js`), embedded the same way and compiled at their first call (`geodesyTexts()`), so
  * that a CRS's first conversion compiles the projections alone.
  */
 
