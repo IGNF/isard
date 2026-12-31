@@ -76,18 +76,24 @@ export type Refusals = ReadonlyMap<string, unknown>;
 
 /** Applies a change that keeps the layer (`rebuild: false`): each key by its setter (a value given undefined by the
  * setter's fallback, a dictionary entry by entry, the keys one setter takes together in one call), then the style. What
- * the layer refuses stops nothing of the rest, and is returned */
+ * the layer refuses stops nothing of the rest, and is returned with the description it follows from then on */
 export const applyLayerChange = (
   layer: Layer,
+  prev: BoundLayerSpec,
   next: BoundLayerSpec,
   change: Extract<LayerChange, { rebuild: false }>,
-): Refusals => {
+): { refusals: Refusals; followed: BoundLayerSpec } => {
   const setters = LAYER_OWN_SETTERS[next.type] ?? {};
   const refusals = new Map<string, unknown>();
+  /** The entries taken of each dictionary */
+  const entries = new Map<string, Record<string, unknown>>();
+  /** The calls refused before the style was given: data may be refused for the style it replaces with it */
+  const again: { keys: readonly string[]; call: () => void }[] = [];
   const attempt = (keys: readonly string[], setter: string, ...args: unknown[]): void => {
     try {
       set(layer, setter, ...args);
     } catch (error) {
+      again.push({ keys, call: () => attempt(keys, setter, ...args) });
       keys.forEach((key) => {
         refusals.set(key, error);
       });
@@ -106,8 +112,16 @@ export const applyLayerChange = (
 
     if (!own) return;
     if ('each' in own) {
+      const taken: Record<string, unknown> = {};
+
+      entries.set(key, taken);
       Object.entries(value ?? {}).forEach(([name, entry]) => {
-        attempt([key], own.each, name, entry);
+        try {
+          set(layer, own.each, name, entry);
+          taken[name] = entry;
+        } catch (error) {
+          refusals.set(key, error);
+        }
       });
     } else if ('given' in own) {
       const keys = together(own.setter);
@@ -116,19 +130,51 @@ export const applyLayerChange = (
     } else attempt([key], own[0], value ?? own[1]);
   });
 
-  const style = Object.entries(change.style);
+  const refused = [...again];
 
-  if (style.length > 1) {
+  applyStyle(layer, change.style).forEach((error, key) => {
+    refusals.set(key, error);
+  });
+  if (Object.keys(change.style).length > 0) {
+    refused.forEach(({ keys, call }) => {
+      keys.forEach((key) => {
+        refusals.delete(key);
+      });
+      call();
+    });
+  }
+
+  const followed = describedWithout(refusals.keys(), prev, next);
+
+  // Of a dictionary refused in part, the layer has the entries it took
+  entries.forEach((taken, key) => {
+    if (refusals.has(key)) Reflect.set(followed, key, { ...(Reflect.get(prev, key) ?? {}), ...taken });
+  });
+
+  return { refusals, followed };
+};
+
+/** Gives a layer the keys changed of its style, in one call, or one at a time when that is refused: returns the ones
+ * refused */
+const applyStyle = (layer: Layer, style: Record<string, unknown>): Refusals => {
+  const refusals = new Map<string, unknown>();
+  const keys = Object.entries(style);
+
+  if (keys.length > 1) {
     try {
-      set(layer, 'setStyle', change.style);
+      set(layer, 'setStyle', style);
 
       return refusals;
     } catch {
       // Given one at a time below, which tells the ones refused
     }
   }
-  style.forEach(([key, value]) => {
-    attempt([key], 'setStyle', { [key]: value });
+  keys.forEach(([key, value]) => {
+    try {
+      set(layer, 'setStyle', { [key]: value });
+    } catch (error) {
+      refusals.set(key, error);
+    }
   });
 
   return refusals;

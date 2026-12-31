@@ -263,9 +263,7 @@ impl Engine {
         let (shared, tiles) = (self.shared.clone(), self.grid.clone());
 
         if let Some(layer) = self.raster_mut(id) {
-            let timed = time.is_some();
-
-            layer.set_source(url_at_time(url, time), timed);
+            layer.set_source(url_at_time(url, time));
             layer.set_caps(&*shared.memory, tiles);
         }
     }

@@ -604,14 +604,9 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
     }
 
     /// Loads its tiles from another URL template (another time of a series), or its loader again: the tiles of the pool
-    /// drawn until each one's new image replaces it, the requests of the old source given up. `timed`: the URL is at a
-    /// time of the map, in a series
-    pub fn set_source(&mut self, url: String, timed: bool) {
-        // Another source's first failure is told, whatever was told of this one; not another time's of the same series,
-        // whose server may still be down
-        if !timed && url != self.options.url {
-            self.failures.forget();
-        }
+    /// drawn until each one's new image replaces it, the requests of the old source given up. What was told of a
+    /// server that is down is not told again: the other times of the series come from it too
+    pub fn set_source(&mut self, url: String) {
         self.blank = Rc::new(Blank::of(&url, &self.options.blank));
         self.options.url = url;
         self.abort_requests();
@@ -1066,23 +1061,15 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn a_server_down_is_told_once_over_a_series_and_again_for_another_source() {
+    fn a_server_down_is_told_once_over_the_times_of_a_series() {
         let mut layer = layer::<Scripted>();
         let before = scripted::said().len();
 
         for hour in 0..5 {
-            layer.set_source(format!("https://t/{hour}/{{z}}/{{x}}/{{y}}.png"), true);
+            layer.set_source(format!("https://t/{hour}/{{z}}/{{x}}/{{y}}.png"));
             layer.say_failure("HTTP 500");
         }
         assert_eq!(scripted::said().len() - before, 1);
-
-        // The same one read again, then another one
-        layer.set_source(layer.options.url.clone(), false);
-        layer.say_failure("HTTP 500");
-        assert_eq!(scripted::said().len() - before, 1);
-        layer.set_source("https://other/{z}/{x}/{y}.png".to_owned(), false);
-        layer.say_failure("HTTP 500");
-        assert_eq!(scripted::said().len() - before, 2);
     }
 
     /// Hands `layer` the answer to a request for a tile the view wants

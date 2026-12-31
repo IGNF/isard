@@ -1,6 +1,6 @@
 /** What the framework bindings do when a layer's description changes, and the order of their layers */
 import { describe, expect, test } from 'bun:test';
-import { applyLayerChange, describedWithout, LayerOrder, layerChange } from '../../src/bind/layers.ts';
+import { applyLayerChange, LayerOrder, layerChange } from '../../src/bind/layers.ts';
 import { arrange, arrangeOne } from '../../src/layers/arrange.ts';
 import type { Layer } from '../../src/layers/layers.ts';
 import type { GeoMap, LayerSpec } from '../../src/map.ts';
@@ -97,11 +97,19 @@ describe('applyLayerChange', () => {
     } as unknown as Layer;
     const next: LayerSpec = { type: 'lines', data, color: '#f00' };
 
-    applyLayerChange(layer, next, { rebuild: false, style: { color: '#f00' }, own: { data } });
+    applyLayerChange(layer, { type: 'lines', data: [] }, next, {
+      rebuild: false,
+      style: { color: '#f00' },
+      own: { data },
+    });
 
     const ground: LayerSpec = { type: 'ground', code: '', anchor: [0, 0], uniforms: { t: 1 } };
 
-    applyLayerChange(layer, ground, { rebuild: false, style: {}, own: { uniforms: { t: 1 } } });
+    applyLayerChange(layer, { ...ground, uniforms: {} }, ground, {
+      rebuild: false,
+      style: {},
+      own: { uniforms: { t: 1 } },
+    });
     expect(calls).toEqual([
       ['data', data],
       ['style', { color: '#f00' }],
@@ -124,11 +132,59 @@ describe('applyLayerChange', () => {
 
     if (!change || change.rebuild) throw new Error('rebuilt');
 
-    const refusals = applyLayerChange(layer, next, change);
+    const { refusals, followed } = applyLayerChange(layer, prev, next, change);
 
     expect([...refusals.keys()]).toEqual(['color']);
     expect(calls).toEqual([data, { width: 2 }]);
-    expect(describedWithout(refusals.keys(), prev, next)).toEqual({ type: 'lines', data, width: 2 });
+    expect(followed).toEqual({ type: 'lines', data, width: 2 });
+  });
+
+  test('data refused for the style it replaces is given again once the new style is there', () => {
+    const had = { style: 'old' };
+    const layer = {
+      setData: () => {
+        if (had.style === 'old') throw new Error('not for the old style');
+      },
+      setStyle: () => {
+        had.style = 'new';
+      },
+    } as unknown as Layer;
+    const prev: LayerSpec = { type: 'lines', data: [], width: 1 };
+    const next: LayerSpec = { type: 'lines', data, width: 2 };
+    const change = layerChange(prev, next);
+
+    if (!change || change.rebuild) throw new Error('rebuilt');
+
+    const { refusals, followed } = applyLayerChange(layer, prev, next, change);
+
+    expect(refusals.size).toBe(0);
+    expect(followed).toEqual(next);
+  });
+
+  test('a dictionary refused in part: the entries taken are followed, so that the former ones set them back', () => {
+    const uniforms: Record<string, unknown> = {};
+    const layer = {
+      setUniform: (name: string, value: unknown) => {
+        if (name === 'c') throw new Error('no uniform c');
+        uniforms[name] = value;
+      },
+    } as unknown as Layer;
+    const prev: LayerSpec = { type: 'ground', code: '', anchor: [0, 0], uniforms: { a: 1 } };
+    const next: LayerSpec = { ...prev, uniforms: { a: 2, c: 3 } };
+    const change = layerChange(prev, next);
+
+    if (!change || change.rebuild) throw new Error('rebuilt');
+
+    const { refusals, followed } = applyLayerChange(layer, prev, next, change);
+
+    expect([...refusals.keys()]).toEqual(['uniforms']);
+    expect(followed).toEqual({ ...prev, uniforms: { a: 2 } });
+
+    const back = layerChange(followed, prev);
+
+    if (!back || back.rebuild) throw new Error('rebuilt');
+    applyLayerChange(layer, followed, prev, back);
+    expect(uniforms).toEqual({ a: 1 });
   });
 
   test("a shader layer's attributes, indices, counts and anchor: its own setters, the layer kept", () => {
@@ -156,7 +212,7 @@ describe('applyLayerChange', () => {
       style: {},
       own: { attributes: { position }, indices: [0], instances: 4, anchor: [1, 2], altitude: 5 },
     });
-    if (change && !change.rebuild) applyLayerChange(layer, next, change);
+    if (change && !change.rebuild) applyLayerChange(layer, prev, next, change);
     expect(calls).toEqual([
       ['anchor', [1, 2], 5],
       ['attribute', 'position', position],

@@ -16,7 +16,7 @@ import { isLiveOption, LIVE_OPTIONS } from '../map/live-options.ts';
 import { GeoMap } from '../map.ts';
 import type { CameraCenter, CameraTarget, GeoMapOptions, MapEvents } from '../types.ts';
 import { defined } from '../util/defined.ts';
-import { type Binding, MapContext, propsKey, tellingRefusal } from './context.ts';
+import { type Binding, MapContext, propsKey, tellingRefusal, tellRefusal } from './context.ts';
 
 /** The props of the map's events: `onClick` for 'click', `onMoveEnd` for 'moveend'… */
 export interface MapEventProps {
@@ -204,12 +204,19 @@ export const IsardMap = forwardRef<GeoMap | undefined, IsardMapProps>(function I
     if (map) map.hoverPicking = hoverPicking ?? {};
   }, [map, hoverPicking]);
 
-  // A controlled camera: set when the prop changes, unless the map is already there (a gesture reported by `onMove`)
+  // A controlled camera: set when the prop changes, unless the map is already there (a gesture reported by `onMove`).
+  // Written inline, it is another object at each render: a refusal is told again only when its message changes
+  const cameraRefusal = useRef<string>(undefined);
+
   useEffect(() => {
     if (!map || !camera) return;
-    tellingRefusal(map, {}, () => {
+    try {
       if (!sameCamera(map.getCamera(), camera)) map.setCamera(camera);
-    });
+      cameraRefusal.current = undefined;
+    } catch (error) {
+      if (cameraRefusal.current !== String(error)) tellRefusal(map, {}, error);
+      cameraRefusal.current = String(error);
+    }
   }, [map, camera]);
 
   return (

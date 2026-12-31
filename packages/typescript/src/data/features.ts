@@ -351,22 +351,39 @@ export abstract class FeatureLayerBase<
   }
 
   /** @internal Sends the engine the rows it waits for, if any: before the engine answers about them too. Rows a
-   * function of the style throws for are refused: those the engine has stay, drawn as they were */
+   * function of the style throws for are refused: those the engine has stay, in the layer's style now, or in the one
+   * they were drawn in if it throws for them too */
   protected sendRows(): void {
     if (!this.#rowsWait) return;
 
-    const [rows, values] = [this.#rowsSent, this.#valuesSent];
+    const [rows, values, drawn] = [this.#rowsSent, this.#valuesSent, this.#styleSent];
 
     try {
       this.replaceSent();
     } catch (error) {
+      this.#rowsWait = false;
+      this.#valuesWait = false;
       if (rows) {
         this.rows = this.#rowsSent = rows;
         this.values = this.#valuesSent = values;
+        this.sendStyleOr(drawn);
       }
-      this.#rowsWait = false;
-      this.#valuesWait = false;
       throw error;
+    }
+  }
+
+  /** The layer's style sent for the rows put back (`setStyle` may have changed it while the refused ones waited); a
+   * function of it that throws for them: the style `drawn` before again */
+  private sendStyleOr(drawn: S | undefined): void {
+    const { engine } = this.map;
+
+    this.#styleSent = undefined;
+    try {
+      this.sendStyle(engine, this.id, this.style);
+    } catch (error) {
+      if (!drawn) throw error;
+      this.style = drawn;
+      this.sendStyle(engine, this.id, drawn);
     }
   }
 

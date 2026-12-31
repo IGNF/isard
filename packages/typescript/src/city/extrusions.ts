@@ -334,8 +334,8 @@ export abstract class ExtrusionLayerBase<P = Properties> extends Layer {
     if (!this.removed) this.sendWaiting(this.map.engine, this.id);
   };
 
-  /** Sends the tiles that wait. One the style throws for is reported and taken off: the others are drawn, and the layer
-   * can still be hidden, filtered and styled */
+  /** Sends the tiles that wait. One the style throws for is reported, the one drawn before in its place kept, else
+   * taken off: the others are drawn, and the layer can still be hidden, filtered and styled */
   private sendWaiting(engine: Engine, id: number): void {
     this.tiles.forEach((tile, key) => {
       if (!tile.waits) return;
@@ -343,9 +343,28 @@ export abstract class ExtrusionLayerBase<P = Properties> extends Layer {
         this.prepareTile(tile)(engine, id);
       } catch (error) {
         report(error);
-        this.takeOff(engine, id, key, tile);
+        this.putBack(engine, id, key, tile);
       }
     });
+  }
+
+  /** Puts the tile the engine has back in the place of `refused`, in the layer's style now; none, or refused too: taken
+   * off */
+  private putBack(engine: Engine, id: number, key: TileKey | typeof DATA, refused: Tile<P>): void {
+    const drawn = this.#sent.get(refused.batch);
+
+    if (!drawn) {
+      this.takeOff(engine, id, key, refused);
+
+      return;
+    }
+    try {
+      this.prepareTile(drawn)(engine, id);
+      this.tiles.set(key, drawn);
+    } catch (error) {
+      report(error);
+      this.takeOff(engine, id, key, refused);
+    }
   }
 
   /** The map's time changed: the buildings standing then, if others */
@@ -357,15 +376,7 @@ export abstract class ExtrusionLayerBase<P = Properties> extends Layer {
   /** A tile's buildings, their style and their values, to send */
   private prepareTile(tile: Tile<P>): Send {
     const g = tile.arrays ?? polygonGeometry(tile.features ?? []);
-    const { roof, roofHeight } = this.style;
-    // Each feature's roof as the style names it, and its height, not a number where the style gives none (the engine
-    // makes it as its slopes do, where 0 would flatten it); none: all flat
-    const flat = roof === 'flat';
-    const values = styleValues(flat ? {} : { roof, roofHeight }, buildingsOf(tile));
-    const roofs = flat ? [] : tile.properties.map((_, i) => values.of(roof, i) ?? 'flat');
-    const heights = flat
-      ? new Float32Array()
-      : Float32Array.from(tile.properties, (_, i) => values.of(roofHeight, i) ?? Number.NaN);
+    const { roofs, heights } = this.roofsOf(tile);
     const sendStyle = this.prepareStyle(tile);
 
     return (engine, id) => {
@@ -390,6 +401,21 @@ export abstract class ExtrusionLayerBase<P = Properties> extends Layer {
       sendStyle(engine, id);
       if (tile.values) engine.setFeatureValues(id, tile.values, tile.batch);
       if (tile.anchors) engine.setExtrusionAnchors(id, tile.batch, tile.anchors);
+    };
+  }
+
+  /** Each building's roof as the style names it, and its height, not a number where the style gives none (the engine
+   * makes it as its slopes do, where 0 would flatten it); none: all flat */
+  private roofsOf(tile: Tile<P>): { roofs: string[]; heights: Float32Array } {
+    const { roof, roofHeight } = this.style;
+
+    if (roof === 'flat') return { roofs: [], heights: new Float32Array() };
+
+    const values = styleValues({ roof, roofHeight }, buildingsOf(tile));
+
+    return {
+      roofs: tile.properties.map((_, i) => values.of(roof, i) ?? 'flat'),
+      heights: Float32Array.from(tile.properties, (_, i) => values.of(roofHeight, i) ?? Number.NaN),
     };
   }
 
@@ -429,14 +455,15 @@ export abstract class ExtrusionLayerBase<P = Properties> extends Layer {
    * is now, before any tile is sent */
   private checkStyle(engine: Engine, given: Partial<ExtrusionStyle<P>>): void {
     const style = this.evaluatedStyle(given);
-    const waiting = [...this.tiles.values()].filter((tile) => tile.waits).map((tile) => tile.properties);
+    const waiting = [...this.tiles.values()].filter((tile) => tile.waits);
 
     engine.checkFeatureStyle(
       'extrusions',
       styleJson(style, () => undefined, 0),
     );
-    waiting.forEach((properties) => {
-      styleJson(style, (index) => properties[index], properties.length);
+    waiting.forEach((tile) => {
+      styleJson(style, (index) => tile.properties[index], tile.properties.length);
+      this.roofsOf(tile);
     });
   }
 

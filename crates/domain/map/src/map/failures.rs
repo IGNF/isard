@@ -75,11 +75,6 @@ impl LayerFailures {
         self.arrived_since.set(true);
     }
 
-    /// Forgets what was told: the next failure is a first one
-    pub fn forget(&self) {
-        self.told_at.set(None);
-    }
-
     /// Something of the layer failed at `now` (ms): whether this failure is to be told, which it then counts as. For a
     /// caller that tells it itself (the page, which has the error); `tell` for the others
     #[must_use]
@@ -138,8 +133,6 @@ mod tests {
         assert!(!failures.is_to_tell(30_000.0), "a server that comes and goes");
         assert!(failures.is_to_tell(60_000.0));
         assert!(!failures.is_to_tell(200_000.0), "nothing arrived since");
-        failures.forget();
-        assert!(failures.is_to_tell(200_001.0), "another server");
     }
 
     #[test]

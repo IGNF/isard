@@ -136,4 +136,33 @@ describe('extrusion layers', () => {
       Object.defineProperty(document, 'hidden', { configurable: true, value: false });
     }
   });
+
+  test('while the page is hidden, a tile refused in the place of a drawn one leaves that one drawn, in the style now', async () => {
+    const { map, engine } = await create();
+    const layer = map.addExtrusions<Building>({ color: throwing });
+
+    layer.setTile('a', [building({ ridge: 1 })]);
+    frames.flush();
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    try {
+      layer.setStyle({ opacity: 0.5 });
+      layer.setTile('a', [building({ ridge: 3 })]);
+      // The roofs are read at once too
+      expect(() =>
+        layer.setStyle({
+          roof: () => {
+            throw new Error('no roof');
+          },
+        }),
+      ).toThrow('no roof');
+      layer.setTile('a', [building({ ridge: 2 })]);
+    } finally {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+    }
+    frames.flush();
+    expect(layer.properties('a')).toEqual([{ ridge: 1 }]);
+    expect(engine.args('removeExtrusionBatch')).toHaveLength(0);
+    expect(JSON.parse(String(engine.last('styleFeatures')?.[2]))).toMatchObject({ opacity: 0.5 });
+    expect(reported.map(String)).toEqual(['Error: no color for ridge 2']);
+  });
 });

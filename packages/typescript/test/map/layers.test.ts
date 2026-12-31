@@ -722,8 +722,51 @@ describe('what is given for data or a layer', () => {
     expect(engine.args('removeLayer')).toEqual([[id + 1]]);
 
     layer.setVisible(false);
-    expect(JSON.parse(String(engine.last('styleFeatures')?.[2] ?? '{}'))).toMatchObject({ visible: false });
-    expect(engine.last('styleFeatures')?.[0]).toBe(id);
+    expect(engine.last('restyleLayer')?.[0]).toBe(id);
+    expect(JSON.parse(String(engine.last('restyleLayer')?.[1]))).toMatchObject({ visible: false });
+  });
+
+  test('data refused as the frame is drawn, after a style accepted for other data: the former data in a style it takes', async () => {
+    const { map, engine } = await create();
+    const point = (properties: Record<string, string>) => ({
+      type: 'Feature' as const,
+      properties,
+      geometry: { type: 'Point' as const, coordinates: [5, 45] },
+    });
+    const by = (name: string) => (properties: Record<string, string | undefined>) => {
+      const value = properties[name];
+
+      if (!value) throw new Error(`no ${name}`);
+
+      return value;
+    };
+    const drawnStyle = () => JSON.parse(String(engine.last('styleFeatures')?.[2] ?? '{}'));
+
+    for (const [drawn, opacity] of [
+      [{ hue: 'red', tint: 'blue' }, 0.5],
+      [{ hue: 'red' }, 1],
+    ] as [Record<string, string>, number][]) {
+      const layer = map.addCircles<Record<string, string | undefined>>({
+        data: [point(drawn)],
+        color: by('hue'),
+        opacity: 1,
+      });
+
+      frames.flush();
+      Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+      try {
+        layer.setData([point({ tint: 'green' })]);
+        layer.setStyle({ color: by('tint'), opacity: 0.5 });
+        layer.setData([point({ none: '' })]);
+      } finally {
+        Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+      }
+      frames.flush();
+      expect(layer.features().map(({ properties }) => properties)).toEqual([drawn]);
+      expect(layer.getStyle().opacity).toBe(opacity);
+      expect(drawnStyle()).toMatchObject({ opacity });
+      layer.remove();
+    }
   });
 
   test('a style the engine refuses: the layer not left in it, nor the style kept', async () => {

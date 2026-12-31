@@ -16,6 +16,7 @@ import {
   applyLayerChange,
   type BoundLayerSpec,
   describedWithout,
+  type LayerChange,
   layerChange,
   type Refusals,
   rebuildBoundLayer,
@@ -51,6 +52,10 @@ interface Mounted {
 
 const WHOLE = '';
 
+/** Whether a layer refused keys both of its style and besides it */
+const hasBoth = ({ own, style }: Extract<LayerChange, { rebuild: false }>, refusals: Refusals): boolean =>
+  Object.keys(own).some((key) => refusals.has(key)) && Object.keys(style).some((key) => refusals.has(key));
+
 /** Gives the map the description `spec`: the layer added, what changed of it sent, or the layer made anew in its place.
  * What it refuses is told, the rest is followed; a value written inline is another one at each render, so an error is
  * told again only when its message changes */
@@ -74,8 +79,21 @@ const follow = (map: GeoMap, current: Mounted, spec: BoundLayerSpec): void => {
   let refusals: Refusals = new Map();
 
   if (old && prev && !change.rebuild) {
-    refusals = applyLayerChange(old, next, change);
-    current.spec = describedWithout(refusals.keys(), prev, next);
+    const applied = applyLayerChange(old, prev, next, change);
+
+    refusals = applied.refusals;
+    current.spec = applied.followed;
+    // New data and the new style that goes with it, each refused beside the other's former value: taken together by a
+    // layer made anew
+    if (hasBoth(change, refusals)) {
+      try {
+        current.layer = rebuildBoundLayer(map, old, next);
+        current.spec = next;
+        refusals = new Map();
+      } catch {
+        // Refused together too: the layer stays, and what it refused is told
+      }
+    }
   } else {
     try {
       current.layer = old ? rebuildBoundLayer(map, old, next) : addBoundLayer(map, next);

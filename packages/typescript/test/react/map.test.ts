@@ -299,6 +299,60 @@ test('a refused prop is told once while others written inline change; what was t
   await page.unmount();
 });
 
+test('new data and the new style that goes with it, each refused beside the former other, are taken together', async () => {
+  const told: string[] = [];
+  const point = (properties: object) => [
+    { type: 'Feature', properties, geometry: { type: 'Point', coordinates: [1, 45] } },
+  ];
+  const by = (name: string) => (properties: Record<string, string>) => {
+    if (!properties[name]) throw new Error(`no ${name}`);
+
+    return properties[name];
+  };
+  const [first, second] = [point({ hue: 'red' }), point({ tint: 'blue' })];
+  const [byHue, byTint] = [by('hue'), by('tint')];
+  let handle: { features(): unknown[] } | undefined;
+  const page = mounted();
+  const show = async (data: unknown, color: unknown) => {
+    const child = createElement(Layer, {
+      type: 'circles',
+      data,
+      color,
+      onLayer: (made: unknown) => {
+        handle = made as typeof handle;
+      },
+    } as never);
+
+    await page.render(
+      createElement(
+        IsardMap,
+        { ...QUIET, onMapError: ({ message }) => told.push(message), onLoad: (map) => maps.push(map) },
+        child,
+      ),
+    );
+    await settled();
+  };
+
+  await show(first, byHue);
+  await show(second, byTint);
+  expect(handle?.features()).toEqual(second as never);
+  expect(told).toEqual([]);
+  await page.unmount();
+});
+
+test('a camera refused, written inline, is told once though telling it renders again', async () => {
+  const told: string[] = [];
+  const onMapError = ({ message }: MapEvents['error']) => told.push(message);
+  const { page, give } = await mountedMap({ onMapError });
+
+  for (const _ of [1, 2, 3]) await give({ onMapError, camera: { center: [Number.NaN, 0] } });
+  expect(told).toHaveLength(1);
+  await give({ onMapError, camera: { center: [2, 45] } });
+  await give({ onMapError, camera: { center: [Number.NaN, 0] } });
+  expect(told).toHaveLength(2);
+  await page.unmount();
+});
+
 test('an option of the map refused is told, the map kept', async () => {
   const told: string[] = [];
   const onMapError = ({ message }: MapEvents['error']) => told.push(message);

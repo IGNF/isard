@@ -1207,8 +1207,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   (`gestures={{ … }}`) is no longer set again at each render, over the application's own `setGestures`.
 - React: a layer's style or an option of the map that is refused (a color that is none), or a property set on a style
   layer the vector layer does not draw, is told by `onMapError`, else the console; it unmounted the whole application.
-  It is told once, until the value or the error changes, and the other props given with it are applied. `map.setSpec`
-  applies them too and rejects with the refusal; the description before, given again, sets the map back.
+  It is told once, until the value or the error changes (a camera too), and the other props given with it are applied;
+  new data and the new style that goes with it are taken together. `map.setSpec` applies them too and rejects with the
+  refusal; the description before, given again, sets the map back.
 - `setData`, or `setTile` on extrusions, with data a function of the style throws for leaves the former data drawn and
   the layer usable; one such tile of buildings kept the layer from being hidden, filtered or styled.
 - Hidden vector tiles and hidden labels ask for no tile as the camera moves, unless they mask a shown raster layer.
