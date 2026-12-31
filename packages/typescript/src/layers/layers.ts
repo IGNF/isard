@@ -54,7 +54,7 @@ export abstract class Layer {
    * boolean kept already. No frame then, as MapLibre's `setPaintProperty`: a 'render' listener setting the same opacity
    * leaves the map at rest. A function, a list or an object is a change: what it reads or holds may be another now */
   protected unchanged(kept: object, given: object): boolean {
-    const values = Object.entries<unknown>(given);
+    const values = Object.entries(given) as [string, unknown][];
 
     return (
       values.length > 0 &&

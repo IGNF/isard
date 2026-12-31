@@ -29,7 +29,7 @@ const LIFE: (u32, u32) = (40, 160);
 const MAX_STEP: f64 = 0.1;
 /// Seconds of a step of the particles, a slot of their trails: the trails as long (in time) at any frame rate
 const SLOT_SECONDS: f64 = 1.0 / 60.0;
-/// Tries at a birth place in view where the field has a value before one anywhere in the view's bounds (on the globe,
+/// Tries at a birth place in view where the field has a value before none, the particle then dead until the next step (on the globe,
 /// half of them are past its horizon; in a city, a third in the buildings)
 const BIRTH_TRIES: usize = 8;
 
@@ -611,7 +611,8 @@ impl Flow {
                 (true, u.hypot(v))
             } else {
                 p = self.born(&area, spawn);
-                born_carried = born_carried || self.field.at(p.lon, p.lat).is_some();
+                // Dead when no place was found: carried by nothing, wherever it is
+                born_carried = born_carried || (p.life > 0 && self.field.at(p.lon, p.lat).is_some());
 
                 (false, 0.0)
             };
@@ -751,6 +752,53 @@ mod tests {
             assert!(area.holds(area.longitude(share), 0.5), "{share}");
         }
         assert!(!area.holds(0.0, 0.5));
+    }
+
+    /// The births tried in one step of `field` seen over `bounds`, and whether the step asks for another frame; `sees`
+    /// answers whether a place is in view
+    fn births(field: Field, bounds: [f64; 4], sees: fn(f64, f64) -> bool) -> (Vec<(f64, f64)>, bool) {
+        let mut flow = Flow::new(256, 4, |lon, lat| DVec2::new(lon / 360.0 + 0.5, 0.5 - lat / 180.0));
+        let tried = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let told = tried.clone();
+
+        flow.field = field;
+
+        let spawn = Spawn {
+            bounds,
+            metres_per_pixel: 1000.0,
+            area: 1e6,
+            radius: 6_378_137.0,
+            sees: Box::new(move |lon, lat| {
+                told.borrow_mut().push((lon, lat));
+                sees(lon, lat)
+            }),
+        };
+        let goes_on = flow.step(SLOT_SECONDS, &spawn, |_, _| ());
+
+        (tried.take(), goes_on)
+    }
+
+    #[test]
+    fn a_field_given_at_both_ends_of_the_world_is_born_in_the_view_alone() {
+        // 361 columns, 180° W and 180° E both given
+        let field = Field::new(361, 2, vec![5.0; 722], vec![0.0; 722], &[-180.0, -80.0, 180.0, 80.0]).unwrap();
+        let (tried, goes_on) = births(field, [2.0, 48.0, 2.5, 48.5], |_, _| true);
+
+        assert!(goes_on && !tried.is_empty());
+        assert!(
+            tried
+                .iter()
+                .all(|(lon, lat)| (2.0..=2.5).contains(lon) && (48.0..=48.5).contains(lat))
+        );
+    }
+
+    #[test]
+    fn a_map_that_sees_no_place_of_a_field_is_left_at_rest() {
+        // The field has a value at 0° N 0° E, where a particle not born stands
+        let field = Field::new(2, 2, vec![5.0; 4], vec![0.0; 4], &[-10.0, -10.0, 10.0, 10.0]).unwrap();
+        let (tried, goes_on) = births(field, [-5.0, -5.0, 5.0, 5.0], |_, _| false);
+
+        assert!(!tried.is_empty() && !goes_on);
     }
 
     #[test]

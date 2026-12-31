@@ -427,10 +427,10 @@ impl IconAtlas {
         let Ok(index) = self.shelves.binary_search_by_key(&top, |shelf| shelf.y) else {
             return false;
         };
-        let shelf = &mut self.shelves[index];
-        let fits = height + 2 <= shelf.height && left + width + 2 <= self.size;
+        let row = &mut self.shelves[index];
+        let fits = height + 2 <= row.height && left + width + 2 <= self.size;
 
-        if !fits || !shelf.give_back(left, width + 2) {
+        if !fits || !row.give_back(left, width + 2) {
             return false;
         }
         // The rows of the last shelves, once empty, serve any height again

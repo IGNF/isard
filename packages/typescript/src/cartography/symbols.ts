@@ -335,14 +335,9 @@ export abstract class SymbolLayerBase<P = Properties> extends Layer {
     });
   }
 
-  override remove(): void {
-    super.remove();
-    this.dispose();
-  }
-
   /** @internal The layer is removed or the map destroyed: its icons' places are no longer its own */
-  override dispose(): void {
-    super.dispose();
+  override end(): void {
+    super.end();
     this.letGo(this.icons);
     this.icons = new Set();
   }

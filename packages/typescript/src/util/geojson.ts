@@ -44,8 +44,11 @@ const GEOMETRY_TYPES: ReadonlySet<unknown> = new Set<Geometry['type']>([
 export const isGeometry = (value: unknown): value is Geometry => isRecord(value) && GEOMETRY_TYPES.has(value.type);
 
 /** Whether data is a collection of features. Its features are not looked at: there may be a million */
-export const isCollection = <P>(data: FeatureData<P>): data is FeatureCollection<P> =>
-  isRecord(data) && data.type === 'FeatureCollection' && Array.isArray(data.features);
+export const isCollection = <P>(data: FeatureData<P>): data is FeatureCollection<P> => {
+  const given: unknown = data;
+
+  return isRecord(given) && given.type === 'FeatureCollection' && Array.isArray(given.features);
+};
 
 /** The features of data as given: a collection's, an array of them, one, or a geometry alone; an error for anything
  * else, which would draw nothing */

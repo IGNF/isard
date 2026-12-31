@@ -303,7 +303,7 @@ impl QualityWatch {
         let page = mean_without_longest(&mut self.pages);
         let next = self.judge(mean, page, frame)?;
 
-        self.change(next, frame.now)
+        Some(self.change(next, frame.now))
     }
 
     /// The step the frames ask for, `mean` ms apart, `page` ms of them on the page's main thread
@@ -358,7 +358,7 @@ impl QualityWatch {
     }
 
     /// Draws `next` from `now` on
-    fn change(&mut self, next: Step, now: f64) -> Option<Change> {
+    fn change(&mut self, next: Step, now: f64) -> Change {
         let (change, settle) = if next.level == self.step.level {
             (Change::Pixels, PIXELS_SETTLE_MS)
         } else {
@@ -367,7 +367,7 @@ impl QualityWatch {
 
         (self.step, self.changed, self.settled, self.held) = (next, now, now + settle, 0.0);
 
-        Some(change)
+        change
     }
 }
 
@@ -457,7 +457,7 @@ mod tests {
         now: f64,
         /// The display's refresh (ms)
         refresh: f64,
-        device_ratio: f64,
+        screen_ratio: f64,
         /// The least time between two frames (`targetFrameRate`, ms)
         interval: f64,
         /// A frame's time on the page's main thread (ms)
@@ -476,7 +476,7 @@ mod tests {
                 quality: MapQuality::new(None),
                 now: 1000.0,
                 refresh: 1000.0 / 60.0,
-                device_ratio: 2.0,
+                screen_ratio: 2.0,
                 interval: 0.0,
                 page_ms: 3.0,
                 fixed_ms: 1.0,
@@ -487,7 +487,7 @@ mod tests {
 
         /// The time between two frames: what the page or the GPU takes, up to the next refresh
         fn frame_ms(&self) -> f64 {
-            let ratio = self.quality.pixel_ratio().min(self.device_ratio);
+            let ratio = self.quality.pixel_ratio().min(self.screen_ratio);
             let gpu = self.fixed_ms + self.pixels_ms * ratio * ratio;
             let work = gpu.max(self.page_ms).max(self.interval);
 
@@ -502,12 +502,11 @@ mod tests {
                 moving: true,
                 interval: self.interval,
                 page_ms: self.page_ms,
-                device_ratio: self.device_ratio,
+                device_ratio: self.screen_ratio,
             });
 
             if change.is_some() {
-                self.steps
-                    .push((self.now, self.quality.level(), self.quality.pixel_ratio()));
+                self.steps.push((self.now, self.quality.level(), self.quality.pixel_ratio()));
             }
         }
 
@@ -545,7 +544,7 @@ mod tests {
         let mut device = Device::new(3.0);
 
         device.refresh = 1000.0 / 120.0;
-        assert!(device.moves(60.0).steps.is_empty());
+        assert_eq!(device.moves(60.0).steps, []);
         // 29 ms: every fourth
         device.pixels_ms = 7.0;
         device.moves(2.0);
@@ -586,7 +585,7 @@ mod tests {
     fn a_gpu_busy_for_ten_seconds_gets_fewer_pixels_then_all_of_them_again() {
         let mut device = Device::new(2.0);
 
-        assert!(device.moves(10.0).steps.is_empty());
+        assert_eq!(device.moves(10.0).steps, []);
         // A game beside the map: its frames take six times as long
         (device.fixed_ms, device.pixels_ms) = (4.0, 12.0);
         device.moves(2.0);
@@ -617,7 +616,7 @@ mod tests {
         let mut device = Device::new(1.0);
 
         device.interval = 1000.0 / 30.0;
-        assert!(device.moves(30.0).steps.is_empty());
+        assert_eq!(device.moves(30.0).steps, []);
         // 61 ms a frame: 15 a second
         device.pixels_ms = 15.0;
         device.moves(2.0);
@@ -705,7 +704,7 @@ mod tests {
         let mut device = Device::new(60.0);
 
         device.quality = MapQuality::new(Some(Quality::Medium));
-        assert!(device.moves(10.0).steps.is_empty());
+        assert_eq!(device.moves(10.0).steps, []);
         assert_eq!(device.drawn(), (Quality::Medium, 1.5));
         assert!(device.quality.set(None));
         assert_eq!(device.drawn(), FULL_DRAWN);

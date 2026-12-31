@@ -35,22 +35,24 @@ struct Anchor {
 @group(1) @binding(4) var raster_pool: texture_2d_array<f32>;
 @group(1) @binding(5) var raster_sampler: sampler;
 
-// Position on the plane (pixels from the camera center) of a Mercator offset from the layer's origin
+// Position on the plane (pixels from the camera center) of a Mercator offset from the layer's origin. The two parts of
+// the camera's offset are scaled one by one: Metal's compiler adds them first in `(offset - hi) - lo`, and the low one
+// is lost
 fn plane_of(offset: vec2<f32>) -> vec2<f32> {
-  return ((offset - anchor.camera_hi) - anchor.camera_lo) * view.up.w;
+  return (offset - anchor.camera_hi) * view.up.w - anchor.camera_lo * view.up.w;
 }
 
 // The same on the copy of the world nearest to the camera's center, whatever the layer's: for a point (a label) of a
 // layer as large as the world, the copy the placement put it on
 fn plane_of_nearest(offset: vec2<f32>) -> vec2<f32> {
-  let d = (offset - anchor.camera_hi) - anchor.camera_lo;
+  let d = offset - anchor.camera_hi;
 
-  return vec2<f32>(d.x - round(d.x), d.y) * view.up.w;
+  return vec2<f32>(d.x - round(d.x), d.y) * view.up.w - anchor.camera_lo * view.up.w;
 }
 
 // The same of an offset in two parts (`scene::split`): exact for a layer as large as the world
 fn plane_of_parts(hi: vec2<f32>, lo: vec2<f32>) -> vec2<f32> {
-  return (((hi - anchor.camera_hi) - anchor.camera_lo) + lo) * view.up.w;
+  return (hi - anchor.camera_hi) * view.up.w + (lo - anchor.camera_lo) * view.up.w;
 }
 
 // A ground position (`project_up` at 0) past the horizon of the globe, hidden by the body

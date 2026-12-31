@@ -3861,8 +3861,8 @@ fn a_timed_frame_draws_the_same_picture() {
 
     assert_eq!(
         (count(0), count(3), count(2)),
-        (1, 1, 2),
-        "the backdrop, the scene's depth, two layers: {timings:?}"
+        (1, 0, 2),
+        "the backdrop, two layers, and no depth apart as nothing reads it: {timings:?}"
     );
 }
 
