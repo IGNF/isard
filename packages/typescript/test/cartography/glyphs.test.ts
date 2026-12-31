@@ -89,7 +89,7 @@ describe('glyph ranges', () => {
     expect(pauses).toEqual([undefined, 5000, 5000]);
   });
 
-  test('a range refused is asked for again (the page may renew its credentials), the refusal said once', async () => {
+  test('a range refused is asked for again (the page may renew its credentials), the refusal said once, without its key', async () => {
     const { failed, engine } = recording();
     const said: unknown[] = [];
     const warn = console.warn;
@@ -99,7 +99,7 @@ describe('glyph ranges', () => {
       await withFetch(
         () => new Response(null, { status: 403 }),
         async () => {
-          const glyphs = new Glyphs(() => engine, '{fontstack}/{range}');
+          const glyphs = new Glyphs(() => engine, 'https://glyphs.test/{fontstack}/{range}?key=s3cret');
 
           expect(await glyphs.load(['f'], Uint32Array.of(0))).toBe(5000);
           expect(await glyphs.load(['f'], Uint32Array.of(0))).toBe(5000);
@@ -113,5 +113,7 @@ describe('glyph ranges', () => {
       ['f', 0],
     ]);
     expect(said).toHaveLength(1);
+    expect(String(said)).toContain('glyphs.test');
+    expect(String(said)).not.toContain('s3cret');
   });
 });
