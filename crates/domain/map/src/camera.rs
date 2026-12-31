@@ -132,6 +132,9 @@ pub struct Camera {
     pub globe: bool,
     /// Altitude of the center (metres): the camera turns around the ground of the relief, not sea level
     pub elevation: f64,
+    /// How many times the relief's altitudes are exaggerated (1 without relief): `elevation` holds it already, the
+    /// body's lowest and highest altitudes do not
+    pub exaggeration: f64,
     /// The body the map is drawn on: its size turns zoom levels into metres
     pub body: Body,
     /// Seen from an eye standing above the center instead of around it (a street-level view): `pitch` then from
@@ -161,6 +164,7 @@ impl Camera {
             max_pitch: MAX_PITCH,
             globe: false,
             elevation: 0.0,
+            exaggeration: 1.0,
             body: Body::EARTH,
             first_person: None,
             orthographic: false,
@@ -295,9 +299,10 @@ impl Camera {
         let orthographic = self.orthographic && globe.factor <= 0.0;
         // Parallel rays have no eye for things to stand behind: the near plane lies as far behind it as the far plane
         // before it, and as the body's highest ground stands. Nearer, it would cut the ground at the bottom of a tilted
-        // screen and the top of a tower. The depth is even along the rays: a step of it is some millimetres at most
+        // screen and the top of a tower. The depth is even along the rays: a step of it is some millimetres at zoom 18,
+        // around 10 cm at zoom 14 past 72° of pitch, where the far plane is at `FAR_LIMIT`
         let near = if orthographic {
-            -(far + self.body.relief.1.max(0.0) * vertical)
+            -(far + self.body.relief.1.max(0.0) * self.exaggeration * vertical)
         } else {
             self.height / 50.0
         };
@@ -337,10 +342,10 @@ impl Camera {
 
     /// How many times further than the ground at the center's altitude the lowest ground is seen, on any ray: the eye
     /// stands higher over it. The lowest is the sea's level on the Earth, as `MapLibre` takes it, its body's lowest
-    /// ground elsewhere; 1 for a center as low
+    /// ground elsewhere, exaggerated as the center's altitude is; 1 for a center as low
     fn valley_reach(&self, center_distance: f64, vertical: f64) -> f64 {
         let lowest = if self.body.is_earth() { 0.0 } else { self.body.relief.0 };
-        let drop = (self.elevation - lowest).max(0.0) * vertical;
+        let drop = (self.elevation - lowest * self.exaggeration).max(0.0) * vertical;
 
         1.0 + drop / (center_distance * self.pitch.to_radians().cos())
     }
@@ -1485,6 +1490,21 @@ mod tests {
         (c.width, c.height) = (1200.0, 800.0);
         (c.body, c.elevation) = (Body::MARS, 1000.0);
         assert!(between_the_planes(&c.view(), c.center, -8000.0));
+    }
+
+    #[test]
+    fn exaggerated_relief_is_cut_neither_by_the_far_plane_nor_by_that_of_parallel_rays() {
+        // A canyon of Mars twice as deep: its rim at 4000 m, its floor at -5000 m
+        let mut c = Camera::new(-70.0, -10.0, 12.0);
+
+        (c.width, c.height, c.body) = (1200.0, 800.0, Body::MARS);
+        (c.elevation, c.exaggeration) = (2.0 * 4000.0, 2.0);
+        assert!(between_the_planes(&c.view(), c.center, 2.0 * -5000.0));
+
+        // The body's highest ground, before the near plane
+        c.orthographic = true;
+        c.elevation = 0.0;
+        assert!(between_the_planes(&c.view(), c.center, 2.0 * 21_000.0));
     }
 
     #[test]
