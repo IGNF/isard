@@ -186,7 +186,8 @@ impl Pipelines for MetalPipelines {
     }
 }
 
-/// A texture of `size` (one of an array's layers), `samples` a pixel, in the GPU's own memory
+/// A texture of `size` (one of an array's layers), `samples` a pixel, kept as `storage` says: in the GPU's own memory,
+/// or in its tiles' alone
 ///
 /// # Panics
 ///
@@ -196,7 +197,7 @@ pub fn texture(
     device: &ProtocolObject<dyn MTLDevice>,
     (format, kind, usage): (MTLPixelFormat, MTLTextureType, MTLTextureUsage),
     (width, height): (u32, u32),
-    samples: u32,
+    (samples, storage): (u32, MTLStorageMode),
 ) -> MetalTexture {
     let descriptor = MTLTextureDescriptor::new();
 
@@ -209,7 +210,7 @@ pub fn texture(
         descriptor.setSampleCount(samples as usize);
     }
     descriptor.setUsage(usage);
-    descriptor.setStorageMode(MTLStorageMode::Private);
+    descriptor.setStorageMode(storage);
     device
         .newTextureWithDescriptor(&descriptor)
         .unwrap_or_else(|| panic!("a texture of {width} × {height}"))
@@ -291,7 +292,11 @@ impl Defaults {
         };
 
         self.textures[row][column]
-            .get_or_init(|| texture(&self.device, (format, kind, MTLTextureUsage::ShaderRead), (1, 1), 1))
+            .get_or_init(|| {
+                let empty = (format, kind, MTLTextureUsage::ShaderRead);
+
+                texture(&self.device, empty, (1, 1), (1, MTLStorageMode::Private))
+            })
     }
 }
 
@@ -657,12 +662,12 @@ fn bound_texture<'o>(
         })
 }
 
-/// The frame's pass: its samples resolved into `resolved`, cleared to `clear` (RGBA 0 to 1) and its depth to 1, or both
+/// The frame's pass: its samples resolved into `picture` (without samples, one a pixel, `picture` drawn into itself), cleared to `clear` (RGBA 0 to 1) and its depth to 1, or both
 /// kept from the frame's pass before (None); stored after it when `kept`, for the frame's next pass, else let go: a GPU
 /// drawing by tiles then writes only the picture to memory. Its stencil always cleared
 #[must_use]
 pub fn frame_pass(
-    (color, resolved, depth): (&MetalTexture, &MetalTexture, &MetalTexture),
+    (samples, picture, depth): (Option<&MetalTexture>, &MetalTexture, &MetalTexture),
     clear: Option<[f64; 4]>,
     kept: bool,
 ) -> Retained<MTLRenderPassDescriptor> {
@@ -672,13 +677,13 @@ pub fn frame_pass(
     // SAFETY: attachment 0, which every render pass has
     let attachment = unsafe { pass.colorAttachments().objectAtIndexedSubscript(0) };
 
-    attachment.setTexture(Some(color));
-    attachment.setResolveTexture(Some(resolved));
+    attachment.setTexture(Some(samples.unwrap_or(picture)));
+    attachment.setResolveTexture(samples.map(|_| &**picture));
     attachment.setLoadAction(load);
-    attachment.setStoreAction(if kept {
-        MTLStoreAction::StoreAndMultisampleResolve
-    } else {
-        MTLStoreAction::MultisampleResolve
+    attachment.setStoreAction(match (samples, kept) {
+        (None, _) => MTLStoreAction::Store,
+        (Some(_), true) => MTLStoreAction::StoreAndMultisampleResolve,
+        (Some(_), false) => MTLStoreAction::MultisampleResolve,
     });
     attachment.setClearColor(MTLClearColor {
         red,
@@ -929,8 +934,11 @@ impl Commands<MetalPipelines> for MetalCommands<'_> {
         }
         frame.whole = timed.is_none();
 
-        let attachments = (frame.samples, &frame.picture, frame.depth);
-        let pass = frame_pass(attachments, clear, timed.is_some());
+        // Another pass follows, or this one goes on from the one before
+        let kept = timed.is_some() || clear.is_none();
+        let drawn_into = frame.textures.drawn_into(kept);
+        let attachments = (drawn_into.samples.as_ref(), &frame.picture, &drawn_into.depth);
+        let pass = frame_pass(attachments, clear, kept);
         let size = frame.size;
 
         self.draw(pass, size, draw)

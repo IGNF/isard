@@ -25,19 +25,19 @@ pub trait NativeBackend: Backend + Sized + 'static {
     /// What a window's frames go through, kept beside the backend
     type Surface;
 
-    /// The backend without a window, its frames of `size` pixels read back
+    /// The backend without a window, its frames of `size` pixels read back, `antialias`ed (multisampled) or not
     ///
     /// # Errors
     ///
     /// No GPU this backend draws with
-    fn headless(size: (u32, u32)) -> Result<Self, String>;
+    fn headless(size: (u32, u32), antialias: bool) -> Result<Self, String>;
 
-    /// The backend drawing into `window`, `size` device pixels, and what its frames go through
+    /// The backend drawing into `window`, `size` device pixels, `antialias`ed or not, and what its frames go through
     ///
     /// # Errors
     ///
     /// No GPU this backend draws with, or the window refused
-    fn windowed(window: &Arc<Window>, size: (u32, u32)) -> Result<(Self, Self::Surface), String>;
+    fn windowed(window: &Arc<Window>, size: (u32, u32), antialias: bool) -> Result<(Self, Self::Surface), String>;
 
     /// The size of the window's frames (device pixels), at `ratio` device pixels per CSS pixel
     fn window_size(window: &Window, surface: &Self::Surface, ratio: f64) -> (u32, u32);
@@ -98,12 +98,12 @@ impl NativeBackend for Wgpu {
     /// The window's surface is the device's own target
     type Surface = ();
 
-    fn headless(size: (u32, u32)) -> Result<Self, String> {
-        Self::new(block_on(Device::headless(size, true, platform::error))?)
+    fn headless(size: (u32, u32), antialias: bool) -> Result<Self, String> {
+        Self::new(block_on(Device::headless(size, antialias, platform::error))?)
     }
 
-    fn windowed(window: &Arc<Window>, size: (u32, u32)) -> Result<(Self, ()), String> {
-        let device = block_on(Device::windowed(window.clone(), size, true, platform::error))?;
+    fn windowed(window: &Arc<Window>, size: (u32, u32), antialias: bool) -> Result<(Self, ()), String> {
+        let device = block_on(Device::windowed(window.clone(), size, antialias, platform::error))?;
 
         Ok((Self::new(device)?, ()))
     }
@@ -168,12 +168,14 @@ impl NativeBackend for Metal {
     /// The layer over the window's view, whose drawables the frames are drawn into
     type Surface = Retained<CAMetalLayer>;
 
-    fn headless(size: (u32, u32)) -> Result<Self, String> {
-        Self::headless(size).ok_or_else(|| "no Metal device".to_owned())
+    fn headless(size: (u32, u32), antialias: bool) -> Result<Self, String> {
+        Self::headless(size)
+            .map(|metal| metal.antialiased(antialias))
+            .ok_or_else(|| "no Metal device".to_owned())
     }
 
-    fn windowed(window: &Arc<Window>, size: (u32, u32)) -> Result<(Self, Self::Surface), String> {
-        let metal = Self::windowed(size).ok_or("no Metal device")?;
+    fn windowed(window: &Arc<Window>, size: (u32, u32), antialias: bool) -> Result<(Self, Self::Surface), String> {
+        let metal = Self::windowed(size).ok_or("no Metal device")?.antialiased(antialias);
         let layer = metal_layer(window, &metal)?;
 
         Ok((metal, layer))
