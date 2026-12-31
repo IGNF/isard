@@ -1,0 +1,48 @@
+# The crates' benchmarks, the tiles a view asks for and the draws of a small scene, compared with main on the same
+# runner (scripts/perf/crates-against-main.ts) and written in the job's summary. It tells and does not block: a slower
+# benchmark leaves the job green with a warning, and the branch's rules do not ask for this job. Frames and GPU time are
+# not measured here, a hosted runner having no GPU: `bun run perf:main` does, on a real machine
+# (docs/contribute/domain.md).
+name: Performance
+
+on:
+  pull_request:
+    # What the benchmarks and `isard` are built from, and what measures them
+    paths:
+      - 'crates/**'
+      - 'apps/tools/**'
+      - 'vendor/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
+      - 'scripts/perf/crates-against-main.ts'
+      - '.github/workflows/performance.yml'
+      - '!**/*.md'
+
+# A newer push on the same pull request replaces the run in progress
+concurrency:
+  group: performance-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  crates:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      # The dependencies built here are what rust-cache keeps; the script's worktree, in the temporary folder, is not
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target
+    steps:
+      # The pull request's merge commit and its first parent, main as it was merged with
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      # The toolchain of rust-toolchain.toml
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - run: bun run perf:crates --base=HEAD^1

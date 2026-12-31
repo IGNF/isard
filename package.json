@@ -30,6 +30,7 @@
     "viewer": "bun scripts/dev/viewer.ts",
     "perf": "bun scripts/perf/perf.ts",
     "perf:main": "bun scripts/perf/against-main.ts",
+    "perf:crates": "bun scripts/perf/crates-against-main.ts",
     "port": "bun scripts/test/port.ts",
     "feature-colors": "bun scripts/perf/feature-colors.ts",
     "profile": "bun scripts/perf/profile.ts",
