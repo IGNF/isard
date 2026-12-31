@@ -15,12 +15,14 @@ import {
   addBoundLayer,
   applyLayerChange,
   type BoundLayerSpec,
+  describedWithout,
   layerChange,
+  type Refusals,
   rebuildBoundLayer,
 } from '../bind/layers.ts';
 import type { LayerHandles } from '../generated/react/components.tsx';
 import type { Layer as LayerHandle } from '../layers/layers.ts';
-import type { LayerSpec } from '../map.ts';
+import type { GeoMap, LayerSpec } from '../map.ts';
 import { MapContext, SwipeContext, tellRefusal, useRank } from './context.ts';
 
 export type LayerType = LayerSpec['type'];
@@ -41,10 +43,60 @@ interface Mounted {
   layer: LayerHandle | undefined;
   /** The description the layer follows */
   spec: BoundLayerSpec | undefined;
-  /** The last description, refused by the map: not given again until it changes */
-  refused?: BoundLayerSpec | undefined;
+  /** What the map refused, by key of the description (`WHOLE`: all of it, no layer made): not given again until it
+   * changes */
+  refused: Map<string, { value: unknown; message: string }>;
   order: number;
 }
+
+const WHOLE = '';
+
+/** Gives the map the description `spec`: the layer added, what changed of it sent, or the layer made anew in its place.
+ * What it refuses is told, the rest is followed; a value written inline is another one at each render, so an error is
+ * told again only when its message changes */
+const follow = (map: GeoMap, current: Mounted, spec: BoundLayerSpec): void => {
+  const { layer: old, spec: prev, refused } = current;
+  const held = new Map(
+    [...refused].filter(([key, { value }]) => key !== WHOLE && Object.is(Reflect.get(spec, key), value)),
+  );
+  const next = prev ? describedWithout(held.keys(), prev, spec) : spec;
+  const change = prev ? layerChange(prev, next) : { rebuild: true as const };
+  const whole = refused.get(WHOLE);
+
+  current.refused = held;
+  if (!change) return;
+  if (change.rebuild && whole && !layerChange(whole.value as BoundLayerSpec, next)) {
+    held.set(WHOLE, whole);
+
+    return;
+  }
+
+  let refusals: Refusals = new Map();
+
+  if (old && prev && !change.rebuild) {
+    refusals = applyLayerChange(old, next, change);
+    current.spec = describedWithout(refusals.keys(), prev, next);
+  } else {
+    try {
+      current.layer = old ? rebuildBoundLayer(map, old, next) : addBoundLayer(map, next);
+      current.spec = next;
+    } catch (error) {
+      refusals = new Map([[WHOLE, error]]);
+    }
+  }
+
+  const told = new Set<unknown>();
+
+  refusals.forEach((error, key) => {
+    const message = String(error);
+
+    held.set(key, { value: key === WHOLE ? next : Reflect.get(next, key), message });
+    if (refused.get(key)?.message !== message) told.add(error);
+  });
+  told.forEach((error) => {
+    tellRefusal(map, { layer: old }, error);
+  });
+};
 
 const LayerComponent = forwardRef<LayerHandle | undefined, Omit<LayerProps, 'ref'>>(function Layer(props, ref) {
   const binding = useContext(MapContext);
@@ -63,7 +115,7 @@ const LayerComponent = forwardRef<LayerHandle | undefined, Omit<LayerProps, 'ref
   useEffect(() => {
     if (!binding) return;
 
-    mounted.current = { layer: undefined, spec: undefined, order: latest.current.order };
+    mounted.current = { layer: undefined, spec: undefined, order: latest.current.order, refused: new Map() };
 
     return () => {
       const layer = mounted.current?.layer;
@@ -76,28 +128,15 @@ const LayerComponent = forwardRef<LayerHandle | undefined, Omit<LayerProps, 'ref
     };
   }, [binding, swipe]);
 
-  // Each render: the layer added, what changed sent, or the layer made anew in its place. A description the map refuses
-  // is told as the layer's failure, the layer left as it was
+  // Each render: the layer brought to its description, then to its place
   useEffect(() => {
     const current = mounted.current;
 
     if (!binding || !current) return;
 
-    const { map } = binding;
     const old = current.layer;
-    const change = current.spec ? layerChange(current.spec, spec) : { rebuild: true as const };
-    const refusedAlready = current.refused !== undefined && !layerChange(current.refused, spec);
 
-    if (!change) current.refused = undefined;
-    else if (!refusedAlready) {
-      const done = tellRefusal(map, { layer: old }, () => {
-        if (!change.rebuild) applyLayerChange(old as LayerHandle, spec, change);
-        else current.layer = old ? rebuildBoundLayer(map, old, spec) : addBoundLayer(map, spec);
-      });
-
-      current.refused = done ? undefined : spec;
-      if (done) current.spec = spec;
-    }
+    follow(binding.map, current, spec);
 
     const { layer } = current;
 

@@ -104,19 +104,20 @@ export const useStableOptions = <T extends object>(options: T): T => {
   return kept.current.options;
 };
 
-/** Does what a component asks of the map in an effect. What the map refuses (a color that is none, a wrong option) is
- * told as its `error` event (`onMapError`), the console without a listener: thrown from an effect, it would unmount the
- * application's whole tree. Whether it was done */
-export const tellRefusal = (map: GeoMap, what: FailedSource, run: () => void): boolean => {
+/** Tells what the map refused to a component in an effect (a color that is none, a wrong option) as its `error` event
+ * (`onMapError`), the console without a listener: thrown from an effect, it would unmount the application's whole tree.
+ * Told once the effects of this render are done: the map's own, which listens for `onMapError`, comes after its
+ * children's */
+export const tellRefusal = (map: GeoMap, what: FailedSource, error: unknown): void => {
+  queueMicrotask(() => map.failed(error, what));
+};
+
+/** Does what a component asks of the map in an effect; what it refuses is told (`tellRefusal`) */
+export const tellingRefusal = (map: GeoMap, what: FailedSource, run: () => void): void => {
   try {
     run();
-
-    return true;
   } catch (error) {
-    // Once the effects of this render are done: the map's own, which listens for `onMapError`, comes after its children's
-    queueMicrotask(() => map.failed(error, what));
-
-    return false;
+    tellRefusal(map, what, error);
   }
 };
 

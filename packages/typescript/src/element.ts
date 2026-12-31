@@ -12,7 +12,7 @@ import { errorEvent } from './map/failures.ts';
 import { isLiveOption, LIVE_OPTIONS } from './map/live-options.ts';
 import { addStyle } from './map/style-sheet.ts';
 import { GeoMap } from './map.ts';
-import type { GeoMapOptions, LonLat, MapEvents } from './types.ts';
+import type { CameraTarget, GeoMapOptions, LonLat, MapEvents } from './types.ts';
 
 type Attribute = keyof typeof ATTRIBUTES;
 
@@ -111,7 +111,7 @@ export class IsardMapElement extends Base {
   /** The last map could not be made: `ready` is the next one's once its creation starts */
   #failed = false;
   /** What changed while the map was made, given to it once there */
-  #late: { attributes: Set<Attribute>; camera: Partial<Camera> } = { attributes: new Set(), camera: {} };
+  #late: { attributes: Set<Attribute>; camera: CameraTarget } = { attributes: new Set(), camera: {} };
 
   constructor() {
     super();
@@ -152,7 +152,7 @@ export class IsardMapElement extends Base {
     return this.#map?.getCamera();
   }
 
-  set camera(camera: Partial<Camera>) {
+  set camera(camera: CameraTarget) {
     if (this.#map) this.#map.setCamera(camera);
     else {
       this.#options = { ...this.#options, ...camera };

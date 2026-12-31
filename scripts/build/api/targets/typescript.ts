@@ -1793,7 +1793,7 @@ const interfaceOf = (api: Api, declared: Interface): string[] => {
   const fields = declared.fields ?? [];
   const tag = tagOf(api, declared);
   const generics = text(declared.api.generics);
-  // A flattened struct is extended: as its `ts` says where it is not taken whole (`Partial<Camera>`)
+  // A flattened struct is extended: as its `ts` says where it is not taken whole (`CameraTarget`)
   const parents = fields.filter((f) => f.api.flatten).map((f) => text(f.api.ts) ?? f.type);
   // A field `internal` is the page's to the engine (a COG source's loader), not the user's
   const own = fields.filter((f) => !f.api.flatten && f.api.internal !== true);

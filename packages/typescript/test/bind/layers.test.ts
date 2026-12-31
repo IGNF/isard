@@ -1,6 +1,6 @@
 /** What the framework bindings do when a layer's description changes, and the order of their layers */
 import { describe, expect, test } from 'bun:test';
-import { applyLayerChange, LayerOrder, layerChange } from '../../src/bind/layers.ts';
+import { applyLayerChange, describedWithout, LayerOrder, layerChange } from '../../src/bind/layers.ts';
 import { arrange, arrangeOne } from '../../src/layers/arrange.ts';
 import type { Layer } from '../../src/layers/layers.ts';
 import type { GeoMap, LayerSpec } from '../../src/map.ts';
@@ -107,6 +107,28 @@ describe('applyLayerChange', () => {
       ['style', { color: '#f00' }],
       ['uniform', 't', 1],
     ]);
+  });
+
+  test('what is refused stops nothing of the rest, and is left out of the description followed', () => {
+    const calls: unknown[] = [];
+    const layer = {
+      setData: (d: unknown) => calls.push(d),
+      setStyle: (style: object) => {
+        if ('color' in style) throw new Error('no color');
+        calls.push(style);
+      },
+    } as unknown as Layer;
+    const prev: LayerSpec = { type: 'lines', data: [], width: 1 };
+    const next: LayerSpec = { type: 'lines', data, color: 'nocolor', width: 2 };
+    const change = layerChange(prev, next);
+
+    if (!change || change.rebuild) throw new Error('rebuilt');
+
+    const refusals = applyLayerChange(layer, next, change);
+
+    expect([...refusals.keys()]).toEqual(['color']);
+    expect(calls).toEqual([data, { width: 2 }]);
+    expect(describedWithout(refusals.keys(), prev, next)).toEqual({ type: 'lines', data, width: 2 });
   });
 
   test("a shader layer's attributes, indices, counts and anchor: its own setters, the layer kept", () => {

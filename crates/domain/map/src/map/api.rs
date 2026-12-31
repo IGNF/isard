@@ -485,7 +485,7 @@ pub enum CelestialBody {
 )]
 pub struct GeoMapOptions {
     /// The camera the map starts with, what it leaves out the default's
-    #[api(flatten, ts = "Partial<Camera>")]
+    #[api(flatten, ts = "CameraTarget")]
     pub camera: Camera,
     /// The settings, each one changed afterwards by its setter
     #[api(flatten, ts = "GeoMapSettings")]
