@@ -162,6 +162,7 @@ describe('vectors', () => {
     const map = {
       engine,
       requestRender: () => {},
+      failed: () => {},
       track: <T>(work: Promise<T>) => work,
       vectorTasks: () => ({ pool, own: true }),
       hasLayer: () => false,

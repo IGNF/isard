@@ -49,7 +49,11 @@ const followed = async (
 
   const layer = { geometryKind: 'points' } as unknown as FollowedLayer;
   const follow = new WfsFollow(
-    { onViewChange: () => () => undefined, forget: () => undefined, failed: () => undefined },
+    {
+      onViewChange: () => () => undefined,
+      forget: () => undefined,
+      failed: (error, _what, say) => say?.(error as Error),
+    },
     layer,
     {
       typeName: 'BDTOPO_V3:batiment',

@@ -23,6 +23,7 @@ const host = () => {
   const images: number[] = [];
   const engine = {
     addPanoramas: () => 1,
+    setLayerVisible: () => {},
     setPanoramaOpacity: () => {},
     setPanorama: (...args: unknown[]) => {
       set.push(args.slice(1));

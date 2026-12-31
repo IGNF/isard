@@ -145,6 +145,8 @@ describe('options', () => {
     // The next move starts with the pixels of the last
     [0, 50, 100].forEach((ms, i) => {
       map.setCamera({ center: [3 + i / 100, 48] });
+      // The engine asks for it as its camera moves
+      map.requestRender();
       frames.run(start + 5000 + ms);
     });
     expect(engine.last('resize')).toEqual([800, 600, 1]);

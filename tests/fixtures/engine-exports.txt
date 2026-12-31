@@ -45,7 +45,8 @@ Engine.flowFieldsFromPixels
 Engine.flyKey
 Engine.flyTo
 Engine.flying
-Engine.followAnswered
+Engine.followArrived
+Engine.followFailed
 Engine.followShown
 Engine.geoidHeight
 Engine.getFirstPerson
@@ -78,6 +79,7 @@ Engine.release
 Engine.removeEffect
 Engine.removeExtrusionBatch
 Engine.removeFollow
+Engine.removeIcon
 Engine.removeLayer
 Engine.removeSprites
 Engine.render
@@ -85,6 +87,7 @@ Engine.renderXrTexture
 Engine.requestPick
 Engine.requestPickXr
 Engine.resize
+Engine.restyleLayer
 Engine.rotate
 Engine.sceneImagePackets
 Engine.setArchiveReader
@@ -103,6 +106,7 @@ Engine.setEffectValues
 Engine.setExtrusionAnchors
 Engine.setExtrusionBatch
 Engine.setFacades
+Engine.setFailureListener
 Engine.setFeatureIdentities
 Engine.setFeatureProperties
 Engine.setFeatureTime
@@ -124,6 +128,7 @@ Engine.setGroundUniform
 Engine.setGroundVisible
 Engine.setImmediateLoading
 Engine.setLayerOrder
+Engine.setLayerVisible
 Engine.setLineDash
 Engine.setLines
 Engine.setMapTime
