@@ -235,7 +235,7 @@ export abstract class FeatureLayerBase<
         this.replaceData(data);
       }),
     );
-    this.#reading.catch(report);
+    this.#reading.catch((error: unknown) => this.map.failed(error, { layer: this, url: given.url }, report));
   }
 
   /** @internal The data as the layer keeps it */

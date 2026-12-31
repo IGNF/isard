@@ -58,7 +58,7 @@ impl ShaderLayer {
     fn set_anchor(#[api(ts = "LonLat")] anchor: LonLat, #[api(default = "0")] altitude: f64) {}
 
     /// Whether it is drawn
-    #[api(setting = "visible", engine = "setShaderVisible", default = "true")]
+    #[api(setting = "visible", engine = "setShaderVisible", default = "options.visible ?? true")]
     fn set_visible(visible: bool) {}
 }
 
@@ -123,4 +123,6 @@ pub struct ShaderLayerOptions {
     pub uniforms: Option<BTreeMap<String, GroundUniform>>,
     /// The textures the code reads, by their names in it: `setTexture` creates or replaces one
     pub textures: Option<BTreeMap<String, GroundTexture>>,
+    /// Shown (default true); `setVisible` after
+    pub visible: Option<bool>,
 }

@@ -23,4 +23,6 @@ pub struct SplatsOptions {
     pub radius: Option<f64>,
     /// 0 to 1
     pub opacity: Option<f32>,
+    /// Shown (default true); `setVisible` after
+    pub visible: Option<bool>,
 }

@@ -75,6 +75,17 @@ export abstract class Layer {
     }
   }
 
+  /** Shows the layer or hides it: hidden, it is not drawn, not picked and asks for no new tile; what it holds is kept */
+  abstract setVisible(visible: boolean): void;
+
+  /** @internal The layer was shown or hidden: its companions with it, for a layer whose companions are more of itself (a
+   * basemap's conifers with its trees) */
+  protected visibilityChanged(visible: boolean): void {
+    this.companions.forEach((c) => {
+      c.setVisible(visible);
+    });
+  }
+
   /** @internal Layers drawn with this one, removed and moved with it (the conifers of a basemap's trees) */
   readonly companions: Layer[] = [];
 

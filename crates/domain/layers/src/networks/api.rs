@@ -19,6 +19,10 @@
     types = "generated/wasm/isard_webgpu.js: NetworkStats"
 )]
 impl NetworkLayer {
+    /// Shows the layer or hides it: hidden, it is not drawn, not picked and asks for no new tile; what it holds is kept
+    #[api(setting = "visible", engine = "setLayerVisible", default = "options.visible ?? true")]
+    fn set_visible(visible: bool) {}
+
     /// One value per node, in node order; negative (or 1e30 and above) = unreached. Undefined: every node unreached.
     /// Costs one texture upload, drawn next frame
     #[api(setting = "values", engine = "setNetworkValues")]
@@ -69,6 +73,8 @@ pub struct NetworkOptions {
     /// Width factor of each edge (default 1): rail lines wider than streets
     #[api(ts = "Float32Array | undefined")]
     pub edge_widths: Option<Page>,
+    /// Shown (default true); `setVisible` after
+    pub visible: Option<bool>,
     #[api(flatten)]
     pub style: NetworkStyle,
 }

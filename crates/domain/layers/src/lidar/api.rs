@@ -22,6 +22,10 @@
     types = "generated/geodesy/geodesy.ts: CrsLike; generated/wasm/isard_webgpu.js: PointCloudStats, PointCloudInfo, PointCloudPoint"
 )]
 impl PointCloudLayer {
+    /// Shows the layer or hides it: hidden, it is not drawn, not picked and asks for no new tile; what it holds is kept
+    #[api(setting = "visible", engine = "setLayerVisible", default = "options.visible ?? true")]
+    fn set_visible(visible: bool) {}
+
     /// How its points are drawn and loaded; a change gives some of it, the rest kept. Its classes' colors and its ramp
     /// go to the GPU's tables, its nodes stay as they are
     #[api(
@@ -84,6 +88,8 @@ pub struct PointCloudOptions {
     #[api(option)]
     pub requests_per_second: Option<f64>,
     /// How its points are drawn and loaded (`setStyle`), each field an option
+    /// Shown (default true); `setVisible` after
+    pub visible: Option<bool>,
     #[api(flatten)]
     pub style: PointCloudStyle,
 }

@@ -24,6 +24,10 @@
     types = "generated/imagery/module.ts: ProjectorCamera"
 )]
 impl ProjectedImage {
+    /// Shows the layer or hides it: hidden, it is not drawn, not picked and asks for no new tile; what it holds is kept
+    #[api(setting = "visible", engine = "setLayerVisible", default = "options.visible ?? true")]
+    fn set_visible(visible: bool) {}
+
     /// The camera that took it: moved, or turned
     #[api(setting = "camera", convert = "sendCamera")]
     fn set_camera(#[api(ts = "ProjectorCamera")] camera: Page) {}
@@ -49,6 +53,8 @@ pub struct ProjectedImageOptions {
     pub camera: Option<Page>,
     /// 0 to 1 (default 1)
     pub opacity: Option<f32>,
+    /// Shown (default true); `setVisible` after
+    pub visible: Option<bool>,
 }
 
 /// A video in the scene. From a `camera`, thrown onto the scene as it saw it (a street camera's stream on the buildings
@@ -71,6 +77,10 @@ pub struct ProjectedImageOptions {
     types = "generated/imagery/module.ts: ProjectorCamera, KlvFrame; imagery/scene-images.ts: QuadCorners"
 )]
 impl Video {
+    /// Shows the layer or hides it: hidden, it is not drawn, not picked and asks for no new tile; what it holds is kept
+    #[api(setting = "visible", engine = "setLayerVisible", default = "options.visible ?? true")]
+    fn set_visible(visible: bool) {}
+
     /// The bytes of its metadata (MISB ST 0601: the video's own MPEG-TS file or a stream of KLV packets alone), as
     /// soon as they are there (a URL's once downloaded), read by the engine: each frame thrown from the camera of the
     /// video's time. Undefined: none
@@ -127,6 +137,8 @@ pub struct VideoOptions {
     pub klv: Option<Page>,
     /// 0 to 1 (default 1)
     pub opacity: Option<f32>,
+    /// Shown (default true); `setVisible` after
+    pub visible: Option<bool>,
 }
 
 /// Street-level panoramas projected onto the scene around the panorama shown: the oriented images of a vehicle's
@@ -147,6 +159,10 @@ pub struct VideoOptions {
     types = "generated/imagery/module.ts: PanoramaPhoto"
 )]
 impl Panoramas {
+    /// Shows the layer or hides it: hidden, it is not drawn, not picked and asks for no new tile; what it holds is kept
+    #[api(setting = "visible", engine = "setLayerVisible", default = "options.visible ?? true")]
+    fn set_visible(visible: bool) {}
+
     /// 0 to 1
     #[api(setting = "opacity", engine = "setPanoramaOpacity", default = "1")]
     fn set_opacity(opacity: f32) {}
@@ -176,6 +192,8 @@ pub struct PanoramaOptions {
     pub background_distance: Option<f64>,
     /// 0 to 1 (default 1)
     pub opacity: Option<f32>,
+    /// Shown (default true); `setVisible` after
+    pub visible: Option<bool>,
 }
 
 /// A photo in the scene

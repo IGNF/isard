@@ -16,6 +16,7 @@ import type { Engine } from '../generated/wasm/isard_webgpu.js';
 import { prepareGeodesy } from '../geodesy/module.ts';
 import { httpError, request } from '../util/fetch.ts';
 import { report } from '../util/report.ts';
+import type { FailedSource, SayFailure } from './failures.ts';
 import type { InScene } from './in-scene.ts';
 
 /** A WFS followed. Its features are the layer's (`layer.features()`, an extrusion layer's `properties()`); `stop` lets
@@ -35,6 +36,8 @@ export interface FollowHost {
   onViewChange(listener: () => void): () => void;
   /** Forgets a follow stopped */
   forget(item: InScene): void;
+  /** Tells that something could not be loaded (`GeoMap.failed`) */
+  failed(error: unknown, what?: FailedSource, say?: SayFailure): void;
 }
 
 /** Milliseconds the arrivals are gathered before the layer's features are set again */
@@ -207,7 +210,9 @@ export class WfsFollow<P = Properties> implements InScene, FollowedWfs {
   private sayFailure(error: unknown): void {
     if (this.#failureSaid) return;
     this.#failureSaid = true;
-    console.warn(`isard: ${this.#options.typeName}: a tile could not be read (its next failures not reported)`, error);
+    this.host.failed(error, { layer: this.layer, url: this.#options.url }, (e) =>
+      console.warn(`isard: ${this.#options.typeName}: a tile could not be read (its next failures not reported)`, e),
+    );
   }
 
   private forgetTile(node: number): void {

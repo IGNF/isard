@@ -284,6 +284,12 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Added
 
+- `setVisible(visible)` on every layer handle, with the option `visible` at creation: 3D Tiles, models, point clouds,
+  rasters, networks, flows, street wind, projected images, videos, panoramas, custom layers and `VectorTiles` had none.
+  A hidden layer is not drawn, not picked and asks for no new tile; it keeps what it holds.
+- The map's `error` event (`map.on('error')`, `onMapError` in React, `isard-error` on `<isard-map>`): a layer's tiles or
+  file, the relief that could not be loaded, with the layer, the URL and the message, keys and passwords left out. Once
+  for a server that is down; the console says it when nobody listens.
 - A transverse Mercator whose origin is not on the equator is read, from a proj4 definition or a `.prj`: Ireland's
   EPSG:2157, Portugal's EPSG:3763.
 - Documentation: debugging, running one test, why Rust, what stays in TypeScript.
@@ -403,6 +409,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- A layer of `create({ layers })` that cannot be added no longer makes `create` reject: the map is there without it, and
+  the `error` event tells it. `map.load` and `map.setSpec` still reject.
+- A raster layer or a relief whose server is down or silent is told once; it was not at all. A 3D Tiles layer or a point
+  cloud is told once too, no longer at each retry.
 - Hiding a whole vector layer (`setVisible(false)`) brings its basemap's labels down from the roofs to the ground; they
   stayed at the height of buildings no longer shown.
 - The visibility, the opacity, the zooms and the filter of lines, circles, fills and volumes change without calling the

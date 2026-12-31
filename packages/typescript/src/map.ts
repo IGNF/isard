@@ -58,6 +58,7 @@ import { FrameLoop, type Step } from './map/frame-loop.ts';
 import { DEFAULT_GESTURES, Interaction, NO_GESTURES } from './map/gestures.ts';
 import { HoverPick, type HoverPicking, pickOnce } from './map/hover-pick.ts';
 import type { InScene, SceneHost } from './map/in-scene.ts';
+import { type FailedSource, MapFailures, type SayFailure } from './map/failures.ts';
 import { type DescribedLayer, type Loaded, loadAll, loadSpec } from './map/layer-spec.ts';
 import { mapModule } from './map/module.ts';
 import { OverlayHost, type Positioned } from './map/overlay-host.ts';
@@ -154,6 +155,8 @@ export class GeoMap extends GeoMapApi {
   private lost = false;
   private gone = false;
   private readonly listeners = new MapListeners();
+  /** What it could not load (the `error` event) */
+  private readonly failures = new MapFailures(this.listeners);
   /** @internal The map's clock (`setTime`, `play`): the time the layers that follow it show */
   readonly clock: Clock;
   /** Frames drawn on demand, with their events */
@@ -206,8 +209,9 @@ export class GeoMap extends GeoMapApi {
 
     try {
       await map.start(options, widgets);
+      map.failures.created();
     } catch (error) {
-      // An option the engine refuses, no device, a layer that cannot be read: nothing of the map stays in the page
+      // An option the engine refuses, no device, controls that cannot be made: nothing of the map stays in the page
       map.destroy();
       throw error;
     }
@@ -231,8 +235,10 @@ export class GeoMap extends GeoMapApi {
     // Its device asked for: the map started on a placeholder meanwhile, its layers created on the engine once it is
     // there (as after a device loss)
     this.adopt(await this.engines.create(this.canvas, () => this.requestRender(), this.settings));
-    // In their order, what they read downloaded first
-    const loaded = await loadAll(this, layers);
+    // In their order; one that cannot be read or made is left out and told, the map up with the others
+    const loaded = await loadAll(this, layers, (error, place) => {
+      this.failed(error, { id: layers[place]?.id ?? `layers[${place}]` });
+    });
 
     layers.forEach((spec, i) => {
       const done = loaded[i];
@@ -559,6 +565,7 @@ export class GeoMap extends GeoMapApi {
     this.lostAtlases = undefined;
     this.#engine.free();
     this.#engine = engine;
+    this.listenToFailures(engine);
     this.giveSettings();
     if (atlases) engine.adoptAtlases(atlases);
     // The vector basemaps' sprites, after the atlases: those the old engine handed over keep their places
@@ -584,6 +591,31 @@ export class GeoMap extends GeoMapApi {
     this.requestRender();
   }
 
+  /** Tells what `engine`'s layers and relief could not load, once the engine is done with its call: it is busy while it
+   * tells, and a listener may call it */
+  private listenToFailures(engine: Engine): void {
+    engine.setFailureListener((id, message, url) => {
+      queueMicrotask(() => {
+        if (this.#engine !== engine) return;
+
+        const layer = id === 0 ? undefined : this.layers.find((l) => l.id === id);
+
+        // Removed meanwhile: nobody waits for it
+        if (id !== 0 && !layer) return;
+        this.failed(new Error(message), {
+          layer: layer?.worksFor ?? layer,
+          source: id === 0 ? 'terrain' : undefined,
+          url,
+        });
+      });
+    });
+  }
+
+  /** @internal Tells that something could not be loaded: the `error` event, else the console (`say`) */
+  failed(error: unknown, what: FailedSource = {}, say?: SayFailure): void {
+    if (!this.gone) this.failures.tell(error, what, say);
+  }
+
   /**
    * The settings kept, given to the new engine. An atmosphere set while the device was lost met no engine to refuse it:
    * one that is not valid is reported and left out here, the map drawn again without it
@@ -599,7 +631,7 @@ export class GeoMap extends GeoMapApi {
     }
   }
 
-  /** Creates the layers in the new engine, in their order; a layer that fails is reported and left out */
+  /** Creates the layers in the new engine, in their order; a layer that fails is told and left out */
   private reattach(): void {
     const layers = this.layers;
 
@@ -611,7 +643,7 @@ export class GeoMap extends GeoMapApi {
       try {
         layer.attach(this.#engine);
       } catch (error) {
-        report(error);
+        this.failed(error, { layer }, report);
       }
     });
     this.sendOrder();
@@ -734,7 +766,11 @@ export class GeoMap extends GeoMapApi {
 
   /** Listens to an event; returns the function that stops listening */
   on<K extends keyof MapEvents>(type: K, listener: (event: MapEvents[K]) => void): () => void {
-    return this.listeners.on(type, listener);
+    const off = this.listeners.on(type, listener);
+
+    if (type === 'error') this.failures.listened();
+
+    return off;
   }
 
   /** @internal Calls the listeners; one that throws is reported and does not stop the others nor the frame */
@@ -1344,6 +1380,7 @@ export class GeoMap extends GeoMapApi {
         };
       },
       forget: (item: InScene) => this.inScene.delete(item),
+      failed: (error: unknown, what?: FailedSource, say?: SayFailure) => this.failed(error, what, say),
     };
     const followed = new WfsFollow<P>(host, layer, options);
 
@@ -1420,6 +1457,7 @@ export class GeoMap extends GeoMapApi {
     });
     if (this.gone) return;
     this.gone = true;
+    this.failures.stop();
     this.endXR();
 
     const camera = this.getCamera();

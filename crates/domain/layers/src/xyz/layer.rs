@@ -21,7 +21,6 @@
 //!   (`mask`)
 //! - `crate::relief::downloads`: the altitudes of the relief, a raster layer of altitudes (`AltitudeSource`)
 
-use isard_map::map::failures::{Failure, Failures, Outage};
 use super::attempt::{self, AltitudeSource, ImagesOnly, Pixels};
 use super::blank::Blank;
 use super::file_grid::FileGrid;
@@ -41,6 +40,7 @@ use isard_map::camera::View;
 use isard_map::camera::tiles::TileId;
 use isard_map::ground::kept::KeptAltitudes;
 use isard_map::ground::pyramid::TILE;
+use isard_map::map::failures::{Failure, Failures, Outage};
 use isard_map::map::layer::{FrameScene, Layer};
 use isard_map::map::update::FrameLoading;
 use isard_rhi::memory::Gpu;

@@ -23,6 +23,10 @@
     types = "util/color.ts: Ramp; generated/geodesy/geodesy.ts: CrsLike; cartography/raster.ts: EngineSource"
 )]
 impl RasterLayer {
+    /// Shows the layer or hides it: hidden, it is not drawn, not picked and asks for no new tile; what it holds is kept
+    #[api(setting = "visible", engine = "setLayerVisible", default = "options.visible ?? true")]
+    fn set_visible(visible: bool) {}
+
     /// Its opacity and saturation; a change gives one or both, the other kept
     #[api(
         setting = "style",
@@ -100,6 +104,8 @@ pub struct RasterOptions {
     /// Follows the map's time (`setTime`, `play`): `{time}` in `url` replaced by the time it shows, its tiles of the time
     /// before drawn until those of the new one replace them
     pub time: Option<RasterTime>,
+    /// Shown (default true); `setVisible` after
+    pub visible: Option<bool>,
 }
 
 /// What `RasterLayer.setStyle` changes

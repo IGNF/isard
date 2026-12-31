@@ -30,7 +30,8 @@ const map = await GeoMap.create(document.getElementById('map')!, {
 Each layer is its `type` and the options of the `add…` method of that type, as `map.add` takes it: `'raster'` for
 `addRaster`, `'lines'` for `addLines`, `'tiles3d'` for `addTiles3d`… ([the types](../api#layers)). They are added once
 the map is made, in their order: the first under the others. `create` resolves with them added; each layer's `ready`,
-once it is drawn.
+once it is drawn. A layer that cannot be added (its file not found, an option refused) is left out, and the map's
+[`error` event](./events#errors) tells it.
 
 ## Controls
 

@@ -43,6 +43,8 @@ const host = () => {
     setFirstPerson: (_view: FirstPersonView | undefined) => {},
     elevationAt: (_lonLat: LonLat): number | undefined => 30,
     whenIdle: () => Promise.resolve(),
+    // Nobody listens to the map's `error`: the console
+    failed: (error: Error, _what: object, say: (error: Error) => void) => say(error),
     on: () => () => {},
     getContainer: () => ({ addEventListener: () => {}, removeEventListener: () => {} }),
   };

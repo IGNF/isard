@@ -101,7 +101,7 @@ impl GroundLayer {
     fn set_bounds(#[api(ts = "[west: number, south: number, east: number, north: number]")] bounds: [f64; 4]) {}
 
     /// Whether it is drawn
-    #[api(setting = "visible", engine = "setGroundVisible", default = "true")]
+    #[api(setting = "visible", engine = "setGroundVisible", default = "options.visible ?? true")]
     fn set_visible(visible: bool) {}
 }
 
@@ -153,4 +153,6 @@ pub struct GroundOptions {
     pub textures: Option<BTreeMap<String, GroundTexture>>,
     /// Declared once, with their types: `setUniform` changes their values
     pub uniforms: Option<BTreeMap<String, GroundUniform>>,
+    /// Shown (default true); `setVisible` after
+    pub visible: Option<bool>,
 }

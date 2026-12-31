@@ -419,6 +419,10 @@ impl VectorTileLoading {
 
         // Those of the layers removed go with them
         self.streams.retain(|&id, stream| {
+            if !asks(layers, &self.labels, id) {
+                return layers.contains(id);
+            }
+
             let Some(layer) = layers.layer_of_mut::<VectorLayer>(id) else {
                 return false;
             };
@@ -637,9 +641,10 @@ impl VectorTileLoading {
     #[must_use]
     pub fn needs_update<T: Layer>(&self, layers: &Layers<T>) -> bool {
         self.streams.keys().any(|&id| {
-            layers
-                .layer_of::<VectorLayer>(id)
-                .is_some_and(|layer| layer.streaming.needs_update())
+            asks(layers, &self.labels, id)
+                && layers
+                    .layer_of::<VectorLayer>(id)
+                    .is_some_and(|layer| layer.streaming.needs_update())
         })
     }
 
@@ -789,6 +794,13 @@ fn upload<T: Layer>(
     set_texels(gpu, layer, key, &texels);
 
     Ok(Installed::Yes)
+}
+
+/// Whether vector tile layer `id` asks for tiles: it is shown, or a symbol layer shows its labels. Hidden, it keeps the
+/// tiles it has
+fn asks<T: Layer>(layers: &Layers<T>, labels: &BTreeMap<u32, VectorTileLabels>, id: u32) -> bool {
+    layers.layer_of::<VectorLayer>(id).is_some_and(|layer| layer.shown)
+        || labels.get(&id).is_some_and(|labels| labels.shown(layers))
 }
 
 #[cfg(test)]

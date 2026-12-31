@@ -59,6 +59,7 @@ interface PlacedSplats {
 export const splatsOptions = (options: SplatsOptions): Tiles3dOptions & PlacedSplats => ({
   url: options.url,
   opacity: options.opacity,
+  visible: options.visible,
   splats: options,
 });
 
