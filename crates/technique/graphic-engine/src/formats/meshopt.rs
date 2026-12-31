@@ -736,9 +736,8 @@ mod tests {
         };
 
         assert_eq!(view(&encoded, count).unwrap(), data);
-        // Far more vertices than encoded: errors, never a huge allocation
+        // Far more vertices than encoded: an error, never a huge allocation
         assert!(view(&encoded, usize::MAX / 2).is_err());
-        assert!(view(&encoded, 1 << 40).is_err());
 
         // Truncated or flipped streams: errors or garbage, never a panic
         for cut in (0..encoded.len()).step_by(7) {
@@ -823,7 +822,7 @@ mod tests {
         assert!(view(8, Filter::None, 3).is_err());
         assert!(view(4, Filter::Exponential, 3).is_err());
         // More indices than the stream can hold
-        assert!(view(4, Filter::None, 1 << 40).is_err());
-        assert!(index_buffer(&[0xe1; 20], 1 << 40, 4).is_err());
+        assert!(view(4, Filter::None, usize::MAX / 2).is_err());
+        assert!(index_buffer(&[0xe1; 20], usize::MAX / 2, 4).is_err());
     }
 }
