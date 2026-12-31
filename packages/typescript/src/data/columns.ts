@@ -184,10 +184,31 @@ class Grow<T extends Float64Array | Uint32Array> {
 /** The levels of offsets of each kind */
 export const LEVELS: Record<GeometryKind, number> = { points: 1, lines: 2, polygons: 3 };
 
+/** Whether positions out of degrees were told: once a page, moving data being read again at each move */
+const told = { outOfDegrees: false };
+
+/** Says once that positions taken as longitudes and latitudes cannot be (a Lambert-93 file that does not name its CRS):
+ * they are drawn out of the map, which stays empty. Judged on the first position, not on each: a file is in one CRS */
+const tellOutOfDegrees = (positions: Float64Array): void => {
+  if (told.outOfDegrees) return;
+
+  const first = positions.findIndex((value, i) => i % 2 === 0 && Number.isFinite(value));
+  const x = positions[first] ?? 0;
+  const y = positions[first + 1] ?? 0;
+
+  // Longitudes past 180° are those of a shape across the antimeridian, up to a world away
+  if (first < 0 || (Math.abs(x) <= 540 && Math.abs(y) <= 90)) return;
+  told.outOfDegrees = true;
+  console.warn(
+    `isard: positions that are not longitudes and latitudes (the first: ${x}, ${y}), drawn out of the map. Name their CRS: the option crs of a file ({ url, format, crs: 'EPSG:2154' }), the crs member of a GeoJSON collection`,
+  );
+};
+
 /** Positions in longitudes and latitudes, or in a CRS's x and y, into Mercator in place: those of a CRS to longitudes
  * and latitudes first, all in one call to the geodesy module */
 export const toMercator = (positions: Float64Array, crs: Crs | ApplicationCrs | undefined): Float64Array => {
   if (crs) inverseMany(crs, positions);
+  else tellOutOfDegrees(positions);
   for (let i = 0; i + 1 < positions.length; i += 2) {
     positions[i] = mercatorX(positions[i] ?? Number.NaN);
     positions[i + 1] = mercatorY(positions[i + 1] ?? Number.NaN);

@@ -17,6 +17,8 @@ relative to the camera, centimetres at any zoom). The map itself can also be dra
 | LiDAR HD (COPC), EPT, Potree | `addPointCloud`: the CRS of the file, its NGF-IGN69 altitudes raised by the RAF20 geoid |
 | 3D Tiles (Bâtiments 3D) | in ECEF, as 3D Tiles are |
 
+Data in metres that names no CRS is taken as longitudes and latitudes: nothing is drawn, and the console says so once.
+
 ## Coordinates, grid, north
 
 ```ts
