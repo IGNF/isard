@@ -70,6 +70,35 @@ read the same way (`crates/domain/geodesy/tests/{mgrs,wkt,proj4}.rs`, the SDK's 
 2. `cargo run --release -p isard-tools -- proj-check --write`: the points' PROJ values written again, isard compared.
 3. `cargo test -p isard-geodesy`, then `bun run build && bun run test`: the engine and the SDK follow.
 
+## Adding a projection method
+
+A CRS of a method isard has (Lambert conic, polar stereographic, transverse Mercator) stays in the crate, as above. A new
+method (an oblique Mercator, or the azimuthal equal-area of EPSG:3035) does not: every projection isard reads can also be the plane of a
+flat view, so the camera and the shaders must place points in it. Plan it with someone who knows the engine.
+
+In the geodesy, by a geodesist:
+
+1. the method in `crates/domain/geodesy/src/projection/`, a file of its own, and its variant of `Projection`
+   (`crates/domain/geodesy/src/projection.rs`), with its convergence and scale factor;
+2. what names it: `crs.rs` if a CRS is built in, `file_crs.rs` (`Method`), `proj4.rs`, `bindings/geodesy` and
+   `bindings/geodesy-texts` (the method's number between the two modules);
+3. its points in `tests/fixtures/crs.json`, `wkt.json` and `proj4.json`.
+
+In the engine:
+
+1. `crates/domain/map/src/camera/plane.rs` (`min_zoom`, `reaches`, `PlaneFrame`) and a file beside `camera/conic.rs` and
+   `camera/transverse.rs` for its terms round the view's center;
+2. `crates/domain/map/src/camera/uniforms.rs`, which gives them to the GPU;
+3. `project_up` in `crates/technique/graphic-engine/src/shaders/shared/view.wgsl`, which tells the methods apart by a number
+   (`view.plane[1].z`).
+
+The flat views and `convergence_and_scale` take one scale factor at a point, which only a conformal projection has. An
+equal-area one, as EPSG:3035's, asks for more than these steps: decide first how it is drawn.
+
+The compiler stops on each exhaustive `match` of `Projection`. It does not see two of the places: a proj4 name not added
+is refused as an unknown method, and the number in `view.wgsl` is compared by hand, so draw a flat view in the new
+projection before merging.
+
 ## Adding or replacing a geoid grid
 
 No code: data, the manifest and the acceptance test.
