@@ -27,7 +27,6 @@ import type {
 import { absoluteUrl } from './util/absolute-url.ts';
 import { colorOf } from './util/color.ts';
 import { touchScreen } from './util/device.ts';
-import { askAgainOf } from './util/fetch.ts';
 import { requestRules, sendRules } from './util/requests.ts';
 
 /** Reads a COG's tile for the engine (`cartography/archives.ts`, `cogTile`): in the map's workers when it has some */
@@ -198,36 +197,6 @@ export type NitfTiles = (
   signal: AbortSignal,
 ) => Promise<Uint8Array<ArrayBuffer> | undefined>;
 
-/** A reader of the tiles of files (`Engine.setArchiveReader`) that says the first failure of each file on the
- * console: the engine asks a failed tile again after a pause without a word, so that a file that cannot be read at
- * all (its module not found, a format not read) would otherwise fail in silence for ever. A request given up is no
- * failure; one that will not be asked again, or whose credentials are refused, is said by its layer
- * (`FetchFailure::Final` and `Refused` of `isard-layers`) */
-export const reportingFirstFailure = <A extends [url: string, ...rest: unknown[]], T>(
-  read: (...args: A) => Promise<T>,
-): ((...args: A) => Promise<T>) => {
-  const reported = new Set<string>();
-
-  return async (...args) => {
-    try {
-      return await read(...args);
-    } catch (error) {
-      // The file: the tile's URL without its level, column and row
-      const file = args[0].replace(/(?:\/[^/]+){3}$/, '');
-
-      const givenUp = error instanceof DOMException && error.name === 'AbortError';
-      const askAgain = askAgainOf(error);
-      const saidByItsLayer = askAgain === 'never' || askAgain === 'refused';
-
-      if (!givenUp && !saidByItsLayer && !reported.has(file)) {
-        reported.add(file);
-        console.warn(`isard: ${file}: a tile could not be read (its next failures not reported)`, error);
-      }
-      throw error;
-    }
-  };
-};
-
 /** Gives a new engine the settings that are not declared in Rust and the page's request rules (the declared ones:
  * `GeoMapApi.sendSettings`); `nitfTiles` makes the tiles of its NITF images. A relief it refuses throws, unless
  * `refused` is given (after a GPU loss, where the relief may have been set with no engine to refuse it): told to it, and
@@ -245,18 +214,16 @@ export const applySettings = (
   // of a GeoPackage's tile table (the source tiles of its grid, which the engine plans), a COG's tile as an image or
   // as values and the picture of a NITF image's, made in the map's workers
   engine.setArchiveReader(
-    reportingFirstFailure(
-      (
-        url: string,
-        priority: Priority,
-        signal: AbortSignal,
-        cog?: CogRead,
-      ): Promise<Uint8Array<ArrayBuffer> | CogTile | undefined> => {
-        if (isNitfTile(url)) return nitfTiles(url, priority, signal);
+    (
+      url: string,
+      priority: Priority,
+      signal: AbortSignal,
+      cog?: CogRead,
+    ): Promise<Uint8Array<ArrayBuffer> | CogTile | undefined> => {
+      if (isNitfTile(url)) return nitfTiles(url, priority, signal);
 
-        return cog === undefined ? tileBytes(url, priority, signal) : settings.cogTile(url, priority, signal, cog);
-      },
-    ),
+      return cog === undefined ? tileBytes(url, priority, signal) : settings.cogTile(url, priority, signal, cog);
+    },
   );
 
   // Before the layers: a raster's pool takes the budget as it is when the raster is made

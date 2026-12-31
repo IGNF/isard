@@ -356,7 +356,7 @@ impl<B: NativeBackend> NativeMap<B> {
             // None on a layer removed since
             hit: map
                 .picked(drawn, pick.ground, pick.only.as_deref())
-                .filter(|hit| map.layers.iter().any(|(id, _)| *id == hit.layer)),
+                .filter(|hit| map.layers.contains(hit.layer)),
             lon_lat: pick.ground.map(|m| isard_geodesy::crs::lon_lat(m).to_array()),
         })
     }

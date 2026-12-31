@@ -15,6 +15,7 @@ use isard_layers::xyz::layer::{RasterLayer, RasterOptions, UNCLIPPED};
 use isard_layers::xyz::mask::DataMask;
 use isard_layers::xyz::native::Native;
 use isard_map::map::Map;
+use isard_map::map::failures::LayerFailures;
 use isard_map::map::layer::Layer;
 use isard_map::map::update::{FrameHooks, FrameInputs, FrameLoading, Step};
 use isard_rhi::memory::Numbers;
@@ -61,7 +62,7 @@ fn cut_raster(gpu: &Numbers, ground: bool) -> (Vectors, u32, u32) {
 
     let mask = map.layers.add(Box::new(vector));
 
-    vector_tiles.add(mask);
+    vector_tiles.add(mask, LayerFailures::default());
     let options = RasterOptions {
         url: "https://tiles.test/{z}/{x}/{y}.png".into(),
         min_z: 0,
@@ -214,4 +215,24 @@ fn a_raster_off_the_ground_is_cut_where_it_is_draped() {
 
     assert_eq!(pages, tiles_of(&map, raster));
     assert_eq!(host.0.len(), 1, "one layer is given the raster draped on it");
+}
+
+#[test]
+fn a_hidden_raster_is_no_longer_draped_on_the_3d_layers() {
+    let gpu = Numbers::default();
+    let (mut map, raster, mask) = cut_raster(&gpu, true);
+    let mut draped = VectorLayer::new(&gpu);
+
+    draped.drape = Some(DrapeStyle {
+        raster,
+        all_faces: false,
+        opacity: 1.0,
+    });
+    map.0.layers.add(Box::new(draped));
+
+    let layers_given = |map: &mut Vectors| frame(map, &gpu, (-2.03, 48.63), mask, true).1.0.len();
+
+    assert_eq!(layers_given(&mut map), 1);
+    map.0.layers.set_visible(raster, false);
+    assert_eq!(layers_given(&mut map), 0);
 }

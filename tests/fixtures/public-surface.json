@@ -2989,7 +2989,7 @@
         "setVisible": "(visible: boolean) => void",
         "static new": "new (map: GeoMap, tiles: VectorTiles, options: VectorsOptions): VectorLayer",
         "styled": "Promise<void>",
-        "tileFailed": "(key: number) => void",
+        "tileFailed": "(key: number) => boolean",
         "visible": "boolean",
         "wholeView": "boolean",
         "worksFor": "Layer | undefined"

@@ -125,6 +125,16 @@ describe('the clock', () => {
     map.setClock({ range: [0, new Date('x')] });
     expect(map.getClock().range).toBeUndefined();
 
+    // A text that is no date (from JavaScript or Python, the types take none) is an error, the clock left as it was
+    const text = (value: string) => value as unknown as Date;
+
+    expect(() => map.setClock({ range: [text('2026-13-01'), text('2026-12-31')], speed: 7 })).toThrow(
+      'clock: range: "2026-13-01"',
+    );
+    expect(() => map.play({ steps: [text('2026-01-01'), text('soon')] })).toThrow('clock: steps: "soon"');
+    expect(map.getClock().range).toBeUndefined();
+    expect(map.getClock().speed).not.toBe(7);
+
     const made = await create({ time: new Date('x') });
 
     expect(Math.abs(made.map.getTime().getTime() - Date.now())).toBeLessThan(60_000);

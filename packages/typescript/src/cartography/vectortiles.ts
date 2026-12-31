@@ -161,11 +161,12 @@ export class VectorTiles {
   }
 
   /** Shows its layers or hides them all, those made later too: hidden, they ask for no new tile. A layer hidden by its
-   * own `setVisible` stays hidden when they are shown again */
+   * own `setVisible` stays hidden when they are shown again. A raster layer masked by their polygons is still masked */
   setVisible(visible: boolean): void {
     this.visible = visible;
     this.layers.forEach((layer) => {
-      layer.setGroupVisible(visible);
+      // The layer of a raster's mask works for that raster, shown or hidden with it alone
+      if (!layer.worksFor || this.layers.has(layer.worksFor)) layer.setGroupVisible(visible);
     });
   }
 

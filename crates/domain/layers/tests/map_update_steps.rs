@@ -5,11 +5,12 @@
 use isard_graphic_engine::renderer::frame::LayerFrame;
 use isard_graphic_engine::renderer::graph::Layering;
 use isard_graphic_engine::renderer::ground::{Look, UNIFORM_STRIDE};
-use isard_graphic_engine::renderer::ground_pages::{GroundPages, PageContent};
+use isard_graphic_engine::renderer::ground_pages::{Cut, GroundPages, PageContent};
 use isard_graphic_engine::renderer::pages::SourcePages;
 use isard_layers::relief::layer::ReliefLayer;
 use isard_layers::xyz::host::FetchFailure;
 use isard_layers::xyz::layer::{RasterLayer, RasterOptions, UNCLIPPED};
+use isard_layers::xyz::mask::DataMask;
 use isard_layers::xyz::native::{Abort, Image, Native, TileLoader, Tiles};
 use isard_map::camera::View;
 use isard_map::camera::tiles::{ReliefTops, TileId};
@@ -17,6 +18,7 @@ use isard_map::ground::kept::KeptAltitudes;
 use isard_map::map::Map;
 use isard_map::map::layer::FrameScene;
 use isard_map::map::layer::Layer;
+use isard_map::map::masks;
 use isard_map::map::update::FrameLoading;
 use isard_map::map::update::{FrameHooks, FrameInputs, Step};
 use isard_rhi::memory::Numbers;
@@ -284,6 +286,54 @@ fn a_raster_layer_off_the_ground_is_not_drawn() {
     add_relief(&mut map);
 
     assert_eq!(steps(&mut map, &mut Swipe::default()), ["ground", "layer 1"]);
+}
+
+#[test]
+fn a_raster_layer_is_still_cut_by_another_that_is_hidden() {
+    let mut map = map();
+    let mask = add_raster(&mut map, true);
+    let cut = add_raster(&mut map, true);
+    let by_tiles = Cut {
+        outside: false,
+        altitudes: None,
+    };
+
+    map.layers
+        .layer_of_mut::<RasterLayer<Native>>(cut)
+        .unwrap()
+        .set_data_mask(Some(DataMask {
+            by: mask,
+            cut: by_tiles,
+        }));
+    map.layers.set_visible(mask, false);
+
+    // Only the raster layer cut is drawn, and it is
+    assert_eq!(steps(&mut map, &mut Swipe::default()), ["pages"]);
+
+    let raster = |id| masks::raster(&map.layers, id).unwrap();
+
+    assert!(raster(mask).pool().loaded().next().is_some(), "the mask's tiles loaded");
+    assert!(
+        !raster(cut).mask_changed(raster(mask).pool()),
+        "read by the layer it cuts"
+    );
+}
+
+#[test]
+fn a_hidden_raster_layer_that_masks_nothing_loads_nothing() {
+    let mut map = map();
+    let hidden = add_raster(&mut map, true);
+
+    map.layers.set_visible(hidden, false);
+    assert_eq!(steps(&mut map, &mut Swipe::default()), [""; 0]);
+    assert!(
+        masks::raster(&map.layers, hidden)
+            .unwrap()
+            .pool()
+            .loaded()
+            .next()
+            .is_none()
+    );
 }
 
 #[test]

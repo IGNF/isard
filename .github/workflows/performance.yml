@@ -6,6 +6,13 @@
 name: Performance
 
 on:
+  # The dependencies built, kept for the pull requests: one only finds main's cache or its own
+  push:
+    branches: [main]
+    paths:
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
+      - '.github/workflows/performance.yml'
   pull_request:
     # What the benchmarks and `isard` are built from, and what measures them
     paths:
@@ -16,6 +23,8 @@ on:
       - 'Cargo.lock'
       - 'rust-toolchain.toml'
       - 'scripts/perf/crates-against-main.ts'
+      # What some benchmarks read
+      - 'tests/visual/fixtures/**'
       - '.github/workflows/performance.yml'
       - '!**/*.md'
 
@@ -30,7 +39,7 @@ permissions:
 jobs:
   crates:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 45
     env:
       # The dependencies built here are what rust-cache keeps; the script's worktree, in the temporary folder, is not
       CARGO_TARGET_DIR: ${{ github.workspace }}/target

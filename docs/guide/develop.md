@@ -163,7 +163,8 @@ with `main`'s (`--browser=firefox` in Firefox); the pitfalls met are in `binding
   SwiftShader, as in the checks).
 - **Its speed**: `bun run perf` and `bun run profile <examples>` (frames, CPU and GPU time per part), before and after
   on the same machine ([performance](./performance)); the benchmark (`bun run bench`) against iTowns.
-- **Its size**: the budgets of `scripts/build/size.ts`, which the build checks.
+- **Its size**: the budgets, which the build checks: a module's in `scripts/build/modules.ts`, the others in
+  `scripts/build/size.ts`.
 - **The rest**: [what the review looks at](../contribute/pull-request#before-merging-into-main).
 
 ## The examples' four versions

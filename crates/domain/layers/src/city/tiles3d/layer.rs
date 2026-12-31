@@ -61,9 +61,8 @@ enum Arrival {
     Mesh(Box<Mesh>, MeshImages),
     /// A tileset or an implicit subtree, and its URL
     Tileset(Vec<u8>, String),
+    /// Not loaded, which was told as its task ended
     Failed,
-    /// Outside the allowed origins (`setAllowedOrigins`): never asked again
-    Refused,
 }
 
 /// Tiles whose features' colors are asked for again and uploaded in a frame (`color_features`): a city's colors changed

@@ -163,6 +163,27 @@ describe('the layers of vector tiles, shown and hidden together', () => {
     expect(late.visible).toBe(true);
   });
 
+  test('the layer of their polygons that masks a raster stays shown, made before they are hidden or after', async () => {
+    const { map, engine } = await create();
+    const tiles = map.vectorTiles({ style });
+    const masked = () =>
+      map.addRaster({ url: 'https://tiles.example/{z}/{x}/{y}.png', mask: { vectorTiles: tiles, layer: 'water' } });
+    const maskOf = (raster: Layer) => {
+      const id = engine.args('setRasterDataMask').findLast(([cut]) => cut === raster.id)?.[1];
+
+      if (typeof id !== 'number') throw new Error('no mask');
+
+      return id;
+    };
+    const before = masked();
+
+    tiles.setVisible(false);
+
+    const after = masked();
+
+    expect([before, after].map((raster) => groupOf(engine, maskOf(raster)))).toEqual([true, true]);
+  });
+
   test('hidden from their creation with the option, and in an engine made after a GPU loss', async () => {
     const { map, engine } = await create();
     const tiles = map.vectorTiles({ style, visible: false });

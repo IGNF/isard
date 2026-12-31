@@ -324,9 +324,14 @@ const standIn = <T extends object>(answers: Partial<T>): T =>
 
 /** A center as the engine reads it: a pair, or MapLibre's `{ lng, lat }` and `{ lon, lat }` */
 const pairOf = (center: CameraCenter): LonLat => {
-  if (Array.isArray(center)) return center;
+  const pair: LonLat = Array.isArray(center) ? center : ['lng' in center ? center.lng : center.lon, center.lat];
 
-  return ['lng' in center ? center.lng : center.lon, center.lat];
+  // Refused as the engine does: kept, the next engine would refuse it in the middle of the map's return
+  if (!pair.every(Number.isFinite)) {
+    throw new Error('isard: center: [longitude, latitude] or { lng, lat } expected, in degrees');
+  }
+
+  return pair;
 };
 
 /** The engine of a map that has none, destroyed or while its device is lost: every method a no-op returning

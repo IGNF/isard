@@ -23,7 +23,9 @@
     types = "util/color.ts: Ramp; generated/geodesy/geodesy.ts: CrsLike; cartography/raster.ts: EngineSource"
 )]
 impl RasterLayer {
-    /// Shows the layer or hides it: hidden, it is not drawn, not picked and asks for no new tile; what it holds is kept
+    /// Shows the layer or hides it: hidden, it is not drawn, not picked and asks for no new tile; what it holds is kept.
+    /// A raster layer it masks (`RasterTilesMask`) is still masked, its tiles still loaded for it; a 3D layer it is
+    /// draped on (`Drape`) shows without it
     #[api(setting = "visible", engine = "setLayerVisible", default = "options.visible ?? true")]
     fn set_visible(visible: bool) {}
 
@@ -121,7 +123,8 @@ pub struct RasterStyle {
 /// latitude, whatever its height)
 #[api(interface, types = "generated/cartography/raster.ts: RasterLayer")]
 pub struct Drape {
-    /// The raster layer, on the same map (with `ground: false`, on the 3D layers only)
+    /// The raster layer, on the same map (with `ground: false`, on the 3D layers only); hidden, it is off the 3D layers
+    /// too
     #[api(required, ts = "RasterLayer")]
     pub raster: Page,
     /// 'up': the faces looking up, the roofs (default); 'all': the walls too, the raster stretched down them
@@ -323,7 +326,8 @@ pub struct VectorTilesMask {
 #[api(interface, types = "generated/cartography/raster.ts: RasterLayer")]
 pub struct RasterTilesMask {
     /// Another raster layer of the map: shown where its tiles are opaque; or, with `range`, by its altitudes. Read at
-    /// the other layer's own levels, its own mask counted; nothing is shown where the other layer has no tile loaded
+    /// the other layer's own levels, its own mask counted; nothing is shown where the other layer has no tile loaded.
+    /// The other layer hidden (`setVisible(false)`) still masks, its tiles loaded for that
     #[api(ts = "RasterLayer")]
     pub raster: Page,
     /// Shown where the other raster's altitudes lie in this range (metres, inclusive): its tiles a relief's PNG in

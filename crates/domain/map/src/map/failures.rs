@@ -1,7 +1,7 @@
 //! What the map's layers could not load, told to who holds the map (the page's `error` event), and how often: a server
-//! that is down fails every tile and every retry, and is told once.
+//! that is down fails every tile and every retry, and is told once (`LayerFailures`, the one place of that rule).
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 /// A failure of a layer
@@ -30,8 +30,7 @@ impl Failures {
     }
 
     /// Tells a failure; false when nobody listens (a native application: the console is then the place for it)
-    #[must_use]
-    pub fn tell(&self, failure: Failure<'_>) -> bool {
+    fn tell(&self, failure: Failure<'_>) -> bool {
         // Let go of before the call: the listener may set another
         let listener = self.0.borrow().clone();
         let Some(listener) = listener else {
@@ -44,37 +43,72 @@ impl Failures {
     }
 }
 
-/// Milliseconds at least between two outages told of one layer: a server that comes and goes is not told at each turn
-const BETWEEN_OUTAGES_MS: f64 = 60_000.0;
+/// Milliseconds at least between two failures told of one layer
+const BETWEEN_FAILURES_MS: f64 = 60_000.0;
 
-/// The outage of a layer's source: from a first failure until something that had failed arrives
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Outage {
+/// The failures of one layer, told to who holds the map without repeating those of a server that is down: the first one
+/// is told, then the next one only if something of the layer arrived since the last one told and at least a minute
+/// passed. Whatever arrives counts, not only what had failed: a corrupt tile that never loads, or a tile the camera left,
+/// does not silence the layer for good
+#[derive(Clone, Default)]
+pub struct LayerFailures {
+    /// Where they are told, with the layer's id (0: the relief); none: only the console
+    listened: Option<(Failures, u32)>,
     /// When the last one was told (ms)
-    told_at: Option<f64>,
-    over: bool,
+    told_at: Cell<Option<f64>>,
+    /// Whether something of the layer arrived since then
+    arrived_since: Cell<bool>,
 }
 
-impl Outage {
-    /// Something failed at `now` (ms); whether to tell it: the first failure of an outage only
-    pub fn failed(&mut self, now: f64) -> bool {
-        let tell = self
-            .told_at
-            .is_none_or(|told| self.over && now - told >= BETWEEN_OUTAGES_MS);
-
-        if tell {
-            *self = Self {
-                told_at: Some(now),
-                over: false,
-            };
+impl LayerFailures {
+    /// The failures of layer `id` (0: the relief), told to `failures`
+    #[must_use]
+    pub fn new(failures: Failures, id: u32) -> Self {
+        Self {
+            listened: Some((failures, id)),
+            ..Self::default()
         }
-
-        tell
     }
 
-    /// Something that had failed arrived: the next failure is another outage's
-    pub fn recovered(&mut self) {
-        self.over = true;
+    /// Something of the layer arrived
+    pub fn arrived(&self) {
+        self.arrived_since.set(true);
+    }
+
+    /// Something of the layer failed at `now` (ms): whether this failure is to be told, which it then counts as. For a
+    /// caller that tells it itself (the page, which has the error); `tell` for the others
+    #[must_use]
+    pub fn is_to_tell(&self, now: f64) -> bool {
+        let to_tell = self
+            .told_at
+            .get()
+            .is_none_or(|told| self.arrived_since.get() && now - told >= BETWEEN_FAILURES_MS);
+
+        if to_tell {
+            self.told_at.set(Some(now));
+            self.arrived_since.set(false);
+        }
+
+        to_tell
+    }
+
+    /// Something of the layer, at `url` as the application gave it (empty without one), failed at `now` (ms): told to
+    /// who listens if it is to be told. True when it is and nobody listens: the caller then says it on the console
+    #[must_use]
+    pub fn tell(&self, now: f64, message: &str, url: &str) -> bool {
+        if !self.is_to_tell(now) {
+            return false;
+        }
+
+        let heard = self.listened.as_ref().is_some_and(|(failures, layer)| {
+            failures.tell(Failure {
+                layer: *layer,
+                message,
+                url,
+            })
+        });
+
+        !heard
     }
 }
 
@@ -83,41 +117,39 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_outage_is_told_once_whatever_fails_in_it() {
-        let mut outage = Outage::default();
+    fn a_failure_is_told_once_while_nothing_arrives() {
+        let failures = LayerFailures::default();
 
-        assert!(outage.failed(0.0));
-        assert!((1..600).all(|second| !outage.failed(f64::from(second) * 1000.0)));
+        assert!(failures.is_to_tell(0.0));
+        assert!((1..600).all(|second| !failures.is_to_tell(f64::from(second) * 1000.0)));
     }
 
     #[test]
-    fn another_outage_is_told_once_the_first_is_over_and_a_minute_past() {
-        let mut outage = Outage::default();
+    fn the_next_failure_is_told_once_something_arrived_and_a_minute_passed() {
+        let failures = LayerFailures::default();
 
-        assert!(outage.failed(0.0));
-        outage.recovered();
-        assert!(!outage.failed(30_000.0), "a server that comes and goes");
-        assert!(outage.failed(60_000.0));
-        assert!(!outage.failed(200_000.0), "the second one, not over");
+        assert!(failures.is_to_tell(0.0));
+        failures.arrived();
+        assert!(!failures.is_to_tell(30_000.0), "a server that comes and goes");
+        assert!(failures.is_to_tell(60_000.0));
+        assert!(!failures.is_to_tell(200_000.0), "nothing arrived since");
     }
 
     #[test]
-    fn a_failure_goes_to_the_listener_set_after_the_layer_was_made() {
+    fn a_failure_goes_to_the_listener_set_after_the_layer_was_made_else_to_the_console() {
         let failures = Failures::default();
-        let of_a_layer = failures.clone();
-        let failure = Failure {
-            layer: 3,
-            message: "not found",
-            url: "https://t/{z}/{x}/{y}.png",
-        };
         let told = Rc::new(RefCell::new(Vec::new()));
         let kept = told.clone();
+        let of_layer = |id| LayerFailures::new(failures.clone(), id);
+        let (before, after) = (of_layer(2), of_layer(3));
 
-        assert!(!of_a_layer.tell(failure), "nobody listens");
+        assert!(before.tell(0.0, "not found", "https://t"), "nobody listens");
         failures.listen(Rc::new(move |failure| {
-            kept.borrow_mut().push((failure.layer, failure.message.to_owned()));
+            kept.borrow_mut()
+                .push((failure.layer, failure.message.to_owned(), failure.url.to_owned()));
         }));
-        assert!(of_a_layer.tell(failure));
-        assert_eq!(*told.borrow(), [(3, "not found".to_owned())]);
+        assert!(!after.tell(0.0, "not found", "https://t"));
+        assert!(!after.tell(1.0, "not found", "https://t"), "told already");
+        assert_eq!(*told.borrow(), [(3, "not found".to_owned(), "https://t".to_owned())]);
     }
 }

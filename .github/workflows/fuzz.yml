@@ -31,7 +31,7 @@ jobs:
           manifest-path: ./fuzz/Cargo.toml
 
   # The readers' tests where a usize has 32 bits, as in the browser: the targets below run on 64, where a sum of two
-  # sizes read from a file does not wrap. About 8 minutes, not measured
+  # sizes read from a file does not wrap
   readers-32-bits:
     runs-on: ubuntu-24.04
     timeout-minutes: 30

@@ -86,6 +86,9 @@ const relief = map.addRaster({ url: 'https://…/terrarium/{z}/{x}/{y}.png', max
 ortho.setMask({ raster: relief, range: [5, 9000] }); // the orthophotos above 5 m
 ```
 
+A mask is not a display: the other raster layer or the vector tiles hidden (`setVisible(false)`) still cut the layer,
+their tiles loaded for that.
+
 Another raster layer cuts the layer in the engine, where it is drawn: the ground composes its raster layers
 into a page a tile, and the masked layer is drawn into the page through the
 other layer's tile there (its alpha, or its colors read as altitudes and tested against `range`, both bounds kept;

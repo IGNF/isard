@@ -29,6 +29,8 @@ pub enum FetchFailure {
     Missing,
     /// Network error, server error, decoding error: worth a retry
     Transient,
+    /// As `Transient`, why being known: a file the page could not read (its module not found). A sentence the layer says
+    Unread(Rc<str>),
     /// The server asks for fewer requests (429, 503): retried later, the source slowing down
     Throttled,
     /// The server wants other credentials (401, 403): retried later, as the page may renew them

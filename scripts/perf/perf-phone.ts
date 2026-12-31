@@ -21,6 +21,7 @@ import { execSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import puppeteer, { type CDPSession, KnownDevices } from 'puppeteer-core';
+import { refuseQuickBuild } from '../build/quick.ts';
 import { readArgs } from '../shared/args.ts';
 import { gpuFlags, proxyFlags, systemChrome } from '../shared/chrome.ts';
 import { takeMeasureLock } from '../shared/measure-lock.ts';
@@ -55,6 +56,7 @@ if (!existsSync(join(root, 'examples/dist', example, 'main.js'))) {
   process.exit(1);
 }
 
+refuseQuickBuild();
 await takeMeasureLock();
 
 // The repository's files: the examples at /examples/

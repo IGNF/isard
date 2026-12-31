@@ -52,7 +52,8 @@ run beside a build or another measure ([Performance](https://ignf.github.io/isar
 that touches the Rust and writes the table in its summary.
 
 The build fails when a WebAssembly module, the package or a worker grows past its size budget
-(`scripts/build/size.ts`). Raise the budget only on purpose, with a line saying why.
+(`scripts/build/modules.ts` for a module, `scripts/build/size.ts` for the rest). Raise the budget only on purpose, with
+a line saying why.
 
 ## 5. The pull request
 

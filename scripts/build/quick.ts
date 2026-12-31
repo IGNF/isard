@@ -19,6 +19,9 @@ export const writeBound = (bound: Bound): void => {
   writeFileSync(MARK, JSON.stringify(bound));
 };
 
+/** Whether the last build is a quick one, or did not end */
+export const hasQuickBuild = (): boolean => existsSync(MARK);
+
 /** The bindings are a whole build's again */
 export const forgetQuickBuild = (): void => {
   rmSync(MARK, { force: true });
@@ -26,7 +29,7 @@ export const forgetQuickBuild = (): void => {
 
 /** Stops a script that ships or measures what is built, when it is a quick build or one that did not end */
 export const refuseQuickBuild = (): void => {
-  if (!existsSync(MARK)) return;
+  if (!hasQuickBuild()) return;
 
   console.error('The last build is a quick one (`bun run dev`) or did not end: run `bun run build` first');
   process.exit(1);
