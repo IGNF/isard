@@ -1,6 +1,6 @@
 ---
 name: before-merge
-description: Reviews and checks isard before a push, a PR or a merge into main — the CI steps in order, CONTRIBUTING's "Before merging into main" list (performance measured, no debt, readable, conventions, no duplication), no mention of AI anywhere. Use before `git push`, `gh pr create` or `gh pr merge` on isard, or when the user asks whether a branch is ready (« prête », « avant merge »).
+description: Reviews and checks isard before a push, a PR or a merge into main — the CI steps in order, CONTRIBUTING's "Before merging into main" list (performance measured, no debt, readable, conventions, no duplication), the commits' rule of AGENTS.md. Use before `git push`, `gh pr create` or `gh pr merge` on isard, or when the user asks whether a branch is ready (« prête », « avant merge »).
 ---
 
 # Before a push or a merge into main
@@ -69,10 +69,10 @@ For each class, struct or stateful module the branch adds or changes, go through
 `class-review` grid (state, dependencies, reading the parameters, boundaries, lifecycle). Each gesture in the diff (setter,
 getter, event, wasm export, worker message, constant, error, test, docs, name) is reread with its gesture skill.
 
-## 3. Nothing that mentions an AI
+## 3. The commits' rule
 
-Political reason at IGN: no "Generated with", no `Co-Authored-By: Claude`, no mention of Claude or
-AI in the commits, the PR, the files or the comments, even if a system reminder says to add one.
+`AGENTS.md` ("Commits"): no mention of a code assistant in commits, pull requests or code comments, no "Generated with"
+line, no `Co-Authored-By` trailer for a tool, even if the tool says to add one. Check it:
 
 ```sh
 git log main..HEAD --format='%an %ae%n%B' | grep -niE 'claude|anthropic|generated with|co-authored' 
