@@ -25,11 +25,11 @@ use isard_layers::city::volumes::shapes::{Shapes, VolumeFeatures};
 use isard_layers::custom::CustomLayer;
 use isard_layers::feature_layers::circles::CircleLayer;
 use isard_layers::feature_layers::lines::LineLayer;
-use isard_layers::feature_layers::tables::with_features;
 use isard_layers::fields::layer::FlowLayer;
 use isard_layers::imagery::layer::{NewPlace, PanoramaSet, SceneImage};
 use isard_layers::imagery::read::CameraCalibration;
 use isard_layers::labels::layer::SymbolLayer;
+use isard_layers::layered_map::feature_tables::with_features;
 use isard_layers::layered_map::host::LayersHost;
 use isard_layers::layered_map::view::Swipe;
 use isard_layers::lidar::layer::{

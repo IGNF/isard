@@ -104,16 +104,6 @@
       "why": "The relief's presets read the known styles' addresses, and cartography uses relief"
     },
     {
-      "from": "feature_layers",
-      "to": "city",
-      "why": "The feature tables of a map's layer are found whatever its kind (`feature_layers/tables.rs`), volumes and extrusions among them, and city uses data"
-    },
-    {
-      "from": "feature_layers",
-      "to": "vector_tiles",
-      "why": "The same function finds a vector tiles layer's feature tables, and cartography uses data"
-    },
-    {
       "from": "city",
       "to": "xyz",
       "why": "The models' images are decoded on the threads the native rasters hold (`decoding_threads`), and cartography uses city"
