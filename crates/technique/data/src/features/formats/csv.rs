@@ -4,10 +4,14 @@
 //! texts, an empty cell an empty text. So a column of
 //! commune codes stays text as soon as one has a leading zero (`01053`), which no number has: `75056` beside it is a
 //! text too. A row without a position has no geometry. Quoted fields hold separators, line breaks and doubled quotes
-//! (RFC 4180). The positions stay in the file's CRS: the layer says which (`CsvOptions::crs` in the API).
+//! (RFC 4180). A CSV does not say its encoding: UTF-8 when it reads as such, else Windows-1252, as a Shapefile's
+//! attributes (Excel's "CSV" on a French Windows). The positions stay in the file's CRS: the layer says which
+//! (`CsvOptions::crs` in the API).
 
+use super::encoding::Encoding;
 use super::wkt;
 use crate::features::{Features, FeaturesWriter, Kind, PropertyValue};
+use std::borrow::Cow;
 
 /// Which columns hold the positions, and the separator: each found from the header when not given
 #[derive(Clone, Debug, Default)]
@@ -20,6 +24,18 @@ pub struct Options {
     pub wkt: Option<String>,
     /// The separator, default the one of `,`, `;` and tab the first line has most of
     pub delimiter: Option<char>,
+}
+
+/// The text of a CSV without its byte order mark. One that has the mark is UTF-8, even with a damaged byte
+fn text_of(bytes: &[u8]) -> Cow<'_, str> {
+    if let Some(marked) = bytes.strip_prefix(b"\xef\xbb\xbf") {
+        return String::from_utf8_lossy(marked);
+    }
+
+    match std::str::from_utf8(bytes) {
+        Ok(text) => Cow::Borrowed(text),
+        Err(_) => Cow::Owned(Encoding::Windows1252.decode(bytes)),
+    }
 }
 
 /// The rows of a CSV text, those with only empty fields left out
@@ -127,8 +143,7 @@ fn column(header: &[String], names: &[&str], given: Option<&String>) -> Option<u
 /// # Errors
 /// When the file has neither coordinate columns nor a WKT column
 pub fn read(bytes: &[u8], options: &Options, kind: Kind) -> Result<Features, String> {
-    let text = String::from_utf8_lossy(bytes);
-    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+    let text = text_of(bytes);
     let first_line = text.lines().next().unwrap_or_default();
     let delimiter = options.delimiter.unwrap_or_else(|| {
         [',', ';', '\t'].into_iter().fold(',', |best, d| {
@@ -139,7 +154,7 @@ pub fn read(bytes: &[u8], options: &Options, kind: Kind) -> Result<Features, Str
             }
         })
     });
-    let mut rows = rows(text, delimiter);
+    let mut rows = rows(&text, delimiter);
     let header = if rows.is_empty() { Vec::new() } else { rows.remove(0) };
     let wkt = column(&header, &["wkt", "geometry", "geom", "the_geom"], options.wkt.as_ref());
     let lon = column(&header, &["lon", "lng", "long", "longitude", "x"], options.lon.as_ref());
@@ -204,6 +219,25 @@ mod tests {
         assert_eq!(value("-0.5e3", true), PropertyValue::Number(-500.0));
         assert!(reads_as_number("-0.5e3") && !reads_as_number("01053") && !reads_as_number("2A004"));
         assert!(read(b"a,b\n1,2\n", &Options::default(), Kind::Points).is_err());
+    }
+
+    #[test]
+    fn a_csv_that_is_not_utf8_is_windows_1252() {
+        let name = |csv: &[u8]| {
+            read(csv, &Options::default(), Kind::Points)
+                .unwrap()
+                .attributes
+                .value("nom", 0)
+        };
+        let text = |text: &str| PropertyValue::Text(text.to_owned());
+
+        assert_eq!(name(b"nom;lon;lat\nOrl\xe9ans \x80;1.9;47.9"), text("Orléans €"));
+        assert_eq!(name("nom;lon;lat\nOrléans;1.9;47.9".as_bytes()), text("Orléans"));
+        // The byte order mark says UTF-8: the damaged byte alone is lost
+        assert_eq!(
+            name(b"\xef\xbb\xbfnom;lon;lat\nOrl\xc3\xa9ans \xff;1.9;47.9"),
+            text("Orléans \u{fffd}")
+        );
     }
 
     #[test]

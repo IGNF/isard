@@ -4,10 +4,12 @@
 //! what GeoJSON's reader takes (`geojson`). Positions in the topology's coordinates (longitudes and latitudes, as
 //! TopoJSON's usually are).
 
+use crate::bounds;
 use crate::features::geometry::Position;
 use crate::features::{Features, FeaturesWriter, Kind, PropertyValue};
 use serde::de::{Deserialize, Deserializer, IgnoredAny, MapAccess, Visitor};
 use serde_json::Value;
+use std::cell::Cell;
 use std::fmt;
 
 /// The arcs of a topology, decoded once, and its transform
@@ -15,6 +17,8 @@ struct Topology {
     arcs: Vec<Vec<Position>>,
     /// Scale and translate of quantized positions; None when it is not quantized
     transform: Option<([f64; 2], [f64; 2])>,
+    /// Positions the arcs may still be copied into: a small file may name a long arc any number of times
+    left: Cell<usize>,
 }
 
 /// A JSON object's keys in the order it gives them (`serde_json`'s map sorts them), its values read past
@@ -120,8 +124,8 @@ impl Topology {
         }
     }
 
-    /// A line of arcs: each after the first without its first point
-    fn stitch(&self, indices: &Value) -> Vec<Position> {
+    /// A line of arcs: each after the first without its first point; an error past the positions left
+    fn stitch(&self, indices: &Value) -> Result<Vec<Position>, String> {
         let mut out: Vec<Position> = Vec::new();
 
         for i in numbers(indices).unwrap_or_default() {
@@ -131,7 +135,13 @@ impl Topology {
                 .get((if i < 0 { !i } else { i }) as usize)
                 .map_or(&[][..], Vec::as_slice);
             let skip = usize::from(!out.is_empty());
+            let left = self
+                .left
+                .get()
+                .checked_sub(arc.len())
+                .ok_or("a TopoJSON whose geometries repeat its arcs out of proportion")?;
 
+            self.left.set(left);
             if i < 0 {
                 out.extend(arc.iter().rev().skip(skip));
             } else {
@@ -139,11 +149,11 @@ impl Topology {
             }
         }
 
-        out
+        Ok(out)
     }
 
     /// A geometry written into the current feature, a collection's members one by one
-    fn write(&self, writer: &mut FeaturesWriter, g: &Value) {
+    fn write(&self, writer: &mut FeaturesWriter, g: &Value) -> Result<(), String> {
         let empty = Vec::new();
         let list = |key: &str| g.get(key).and_then(Value::as_array).unwrap_or(&empty);
         let geometry = &mut writer.geometry;
@@ -159,40 +169,45 @@ impl Topology {
                     geometry.write_point(self.at(&p));
                 }
             }
-            Some("LineString") => geometry.write_line(&self.stitch(g.get("arcs").unwrap_or(&Value::Null))),
+            Some("LineString") => geometry.write_line(&self.stitch(g.get("arcs").unwrap_or(&Value::Null))?),
             Some("MultiLineString") => {
                 for arcs in list("arcs") {
-                    geometry.write_line(&self.stitch(arcs));
+                    geometry.write_line(&self.stitch(arcs)?);
                 }
             }
             Some("Polygon") => {
-                let rings: Vec<_> = list("arcs").iter().map(|r| self.stitch(r)).collect();
+                let rings = list("arcs")
+                    .iter()
+                    .map(|r| self.stitch(r))
+                    .collect::<Result<Vec<_>, _>>()?;
 
                 geometry.write_polygon(&rings);
             }
             Some("MultiPolygon") => {
                 for polygon in list("arcs") {
-                    let rings: Vec<_> = polygon
+                    let rings = polygon
                         .as_array()
                         .unwrap_or(&empty)
                         .iter()
                         .map(|r| self.stitch(r))
-                        .collect();
+                        .collect::<Result<Vec<_>, _>>()?;
 
                     geometry.write_polygon(&rings);
                 }
             }
             Some("GeometryCollection") => {
                 for member in list("geometries") {
-                    self.write(writer, member);
+                    self.write(writer, member)?;
                 }
             }
             _ => {}
         }
+
+        Ok(())
     }
 
     /// A feature of a geometry: its properties, its id and its geometry
-    fn feature(&self, writer: &mut FeaturesWriter, g: &Value) {
+    fn feature(&self, writer: &mut FeaturesWriter, g: &Value) -> Result<(), String> {
         writer.feature();
         if let Some(properties) = g.get("properties").and_then(Value::as_object) {
             for (name, value) in properties {
@@ -202,14 +217,16 @@ impl Topology {
         if let Some(id) = g.get("id") {
             writer.set_id(property(id));
         }
-        self.write(writer, g);
+
+        self.write(writer, g)
     }
 }
 
 /// Object `name` of a TopoJSON topology (default its first) in columns, its geometry read in one kind
 ///
 /// # Errors
-/// When the bytes are not JSON, or the topology has no such object
+/// When the bytes are not JSON, the topology has no such object, or its geometries repeat its arcs out of proportion
+/// (`bounds::inflation_limit`)
 pub fn read(bytes: &[u8], name: Option<&str>, kind: Kind) -> Result<Features, String> {
     // A byte order mark ahead of the text ignored, as RFC 8259 allows
     let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
@@ -265,15 +282,19 @@ pub fn read(bytes: &[u8], name: Option<&str>, kind: Kind) -> Result<Features, St
                 .collect()
         })
         .unwrap_or_default();
-    let topology = Topology { arcs, transform };
+    let topology = Topology {
+        arcs,
+        transform,
+        left: Cell::new(bounds::inflation_limit(bytes.len()) / size_of::<Position>()),
+    };
     let mut writer = FeaturesWriter::new(kind);
 
     if object.get("type").and_then(Value::as_str) == Some("GeometryCollection") {
         for member in object.get("geometries").and_then(Value::as_array).into_iter().flatten() {
-            topology.feature(&mut writer, member);
+            topology.feature(&mut writer, member)?;
         }
     } else {
-        topology.feature(&mut writer, object);
+        topology.feature(&mut writer, object)?;
     }
 
     Ok(writer.finish())
@@ -289,6 +310,19 @@ mod tests {
         let geometry = read(topology, None, Kind::Points).unwrap().geometry;
 
         assert_eq!((geometry.offsets, geometry.positions), (vec![vec![0, 0]], vec![]));
+    }
+
+    #[test]
+    fn an_arc_repeated_out_of_proportion_is_refused() {
+        // One arc of 1000 points named by 10 000 lines: 10 million positions from 300 KB
+        let arc = vec!["[1,2]"; 1000].join(",");
+        let lines = vec![r#"{"type":"LineString","arcs":[0]}"#; 10_000].join(",");
+        let topology = format!(
+            r#"{{"type":"Topology","arcs":[[{arc}]],"objects":{{"a":{{"type":"GeometryCollection","geometries":[{lines}]}}}}}}"#
+        );
+        let error = read(topology.as_bytes(), None, Kind::Lines).unwrap_err();
+
+        assert!(error.contains("repeat its arcs"), "{error}");
     }
 
     #[test]
