@@ -403,6 +403,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- The buildings, the 3D Tiles and the relief are drawn once a frame while the camera moves, no longer twice, unless a
+  sun, a viewshed, splats, labels hidden behind the buildings, an effect or a custom layer read the scene's depth. The
+  sun's shadows and the night are not worked out for the sky nor past the ground they cover.
+- The native application on Metal holds no memory for the samples of its frames on an Apple GPU, and takes
+  `--no-antialias`, as the page's `antialias: false`, on both backends.
 - Hiding a whole vector layer (`setVisible(false)`) brings its basemap's labels down from the roofs to the ground; they
   stayed at the height of buildings no longer shown.
 - The visibility, the opacity, the zooms and the filter of lines, circles, fills and volumes change without calling the
@@ -550,6 +555,11 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- Over a summit, the valley below is drawn: the ground lower than the center by more than a quarter of the camera's
+  distance was cut off. The ground's fog, a share of the far plane's distance, starts further away over high ground.
+- An `orthographic` map draws the ground at the bottom of a view tilted past 70° and the top of the tall buildings seen
+  close, both cut off; its lines and labels no longer show through the buildings standing close before them.
+- The lit windows of untextured 3D Tiles (`facades`) no longer speckle far from the tile's center.
 - A basemap's labels go up on the roofs or down to the ground as soon as its buildings are shown, hidden, added or
   removed; they waited for the camera to stop.
 - The street wind downloads its tiles as the other layers do: given up when the server hangs, asked again when it fails
