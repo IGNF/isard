@@ -201,7 +201,7 @@ Rust functions of the WebAssembly by name.
 
 ## The benchmark of the repository
 
-`bun run dev`, then open http://127.0.0.1:5180/bench/ (or the "Benchmark" link of the demo), pick a scene and press
+`bun run build:bench && bun scripts/dev/serve.ts`, then open http://127.0.0.1:5180/bench/ (or the "Benchmark" link of the demo), pick a scene and press
 **Run the benchmark**; or from the command line, `bun run build:bench`, then `bun run bench <scene>`. The same scenario
 plays with each engine in turn, in a 1280 × 800 frame. Each result names the version that ran, read from the engine:
 

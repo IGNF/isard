@@ -2,7 +2,8 @@
 
 | Script | Command | What it does |
 | --- | --- | --- |
-| `serve.ts` | `bun run dev` (after a build) | the demo on http://127.0.0.1:5180, the examples on `/examples/`, the benchmark on `/bench/` |
+| `dev.ts` | `bun run dev` (`--bench` with the benchmark) | a quick build (`build.ts --quick`: the modules whose code changed, without wasm-opt), the demo and the examples served by `serve.ts`, then built again at each change; the page is reloaded by hand |
+| `serve.ts` | `bun scripts/dev/serve.ts` (after a build) | the demo on http://127.0.0.1:5180, the examples on `/examples/`, the benchmark on `/bench/` |
 | `viewer.ts` | `bun run viewer [files...] [--port 5190] [--open]` | the local viewer on http://127.0.0.1:5190, the files given added as layers, its bridge for other tools |
 | `agents-links.ts` | `bun run setup:agents` (once per clone) | the code assistants' own folders linked to `.agents/skills` and `.agents/agents`, a folder there before moved aside |
 | `geoid.ts` | `bun scripts/dev/geoid.ts` (PROJ's `cct` needed) | the geoid grids of `crates/domain/geodesy` made again from PROJ's data |

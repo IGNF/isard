@@ -19,6 +19,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileOf, isEmbedded, MODULES } from './modules.ts';
+import { refuseQuickBuild } from './quick.ts';
 
 /** What ships besides the WebAssembly modules, measured in gzipped KB (1024 bytes, gzip level 9) */
 const MEASURED = {
@@ -148,4 +149,7 @@ export const checkSizes = (): boolean => {
   return overs.length === 0;
 };
 
-if (import.meta.main && !checkSizes()) process.exit(1);
+if (import.meta.main) {
+  refuseQuickBuild();
+  if (!checkSizes()) process.exit(1);
+}

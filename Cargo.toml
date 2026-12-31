@@ -51,6 +51,13 @@ codegen-units = 1
 # A panic unwinds natively, where a thread's is answered as an error (`isard_system::native`); the wasm target aborts
 # whatever is said here
 
+# `bun run dev`'s modules (scripts/build/build.ts --quick): fast code still, compiled again by parts and in parallel
+[profile.quick]
+inherits = "release"
+lto = "off"
+codegen-units = 16
+incremental = true
+
 # basisu with ruzstd 0.9.1 and its optional targets behind features: see vendor/README.md
 [patch.crates-io]
 basisu = { path = "vendor/basisu" }
