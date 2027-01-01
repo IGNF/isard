@@ -141,7 +141,7 @@ impl Engine {
         );
         let mut loading = false;
 
-        // The frame's steps (`renderer::frame::frame`), each run once: the first eye's view selects the tiles, which are
+        // The frame's steps (`ViewFrame::run`), each run once: the first eye's view selects the tiles, which are
         // then uploaded and the labels placed; the second selects the relief's and the raster layers' its own edge
         // wants, among those there
         let mut frame = ViewFrame::new(&mut *self);
@@ -174,7 +174,7 @@ impl Engine {
             }
             frame.stream_layers(&view, now);
             if k == 0 {
-                isard_graphic_engine::renderer::frame::upload(&mut frame);
+                frame.upload();
                 // The glyphs' atlas not taken: the eyes are drawn all the same
                 if let Err(error) = frame.place_labels_for(&view, Placing::Eye) {
                     isard_system::platform::error(&format!("the labels not placed: {error}"));

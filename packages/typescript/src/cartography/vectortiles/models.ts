@@ -12,9 +12,13 @@ import type { FurnitureOptions, LampsOptions, TreesOptions } from '../../generat
 import type { TaskHost } from '../../generated/wasm/isard_webgpu.js';
 import type { Layer } from '../../layers/layers.ts';
 import type { StyleLayer } from '../../style/style.ts';
-import { isStreet } from './companions.ts';
-import type { VectorTilesContext } from './context.ts';
+import type { VectorTilesContext } from '../vectortiles.ts';
 import { InFlight } from './in-flight.ts';
+
+/** Whether a style layer draws streets, which glow at night: its id names a road (OpenMapTiles' styles, PLAN IGN's),
+ * not its casing, a railway, a path or a tunnel. Said by the engine (`isard_layers::vector_tiles::rules::is_street`):
+ * a map has loaded it */
+export const isStreet = (layer: StyleLayer): boolean => loadedEngine().isStreet(layer.id);
 
 /** The kinds of street furniture, a model each, in the order of their numbers
  * (`isard_layers::city::placed::furniture::Kind`) */

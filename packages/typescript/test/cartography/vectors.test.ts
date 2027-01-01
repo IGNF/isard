@@ -1,12 +1,12 @@
 /** A vector layer's style given to the engine, its raster layers shown as raster layers of the map */
 import { describe, expect, spyOn, test } from 'bun:test';
-import type { VectorsOptions } from '../../../src/generated/cartography/vectors.ts';
-import { FakeStyleRasters } from '../../shared/fakes.ts';
-import { mapHarness } from '../../shared/map-harness.ts';
+import type { VectorsOptions } from '../../src/generated/cartography/vectors.ts';
+import { FakeStyleRasters } from '../shared/fakes.ts';
+import { mapHarness } from '../shared/map-harness.ts';
 
 const { create } = await mapHarness();
-const { VectorTiles } = await import('../../../src/cartography/vectortiles.ts');
-const { TaskPool } = await import('../../../src/decoding/task-pool.ts');
+const { VectorTiles } = await import('../../src/cartography/vectortiles.ts');
+const { TaskPool } = await import('../../src/decoding/task-pool.ts');
 
 test("an operator isard does not know in a raster layer's opacity is warned about once, the layer shown", async () => {
   const warn = spyOn(console, 'warn').mockImplementation(() => undefined);

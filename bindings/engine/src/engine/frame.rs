@@ -184,7 +184,7 @@ impl Engine {
     /// Draws a frame: the backdrop, the ground; returns true while tiles are still loading (a new frame will be asked
     /// through `redraw`)
     pub fn render(&mut self) -> bool {
-        let next = match isard_graphic_engine::renderer::frame::frame(&mut ViewFrame::new(self), None) {
+        let next = match ViewFrame::new(self).run(None) {
             Ok(next) => next,
             // A target the GPU does not make: this frame is left out, the engine goes on
             Err(error) => {

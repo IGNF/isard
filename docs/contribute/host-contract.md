@@ -111,13 +111,14 @@ does not describe yet stays the backend's at its place (`Resources::backend`).
 `apps/native/src/app/event_loop.rs` (the window and its loop), then `apps/native/src/app/native_map.rs`,
 `NativeMap::draw_frame` and its `impl ViewHost`: what the application alone knows of a frame (its clock and wake-ups, what it feeds the
 map with, its images in the scene, the window it draws into, its picking passes). The frame itself is written once
-for every host, in `isard_layers::layered_map::frame`: `ViewFrame` is the one implementation of the renderer's
-`FrameSource` (the steps in the renderer's order, the last of them `draw_view`: the targets, the layers' draws listed, the shadows and
+for every host, in `isard_layers::layered_map::frame`: `ViewFrame::run` is the frame
+(its steps one after the other, the last of them `draw_view`: the targets, the layers' draws listed, the shadows and
 the analyses, the scene assembled, walked and handed to the host's `draw`), asking the host through the port
 `ViewHost`. What a host holds of a map it shows, and each of those steps, is
 `isard_layers::layered_map::view::MapView` (the results taken, the uploads, the labels, the targets, the map's
-update, the shadows, the viewshed and the sight lines, the scene's assembly, the pick, the probes); the scene's lists
-are assembled beside it (`isard_layers::layered_map::frame_scene`: `listings`, `write_lists`). A host drawing layers
+update, the shadows, the viewshed and the sight lines, the scene's assembly); the pick and the probes are in
+`isard_layers::layered_map::probes_and_picking`; the scene's lists are assembled in `view` (`listings`,
+`write_lists`). A host drawing layers
 outside the draw lists prepares them through `view::OwnLayers` (`ViewHost::Own`) and draws them in `ViewHost::draw`.
 
 ## Conventions, implicit today

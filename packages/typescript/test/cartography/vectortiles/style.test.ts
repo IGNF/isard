@@ -1,6 +1,6 @@
 /** A vector basemap's style loaded by the engine, read by the page */
 import { expect, mock, spyOn, test } from 'bun:test';
-import { loadVectorStyle } from '../../../src/cartography/vectortiles/style.ts';
+import { loadVectorStyle } from '../../../src/cartography/vectortiles.ts';
 import { loadFakeEngine } from '../../shared/loaded-engine.ts';
 
 test("a style the page cannot read: rejected, the engine's copy of it freed", async () => {

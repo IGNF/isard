@@ -7,6 +7,8 @@
 //! opacity as four zoom stops (`stops`), a zoom range, a toggle. A layer's opacity at a zoom is
 //! said in two ways: the feature layers' four stops here, and the vector layers' `ZoomCurve`.
 
+use super::Rgba;
+
 /// A value that follows the zoom: its values at some zooms, in order of zoom, linear between them, the first before
 /// them and the last past them
 #[derive(Clone, Debug, PartialEq)]
@@ -93,6 +95,9 @@ pub struct LayerRule {
     pub visible: bool,
     /// Its opacity when it depends on the zoom only (else 1: the features' colors hold it)
     pub opacity: ZoomCurve,
+    /// Its color when it is the same for all its features at every zoom, read in place of theirs: a change of it leaves
+    /// the tiles as they are. None: each feature's own
+    pub color: Option<Rgba>,
     /// Its lines' ends, the nearest of `Cap`'s order (0 butt, 1 round, 2 square)
     pub cap: ZoomCurve,
     /// Its lines' joins, the nearest of `Join`'s order (0 round, 1 miter, 2 bevel)
@@ -125,6 +130,8 @@ pub struct LayerAtZoom {
     pub shows: bool,
     /// From 0 to 1
     pub opacity: f32,
+    /// The color of all its features (`LayerRule::color`); None: each feature's own
+    pub color: Option<Rgba>,
     /// Its lines' ends
     pub cap: Cap,
     /// Its lines' joins
@@ -156,6 +163,7 @@ impl LayerRule {
             max_zoom: 24.0,
             visible: true,
             opacity: ZoomCurve::constant(1.0),
+            color: None,
             cap: ZoomCurve::constant(0.0),
             join: ZoomCurve::constant(1.0),
             miter_limit: ZoomCurve::constant(2.0),
@@ -176,6 +184,7 @@ impl LayerRule {
             kind: self.kind,
             shows: self.visible && zoom >= self.min_zoom && zoom < self.max_zoom,
             opacity: self.opacity.at(zoom).clamp(0.0, 1.0),
+            color: self.color,
             cap: match code(&self.cap) {
                 1.0 => Cap::Round,
                 2.0 => Cap::Square,
@@ -308,6 +317,7 @@ mod tests {
             max_zoom: 14.0,
             visible: true,
             opacity: ZoomCurve::constant(2.0),
+            color: Some([1.0, 0.0, 0.0, 0.5]),
             cap: ZoomCurve {
                 stops: vec![[11.99, 0.0], [12.0, 1.0]],
             },
@@ -327,6 +337,7 @@ mod tests {
         let at = rule.at(12.0);
 
         assert_eq!((at.opacity, at.join, at.miter_limit), (1.0, Join::Bevel, 1.0));
+        assert_eq!(at.color, Some([1.0, 0.0, 0.0, 0.5]));
         assert_eq!((at.translate, at.dash), ([1.0, -2.0], [2.0, 1.0, 0.0, 0.0]));
     }
 

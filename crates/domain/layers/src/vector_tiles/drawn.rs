@@ -247,8 +247,9 @@ impl VectorLayer {
     }
 
     /// What it draws into the ground's pages at `zoom`, the camera's `bearing` in degrees, in place of the frame (its
-    /// fills and lines: `prepare` then lists them for the pages `take_pages` gives it): its tiles, each with its serial
-    /// and its features' version, and what they are all drawn with (the rules; the bearing for a sublayer moved by
+    /// fills and lines: `prepare` then lists them for the pages `take_pages` gives it; the map calls the three in that
+    /// order at each frame, `isard_map::map::update`, `prepare_layer`): its tiles, each with its serial and its features'
+    /// version, and what they are all drawn with (the rules; the bearing for a sublayer moved by
     /// pixels of the screen). The zoom is not in it: a page is drawn at its own tile's (`tile_zoom`), once. None
     /// while it draws none (hidden, no tile)
     #[must_use]
@@ -291,7 +292,8 @@ impl VectorLayer {
         })
     }
 
-    /// The ground's pages composed this frame under it (`page_content`), for its lists to draw into
+    /// The ground's pages composed this frame under it (`page_content`), for its lists to draw into: given by the map
+    /// just before `prepare`
     pub fn take_pages(&mut self, pages: Option<&GroundPages>) {
         self.pages.take(pages);
     }
@@ -660,13 +662,9 @@ impl VectorLayer {
                 pattern: pattern_origin(center, zoom.floor()),
             };
 
-            features.extend(tiles::slot(&FeatureUniforms::new(
-                zoom,
-                frame.pixel_ratio,
-                &opacity,
-                None,
-                zoom_colors,
-            )));
+            features.extend(tiles::slot(
+                &FeatureUniforms::new(zoom, frame.pixel_ratio, &opacity, None, zoom_colors).with_layer_color(at.color),
+            ));
 
             let translate = ground_translation(at, zoom, bearing);
             let blocks = || {
@@ -1086,12 +1084,13 @@ fn frame_zoom(kind: Kind, zoom: f64) -> f64 {
     }
 }
 
-/// Per sublayer `at` a zoom, whether it shows, and translucent: its opacity, or a translucent color in a tile drawn
-/// (`in_a_tile`: a feature's at either end of its tile's zooms), what overlaps showing through
+/// Per sublayer `at` a zoom, whether it shows, and translucent: its opacity, its color or, when each feature has its own,
+/// one in a tile drawn (`in_a_tile`: at either end of its tile's zooms), what overlaps showing through
 fn shown_translucent<'a>(at: &'a [LayerAtZoom], in_a_tile: &'a [bool]) -> impl Iterator<Item = (bool, bool)> + 'a {
     at.iter().zip(in_a_tile).map(|(at, &in_a_tile)| {
+        let color = at.color.map_or(in_a_tile, |[.., alpha]| alpha < 1.0);
         let translucent =
-            at.shows && matches!(at.kind, Kind::Line | Kind::Fill | Kind::Extrusion) && (at.opacity < 1.0 || in_a_tile);
+            at.shows && matches!(at.kind, Kind::Line | Kind::Fill | Kind::Extrusion) && (at.opacity < 1.0 || color);
 
         (at.shows, translucent)
     })
@@ -1113,6 +1112,24 @@ fn tile_grid(min: DVec2, max: DVec2) -> Grid {
 mod tests {
     use super::*;
     use isard_rhi::memory::Numbers;
+
+    #[test]
+    fn a_shared_color_says_alone_whether_its_sublayer_is_translucent() {
+        let translucent = |color: Option<[f32; 4]>, in_a_tile: bool| {
+            let rule = LayerRule {
+                color,
+                ..LayerRule::new(Kind::Fill)
+            };
+
+            shown_translucent(&[rule.at(10.0)], &[in_a_tile]).collect::<Vec<_>>()
+        };
+
+        // The tiles keep the colors they were styled with: theirs are read only where each feature has its own
+        assert_eq!(translucent(Some([1.0, 0.0, 0.0, 0.5]), false), [(true, true)]);
+        assert_eq!(translucent(Some([1.0, 0.0, 0.0, 1.0]), true), [(true, false)]);
+        assert_eq!(translucent(None, true), [(true, true)]);
+        assert_eq!(translucent(None, false), [(true, false)]);
+    }
 
     #[test]
     fn a_style_with_buildings_is_solid_where_it_draws_them() {

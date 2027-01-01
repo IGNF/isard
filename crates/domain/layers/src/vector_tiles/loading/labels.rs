@@ -2,12 +2,11 @@
 //! the symbol layer the application named; the labels of a tile not drawn at the map's zoom asked alone of a labels
 //! task. The steps `VectorTileLoading` runs for them.
 
-use super::{ArrivedLabels, ArrivedTile, VectorTileLoading};
+use super::{ArrivedLabels, ArrivedTile, LoadedLayer, VectorTileLoading, VectorTileTasks};
 use crate::labels::layer::{SymbolLayer, TiledLabels};
 use crate::labels::tile::{TileLabels, in_atlases};
 use crate::maplibre_style::sprites::Sprites;
 use crate::vector_tiles::drawn::VectorLayer;
-use crate::vector_tiles::layer::VectorTileTasks;
 use crate::vector_tiles::packed::Packed;
 use isard_graphic_engine::renderer::glyph_atlas::Atlases;
 use isard_graphic_engine::streaming::retry_pause;
@@ -164,11 +163,20 @@ impl VectorTileLabels {
 }
 
 impl VectorTileLoading {
+    /// The labels of vector tile layer `id`, if its style has some
+    pub(super) fn labels_mut(&mut self, id: u32) -> Option<&mut VectorTileLabels> {
+        self.loaded.get_mut(&id)?.labels.as_mut()
+    }
+
     /// The labels of vector tile layer `id` (its style's, `VectorTileLayer::with_labels`) shown in symbol layer
     /// `symbols`: the labels of its tiles drawn, joined each time they change (`show_labels`), their icons the map's
-    /// sprite images named after `sprites` (the prefix given to `Sprites::add`)
+    /// sprite images named after `sprites` (the prefix given to `Sprites::add`). Nothing for a layer never added or
+    /// removed
     pub fn set_labels(&mut self, id: u32, symbols: u32, sprites: &str) {
-        let labels = self.labels.entry(id).or_default();
+        let Some(loaded) = self.loaded.get_mut(&id) else {
+            return;
+        };
+        let labels = loaded.labels.get_or_insert_default();
 
         labels.symbols = Some(symbols);
         sprites.clone_into(&mut labels.sprites);
@@ -178,10 +186,11 @@ impl VectorTileLoading {
     /// loaded meanwhile): its tiles stay, a labels task of each brings its labels; in place of other labels, its tiles
     /// are cut again. Nothing before its style is set
     pub fn set_label_style<T: Layer>(&mut self, layers: &mut Layers<T>, id: u32, labels: &str) {
-        let Some(tasks) = self.tasks.get_mut(&id).filter(|tasks| tasks.max_zoom().is_some()) else {
+        let styled = |loaded: &&mut LoadedLayer| loaded.tasks.max_zoom().is_some();
+        let Some(loaded) = self.loaded.get_mut(&id).filter(styled) else {
             return;
         };
-        let replaced = tasks.set_labels(labels.to_owned());
+        let replaced = loaded.tasks.set_labels(labels.to_owned());
 
         self.show_labels_of(id, labels);
         if replaced {
@@ -193,8 +202,11 @@ impl VectorTileLoading {
     /// (`VectorTileLayer::with_labels`); those of the same style the engine before kept (after a GPU loss) taken, at
     /// their places in the atlases moved with them
     pub(super) fn show_labels_of(&mut self, id: u32, labels: &str) {
+        let Some(loaded) = self.loaded.get_mut(&id) else {
+            return;
+        };
         let moved = self.moved_labels.iter().position(|(style, _)| style == labels);
-        let entry = self.labels.entry(id).or_default();
+        let entry = loaded.labels.get_or_insert_default();
 
         if let Some(at) = moved {
             (_, entry.tiles) = self.moved_labels.swap_remove(at);
@@ -211,7 +223,7 @@ impl VectorTileLoading {
         alone: &ArrivedLabels,
         images: &mut LabelImages<'_>,
     ) {
-        let Some(kept) = self.labels.get_mut(&id) else {
+        let Some(kept) = self.labels_mut(id) else {
             return;
         };
         let Some(key) = kept.asked.remove(&task) else {
@@ -235,7 +247,7 @@ impl VectorTileLoading {
         tile: &ArrivedTile,
         images: &mut LabelImages<'_>,
     ) -> Option<PlacedLabels> {
-        let kept = self.labels.get(&id)?;
+        let kept = self.loaded.get(&id)?.labels.as_ref()?;
         let key = layers.layer_of::<VectorLayer>(id)?.streaming.tree().key(node);
 
         let read = Packed::read(&tile.packed).ok()?;
@@ -261,17 +273,14 @@ impl VectorTileLoading {
     pub fn show_labels<T: Layer>(&mut self, gpu: &dyn Gpu, layers: &mut Layers<T>, at: LabelsAt) -> Result<(), String> {
         let mut joined = Vec::new();
 
-        for (&id, labels) in &mut self.labels {
-            if !labels.shown(layers) {
+        for (&id, loaded) in &mut self.loaded {
+            let LoadedLayer {
+                stream, tasks, labels, ..
+            } = loaded;
+            let (Some(labels), Some(stream), Some(layer)) = (labels, stream, layers.layer_of::<VectorLayer>(id)) else {
                 continue;
-            }
-
-            let (Some(symbols), Some(layer), Some(stream), Some(tasks)) = (
-                labels.symbols,
-                layers.layer_of::<VectorLayer>(id),
-                self.streams.get(&id),
-                self.tasks.get_mut(&id),
-            ) else {
+            };
+            let Some(symbols) = labels.symbols.filter(|_| labels.shown(layers)) else {
                 continue;
             };
             let tree = layer.streaming.tree();
@@ -311,11 +320,13 @@ impl VectorTileLoading {
     /// The tiles' labels of every vector tile layer, by the labels' style, taken for the engine made in this one's
     /// place with the atlases their quads point into (after a GPU loss): `moved_labels` there
     pub fn take_tile_labels(&mut self) -> Vec<(String, TiledLabels)> {
-        let tasks = &self.tasks;
+        self.loaded
+            .values_mut()
+            .filter_map(|loaded| {
+                let labels = loaded.labels.take()?;
 
-        std::mem::take(&mut self.labels)
-            .into_iter()
-            .filter_map(|(id, labels)| Some((tasks.get(&id)?.labels()?.to_owned(), labels.tiles)))
+                Some((loaded.tasks.labels()?.to_owned(), labels.tiles))
+            })
             .collect()
     }
 }
@@ -419,14 +430,14 @@ mod tests {
         loading.set_source(&mut layers, vector, VectorTileSource::new(14), 1.0);
         loading.set_labels(vector, symbols, "");
         // Asked for a tile that is no longer drawn
-        loading.labels.get_mut(&vector).unwrap().asked.insert(LABELS_TASKS, 7);
+        loading.labels_mut(vector).unwrap().asked.insert(LABELS_TASKS, 7);
 
         let mut asked_after_a_frame = |layers: &mut Layers<Box<dyn Layer>>| {
             loading
                 .show_labels(&gpu, layers, LabelsAt { zoom: 3.0, now: 0.0 })
                 .unwrap();
 
-            loading.labels[&vector].asked()
+            loading.loading(layers)
         };
 
         layers.set_group_visible(symbols, false);

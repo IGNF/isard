@@ -9,6 +9,7 @@ use super::expression::{Compiler, Context, Expression, NoProperties};
 use super::json::Json;
 use super::value::Value;
 use crate::mvt::GeometryType;
+use isard_data::style::Rgba;
 use isard_data::style::layer::{Kind, LayerRule, ZoomCurve};
 
 /// The rule of a style layer drawn as vectors (a fill, a background, a line, a circle or a fill-extrusion; None for
@@ -35,6 +36,7 @@ pub fn rule(layer: &Json, lit: bool) -> Option<LayerRule> {
         max_zoom,
         visible: super::visible(layer),
         opacity: opacity(paint(&format!("{kind}-opacity"))),
+        color: color(kind, layer.get("paint")),
         cap: curve(layout("line-cap"), Between::Step, |v| match v.text().as_ref() {
             "round" => 1.0,
             "square" => 2.0,
@@ -98,6 +100,30 @@ fn opacity(json: Option<&Json>) -> ZoomCurve {
         _ => ZoomCurve::constant(1.0),
     }
 }
+
+/// The color all the features of a layer of type `kind` have at every zoom, black where its `paint` leaves it out; None
+/// when the features' own are read: it follows the feature or the zoom, their opacity does, a pattern is drawn in its
+/// place, or a fill's outline has another
+fn color(kind: &str, paint: Option<&Json>) -> Option<Rgba> {
+    let property = |name: &str| paint.and_then(|p| p.get(&format!("{kind}-{name}")));
+
+    if property("pattern").is_some() || property("outline-color").is_some() {
+        return None;
+    }
+    if property("opacity").is_some_and(|json| Compiler::default().value(json).reads_feature()) {
+        return None;
+    }
+
+    let Some(color) = property("color").map(|json| Compiler::default().value(json)) else {
+        return Some(BLACK);
+    };
+
+    (!color.reads_feature() && !color.reads_zoom())
+        .then(|| at(&color, 0.0).color().map_or(BLACK, |c| c.0.map(|part| part as f32)))
+}
+
+/// MapLibre's color of a fill, a line or a circle whose style leaves it out
+const BLACK: Rgba = [0.0, 0.0, 0.0, 1.0];
 
 /// An expression's value at `zoom`, whatever the feature
 fn at(expression: &Expression, zoom: f64) -> Value<'_> {
@@ -195,6 +221,29 @@ mod tests {
 
             assert_eq!(rule.opacity.at(6.0), 1.0, "{opacity}");
         }
+    }
+
+    #[test]
+    fn a_color_the_same_for_all_the_features_is_the_rule_s() {
+        let color = |paint: &str| line("{}", paint).color;
+
+        assert_eq!(color(r#"{"line-color":"red"}"#), Some([1.0, 0.0, 0.0, 1.0]));
+        assert_eq!(color("{}"), Some([0.0, 0.0, 0.0, 1.0]));
+        for own in [
+            r#"{"line-color":["get","color"]}"#,
+            r#"{"line-color":["interpolate",["linear"],["zoom"],5,"red",8,"blue"]}"#,
+            r#"{"line-color":"red","line-opacity":["get","opacity"]}"#,
+            r#"{"line-color":"red","line-pattern":"dots"}"#,
+        ] {
+            assert_eq!(color(own), None, "{own}");
+        }
+    }
+
+    #[test]
+    fn a_fill_with_an_outline_of_its_own_color_keeps_its_features_colors() {
+        let layer = r#"{"id":"a","type":"fill","paint":{"fill-color":"red","fill-outline-color":"blue"}}"#;
+
+        assert_eq!(rule(&Json::parse(layer).unwrap(), false).unwrap().color, None);
     }
 
     #[test]

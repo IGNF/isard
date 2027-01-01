@@ -124,7 +124,7 @@ pub fn reflected(shader: &Shader) -> Option<Reflected> {
                     Binding::Texture(Sample::Float { filterable: false }, Dimension::D2Array),
                 ),
                 (1, 5, Binding::Sampler(Sampling::Linear)),
-                (2, 0, Binding::Uniforms(64)),
+                (2, 0, Binding::Uniforms(80)),
                 (
                     2,
                     1,
@@ -206,7 +206,7 @@ pub fn reflected(shader: &Shader) -> Option<Reflected> {
                     Binding::Texture(Sample::Float { filterable: false }, Dimension::D2Array),
                 ),
                 (1, 5, Binding::Sampler(Sampling::Linear)),
-                (2, 0, Binding::Uniforms(64)),
+                (2, 0, Binding::Uniforms(80)),
                 (
                     2,
                     1,
@@ -262,7 +262,7 @@ pub fn reflected(shader: &Shader) -> Option<Reflected> {
         Shader::Fills => Reflected {
             resources: vec![
                 (0, 0, Binding::Uniforms(432)),
-                (2, 0, Binding::Uniforms(64)),
+                (2, 0, Binding::Uniforms(80)),
                 (
                     2,
                     1,
@@ -322,7 +322,7 @@ pub fn reflected(shader: &Shader) -> Option<Reflected> {
                     Binding::Texture(Sample::Float { filterable: false }, Dimension::D2Array),
                 ),
                 (1, 5, Binding::Sampler(Sampling::Linear)),
-                (2, 0, Binding::Uniforms(64)),
+                (2, 0, Binding::Uniforms(80)),
                 (
                     2,
                     1,
@@ -395,7 +395,7 @@ pub fn reflected(shader: &Shader) -> Option<Reflected> {
                     Binding::Texture(Sample::Float { filterable: true }, Dimension::D2Array),
                 ),
                 (1, 5, Binding::Sampler(Sampling::Linear)),
-                (2, 0, Binding::Uniforms(64)),
+                (2, 0, Binding::Uniforms(80)),
                 (
                     2,
                     1,
@@ -491,7 +491,7 @@ pub fn reflected(shader: &Shader) -> Option<Reflected> {
                     Binding::Texture(Sample::Float { filterable: false }, Dimension::D2Array),
                 ),
                 (1, 5, Binding::Sampler(Sampling::Linear)),
-                (2, 0, Binding::Uniforms(64)),
+                (2, 0, Binding::Uniforms(80)),
                 (
                     2,
                     1,
@@ -567,7 +567,7 @@ pub fn reflected(shader: &Shader) -> Option<Reflected> {
                     Binding::Texture(Sample::Float { filterable: false }, Dimension::D2Array),
                 ),
                 (1, 5, Binding::Sampler(Sampling::Linear)),
-                (2, 0, Binding::Uniforms(64)),
+                (2, 0, Binding::Uniforms(80)),
                 (
                     2,
                     1,
@@ -684,7 +684,7 @@ pub fn reflected(shader: &Shader) -> Option<Reflected> {
                     Binding::Texture(Sample::Float { filterable: true }, Dimension::D2Array),
                 ),
                 (1, 5, Binding::Sampler(Sampling::Linear)),
-                (2, 0, Binding::Uniforms(64)),
+                (2, 0, Binding::Uniforms(80)),
                 (
                     2,
                     1,

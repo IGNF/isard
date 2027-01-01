@@ -122,7 +122,7 @@ export const MODULES: WasmModule[] = [
     folder: 'vector-tiles',
     loads: 'worker',
     when: 'with the first vector tile',
-    what: "the tiles downloaded (`isard_layers::xyz::download`, HTTP, through `isard-system`'s `Fetch` port), read (`isard_layers::mvt`, the one MVT reader), and those of `vectors()` prepared for the engine in one call (`isard_layers::vector_tiles::prepare`: their features styled by the MapLibre style, cut to the tile, their fills triangulated and their lines in pieces), the main thread only uploading them; a basemap's labels made there too (`isard_layers::labels`: texts shaped, icons laid out, glyph ranges fetched); the trees, lamps and street furniture of a tile placed (`isard_layers::city::placed`)",
+    what: "the tiles downloaded (`isard_layers::xyz::download`, HTTP, through `isard-system`'s `Fetch` port), read (`isard_layers::mvt`, the one MVT reader), and those of `vectors()` prepared for the engine in one call (`isard_layers::vector_tiles::task`: their features styled by the MapLibre style, cut to the tile, their fills triangulated and their lines in pieces), the main thread only uploading them; a basemap's labels made there too (`isard_layers::labels`: texts shaped, icons laid out, glyph ranges fetched); the trees, lamps and street furniture of a tile placed (`isard_layers::city::placed`)",
     kilobytes: 279.8,
     bindgen: RESET_STATE,
   },

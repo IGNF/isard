@@ -1,6 +1,6 @@
 /** VectorTiles: its style resolved (TileJSON, raster sources), its layers and workers, its tiles drawn as geometry */
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import { patternPlaces } from '../../src/cartography/vectortiles/companions.ts';
+import { patternPlaces } from '../../src/cartography/vectors.ts';
 import { VectorTiles } from '../../src/cartography/vectortiles.ts';
 import type { TaskPlace } from '../../src/decoding/task-pool.ts';
 import type { TaskAsked, TaskName, TaskResult, TileVectors } from '../../src/decoding/tasks.ts';
@@ -318,14 +318,17 @@ describe('vectors', () => {
       ],
     });
 
-    tiles.labels();
-    await flush();
-    expect(asked.some((url) => url.startsWith('https://t/sprite'))).toBe(true);
-    expect(state.loading).toBeGreaterThan(0);
-    tiles.remove();
-    await flush();
-    expect(state.loading).toBe(0);
-    fetching.mockRestore();
+    try {
+      tiles.labels();
+      await flush();
+      expect(asked.some((url) => url.startsWith('https://t/sprite'))).toBe(true);
+      expect(state.loading).toBeGreaterThan(0);
+      tiles.remove();
+      await flush();
+      expect(state.loading).toBe(0);
+    } finally {
+      fetching.mockRestore();
+    }
   });
 
   test('the tiles the engine asks for: cut by the workers, uploaded under its keys; restyled without cutting them again', async () => {

@@ -9,8 +9,8 @@
 pub mod effects;
 pub mod feature_tables;
 pub mod frame;
-pub mod frame_scene;
 pub mod host;
+pub mod probes_and_picking;
 pub mod view;
 
 use crate::relief::layer::ReliefLayer;

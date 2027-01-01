@@ -404,6 +404,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   for three bands of integers.
 
 - The examples *3D Tiles in Draco* and, with both grids side by side, *Lambert-93*.
+- Pull requests that touch the Rust run the crates' benchmarks against main (`bun run perf:crates`, the Performance
+  workflow), with the tiles a view asks for and the draws of a small scene. The table is in the job's summary; it blocks
+  nothing.
 - A geometry alone is a layer's `data`, as GeoJSON allows. `GeoMap.create` takes an element's `id`. The camera reads
   `center: { lng, lat }` and `flyTo({ center, zoom, duration })` as MapLibre writes them (the types `CameraCenter`,
   `CameraTarget` and `CameraMove`), the `camera` of `<IsardMap>` and of `<isard-map>` too; `getCamera` gives a pair.
@@ -420,20 +423,17 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   for a server that is down; the console says it when nobody listens. Nothing for a layer removed or a file replaced
   meanwhile. `isard-error` has the same `detail` for a map that could not be created, which was the error alone: read
   `event.detail.error`.
-- Pull requests that touch the Rust run the crates' benchmarks against main (`bun run perf:crates`, the Performance
-  workflow), with the tiles a view asks for and the draws of a small scene. The table is in the job's summary; it blocks
-  nothing.
 
 ### Changed
 
+- The color of a vector style's layer, when it is the same for all its features at every zoom, changes at the next frame:
+  one value sent to the GPU, its tiles no longer styled again. They still are for a layer with a pattern, a
+  `fill-outline-color` or an opacity per feature; such a property set after a change of color shows the former color
+  until its tiles come back.
 - Hiding a whole vector layer (`setVisible(false)`) brings its basemap's labels down from the roofs to the ground; they
   stayed at the height of buildings no longer shown.
 - The visibility, the opacity, the zooms and the filter of lines, circles, fills and volumes change without calling the
   functions of their style again for each feature.
-- The page's own requests (a WFS followed, glyphs, services, files) fail when a server stays silent for 30 seconds,
-  as the native client's. A request waiting for a free connection to a server that answers others does not. The files of
-  a vector basemap's style (the style, a TileJSON, a sprite) do too, or when they take more than two minutes.
-
 - The npm package's generated files are under `dist/generated/` (`dist/wasm/*` is `dist/generated/wasm/*`). The entry
   points, the `.wasm` files and the workers keep their URLs: only a page that loads an inner file by its URL changes.
 - Setting a vector tile layer's constant opacity, its translation or an unchanged value no longer computes the tiles'
@@ -581,6 +581,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   called again.
 - A layer of `create({ layers })` that cannot be added no longer makes `create` reject: the map is there without it, and
   the `error` event tells it. `map.load` and `map.setSpec` still reject.
+- `quality: 'auto'` keeps the map fluid when the GPU is busy with another application too. A slow move is drawn with fewer
+  pixels within a second, the still map sharp again; the levels (`'medium'`, `'low'`) come after, and at once when it is
+  the page that is slow. It goes back up by itself once the frames are fast: the `'quality'` event also tells a level up.
 - A raster layer or a relief whose server is down or silent is told once; it was not at all. The 3D Tiles, the point
   clouds, the vector tiles, the features followed and the street wind are told once too, no longer at each retry. The
   next failure of the layer is told once something of it has loaded since, a minute later at the earliest.
@@ -590,9 +593,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - `followWfs` no longer tells a tile with nothing there (404, 410, 204) as an error.
 - A point cloud's or a tileset's URL refused by `setAllowedOrigins` is told once, by the rule itself, no longer by the
   layer too; a Virtual Point Cloud that cannot be read is told with its URL.
-- `quality: 'auto'` keeps the map fluid when the GPU is busy with another application too. A slow move is drawn with fewer
-  pixels within a second, the still map sharp again; the levels (`'medium'`, `'low'`) come after, and at once when it is
-  the page that is slow. It goes back up by itself once the frames are fast: the `'quality'` event also tells a level up.
+- The page's own requests (a WFS followed, glyphs, services, files) fail when a server stays silent for 30 seconds,
+  as the native client's. A request waiting for a free connection to a server that answers others does not.
+- The files of a vector basemap's style (the style, a TileJSON, a sprite) fail after 30 seconds without an answer, or two
+  minutes in all.
 - Over relief, a tile whose ground is known to stand out of view is no longer downloaded: the selection took the sea's
   level as the lowest ground under every tile, and a view of a plateau or a summit asked for tiles past its horizon and
   beside the screen. The same picture of a building at 1,470 m takes about 250 requests instead of 434.
@@ -613,8 +617,6 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   removed; they waited for the camera to stop.
 - The street wind downloads its tiles as the other layers do: given up when the server hangs, asked again when it fails
   a moment. One tile that fails no longer loses the whole square, and a style's PMTiles and MBTiles sources are read.
-- The street wind solved without the buildings of a tile that failed is solved again after a pause when the failure may
-  pass (a server down); it kept its streets without them until the view moved.
 - `followWfs` no longer asks for ever what the server refuses (a type name it does not know, HTTP 400) or answers with
   something other than features.
 - `geoplateformeWfs`, and `geoplateforme_wfs` in Python, get every feature from a server that gives fewer in one answer
@@ -1166,10 +1168,6 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - A CRS's or an MGRS grid is fitted again when the map is resized and once it has loaded, not only when it moves.
 - The labels of a vector tile whose task failed are asked for again though the map stays still; natively, a panorama
   waiting for the relief under it is placed again at the end of its wait at the latest.
-- Over a summit, the valley below is drawn: the ground lower than the center by more than a quarter of the camera's
-  distance was cut off. The ground's fog, a share of the far plane's distance, starts further away over high ground.
-  On another body than the Earth, the floor of a canyon is drawn under an exaggerated relief too, and in an
-  `orthographic` map the highest exaggerated ground.
 - An `orthographic` map draws the ground at the bottom of a view tilted past 70° and the top of the tall buildings seen
   close, both cut off; its lines and labels no longer show through the buildings standing close before them.
 - A glTF texture is read past its edges as its sampler says (`wrapS`, `wrapT`: repeated by default, mirrored or
@@ -1204,6 +1202,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   `GeoMap.create(element, JSON.parse(JSON.stringify(map.toSpec())))` opens at the same time, under the same sun.
 - After `map.destroy()`, `setTime`, `getTime`, `play`, `setSun` and `setQuality` no longer throw a WebAssembly error,
   nor does a map destroyed by one of its own listeners; adding a layer throws `isard: the map was destroyed`.
+- Python: a layer's id given where the layer is expected (`set_swipe(layers=…)`, `before=…`) raises `TypeError`.
+- The street wind solved without the buildings of a tile that failed is solved again after a pause when the failure may
+  pass (a server down); it kept its streets without them until the view moved.
+- Over a summit, the valley below is drawn: the ground lower than the center by more than a quarter of the camera's
+  distance was cut off. The ground's fog, a share of the far plane's distance, starts further away over high ground.
+  On another body than the Earth, the floor of a canyon is drawn under an exaggerated relief too, and in an
+  `orthographic` map the highest exaggerated ground.
 - `gestures` changed in React or by `map.setSpec` is taken. An option of `<IsardMap>` written inline
   (an object in `gestures`) is no longer set again at each render, over the application's own `setGestures`.
 - React: a layer's style or an option of the map that is refused (a color that is none), or a property set on a style
@@ -1218,10 +1223,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - A layer whose first style is refused is not left drawn, and a refused `setStyle` leaves the style as it was, in a
   hidden page too, where it was accepted and failed at the next frame. An error in what waits for a frame no longer
   stops that frame.
+- A map made in a container not shown yet (`display: none`) no longer gives WebGPU errors until it is shown.
 - `idle` and a layer's `ready` wait for a vector basemap, and any `VectorTiles`, to be there: its style, its sprites and
   its first tiles. They came before the first tile was asked for. Removed meanwhile, it holds them no longer.
-- A map made in a container not shown yet (`display: none`) no longer gives WebGPU errors until it is shown.
-- Python: a layer's id given where the layer is expected (`set_swipe(layers=…)`, `before=…`) raises `TypeError`.
 
 ## [2.38.1] - 2026-11-23
 

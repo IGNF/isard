@@ -246,7 +246,6 @@ impl Controls {
 mod tests {
     use super::super::picking::CLICK_TOLERANCE;
     use super::*;
-    use isard_graphic_engine::renderer::frame::FrameSource;
     use isard_layers::layered_map::frame::ViewFrame;
     use isard_map::camera::Pose;
     use isard_map::navigation::Movement;

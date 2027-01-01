@@ -164,7 +164,7 @@ call per node), modelled on cesium-native's
 ## The frame
 
 The engine orders the work of a frame, and draws a frame only when something asks for one. One frame function
-(`frame` in `crates/technique/graphic-engine/src/renderer/frame.rs`) runs its steps in this order, on every host:
+(`ViewFrame::run` in `crates/domain/layers/src/layered_map/frame.rs`) runs its steps in this order, on every host:
 
 1. take the results of the tasks that finished;
 2. apply the changes the map signalled;
@@ -176,7 +176,7 @@ The engine orders the work of a frame, and draws a frame only when something ask
 
 A layer takes part in steps 1, 3, 4 and 6 through the methods of its contract (`crates/domain/map/src/map/layer.rs`):
 `take_results`, `stream`, `upload`, then `update` and `lists` for its draws. The changes and the labels are the map's.
-The vector tiles and the point clouds are uploaded one at a time by the frame itself (`FrameSource::upload_next`).
+The vector tiles and the point clouds are uploaded one at a time by the frame itself (`ViewFrame::upload`).
 
 The order is close to MapLibre's [`Map._render`](https://github.com/maplibre/maplibre-gl-js/blob/v6.23.1/src/ui/map.ts): the style's changes, the sources' tiles
 (`Style._updateSources`), the relief's, the labels (`Style._updatePlacement`), then the draw (`Painter.render`).

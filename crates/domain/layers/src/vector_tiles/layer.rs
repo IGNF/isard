@@ -1,12 +1,9 @@
 //! A vector tile layer's style as the application set it and changed it (`setPaintProperty`, `setLayoutProperty`,
 //! `setFilter`), and what each change asks of its tiles: their rules alone, their features' styles evaluated again (a
-//! task per tile, its geometry kept), or the tiles cut again. Its tasks (`VectorTileTasks`): where its tiles are prepared (the `Tasks`
-//! port), the style broadcast to them under a version, the tiles asked, cancelled, let go and restyled. The engine
-//! holds one `VectorTileTasks` per layer, hands it each frame's work and does what each change answers.
+//! task per tile, its geometry kept), or the tiles cut again. `super::loading` holds it and does what each change asks.
 
 use super::rules::rules;
-use super::source::source_tile;
-use super::task::{TaskStyle, VectorTileTask};
+use super::task::TaskStyle;
 use crate::city::RoofMode;
 use crate::labels::glyphs::GLYPHS_URL;
 use crate::maplibre_style::Drawn;
@@ -14,20 +11,21 @@ use crate::maplibre_style::expression::Compiler;
 use crate::maplibre_style::filter::Filter;
 use crate::maplibre_style::json::Json;
 use crate::maplibre_style::load::LoadedStyle;
+use crate::maplibre_style::rule::rule;
 use crate::maplibre_style::sprites::{Sprite, sprites_json};
 use isard_data::style::layer::LayerRule;
-use isard_graphic_engine::streaming::Work;
-use isard_map::camera::tiles::tile_key;
-use isard_system::{Output, Priority, Task, Tasks};
-use std::collections::HashMap;
 
 /// What a change of a style layer's property asks of the layer's tiles
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Restyle {
-    /// Their rules alone (a visibility, dashes), which the engine follows at each frame: the tiles stay as they are
+    /// Their rules alone (a visibility, dashes, a color or an opacity the same for all the features), which the engine
+    /// follows at each frame: the tiles stay as they are
     Rules,
-    /// Their features' styles evaluated again, tile by tile, their geometry kept. A color or a width is written per
-    /// feature whether it depends on the feature or not, one path in the shader: changing it rewrites the tiles' tables
+    /// Their features' styles evaluated again, tile by tile, their geometry kept: a color that depends on the feature or
+    /// follows the zoom, a width (written per feature whether it depends on it or not). A shared color changed, then no
+    /// longer shared (given by the features, a pattern or an outline set, which cuts the tiles): until they come
+    /// back, a tile shows the one it was styled with last, as MapLibre's (`ConstantBinder`: the value at the tile's
+    /// creation)
     Styles,
     /// The tiles cut again: an outline added or taken away, or another filter, is features more or less in each
     Recut,
@@ -185,6 +183,11 @@ impl VectorTileLayer {
         rules(&self.layers, &self.lit)
     }
 
+    /// Its tiles' labels (`with_labels`) replaced by `labels`; whether it had some
+    pub fn replace_labels(&mut self, labels: String) -> bool {
+        self.labels.replace(labels).is_some()
+    }
+
     /// The style its tiles are cut under, as broadcast to their tasks (`TaskStyle::to_json`)
     #[must_use]
     pub fn task_style(&self) -> String {
@@ -226,7 +229,12 @@ impl VectorTileLayer {
             with(&properties, name, value)
         };
 
-        *layer = with(layer, group.key(), properties);
+        let restyled = with(layer, group.key(), properties);
+        // A color the same for all the features, before and after, is in its rule too
+        let shared_color =
+            [&*layer, &restyled].map(|layer| rule(layer, false).is_some_and(|rule| rule.color.is_some()));
+
+        *layer = restyled;
 
         Ok(match (group, name) {
             (Group::Layout, "visibility" | "line-cap" | "line-join" | "line-miter-limit")
@@ -235,6 +243,11 @@ impl VectorTileLayer {
                 Restyle::Rules
             }
             (Group::Paint, _) if own_opacity && reads_feature == [false, false] => Restyle::Rules,
+            (Group::Paint, name)
+                if name.ends_with("-color") && !name.contains("stroke") && shared_color == [true, true] =>
+            {
+                Restyle::Rules
+            }
             (Group::Paint, "fill-outline-color") if outlined == [true, true] => Restyle::Styles,
             (Group::Paint, "fill-outline-color" | "fill-antialias") => Restyle::Recut,
             _ => Restyle::Styles,
@@ -327,270 +340,6 @@ pub fn shows_icons(loaded: &LoadedStyle) -> bool {
     })
 }
 
-/// Where a vector tile layer's tiles are prepared, the style they are prepared under, and the tiles to prepare again
-#[derive(Default)]
-pub struct VectorTileTasks {
-    /// The page's workers or native threads (None: not given yet)
-    host: Option<Box<dyn Tasks>>,
-    /// Its style as the application set it and changed it (None: not known yet, no task started)
-    layer: Option<VectorTileLayer>,
-    /// The version of the style broadcast last (0: none yet) and its bytes, broadcast again to a host that replaces
-    /// this one
-    style: (u32, Box<[u8]>),
-    /// The version of the style each tile in flight was asked under: one cut under an older one is restyled once there
-    asked_under: HashMap<u32, u32>,
-    /// The tiles whose features' styles are evaluated again at the next dispatch, their geometry kept
-    restyle: Vec<u32>,
-}
-
-impl VectorTileTasks {
-    /// Its tiles' labels (`VectorTileLayer::with_labels`), once its style is known
-    #[must_use]
-    pub fn labels(&self) -> Option<&str> {
-        self.layer.as_ref().and_then(VectorTileLayer::labels)
-    }
-
-    /// The source's deepest level, once its style is known
-    #[must_use]
-    pub fn max_zoom(&self) -> Option<u8> {
-        self.layer.as_ref().map(VectorTileLayer::max_zoom)
-    }
-
-    /// The tile that tile `key` is cut from (level, column, row): past the source's deepest level, its tile there
-    #[must_use]
-    pub fn source_tile(&self, key: u64) -> [u32; 3] {
-        source_tile(key, self.max_zoom().unwrap_or(u8::MAX))
-    }
-
-    /// Its tiles prepared by `host` from now on (the page's workers, native threads), the style set before broadcast
-    /// to it
-    pub fn set_host(&mut self, mut host: Box<dyn Tasks>) {
-        if self.style.0 > 0 {
-            host.broadcast(self.style.0, &self.style.1);
-        }
-        self.host = Some(host);
-    }
-
-    /// Its style, broadcast to its tasks, the tiles asked from now on cut under it: the rules its style layers are
-    /// drawn by, and whether it replaced another (its tiles are then cut again)
-    ///
-    /// # Errors
-    ///
-    /// A style layer is not drawn as vectors
-    pub fn set_layer(&mut self, layer: VectorTileLayer) -> Result<(Vec<LayerRule>, bool), String> {
-        let rules = layer.rules()?;
-        let replaced = self.layer.replace(layer).is_some();
-
-        self.broadcast();
-
-        Ok((rules, replaced))
-    }
-
-    /// The labels of its style (`VectorTileLayer::with_labels`), broadcast to its tasks: whether they replaced others
-    /// (its tiles are then cut again). Its first labels, come after its tiles were asked (their sprites loaded
-    /// meanwhile), cut nothing again: the tiles drawn and those in flight stay, a labels task of each brings its
-    /// labels. Nothing before its style is set
-    pub fn set_labels(&mut self, labels: String) -> bool {
-        let Some(layer) = &mut self.layer else {
-            return false;
-        };
-        let replaced = layer.labels.replace(labels).is_some();
-        let former = self.style.0;
-
-        self.broadcast();
-        if !replaced {
-            // Drawn the same under both versions: those in flight under the former one are not restyled once there
-            for asked in self.asked_under.values_mut().filter(|asked| **asked == former) {
-                *asked = self.style.0;
-            }
-        }
-
-        replaced
-    }
-
-    /// Property `name` of `group` of style layer `layer` set to `value` (`VectorTileLayer::set_property`), the style
-    /// broadcast again unless the change asks of its tiles their rules alone: what it asks of them and the new rules;
-    /// None before its style is set
-    ///
-    /// # Errors
-    ///
-    /// The layer draws no style layer `layer`
-    pub fn set_property(
-        &mut self,
-        (group, layer, name): (Group, &str, &str),
-        value: Json,
-    ) -> Result<Option<(Restyle, Vec<LayerRule>)>, String> {
-        self.change_style(|style| style.set_property(group, layer, name, value))
-    }
-
-    /// The filter of style layer `layer` set to `filter` (`VectorTileLayer::set_filter`), as `set_property`
-    ///
-    /// # Errors
-    ///
-    /// The layer draws no style layer `layer`
-    pub fn set_filter(&mut self, layer: &str, filter: Json) -> Result<Option<(Restyle, Vec<LayerRule>)>, String> {
-        self.change_style(|style| style.set_filter(layer, filter))
-    }
-
-    /// Its style changed by `change`, broadcast again unless that asks of its tiles their rules alone: what it asks of
-    /// them and the new rules; None before its style is set
-    fn change_style(
-        &mut self,
-        change: impl FnOnce(&mut VectorTileLayer) -> Result<Restyle, String>,
-    ) -> Result<Option<(Restyle, Vec<LayerRule>)>, String> {
-        let Some(style) = &mut self.layer else {
-            return Ok(None);
-        };
-        let restyle = change(style)?;
-        let rules = style.rules()?;
-
-        if restyle != Restyle::Rules {
-            self.broadcast();
-        }
-
-        Ok(Some((restyle, rules)))
-    }
-
-    /// The tiles `nodes` (drawn, or waiting for their upload) restyled at the next dispatch: their features' styles
-    /// evaluated again, their geometry kept (those in flight are restyled as they come, `arrived`)
-    pub fn restyle(&mut self, nodes: Vec<u32>) {
-        self.restyle = nodes;
-    }
-
-    /// Starts `task` as `id` on `host`: a tile always on the worker of its source tile, which keeps that tile's bytes
-    fn start(host: &mut Box<dyn Tasks>, id: u32, task: VectorTileTask, max_zoom: u8, priority: Priority) {
-        let [z, x, y] = task.source_tile(max_zoom);
-
-        host.start(Task {
-            id,
-            input: task.to_bytes(),
-            affinity: Some(tile_key(u8::try_from(z).unwrap_or(u8::MAX), x, y)),
-            priority,
-        });
-    }
-
-    /// Hands `work` (the last frames' work of the layer's streaming) to its tasks: tiles to prepare (the most wanted
-    /// first, each with its source tile's bytes unless the layer `holds_source` already), tasks cancelled, tiles let
-    /// go (freed here, after the frame that drew them last), then the tiles to restyle (`key`: a node's key in the
-    /// source's tree). Its tiles are cut down to level `deepest`. Before its style and its host are known the work stays where it is
-    pub fn dispatch<C>(
-        &mut self,
-        work: &mut Work<C>,
-        deepest: u8,
-        key: impl Fn(u32) -> u64,
-        holds_source: impl Fn([u32; 3]) -> bool,
-    ) {
-        let (version, max_zoom) = (self.style.0, self.max_zoom().unwrap_or(0));
-        let Some(host) = self.host.as_mut().filter(|_| version > 0) else {
-            return;
-        };
-        let work = std::mem::take(work);
-        let task_of = |key: u64| VectorTileTask {
-            version,
-            key,
-            deepest,
-            with_source: false,
-            restyle: false,
-            labels_alone: false,
-        };
-
-        for node in work.cancel {
-            host.cancel(node);
-            self.asked_under.remove(&node);
-        }
-        for node in work.unload {
-            host.forget(node);
-            self.asked_under.remove(&node);
-            self.restyle.retain(|&n| n != node);
-        }
-        for load in work.load {
-            let task = task_of(load.key);
-            let held = holds_source(task.source_tile(max_zoom));
-
-            self.asked_under.insert(load.node, version);
-
-            let task = VectorTileTask {
-                with_source: !held,
-                ..task
-            };
-            let priority = if load.urgent { Priority::High } else { Priority::Auto };
-
-            Self::start(host, load.node, task, max_zoom, priority);
-        }
-        // A tile's restyle replaces a restyle of it still in flight (a task of the same id). It would replace a cut too:
-        // a tile awaited is restyled once its cut came, if it was asked under an older style (`arrived`)
-        for node in std::mem::take(&mut self.restyle) {
-            if self.asked_under.contains_key(&node) {
-                continue;
-            }
-
-            let task = VectorTileTask {
-                restyle: true,
-                labels_alone: false,
-                ..task_of(key(node))
-            };
-
-            Self::start(host, node, task, max_zoom, Priority::Auto);
-        }
-    }
-
-    /// Asks task `id` (not a node's: `LABELS_TASKS` up) for the labels alone of tile `key`, a tile not drawn whose labels
-    /// show (`TiledLabels::label_tiles`); false before its style and its host are known (asked again later)
-    pub fn ask_labels(&mut self, id: u32, key: u64, deepest: u8) -> bool {
-        let (version, max_zoom) = (self.style.0, self.max_zoom().unwrap_or(0));
-        let Some(host) = self.host.as_mut().filter(|_| version > 0) else {
-            return false;
-        };
-        let task = VectorTileTask {
-            version,
-            key,
-            deepest,
-            with_source: false,
-            restyle: false,
-            labels_alone: true,
-        };
-
-        Self::start(host, id, task, max_zoom, Priority::Auto);
-
-        true
-    }
-
-    /// Task `id` (`ask_labels`) no longer wanted
-    pub fn cancel(&mut self, id: u32) {
-        if let Some(host) = &mut self.host {
-            host.cancel(id);
-        }
-    }
-
-    /// The tasks finished since the last frame (natively: on the web the page hands each over itself), by node
-    pub fn finished(&mut self) -> Vec<(u32, Output)> {
-        self.host.as_mut().map(|host| host.finished()).unwrap_or_default()
-    }
-
-    /// Tile `node` came back cut: restyled at the next dispatch if it was asked under a style changed since
-    pub fn arrived(&mut self, node: u32) {
-        let outdated = self.asked_under.remove(&node).is_some_and(|asked| asked < self.style.0);
-
-        if outdated {
-            self.restyle.push(node);
-        }
-    }
-
-    /// The style as it is now broadcast to the host under a new version, the tiles asked from now on naming it
-    fn broadcast(&mut self) {
-        let Some(layer) = &self.layer else {
-            return;
-        };
-        let bytes: Box<[u8]> = layer.task_style().into_bytes().into();
-        let version = self.style.0 + 1;
-
-        if let Some(host) = &mut self.host {
-            host.broadcast(version, &bytes);
-        }
-        self.style = (version, bytes);
-    }
-}
-
 /// `object` with `key` set to `value` (in its place, or added last); not an object: an object of that key alone
 fn with(object: &Json, key: &str, value: Json) -> Json {
     let mut changed = match object {
@@ -631,6 +380,8 @@ mod tests {
         assert_eq!(set("line-opacity", "0.5"), Ok(Restyle::Rules));
         assert_eq!(set("line-opacity", r#"["get", "opacity"]"#), Ok(Restyle::Styles));
         assert_eq!(set("line-opacity", "0.5"), Ok(Restyle::Styles));
+        assert_eq!(set("line-color", r##""#123456""##), Ok(Restyle::Rules));
+        assert_eq!(set("line-color", r#"["get", "color"]"#), Ok(Restyle::Styles));
         assert_eq!(set("line-color", r##""#123456""##), Ok(Restyle::Styles));
         // The value it has
         assert_eq!(set("line-color", r##""#123456""##), Ok(Restyle::Rules));
@@ -644,7 +395,7 @@ mod tests {
 
         assert_eq!(
             layer.set_property(Group::Paint, "water", "fill-color", red.clone()),
-            Ok(Restyle::Styles)
+            Ok(Restyle::Rules)
         );
         assert_eq!(
             layer.set_property(Group::Layout, "road", "visibility", none),
@@ -777,148 +528,5 @@ mod tests {
             .collect();
 
         assert_eq!(least, [14.0, 13.5]);
-    }
-
-    /// The tasks a fake host was given: (node, its input read back)
-    #[derive(Clone, Default)]
-    struct Started(std::rc::Rc<std::cell::RefCell<Vec<(u32, VectorTileTask)>>>);
-
-    impl Tasks for Started {
-        fn broadcast(&mut self, _: u32, _: &[u8]) {}
-
-        fn start(&mut self, task: Task) {
-            let input = VectorTileTask::from_bytes(&task.input).expect("an input");
-
-            self.0.borrow_mut().push((task.id, input));
-        }
-
-        fn cancel(&mut self, _: u32) {}
-
-        fn forget(&mut self, _: u32) {}
-
-        fn finished(&mut self) -> Vec<(u32, Output)> {
-            Vec::new()
-        }
-    }
-
-    #[test]
-    fn a_style_s_first_labels_cut_and_restyle_nothing_again() {
-        let started = Started::default();
-        let mut tasks = VectorTileTasks::default();
-        let key = isard_map::camera::tiles::tile_key(3, 1, 1);
-        let load = |node: u32| Work::<()> {
-            load: vec![isard_graphic_engine::streaming::Load {
-                node,
-                key,
-                urgent: false,
-            }],
-            ..Work::default()
-        };
-
-        // Before its style: nothing to label
-        assert!(!tasks.set_labels("{}".to_owned()));
-
-        tasks.set_host(Box::new(started.clone()));
-        tasks.set_layer(layer()).expect("a style");
-        tasks.dispatch(&mut load(6), 18, |_| key, |_| true);
-        tasks
-            .set_property((Group::Paint, "water", "fill-color"), Json::String("red".to_owned()))
-            .expect("set");
-        tasks.dispatch(&mut load(7), 18, |_| key, |_| true);
-
-        // Its labels come while both are in flight: neither cut again, tile 7 not restyled once there, tile 6 still is
-        // (its paint changed since it was asked)
-        assert!(!tasks.set_labels(r#"{"layers":[]}"#.to_owned()));
-        assert_eq!(tasks.labels(), Some(r#"{"layers":[]}"#));
-        tasks.arrived(7);
-        assert_eq!(tasks.restyle, [0_u32; 0]);
-        tasks.arrived(6);
-        assert_eq!(tasks.restyle, [6]);
-
-        // Other labels: cut again
-        assert!(tasks.set_labels(r#"{"layers":[],"roofs":true}"#.to_owned()));
-    }
-
-    #[test]
-    fn a_tile_being_cut_is_not_restyled_in_place_of_its_cut() {
-        let started = Started::default();
-        let mut tasks = VectorTileTasks::default();
-        let key = isard_map::camera::tiles::tile_key(3, 1, 1);
-        let mut load = Work::<()> {
-            load: vec![isard_graphic_engine::streaming::Load {
-                node: 7,
-                key,
-                urgent: false,
-            }],
-            ..Work::default()
-        };
-        let ids = || -> Vec<(u32, bool)> { started.0.borrow().iter().map(|(id, t)| (*id, t.restyle)).collect() };
-
-        tasks.set_host(Box::new(started.clone()));
-        tasks.set_layer(layer()).expect("a style");
-        // Tile 7, drawn, is cut again and recolored in the same frame, then recolored while its cut is in flight
-        tasks.restyle(vec![7]);
-        tasks.dispatch(&mut load, 18, |_| key, |_| true);
-        assert_eq!(ids(), [(7, false)]);
-
-        tasks
-            .set_property((Group::Paint, "water", "fill-color"), Json::String("red".to_owned()))
-            .expect("set");
-        tasks.restyle(vec![7]);
-        tasks.dispatch(&mut Work::<()>::default(), 18, |_| key, |_| true);
-        assert_eq!(ids(), [(7, false)]);
-
-        // Its cut there, under the former color: restyled
-        tasks.arrived(7);
-        tasks.dispatch(&mut Work::<()>::default(), 18, |_| key, |_| true);
-        assert_eq!(ids(), [(7, false), (7, true)]);
-    }
-
-    #[test]
-    fn a_tile_cut_under_an_older_style_is_restyled_at_the_next_dispatch() {
-        let started = Started::default();
-        let mut tasks = VectorTileTasks::default();
-        let key = isard_map::camera::tiles::tile_key(16, 33_200, 22_550);
-        let load = |node| isard_graphic_engine::streaming::Load {
-            node,
-            key,
-            urgent: false,
-        };
-        let mut work = Work::<()> {
-            load: vec![load(7)],
-            ..Work::default()
-        };
-        let dispatch = |tasks: &mut VectorTileTasks, work: &mut Work<()>| {
-            tasks.dispatch(work, 18, |_| key, |source| source == [14, 33_200 >> 2, 22_550 >> 2]);
-        };
-
-        // Neither host nor style yet: the work waits
-        tasks.set_host(Box::new(started.clone()));
-        dispatch(&mut tasks, &mut work);
-        assert_eq!(work.load.len(), 1);
-
-        tasks.set_layer(layer()).expect("its rules");
-        dispatch(&mut tasks, &mut work);
-        assert_eq!(work.load.len(), 0);
-
-        // The style changes while tile 7 is in flight: it comes back cut under the first, then is restyled
-        let red = Json::String("red".to_owned());
-
-        tasks
-            .set_property((Group::Paint, "water", "fill-color"), red)
-            .expect("a property");
-        tasks.arrived(7);
-        dispatch(&mut tasks, &mut work);
-
-        let started = started.0.borrow();
-        let [(first, asked), (again, restyled)] = started.as_slice() else {
-            panic!("two tasks, not {}", started.len());
-        };
-
-        assert_eq!(
-            (*first, asked.version, asked.with_source, asked.restyle),
-            (7, 1, false, false)
-        );
-        assert_eq!((*again, restyled.version, restyled.restyle), (7, 2, true));
     }
 }

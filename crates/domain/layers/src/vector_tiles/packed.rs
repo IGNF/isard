@@ -4,9 +4,10 @@
 //! (`SOURCE_GIVEN`, `RESTYLED`, `LABELS_LATER`), then the byte length of each array in `Packed`'s order, then the
 //! arrays, each taking a whole number of words.
 
-use super::mesh::TilePiece;
-use super::prepare::PreparedTile;
+use super::cut::CutTile;
+use super::mesh::{TileMesh, TilePiece};
 use super::style_layers::clamp_range;
+use super::styles::StyledTile;
 use crate::city::extrusion::Block;
 use crate::labels::tile::TileLabels;
 use bytemuck::Pod;
@@ -24,6 +25,19 @@ const SOURCE_GIVEN: u64 = 1;
 const RESTYLED: u64 = 2;
 /// Its labels come later, with a labels task
 const LABELS_LATER: u64 = 4;
+
+/// A tile prepared for the engine: its features styled, cut, and made ready for the GPU
+#[derive(Debug, Default, PartialEq)]
+pub struct PreparedTile {
+    /// The styles of its features and what each is, in the order they are drawn
+    pub styled: StyledTile,
+    /// The names of the tile's layers read, which the features' sources number
+    pub layer_names: Vec<String>,
+    /// Its features cut to the tile, in the same order
+    pub cut: CutTile,
+    /// Its fills, lines and buildings ready for the GPU
+    pub mesh: TileMesh,
+}
 
 /// A prepared tile read from its buffer: the arrays the engine installs it from, borrowed from the buffer
 #[derive(Debug, PartialEq)]
@@ -497,8 +511,8 @@ mod tests {
     use super::*;
     use crate::city::RoofMode;
     use crate::maplibre_style::Style;
-    use crate::vector_tiles::prepare::prepare;
     use crate::vector_tiles::styles::TileAt;
+    use crate::vector_tiles::task::prepare;
 
     /// An empty tile, prepared under a style of a background, a fill and a line
     fn prepared() -> PreparedTile {

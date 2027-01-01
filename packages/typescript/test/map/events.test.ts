@@ -55,8 +55,11 @@ describe('events', () => {
 
     // A page zoomed out: less than half a pixel is one still
     window.devicePixelRatio = 0.25;
-    expect(resize(0, 0)).toEqual([1, 1]);
-    window.devicePixelRatio = ratio;
+    try {
+      expect(resize(0, 0)).toEqual([1, 1]);
+    } finally {
+      window.devicePixelRatio = ratio;
+    }
   });
 
   test('a listener that throws is reported and does not stop the others', async () => {

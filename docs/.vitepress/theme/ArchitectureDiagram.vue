@@ -151,7 +151,7 @@ const PARTS: Part[] = [
     info: 'The map without a GPU (crates/domain/map: the camera and its moves, the layers and their loading within budgets, the frame’s loop) and its layers (crates/domain/layers: each layer’s state and draw lists), drawn by the renderer on wgpu, exported to JavaScript. Built through WebGPU for a page. The same engine runs natively, drawn by wgpu or by Metal without it (crates/systems/rhi).',
     files: [
       'crates/domain/map/src/map/update.rs',
-      'crates/technique/graphic-engine/src/renderer/frame.rs',
+      'crates/domain/layers/src/layered_map/frame.rs',
       'bindings/engine/src/engine.rs',
       'crates/technique/graphic-engine/src/renderer/frame/nodes.rs',
     ],

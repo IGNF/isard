@@ -14090,7 +14090,7 @@
             "keyed": "paint"
           },
           "async": false,
-          "doc": "Changes a paint property of a style layer drawn, as MapLibre's `setPaintProperty` (`null`: back to its\ndefault): the tiles are restyled, not cut again (an outline added or taken away: cut again). An error if the\nstyle, once loaded, has no such layer",
+          "doc": "Changes a paint property of a style layer drawn, as MapLibre's `setPaintProperty` (`null`: back to its\ndefault): an opacity the same for all the features, or a color the same at every zoom too, changes at the next\nframe, else the tiles are restyled, not cut again (an outline added or taken away: cut again). An error if the\nstyle, once loaded, has no such layer",
           "export": "set_paint_property",
           "flags": [],
           "name": "set_paint_property",

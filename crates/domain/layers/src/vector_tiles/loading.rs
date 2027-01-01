@@ -2,18 +2,18 @@
 //! their source (`super::source`), the tree and its tiles held by the layer drawn (`VectorLayer::streaming`, each tile
 //! the content of its node). At each frame, the tiles the view wants, those drawn while others load (the others kept
 //! on the GPU), the tiles to download, to cancel and to let go (freed once handed to the tasks, after the frame). After
-//! the frame the work is handed to the layer's `Tasks` (`isard_system::ports::tasks`: the page's workers, native
-//! threads; `dispatch_tasks`), the layer's style broadcast to them once (`set_layer`) and each task naming its tile and
-//! the style's version (`super::task`). A change of the style (`set_property`) is broadcast as a new version, its tiles
-//! restyled by tasks of their styles alone or cut again, as `super::layer` says; each tile comes back as its task ends
-//! (`take_results` natively, the page's call on the web: `arrived`), uploaded at the next frames' upload step within
-//! their budget (`upload_next`), or failed (`failed`) and asked for again after a pause.
+//! the frame the work is handed to the layer's `Tasks` (`VectorTileTasks`, over `isard_system::ports::tasks`: the page's
+//! workers, native threads; `dispatch_tasks`), the layer's style broadcast to them once (`set_layer`) and each task
+//! naming its tile and the style's version (`super::task`). A change of the style (`set_property`) is broadcast as a
+//! new version, its tiles restyled by tasks of their styles alone or cut again, as `super::layer` says; each tile comes
+//! back as its task ends (`take_results` natively, the page's call on the web: `arrived`), uploaded at the next frames'
+//! upload step within their budget (`upload_next`), or failed (`failed`) and asked for again after a pause.
 //!
 //! One `VectorTileLoading` per map, beside its layers (`isard_map::map::layers::Layers`), which every call that reaches
-//! a layer is given: whatever draws the map (the page's engine, the native application) holds both and calls the
-//! frame's steps in their order (`take_results`, `stream`, `upload_next`, `show_labels`, `dispatch_tasks`), with its
-//! clock and its console where a step reports a failure (`isard_map::map::host::LayerHost`). The labels of the tiles
-//! are in `labels`.
+//! a layer is given; it keeps a `LoadedLayer` per vector layer. Whatever draws the map (the page's engine, the native
+//! application) holds both and calls the frame's steps in their order (`take_results`, `stream`, `upload_next`,
+//! `show_labels`, `dispatch_tasks`), with its clock and its console where a step reports a failure
+//! (`isard_map::map::host::LayerHost`). The labels of the tiles are in `labels`.
 //!
 //! The camera's measure of a tile is `isard_map::camera::tiles::TileMeasure`.
 
@@ -21,10 +21,11 @@ pub mod labels;
 
 use super::drawn::VectorLayer;
 use super::drawn::tile::Tile;
-use super::layer::{Group, Restyle, VectorTileLayer, VectorTileTasks};
+use super::layer::{Group, Restyle, VectorTileLayer};
 use super::mesh::TileFills;
 use super::packed::Packed;
-use super::source::{REFINE_PIXELS, VectorTileSource};
+use super::source::{REFINE_PIXELS, VectorTileSource, source_tile};
+use super::task::VectorTileTask;
 use crate::city::extrusion::Roofs;
 use crate::maplibre_style::json::Json;
 use glam::{DMat4, DVec2};
@@ -35,17 +36,16 @@ use isard_graphic_engine::renderer::{FEATURE_TEXELS, feature_texels_of_floats};
 use isard_graphic_engine::scene::shapes::Polygons;
 use isard_graphic_engine::streaming::{Motion, Work};
 use isard_map::camera::View;
-use isard_map::camera::tiles::key_tile;
-use isard_map::camera::tiles::{ReliefTops, StreamedTiles, TileMeasure};
+use isard_map::camera::tiles::{ReliefTops, StreamedTiles, TileMeasure, key_tile, tile_key};
 use isard_map::map::failures::LayerFailures;
 use isard_map::map::host::LayerHost;
 use isard_map::map::layer::Layer;
 use isard_map::map::layers::Layers;
 use isard_map::map::masks::masks_a_shown_layer;
 use isard_rhi::memory::Gpu;
-use isard_system::Tasks;
+use isard_system::{Output, Priority, Task, Tasks};
 use labels::{LABELS_TASKS, LabelImages, VectorTileLabels};
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 
 /// A vector tile layer's streaming: its source, how far its tiles reach and what is left to do (its tree is the
 /// layer's, `VectorLayer::streaming`)
@@ -121,6 +121,267 @@ impl VectorTileStream {
     }
 }
 
+/// Where a vector tile layer's tiles are prepared, the style they are prepared under, and the tiles to prepare again
+#[derive(Default)]
+struct VectorTileTasks {
+    /// The page's workers or native threads (None: not given yet)
+    host: Option<Box<dyn Tasks>>,
+    /// Its style as the application set it and changed it (None: not known yet, no task started)
+    layer: Option<VectorTileLayer>,
+    /// The version of the style broadcast last (0: none yet) and its bytes, broadcast again to a host that replaces
+    /// this one
+    style: (u32, Box<[u8]>),
+    /// The version of the style each tile in flight was asked under: one cut under an older one is restyled once there
+    asked_under: HashMap<u32, u32>,
+    /// The tiles whose features' styles are evaluated again at the next dispatch, their geometry kept
+    restyle: Vec<u32>,
+}
+
+impl VectorTileTasks {
+    /// Its tiles' labels (`VectorTileLayer::with_labels`), once its style is known
+    pub fn labels(&self) -> Option<&str> {
+        self.layer.as_ref().and_then(VectorTileLayer::labels)
+    }
+
+    /// The source's deepest level, once its style is known
+    pub fn max_zoom(&self) -> Option<u8> {
+        self.layer.as_ref().map(VectorTileLayer::max_zoom)
+    }
+
+    /// The tile that tile `key` is cut from (level, column, row): past the source's deepest level, its tile there
+    pub fn source_tile(&self, key: u64) -> [u32; 3] {
+        source_tile(key, self.max_zoom().unwrap_or(u8::MAX))
+    }
+
+    /// Its tiles prepared by `host` from now on (the page's workers, native threads), the style set before broadcast
+    /// to it
+    pub fn set_host(&mut self, mut host: Box<dyn Tasks>) {
+        if self.style.0 > 0 {
+            host.broadcast(self.style.0, &self.style.1);
+        }
+        self.host = Some(host);
+    }
+
+    /// Its style, broadcast to its tasks, the tiles asked from now on cut under it: the rules its style layers are
+    /// drawn by, and whether it replaced another (its tiles are then cut again)
+    ///
+    /// # Errors
+    ///
+    /// A style layer is not drawn as vectors
+    pub fn set_layer(&mut self, layer: VectorTileLayer) -> Result<(Vec<LayerRule>, bool), String> {
+        let rules = layer.rules()?;
+        let replaced = self.layer.replace(layer).is_some();
+
+        self.broadcast();
+
+        Ok((rules, replaced))
+    }
+
+    /// The labels of its style (`VectorTileLayer::with_labels`), broadcast to its tasks: whether they replaced others
+    /// (its tiles are then cut again). Its first labels, come after its tiles were asked (their sprites loaded
+    /// meanwhile), cut nothing again: the tiles drawn and those in flight stay, a labels task of each brings its
+    /// labels. Nothing before its style is set
+    pub fn set_labels(&mut self, labels: String) -> bool {
+        let Some(layer) = &mut self.layer else {
+            return false;
+        };
+        let replaced = layer.replace_labels(labels);
+        let former = self.style.0;
+
+        self.broadcast();
+        if !replaced {
+            // Drawn the same under both versions: those in flight under the former one are not restyled once there
+            for asked in self.asked_under.values_mut().filter(|asked| **asked == former) {
+                *asked = self.style.0;
+            }
+        }
+
+        replaced
+    }
+
+    /// Property `name` of `group` of style layer `layer` set to `value` (`VectorTileLayer::set_property`), the style
+    /// broadcast again unless the change asks of its tiles their rules alone: what it asks of them and the new rules;
+    /// None before its style is set
+    ///
+    /// # Errors
+    ///
+    /// The layer draws no style layer `layer`
+    pub fn set_property(
+        &mut self,
+        (group, layer, name): (Group, &str, &str),
+        value: Json,
+    ) -> Result<Option<(Restyle, Vec<LayerRule>)>, String> {
+        self.change_style(|style| style.set_property(group, layer, name, value))
+    }
+
+    /// The filter of style layer `layer` set to `filter` (`VectorTileLayer::set_filter`), as `set_property`
+    ///
+    /// # Errors
+    ///
+    /// The layer draws no style layer `layer`
+    pub fn set_filter(&mut self, layer: &str, filter: Json) -> Result<Option<(Restyle, Vec<LayerRule>)>, String> {
+        self.change_style(|style| style.set_filter(layer, filter))
+    }
+
+    /// Its style changed by `change`, broadcast again unless that asks of its tiles their rules alone: what it asks of
+    /// them and the new rules; None before its style is set
+    fn change_style(
+        &mut self,
+        change: impl FnOnce(&mut VectorTileLayer) -> Result<Restyle, String>,
+    ) -> Result<Option<(Restyle, Vec<LayerRule>)>, String> {
+        let Some(style) = &mut self.layer else {
+            return Ok(None);
+        };
+        let restyle = change(style)?;
+        let rules = style.rules()?;
+
+        if restyle != Restyle::Rules {
+            self.broadcast();
+        }
+
+        Ok(Some((restyle, rules)))
+    }
+
+    /// The tiles `nodes` (drawn, or waiting for their upload) restyled at the next dispatch: their features' styles
+    /// evaluated again, their geometry kept (those in flight are restyled as they come, `arrived`)
+    pub fn restyle(&mut self, nodes: Vec<u32>) {
+        self.restyle = nodes;
+    }
+
+    /// Starts `task` as `id` on `host`: a tile always on the worker of its source tile, which keeps that tile's bytes
+    fn start(host: &mut Box<dyn Tasks>, id: u32, task: VectorTileTask, max_zoom: u8, priority: Priority) {
+        let [z, x, y] = task.source_tile(max_zoom);
+
+        host.start(Task {
+            id,
+            input: task.to_bytes(),
+            affinity: Some(tile_key(u8::try_from(z).unwrap_or(u8::MAX), x, y)),
+            priority,
+        });
+    }
+
+    /// Hands `work` (the last frames' work of the layer's streaming) to its tasks: tiles to prepare (the most wanted
+    /// first, each with its source tile's bytes unless the layer `holds_source` already), tasks cancelled, tiles let
+    /// go (freed here, after the frame that drew them last), then the tiles to restyle (`key`: a node's key in the
+    /// source's tree). Its tiles are cut down to level `deepest`. Before its style and its host are known the work stays where it is
+    pub fn dispatch<C>(
+        &mut self,
+        work: &mut Work<C>,
+        deepest: u8,
+        key: impl Fn(u32) -> u64,
+        holds_source: impl Fn([u32; 3]) -> bool,
+    ) {
+        let (version, max_zoom) = (self.style.0, self.max_zoom().unwrap_or(0));
+        let Some(host) = self.host.as_mut().filter(|_| version > 0) else {
+            return;
+        };
+        let work = std::mem::take(work);
+        let task_of = |key: u64| VectorTileTask {
+            version,
+            key,
+            deepest,
+            with_source: false,
+            restyle: false,
+            labels_alone: false,
+        };
+
+        for node in work.cancel {
+            host.cancel(node);
+            self.asked_under.remove(&node);
+        }
+        for node in work.unload {
+            host.forget(node);
+            self.asked_under.remove(&node);
+            self.restyle.retain(|&n| n != node);
+        }
+        for load in work.load {
+            let task = task_of(load.key);
+            let held = holds_source(task.source_tile(max_zoom));
+
+            self.asked_under.insert(load.node, version);
+
+            let task = VectorTileTask {
+                with_source: !held,
+                ..task
+            };
+            let priority = if load.urgent { Priority::High } else { Priority::Auto };
+
+            Self::start(host, load.node, task, max_zoom, priority);
+        }
+        // A tile's restyle replaces a restyle of it still in flight (a task of the same id). It would replace a cut too:
+        // a tile awaited is restyled once its cut came, if it was asked under an older style (`arrived`)
+        for node in std::mem::take(&mut self.restyle) {
+            if self.asked_under.contains_key(&node) {
+                continue;
+            }
+
+            let task = VectorTileTask {
+                restyle: true,
+                labels_alone: false,
+                ..task_of(key(node))
+            };
+
+            Self::start(host, node, task, max_zoom, Priority::Auto);
+        }
+    }
+
+    /// Asks task `id` (not a node's: `LABELS_TASKS` up) for the labels alone of tile `key`, a tile not drawn whose labels
+    /// show (`TiledLabels::label_tiles`); false before its style and its host are known (asked again later)
+    pub fn ask_labels(&mut self, id: u32, key: u64, deepest: u8) -> bool {
+        let (version, max_zoom) = (self.style.0, self.max_zoom().unwrap_or(0));
+        let Some(host) = self.host.as_mut().filter(|_| version > 0) else {
+            return false;
+        };
+        let task = VectorTileTask {
+            version,
+            key,
+            deepest,
+            with_source: false,
+            restyle: false,
+            labels_alone: true,
+        };
+
+        Self::start(host, id, task, max_zoom, Priority::Auto);
+
+        true
+    }
+
+    /// Task `id` (`ask_labels`) no longer wanted
+    pub fn cancel(&mut self, id: u32) {
+        if let Some(host) = &mut self.host {
+            host.cancel(id);
+        }
+    }
+
+    /// The tasks finished since the last frame (natively: on the web the page hands each over itself), by node
+    pub fn finished(&mut self) -> Vec<(u32, Output)> {
+        self.host.as_mut().map(|host| host.finished()).unwrap_or_default()
+    }
+
+    /// Tile `node` came back cut: restyled at the next dispatch if it was asked under a style changed since
+    pub fn arrived(&mut self, node: u32) {
+        let outdated = self.asked_under.remove(&node).is_some_and(|asked| asked < self.style.0);
+
+        if outdated {
+            self.restyle.push(node);
+        }
+    }
+
+    /// The style as it is now broadcast to the host under a new version, the tiles asked from now on naming it
+    fn broadcast(&mut self) {
+        let Some(layer) = &self.layer else {
+            return;
+        };
+        let bytes: Box<[u8]> = layer.task_style().into_bytes().into();
+        let version = self.style.0 + 1;
+
+        if let Some(host) = &mut self.host {
+            host.broadcast(version, &bytes);
+        }
+        self.style = (version, bytes);
+    }
+}
+
 /// What a task gave for a vector tile layer (the page's workers, the native application's threads), waiting for a
 /// frame's upload step, in its budget (`VectorTileLoading::upload_next`)
 struct Waiting {
@@ -184,20 +445,36 @@ enum Installed {
     Again,
 }
 
-/// The loading of a map's vector tile layers, each under its id among the map's layers: its stream (once its source is
-/// said), its tasks, its labels if its style has some, and the tiles come from the tasks, waiting for their upload
+/// What the loading of one vector tile layer holds beside the layer drawn (`VectorLayer`: its tree and its tiles)
+#[derive(Default)]
+struct LoadedLayer {
+    /// The streaming of its tiles, once its source is said
+    stream: Option<VectorTileStream>,
+    /// Its style and its tasks
+    tasks: VectorTileTasks,
+    /// Its tiles' labels, if its style has some
+    labels: Option<VectorTileLabels>,
+    /// Where the failures of its tiles are told
+    failures: LayerFailures,
+}
+
+impl LoadedLayer {
+    /// Whether layer `id`, this one, asks for tiles: it is shown (itself and its group), it masks a shown raster layer,
+    /// or a shown symbol layer has its labels. Hidden, it keeps the tiles it has
+    fn asks<T: Layer>(&self, layers: &Layers<T>, id: u32) -> bool {
+        layers.index_of(id).is_some() && layers.layer_of::<VectorLayer>(id).is_some_and(|layer| layer.shown)
+            || masks_a_shown_layer(layers, id)
+            || self.labels.as_ref().is_some_and(|labels| labels.shown(layers))
+    }
+}
+
+/// The loading of a map's vector tile layers, and the tiles come from their tasks, waiting for their upload
 #[derive(Default)]
 pub struct VectorTileLoading {
-    /// The streaming of each layer's tiles
-    streams: BTreeMap<u32, VectorTileStream>,
+    /// Each layer's, under its id among the map's layers
+    loaded: BTreeMap<u32, LoadedLayer>,
     /// What the tasks gave, waiting for a frame's upload step, the first come first
     arrived: VecDeque<Waiting>,
-    /// Each layer's style and tasks
-    tasks: BTreeMap<u32, VectorTileTasks>,
-    /// The failures of each layer's tiles
-    failures: BTreeMap<u32, LayerFailures>,
-    /// The labels of the layers whose style has some
-    labels: BTreeMap<u32, VectorTileLabels>,
     /// The tiles' labels the engine before this one kept (after a GPU loss, its `take_tile_labels`), by their labels'
     /// style: taken by the layer set with the same style
     pub moved_labels: Vec<(String, crate::labels::layer::TiledLabels)>,
@@ -207,18 +484,24 @@ impl VectorTileLoading {
     /// Layer `id`, a vector tile layer just added to the map's layers (a `VectorLayer`, or what wraps it), is loaded
     /// from here: its tasks, without a style nor a host yet, and where its `failures` are told
     pub fn add(&mut self, id: u32, failures: LayerFailures) {
-        self.failures.insert(id, failures);
-        self.tasks.insert(id, VectorTileTasks::default());
+        let loaded = LoadedLayer {
+            failures,
+            ..LoadedLayer::default()
+        };
+
+        self.loaded.insert(id, loaded);
     }
 
     /// Streams the tiles of vector tile layer `id` from `source`, `reach` center distances deep toward the horizon;
     /// called again, its reach changed (a quality), its tiles kept. Its source never changes: its deepest level is that
-    /// of the layer's style, given once
+    /// of the layer's style, given once. Nothing for a layer never added (`add`) or removed
     pub fn set_source<T: Layer>(&mut self, layers: &mut Layers<T>, id: u32, source: VectorTileSource, reach: f64) {
-        let stream = self
-            .streams
-            .entry(id)
-            .or_insert_with(|| VectorTileStream::new(source, reach));
+        let Some(loaded) = self.loaded.get_mut(&id) else {
+            return;
+        };
+        let stream = loaded
+            .stream
+            .get_or_insert_with(|| VectorTileStream::new(source, reach));
 
         debug_assert_eq!(stream.source, source, "a vector tile layer keeps its source");
         stream.reach = reach;
@@ -231,8 +514,8 @@ impl VectorTileLoading {
     /// Where the tiles of vector tile layer `id` are prepared from now on (the page's workers, native threads), the
     /// style set before broadcast to them
     pub fn set_tasks(&mut self, id: u32, host: Box<dyn Tasks>) {
-        if let Some(tasks) = self.tasks.get_mut(&id) {
-            tasks.set_host(host);
+        if let Some(loaded) = self.loaded.get_mut(&id) {
+            loaded.tasks.set_host(host);
         }
     }
 
@@ -250,16 +533,16 @@ impl VectorTileLoading {
     ) -> Result<(), String> {
         if let Some(labels) = layer.labels() {
             self.show_labels_of(id, labels);
-        } else {
+        } else if let Some(loaded) = self.loaded.get_mut(&id) {
             // Its labels taken away (their symbol layer removed, the layer kept): no labels asked of its tasks any more
-            self.labels.remove(&id);
+            loaded.labels = None;
         }
 
-        let Some(tasks) = self.tasks.get_mut(&id) else {
+        let Some(loaded) = self.loaded.get_mut(&id) else {
             return Ok(());
         };
 
-        let (rules, replaced) = tasks.set_layer(layer)?;
+        let (rules, replaced) = loaded.tasks.set_layer(layer)?;
 
         set_rules(layers, id, rules);
         if replaced {
@@ -284,10 +567,10 @@ impl VectorTileLoading {
         property: (Group, &str, &str),
         value: Json,
     ) -> Result<(), String> {
-        let Some(tasks) = self.tasks.get_mut(&id) else {
+        let Some(loaded) = self.loaded.get_mut(&id) else {
             return Ok(());
         };
-        if let Some((restyle, rules)) = tasks.set_property(property, value)? {
+        if let Some((restyle, rules)) = loaded.tasks.set_property(property, value)? {
             self.follow_change(layers, id, restyle, rules);
         }
 
@@ -307,11 +590,11 @@ impl VectorTileLoading {
         layer: &str,
         filter: Json,
     ) -> Result<(), String> {
-        let Some(tasks) = self.tasks.get_mut(&id) else {
+        let Some(loaded) = self.loaded.get_mut(&id) else {
             return Ok(());
         };
 
-        if let Some((restyle, rules)) = tasks.set_filter(layer, filter)? {
+        if let Some((restyle, rules)) = loaded.tasks.set_filter(layer, filter)? {
             self.follow_change(layers, id, restyle, rules);
         }
 
@@ -344,8 +627,8 @@ impl VectorTileLoading {
                     .map(|waiting| waiting.node);
                 let nodes = drawn.into_iter().chain(waiting).collect();
 
-                if let Some(tasks) = self.tasks.get_mut(&id) {
-                    tasks.restyle(nodes);
+                if let Some(loaded) = self.loaded.get_mut(&id) {
+                    loaded.tasks.restyle(nodes);
                 }
             }
             Restyle::Recut => self.cut_again(layers, id),
@@ -356,35 +639,32 @@ impl VectorTileLoading {
     #[must_use]
     pub fn loading<T: Layer>(&self, layers: &Layers<T>) -> bool {
         !self.arrived.is_empty()
-            || self.labels.values().any(VectorTileLabels::asked)
-            || self.streams.keys().any(|&id| {
-                layers
-                    .layer_of::<VectorLayer>(id)
-                    .is_some_and(|layer| layer.streaming.in_flight() > 0)
+            || self.loaded.iter().any(|(&id, loaded)| {
+                loaded.labels.as_ref().is_some_and(VectorTileLabels::asked)
+                    || layers
+                        .layer_of::<VectorLayer>(id)
+                        .is_some_and(|layer| layer.streaming.in_flight() > 0)
             })
     }
 
     /// The frame's last step for the vector tiles: hands the work of the last frames to each vector tile layer's
     /// tasks (`VectorTileTasks::dispatch`); the tasks of the layers removed go with them
     pub fn dispatch_tasks<T: Layer>(&mut self, layers: &Layers<T>) {
-        self.tasks.retain(|&id, _| layers.layer_of::<VectorLayer>(id).is_some());
-        self.failures
+        self.loaded
             .retain(|&id, _| layers.layer_of::<VectorLayer>(id).is_some());
-        self.labels
-            .retain(|&id, _| layers.layer_of::<VectorLayer>(id).is_some());
-        for (&id, tasks) in &mut self.tasks {
-            let (Some(stream), Some(layer)) = (self.streams.get_mut(&id), layers.layer_of::<VectorLayer>(id)) else {
+        for (&id, loaded) in &mut self.loaded {
+            let (Some(stream), Some(layer)) = (&mut loaded.stream, layers.layer_of::<VectorLayer>(id)) else {
                 continue;
             };
             let tree = layer.streaming.tree();
 
             // The labels of the tiles let go go with them
-            if let Some(labels) = self.labels.get_mut(&id) {
+            if let Some(labels) = &mut loaded.labels {
                 for &node in &stream.work.unload {
                     labels.tiles.remove(tree.key(node));
                 }
             }
-            tasks.dispatch(
+            loaded.tasks.dispatch(
                 &mut stream.work,
                 stream.source.deepest,
                 |node| tree.key(node),
@@ -397,10 +677,16 @@ impl VectorTileLoading {
     /// the web the page hands each over itself, `arrived`), waiting for their upload; those that failed told
     /// (`LayerFailures`, by the `host`'s console when nobody listens) and asked for again after a pause from `now` (ms)
     pub fn take_results<T: Layer>(&mut self, layers: &mut Layers<T>, now: f64, host: &dyn LayerHost) {
-        let finished: Vec<(u32, u32, isard_system::Output)> = self
-            .tasks
+        let finished: Vec<(u32, u32, Output)> = self
+            .loaded
             .iter_mut()
-            .flat_map(|(&id, tasks)| tasks.finished().into_iter().map(move |(node, out)| (id, node, out)))
+            .flat_map(|(&id, loaded)| {
+                loaded
+                    .tasks
+                    .finished()
+                    .into_iter()
+                    .map(move |(node, out)| (id, node, out))
+            })
             .collect();
 
         for (id, node, output) in finished {
@@ -424,24 +710,20 @@ impl VectorTileLoading {
     ) -> Option<f64> {
         let mut wake: Option<f64> = None;
 
-        // Those of the layers removed go with them
-        self.streams.retain(|&id, stream| {
-            if !asks(layers, &self.labels, id) {
-                return layers.contains(id);
+        for (&id, loaded) in &mut self.loaded {
+            if !loaded.asks(layers, id) {
+                continue;
             }
 
-            let Some(layer) = layers.layer_of_mut::<VectorLayer>(id) else {
-                return false;
+            let (Some(stream), Some(layer)) = (&mut loaded.stream, layers.layer_of_mut::<VectorLayer>(id)) else {
+                continue;
             };
-
-            let labels = self.labels.get(&id).and_then(|labels| labels.retry_at(at.now));
+            let labels = loaded.labels.as_ref().and_then(|labels| labels.retry_at(at.now));
 
             for due in [stream.update(layer, (view, tops), at), labels].into_iter().flatten() {
                 wake = Some(wake.map_or(due, |w| w.min(due)));
             }
-
-            true
-        });
+        }
 
         wake
     }
@@ -452,16 +734,18 @@ impl VectorTileLoading {
     pub fn failed<T: Layer>(&mut self, layers: &mut Layers<T>, id: u32, node: u32, now: f64) -> bool {
         self.ask_again(layers, id, node, now);
 
-        self.failures.get(&id).is_some_and(|failures| failures.is_to_tell(now))
+        self.loaded
+            .get(&id)
+            .is_some_and(|loaded| loaded.failures.is_to_tell(now))
     }
 
     /// Tells a failure of vector tile layer `id` at `now` (ms), by the `host`'s console when nobody listens
     fn tell_failure(&self, id: u32, now: f64, message: &str, host: &dyn LayerHost) {
         // Its source is its style's, which the page or the application knows: no URL to give
         if self
-            .failures
+            .loaded
             .get(&id)
-            .is_some_and(|failures| failures.tell(now, message, ""))
+            .is_some_and(|loaded| loaded.failures.tell(now, message, ""))
         {
             host.warn(message);
         }
@@ -470,7 +754,7 @@ impl VectorTileLoading {
     /// Tile `node` of vector tile layer `id` asked for again after a pause from `now` (ms)
     fn ask_again<T: Layer>(&mut self, layers: &mut Layers<T>, id: u32, node: u32, now: f64) {
         if node >= LABELS_TASKS {
-            if let Some(labels) = self.labels.get_mut(&id) {
+            if let Some(labels) = self.labels_mut(id) {
                 labels.task_failed(node, now);
             }
 
@@ -503,8 +787,8 @@ impl VectorTileLoading {
     ) -> Result<bool, String> {
         let read = Packed::read(&packed)?;
 
-        if let Some(failures) = self.failures.get(&id) {
-            failures.arrived();
+        if let Some(loaded) = self.loaded.get(&id) {
+            loaded.failures.arrived();
         }
         if node >= LABELS_TASKS {
             return Ok(self.labels_arrived(id, node, packed));
@@ -526,11 +810,13 @@ impl VectorTileLoading {
     /// The labels of a tile alone (`VectorTileLabels::ask`), brought by labels task `task` of vector tile layer `id`,
     /// wait for the upload step, where they are placed; false, dropped, once they are no longer asked
     fn labels_arrived(&mut self, id: u32, task: u32, packed: Box<[u64]>) -> bool {
-        let asked = self.labels.get(&id).and_then(|labels| labels.task_tile(task));
-        let (Some(tile), Some(tasks)) = (asked, self.tasks.get(&id)) else {
+        let Some(loaded) = self.loaded.get(&id) else {
             return false;
         };
-        let source_tile = tasks.source_tile(tile);
+        let Some(tile) = loaded.labels.as_ref().and_then(|labels| labels.task_tile(task)) else {
+            return false;
+        };
+        let source_tile = loaded.tasks.source_tile(tile);
 
         self.wait_for_upload(id, task, Arrival::Labels(ArrivedLabels { packed, source_tile }));
 
@@ -550,14 +836,14 @@ impl VectorTileLoading {
         let awaited = layers
             .layer_of::<VectorLayer>(id)
             .filter(|layer| layer.streaming.awaits(node));
-        let (Some(layer), Some(tasks)) = (awaited, self.tasks.get_mut(&id)) else {
+        let (Some(layer), Some(loaded)) = (awaited, self.loaded.get_mut(&id)) else {
             return false;
         };
 
         // Cut under a style changed since it was asked: restyled once there
-        tasks.arrived(node);
+        loaded.tasks.arrived(node);
 
-        let source_tile = tasks.source_tile(layer.streaming.tree().key(node));
+        let source_tile = loaded.tasks.source_tile(layer.streaming.tree().key(node));
 
         self.wait_for_upload(
             id,
@@ -602,7 +888,7 @@ impl VectorTileLoading {
         true
     }
 
-    /// The frame's upload step for the vector tiles (`isard_graphic_engine::renderer::frame::upload`), in frame
+    /// The frame's upload step for the vector tiles (`crate::layered_map::frame::ViewFrame::upload`), in frame
     /// `frame`: uploads the first tile come from its task, drawn by this frame (which streamed its tiles before their
     /// upload), its labels placed in the atlases of `images`; a tile cut without the source bytes it needs is asked for
     /// again, one malformed or past the GPU's limits told as `take_results` does and asked for again (by the host's
@@ -645,7 +931,7 @@ impl VectorTileLoading {
                     layer.streaming.show_loaded();
                     layer.show_drawn(frame);
                 }
-                if let (Some(labels), Some(kept)) = (labels, self.labels.get_mut(&id)) {
+                if let (Some(labels), Some(kept)) = (labels, self.labels_mut(id)) {
                     labels.keep_in(&mut kept.tiles);
                 }
             }
@@ -672,8 +958,9 @@ impl VectorTileLoading {
     /// frame asked for them
     #[must_use]
     pub fn needs_update<T: Layer>(&self, layers: &Layers<T>) -> bool {
-        self.streams.keys().any(|&id| {
-            asks(layers, &self.labels, id)
+        self.loaded.iter().any(|(&id, loaded)| {
+            loaded.stream.is_some()
+                && loaded.asks(layers, id)
                 && layers
                     .layer_of::<VectorLayer>(id)
                     .is_some_and(|layer| layer.streaming.needs_update())
@@ -686,12 +973,18 @@ impl VectorTileLoading {
         self.arrived
             .retain(|waiting| waiting.layer != id || matches!(waiting.arrival, Arrival::Labels(_)));
 
-        let (Some(stream), Some(layer)) = (self.streams.get_mut(&id), layers.layer_of_mut::<VectorLayer>(id)) else {
+        let Some(LoadedLayer {
+            stream, tasks, labels, ..
+        }) = self.loaded.get_mut(&id)
+        else {
+            return;
+        };
+        let (Some(stream), Some(layer)) = (stream, layers.layer_of_mut::<VectorLayer>(id)) else {
             return;
         };
 
         layer.streaming.invalidate();
-        if let (Some(labels), Some(tasks)) = (self.labels.get_mut(&id), self.tasks.get_mut(&id)) {
+        if let Some(labels) = labels {
             labels.ask_again(tasks);
         }
         stream.keep(layer.streaming.take_work());
@@ -699,7 +992,8 @@ impl VectorTileLoading {
 
     /// The tiles of vector tile layer `id` kept out of view are let go: they would come back with the old style
     fn unload_out_of_view<T: Layer>(&mut self, layers: &mut Layers<T>, id: u32) {
-        let (Some(stream), Some(layer)) = (self.streams.get_mut(&id), layers.layer_of_mut::<VectorLayer>(id)) else {
+        let stream = self.loaded.get_mut(&id).and_then(|loaded| loaded.stream.as_mut());
+        let (Some(stream), Some(layer)) = (stream, layers.layer_of_mut::<VectorLayer>(id)) else {
             return;
         };
 
@@ -828,18 +1122,17 @@ fn upload<T: Layer>(
     Ok(Installed::Yes)
 }
 
-/// Whether vector tile layer `id` asks for tiles: it is shown (itself and its group), it masks a shown raster layer, or
-/// a shown symbol layer has its labels. Hidden, it keeps the tiles it has
-fn asks<T: Layer>(layers: &Layers<T>, labels: &BTreeMap<u32, VectorTileLabels>, id: u32) -> bool {
-    layers.index_of(id).is_some() && layers.layer_of::<VectorLayer>(id).is_some_and(|layer| layer.shown)
-        || masks_a_shown_layer(layers, id)
-        || labels.get(&id).is_some_and(|labels| labels.shown(layers))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::city::RoofMode;
     use isard_rhi::memory::Numbers;
+
+    const LAYERS: &str = r#"[{"id":"water","type":"fill","paint":{"fill-color":"blue"}},{"id":"road","type":"line"}]"#;
+
+    fn layer() -> VectorTileLayer {
+        VectorTileLayer::new(LAYERS, &[], ("t/{z}/{x}/{y}", 14), RoofMode::Data).expect("a layer")
+    }
 
     fn waiting(layer: u32, node: u32, arrival: Arrival) -> Waiting {
         Waiting { layer, node, arrival }
@@ -875,6 +1168,152 @@ mod tests {
         assert_eq!(left, [other]);
     }
 
+    /// The tasks a fake host was given: (node, its input read back)
+    #[derive(Clone, Default)]
+    struct Started(std::rc::Rc<std::cell::RefCell<Vec<(u32, VectorTileTask)>>>);
+
+    impl Tasks for Started {
+        fn broadcast(&mut self, _: u32, _: &[u8]) {}
+
+        fn start(&mut self, task: Task) {
+            let input = VectorTileTask::from_bytes(&task.input).expect("an input");
+
+            self.0.borrow_mut().push((task.id, input));
+        }
+
+        fn cancel(&mut self, _: u32) {}
+
+        fn forget(&mut self, _: u32) {}
+
+        fn finished(&mut self) -> Vec<(u32, Output)> {
+            Vec::new()
+        }
+    }
+
+    /// A color each feature gives: a change to it restyles the tiles
+    fn of_the_feature() -> Json {
+        Json::parse(r#"["get", "color"]"#).expect("an expression")
+    }
+
+    #[test]
+    fn a_style_s_first_labels_cut_and_restyle_nothing_again() {
+        let started = Started::default();
+        let mut tasks = VectorTileTasks::default();
+        let key = isard_map::camera::tiles::tile_key(3, 1, 1);
+        let load = |node: u32| Work::<()> {
+            load: vec![isard_graphic_engine::streaming::Load {
+                node,
+                key,
+                urgent: false,
+            }],
+            ..Work::default()
+        };
+
+        // Before its style: nothing to label
+        assert!(!tasks.set_labels("{}".to_owned()));
+
+        tasks.set_host(Box::new(started.clone()));
+        tasks.set_layer(layer()).expect("a style");
+        tasks.dispatch(&mut load(6), 18, |_| key, |_| true);
+        tasks
+            .set_property((Group::Paint, "water", "fill-color"), of_the_feature())
+            .expect("set");
+        tasks.dispatch(&mut load(7), 18, |_| key, |_| true);
+
+        // Its labels come while both are in flight: neither cut again, tile 7 not restyled once there, tile 6 still is
+        // (its paint changed since it was asked)
+        assert!(!tasks.set_labels(r#"{"layers":[]}"#.to_owned()));
+        assert_eq!(tasks.labels(), Some(r#"{"layers":[]}"#));
+        tasks.arrived(7);
+        assert_eq!(tasks.restyle, [0_u32; 0]);
+        tasks.arrived(6);
+        assert_eq!(tasks.restyle, [6]);
+
+        // Other labels: cut again
+        assert!(tasks.set_labels(r#"{"layers":[],"roofs":true}"#.to_owned()));
+    }
+
+    #[test]
+    fn a_tile_being_cut_is_not_restyled_in_place_of_its_cut() {
+        let started = Started::default();
+        let mut tasks = VectorTileTasks::default();
+        let key = isard_map::camera::tiles::tile_key(3, 1, 1);
+        let mut load = Work::<()> {
+            load: vec![isard_graphic_engine::streaming::Load {
+                node: 7,
+                key,
+                urgent: false,
+            }],
+            ..Work::default()
+        };
+        let ids = || -> Vec<(u32, bool)> { started.0.borrow().iter().map(|(id, t)| (*id, t.restyle)).collect() };
+
+        tasks.set_host(Box::new(started.clone()));
+        tasks.set_layer(layer()).expect("a style");
+        // Tile 7, drawn, is cut again and recolored in the same frame, then recolored while its cut is in flight
+        tasks.restyle(vec![7]);
+        tasks.dispatch(&mut load, 18, |_| key, |_| true);
+        assert_eq!(ids(), [(7, false)]);
+
+        tasks
+            .set_property((Group::Paint, "water", "fill-color"), of_the_feature())
+            .expect("set");
+        tasks.restyle(vec![7]);
+        tasks.dispatch(&mut Work::<()>::default(), 18, |_| key, |_| true);
+        assert_eq!(ids(), [(7, false)]);
+
+        // Its cut there, under the former color: restyled
+        tasks.arrived(7);
+        tasks.dispatch(&mut Work::<()>::default(), 18, |_| key, |_| true);
+        assert_eq!(ids(), [(7, false), (7, true)]);
+    }
+
+    #[test]
+    fn a_tile_cut_under_an_older_style_is_restyled_at_the_next_dispatch() {
+        let started = Started::default();
+        let mut tasks = VectorTileTasks::default();
+        let key = isard_map::camera::tiles::tile_key(16, 33_200, 22_550);
+        let load = |node| isard_graphic_engine::streaming::Load {
+            node,
+            key,
+            urgent: false,
+        };
+        let mut work = Work::<()> {
+            load: vec![load(7)],
+            ..Work::default()
+        };
+        let dispatch = |tasks: &mut VectorTileTasks, work: &mut Work<()>| {
+            tasks.dispatch(work, 18, |_| key, |source| source == [14, 33_200 >> 2, 22_550 >> 2]);
+        };
+
+        // Neither host nor style yet: the work waits
+        tasks.set_host(Box::new(started.clone()));
+        dispatch(&mut tasks, &mut work);
+        assert_eq!(work.load.len(), 1);
+
+        tasks.set_layer(layer()).expect("its rules");
+        dispatch(&mut tasks, &mut work);
+        assert_eq!(work.load.len(), 0);
+
+        // The style changes while tile 7 is in flight: it comes back cut under the first, then is restyled
+        tasks
+            .set_property((Group::Paint, "water", "fill-color"), of_the_feature())
+            .expect("a property");
+        tasks.arrived(7);
+        dispatch(&mut tasks, &mut work);
+
+        let started = started.0.borrow();
+        let [(first, asked), (again, restyled)] = started.as_slice() else {
+            panic!("two tasks, not {}", started.len());
+        };
+
+        assert_eq!(
+            (*first, asked.version, asked.with_source, asked.restyle),
+            (7, 1, false, false)
+        );
+        assert_eq!((*again, restyled.version, restyled.restyle), (7, 2, true));
+    }
+
     #[test]
     fn a_hidden_layer_asks_for_its_tiles_while_a_symbol_layer_shows_its_labels() {
         let gpu = Numbers::default();
@@ -887,16 +1326,17 @@ mod tests {
         let symbols = layers.add(Box::new(crate::labels::layer::SymbolLayer::new(&gpu).unwrap()));
         let mut loading = VectorTileLoading::default();
 
-        assert!(!asks(&layers, &loading.labels, id), "no labels");
+        loading.add(id, LayerFailures::default());
+        assert!(!loading.loaded[&id].asks(&layers, id), "no labels");
 
         loading.show_labels_of(id, "[]");
         loading.set_labels(id, symbols, "");
-        assert!(asks(&layers, &loading.labels, id));
+        assert!(loading.loaded[&id].asks(&layers, id));
 
         if let Some(symbols) = layers.layer_of_mut::<crate::labels::layer::SymbolLayer>(symbols) {
             symbols.labels.style.visible = false;
         }
-        assert!(!asks(&layers, &loading.labels, id), "its labels hidden too");
+        assert!(!loading.loaded[&id].asks(&layers, id), "its labels hidden too");
     }
 
     #[test]
@@ -907,15 +1347,16 @@ mod tests {
         let symbols = layers.add(Box::new(crate::labels::layer::SymbolLayer::new(&gpu).unwrap()));
         let mut loading = VectorTileLoading::default();
 
+        loading.add(id, LayerFailures::default());
         loading.set_labels(id, symbols, "");
         layers.set_group_visible(id, false);
-        assert!(asks(&layers, &loading.labels, id), "its labels are shown");
+        assert!(loading.loaded[&id].asks(&layers, id), "its labels are shown");
 
         layers.set_group_visible(symbols, false);
-        assert!(!asks(&layers, &loading.labels, id));
+        assert!(!loading.loaded[&id].asks(&layers, id));
 
         layers.set_group_visible(id, true);
-        assert!(asks(&layers, &loading.labels, id));
+        assert!(loading.loaded[&id].asks(&layers, id));
     }
 
     #[test]
