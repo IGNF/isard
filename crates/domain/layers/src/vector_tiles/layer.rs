@@ -23,8 +23,9 @@ pub enum Restyle {
     Rules,
     /// Their features' styles evaluated again, tile by tile, their geometry kept: a color that depends on the feature or
     /// follows the zoom, a width (written per feature whether it depends on it or not). A shared color changed, then no
-    /// longer shared (given by the features, a pattern or an outline set, which cuts the tiles): until they come back, a tile shows the one it was styled with last, as MapLibre's
-    /// (`ConstantBinder`: the value at the tile's creation)
+    /// longer shared (given by the features, a pattern or an outline set, which cuts the tiles): until they come
+    /// back, a tile shows the one it was styled with last, as MapLibre's (`ConstantBinder`: the value at the tile's
+    /// creation)
     Styles,
     /// The tiles cut again: an outline added or taken away, or another filter, is features more or less in each
     Recut,

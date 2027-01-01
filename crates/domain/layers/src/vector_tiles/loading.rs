@@ -4,16 +4,16 @@
 //! on the GPU), the tiles to download, to cancel and to let go (freed once handed to the tasks, after the frame). After
 //! the frame the work is handed to the layer's `Tasks` (`VectorTileTasks`, over `isard_system::ports::tasks`: the page's
 //! workers, native threads; `dispatch_tasks`), the layer's style broadcast to them once (`set_layer`) and each task
-//! naming its tile and the style's version (`super::task`). A change of the style (`set_property`) is broadcast as a new version, its tiles
-//! restyled by tasks of their styles alone or cut again, as `super::layer` says; each tile comes back as its task ends
-//! (`take_results` natively, the page's call on the web: `arrived`), uploaded at the next frames' upload step within
-//! their budget (`upload_next`), or failed (`failed`) and asked for again after a pause.
+//! naming its tile and the style's version (`super::task`). A change of the style (`set_property`) is broadcast as a
+//! new version, its tiles restyled by tasks of their styles alone or cut again, as `super::layer` says; each tile comes
+//! back as its task ends (`take_results` natively, the page's call on the web: `arrived`), uploaded at the next frames'
+//! upload step within their budget (`upload_next`), or failed (`failed`) and asked for again after a pause.
 //!
 //! One `VectorTileLoading` per map, beside its layers (`isard_map::map::layers::Layers`), which every call that reaches
 //! a layer is given; it keeps a `LoadedLayer` per vector layer. Whatever draws the map (the page's engine, the native
-//! application) holds both and calls the frame's steps in their order (`take_results`, `stream`, `upload_next`, `show_labels`, `dispatch_tasks`), with its
-//! clock and its console where a step reports a failure (`isard_map::map::host::LayerHost`). The labels of the tiles
-//! are in `labels`.
+//! application) holds both and calls the frame's steps in their order (`take_results`, `stream`, `upload_next`,
+//! `show_labels`, `dispatch_tasks`), with its clock and its console where a step reports a failure
+//! (`isard_map::map::host::LayerHost`). The labels of the tiles are in `labels`.
 //!
 //! The camera's measure of a tile is `isard_map::camera::tiles::TileMeasure`.
 

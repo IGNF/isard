@@ -170,7 +170,8 @@ impl VectorTileLoading {
 
     /// The labels of vector tile layer `id` (its style's, `VectorTileLayer::with_labels`) shown in symbol layer
     /// `symbols`: the labels of its tiles drawn, joined each time they change (`show_labels`), their icons the map's
-    /// sprite images named after `sprites` (the prefix given to `Sprites::add`)
+    /// sprite images named after `sprites` (the prefix given to `Sprites::add`). Nothing for a layer never added or
+    /// removed
     pub fn set_labels(&mut self, id: u32, symbols: u32, sprites: &str) {
         let Some(loaded) = self.loaded.get_mut(&id) else {
             return;

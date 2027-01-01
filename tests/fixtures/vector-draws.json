@@ -1,5 +1,5 @@
 {
-  "$comment": "The draw lists of a vector tile layer (draws, spans, parts) on the tiles of vector-tile-geometry.json, recorded on the scene's list before it moved to the graphic engine, and again (ISARD_UPDATE=1) when the fills and lines over the relief moved into the ground's pages: the relief's cases went, the flat ones stayed the same. Again when a page's consecutive fill sublayers of the same slots became one draw a tile (Liberty's pages: 19 to 17 and 15 to 13 fill draws). A characterization, never edited by hand",
+  "$comment": "The draw lists of a vector tile layer (draws, spans, parts) on the tiles of vector-tile-geometry.json, recorded on the scene's list before it moved to the graphic engine, and again (ISARD_UPDATE=1) when the fills and lines over the relief moved into the ground's pages: the relief's cases went, the flat ones stayed the same. Again when a page's consecutive fill sublayers of the same slots became one draw a tile (Liberty's pages: 19 to 17 and 15 to 13 fill draws), then when those of different colors no longer did, a draw having one color (Liberty's: 19 and 15 again). A characterization, never edited by hand",
   "cases": {
     "Liberty, Paris and the Alps, flat, zoom 12.5": {
       "frame": {

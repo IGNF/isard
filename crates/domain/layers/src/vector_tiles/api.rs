@@ -36,8 +36,8 @@ impl VectorLayer {
     fn set_drape(#[api(ts = "Drape | undefined")] drape: Option<Drape>) {}
 
     /// Changes a paint property of a style layer drawn, as MapLibre's `setPaintProperty` (`null`: back to its
-    /// default): a color or an opacity the same for all the features changes at the next frame, else the tiles are
-    /// restyled, not cut again (an outline added or taken away: cut again). An error if the
+    /// default): an opacity the same for all the features, or a color the same at every zoom too, changes at the next
+    /// frame, else the tiles are restyled, not cut again (an outline added or taken away: cut again). An error if the
     /// style, once loaded, has no such layer
     #[api(keyed = "paint", engine = "setVectorPaintProperty")]
     fn set_paint_property(layer: String, name: String, #[api(ts = "Json")] value: Json) {}
