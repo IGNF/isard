@@ -612,8 +612,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
-- While the GPU is lost, a wrong style given to a point cloud, a network or a flow layer is refused at once, as at any
-  other time. It was accepted, and the layer left out when the map came back.
+- While the GPU is lost, a wrong style given to a point cloud, a network, a flow or a street wind layer is refused at
+  once, as at any other time. It was accepted, and the layer left out when the map came back.
+- A 3D Tiles style the page spoiled without `setStyle` (`layer.getStyle().color = '…'`) no longer keeps the map from
+  coming back after the GPU was lost: that layer alone is left out, and told.
 - Data in metres that does not name its CRS (a Lambert-93 GeoJSON or CSV) drew nothing without a word: the console says
   it once, with the option to give (`crs: 'EPSG:2154'`).
 - A CSV that is not UTF-8 is read as Windows-1252, as a Shapefile's attributes: « Orléans » in a file saved by Excel no

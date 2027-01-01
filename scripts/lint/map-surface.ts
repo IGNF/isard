@@ -66,6 +66,7 @@ const HAND_WRITTEN: Record<string, readonly string[]> = {
     'dropVectorTiles',
     'vectorTasks',
     'readFeatures',
+    'lost',
     'quality',
   ],
   // Still to declare in Rust: each one leaves this list once generated

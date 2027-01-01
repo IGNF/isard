@@ -325,7 +325,6 @@ describe('device loss', () => {
     const { map } = await create();
     const tiles = map.addTiles3d({ url: 't.json', color: 'red' });
     const circles = map.addCircles({ data: { type: 'FeatureCollection', features: [] } });
-
     // Not through `setStyle`, which would refuse it
     Object.assign(tiles.getStyle(), { color: 'nocolor' });
     await loseDevice(map);
@@ -341,6 +340,13 @@ describe('device loss', () => {
 
     map.destroy();
     expect(() => cloud.setStyle({ elevationRamp: [[0, 'nocolor']] })).not.toThrow();
+
+    const { map: lost } = await create();
+    const other = lost.addPointCloud({ url: 'c.copc.laz' });
+
+    await loseDevice(lost);
+    lost.destroy();
+    expect(() => other.setStyle({ elevationRamp: [[0, 'nocolor']] })).not.toThrow();
   });
 
   test('a 3D Tiles error given undefined or null is the default, left to the engine', async () => {

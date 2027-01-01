@@ -173,8 +173,8 @@ export class GeoMap extends GeoMapApi {
   readonly gridUrl: string;
   /** @internal Where the page loads the coordinate grids module from (`isard_coordinate_grids_bg.wasm`) */
   readonly coordinateGridsUrl: string | URL;
-  /** @internal The GPU is lost (the WebGPU device): nothing is drawn until a new engine is there */
-  lost = false;
+  /** The GPU is lost (the WebGPU device), or the map destroyed: nothing is drawn until a new engine is there */
+  #lost = false;
   private gone = false;
   private readonly listeners = new MapListeners();
   /** What it could not load (the `error` event) */
@@ -307,7 +307,7 @@ export class GeoMap extends GeoMapApi {
         engine: () => this.engine,
         camera: () => this.getCamera(),
         // Nothing drawn in its page without a device, nor during an immersive session (its own frames draw)
-        lost: () => this.lost || this.#immersive,
+        lost: () => this.#lost || this.#immersive,
         interacting: () => this.interaction?.active === true,
         // A still map not yet sharp again is not idle: a page that waits for 'idle' to read the canvas reads it sharp
         working: () => this.#working > 0 || this.#sharpening !== undefined,
@@ -500,7 +500,7 @@ export class GeoMap extends GeoMapApi {
 
   /** The GPU is lost: nothing drawn, the engine dropped (`dropLostEngine`) */
   private gpuLost(): void {
-    this.lost = true;
+    this.#lost = true;
     this.endXR();
     this.frames.cancel();
     this.dropLostEngine();
@@ -609,7 +609,7 @@ export class GeoMap extends GeoMapApi {
     if (atlases) engine.adoptAtlases(atlases);
     // The vector basemaps' sprites, after the atlases: those the old engine handed over keep their places
     this.icons.attach(engine);
-    this.lost = false;
+    this.#lost = false;
     this.watchDevice(engine);
     // Still timed (profiling)
     if (this.gpuTiming) engine.setGpuTiming(true);
@@ -664,7 +664,7 @@ export class GeoMap extends GeoMapApi {
     try {
       this.sendSettings();
     } catch (error) {
-      if (!this.lost) throw error;
+      if (!this.#lost) throw error;
       report(error);
       this.settings.atmosphere = undefined;
       this.sendSettings();
@@ -852,6 +852,11 @@ export class GeoMap extends GeoMapApi {
   /** The timer that draws the still map sharp again, after a move drawn with fewer pixels */
   #sharpening: ReturnType<typeof setTimeout> | undefined;
 
+  /** @internal See `LayerHost.lost` */
+  get lost(): boolean {
+    return this.#lost;
+  }
+
   /** @internal What its quality draws */
   get quality(): QualitySettings {
     return this.#quality;
@@ -902,7 +907,7 @@ export class GeoMap extends GeoMapApi {
       this.#sharpening = undefined;
       this.model.sharpen();
       this.#quality = this.drawnQuality();
-      if (this.lost) return;
+      if (this.#lost) return;
       this.sizeCanvas();
       // Now: a resized canvas is cleared
       this.frames.drawNow();
@@ -1608,7 +1613,7 @@ export class GeoMap extends GeoMapApi {
   }
 
   private resize(): void {
-    if (this.lost) return;
+    if (this.#lost) return;
 
     const { width, height } = this.sizeCanvas();
 
@@ -1666,7 +1671,7 @@ export class GeoMap extends GeoMapApi {
     // Work still under way (labels being shaped, tiles arriving, timers) may call the engine after this: it finds one
     // that does nothing, and nothing is drawn again
     this.#engine = destroyedEngine(camera);
-    this.lost = true;
+    this.#lost = true;
     this.overlays.destroy();
     this.#idleWaits.forEach((done) => {
       done();
