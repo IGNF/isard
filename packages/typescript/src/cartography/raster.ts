@@ -211,6 +211,7 @@ export abstract class RasterLayerBase extends Layer {
   protected engineValues() {
     const { opacity, saturation } = this.getStyle();
     const { loader, size, ground = true, blankTiles } = this.options;
+    const { minZ, maxZ } = engineZooms(this.options);
 
     this.#shown = this.timeKey();
 
@@ -223,8 +224,9 @@ export abstract class RasterLayerBase extends Layer {
 
     return {
       ...this.engineSource(),
-      ...engineZooms(this.options),
       loader,
+      minZ,
+      maxZ,
       grid: engineGrid(this.options),
       opacity,
       saturation,
