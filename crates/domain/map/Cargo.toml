@@ -15,7 +15,7 @@ glam.workspace = true
 isard-geodesy = { path = "../geodesy" }
 # The view's uniforms the renderer reads and its field of view
 isard-graphic-engine = { path = "../../technique/graphic-engine" }
-# The GPU's memory the ground's pages are composed in (`map::update`)
+# The GPU's memory the ground's pages are composed in (`map::ground_draws`)
 isard-rhi = { path = "../../systems/rhi" }
 # What the page recorded of its map, read and answered as JSON (`report`)
 serde = { version = "1", features = ["derive"] }

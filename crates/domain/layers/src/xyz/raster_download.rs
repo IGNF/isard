@@ -1,9 +1,9 @@
-//! A raster's tile, from its URL to what its pool takes (`download`, asked by `super::layer::RasterLayer`): the attempts
-//! and the pauses between them, each attempt's time, then what one attempt does (`attempt`). It fetches an image and has
-//! it decoded through the raster's host (`host::RasterHost`: the browser, or `super::native`), or calls the
-//! application's loader, or assembles the source images of a tile of another grid (`mosaic`). For the relief, whose
-//! tiles are altitudes, it asks `crate::relief::source::Relief` through `AltitudeSource`: the relief depends on the
-//! rasters, never the other way.
+//! A raster's tile, from its URL to what its pool takes (`download`, asked by `super::layer::RasterLayer`): the
+//! attempts and the pauses between them, each attempt's time, then what one attempt does (`attempt`). It fetches an
+//! image and has it decoded through the raster's host (`host::RasterHost`: the browser, or `super::native`), or calls
+//! the application's loader, or assembles the source images of a tile of another grid (`mosaic`). For the relief,
+//! whose tiles are altitudes, it asks `crate::relief::source::Relief` through `AltitudeSource`: the relief depends on
+//! the rasters, never the other way.
 //!
 //! `super::download` is another download: a tile's bytes, for the layers that decode them themselves (vector tiles).
 
@@ -27,7 +27,8 @@ pub(super) const RETRY_PAUSES_MS: [f64; ATTEMPTS as usize] = [
     0.0,
 ];
 
-/// Where a raster whose tiles are altitudes takes them from, in place of images (the relief, `crate::relief::source::Relief`)
+/// Where a raster whose tiles are altitudes takes them from, in place of images (the relief,
+/// `crate::relief::source::Relief`)
 pub trait AltitudeSource<H: RasterHost>: Clone + 'static {
     /// The altitudes of `tile` made ready for its pool (256 × 256, rows from the north, NaN where there is none),
     /// downloaded as `request` asks (its URL aside: the source has its own); None where there is no tile
@@ -131,10 +132,10 @@ pub enum GridTile<'a, H: RasterHost> {
 pub async fn download<H: RasterHost, A: AltitudeSource<H>>(
     asked: &TileDownload<'_, H, A>,
 ) -> Option<Result<Pixels<H>, FetchFailure>> {
-    for (attempts, pause) in RETRY_PAUSES_MS.iter().enumerate() {
+    for (retries, pause) in RETRY_PAUSES_MS.iter().enumerate() {
         // Its own times for each attempt. A page's loader answers at once: only its whole time counts
         let responded = Cell::new(asked.loader.is_some());
-        let fetching = pin!(attempt(asked, &responded, attempts > 0));
+        let fetching = pin!(attempt(asked, &responded, retries > 0));
         let late = pin!(timed_out::<H>(&responded));
         let Either::Left((fetched, _)) = select(fetching, late).await else {
             // Past its time: the tree asks for it again
@@ -154,7 +155,7 @@ pub async fn download<H: RasterHost, A: AltitudeSource<H>>(
         }
 
         match fetched {
-            Err(FetchFailure::Transient | FetchFailure::Unread(_)) if attempts + 1 < RETRY_PAUSES_MS.len() => {
+            Err(FetchFailure::Transient | FetchFailure::Unread(_)) if retries + 1 < RETRY_PAUSES_MS.len() => {
                 H::sleep(*pause).await;
                 if asked.abort.aborted() {
                     return None;

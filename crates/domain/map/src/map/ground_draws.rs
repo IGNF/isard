@@ -39,7 +39,10 @@ pub enum Step {
     Layer(usize),
 }
 
-/// Where a frame is on its way through the layers, from the bottom up
+/// Where a frame is on its way through the layers, from the bottom up. `isard-layers` alone goes this way
+/// (`layered_map::frame`, `prepare_layers`), in this order, as each step reads what the former ones drew:
+/// `draw_polygon_mask`, `Map::draw_cut_rasters`, `Map::draw_first_ground`, then for each layer `Map::draw_raster_run`, or
+/// `Map::draw_layer_pages` and `Map::layer_given_its_pages`
 pub struct LayerWalk {
     /// The steps to draw so far
     pub steps: Vec<Step>,
@@ -58,14 +61,14 @@ pub struct LayerWalk {
 }
 
 impl<L: Layer + ?Sized, R: Relief + 'static> Map<L, R> {
-    /// The start of a frame's way through `layers`: nothing drawn yet
+    /// The start of a frame's way through `layers`: nothing drawn yet, tiles still `loading` or not
     #[must_use]
-    pub fn start_walk(&self, layers: &Layers<Box<L>>) -> LayerWalk {
+    pub fn start_walk(&self, layers: &Layers<Box<L>>, loading: bool) -> LayerWalk {
         let over_relief = self.terrain.is_some();
 
         LayerWalk {
             steps: Vec::new(),
-            loading: false,
+            loading,
             at: PagesAt {
                 zoom: self.nav.camera.zoom,
                 bearing: self.nav.camera.bearing,
@@ -132,9 +135,9 @@ impl<L: Layer + ?Sized, R: Relief + 'static> Map<L, R> {
         }
     }
 
-    /// Layer `index` of `layers`, given the ground's pages it draws into, and the pages of the raster layer draped on it;
-    /// None for a raster layer
-    pub fn layer_and_drape<'a>(
+    /// Gives layer `index` of `layers` the ground's pages it draws into (none when it draws into none: it forgets those
+    /// of the former view), and returns it with the pages of the raster layer draped on it; None for a raster layer
+    pub fn layer_given_its_pages<'a>(
         &'a self,
         layers: &'a mut Layers<Box<L>>,
         index: usize,

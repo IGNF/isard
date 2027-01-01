@@ -220,7 +220,7 @@ pub fn encode_dispatches<P: Pipelines>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::renderer::stencil::tests::Named;
+    use crate::renderer::written_pass::Named;
     use isard_rhi::memory::{Gpu, Handle, Numbers};
 
     /// A compute pass that writes down its commands

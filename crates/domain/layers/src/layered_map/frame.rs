@@ -735,9 +735,9 @@ struct LayerPreparation<'a, O> {
 }
 
 impl<O> LayerPreparation<'_, O> {
-    /// Prepares the relief and the layers of `map` in their order, from the bottom up. Consecutive raster layers shown in
-    /// the same columns of the canvas are one draw of the ground over the relief; the relief is under everything, even
-    /// when no raster draws it first, and is drawn round `around`'s tiles too (a viewshed's observers and the
+    /// Prepares the relief and the layers of `map` in their order, from the bottom up. Consecutive raster layers shown
+    /// in the same columns of the canvas are one draw of the ground over the relief; the relief is under everything,
+    /// even when no raster draws it first, and is drawn round `around`'s tiles too (a viewshed's observers and the
     /// projectors). The steps to draw, and whether tiles are still loading
     fn prepare_layers<H: RasterHost>(
         &mut self,
@@ -762,9 +762,7 @@ impl<O> LayerPreparation<'_, O> {
 
         read_data_masks(&mut layers);
 
-        let mut walk = map.start_walk(&layers);
-
-        walk.loading = relief_loading || sources_loading;
+        let mut walk = map.start_walk(&layers, relief_loading || sources_loading);
 
         // The layers that cut a raster layer with their polygons (a vector tile layer): their pages drawn first, off
         // the frame, these layers at the bottom of the stack and out of what follows
@@ -791,7 +789,7 @@ impl<O> LayerPreparation<'_, O> {
             }
 
             map.draw_layer_pages(&layers, index, inputs, columns, &mut walk);
-            if let Some((layer, drape)) = map.layer_and_drape(&mut layers, index, &walk) {
+            if let Some((layer, drape)) = map.layer_given_its_pages(&mut layers, index, &walk) {
                 walk.loading |= self.prepare_layer(map, layer, drape);
                 walk.steps.push(Step::Layer(index));
             }

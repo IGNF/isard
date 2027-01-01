@@ -84,6 +84,8 @@ pub mod tiles;
 pub mod tiles3d;
 pub mod view;
 pub mod viewshed;
+#[cfg(test)]
+pub(crate) mod written_pass;
 
 use isard_data::style::{EncodedStyles, FeatureStyle, Primitive, TileStyles};
 

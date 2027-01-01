@@ -1,10 +1,10 @@
-//! A relief's tile, from its URL to its altitudes. `Relief` is what the raster layer of the relief (`super::layer`) asks
-//! its tiles of, as an `AltitudeSource` (`crate::xyz::raster_download`): `altitudes` finds them in the relief's sources
-//! (`ReliefSource`), which download what they need through the raster's host (`Downloads`), then marks their no-data and
-//! adds the geoid's height.
+//! A relief's tile, from its URL to its altitudes. `Relief` is what the raster layer of the relief (`super::layer`)
+//! asks its tiles of, as an `AltitudeSource` (`crate::xyz::raster_download`): `altitudes` finds them in the relief's
+//! sources (`ReliefSource`), which download what they need through the raster's host (`Downloads`), then marks their
+//! no-data and adds the geoid's height.
 //!
-//! A source is raw grids (`grid`), PNG tiles in an encoding (`encodings`), a DTED cell read once (`dted`), the values of
-//! a file's tiles in its own grid (`xyz::file_grid`: a COG, a `GeoPackage`'s elevations), the application's loader, or
+//! A source is raw grids (`grid`), PNG tiles in an encoding (`encodings`), a DTED cell read once (`dted`), the values
+//! of a file's tiles in its own grid (`xyz::file_grid`: a COG, a `GeoPackage`'s elevations), the application's loader, or
 //! several of these composed (`composed`).
 
 use super::altitudes::{fill_no_data, mark_no_data, no_data, to_ellipsoid};
@@ -361,7 +361,7 @@ impl<H: RasterHost> Downloads<'_, H> {
         .await
     }
 
-    /// Tile `tile` from the page's loader `loader`; None where it has none
+    /// Tile `tile` from the application's loader `loader`; None where it has none
     async fn loader(&self, loader: usize, tile: TileId, shared: bool) -> Result<Option<Vec<f32>>, FetchFailure> {
         let Some(loader) = self.relief.loaders.get(loader) else {
             return Err(FetchFailure::Final(

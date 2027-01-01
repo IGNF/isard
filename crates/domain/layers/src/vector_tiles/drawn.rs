@@ -248,9 +248,9 @@ impl VectorLayer {
 
     /// What it draws into the ground's pages at `zoom`, the camera's `bearing` in degrees, in place of the frame (its
     /// fills and lines: `prepare` then lists them for the pages `take_pages` gives it; the map calls the three in that
-    /// order at each frame, `crate::layered_map::frame`, `prepare_layers`): its tiles, each with its serial and its features'
-    /// version, and what they are all drawn with (the rules; the bearing for a sublayer moved by
-    /// pixels of the screen). The zoom is not in it: a page is drawn at its own tile's (`tile_zoom`), once. None
+    /// order at each frame, `crate::layered_map::frame`, `prepare_layers`): its tiles, each with its serial and its
+    /// features' version, and what they are all drawn with (the rules; the bearing for a sublayer moved by pixels of the
+    /// screen). The zoom is not in it: a page is drawn at its own tile's (`tile_zoom`), once. None
     /// while it draws none (hidden, no tile)
     #[must_use]
     pub fn page_content(&self, zoom: f64, bearing: f64) -> Option<PageContent> {

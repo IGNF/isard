@@ -53,6 +53,7 @@ pub const MAX_Z: u8 = isard_map::ground::pyramid::MAX_LEVEL;
 const SLOTS: usize = isard_graphic_engine::renderer::pages::MAX_SLOTS;
 /// GPU memory of the pool of a layer with larger tiles (bytes): its slot count follows, from 96 to `SLOTS`
 const POOL_BYTES: usize = 96 << 20;
+
 /// What a raster source loads and how it is shown, from the page (`addRaster` and the other raster layers); `A`: where
 /// its tiles' altitudes come from, for one of altitudes (the relief)
 pub struct RasterOptions<H: RasterHost, A: AltitudeSource<H> = ImagesOnly> {
@@ -754,7 +755,7 @@ impl<H: RasterHost, A: AltitudeSource<H>> GroundSource for RasterLayer<H, A> {
     }
 }
 
-/// What the map's loop reads of a raster layer (`crate::layered_map::frame`)
+/// What the frame reads of a raster layer (`crate::layered_map::frame`, `isard_map::map::ground_draws`)
 impl<H: RasterHost, A: AltitudeSource<H>> isard_map::ground::Raster for RasterLayer<H, A> {
     fn on_ground(&self) -> bool {
         self.options.ground
@@ -961,6 +962,31 @@ pub(super) mod tests {
                 .iter()
                 .all(|(.., pixels)| matches!(pixels, Err(FetchFailure::Transient)))
         );
+    }
+
+    #[test]
+    fn a_tile_let_go_is_not_tried_again_and_gives_nothing() {
+        // Let go in the pause after a failure, then while its server does not answer
+        for first in [Answer::Status(500), Answer::Hangs] {
+            let mut layer = layer::<Scripted>();
+            let mut camera = Camera::new(2.35, 48.85, 12.0);
+
+            (camera.width, camera.height) = (1280.0, 800.0);
+            scripted::answer_all(first);
+            layer
+                .tiles
+                .update(&camera.view(), &ReliefTops::default(), (false, Scripted::now()));
+            layer.ask(Scripted::now());
+            scripted::pass(0.0);
+
+            let asked = scripted::asked().len();
+
+            layer.abort_requests();
+            scripted::pass(RETRY_PAUSES_MS[0]);
+            scripted::pass(ANSWER_TIMEOUT_MS);
+            assert_eq!(scripted::asked().len(), asked);
+            assert!(layer.inbox.borrow().is_empty());
+        }
     }
 
     #[test]

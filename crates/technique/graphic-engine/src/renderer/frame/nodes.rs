@@ -895,7 +895,7 @@ fn write_pick_views<'v, V: Uniforms + 'v>(
 mod tests {
     use super::*;
     use crate::renderer::draw::Bindings;
-    use crate::renderer::stencil::tests::{Named, Written};
+    use crate::renderer::written_pass::{Named, Written};
     use isard_rhi::memory::{BufferUse, Handle, Numbers};
 
     #[test]

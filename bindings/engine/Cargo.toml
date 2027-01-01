@@ -35,8 +35,8 @@ serde_json.workspace = true
 wasm-bindgen.workspace = true
 wgpu = { version = "=30.0.2", default-features = false, features = ["wgsl"] }
 
-# The browser: its host (`cartography::raster::browser`), and the layers whose tiles the page's decoding workers load (3D Tiles, models,
-# point clouds)
+# The browser: its host (`cartography::raster::browser`), and the layers whose tiles the page's decoding
+# workers load (3D Tiles, models, point clouds)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # The page's request rules (`setRequestHeaders`, `setAllowedOrigins`)
 isard-system = { path = "../../crates/systems/system", features = ["web"] }
