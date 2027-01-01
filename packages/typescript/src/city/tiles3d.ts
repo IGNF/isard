@@ -110,10 +110,12 @@ export abstract class Tiles3dLayerBase extends Layer {
     const { featureColor, maxScreenSpaceError } = style;
     const colored = this.#colored;
 
-    engine.setTiles3dStyle(id, {
-      ...style,
-      maxScreenSpaceError: maxScreenSpaceError * this.map.quality.errorScale,
-    });
+    // null as undefined, the default: in the style's JSON, null is an infinite error
+    engine.setTiles3dStyle(
+      id,
+      { ...style, maxScreenSpaceError: maxScreenSpaceError ?? undefined },
+      this.map.quality.errorScale,
+    );
     if (!this.#shown) engine.setTiles3dShown(id, false);
     if (colored?.engine === engine && colored.featureColor === featureColor) return;
     this.#colored = { engine, featureColor };

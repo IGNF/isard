@@ -36,12 +36,16 @@ JSON (`js::json_of`, then the struct's `from_json`). Two hand-written files, thr
 3. `bun run api`, and a unit test of the value read and of the value refused, in the style's file.
 
 The layer's `api.rs`, the export and the SDK do not name it: `merge` on `set_style` takes every field of the struct, and
-`#[api(flatten)]` makes each an option of the creation. Never a positional argument added to the export.
+`#[api(flatten)]` makes each an option of the creation. Never a positional argument added to the export. One
+exception: the street wind takes `FlowStyle` with a height of 3 by default, its `default` written in `fields/api.rs`; an
+option added to `FlowStyle` is named there too.
 
-- A value refused is an `Err` naming the option, before the layer's style is changed: the setter keeps the one before.
+- A value refused is an `Err` naming the option (`style_json::read` for a type), before the layer's style is changed:
+  the setter keeps the one before. A new style is read in `checkLayerStyle` too (`bindings/engine/src/engine.rs`, and
+  `destroyedEngine` in `engine-loader.ts`): a wrong one is refused while the GPU is lost.
 - JSON has neither infinity nor NaN (written `null`) nor functions (left out): read `null` on purpose where an infinite
   value has a meaning (`max_screen_space_error`); give a function by an export of its own (`setTiles3dFeatureColors`).
-- One call costs about a microsecond, fine at each frame. Big arrays (a value per feature) stay typed arrays
+- One call may come at each frame (an animated opacity). Big arrays (a value per feature) stay typed arrays
   (`wasm-boundary`).
 
 ## 3. The hand-written setter, always in this order

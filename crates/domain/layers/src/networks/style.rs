@@ -108,7 +108,7 @@ impl NetworkStyle {
     ///
     /// The JSON is not a network's style (a field of another type, a color that is not a CSS color)
     pub fn from_json(json: &str) -> Result<Self, String> {
-        let style: Self = serde_json::from_str(json).map_err(|e| format!("a network's style: {e}"))?;
+        let style: Self = crate::style_json::read(json).map_err(|e| format!("a network's style: {e}"))?;
 
         style.check_colors().map_err(|e| format!("a network's style: {e}"))?;
 
@@ -249,7 +249,10 @@ mod tests {
         assert_eq!(lines.halo, [[0.0; 4], [12.0; 4]]);
         assert_eq!(lines.halo_opacity.to_bits(), 0.4f32.to_bits());
         assert_eq!(lines.unreached, [0.2, 0.4, 0.6, 1.0]);
-        assert!(NetworkStyle::from_json(r#"{ "max": "far" }"#).is_err());
+        assert_eq!(
+            NetworkStyle::from_json(r#"{ "max": "far" }"#).unwrap_err(),
+            "a network's style: max: invalid type: string \"far\", expected f64"
+        );
     }
 
     #[test]

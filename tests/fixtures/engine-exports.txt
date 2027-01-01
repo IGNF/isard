@@ -273,6 +273,7 @@ StyleRasters.opacities
 StyleRasters.sources
 StyleRasters.under
 StyleRasters.unsupported
+checkLayerStyle
 checkNetwork
 circleRing
 isStreet

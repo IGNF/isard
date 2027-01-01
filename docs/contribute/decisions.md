@@ -84,8 +84,9 @@ day). isard therefore maintains as many lines as it gets, without counting wasm-
 MapLibre Native's style code are 2,230 lines and write 17,138, comments included.
 
 What it brings is consistency: the same names, defaults and documentation in four packages and the reference, checked by
-`bun run lint`. Inside, a layer's style crosses to the engine as one object, read into the struct that declares it; an
-option of the creation is still passed by hand ([one option, followed](./generated-api#one-option-followed)). For these reasons a pattern is not
+`bun run lint`. Inside, the style of the 3D Tiles, point clouds, networks and flow layers crosses to the engine as
+one object, read into the struct that declares it. The rasters' and the symbols' is still passed by position, and an
+option of the creation by hand ([one option, followed](./generated-api#one-option-followed)). For these reasons a pattern is not
 added for a single class.
 
 Two languages are still maintained: the page's side is written in TypeScript ([what stays

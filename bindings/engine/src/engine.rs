@@ -416,3 +416,27 @@ impl Engine {
         self.map_view.layered.map.layers.layer_of_mut(id)
     }
 }
+
+/// Reads a layer's style as the engine's call named `setter` does and changes nothing: asked while the GPU is lost, when
+/// no engine is there to refuse it
+///
+/// # Errors
+///
+/// What `setter` refuses
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen(js_name = checkLayerStyle)]
+pub fn check_layer_style(setter: &str, style: &JsValue) -> Result<(), crate::host::Error> {
+    use isard_layers::{city::tiles3d, fields, lidar, networks};
+
+    let json = crate::js::json_of(style);
+
+    match setter {
+        "setTiles3dStyle" => drop(tiles3d::style::Tiles3dStyle::from_json(&json)?.drawn()?),
+        "setPointCloudStyle" => drop(lidar::style::PointCloudStyle::from_json(&json)?),
+        "setNetworkStyle" => drop(networks::style::NetworkStyle::from_json(&json)?),
+        "setFlowStyle" => drop(fields::layer::FlowStyle::from_json(&json)?.speeds_and_colors()?),
+        _ => return Err(format!("{setter}: no style to read").into()),
+    }
+
+    Ok(())
+}

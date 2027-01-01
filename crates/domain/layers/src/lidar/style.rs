@@ -176,7 +176,7 @@ impl PointCloudStyle {
     /// The JSON is not a point cloud's style (a field of another type, a color by something unknown, a color that is not
     /// a CSS color)
     pub fn from_json(json: &str) -> Result<Self, String> {
-        let style: Self = serde_json::from_str(json).map_err(|e| format!("a point cloud's style: {e}"))?;
+        let style: Self = crate::style_json::read(json).map_err(|e| format!("a point cloud's style: {e}"))?;
 
         style
             .check_colors()
@@ -498,6 +498,43 @@ mod tests {
             (1.0, 1.4)
         );
         assert!(PointCloudStyle::from_json(r#"{"colorBy":"height"}"#).is_err());
+    }
+
+    #[test]
+    fn an_option_of_another_type_is_refused_by_its_name() {
+        assert_eq!(
+            PointCloudStyle::from_json(r#"{"classifications":{"2":{"visible":false}},"pointSize":"3"}"#).unwrap_err(),
+            "a point cloud's style: pointSize: invalid type: string \"3\", expected f64"
+        );
+    }
+
+    #[test]
+    fn the_page_s_defaults_are_these() {
+        // What the page fills in where an option is left out (`addPointCloud`), written beside each field
+        let source = include_str!("style.rs");
+        let declared = source.split("#[cfg(test)]").next().unwrap();
+        let defaults: Vec<(&str, &str)> = declared
+            .split("api(default = \"")
+            .skip(1)
+            .filter_map(|rest| {
+                let (default, field) = rest.split_once("\"))]\n    pub ")?;
+
+                Some((field.split_once(':')?.0, default))
+            })
+            .collect();
+
+        assert_eq!(defaults.len(), 8);
+        for (field, default) in defaults {
+            let mut words = field.split('_');
+            let first = words.next().unwrap();
+            let option: String = std::iter::once(first.to_owned())
+                .chain(words.map(|word| word[..1].to_uppercase() + &word[1..]))
+                .collect();
+            let value = default.replace('\'', "\"").replace('_', "");
+            let style = PointCloudStyle::from_json(&format!("{{\"{option}\":{value}}}")).unwrap();
+
+            assert_eq!(style, PointCloudStyle::default(), "{option}");
+        }
     }
 
     #[test]

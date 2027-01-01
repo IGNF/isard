@@ -1,7 +1,7 @@
 //! The JavaScript API of the 3D Tiles layers: the pool of decoding workers, their contents' tasks' arrivals
 //! (`tiles3d_arrived`, from `taskArrived`), the GPU's texture formats, the layer added and styled, a picked feature and
-//! the layer's counters. Natively, the layer added and styled (the workers,
-//! the features' properties and colors are the page's).
+//! the layer's counters. Natively, the layer added (its style, the workers, the features' properties and colors are
+//! the page's).
 
 #[cfg(target_arch = "wasm32")]
 use crate::city::prepared_image::prepared_images;
@@ -139,7 +139,7 @@ impl Engine {
         Ok(self.add_layer(Box::new(layer)))
     }
 
-    /// The style of a 3D Tiles layer: the page's `Tiles3dStyle`, read as JSON but for its `featureColor`, a function
+    /// The style of a 3D Tiles layer, its error times `error_scale` (coarser at a lower quality): the page's `Tiles3dStyle`, read as JSON but for its `featureColor`, a function
     /// (`setTiles3dFeatureColors`)
     ///
     /// # Errors
@@ -147,9 +147,10 @@ impl Engine {
     /// Throws (to JavaScript) when it is not such an object, or its color is not a CSS color: the layer's style stays
     #[cfg(target_arch = "wasm32")]
     #[wasm_bindgen(js_name = setTiles3dStyle)]
-    pub fn set_tiles3d_style(&mut self, id: u32, style: &JsValue) -> Result<(), crate::host::Error> {
-        let style = Tiles3dStyle::from_json(&js::json_of(style))?;
+    pub fn set_tiles3d_style(&mut self, id: u32, style: &JsValue, error_scale: f64) -> Result<(), crate::host::Error> {
+        let mut style = Tiles3dStyle::from_json(&js::json_of(style))?;
 
+        style.max_screen_space_error *= error_scale;
         if let Some(layer) = self.layer_mut::<Tiles3dLayer>(id) {
             layer.set_style(style)?;
         }

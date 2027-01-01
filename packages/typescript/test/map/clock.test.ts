@@ -210,12 +210,12 @@ describe('layers following the time', () => {
     const asked = engine.args('setTiles3dFeatureColors').length;
 
     // The features standing chosen by the engine (`city::tiles3d::layer::dated`)
-    expect(engine.last('setTiles3dStyle')).toMatchObject([tiles.id, { time: { start: 'built' } }]);
+    expect(engine.last('setTiles3dStyle')).toMatchObject([tiles.id, { time: { start: 'built' } }, 1]);
     map.setTime(Date.UTC(1960, 0, 1));
     expect(engine.last('setMapTime')).toEqual([Date.UTC(1960, 0, 1)]);
     expect(engine.args('setTiles3dFeatureColors').length).toBe(asked);
     tiles.setStyle({ time: undefined });
-    expect(engine.last('setTiles3dStyle')).toMatchObject([tiles.id, { time: undefined }]);
+    expect(engine.last('setTiles3dStyle')).toMatchObject([tiles.id, { time: undefined }, 1]);
     expect(engine.args('setTiles3dFeatureColors').length).toBe(asked);
   });
 
