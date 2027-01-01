@@ -2,10 +2,10 @@
 //! (`addMilitarySymbols`) and a plan's tactical graphics (`addTacticalGraphics`), each a group of the map's feature
 //! layers added with ready-made options, and the contract the symbols' images come through (`MilitarySymbolProvider`).
 //! Never compiled: wasm-facade reads it (`wasm-facade.toml`), isard's TypeScript target writes the functions from it
-//! (`defense/symbols.api.ts`, `defense/graphics.api.ts`, `defense/provider.api.ts`).
+//! (`generated/defense/symbols.ts`, `generated/defense/graphics.ts`, `generated/defense/provider.ts`).
 
 /// A military symbol's image as its provider drew it
-#[api(interface, file = "defense/provider.api.ts")]
+#[api(interface, file = "defense/provider.ts")]
 pub struct MilitarySymbolImage {
     /// Its width, pixels
     pub width: u32,
@@ -25,7 +25,7 @@ pub struct MilitarySymbolImage {
 /// digits), `size` pixels across its frame, with its `fields` beside its code (`uniqueDesignation`,
 /// `higherFormation`… as the provider names them). Undefined for a code it does not draw: the symbol is absent.
 /// Asked once per symbol a layer shows, the image kept among the map's. `milsymbolProvider` makes one of milsymbol
-#[api(callback = "MilitarySymbolProvider", file = "defense/provider.api.ts")]
+#[api(callback = "MilitarySymbolProvider", file = "defense/provider.ts")]
 fn military_symbol_provider(
     sidc: String,
     size: f64,
@@ -69,10 +69,10 @@ pub struct MilitarySymbolOptions {
     options = "MilitarySymbolOptions",
     placement,
     prepare = "militaryIcons",
-    converters = "./symbols.ts",
-    host = "addImage",
-    file = "defense/symbols.api.ts",
-    types = "cartography/symbols.api.ts: SymbolLayer; data/features.ts: FeatureData, Styled; types.api.ts: Overlap; util/geojson.ts: Properties; defense/provider.api.ts: MilitarySymbolProvider"
+    converters = "defense/symbols.ts",
+    host = "addImage, removeImage",
+    file = "defense/symbols.ts",
+    types = "generated/cartography/symbols.ts: SymbolLayer; data/features.ts: FeatureData, Styled; generated/types.ts: Overlap; util/geojson.ts: Properties; generated/defense/provider.ts: MilitarySymbolProvider"
 )]
 impl MilitarySymbols {
     /// The symbols' layer
@@ -116,8 +116,8 @@ pub struct TacticalGraphicsOptions {
     layer_group = "addTacticalGraphics",
     data = "graphic: TacticalGraphic",
     options = "TacticalGraphicsOptions",
-    file = "defense/graphics.api.ts",
-    types = "cartography/symbols.api.ts: SymbolLayer; data/features.api.ts: FillLayer, LineLayer; defense/module.api.ts: TacticalGraphic, TacticalProperties"
+    file = "defense/graphics.ts",
+    types = "generated/cartography/symbols.ts: SymbolLayer; generated/data/features.ts: FillLayer, LineLayer; generated/defense/module.ts: TacticalGraphic, TacticalProperties"
 )]
 impl TacticalGraphics {
     /// The filled arrows

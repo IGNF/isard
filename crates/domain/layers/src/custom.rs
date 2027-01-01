@@ -57,7 +57,7 @@ impl Layer for CustomLayer {
         });
     }
 
-    fn solid(&self) -> bool {
+    fn solid(&self, _zoom: f64) -> bool {
         self.draws.solid()
     }
 

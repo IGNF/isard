@@ -27,7 +27,7 @@ const gridWasm = {
   runStreetWindTask: mock(async (_input: Uint8Array, _signal: AbortSignal) => BigUint64Array.of(13n)),
 };
 
-mock.module('../../src/wasm/isard_grid.js', () => ({
+mock.module('../../src/generated/wasm/isard_grid.js', () => ({
   default: async () => ({}),
   runGridsTask: (input: Uint8Array, signal: AbortSignal) => gridWasm.runGridsTask(input, signal),
   runStreetWindTask: (input: Uint8Array, signal: AbortSignal) => gridWasm.runStreetWindTask(input, signal),

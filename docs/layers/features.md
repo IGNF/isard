@@ -208,7 +208,7 @@ kinds on one file read it twice.
 | `bytes` | the file's bytes (a dropped `File`'s `arrayBuffer()`); a Shapefile's: its zip archive |
 | `parts` | a Shapefile's parts given one by one: `{ shp, dbf?, prj?, cpg? }` (bytes, and the texts of the `.prj` and `.cpg`) |
 | `format` | `'geojson'`, `'kml'`, `'gpx'`, `'csv'`, `'topojson'` or `'shapefile'` |
-| `crs` | the file's CRS when it does not say (a CSV, a KML: longitudes and latitudes by default), or over what it says (a `.prj`, GeoJSON's `crs`) |
+| `crs` | the file's CRS when it does not say (a CSV, a KML: longitudes and latitudes by default), or over what it says (a `.prj`, GeoJSON's `crs`); the console tells of metres without it |
 | `lon`, `lat`, `wkt`, `delimiter` | a CSV's columns and separator (found from its header by default) |
 | `name` | a TopoJSON's object (the first by default), or the Shapefile of that base name in a zip of several |
 
@@ -220,7 +220,7 @@ What each format gives:
 | `gpx` | waypoints as points (with `time`), routes and tracks as lines (a track of several segments as a multi-line), altitudes as the third coordinate, `name`, `desc`, `type`… as properties, the times of the points as `times` |
 | `topojson` | the features of an object (the first by default): arcs decoded (quantization, deltas) and stitched, ids and properties kept |
 | `shapefile` | points, lines, polygons (holes in their outer rings), altitudes of its Z, in the file's unit (left out: ESRI's no-data, under -10³⁸, the -1000 m of a BD TOPO object without Z, and -9999); the `.dbf`'s attributes in the encoding its `.cpg` or `.cst` names (else UTF-8, else Windows-1252), numbers, logicals, dates as `YYYY-MM-DD`; reprojected from its `.prj` |
-| `csv` | a feature a row: a point from its longitude and latitude columns (`lon`, `lng`, `longitude`, `x`… by default; decimal commas read), or the geometry of its WKT column (`wkt`, `geometry`, `geom`…); the other columns as properties, numbers where they read as one (a code with leading zeros kept as text); the separator found from the first line; reprojected from `crs` |
+| `csv` | a feature a row: a point from its longitude and latitude columns (`lon`, `lng`, `longitude`, `x`… by default; decimal commas read), or the geometry of its WKT column (`wkt`, `geometry`, `geom`…); the other columns as properties, numbers where they read as one (a code with leading zeros kept as text); the separator found from the first line; read as UTF-8, else as Windows-1252 (what Excel writes as "CSV" in French); reprojected from `crs` |
 
 `isard/formats` keeps `crsOfWkt(wkt, { axisOrder })`: the CRS of a `.prj`: its EPSG code, Lambert-93 by its ESRI name, a Lambert Conformal Conic or Transverse Mercator from its parameters on WGS 84's datum (in metres), longitudes and latitudes on it; latitude-first axes swapped only with `axisOrder` (a WFS's output, a shapefile whose `.prj` says so); undefined for another datum (ED50, OSGB36, the NTF), US feet or another method (`registerCrs` names it, then `{ crs }`).
 

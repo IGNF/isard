@@ -1,19 +1,19 @@
 /**
- * The vector layer's hand-written base (`VectorLayer`, generated in `vectors.api.ts` from its declaration in
- * `isard_layers::vector_tiles::api`): the fills and lines of a MapLibre style drawn as geometry, tile by tile
- * (`VectorTiles.vectors`). The workers cut each vector tile into polygons and lines and style its features; the engine
- * draws the style's layers in their order, each over its zoom range.
+ * The vector layer's hand-written base (`VectorLayer`, generated in `generated/cartography/vectors.ts` from its
+ * declaration in `isard_layers::vector_tiles::api`): the fills and lines of a MapLibre style drawn as geometry, tile by
+ * tile (`VectorTiles.vectors`). The workers cut each vector tile into polygons and lines and style its features; the
+ * engine draws the style's layers in their order, each over its zoom range.
  */
 
-import type { Tiles3dLayer } from '../city/tiles3d.api.ts';
 import type { Feature } from '../data/features.ts';
 import type { TileVectors } from '../decoding/tasks.ts';
+import type { VectorLayerCompanionsApi, VectorsOptions } from '../generated/cartography/vectors.ts';
+import type { Tiles3dLayer } from '../generated/city/tiles3d.ts';
+import type { RoofMode } from '../generated/types.ts';
+import type { Engine, TaskHost } from '../generated/wasm/isard_webgpu.js';
 import { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
 import type { Json, StyleLayer } from '../style/style.ts';
-import type { RoofMode } from '../types.api.ts';
-import type { Engine, TaskHost } from '../wasm/isard_webgpu.js';
-import type { VectorLayerCompanionsApi, VectorsOptions } from './vectors.api.ts';
 import type { VectorTiles } from './vectortiles.ts';
 
 /** The properties of a picked feature, with the style layer that drew it */
@@ -51,10 +51,9 @@ export interface VectorTileLoading {
 }
 
 /**
- * The hand-written part of `VectorLayer` (`vectors.api.ts`, generated from its Rust declaration): its id in the engine,
- * its style as loaded and how its tiles stream, its visibility, what it reads back (its
- * style as changed, its tiles drawn, a picked feature). Its companions (`VectorLayerCompanions`) come from its
- * `VectorTiles`.
+ * The hand-written part of `VectorLayer` (`generated/cartography/vectors.ts`, generated from its Rust declaration): its
+ * id in the engine, its style as loaded and how its tiles stream, its visibility, what it reads back (its style as
+ * changed, its tiles drawn, a picked feature). Its companions (`VectorLayerCompanions`) come from its `VectorTiles`.
  */
 export abstract class VectorLayerBase extends Layer {
   /** @internal Its tiles stream as far as the view goes, whatever the quality's reach: the mask of a raster layer, which
@@ -79,6 +78,12 @@ export abstract class VectorLayerBase extends Layer {
   private shown = true;
   /** @internal Called as the layer is shown or hidden (`setVisible`): the raster layers of its style follow it */
   readonly whenShown: (() => void)[] = [];
+  /** The style layers raising buildings (`fill-extrusion`), of those drawn */
+  private extrusions: readonly StyleLayer[] = [];
+  private raising = false;
+  /** @internal Called as the layer starts or stops raising buildings (`raisesBuildings`): the labels go up on the roofs
+   * or down to the ground */
+  readonly whenRaised: (() => void)[] = [];
   /** Whether the picking answers its features (`setPickable`) */
   private pickable = true;
   /** How many of its first style layers are drawn under the raster layers it is over (`setUnder`) */
@@ -158,6 +163,30 @@ export abstract class VectorLayerBase extends Layer {
   /** @internal A property was set: the style as changed made again when asked */
   protected propertiesChanged(): void {
     this.changedStyle = undefined;
+    this.followBuildings();
+  }
+
+  /** @internal Whether it shows raised buildings: the layer shown, and one of its `fill-extrusion` style layers too */
+  get raisesBuildings(): boolean {
+    return this.raising;
+  }
+
+  /** Works out whether it raises buildings after a change, and tells it when it differs. Only the few `fill-extrusion`
+   * layers are read: a paint property may be set at each frame */
+  private followBuildings(): void {
+    const raising =
+      this.shown &&
+      this.extrusions.some(({ id, layout }) => {
+        const { visibility } = { ...layout, ...this.propertiesSet(id).layout };
+
+        return visibility !== 'none';
+      });
+
+    if (raising === this.raising) return;
+    this.raising = raising;
+    this.whenRaised.forEach((follow) => {
+      follow();
+    });
   }
 
   /** @internal An error if the style, loaded, has no style layer `layer` drawn */
@@ -220,6 +249,8 @@ export abstract class VectorLayerBase extends Layer {
   setVectorStyle(style: VectorLayerStyleInput): void {
     this.style = style;
     this.changedStyle = undefined;
+    this.extrusions = style.layers.filter((layer) => layer.type === 'fill-extrusion');
+    this.followBuildings();
     if (this.id >= 0) this.sendStyle(this.map.engine, this.id);
     this.map.requestRender();
   }
@@ -268,9 +299,10 @@ export abstract class VectorLayerBase extends Layer {
     if (this.style && this.labels && symbols >= 0) engine.setVectorTileLabels(id, symbols, this.labels.spritePrefix);
   }
 
-  /** @internal Tile `key` failed to come: the engine asks for it again after a pause */
-  tileFailed(key: number): void {
-    if (this.id >= 0) this.map.engine.vectorTileFailed(this.id, key);
+  /** @internal Tile `key` failed to come: the engine asks for it again after a pause. Whether the map is to tell
+   * this failure */
+  tileFailed(key: number): boolean {
+    return this.id >= 0 && this.map.engine.vectorTileFailed(this.id, key);
   }
 
   /** @internal Tile `key` (or its styles alone, restyled), prepared by the workers: the engine uploads it on a coming
@@ -301,9 +333,17 @@ export abstract class VectorLayerBase extends Layer {
     };
   }
 
-  /** @internal Whether the layer is shown (`setVisible`) */
+  /** @internal Whether the layer is drawn: shown (`setVisible`), and its `VectorTiles` too */
   get visible(): boolean {
-    return this.shown;
+    return this.shown && this.groupVisible;
+  }
+
+  /** @internal What stands with it (its 3D buildings, its style's rasters) follows */
+  override setGroupVisible(visible: boolean): void {
+    super.setGroupVisible(visible);
+    this.whenShown.forEach((follow) => {
+      follow();
+    });
   }
 
   setVisible(visible: boolean): void {
@@ -312,6 +352,7 @@ export abstract class VectorLayerBase extends Layer {
     this.whenShown.forEach((follow) => {
       follow();
     });
+    this.followBuildings();
     this.map.requestRender();
   }
 

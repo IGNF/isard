@@ -239,7 +239,7 @@
       ]
     },
     "addRaster": {
-      "doc": "Raster tiles in Web Mercator, or in another `grid`; `url` holds {z}, {x} and {y} (or `{bbox}`, `{width}`,\n`{height}` for a WMS: `isard_layers::xyz::template`), and `{time}` for a series, replaced by `time` (the time\nshown, as the server takes it: `isard_layers::xyz::template::at_time`). `min_z`, `max_z`: its zooms (default\n0 and 19, or those its grid spans: `Grid::zooms`). `size`: side of the tiles' textures (256 by default);\n`loader`: draws each tile instead of fetching `url`, `(z, x, y, signal) => Promise<ImageBitmap |\nnull>`, an image of `size` × `size` (null: nothing there); `ground: false`: draped on 3D layers only; `grid`: the grid its tiles are in where it is\nnot Web Mercator's (`host::SourceGrid`), each Web Mercator tile and its polar caps planned from it, their source\ntiles fetched and drawn by the GPU; `blank`: the server's blank tiles, counted as no tile (three numbers each:\nbyte length, high and low words of the FNV-1a 64 of the bytes)",
+      "doc": "Raster tiles in Web Mercator, or in another `grid`; `url` holds {z}, {x} and {y} (or `{bbox}`, `{width}`,\n`{height}` for a WMS: `isard_layers::tile_template`), and `{time}` for a series, replaced by `time` (the time\nshown, as the server takes it: `isard_layers::tile_template::at_time`). `min_z`, `max_z`: its zooms (default\n0 and 19, or those its grid spans: `Grid::zooms`). `size`: side of the tiles' textures (256 by default);\n`loader`: draws each tile instead of fetching `url`, `(z, x, y, signal) => Promise<ImageBitmap |\nnull>`, an image of `size` × `size` (null: nothing there); `ground: false`: draped on 3D layers only; `grid`: the grid its tiles are in where it is\nnot Web Mercator's (`host::SourceGrid`), each Web Mercator tile and its polar caps planned from it, their source\ntiles fetched and drawn by the GPU; `blank`: the server's blank tiles, counted as no tile (three numbers each:\nbyte length, high and low words of the FNV-1a 64 of the bytes)",
       "params": [
         {
           "name": "url",
@@ -1065,7 +1065,7 @@
       "api": {
         "keywords": true
       },
-      "doc": "Camera, with the conventions of `MapLibre` (the methods take a `Partial<Camera>`: what is left out stays; in Python\nits fields are keywords, `m.fly_to(center, zoom=16)`). `py_default`: the Python widget's start view (`Map()`, all of\nFrance), not the TypeScript map's default",
+      "doc": "Camera, with the conventions of `MapLibre` (the methods take a `CameraTarget`: what is left out stays; in Python\nits fields are keywords, `m.fly_to(center, zoom=16)`). `py_default`: the Python widget's start view (`Map()`, all of\nFrance), not the TypeScript map's default",
       "fields": [
         {
           "api": {
@@ -1164,6 +1164,15 @@
       ],
       "kind": "struct",
       "name": "CameraCalibration"
+    },
+    {
+      "api": {
+        "alias": "[lon: number, lat: number] | { lng: number; lat: number } | { lon: number; lat: number }"
+      },
+      "doc": "The center a camera is asked for, in degrees: a pair, longitude first, or an object as `MapLibre`'s",
+      "fields": [],
+      "kind": "struct",
+      "name": "CameraCenter"
     },
     {
       "api": {
@@ -1290,7 +1299,7 @@
           "params": [
             {
               "api": {
-                "ts": "Partial<Camera>"
+                "ts": "CameraTarget"
               },
               "name": "camera",
               "type": "Camera"
@@ -1310,7 +1319,7 @@
           "params": [
             {
               "api": {
-                "ts": "Partial<Camera>"
+                "ts": "CameraMove"
               },
               "name": "camera",
               "type": "Camera"
@@ -1338,7 +1347,7 @@
           "params": [
             {
               "api": {
-                "ts": "Partial<Camera>"
+                "ts": "CameraMove"
               },
               "name": "camera",
               "type": "Camera"
@@ -1533,6 +1542,66 @@
         }
       ],
       "name": "CameraMethods"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "A camera to move to and how, in one object as `MapLibre`'s (`flyTo({ center, zoom, duration })`); the options are\nread there when they are not given apart. `curve` and `speed` are a flight's (`flyTo`)",
+      "fields": [
+        {
+          "api": {
+            "flatten": true
+          },
+          "doc": "",
+          "name": "target",
+          "type": "CameraTarget"
+        },
+        {
+          "api": {
+            "flatten": true
+          },
+          "doc": "",
+          "name": "flight",
+          "type": "FlyToOptions"
+        }
+      ],
+      "kind": "struct",
+      "name": "CameraMove"
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "The camera asked for: what is left out stays as it is",
+      "fields": [
+        {
+          "api": {},
+          "doc": "Where it looks (degrees)",
+          "name": "center",
+          "type": "Option<CameraCenter>"
+        },
+        {
+          "api": {},
+          "doc": "Zoom level",
+          "name": "zoom",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Degrees from straight down, 0 to the map's `maxPitch`",
+          "name": "pitch",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Degrees clockwise from north",
+          "name": "bearing",
+          "type": "Option<f64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "CameraTarget"
     },
     {
       "api": {
@@ -2418,6 +2487,30 @@
     },
     {
       "api": {
+        "interface": true
+      },
+      "doc": "The options of `map.addCustomLayer`",
+      "fields": [
+        {
+          "api": {
+            "flatten": true
+          },
+          "doc": "",
+          "name": "placement",
+          "type": "Placement"
+        },
+        {
+          "api": {},
+          "doc": "Shown (default true); `setVisible` after",
+          "name": "visible",
+          "type": "Option<bool>"
+        }
+      ],
+      "kind": "struct",
+      "name": "CustomLayerOptions"
+    },
+    {
+      "api": {
         "rename_all": "lowercase"
       },
       "doc": "What a clipping volume cuts",
@@ -2499,6 +2592,10 @@
           "name": "Sun"
         },
         {
+          "doc": "The map's time",
+          "name": "Time"
+        },
+        {
           "doc": "The quality settings",
           "name": "Quality"
         },
@@ -2575,7 +2672,7 @@
     {
       "api": {
         "interface": true,
-        "types": "cartography/raster.api.ts: RasterLayer"
+        "types": "generated/cartography/raster.ts: RasterLayer"
       },
       "doc": "A raster layer draped on a 3D layer's faces (3D Tiles, extrusions, a vector tiles layer's buildings, models), as\nCesium's imagery on 3D Tiles: each point of a face takes the raster's color where it stands (its longitude and\nlatitude, whatever its height)",
       "fields": [
@@ -2584,7 +2681,7 @@
             "required": true,
             "ts": "RasterLayer"
           },
-          "doc": "The raster layer, on the same map (with `ground: false`, on the 3D layers only)",
+          "doc": "The raster layer, on the same map (with `ground: false`, on the 3D layers only); hidden, it is off the 3D layers\ntoo",
           "name": "raster",
           "type": "Page"
         },
@@ -2666,10 +2763,10 @@
       "api": {
         "class": true,
         "component": "Effect",
-        "converters": "./effect.ts",
+        "converters": "map/effect.ts",
         "engine_add": "addEffect",
         "engine_remove": "removeEffect",
-        "file": "map/effect.api.ts",
+        "file": "map/effect.ts",
         "method": "addEffect",
         "options": "EffectOptions",
         "scene_object": true
@@ -2781,14 +2878,14 @@
       "api": {
         "base": "ExtrusionLayerBase",
         "class": true,
-        "converters": "./extrusions.ts",
+        "converters": "city/extrusions.ts",
         "deps": "map: GeoMap",
-        "file": "city/extrusions.api.ts",
+        "file": "city/extrusions.ts",
         "method": "addExtrusions",
         "options": "ExtrusionOptions",
         "rows": "polygons",
         "style": "ExtrusionStyle",
-        "types": "city/extrusions.ts: PolygonArrays, TileKey; networks/network.api.ts: NetworkLayer"
+        "types": "city/extrusions.ts: PolygonArrays, TileKey; generated/networks/network.ts: NetworkLayer"
       },
       "deps": [
         {
@@ -3190,7 +3287,7 @@
     },
     {
       "api": {
-        "file": "data/files.api.ts",
+        "file": "data/files.ts",
         "interface": true,
         "types": "data/files.ts: ShapefileParts"
       },
@@ -3268,7 +3365,7 @@
     },
     {
       "api": {
-        "file": "data/files.api.ts",
+        "file": "data/files.ts",
         "rename_all": "lowercase",
         "union": true
       },
@@ -3398,7 +3495,7 @@
             "setting": "style"
           },
           "async": false,
-          "doc": "Its style; a change gives some of it, the rest kept. Evaluated again feature by feature: restyling never\ntouches the geometry",
+          "doc": "Its style; a change gives some of it, the rest kept. Restyling never touches the geometry. It is evaluated again\nfeature by feature, unless only the opacity, the zooms, the visibility or the filter change: then the functions\nof its other fields are not called again",
           "export": "set_style",
           "flags": [],
           "name": "set_style",
@@ -4031,7 +4128,7 @@
         "deps": "map: GeoMap",
         "description": "flow",
         "engine_add": "addFlow",
-        "file": "weather/flow.api.ts",
+        "file": "weather/flow.ts",
         "map_layer": true,
         "method": "addFlow",
         "options": "FlowOptions",
@@ -4046,6 +4143,25 @@
       "doc": "Particles carried by a field of velocities (a wind's, a current's east and north components on a grid of longitudes\nand latitudes, m/s), their trails drawn on the globe and the relief, animated and colored by speed: wind maps,\ncurrents. Its fields are a model's hours, the one shown at its time the mix of the two around it",
       "kind": "class",
       "methods": [
+        {
+          "api": {
+            "default": "options.visible ?? true",
+            "engine": "setLayerVisible",
+            "setting": "visible"
+          },
+          "async": false,
+          "doc": "Shows the layer or hides it: hidden, it is not drawn, not picked and asks for no new tile; what it holds is kept",
+          "export": "set_visible",
+          "flags": [],
+          "name": "set_visible",
+          "params": [
+            {
+              "name": "visible",
+              "type": "bool"
+            }
+          ],
+          "returns": null
+        },
         {
           "api": {
             "engine": "setFlowFields",
@@ -4302,6 +4418,12 @@
           "doc": "Particles moving for each 100 × 100 CSS pixels of the view, the screen as dense at any zoom (default 60; at most\n`particles`)",
           "name": "density",
           "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Shown (default true); `setVisible` after",
+          "name": "visible",
+          "type": "Option<bool>"
         }
       ],
       "kind": "struct",
@@ -4584,7 +4706,7 @@
         {
           "api": {
             "flatten": true,
-            "ts": "Partial<Camera>"
+            "ts": "CameraTarget"
           },
           "doc": "The camera the map starts with, what it leaves out the default's",
           "name": "camera",
@@ -4626,7 +4748,7 @@
             "attribute": true,
             "ts": "Quality | 'auto'"
           },
-          "doc": "What the map draws less of on a device that cannot keep up (`setQuality`): `'high'` (the default) all of it;\n`'medium'` at most 1.5 device pixels a CSS pixel, the 3D Tiles coarser far away; `'low'` one device pixel a CSS\npixel, no sun's shadows, the 3D Tiles coarser still; `'auto'` high, a level lower each time the frames stay slow\nwhile the map moves (`'quality'` event)",
+          "doc": "What the map draws less of on a device that cannot keep up (`setQuality`): `'high'` (the default) all of it;\n`'medium'` at most 1.5 device pixels a CSS pixel, the 3D Tiles coarser far away; `'low'` one device pixel a CSS\npixel, no sun's shadows, the 3D Tiles coarser still; `'auto'` high, less while the frames of a move are slow (a\nweak device, a GPU busy with another application): its pixels first, the still map sharp again, then the levels\n(`'quality'` event); more again once they are fast",
           "name": "quality",
           "type": "Option<Page>"
         },
@@ -4683,7 +4805,7 @@
           "api": {
             "ts": "string | URL"
           },
-          "doc": "The folder isard's files are served from: every `isard_*_bg.wasm` of the package's `dist/wasm`, and its worker,\n`decoder.worker.js`. One option for a bundler that moves them, the `…Url` options below for each one. `isard/vite` sets it for the whole page; default next to the module",
+          "doc": "The folder isard's files are served from: every `isard_*_bg.wasm` of the package's `dist`, and its worker,\n`decoder.worker.js`. One option for a bundler that moves them, the `…Url` options below for each one. `isard/vite` sets it for the whole page; default next to the module",
           "name": "assets_url",
           "type": "Option<Page>"
         },
@@ -4761,7 +4883,7 @@
           "api": {
             "ts": "readonly DescribedLayer[]"
           },
-          "doc": "The layers added once the map is made, in this order, each by its type and the options of its `add…` method as\n`map.load` takes it (`{ type: 'raster', url }`, `{ type: 'lines', data, color }`, `{ type: 'pmtiles', url }`…):\nthe map's description in one object. A feature layer's `data` may be the URL of a GeoJSON file, downloaded first.\n`create` resolves with them added; each layer's `ready`, once it is drawn. An `id` keeps a layer across\n`map.setSpec`",
+          "doc": "The layers added once the map is made, in this order, each by its type and the options of its `add…` method as\n`map.load` takes it (`{ type: 'raster', url }`, `{ type: 'lines', data, color }`, `{ type: 'pmtiles', url }`…):\nthe map's description in one object. A feature layer's `data` may be the URL of a GeoJSON file, downloaded first.\n`create` resolves with them added, one that cannot be left out and told by the `error` event; each layer's\n`ready`, once it is drawn. An `id` keeps a layer across\n`map.setSpec`",
           "name": "layers",
           "type": "Option<Page>"
         },
@@ -5091,12 +5213,12 @@
     {
       "api": {
         "class": true,
-        "converters": "./ground.ts",
+        "converters": "relief/ground.ts",
         "creation": "groundCreation",
         "deps": "map: GeoMap",
         "description": "ground",
         "engine_add": "addGround",
-        "file": "relief/ground.api.ts",
+        "file": "relief/ground.ts",
         "map_layer": true,
         "method": "addGround",
         "options": "GroundOptions",
@@ -5216,7 +5338,7 @@
         },
         {
           "api": {
-            "default": "true",
+            "default": "options.visible ?? true",
             "engine": "setGroundVisible",
             "setting": "visible"
           },
@@ -5278,6 +5400,12 @@
           "doc": "Declared once, with their types: `setUniform` changes their values",
           "name": "uniforms",
           "type": "Option<BTreeMap<String, GroundUniform>>"
+        },
+        {
+          "api": {},
+          "doc": "Shown (default true); `setVisible` after",
+          "name": "visible",
+          "type": "Option<bool>"
         }
       ],
       "kind": "struct",
@@ -6110,7 +6238,7 @@
           "api": {
             "default": "'#000'"
           },
-          "doc": "CSS color: `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()` (default `#000`)",
+          "doc": "CSS color: `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()`, `hsl()`, a name (`red`) (default `#000`)",
           "name": "color",
           "type": "Styled<Color>"
         },
@@ -6155,6 +6283,66 @@
           "name": "Smooth"
         }
       ]
+    },
+    {
+      "api": {
+        "interface": true
+      },
+      "doc": "What 'error' tells: something the map could not load",
+      "fields": [
+        {
+          "api": {
+            "ts": "Error"
+          },
+          "doc": "The failure. The secrets of its URLs are left out: a password, the values of the query's parameters but those of\nthe OGC services and of the tiles",
+          "name": "error",
+          "type": "Page"
+        },
+        {
+          "api": {},
+          "doc": "Its message",
+          "name": "message",
+          "type": "String"
+        },
+        {
+          "api": {
+            "required": true,
+            "ts": "Layer | undefined"
+          },
+          "doc": "The layer it concerns, when it is on the map",
+          "name": "layer",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {
+            "required": true,
+            "ts": "string | undefined"
+          },
+          "doc": "For a layer of `create`'s `layers` left out: its `id` in the description, else its place (`'layers[2]'`)",
+          "name": "id",
+          "type": "Option<String>"
+        },
+        {
+          "api": {
+            "required": true,
+            "ts": "'terrain' | undefined"
+          },
+          "doc": "`'terrain'` for the relief",
+          "name": "source",
+          "type": "Option<String>"
+        },
+        {
+          "api": {
+            "required": true,
+            "ts": "string | undefined"
+          },
+          "doc": "The URL as it was given (a tile template, a tileset), its secrets left out",
+          "name": "url",
+          "type": "Option<String>"
+        }
+      ],
+      "kind": "struct",
+      "name": "MapErrorEvent"
     },
     {
       "api": {
@@ -6236,7 +6424,7 @@
           "api": {
             "ts": "{ quality: Quality }"
           },
-          "doc": "The map's quality changed, by `setQuality` or stepped down by `'auto'`",
+          "doc": "The map's quality changed, by `setQuality`, or a level down or up by `'auto'`",
           "fields": [
             {
               "api": {},
@@ -6291,6 +6479,18 @@
             }
           ],
           "name": "Leave"
+        },
+        {
+          "doc": "Something could not be loaded (a layer's tiles or file, the relief, a layer of `create`'s `layers`): once for a\nserver that is down, not at each tile nor retry. Without a listener, the console says it, as MapLibre's",
+          "fields": [
+            {
+              "api": {},
+              "doc": "",
+              "name": "0",
+              "type": "MapErrorEvent"
+            }
+          ],
+          "name": "Error"
         },
         {
           "doc": "The clipping volume moved or was sized by its handles (`ClipVolume.handles`): the volume now set",
@@ -6641,7 +6841,7 @@
     {
       "api": {
         "interface": true,
-        "types": "layers/layers.ts: Layer; wasm/isard_webgpu.js: NetworkStats, PointCloudStats, RasterLayerStats, Tiles3dStats"
+        "types": "layers/layers.ts: Layer; generated/wasm/isard_webgpu.js: NetworkStats, PointCloudStats, RasterLayerStats, Tiles3dStats"
       },
       "doc": "A layer as it was at the end of the report: its kind, its mean GPU time a frame (ms, where measured), the GPU\nmemory it holds (bytes) and its counters (its `stats()`, the raster layers' `GeoMap.stats`)",
       "fields": [
@@ -7011,7 +7211,7 @@
     },
     {
       "api": {
-        "file": "defense/provider.api.ts",
+        "file": "defense/provider.ts",
         "interface": true
       },
       "doc": "A military symbol's image as its provider drew it",
@@ -7120,15 +7320,15 @@
     {
       "api": {
         "class": true,
-        "converters": "./symbols.ts",
-        "file": "defense/symbols.api.ts",
+        "converters": "defense/symbols.ts",
+        "file": "defense/symbols.ts",
         "generics": "P = Properties",
-        "host": "addImage",
+        "host": "addImage, removeImage",
         "layer_group": "addMilitarySymbols",
         "options": "MilitarySymbolOptions",
         "placement": true,
         "prepare": "militaryIcons",
-        "types": "cartography/symbols.api.ts: SymbolLayer; data/features.ts: FeatureData, Styled; types.api.ts: Overlap; util/geojson.ts: Properties; defense/provider.api.ts: MilitarySymbolProvider"
+        "types": "generated/cartography/symbols.ts: SymbolLayer; data/features.ts: FeatureData, Styled; generated/types.ts: Overlap; util/geojson.ts: Properties; generated/defense/provider.ts: MilitarySymbolProvider"
       },
       "doc": "Points drawn as their military symbols (APP-6, MIL-STD-2525): their layer, its icons the images the provider drew\nfor their codes, placed as labels are (decluttered, standing at their height, their anchor on their point)",
       "kind": "class",
@@ -7316,12 +7516,12 @@
     {
       "api": {
         "class": true,
-        "converters": "./model-numbers.ts",
+        "converters": "city/model-numbers.ts",
         "creation": "modelFile",
         "deps": "map: GeoMap",
         "description": "models",
         "engine_add": "addModels",
-        "file": "city/models.api.ts",
+        "file": "city/models.ts",
         "map_layer": true,
         "method": "addModels",
         "options": "ModelOptions",
@@ -7336,6 +7536,26 @@
       "doc": "A model (glTF, COLLADA, IFC) drawn at positions, in one instanced draw; `pickFeature` gives the feature's index (an\nIFC model's element, with its properties)",
       "kind": "class",
       "methods": [
+        {
+          "api": {
+            "companion": "visibilityChanged",
+            "default": "options.visible ?? true",
+            "engine": "setLayerVisible",
+            "setting": "visible"
+          },
+          "async": false,
+          "doc": "Shows the layer or hides it: hidden, it is not drawn, not picked and asks for no new tile; what it holds is kept",
+          "export": "set_visible",
+          "flags": [],
+          "name": "set_visible",
+          "params": [
+            {
+              "name": "visible",
+              "type": "bool"
+            }
+          ],
+          "returns": null
+        },
         {
           "api": {
             "convert": "sendInstances",
@@ -7638,6 +7858,12 @@
           "doc": "A clip of its animations played (`setAnimation`); none: the model at rest",
           "name": "animation",
           "type": "Option<ModelAnimation>"
+        },
+        {
+          "api": {},
+          "doc": "Shown (default true); `setVisible` after",
+          "name": "visible",
+          "type": "Option<bool>"
         }
       ],
       "kind": "struct",
@@ -7702,16 +7928,16 @@
     {
       "api": {
         "class": true,
-        "converters": "./network.ts",
+        "converters": "networks/network.ts",
         "creation": "networkGeometry",
         "deps": "map: GeoMap",
         "description": "network",
         "engine_add": "addNetwork",
-        "file": "networks/network.api.ts",
+        "file": "networks/network.ts",
         "map_layer": true,
         "method": "addNetwork",
         "options": "NetworkOptions",
-        "types": "wasm/isard_webgpu.js: NetworkStats"
+        "types": "generated/wasm/isard_webgpu.js: NetworkStats"
       },
       "deps": [
         {
@@ -7722,6 +7948,25 @@
       "doc": "Line network colored by a value per node (travel time, water depth…); `setValues` recolors it in one texture\nupload",
       "kind": "class",
       "methods": [
+        {
+          "api": {
+            "default": "options.visible ?? true",
+            "engine": "setLayerVisible",
+            "setting": "visible"
+          },
+          "async": false,
+          "doc": "Shows the layer or hides it: hidden, it is not drawn, not picked and asks for no new tile; what it holds is kept",
+          "export": "set_visible",
+          "flags": [],
+          "name": "set_visible",
+          "params": [
+            {
+              "name": "visible",
+              "type": "bool"
+            }
+          ],
+          "returns": null
+        },
         {
           "api": {
             "engine": "setNetworkValues",
@@ -7868,6 +8113,12 @@
           "doc": "Width factor of each edge (default 1): rail lines wider than streets",
           "name": "edge_widths",
           "type": "Option<Page>"
+        },
+        {
+          "api": {},
+          "doc": "Shown (default true); `setVisible` after",
+          "name": "visible",
+          "type": "Option<bool>"
         },
         {
           "api": {
@@ -8295,6 +8546,12 @@
           "doc": "0 to 1 (default 1)",
           "name": "opacity",
           "type": "Option<f32>"
+        },
+        {
+          "api": {},
+          "doc": "Shown (default true); `setVisible` after",
+          "name": "visible",
+          "type": "Option<bool>"
         }
       ],
       "kind": "struct",
@@ -8377,14 +8634,14 @@
       "api": {
         "base": "PanoramasBase",
         "class": true,
-        "converters": "./panoramas.ts",
+        "converters": "imagery/panoramas.ts",
         "deps": "map: GeoMap",
         "engine_add": "addPanoramas",
-        "file": "imagery/panoramas.api.ts",
+        "file": "imagery/panoramas.ts",
         "map_layer": true,
         "method": "addPanoramas",
         "options": "PanoramaOptions",
-        "types": "imagery/module.api.ts: PanoramaPhoto"
+        "types": "generated/imagery/module.ts: PanoramaPhoto"
       },
       "deps": [
         {
@@ -8395,6 +8652,25 @@
       "doc": "Street-level panoramas projected onto the scene around the panorama shown: the oriented images of a vehicle's\ncameras around each of its positions (Stereopolis, the iTowns immersive examples: `url`, `orientationsUrl`,\n`calibrationUrl`), or 360° photos (`photos`, Panoramax's). Their files are read once added (`ready`), none shown\nuntil `show`, which projects one onto the scene around it, or `enter`, the walk from panorama to panorama at street\nlevel",
       "kind": "class",
       "methods": [
+        {
+          "api": {
+            "default": "options.visible ?? true",
+            "engine": "setLayerVisible",
+            "setting": "visible"
+          },
+          "async": false,
+          "doc": "Shows the layer or hides it: hidden, it is not drawn, not picked and asks for no new tile; what it holds is kept",
+          "export": "set_visible",
+          "flags": [],
+          "name": "set_visible",
+          "params": [
+            {
+              "name": "visible",
+              "type": "bool"
+            }
+          ],
+          "returns": null
+        },
         {
           "api": {
             "default": "1",
@@ -8498,7 +8774,7 @@
     {
       "api": {
         "interface": true,
-        "types": "imagery/module.api.ts: PhotoShape"
+        "types": "generated/imagery/module.ts: PhotoShape"
       },
       "doc": "The options of `GeoMap.addPhoto`: a photo standing where it was taken, facing its way, its surface's shape\n(`PhotoShape`: flat or 360°, field of view, height, distance) made by isard's Rust (`isard-layers::imagery::photo`)",
       "fields": [
@@ -8891,15 +9167,15 @@
     {
       "api": {
         "class": true,
-        "converters": "../geodesy/page-crs.ts",
+        "converters": "geodesy/page-crs.ts",
         "deps": "map: GeoMap",
         "description": "pointcloud",
         "engine_add": "addPointCloud",
-        "file": "lidar/pointclouds.api.ts",
+        "file": "lidar/pointclouds.ts",
         "map_layer": true,
         "method": "addPointCloud",
         "options": "PointCloudOptions",
-        "types": "geodesy/geodesy.api.ts: CrsLike; wasm/isard_webgpu.js: PointCloudStats, PointCloudInfo, PointCloudPoint"
+        "types": "generated/geodesy/geodesy.ts: CrsLike; generated/wasm/isard_webgpu.js: PointCloudStats, PointCloudInfo, PointCloudPoint"
       },
       "deps": [
         {
@@ -8910,6 +9186,25 @@
       "doc": "A point cloud: a COPC file (LAZ 1.4 with an octree, read by HTTP range requests, as the IGN distributes `LiDAR HD`),\nmany of them (a survey cut in tiles, opened as the camera moves: `files`, or a Virtual Point Cloud listing them,\n`.vpc`), an EPT or a Potree (1.x, 2.0). `pickFeature` gives a point's attributes. A 3D Tiles point cloud (`.pnts`,\nglTF points) is a 3D Tiles layer: `addTiles3d`",
       "kind": "class",
       "methods": [
+        {
+          "api": {
+            "default": "options.visible ?? true",
+            "engine": "setLayerVisible",
+            "setting": "visible"
+          },
+          "async": false,
+          "doc": "Shows the layer or hides it: hidden, it is not drawn, not picked and asks for no new tile; what it holds is kept",
+          "export": "set_visible",
+          "flags": [],
+          "name": "set_visible",
+          "params": [
+            {
+              "name": "visible",
+              "type": "bool"
+            }
+          ],
+          "returns": null
+        },
         {
           "api": {
             "default": "{ colorBy: options.colorBy, pointSize: options.pointSize ?? 2, maxPointSize: options.maxPointSize ?? 4, sizeMode: options.sizeMode ?? 'adaptive', shape: options.shape ?? 'circle', edl: options.edl ?? false, classifications: options.classifications ?? {}, elevationRange: options.elevationRange, elevationRamp: options.elevationRamp, intensityRange: options.intensityRange, maxScreenSpaceError: options.maxScreenSpaceError ?? 1.5, pointBudget: options.pointBudget ?? 3_000_000 }",
@@ -9056,6 +9351,12 @@
           "doc": "Requests a second at most: 8 by default for the Géoplateforme (data.geopf.fr allows 10) and a cloud cut in tiles,\nno limit elsewhere",
           "name": "requests_per_second",
           "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Shown (default true); `setVisible` after",
+          "name": "visible",
+          "type": "Option<bool>"
         },
         {
           "api": {
@@ -9318,14 +9619,14 @@
       "api": {
         "base": "ProjectedImageBase",
         "class": true,
-        "converters": "./scene-images.ts",
+        "converters": "imagery/scene-images.ts",
         "deps": "map: GeoMap",
         "engine_add": "addSceneImage",
-        "file": "imagery/projected-image.api.ts",
+        "file": "imagery/projected-image.ts",
         "map_layer": true,
         "method": "addProjectedImage",
         "options": "ProjectedImageOptions",
-        "types": "imagery/module.api.ts: ProjectorCamera"
+        "types": "generated/imagery/module.ts: ProjectorCamera"
       },
       "deps": [
         {
@@ -9336,6 +9637,25 @@
       "doc": "Throws a photo onto the scene from the camera that took it, as it saw it (an oblique aerial photo, a terrestrial\none, a historical survey over today's model): on the relief, the 3D Tiles, the extrusions and the models within its\nangles of view and its range, hidden where it does not see, as a video from a camera (`addVideo`). Several are laid\nin the order added, the last over the others. Shown once the photo is read (shrunk to 8192 pixels a side at most)",
       "kind": "class",
       "methods": [
+        {
+          "api": {
+            "default": "options.visible ?? true",
+            "engine": "setLayerVisible",
+            "setting": "visible"
+          },
+          "async": false,
+          "doc": "Shows the layer or hides it: hidden, it is not drawn, not picked and asks for no new tile; what it holds is kept",
+          "export": "set_visible",
+          "flags": [],
+          "name": "set_visible",
+          "params": [
+            {
+              "name": "visible",
+              "type": "bool"
+            }
+          ],
+          "returns": null
+        },
         {
           "api": {
             "convert": "sendCamera",
@@ -9430,6 +9750,12 @@
           "doc": "0 to 1 (default 1)",
           "name": "opacity",
           "type": "Option<f32>"
+        },
+        {
+          "api": {},
+          "doc": "Shown (default true); `setVisible` after",
+          "name": "visible",
+          "type": "Option<bool>"
         }
       ],
       "kind": "struct",
@@ -9765,16 +10091,16 @@
       "api": {
         "base": "RasterLayerBase",
         "class": true,
-        "converters": "./raster.ts",
+        "converters": "cartography/raster.ts",
         "credits": "attribution",
         "deps": "map: GeoMap",
         "description": "raster",
         "engine_add": "addRaster",
-        "file": "cartography/raster.api.ts",
+        "file": "cartography/raster.ts",
         "map_layer": true,
         "method": "addRaster",
         "options": "RasterOptions",
-        "types": "util/color.ts: Ramp; geodesy/geodesy.api.ts: CrsLike; cartography/raster.ts: EngineSource",
+        "types": "util/color.ts: Ramp; generated/geodesy/geodesy.ts: CrsLike; cartography/raster.ts: EngineSource",
         "values": "engineValues"
       },
       "deps": [
@@ -9786,6 +10112,25 @@
       "doc": "Raster tiles (basemaps, overlays): Web Mercator tiles of a URL, or reprojected from another `grid` (longitudes and\nlatitudes, Lambert-93, UTM…), a Cloud-Optimized GeoTIFF, a PMTiles archive or an MBTiles file, or tiles the\napplication draws (`loader`)",
       "kind": "class",
       "methods": [
+        {
+          "api": {
+            "default": "options.visible ?? true",
+            "engine": "setLayerVisible",
+            "setting": "visible"
+          },
+          "async": false,
+          "doc": "Shows the layer or hides it: hidden, it is not drawn, not picked and asks for no new tile; what it holds is\nkept. A raster layer it masks (`RasterTilesMask`) is still masked, its tiles still loaded for it; a 3D layer it\nis draped on (`Drape`) shows without it",
+          "export": "set_visible",
+          "flags": [],
+          "name": "set_visible",
+          "params": [
+            {
+              "name": "visible",
+              "type": "bool"
+            }
+          ],
+          "returns": null
+        },
         {
           "api": {
             "convert": "sendStyle",
@@ -10041,6 +10386,12 @@
           "doc": "Follows the map's time (`setTime`, `play`): `{time}` in `url` replaced by the time it shows, its tiles of the time\nbefore drawn until those of the new one replace them",
           "name": "time",
           "type": "Option<RasterTime>"
+        },
+        {
+          "api": {},
+          "doc": "Shown (default true); `setVisible` after",
+          "name": "visible",
+          "type": "Option<bool>"
         }
       ],
       "kind": "struct",
@@ -10071,7 +10422,7 @@
     {
       "api": {
         "interface": true,
-        "types": "cartography/raster.api.ts: RasterLayer"
+        "types": "generated/cartography/raster.ts: RasterLayer"
       },
       "doc": "A raster layer shown where another one's tiles are (`RasterMask`)",
       "fields": [
@@ -10079,7 +10430,7 @@
           "api": {
             "ts": "RasterLayer"
           },
-          "doc": "Another raster layer of the map: shown where its tiles are opaque; or, with `range`, by its altitudes. Read at\nthe other layer's own levels, its own mask counted; nothing is shown where the other layer has no tile loaded",
+          "doc": "Another raster layer of the map: shown where its tiles are opaque; or, with `range`, by its altitudes. Read at\nthe other layer's own levels, its own mask counted; nothing is shown where the other layer has no tile loaded.\nThe other layer hidden (`setVisible(false)`) still masks, its tiles loaded for that",
           "name": "raster",
           "type": "Page"
         },
@@ -10501,12 +10852,12 @@
     {
       "api": {
         "class": true,
-        "converters": "./shader.ts",
+        "converters": "layers/shader.ts",
         "creation": "shaderCreation",
         "deps": "map: GeoMap",
         "description": "shader",
         "engine_add": "addShaderLayer",
-        "file": "layers/shader.api.ts",
+        "file": "layers/shader.ts",
         "map_layer": true,
         "method": "addShaderLayer",
         "options": "ShaderLayerOptions",
@@ -10697,7 +11048,7 @@
         },
         {
           "api": {
-            "default": "true",
+            "default": "options.visible ?? true",
             "engine": "setShaderVisible",
             "setting": "visible"
           },
@@ -10817,6 +11168,12 @@
           "doc": "The textures the code reads, by their names in it: `setTexture` creates or replaces one",
           "name": "textures",
           "type": "Option<BTreeMap<String, GroundTexture>>"
+        },
+        {
+          "api": {},
+          "doc": "Shown (default true); `setVisible` after",
+          "name": "visible",
+          "type": "Option<bool>"
         }
       ],
       "kind": "struct",
@@ -10998,6 +11355,12 @@
           "doc": "0 to 1",
           "name": "opacity",
           "type": "Option<f32>"
+        },
+        {
+          "api": {},
+          "doc": "Shown (default true); `setVisible` after",
+          "name": "visible",
+          "type": "Option<bool>"
         }
       ],
       "kind": "struct",
@@ -11052,7 +11415,7 @@
         "deps": "map: GeoMap",
         "description": "streetWind",
         "engine_add": "addStreetWind",
-        "file": "weather/street-wind.api.ts",
+        "file": "weather/street-wind.ts",
         "map_layer": true,
         "method": "addStreetWind",
         "options": "StreetWindOptions",
@@ -11067,6 +11430,25 @@
       "doc": "The wind through a city's streets around the view, as particles at street level between the buildings of a vector\nbasemap: the air goes round the blocks and faster through the narrow streets (a potential flow round the buildings'\nfootprints, without wake). The square of streets around the view is solved on a decoding worker from street level\n(`minZoom`) and again once the view leaves its middle; a new wind far away (`setWind`) turns the flow at once,\nnothing solved again. `ready` resolves once the first square is shown",
       "kind": "class",
       "methods": [
+        {
+          "api": {
+            "default": "options.visible ?? true",
+            "engine": "setLayerVisible",
+            "setting": "visible"
+          },
+          "async": false,
+          "doc": "Shows the layer or hides it: hidden, it is not drawn, not picked and asks for no new tile; what it holds is kept",
+          "export": "set_visible",
+          "flags": [],
+          "name": "set_visible",
+          "params": [
+            {
+              "name": "visible",
+              "type": "bool"
+            }
+          ],
+          "returns": null
+        },
         {
           "api": {
             "default": "options.wind ?? [3, 2]",
@@ -11288,6 +11670,12 @@
           "doc": "Particles moving for each 100 × 100 CSS pixels of the view, the screen as dense at any zoom (default 60; at most\n`particles`)",
           "name": "density",
           "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Shown (default true); `setVisible` after",
+          "name": "visible",
+          "type": "Option<bool>"
         }
       ],
       "kind": "struct",
@@ -11410,9 +11798,9 @@
       "api": {
         "base": "SymbolLayerBase",
         "class": true,
-        "converters": "./symbols.ts",
+        "converters": "cartography/symbols.ts",
         "deps": "map: GeoMap",
-        "file": "cartography/symbols.api.ts",
+        "file": "cartography/symbols.ts",
         "method": "addSymbols",
         "options": "SymbolOptions",
         "rows": "points",
@@ -11908,10 +12296,10 @@
       "api": {
         "class": true,
         "data": "graphic: TacticalGraphic",
-        "file": "defense/graphics.api.ts",
+        "file": "defense/graphics.ts",
         "layer_group": "addTacticalGraphics",
         "options": "TacticalGraphicsOptions",
-        "types": "cartography/symbols.api.ts: SymbolLayer; data/features.api.ts: FillLayer, LineLayer; defense/module.api.ts: TacticalGraphic, TacticalProperties"
+        "types": "generated/cartography/symbols.ts: SymbolLayer; generated/data/features.ts: FillLayer, LineLayer; generated/defense/module.ts: TacticalGraphic, TacticalProperties"
       },
       "doc": "Tactical graphics (`tacticalGraphic`, `mergeTactical`) on the map: their arrows filled, their lines in their\ncolors (dashed when planned), their labels in their colors on a white halo",
       "kind": "class",
@@ -12645,16 +13033,16 @@
       "api": {
         "base": "Tiles3dLayerBase",
         "class": true,
-        "converters": "./tiles3d.ts",
+        "converters": "city/tiles3d.ts",
         "deps": "map: GeoMap",
         "description": "tiles3d",
         "engine_add": "addTiles3d",
-        "file": "city/tiles3d.api.ts",
+        "file": "city/tiles3d.ts",
         "map_layer": true,
         "method": "addTiles3d",
         "options": "Tiles3dOptions",
         "python": "description",
-        "types": "wasm/isard_webgpu.js: Tiles3dStats",
+        "types": "generated/wasm/isard_webgpu.js: Tiles3dStats",
         "values": "engineValues"
       },
       "deps": [
@@ -12666,6 +13054,25 @@
       "doc": "Textured meshes in 3D Tiles (photogrammetry, buildings), drawn with depth over the basemap",
       "kind": "class",
       "methods": [
+        {
+          "api": {
+            "default": "options.visible ?? true",
+            "engine": "setLayerVisible",
+            "setting": "visible"
+          },
+          "async": false,
+          "doc": "Shows the layer or hides it: hidden, it is not drawn, not picked and asks for no new tile; what it holds is kept",
+          "export": "set_visible",
+          "flags": [],
+          "name": "set_visible",
+          "params": [
+            {
+              "name": "visible",
+              "type": "bool"
+            }
+          ],
+          "returns": null
+        },
         {
           "api": {
             "default": "{ maxScreenSpaceError: options.maxScreenSpaceError ?? 16, opacity: options.opacity ?? 1, pointSize: options.pointSize, color: options.color, featureColor: options.featureColor, time: options.time }",
@@ -12942,6 +13349,12 @@
           "doc": "A raster layer draped on its meshes (`setDrape`): an ortho or a solar potential on the roofs",
           "name": "drape",
           "type": "Option<Drape>"
+        },
+        {
+          "api": {},
+          "doc": "Shown (default true); `setVisible` after",
+          "name": "visible",
+          "type": "Option<bool>"
         }
       ],
       "kind": "struct",
@@ -13873,6 +14286,49 @@
     },
     {
       "api": {
+        "interface": true,
+        "types": "style/style.ts: Style"
+      },
+      "doc": "The options of `map.vectorTiles`",
+      "fields": [
+        {
+          "api": {
+            "ts": "string | Style"
+          },
+          "doc": "A style URL or object (default OpenFreeMap's Positron)",
+          "name": "style",
+          "type": "Option<Page>"
+        },
+        {
+          "api": {},
+          "doc": "Workers preparing the tiles (default cores - 1, 1 to 4). The vector tiles of a map share its workers (and the\nsource tiles they keep); another count gives these tiles workers of their own",
+          "name": "workers",
+          "type": "Option<f64>"
+        },
+        {
+          "api": {},
+          "doc": "Credits of the tiles, shown while its vector layers are on the map (default: OpenFreeMap's for its styles, the\nIGN's for PLAN.IGN's)",
+          "name": "attribution",
+          "type": "Option<String>"
+        },
+        {
+          "api": {},
+          "doc": "Its layers shown (default true); `setVisible` after",
+          "name": "visible",
+          "type": "Option<bool>"
+        },
+        {
+          "api": {},
+          "doc": "@internal The style's `fill-extrusion` layers drawn as flat fills in their color: the map's basemap, a backdrop",
+          "name": "flat_buildings",
+          "type": "Option<bool>"
+        }
+      ],
+      "kind": "struct",
+      "name": "VectorTilesOptions"
+    },
+    {
+      "api": {
         "options": true
       },
       "doc": "What `VectorTiles.vectors` takes: which style layers are drawn and how, its buildings",
@@ -13955,14 +14411,14 @@
       "api": {
         "base": "VideoBase",
         "class": true,
-        "converters": "./scene-images.ts",
+        "converters": "imagery/scene-images.ts",
         "deps": "map: GeoMap",
         "engine_add": "addSceneImage",
-        "file": "imagery/video.api.ts",
+        "file": "imagery/video.ts",
         "map_layer": true,
         "method": "addVideo",
         "options": "VideoOptions",
-        "types": "imagery/module.api.ts: ProjectorCamera, KlvFrame; imagery/scene-images.ts: QuadCorners"
+        "types": "generated/imagery/module.ts: ProjectorCamera, KlvFrame; imagery/scene-images.ts: QuadCorners"
       },
       "deps": [
         {
@@ -13973,6 +14429,25 @@
       "doc": "A video in the scene. From a `camera`, thrown onto the scene as it saw it (a street camera's stream on the buildings\nit sees, a drone's video on the relief, each frame from its camera of the video's KLV metadata: `klv`): on the\nrelief, the 3D Tiles, the extrusions and the models within its angles of view and its range, hidden where it does\nnot see: the relief within its range is loaded for it, wherever the view is (a camera off screen); the extrusions,\n3D Tiles and models hide only as the map loaded them for its view. On `corners`, laid on a quad in space (a screen,\na façade), hidden behind what stands before it. Its frames are copied as they come; its `element` is played,\npaused and sought as any video",
       "kind": "class",
       "methods": [
+        {
+          "api": {
+            "default": "options.visible ?? true",
+            "engine": "setLayerVisible",
+            "setting": "visible"
+          },
+          "async": false,
+          "doc": "Shows the layer or hides it: hidden, it is not drawn, not picked and asks for no new tile; what it holds is kept",
+          "export": "set_visible",
+          "flags": [],
+          "name": "set_visible",
+          "params": [
+            {
+              "name": "visible",
+              "type": "bool"
+            }
+          ],
+          "returns": null
+        },
         {
           "api": {
             "companion": "klvBytesChanged",
@@ -14120,6 +14595,12 @@
           "doc": "0 to 1 (default 1)",
           "name": "opacity",
           "type": "Option<f32>"
+        },
+        {
+          "api": {},
+          "doc": "Shown (default true); `setVisible` after",
+          "name": "visible",
+          "type": "Option<bool>"
         }
       ],
       "kind": "struct",
@@ -14356,9 +14837,9 @@
       "api": {
         "base": "VolumeLayerBase",
         "class": true,
-        "converters": "./volumes.ts",
+        "converters": "city/volumes.ts",
         "deps": "map: GeoMap",
-        "file": "city/volumes.api.ts",
+        "file": "city/volumes.ts",
         "method": "addVolumes",
         "options": "VolumeOptions",
         "rows": "polygons",
@@ -15589,7 +16070,7 @@
         "function": true,
         "internal": true,
         "module": "map",
-        "returns": "import('../services/services.api.ts').TileMatrixSet | undefined"
+        "returns": "import('../services/services.ts').TileMatrixSet | undefined"
       },
       "async": false,
       "doc": "The Géoplateforme's Lambert-93 tile matrix set `name` of 5 or 10 cm (`2154_10cm_6_20`), as `addRaster`'s `grid`\ntakes it (`TileMatrixSet`); undefined for another set. Made as a plain object, not through JSON: the map module\nstays without `serde_json` (`scripts/build/size.ts`)",
@@ -15765,7 +16246,7 @@
     {
       "api": {
         "callback": "MilitarySymbolProvider",
-        "file": "defense/provider.api.ts"
+        "file": "defense/provider.ts"
       },
       "async": false,
       "doc": "The application's military symbols, the contract \"SIDC → image\": the image of the symbol `sidc` (15 letters or 20\ndigits), `size` pixels across its frame, with its `fields` beside its code (`uniqueDesignation`,\n`higherFormation`… as the provider names them). Undefined for a code it does not draw: the symbol is absent.\nAsked once per symbol a layer shows, the image kept among the map's. `milsymbolProvider` makes one of milsymbol",

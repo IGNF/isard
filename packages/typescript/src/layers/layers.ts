@@ -1,8 +1,8 @@
 /** The base of the handles of the layers added to a map: its id in the engine, created again after a device
  * loss with the same handle; its companions, its place, its removal */
 
+import type { Engine } from '../generated/wasm/isard_webgpu.js';
 import type { Drape, LayerHost } from '../types.ts';
-import type { Engine } from '../wasm/isard_webgpu.js';
 
 /** How often a layer's wait asks the engine again (`Layer.until`), ms: a few frames */
 const WAIT_STEP_MS = 100;
@@ -25,7 +25,8 @@ export abstract class Layer {
 
   #ready: Promise<void> | undefined;
 
-  /** Resolves once the map has drawn the layer, what it shows in view loaded (the map idle after it was added) */
+  /** Resolves once the map has drawn the layer, what it shows in view loaded (the map idle after it was added); rejects
+   * when the GPU was lost and no new device given: the map draws nothing more */
   get ready(): Promise<void> {
     this.#ready ??= this.map.whenIdle();
 
@@ -36,6 +37,37 @@ export abstract class Layer {
   attach(engine: Engine): void {
     this.#id = -1;
     this.#id = this.create(engine);
+    if (!this.#groupVisible) engine.setLayerGroupVisible(this.#id, false);
+  }
+
+  /** @internal Made again in its engine, in the place of the one there, which stays if its creation fails */
+  protected recreate(): void {
+    const old = this.#id;
+
+    try {
+      this.attach(this.map.engine);
+    } catch (error) {
+      this.#id = old;
+      throw error;
+    }
+    this.map.replaceLayer(this, old);
+  }
+
+  /** The group it is made by is shown (`setGroupVisible`) */
+  #groupVisible = true;
+
+  /** @internal Shows or hides it with the group it is made by (`VectorTiles.setVisible`): drawn when both it and its
+   * group are shown, its own visibility (`setVisible`) kept */
+  setGroupVisible(visible: boolean): void {
+    if (visible === this.#groupVisible) return;
+    this.#groupVisible = visible;
+    if (this.#id >= 0) this.map.engine.setLayerGroupVisible(this.#id, visible);
+    this.map.requestRender();
+  }
+
+  /** @internal */
+  protected get groupVisible(): boolean {
+    return this.#groupVisible;
   }
 
   /** @internal Forgets its id in an engine that is gone (before the layers are created in a new one) */
@@ -49,8 +81,20 @@ export abstract class Layer {
   /** @internal The map's quality changed (`GeoMap.setQuality`): what it draws by it sent again */
   qualityChanged(): void {}
 
-  /** @internal The layer is removed or its map destroyed: frees what it holds outside the engine */
-  dispose(): void {}
+  /** @internal Whether `given` changes nothing of the values kept (`setStyle`): each one the number, the text or the
+   * boolean kept already. No frame then, as MapLibre's `setPaintProperty`: a 'render' listener setting the same opacity
+   * leaves the map at rest. A function, a list or an object is a change: what it reads or holds may be another now */
+  protected unchanged(kept: object, given: object): boolean {
+    const values = Object.entries(given) as [string, unknown][];
+
+    return (
+      values.length > 0 &&
+      values.every(
+        ([name, value]) =>
+          name in kept && typeof value !== 'object' && typeof value !== 'function' && value === Reflect.get(kept, name),
+      )
+    );
+  }
 
   /** @internal */
   protected abstract create(engine: Engine): number;
@@ -75,6 +119,29 @@ export abstract class Layer {
     }
   }
 
+  /** @internal Sends the settings of the layer just added to the engine as `id`: one refused, it is taken off again */
+  protected withSettings(engine: Engine, id: number, send: () => void): number {
+    try {
+      send();
+    } catch (error) {
+      engine.removeLayer(id);
+      throw error;
+    }
+
+    return id;
+  }
+
+  /** Shows the layer or hides it: hidden, it is not drawn, not picked and asks for no new tile; what it holds is kept */
+  abstract setVisible(visible: boolean): void;
+
+  /** @internal The layer was shown or hidden: its companions with it, for a layer whose companions are more of itself (a
+   * basemap's conifers with its trees) */
+  protected visibilityChanged(visible: boolean): void {
+    this.companions.forEach((c) => {
+      c.setVisible(visible);
+    });
+  }
+
   /** @internal Layers drawn with this one, removed and moved with it (the conifers of a basemap's trees) */
   readonly companions: Layer[] = [];
 
@@ -83,12 +150,13 @@ export abstract class Layer {
    * their symbol layer */
   worksFor: Layer | undefined;
 
-  /** @internal What stops once the layer is removed (a vector tiles' layer following the view) */
+  /** @internal What stops, or is freed outside the engine, once the layer is removed or its map destroyed (a vector
+   * tiles' layer following the view, a video playing): run by `end` */
   readonly whenRemoved: (() => void)[] = [];
 
   #removed = false;
 
-  /** Whether the layer was removed (`remove`) */
+  /** Whether the layer was removed (`remove`), or its map destroyed */
   get removed(): boolean {
     return this.#removed;
   }
@@ -102,10 +170,22 @@ export abstract class Layer {
     this.companions.forEach((c) => {
       c.remove();
     });
+    this.end();
+    this.map.requestRender();
+  }
+
+  /** @internal The layer's end, removed or its map destroyed: what it started stops, once */
+  end(): void {
+    this.#removed = true;
     this.whenRemoved.splice(0).forEach((stop) => {
       stop();
     });
-    this.map.requestRender();
+  }
+
+  /** @internal Its features by the numbers that answer a pick asked now, kept as they are: other data may come before
+   * the answer. Undefined for a layer whose features are read when the answer comes (`featureAt`) */
+  numbering(): ((index: number) => object | undefined) | undefined {
+    return undefined;
   }
 
   /** @internal The layer and its companions, theirs too: what moves together */
@@ -119,6 +199,19 @@ export abstract class Layer {
     this.map.moveLayers(this.group, other);
   }
 }
+
+/** @internal The layers `option` names, checked: a layer's id in Python or in a description is not the layer */
+export const layersGiven = (option: string, layers: readonly Layer[]): readonly Layer[] => {
+  const other = layers.findIndex((layer) => typeof layer?.id !== 'number');
+
+  if (other >= 0) {
+    throw new TypeError(
+      `isard: ${option}: the layers themselves expected (what add… returned), "${layers[other]}" given`,
+    );
+  }
+
+  return layers;
+};
 
 /** @internal Sends the raster draped on 3D layer `id` (3D Tiles, extrusions): none until its raster is on the map */
 export const sendDrape = (engine: Engine, id: number, drape: Drape | undefined): void => {

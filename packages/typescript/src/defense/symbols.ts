@@ -1,15 +1,16 @@
 /**
- * The military symbols' images (`addMilitarySymbols`, `defense/symbols.api.ts`), the page's side: the application's
- * provider called for the images the layer misses, each handed to the map's images. Which images are missing, their
- * names, the size asked and each feature's icon are the defense module's (`isard-layers::defense::symbol_images`).
+ * The military symbols' images (`addMilitarySymbols`, `generated/defense/symbols.ts`), the page's side: the
+ * application's provider called for the images the layer misses, each handed to the map's images, and removed from
+ * them once no symbol has it. Which images are missing or no longer used, their names, the size asked and each
+ * feature's icon are the defense module's (`isard-layers::defense::symbol_images`).
  */
 
 import { type FeatureData, featuresOf } from '../data/features.ts';
+import type { MilitarySymbolOptions } from '../generated/defense/symbols.ts';
+import { MilitarySymbolImages } from '../generated/wasm/isard_defense.js';
 import type { GeoMap } from '../map.ts';
 import { listOf, styleValues } from '../style/values.ts';
-import { MilitarySymbolImages } from '../wasm/isard_defense.js';
 import { defenseModule } from './module.ts';
-import type { MilitarySymbolOptions } from './symbols.api.ts';
 
 /** A feature's icon in the symbols' layer: its image among the map's (empty: none), its offset in CSS pixels */
 export interface MilitaryIcon {
@@ -28,14 +29,21 @@ interface MilitarySymbolRequest {
 }
 
 /** The icons of a layer of military symbols: `of(data)` asks the provider for the images not asked yet, adds them to
- * the map's and gives each feature's icon; `release()` once the layer is removed */
+ * the map's and gives each feature's icon, the images no feature has any more removed; `release()` once the layer is
+ * removed */
 export const militaryIcons = <P>(
-  map: Pick<GeoMap, 'addImage'>,
+  map: Pick<GeoMap, 'addImage' | 'removeImage'>,
   options: MilitarySymbolOptions<P>,
 ): { of(data: FeatureData<P>): MilitaryIcon[]; release(): void } => {
   defenseModule();
 
   const images = new MilitarySymbolImages();
+  let released = false;
+  const remove = (names: string[]) => {
+    names.forEach((name) => {
+      map.removeImage(name);
+    });
+  };
 
   return {
     of: (data) => {
@@ -62,8 +70,19 @@ export const militaryIcons = <P>(
         images.keep(key, image.width, image.height, image.anchorX, image.anchorY);
       });
 
-      return JSON.parse(images.icons(symbols, options.size));
+      const icons: MilitaryIcon[] = JSON.parse(images.icons(symbols, options.size));
+
+      // Once the layer has its new data: an image removed that its icons still name would have it labelled twice
+      queueMicrotask(() => {
+        if (!released) remove(images.forgetUnused());
+      });
+
+      return icons;
     },
-    release: () => images.free(),
+    release: () => {
+      released = true;
+      remove(images.forgetAll());
+      images.free();
+    },
   };
 };

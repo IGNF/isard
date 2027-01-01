@@ -6,7 +6,12 @@
  */
 
 import type { Priority } from '../decoding/tasks.ts';
-import initNitf, { __wbg_reset_state, readNitfTile, setRequestHeaders, setUrlCheck } from '../wasm/isard_nitf.js';
+import initNitf, {
+  __wbg_reset_state,
+  readNitfTile,
+  setRequestHeaders,
+  setUrlCheck,
+} from '../generated/wasm/isard_nitf.js';
 import { moduleBeside } from './module-beside.ts';
 
 /** The NITF module, loaded once, with the page's request rules */

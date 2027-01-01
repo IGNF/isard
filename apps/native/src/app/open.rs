@@ -20,13 +20,15 @@ use isard_layers::fields::layer::{FlowLayer, PARTICLES, TRAIL};
 use isard_layers::fields::street_wind::StreetWindLayer;
 use isard_layers::layered_map::host::LayersHost;
 use isard_layers::lidar::layer::{PointCloudCrs, PointCloudLayer, own_or_built_in};
-use isard_layers::vector_tiles::known_styles::basemap_style;
+use isard_layers::maplibre_style::known_styles::basemap_style;
 use isard_layers::xyz::grid::Grid;
 use isard_layers::xyz::layer::{RasterOptions, UNCLIPPED};
-use isard_layers::xyz::native::{Images, Native, set_images, set_network};
+use isard_layers::xyz::native::{Native, set_network};
 use isard_map::camera::MAX_PITCH;
+use isard_map::map::failures::LayerFailures;
+use isard_system::native::images::{Images, set_images};
 use isard_system::native::threads::Threads;
-use isard_system::native::{Network, block_on, cache_folder};
+use isard_system::native::{Network, Thread, block_on, cache_folder};
 use std::cell::Cell;
 use std::io::{Read as _, Seek as _, SeekFrom};
 use std::rc::Rc;
@@ -335,7 +337,8 @@ fn add_street_wind(
     wake: &Wake,
 ) -> Result<(), String> {
     let threads = street_wind_threads(http.clone(), wake)?;
-    let mut layer = StreetWindLayer::new(FlowLayer::new(map.gpu(), PARTICLES, TRAIL)?);
+    let failures = LayerFailures::new(map.map_view.failures.clone(), map.map_view.layered.map.layers.next_id());
+    let mut layer = StreetWindLayer::new(FlowLayer::new(map.gpu(), PARTICLES, TRAIL)?, failures);
     let tasks = &mut map.map_view.layered.street_wind_tasks;
 
     tasks.set_host(Box::new(threads));
@@ -498,7 +501,11 @@ fn street_wind_threads(http: Network, wake: &Wake) -> Result<Threads<()>, String
         2,
         "isard street wind",
         |_| Ok(()),
-        move |input, ()| block_on(isard_layers::fields::street_wind::download_and_solve(&http, input)),
+        move |input, ()| {
+            block_on(isard_layers::fields::street_wind::download_and_solve(
+                &http, &Thread, input,
+            ))
+        },
         wake,
     )
     .map_err(|e| e.to_string())

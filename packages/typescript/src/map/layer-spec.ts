@@ -1,15 +1,15 @@
 /** A layer described by its type and options, as an application's configuration gives it, and the map adding it. */
 
-import type { RasterLayer } from '../cartography/raster.api.ts';
 import type { VectorTiles } from '../cartography/vectortiles.ts';
+import type { RasterLayer } from '../generated/cartography/raster.ts';
+import { type FeatureLayerType, isFeatureLayerSpec } from '../generated/map/feature-layers.ts';
+import { addSpec, type LayerSpec } from '../generated/map/layer-descriptions.ts';
+import type { ArchiveOptions, GeoPackageOptions, NitfOptions } from '../generated/types.ts';
 import type { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
-import type { ArchiveOptions, GeoPackageOptions, NitfOptions } from '../types.api.ts';
 import type { PhotoOptions } from '../types.ts';
 import { fetchOk } from '../util/fetch.ts';
 import { type FeatureData, isFeatureData } from '../util/geojson.ts';
-import { type FeatureLayerType, isFeatureLayerSpec } from './feature-layers.api.ts';
-import { addSpec, type LayerSpec } from './layer-descriptions.api.ts';
 
 /** The layers read from a file or a server before they are added: `map.load` waits for them (`addPmtiles`,
  * `addMbtiles`, `addGeoPackage`, `addNitf`, `addPhoto`) */
@@ -115,14 +115,26 @@ export const loadSpec = async (
 
 /** Adds the layers a description lists, in its order (the first under the others): their data downloaded all at once
  * first, a file read by several of them once, then each added, an archive's or a file's waited for in turn */
-export const loadAll = async (map: GeoMap, specs: readonly LayerDescription[]): Promise<Loaded[]> => {
+export const loadAll = async (
+  map: GeoMap,
+  specs: readonly LayerDescription[],
+  failed: (error: unknown, place: number) => void,
+): Promise<(Loaded | undefined)[]> => {
   const downloads: Downloads = new Map();
-  const ready = await Promise.all(
-    specs.map(async (spec) => (byUrl(spec) ? { ...spec, data: await downloaded(spec.data, downloads) } : spec)),
-  );
-  const loaded: Loaded[] = [];
+  const loaded: (Loaded | undefined)[] = [];
 
-  for (const spec of ready) loaded.push(await loadSpec(map, spec));
+  // All asked at once; one that fails is told below, at its layer's place
+  specs.forEach((spec) => {
+    if (byUrl(spec)) downloaded(spec.data, downloads).catch(() => undefined);
+  });
+  for (const [place, spec] of specs.entries()) {
+    try {
+      loaded.push(await loadSpec(map, spec, downloads));
+    } catch (error) {
+      failed(error, place);
+      loaded.push(undefined);
+    }
+  }
 
   return loaded;
 };

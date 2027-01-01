@@ -1,15 +1,16 @@
-/** Public types of the `isard` package: those declared in Rust (`types.api.ts`), and the two only TypeScript can say, a
- * type over another's fields (`Filled`) and what the page's layers ask of their map (`LayerHost`) */
+/** Public types of the `isard` package: those declared in Rust (`generated/types.ts`), and the two only TypeScript can
+ * say, a type over another's fields (`Filled`) and what the page's layers ask of their map (`LayerHost`) */
 
 import type { GeometryKind } from './data/columns.ts';
 import type { FeatureFileRead, FeatureFileSource } from './data/files.ts';
+import type { QualitySettings } from './generated/map/module.ts';
+import type { Engine } from './generated/wasm/isard_webgpu.js';
 import type { Layer } from './layers/layers.ts';
 import type { Clock } from './map/clock.ts';
-import type { QualitySettings } from './map/module.api.ts';
-import type { Engine } from './wasm/isard_webgpu.js';
+import type { FailedSource, SayFailure } from './map/failures.ts';
 
+export type * from './generated/types.ts';
 export type { LonLat } from './geodesy/lon-lat.ts';
-export type * from './types.api.ts';
 
 /** An object of options with every one of them given (a getter's answer, the defaults filled in) */
 export type Filled<T> = { [K in keyof T]-?: Exclude<T[K], undefined> };
@@ -30,6 +31,11 @@ export interface LayerHost {
   readonly clock: Clock;
   /** Whether the map draws in the page's frame `now` (`targetFrameRate`): the layers' own animations step in those only */
   frameDue(now: number): boolean;
+  /** Runs `run` as the next frame is about to be drawn, once however often it is given until then; at once during an
+   * immersive session, whose frames are not the page's */
+  beforeNextFrame(run: () => void): void;
+  /** Tells that something could not be loaded (`GeoMap.failed`) */
+  failed(error: unknown, what?: FailedSource, say?: SayFailure): void;
   /** Work the map waits on before it is idle (`GeoMap.track`) */
   track<T>(work: Promise<T>): Promise<T>;
   /** What its quality draws (`GeoMap.setQuality`) */

@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { photoModel } from '../../src/imagery/module.api.ts';
-import { panoramaxPhoto, panoramaxPicture } from '../../src/imagery/panoramax.api.ts';
+import { photoModel } from '../../src/generated/imagery/module.ts';
+import { panoramaxPhoto, panoramaxPicture } from '../../src/generated/imagery/panoramax.ts';
 import { PANORAMAX_API, panoramaxStyle } from '../../src/imagery/panoramax.ts';
 
 const originalFetch = globalThis.fetch;

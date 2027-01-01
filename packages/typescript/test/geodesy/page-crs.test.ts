@@ -1,6 +1,6 @@
 /** The page's own CRS for a point cloud's file (the engine reads its WKT, the page gives the CRS a code names) */
 import { describe, expect, test } from 'bun:test';
-import { lambertConformalConic, registerCrs } from '../../src/geodesy/geodesy.api.ts';
+import { lambertConformalConic, registerCrs } from '../../src/generated/geodesy/geodesy.ts';
 import { pageCrs } from '../../src/geodesy/page-crs.ts';
 
 describe("the page's CRS for a file", () => {

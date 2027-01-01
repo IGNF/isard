@@ -4,12 +4,14 @@
  */
 
 import { TaskPool } from './decoding/task-pool.ts';
-import { qualitySettings } from './map/module.api.ts';
-import type { GeoMapOptions } from './types.ts';
+import { qualitySettings } from './generated/map/module.ts';
+import type { MapModel } from './generated/wasm/isard_map.js';
+import type { Camera, Engine } from './generated/wasm/isard_webgpu.js';
+import type { LonLat } from './geodesy/lon-lat.ts';
+import type { CameraCenter, CameraTarget, GeoMapOptions } from './types.ts';
 import { absoluteUrl } from './util/absolute-url.ts';
 import { compileModule } from './util/compile.ts';
 import { touchScreen } from './util/device.ts';
-import type { Camera, Engine } from './wasm/isard_webgpu.js';
 
 /** The class of the engine: made asynchronously, its device asked for (it has no constructor); its statics */
 export type EngineClass = Pick<typeof Engine, 'customMatrix' | 'geoidHeight'> & {
@@ -18,7 +20,7 @@ export type EngineClass = Pick<typeof Engine, 'customMatrix' | 'geoidHeight'> & 
 
 /** The engine loaded: its compiled module, its class, and the module's calls that need no engine (a map's device may be
  * lost meanwhile) */
-export type Bindings = Omit<typeof import('./wasm/isard_webgpu.js'), 'Engine'> & {
+export type Bindings = Omit<typeof import('./generated/wasm/isard_webgpu.js'), 'Engine'> & {
   module: WebAssembly.Module;
   Engine: EngineClass;
 };
@@ -64,38 +66,41 @@ export const forgetEngines = (): void => {
   compiled = undefined;
 };
 
-/** The files a map loads at run time, next to the module unless given elsewhere */
-export type AssetFile =
-  | 'isard_webgpu_bg.wasm'
-  | 'isard_points_bg.wasm'
-  | 'isard_potree_bg.wasm'
-  | 'isard_tiles3d_bg.wasm'
-  | 'isard_sog_bg.wasm'
-  | 'isard_draco_bg.wasm'
-  | 'isard_ktx2_bg.wasm'
-  | 'isard_collada_bg.wasm'
-  | 'isard_ifc_bg.wasm'
-  | 'isard_vector_tiles_bg.wasm'
-  | 'isard_archives_bg.wasm'
-  | 'isard_nitf_bg.wasm'
-  | 'isard_regrid_bg.wasm'
-  | 'isard_grid_bg.wasm'
-  | 'isard_coordinate_grids_bg.wasm'
-  | 'isard_report_bg.wasm'
-  | 'isard_services_bg.wasm'
-  | 'decoder.worker.js'
-  | 'decoder.page.js';
+/** The files a map loads at run time, next to the module unless given elsewhere. Each URL is written out: a bundler
+ * finds the files to serve by reading `new URL('…', import.meta.url)` in the source, which a name made at run time would
+ * hide from it */
+const FILES = {
+  // The modules: written by `bun scripts/lint/wasm-modules.ts --write` from scripts/build/modules.ts
+  'isard_webgpu_bg.wasm': () => new URL('./isard_webgpu_bg.wasm', import.meta.url),
+  'isard_points_bg.wasm': () => new URL('./isard_points_bg.wasm', import.meta.url),
+  'isard_potree_bg.wasm': () => new URL('./isard_potree_bg.wasm', import.meta.url),
+  'isard_tiles3d_bg.wasm': () => new URL('./isard_tiles3d_bg.wasm', import.meta.url),
+  'isard_sog_bg.wasm': () => new URL('./isard_sog_bg.wasm', import.meta.url),
+  'isard_draco_bg.wasm': () => new URL('./isard_draco_bg.wasm', import.meta.url),
+  'isard_ktx2_bg.wasm': () => new URL('./isard_ktx2_bg.wasm', import.meta.url),
+  'isard_collada_bg.wasm': () => new URL('./isard_collada_bg.wasm', import.meta.url),
+  'isard_ifc_bg.wasm': () => new URL('./isard_ifc_bg.wasm', import.meta.url),
+  'isard_vector_tiles_bg.wasm': () => new URL('./isard_vector_tiles_bg.wasm', import.meta.url),
+  'isard_archives_bg.wasm': () => new URL('./isard_archives_bg.wasm', import.meta.url),
+  'isard_regrid_bg.wasm': () => new URL('./isard_regrid_bg.wasm', import.meta.url),
+  'isard_nitf_bg.wasm': () => new URL('./isard_nitf_bg.wasm', import.meta.url),
+  'isard_grid_bg.wasm': () => new URL('./isard_grid_bg.wasm', import.meta.url),
+  'isard_coordinate_grids_bg.wasm': () => new URL('./isard_coordinate_grids_bg.wasm', import.meta.url),
+  'isard_report_bg.wasm': () => new URL('./isard_report_bg.wasm', import.meta.url),
+  'isard_services_bg.wasm': () => new URL('./isard_services_bg.wasm', import.meta.url),
+  // The modules: end
+  'decoder.worker.js': () => new URL('./decoder.worker.js', import.meta.url),
+  'decoder.page.js': () => new URL('./decoder.page.js', import.meta.url),
+};
+
+/** A file of `FILES` */
+export type AssetFile = keyof typeof FILES;
 
 /** The folder the assets are served from for the whole page, as `isard/vite` sets it; undefined: next to the module */
 const pageAssets = (): string | undefined => {
   const url: unknown = Reflect.get(globalThis, 'isardAssetsUrl');
 
   return typeof url === 'string' ? url : undefined;
-};
-
-/** A file `assetUrl` does not name: TypeScript refuses the call as soon as `AssetFile` has one more */
-const unknownFile = (file: never): never => {
-  throw new Error(`isard: ${String(file)} is not a file of isard`);
 };
 
 /**
@@ -117,50 +122,8 @@ export const assetUrl = (
 
     return new URL(file, base ? new URL(dir, base) : dir);
   }
-  // Each URL written out: a bundler finds the files to serve by reading `new URL('…', import.meta.url)` in the source,
-  // which a name made at run time would hide from it
-  switch (file) {
-    case 'isard_webgpu_bg.wasm':
-      return new URL('./isard_webgpu_bg.wasm', import.meta.url);
-    case 'isard_points_bg.wasm':
-      return new URL('./isard_points_bg.wasm', import.meta.url);
-    case 'isard_potree_bg.wasm':
-      return new URL('./isard_potree_bg.wasm', import.meta.url);
-    case 'isard_tiles3d_bg.wasm':
-      return new URL('./isard_tiles3d_bg.wasm', import.meta.url);
-    case 'isard_sog_bg.wasm':
-      return new URL('./isard_sog_bg.wasm', import.meta.url);
-    case 'isard_draco_bg.wasm':
-      return new URL('./isard_draco_bg.wasm', import.meta.url);
-    case 'isard_ktx2_bg.wasm':
-      return new URL('./isard_ktx2_bg.wasm', import.meta.url);
-    case 'isard_collada_bg.wasm':
-      return new URL('./isard_collada_bg.wasm', import.meta.url);
-    case 'isard_ifc_bg.wasm':
-      return new URL('./isard_ifc_bg.wasm', import.meta.url);
-    case 'isard_vector_tiles_bg.wasm':
-      return new URL('./isard_vector_tiles_bg.wasm', import.meta.url);
-    case 'isard_archives_bg.wasm':
-      return new URL('./isard_archives_bg.wasm', import.meta.url);
-    case 'isard_nitf_bg.wasm':
-      return new URL('./isard_nitf_bg.wasm', import.meta.url);
-    case 'isard_regrid_bg.wasm':
-      return new URL('./isard_regrid_bg.wasm', import.meta.url);
-    case 'isard_grid_bg.wasm':
-      return new URL('./isard_grid_bg.wasm', import.meta.url);
-    case 'isard_coordinate_grids_bg.wasm':
-      return new URL('./isard_coordinate_grids_bg.wasm', import.meta.url);
-    case 'isard_report_bg.wasm':
-      return new URL('./isard_report_bg.wasm', import.meta.url);
-    case 'isard_services_bg.wasm':
-      return new URL('./isard_services_bg.wasm', import.meta.url);
-    case 'decoder.worker.js':
-      return new URL('./decoder.worker.js', import.meta.url);
-    case 'decoder.page.js':
-      return new URL('./decoder.page.js', import.meta.url);
-    default:
-      return unknownFile(file);
-  }
+
+  return FILES[file]();
 };
 
 /** Where the engine is loaded from: the option, the assets' folder, or next to the module */
@@ -199,7 +162,7 @@ export const loadEngine = (url: string | URL): Promise<Bindings> => {
 
   const loading = (async () => {
     // The bindings by dynamic import: an application bundles them with the engine's first map
-    const [module, bindings] = await Promise.all([compileEngine(url), import('./wasm/isard_webgpu.js')]);
+    const [module, bindings] = await Promise.all([compileEngine(url), import('./generated/wasm/isard_webgpu.js')]);
 
     await bindings.default({ module_or_path: module });
 
@@ -282,22 +245,6 @@ export const gridUrl = (options: Pick<GeoMapOptions, 'gridWasmUrl' | 'assetsUrl'
   return absoluteUrl(url);
 };
 
-/** Where the page loads the coordinate grids module from (`isard_coordinate_grids_bg.wasm`: the MGRS grid's and a
- * CRS grid's lines and labels), with the first grid: in `assetsUrl`, or next to the module */
-export const coordinateGridsUrl = (options: Pick<GeoMapOptions, 'assetsUrl'>): string | URL =>
-  assetUrl('isard_coordinate_grids_bg.wasm', undefined, options.assetsUrl);
-
-/** Where the page loads the report module from (`isard_report_bg.wasm`: the reading of what `GeoMap.report` recorded),
- * with the first report: in `assetsUrl`, or next to the module */
-export const reportUrl = (options: Pick<GeoMapOptions, 'assetsUrl'>): string | URL =>
-  assetUrl('isard_report_bg.wasm', undefined, options.assetsUrl);
-
-/** Where the page loads the services module from (`isard_services_bg.wasm`: the requests of geocoding, routes,
- * altitudes and catalogs written, their answers read), with the first service asked: in `assetsUrl`, or next to the
- * module */
-export const servicesUrl = (options: Pick<GeoMapOptions, 'assetsUrl'>): string | URL =>
-  assetUrl('isard_services_bg.wasm', undefined, options.assetsUrl);
-
 /** Default size of a pool of workers: cores - 1, 1 to `most` (4 by default, fewer at a lower quality) */
 export const defaultWorkerCount = (most = 4): number => {
   return Math.min(most, Math.max(1, (typeof navigator !== 'undefined' ? navigator.hardwareConcurrency || 2 : 2) - 1));
@@ -365,38 +312,63 @@ export const startTaskPool = (
     tiles?.keptMegabytes,
   );
 
+/** An object of a module in the place of one that is gone: every method a no-op returning undefined, but `answers` */
+const standIn = <T extends object>(answers: Partial<T>): T =>
+  new Proxy(
+    {},
+    {
+      // `then`: not a promise, an `async` function may return it
+      get: (_, name) => (name === 'then' ? undefined : (Reflect.get(answers, name) ?? (() => undefined))),
+    },
+  ) as T;
+
+/** A center as the engine reads it: a pair, or MapLibre's `{ lng, lat }` and `{ lon, lat }` */
+export const pairOf = (center: CameraCenter): LonLat => {
+  const pair: LonLat = Array.isArray(center) ? center : ['lng' in center ? center.lng : center.lon, center.lat];
+
+  // Refused as the engine does: kept, the next engine would refuse it in the middle of the map's return
+  if (!pair.every(Number.isFinite)) {
+    throw new Error('isard: center: [longitude, latitude] or { lng, lat } expected, in degrees');
+  }
+
+  return pair;
+};
+
 /** The engine of a map that has none, destroyed or while its device is lost: every method a no-op returning
  * undefined, but the camera (the last one set: the next engine takes it) and the answers their callers read at once,
  * empty: a method whose result is indexed or walked without a test needs its own here */
 export const destroyedEngine = (camera: Camera): Engine => {
   const state = { camera };
-  const answers: Partial<Engine> = {
+
+  return standIn<Engine>({
+    camera: () => state.camera,
+    // What it leaves out (or gives undefined) kept, as the engine's `setCamera`
+    setCamera: ({ center, ...angles }: CameraTarget) => {
+      const given = Object.entries(angles).filter(([, value]) => value !== undefined);
+
+      state.camera = { ...state.camera, ...Object.fromEntries(given), ...(center && { center: pairOf(center) }) };
+    },
     bounds: () => [-180, -85, 180, 85],
     memory: () => new Float64Array(),
     gpuTimings: () => new Float64Array(),
     stats: () => [],
     // What stands behind the camera: a `Panel` hides
     localMatrix: () => new Float32Array(16),
-  };
+  });
+};
 
-  return new Proxy(
-    {},
-    {
-      get: (_, name) => {
-        // Not a promise: an `async` function may return it
-        if (name === 'then') return undefined;
-        if (name === 'camera') return () => state.camera;
-        if (name === 'setCamera') {
-          // What it leaves out (or gives undefined) kept, as the engine's `setCamera`
-          return (camera: Partial<Camera>) => {
-            const given = Object.entries(camera).filter(([, value]) => value !== undefined);
+/** The map kept across the engines (`MapModel`) once its map is destroyed: its time, its clock and its quality as they
+ * were, every change without effect */
+export const destroyedModel = (model: MapModel): MapModel => {
+  const [time, clock, quality] = [model.timeMs(), model.clock(), model.quality()];
 
-            state.camera = { ...state.camera, ...Object.fromEntries(given) };
-          };
-        }
-
-        return Reflect.get(answers, name) ?? (() => undefined);
-      },
-    },
-  ) as Engine;
+  return standIn<MapModel>({
+    time: () => new Date(time),
+    timeMs: () => time,
+    clock: () => clock,
+    playing: () => false,
+    quality: () => quality,
+    ids: () => new Uint32Array(),
+    sunLight: () => new Float64Array(),
+  });
 };

@@ -152,7 +152,7 @@ impl Engine {
         let cameras: Vec<CameraCalibration> = serde_json::from_str(cameras)
             .map_err(|e| crate::host::Error::from(format!("panorama cameras: {e}").as_str()))?;
         let memory = &*self.shared.memory;
-        let Some((_, layer)) = self.map_view.layered.map.layers.iter_mut().find(|(i, _)| *i == id) else {
+        let Some(layer) = self.map_view.layered.map.layers.by_id_mut(id) else {
             return Ok(());
         };
         let Some(set) = layer.as_any_mut().and_then(|layer| layer.downcast_mut::<PanoramaSet>()) else {
@@ -206,7 +206,7 @@ impl Engine {
     pub fn set_scene_image_place(&mut self, id: u32, place: &str) -> Result<(), crate::host::Error> {
         let place = page_place(place)?;
         let memory = &*self.shared.memory;
-        let Some((_, layer)) = self.map_view.layered.map.layers.iter_mut().find(|(i, _)| *i == id) else {
+        let Some(layer) = self.map_view.layered.map.layers.by_id_mut(id) else {
             return Ok(());
         };
         let Some(image) = layer.as_any_mut().and_then(|layer| layer.downcast_mut::<SceneImage>()) else {
@@ -272,14 +272,7 @@ impl Engine {
     pub fn set_panorama_image(&mut self, id: u32, index: usize, image: crate::host::GivenImage) {
         let image = crate::host::Image::from(image);
         // The set found in the layers directly, the GPU's memory borrowed beside it
-        let set = self
-            .map_view
-            .layered
-            .map
-            .layers
-            .iter_mut()
-            .filter(|(i, _)| *i == id)
-            .find_map(|(_, layer)| layer.as_any_mut()?.downcast_mut::<PanoramaSet>());
+        let set = self.map_view.layered.map.layers.layer_of_mut::<PanoramaSet>(id);
         let Some(set) = set else {
             image.close();
             return;
@@ -304,7 +297,7 @@ impl Engine {
     /// vertical field of view takes it from the image's width and height, and is then placed again
     fn copy_scene_image(&mut self, id: u32, source: isard_rhi::memory::ImageSource<'_>, size: (u32, u32)) {
         let memory = &*self.shared.memory;
-        let Some((_, layer)) = self.map_view.layered.map.layers.iter_mut().find(|(i, _)| *i == id) else {
+        let Some(layer) = self.map_view.layered.map.layers.by_id_mut(id) else {
             return;
         };
         let Some(image) = layer.as_any_mut().and_then(|layer| layer.downcast_mut::<SceneImage>()) else {

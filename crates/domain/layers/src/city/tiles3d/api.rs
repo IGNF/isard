@@ -1,8 +1,8 @@
 //! The 3D Tiles layer of the public API (`map.addTiles3d`), declared once for every binding: its options, its settings,
 //! its questions to the engine and the waits on it, `addSplats`, and the IGN's Bâtiments 3D ready-made (`Batiments3d`).
 //! Never compiled: wasm-facade reads it (`wasm-facade.toml`), isard's TypeScript target writes the class from it
-//! (`city/tiles3d.api.ts`) over its hand-written base (`city/tiles3d.ts`: the error scaled by the map's quality, the
-//! features' colors at the map's time), which also holds its converters.
+//! (`generated/city/tiles3d.ts`) over its hand-written base (`city/tiles3d.ts`: the error scaled by the map's quality,
+//! the features' colors at the map's time), which also holds its converters.
 
 /// Textured meshes in 3D Tiles (photogrammetry, buildings), drawn with depth over the basemap
 #[api(
@@ -16,11 +16,15 @@
     engine_add = "addTiles3d",
     base = "Tiles3dLayerBase",
     values = "engineValues",
-    file = "city/tiles3d.api.ts",
-    converters = "./tiles3d.ts",
-    types = "wasm/isard_webgpu.js: Tiles3dStats"
+    file = "city/tiles3d.ts",
+    converters = "city/tiles3d.ts",
+    types = "generated/wasm/isard_webgpu.js: Tiles3dStats"
 )]
 impl Tiles3dLayer {
+    /// Shows the layer or hides it: hidden, it is not drawn, not picked and asks for no new tile; what it holds is kept
+    #[api(setting = "visible", engine = "setLayerVisible", default = "options.visible ?? true")]
+    fn set_visible(visible: bool) {}
+
     /// How its tiles are refined and drawn; a change gives some of it, the rest kept. Its features are colored again
     /// only when `featureColor` or `time` change: every tile asks for its colors then
     #[api(
@@ -130,6 +134,8 @@ pub struct Tiles3dOptions {
     /// A raster layer draped on its meshes (`setDrape`): an ortho or a solar potential on the roofs
     #[api(ts = "Drape | undefined")]
     pub drape: Option<Drape>,
+    /// Shown (default true); `setVisible` after
+    pub visible: Option<bool>,
 }
 
 /// How a 3D Tiles layer's tiles are refined and drawn (`Tiles3dLayer.setStyle`)

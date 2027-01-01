@@ -55,9 +55,24 @@ of (`GeoMapOptions.quality`, `map.setQuality`, `<IsardMap quality>`):
 | `'medium'` | at most 1.5 a CSS pixel | yes | 1.5 times coarser | up to 3 times the screen center's distance |
 | `'low'` | one a CSS pixel | none (the sun's light and the night stay) | 2.5 times coarser | up to 3 times the screen center's distance |
 
-`'auto'` starts high and steps a level down each time the frames of a move stay slower than some 40 a second for a
-couple of seconds (a slow load does not count: the map was still), telling it by the `'quality'` event; it never steps
-up by itself (at the display's rate, a fast frame tells nothing of what a finer level would cost). A high-density
+`'auto'` keeps a moving map fluid by itself, on a weak device or beside a game that takes the GPU. It reads the time
+between the frames of a move (WebGPU does not say that the GPU is busy) and aims at 60 frames a second:
+
+- **Slow frames** (under some 45 a second over half a second) lower the pixels first: 2, 1.5, 1 or 0.75 a CSS pixel, as
+  few as the frames ask for. Only a moving map is drawn so: standing still, it is sharp again after 200 ms, before
+  `'idle'`. The next move starts with the pixels of the last one.
+- **Still slow** with the fewest pixels, it goes down to `'medium'`, then `'low'`, for the shadows and the detail. When
+  it is the page's main thread that is slow, fewer pixels do not help: the levels go down at once, the pixels stay.
+- **Fast frames** bring everything back a step at a time, the levels first. Each step up is a try: a fast frame does not
+  say what more pixels would cost. The first try comes after 3 seconds; one that fails goes back at once and
+  the next waits twice as long, up to a minute.
+- **Nothing helps** (a slow page, a display kept at 30 frames a second to save the battery): all of it is drawn again.
+
+The `'quality'` event tells the changes of level, not those of the pixels. At rest `'auto'` draws the device's pixels
+whatever its level. A map that moves without its camera (models along their paths, a flow) is not
+adapted: `targetFrameRate` is for it.
+
+A high-density
 screen draws four times the pixels of its CSS size; the sun's shadows draw the solid scene twice more (the sun's map,
 the camera's depth): those two are where a weak GPU gains the most. A tilted view of a city holds its vector tiles out to
 the horizon, each one its whole detail over square kilometres and mostly above the screen's top edge: stopping them at
@@ -72,7 +87,7 @@ quality, its buildings and circles as geometry; the quality changes what the tab
 
 ```ts
 const map = await GeoMap.create(element, { quality: 'auto' });
-map.on('quality', ({ quality }) => console.log('drawing less:', quality));
+map.on('quality', ({ quality }) => console.log('level:', quality));
 ```
 
 ### Frame rate
@@ -186,7 +201,7 @@ Rust functions of the WebAssembly by name.
 
 ## The benchmark of the repository
 
-`bun run dev`, then open http://127.0.0.1:5180/bench/ (or the "Benchmark" link of the demo), pick a scene and press
+`bun run build:bench && bun scripts/dev/serve.ts`, then open http://127.0.0.1:5180/bench/ (or the "Benchmark" link of the demo), pick a scene and press
 **Run the benchmark**; or from the command line, `bun run build:bench`, then `bun run bench <scene>`. The same scenario
 plays with each engine in turn, in a 1280 × 800 frame. Each result names the version that ran, read from the engine:
 

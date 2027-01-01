@@ -12,22 +12,22 @@ import { geometriesOf } from '../data/mixed-geometries.ts';
 import { projectedCrs } from '../data/reproject.ts';
 import { moduleUrl } from '../decoding/task-modules.ts';
 import { vectorTilesUrl } from '../engine-loader.ts';
-import { type CrsLike, forwardMany, getCrs, inverseMany } from '../geodesy/geodesy.api.ts';
-import { prepareGeodesy } from '../geodesy/module.ts';
-import { crsOfWkt } from '../geodesy/wkt.ts';
-import type { GeoMap } from '../map.ts';
-import type { TileMatrix } from '../services/services.api.ts';
-import type { GeoPackageContent, GeoPackageOptions } from '../types.api.ts';
-import { absoluteUrl } from '../util/absolute-url.ts';
+import type { RasterLayer } from '../generated/cartography/raster.ts';
+import { type CrsLike, forwardMany, getCrs, inverseMany } from '../generated/geodesy/geodesy.ts';
+import type { TileMatrix } from '../generated/services/services.ts';
+import type { GeoPackageContent, GeoPackageOptions } from '../generated/types.ts';
 import {
   describeGeoPackageElevations,
   geoPackageContents,
   geoPackageFeatures,
   geoPackageSrs,
   geoPackageTiles,
-} from '../wasm/isard_archives.js';
+} from '../generated/wasm/isard_archives.js';
+import { prepareGeodesy } from '../geodesy/module.ts';
+import { crsOfWkt } from '../geodesy/wkt.ts';
+import type { GeoMap } from '../map.ts';
+import { absoluteUrl } from '../util/absolute-url.ts';
 import { withArchives } from './archives.ts';
-import type { RasterLayer } from './raster.api.ts';
 
 /** A GeoPackage read in place */
 export interface GeoPackage {

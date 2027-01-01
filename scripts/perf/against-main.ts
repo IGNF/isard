@@ -23,8 +23,9 @@
  *
  * 1. The lock every measure on the machine takes (`scripts/shared/measure-lock.ts`), waited for while another runs.
  * 2. A quiet machine: it refuses while a build runs (`BUILDS`), and stops, unless `--force`, while
- *    a game is played (`GAMES`, over `IDLE_GAME_CPU`: a launcher left open is not) or the 1-minute load average is over `maxLoad`. Checked again before each measure: one
- *    started meanwhile voids the numbers, and it stops.
+ *    a game is played (`GAMES`, over `IDLE_GAME_CPU`: a launcher left open is not), a laptop runs on its battery
+ *    (`onBattery`) or the 1-minute load average is over `maxLoad`. The game and the battery are checked again before
+ *    each measure: what changed meanwhile voids the numbers, and it stops.
  * 3. Main built apart: a worktree of origin/main (fetched) in `$TMPDIR/isard-perf/main`, out of the repository (the
  *    IDE does not index it), `bun install --frozen-lockfile` and `bun run build` there, its Cargo target beside it.
  *    The commit built is kept in `main.built`: reused while main has not moved, built again when it has. The checkout
@@ -53,9 +54,9 @@
  * - The exit code says whether the measure was taken, not its verdict: 0 with a WORSE row too, 1 when an example gave no
  *   number, a page threw or a build failed.
  */
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { cpus, homedir, loadavg, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { $ } from 'bun';
 import { readArgs } from '../shared/args.ts';
 import { takeMeasureLock } from '../shared/measure-lock.ts';
@@ -366,6 +367,13 @@ export const loadThreshold = (option: string | undefined): number | undefined =>
   return load > 0 ? load : Number.NaN;
 };
 
+/**
+ * Whether `pmset -g batt` says the machine draws from its battery. A low battery can halve the frame rate from one run
+ * to the next (seen at 10 %: 60, then 30 frames per second, on main as on the branch), which reads as a slower branch.
+ * No answer (Linux, a Mac without a battery) is not a battery.
+ */
+export const onBattery = (pmset: string): boolean => pmset.includes("drawing from 'Battery Power'");
+
 const CACHE = join(tmpdir(), 'isard-perf');
 const MAIN = join(CACHE, 'main');
 const STAMP = join(CACHE, 'main.built');
@@ -393,8 +401,8 @@ const fail = (message: string): never => {
 };
 
 /**
- * Builds and games running now: a build always stops, a game or a load over `load` unless
- * forced (`games` false: building only, what a game does not spoil)
+ * Builds and games running now, and the power: a build always stops, a game, the battery or a load over `load` unless
+ * forced (`games` false: building only, what a game or the battery does not spoil)
  */
 const checkQuiet = async (
   when: string,
@@ -405,9 +413,11 @@ const checkQuiet = async (
   const short = (c: string) => (c.length > 100 ? `${c.slice(0, 100)}…` : c);
   const listed = (processes: string[]) => processes.map((c) => `\n    ${short(c)}`).join('');
   const now = loadavg()[0] ?? 0;
+  const power = watched ? await $`pmset -g batt`.nothrow().quiet().text() : '';
   const building = builds.length ? [`a build runs (never forced):${listed(builds)}`] : [];
   const busy = [
     ...(watched && games.length ? [`a game runs (the GPU and the cores taken):${listed(games)}`] : []),
+    ...(onBattery(power) ? ['the machine runs on its battery (plug it in: a low battery halves the frame rate)'] : []),
     ...(load !== undefined && now > load
       ? [`the 1-minute load average is ${now.toFixed(1)}, over ${load} (the performance cores)`]
       : []),
@@ -468,7 +478,11 @@ const prepareMain = async (root: string, kind: string, base = 'origin/main') => 
   const wanted = `${commit} ${kind}`;
 
   mkdirSync(CACHE, { recursive: true });
-  if (existsSync(MAIN) && (await $`git -C ${MAIN} rev-parse --git-dir`.nothrow().quiet()).exitCode !== 0) {
+  // Another repository around it, or none, would answer git in its place: only a worktree of its own is reused, since
+  // what it holds is thrown away below
+  const top = await $`git -C ${MAIN} rev-parse --show-toplevel`.nothrow().quiet();
+
+  if (existsSync(MAIN) && top.stdout.toString().trim() !== join(realpathSync(CACHE), basename(MAIN))) {
     rmSync(MAIN, { recursive: true, force: true });
   }
   if (!existsSync(MAIN)) {
@@ -487,9 +501,10 @@ const prepareMain = async (root: string, kind: string, base = 'origin/main') => 
     console.log(`\nmain ${commit.slice(0, 10)} already built (${kind}) in ${MAIN}`);
   } else {
     rmSync(STAMP, { force: true });
-    // The facade files generated for another commit are ignored by git, so the checkout leaves them: one a class this
-    // commit does not have would fail its typecheck. The build generates this commit's own again
-    await step(['git', 'clean', '-fX', '--', 'packages/typescript/src/**/*.api.ts'], MAIN);
+    // The files generated for another commit are not in git, so the checkout leaves them: one of a class this commit
+    // does not have, or in a folder it no longer ignores, would fail its typecheck. The build generates this commit's
+    // own
+    await step(['git', 'clean', '-fdx', '--', 'packages/typescript/src'], MAIN);
     await step(['bun', 'install', '--frozen-lockfile'], MAIN);
     await step(['bun', 'run', 'build'], MAIN, {
       CARGO_TARGET_DIR: join(MAIN, 'target'),

@@ -1,9 +1,9 @@
 /** Web host · networks — a network's nodes and lines projected by the page for the engine; knows nothing of how they
- * are drawn (the layer, its options and its style are declared in Rust: `network.api.ts`). */
+ * are drawn (the layer, its options and its style are declared in Rust: `generated/networks/network.ts`). */
 
 import { loadedEngine } from '../engine-loader.ts';
+import type { NetworkOptions } from '../generated/networks/network.ts';
 import { mercatorX, mercatorY } from '../util/geo.ts';
-import type { NetworkOptions } from './network.api.ts';
 
 /** What `addNetwork` gives the engine, made once and kept for an engine made anew (the GPU lost): the nodes and the
  * lines' points in Mercator [0, 1], y towards the south, as 32-bit offsets from the first node (exact to the

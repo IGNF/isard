@@ -663,10 +663,11 @@ pub enum Bindings<'a> {
     Models {
         /// Its anchor over the ground and the raster draped on it (`overlay`)
         overlay: Group<'a>,
-        /// Its slot of the primitives' uniforms (its color, the feature highlighted, its glow), the sampler (the
-        /// backend's), the palette of the model's joints (binding 2, a buffer; the backend's still one without)
+        /// Its slot of the primitives' uniforms (its color, the feature highlighted, its glow), the palette of the
+        /// model's joints (binding 2, a buffer; the backend's still one without)
         primitive: Group<'a>,
-        /// Its image (binding 1, no uniforms: `Group::tables`; the backend's white texel without)
+        /// Its image (binding 1, no uniforms: `Group::tables`; the backend's white texel without) and its sampler (2,
+        /// the backend's), wrapping as the model says
         image: Group<'a>,
     },
     /// A 3D tile's draw (`Material::Tiles3d`, `Material::TilePoints`): its own groups from 1
@@ -677,7 +678,8 @@ pub enum Bindings<'a> {
         /// Its features' colors and its drape's page table (bindings 1 and 2, no uniforms: `Group::tables`; the
         /// backend's transparent texel and empty table without)
         tile: Group<'a>,
-        /// Its primitive's image (binding 1, `Group::tables`; the backend's white texel without)
+        /// Its primitive's image (binding 1, `Group::tables`; the backend's white texel without) and its sampler (3,
+        /// the backend's), wrapping as the tile says
         image: Group<'a>,
     },
     /// A layer's lit draws laid over the frame (`Material::Edl`, its group 0): its uniforms (the view's near and far,

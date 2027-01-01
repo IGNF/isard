@@ -1,7 +1,7 @@
 /** The values a page gives the WGSL code of a layer it writes (a ground layer's, `relief/ground.ts`; a shader layer's,
  * `layers/shader.ts`) as the engine takes them: its uniforms' numbers and types, its textures and their regions */
 
-import type { GroundTexture, GroundUniform } from '../types.api.ts';
+import type { GroundTexture, GroundUniform } from '../generated/types.ts';
 
 /** Which layer a value is given to, as an error names it */
 export type WgslLayer = 'ground' | 'shader';

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import { ogcMapTiles, ogcTiles } from '../../src/generated/services/services.ts';
 import { parseTileMatrixSet, parseWmtsGrid } from '../../src/projections.ts';
-import { ogcMapTiles, ogcTiles } from '../../src/services/services.api.ts';
 import { loadServices } from '../shared/services.ts';
 
 /** The tile matrix sets read from WMTS capabilities, OGC's JSON and OGC API - Tiles tilesets, placed where other tools

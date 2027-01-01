@@ -5,17 +5,18 @@
  * into the layer's columns (`FollowedTiles`, one feature once by its id).
  */
 
-import { ExtrusionLayer } from '../city/extrusions.api.ts';
 import { FeatureColumns, type GeometryKind } from '../data/columns.ts';
-import type { CircleLayer, FillLayer, LineLayer } from '../data/features.api.ts';
 import { type Properties, readColumns } from '../data/features.ts';
 import { featuresModule, KIND_NUMBERS, takenOut } from '../data/files.ts';
+import { ExtrusionLayer } from '../generated/city/extrusions.ts';
+import type { CircleLayer, FillLayer, LineLayer } from '../generated/data/features.ts';
+import type { FollowWfsOptions } from '../generated/types.ts';
+import { FollowedTiles } from '../generated/wasm/isard_features.js';
+import type { Engine } from '../generated/wasm/isard_webgpu.js';
 import { prepareGeodesy } from '../geodesy/module.ts';
-import type { FollowWfsOptions } from '../types.api.ts';
-import { fetchOk } from '../util/fetch.ts';
+import { httpError, request } from '../util/fetch.ts';
 import { report } from '../util/report.ts';
-import { FollowedTiles } from '../wasm/isard_features.js';
-import type { Engine } from '../wasm/isard_webgpu.js';
+import type { FailedSource, SayFailure } from './failures.ts';
 import type { InScene } from './in-scene.ts';
 
 /** A WFS followed. Its features are the layer's (`layer.features()`, an extrusion layer's `properties()`); `stop` lets
@@ -35,6 +36,8 @@ export interface FollowHost {
   onViewChange(listener: () => void): () => void;
   /** Forgets a follow stopped */
   forget(item: InScene): void;
+  /** Tells that something could not be loaded (`GeoMap.failed`) */
+  failed(error: unknown, what?: FailedSource, say?: SayFailure): void;
 }
 
 /** Milliseconds the arrivals are gathered before the layer's features are set again */
@@ -55,8 +58,6 @@ export class WfsFollow<P = Properties> implements InScene, FollowedWfs {
   #publishing: ReturnType<typeof setTimeout> | undefined;
   #waking: ReturnType<typeof setTimeout> | undefined;
   #stopped = false;
-  /** A tile's failure was said: the engine asks for it again after a pause, the next ones are not */
-  #failureSaid = false;
   readonly #off: () => void;
 
   constructor(
@@ -153,43 +154,60 @@ export class WfsFollow<P = Properties> implements InScene, FollowedWfs {
     this.publishSoon();
   }
 
-  /** Tile `node` downloaded and read; asked again after a pause when it fails */
+  /** Tile `node` downloaded and read. When it fails, the engine is told the server's answer: it says whether to ask
+   * again, and whether to tell it */
   private async download(engine: Engine, id: number, node: number, url: string): Promise<void> {
     const controller = new AbortController();
 
     this.#requests.set(node, controller);
 
-    const failure = await this.read(node, url, controller).then(
-      () => undefined,
-      (error: unknown) => ({ error }),
-    );
+    const failure = await this.read(node, url, controller);
 
     // Cancelled, or the engine lost meanwhile
     if (this.#requests.get(node) !== controller) return;
     this.#requests.delete(node);
     if (failure) {
-      this.sayFailure(failure.error);
-      engine.followAnswered(id, node, false);
+      if (engine.followFailed(id, node, failure.status)) this.sayFailure(failure.error);
     } else {
       this.#properties.delete(node);
-      if (!engine.followAnswered(id, node, true)) this.forgetTile(node);
+      if (!engine.followArrived(id, node)) this.forgetTile(node);
     }
     // A request done: the next waiting its turn asked for
     this.update();
   }
 
-  /** Tile `node`'s answer among the tiles, unless its request was cancelled meanwhile; rejected by an answer that is
-   * not features (a server's error page) as by a failed download */
-  private async read(node: number, url: string, controller: AbortController): Promise<void> {
-    const answer = new Uint8Array(await (await fetchOk(url, { signal: controller.signal })).arrayBuffer());
+  /** Tile `node`'s answer among the tiles, unless its request was cancelled meanwhile. Its failure otherwise, with the
+   * status of a whole answer: an error's, or a success's when it is not features (a server's error page) */
+  private async read(
+    node: number,
+    url: string,
+    controller: AbortController,
+  ): Promise<{ error: unknown; status: number | undefined } | undefined> {
+    let status: number | undefined;
 
-    if (this.#requests.get(node) === controller) this.#tiles.add(node, answer);
+    try {
+      const response = await request(url, { signal: controller.signal });
+
+      if (!response.ok) {
+        status = response.status;
+        throw httpError(url, status);
+      }
+
+      const answer = new Uint8Array(await response.arrayBuffer());
+
+      status = response.status;
+      if (this.#requests.get(node) === controller) this.#tiles.add(node, answer);
+
+      return undefined;
+    } catch (error) {
+      return { error, status };
+    }
   }
 
   private sayFailure(error: unknown): void {
-    if (this.#failureSaid) return;
-    this.#failureSaid = true;
-    console.warn(`isard: ${this.#options.typeName}: a tile could not be read (its next failures not reported)`, error);
+    this.host.failed(error, { layer: this.layer, url: this.#options.url }, (e) =>
+      console.warn(`isard: ${this.#options.typeName}: a tile could not be read`, e),
+    );
   }
 
   private forgetTile(node: number): void {

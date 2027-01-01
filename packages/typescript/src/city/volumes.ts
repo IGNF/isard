@@ -6,7 +6,6 @@
  */
 
 import { type GeoJsonRows, geoJsonRows, geometries } from '../data/columns.ts';
-import { FeatureLayer } from '../data/features.api.ts';
 import {
   type Feature,
   type FeatureData,
@@ -17,11 +16,12 @@ import {
   type Styled,
 } from '../data/features.ts';
 import { loadedEngine } from '../engine-loader.ts';
+import type { VolumeStyle } from '../generated/city/volumes.ts';
+import { FeatureLayer } from '../generated/data/features.ts';
+import type { Engine } from '../generated/wasm/isard_webgpu.js';
 import type { GeoMap } from '../map.ts';
 import { listOf, type StyleValues, styleValues } from '../style/values.ts';
 import type { LonLat } from '../types.ts';
-import type { Engine } from '../wasm/isard_webgpu.js';
-import type { VolumeStyle } from './volumes.api.ts';
 
 /** A stretch of a track inside a volume (`VolumeLayer.along`): the feature, the track's first and last points in it */
 export interface VolumeStretch {
@@ -152,7 +152,7 @@ const ABOVE = { ground: 0, sea: 1, ellipsoid: 2 } as const;
 
 /** What the volume layer keeps and sends to the engine: its features in longitudes and latitudes, their floors and
  * ceilings, a track's points; its public methods are the generated `VolumeLayer`'s
- * (`volumes.api.ts`) */
+ * (`generated/city/volumes.ts`) */
 export abstract class VolumeLayerBase<P = Properties> extends FeatureLayer<
   P,
   VolumeStyle<P>,
@@ -186,13 +186,14 @@ export abstract class VolumeLayerBase<P = Properties> extends FeatureLayer<
     engine.setVolumes(id, ...volumeArrays(this.rows.features, this.style));
   }
 
-  /** @internal Its style sent; a point's circle or a line's corridor changed: the shapes made again */
+  /** @internal Its style sent, then, a point's circle or a line's corridor changed, the shapes made again: not for a
+   * style refused */
   protected override sendStyle(engine: Engine, id: number, style: VolumeStyle<P>): void {
     const { radius, width } = this.#shaped;
 
-    this.#shaped = { radius: style.radius, width: style.width };
-    if (style.radius !== radius || style.width !== width) this.upload(engine, id);
     super.sendStyle(engine, id, style);
+    this.#shaped = { radius: style.radius, width: style.width };
+    if (!this.rowsWait && (style.radius !== radius || style.width !== width)) this.upload(engine, id);
   }
 
   /** @internal */
@@ -245,6 +246,7 @@ export abstract class VolumeLayerBase<P = Properties> extends FeatureLayer<
 
   /** @internal `at`: the engine's answer, the number of features holding the point, then them */
   protected holding(point: Position): number[] {
+    this.sendRows();
     if (this.id < 0) return [];
 
     return [...this.map.engine.volumesAt(this.id, ...this.track([point]))].slice(1);
@@ -252,6 +254,7 @@ export abstract class VolumeLayerBase<P = Properties> extends FeatureLayer<
 
   /** @internal `along`: the engine's stretches, three numbers each */
   protected stretches(track: readonly Position[]): VolumeStretch[] {
+    this.sendRows();
     if (this.id < 0) return [];
 
     const found = this.map.engine.volumeStretches(this.id, ...this.track(track));

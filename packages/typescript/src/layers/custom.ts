@@ -1,10 +1,10 @@
 /** The page's own WebGPU drawing as a layer, called in every frame with the map's matrices and targets */
 
+import type { Camera, CanvasTarget, CustomTarget, Engine } from '../generated/wasm/isard_webgpu.js';
 import type { GeoMap } from '../map.ts';
 import type { LayerHost, LonLat, Point } from '../types.ts';
 import { webglDepth } from '../util/clip-depth.ts';
 import { report } from '../util/report.ts';
-import type { Camera, CanvasTarget, CustomTarget, Engine } from '../wasm/isard_webgpu.js';
 import { Layer } from './layers.ts';
 
 /** What a custom layer gets to draw a frame (`CustomLayerInterface.render`) */
@@ -104,9 +104,11 @@ export class CustomLayer extends Layer {
     readonly implementation: CustomLayerInterface,
     private readonly owner: GeoMap,
     matrix: CustomMatrix,
+    private visible: boolean,
   ) {
     super(map);
     this.matrix = matrix;
+    this.whenRemoved.push(() => this.freeObjects());
   }
 
   /** @internal */
@@ -126,7 +128,7 @@ export class CustomLayer extends Layer {
         }
       }
 
-      return engine.addCanvasLayer(this.drawCanvas, depth, pickable);
+      return this.withVisibility(engine, engine.addCanvasLayer(this.drawCanvas, depth, pickable));
     }
     if (device && device !== this.device) {
       // Once, and again on the device of a new engine (its objects gone with the old one)
@@ -142,7 +144,25 @@ export class CustomLayer extends Layer {
       }
     }
 
-    return engine.addCustomLayer(this.draw, depth, pickable);
+    return this.withVisibility(engine, engine.addCustomLayer(this.draw, depth, pickable));
+  }
+
+  /** Layer `id`, just created in `engine`, hidden if the layer is */
+  private withVisibility(engine: Engine, id: number): number {
+    if (!this.visible) engine.setLayerVisible(id, false);
+
+    return id;
+  }
+
+  /** Shows the layer or hides it: hidden, its drawing functions are not called */
+  setVisible(visible: boolean): void {
+    this.visible = visible;
+    if (this.id >= 0) this.map.engine.setLayerVisible(this.id, visible);
+    this.map.requestRender();
+  }
+
+  getVisible(): boolean {
+    return this.visible;
   }
 
   /** @internal What the application's `pick` answers at a screen point, its errors reported */
@@ -205,13 +225,8 @@ export class CustomLayer extends Layer {
     }
   };
 
-  override remove(): void {
-    super.remove();
-    this.dispose();
-  }
-
-  /** @internal The layer is removed or the map destroyed: `onRemove`, unless its device is lost */
-  override dispose(): void {
+  /** The layer is removed or the map destroyed: `onRemove`, unless its device is lost */
+  private freeObjects(): void {
     const device = this.device;
 
     if (this.canvas) {

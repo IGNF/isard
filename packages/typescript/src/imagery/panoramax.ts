@@ -1,6 +1,6 @@
 /**
  * Panoramax's style, a text the page builds itself: asking for it compiles no module (Panoramax's reads are in
- * `imagery/panoramax.api.ts`, on the Panoramax module)
+ * `generated/imagery/panoramax.ts`, on the Panoramax module)
  */
 
 /** The IGN's Panoramax instance, the Rust reads' default too (`isard_layers::imagery::panoramax::API`; a test keeps the

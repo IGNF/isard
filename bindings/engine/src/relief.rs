@@ -77,10 +77,11 @@ impl Engine {
             self.map_view.redraw.clone(),
         )?;
 
-        // Its PNG tiles decoded into pixels by the page's decoding workers
+        // Its PNG tiles decoded into pixels, those of its files read, by the map's page
         #[cfg(target_arch = "wasm32")]
         if let Some((source, _)) = &mut self.map_view.layered.map.terrain {
-            source.set_decoders(self.loader.clone());
+            source.set_decoders(self.decoders.clone());
+            source.tell_failures(0, self.map_view.failures.clone());
         }
         (self.map_view.redraw)();
 

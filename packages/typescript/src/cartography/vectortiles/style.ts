@@ -1,13 +1,13 @@
 /**
- * The styles of the vector basemaps (`VectorTiles`), the known ones and their credits apart (`styles.api.ts`, made
- * from `crates/domain/layers/data/vector-styles.json`): a style loaded by the engine
- * (`isard_layers::maplibre_style::load`: its vector source resolved, its TileJSON fetched, its raster sources) with the
- * archived sources it names read here (PMTiles, MBTiles).
+ * The styles of the vector basemaps (`VectorTiles`), the known ones and their credits apart
+ * (`generated/cartography/vectortiles/styles.ts`, made from `crates/domain/layers/data/vector-styles.json`): a style
+ * loaded by the engine (`isard_layers::maplibre_style::load`: its vector source resolved, its TileJSON fetched, its
+ * raster sources) with the archived sources it names read here (PMTiles, MBTiles).
  */
 
 import { engineBindings } from '../../engine-loader.ts';
+import type { LoadedVectorStyle } from '../../generated/wasm/isard_webgpu.js';
 import { isStyle, type RasterSource, type Style, type StyleLayer } from '../../style/style.ts';
-import type { LoadedVectorStyle } from '../../wasm/isard_webgpu.js';
 import { archiveDescription, archiveUrl } from '../archives.ts';
 
 /** A style loaded: its layers of its vector source (and of its raster sources), the source's tiles and deepest level */

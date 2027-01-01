@@ -149,6 +149,13 @@ impl Engine {
         place.map_or_else(Box::default, |(x, y)| Box::from([x, y]))
     }
 
+    /// Gives back the place of an icon (`addIcon`) of `width` × `height` pixels that no label draws any more. Returns
+    /// false when no icon has this place
+    #[wasm_bindgen(js_name = removeIcon)]
+    pub fn remove_icon(&mut self, x: u32, y: u32, width: u32, height: u32) -> bool {
+        self.map_view.layered.map.atlases.icons.remove((x, y), (width, height))
+    }
+
     /// Forgets the sprites' images added under `prefix` (`addSprites`; their basemap removed)
     #[wasm_bindgen(js_name = removeSprites)]
     pub fn remove_sprites(&mut self, prefix: &str) {

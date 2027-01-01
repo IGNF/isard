@@ -275,9 +275,9 @@ fn read_head(bytes: &[u8], url: &str, crs: (&Resolve, &PointCloudCrs)) -> Result
 }
 
 impl PointCloudLayer {
-    /// An error of a file, in the application's console
+    /// Tells the host an error of a file
     pub(super) fn fail(&self, url: &str, error: &str) {
-        self.host.error(&format!("Point cloud {url}: {error}"));
+        self.host.failed(&format!("Point cloud {url}: {error}"), url);
     }
 
     /// A head arrived for node `node` (`key` in the tree): read into the tree (the file open), or given up (not a

@@ -1,8 +1,8 @@
 /** `<Swipe>`: the `<Layer>` in it on one side of a vertical line only, those of its `<SwipeOther>` on the other */
 
 import { type ReactNode, useContext, useEffect, useMemo, useRef } from 'react';
+import type { SwipeOptions } from '../generated/types.ts';
 import type { Layer as LayerHandle } from '../layers/layers.ts';
-import type { SwipeOptions } from '../types.api.ts';
 import { defined } from '../util/defined.ts';
 import { SwipeContext, type SwipeGroup, useMap } from './context.ts';
 

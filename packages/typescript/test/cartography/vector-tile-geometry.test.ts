@@ -51,7 +51,7 @@ afterAll(() => {
 globalThis.fetch = (async (url: string) => {
   // The vector tiles module the build made, as a server sends it
   if (String(url) === MODULE) {
-    const wasm = readFileSync(join(import.meta.dir, '../../src/wasm/isard_vector_tiles_bg.wasm'));
+    const wasm = readFileSync(join(import.meta.dir, '../../src/generated/wasm/isard_vector_tiles_bg.wasm'));
 
     return new Response(wasm, { headers: { 'content-type': 'application/wasm' } });
   }

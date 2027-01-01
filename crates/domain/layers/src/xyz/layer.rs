@@ -15,7 +15,7 @@
 //! same tiles: each is planned as it is asked (`super::reprojection`), its source tiles are downloaded
 //! into a mosaic, and the GPU draws the tile into its slot from it (`isard_graphic_engine::renderer::pages::slots`).
 //!
-//! - `super`: its tiles streamed (`tiles`), their URLs (`template`), their download's timeouts, the plan
+//! - `super`: its tiles streamed (`tiles`), their URLs (`crate::tile_template`), their download's timeouts, the plan
 //!   of a tile of another grid (`reprojection`, `grid`, `file_grid`, `source_images`), one attempt at a tile through
 //!   the host (`attempt`, `host`), a server's answers for no data (`blank`), what a layer's mask leaves of a tile
 //!   (`mask`)
@@ -23,12 +23,13 @@
 
 use super::attempt::{self, AltitudeSource, ImagesOnly, Pixels};
 use super::blank::Blank;
+use super::download;
 use super::file_grid::FileGrid;
 use super::grid::Grid;
 use super::host::{Aborts, DecodedImage, FetchFailure, RasterHost, timed_out};
 use super::mask::{Cover, DataMask, Mask};
 use super::tiles::{Kind, RasterTiles};
-use super::{download, template};
+use crate::tile_template::tile_url;
 use futures_util::future::{Either, select};
 use isard_graphic_engine::renderer::frame::LayerFrame;
 use isard_graphic_engine::renderer::graph::Layering;
@@ -40,6 +41,7 @@ use isard_map::camera::View;
 use isard_map::camera::tiles::TileId;
 use isard_map::ground::kept::KeptAltitudes;
 use isard_map::ground::pyramid::TILE;
+use isard_map::map::failures::{Failures, LayerFailures};
 use isard_map::map::layer::{FrameScene, Layer};
 use isard_map::map::update::FrameLoading;
 use isard_rhi::memory::Gpu;
@@ -167,10 +169,10 @@ pub struct RasterLayer<H: RasterHost, A: AltitudeSource<H> = ImagesOnly> {
     pub caps: Option<super::caps::Caps<H>>,
     /// Its server's blank tiles, the page's and those known of its URL (`Blank::of`)
     blank: Rc<Blank>,
-    /// Whether a tile failed for good, said on the console, since the source was set
-    failure_said: bool,
-    /// What reads its images' edges off the page's main thread (`set_decoders`), for a source padded with white
-    decoders: Rc<H::Decoders>,
+    /// Where its failures are told, with its id on the map (`tell_failures`); none: the console
+    failures: LayerFailures,
+    /// What its page reads for it (`set_decoders`): the edges of a source padded with white, the tiles of files
+    pub(super) decoders: Rc<H::Decoders>,
 }
 
 impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
@@ -201,7 +203,7 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
 
         Self {
             blank: Rc::new(Blank::of(&options.url, &options.blank)),
-            failure_said: false,
+            failures: LayerFailures::default(),
             decoders: Rc::default(),
             options,
             tiles,
@@ -234,6 +236,11 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
     /// Tiles the last frame's view wanted, by priority (the nearest to the eye first)
     pub fn wanted(&self) -> impl Iterator<Item = TileId> + '_ {
         self.tiles.wanted()
+    }
+
+    /// Its failures are told to `failures`, under its id on the map (0: the relief)
+    pub fn tell_failures(&mut self, id: u32, failures: Failures) {
+        self.failures = LayerFailures::new(failures, id);
     }
 
     /// What reads its images' edges off the page's main thread: the page's decoding workers in a browser
@@ -298,10 +305,29 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
             }
             self.requests.remove(&node);
             match pixels {
-                Ok(pixels) => self.queue.push_back((node, tile, pixels)),
+                Ok(pixels) => {
+                    self.failures.arrived();
+                    self.queue.push_back((node, tile, pixels));
+                }
                 Err(FetchFailure::Missing) => self.tiles.missing(node),
-                Err(FetchFailure::Transient) => self.tiles.failed(node, now),
-                Err(FetchFailure::Throttled) => self.tiles.throttled(node, now),
+                Err(FetchFailure::Transient) => {
+                    self.say_failure(&format!(
+                        "{}: a tile could not be loaded (no answer, or its server's error); asked again",
+                        self.options.url
+                    ));
+                    self.tiles.failed(node, now);
+                }
+                Err(FetchFailure::Unread(why)) => {
+                    self.say_failure(&format!("{why}; asked again"));
+                    self.tiles.failed(node, now);
+                }
+                Err(FetchFailure::Throttled) => {
+                    self.say_failure(&format!(
+                        "{}: a tile could not be loaded (its server is down or asks for fewer requests); asked again",
+                        self.options.url
+                    ));
+                    self.tiles.throttled(node, now);
+                }
                 Err(FetchFailure::Refused(why)) => {
                     self.say_failure(&why);
                     self.tiles.failed(node, now);
@@ -314,14 +340,12 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
         }
     }
 
-    /// Says a refusal or a failure for good on the console: the first since the source was set, the others being most
-    /// often the same
-    pub(super) fn say_failure(&mut self, why: &str) {
-        if !self.failure_said {
-            H::warn(&format!(
-                "isard: {why} (this layer's next refusals and failures for good not reported)"
-            ));
-            self.failure_said = true;
+    /// Tells a failure, unless it is one too many of the same (`LayerFailures`); on the console when nobody listens
+    pub(super) fn say_failure(&self, why: &str) {
+        let message = format!("isard: {why}");
+
+        if self.failures.tell(H::now(), &message, &self.options.url) {
+            H::warn(&message);
         }
     }
 
@@ -442,7 +466,7 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
         self.requests_made += 1;
 
         let number = self.requests_made;
-        let url = template::tile_url(&self.options.url, (tile.z, tile.x, tile.y), &self.options.body);
+        let url = tile_url(&self.options.url, (tile.z, tile.x, tile.y), &self.options.body);
         let relief = self.options.relief.clone();
         let size = self.options.size as u32;
         let loader = self.options.loader.clone();
@@ -494,7 +518,9 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
 
                 cancelled = abort.aborted();
                 match fetched {
-                    Err(FetchFailure::Transient) if attempt + 1 < RETRY_PAUSES_MS.len() && !cancelled => {
+                    Err(FetchFailure::Transient | FetchFailure::Unread(_))
+                        if attempt + 1 < RETRY_PAUSES_MS.len() && !cancelled =>
+                    {
                         H::sleep(*pause).await;
                         cancelled = abort.aborted();
                     }
@@ -577,12 +603,12 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
             .is_none_or(|pages| pages.generation() != pool.generation())
     }
 
-    /// Loads its tiles from another URL template (another time of a series), or its loader again: the tiles of the pool drawn
-    /// until each one's new image replaces it, the requests of the old source given up
+    /// Loads its tiles from another URL template (another time of a series), or its loader again: the tiles of the pool
+    /// drawn until each one's new image replaces it, the requests of the old source given up. What was told of a
+    /// server that is down is not told again: the other times of the series come from it too
     pub fn set_source(&mut self, url: String) {
         self.blank = Rc::new(Blank::of(&url, &self.options.blank));
         self.options.url = url;
-        self.failure_said = false;
         self.abort_requests();
         self.tiles.invalidate();
     }
@@ -850,9 +876,7 @@ pub fn raster_mut<L: Layer + ?Sized, H: RasterHost>(
     layers: &mut isard_map::map::layers::Layers<Box<L>>,
     id: u32,
 ) -> Option<&mut RasterLayer<H>> {
-    let (_, layer) = layers.iter_mut().find(|(i, _)| *i == id)?;
-
-    as_raster_mut(&mut **layer)
+    as_raster_mut(&mut **layers.by_id_mut(id)?)
 }
 
 #[cfg(all(test, feature = "native"))]
@@ -1013,7 +1037,7 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn a_tile_its_server_fails_to_give_is_asked_for_again_without_a_word() {
+    fn a_server_down_is_asked_again_and_told_once() {
         let (mut asked, said) = a_minute_of(500);
         let requests = asked.len();
 
@@ -1024,6 +1048,89 @@ pub(super) mod tests {
             "{requests} requests of {} tiles",
             asked.len()
         );
-        assert!(said.is_empty(), "{said:?}");
+        assert_eq!(said.len(), 1, "{said:?}");
+    }
+
+    #[test]
+    fn a_server_that_asks_for_fewer_requests_is_told_once() {
+        for status in [429, 503] {
+            let (_, said) = a_minute_of(status);
+
+            assert_eq!(said.len(), 1, "{status}: {said:?}");
+        }
+    }
+
+    #[test]
+    fn a_server_down_is_told_once_over_the_times_of_a_series() {
+        let mut layer = layer::<Scripted>();
+        let before = scripted::said().len();
+
+        for hour in 0..5 {
+            layer.set_source(format!("https://t/{hour}/{{z}}/{{x}}/{{y}}.png"));
+            layer.say_failure("HTTP 500");
+        }
+        assert_eq!(scripted::said().len() - before, 1);
+    }
+
+    /// Hands `layer` the answer to a request for a tile the view wants
+    fn answered(layer: &mut RasterLayer<Scripted>, pixels: Result<Pixels<Scripted>, FetchFailure>) {
+        let mut camera = Camera::new(2.35, 48.85, 12.0);
+
+        (camera.width, camera.height) = (1280.0, 800.0);
+        layer
+            .tiles
+            .update(&camera.view(), &ReliefTops::default(), (false, Scripted::now()));
+
+        let (asked, _) = layer.tiles.take_requests();
+        let (load, tile) = asked[0];
+        let abort = crate::xyz::native::Abort::start().expect("an abort");
+
+        layer.requests.insert(load.node, (1, abort));
+        layer.inbox.borrow_mut().push((load.node, 1, tile, pixels));
+        layer.take_arrivals(Scripted::now());
+    }
+
+    #[test]
+    fn a_tile_that_arrives_lets_the_next_failure_be_told_though_it_never_failed_itself() {
+        let mut layer = layer::<Scripted>();
+        let before = scripted::said().len();
+
+        layer.say_failure("a corrupt tile");
+        answered(&mut layer, Ok(Pixels::Empty));
+        scripted::pass(60_000.0);
+        layer.say_failure("a corrupt tile");
+        assert_eq!(scripted::said().len() - before, 2);
+    }
+
+    #[test]
+    fn a_file_the_page_could_not_read_is_told_with_its_reason() {
+        let mut layer = layer::<Scripted>();
+        let why = "nitf://https://h/a.ntf: no isard_nitf_bg.wasm to read it";
+        let before = scripted::said().len();
+
+        answered(&mut layer, Err(FetchFailure::Unread(why.into())));
+        assert_eq!(
+            scripted::said().split_off(before),
+            [format!("isard: {why}; asked again")]
+        );
+    }
+
+    #[test]
+    fn a_failure_is_told_to_who_listens_with_the_layer_and_its_url_the_console_left_alone() {
+        let failures = Failures::default();
+        let told = Rc::new(RefCell::new(Vec::new()));
+        let kept = told.clone();
+        let mut layer = layer::<Scripted>();
+        let said = scripted::said().len();
+
+        failures.listen(Rc::new(move |failure| {
+            kept.borrow_mut().push((failure.layer, failure.url.to_owned()));
+        }));
+        layer.tell_failures(7, failures);
+        layer.say_failure("HTTP 500");
+        layer.say_failure("HTTP 500");
+
+        assert_eq!(*told.borrow(), [(7, layer.options.url.clone())]);
+        assert_eq!(scripted::said().len(), said);
     }
 }

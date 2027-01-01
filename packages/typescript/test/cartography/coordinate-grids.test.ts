@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { typedCoordinates } from 'isard/ui';
 import { addCrsGrid, addMgrsGrid, type CrsGridHost } from '../../src/cartography/coordinate-grids.ts';
 import type { Feature } from '../../src/data/features.ts';
-import { getCrs } from '../../src/geodesy/geodesy.api.ts';
+import { getCrs } from '../../src/generated/geodesy/geodesy.ts';
 
 /** A map over Paris, its view `bounds`, its layers holding their data now (in the order they were added), and how
  * many times each kind of layer had its data set */
@@ -23,7 +23,7 @@ const host = (bounds: [number, number, number, number], perPixel: number) => {
     };
   };
   const map = {
-    coordinateGridsUrl: new URL('../../src/wasm/isard_coordinate_grids_bg.wasm', import.meta.url),
+    coordinateGridsUrl: new URL('../../src/generated/wasm/isard_coordinate_grids_bg.wasm', import.meta.url),
     getBounds: () => view.bounds,
     metersPerPixel: () => view.perPixel,
     addLines: (o: { data: Feature[] }) => layer('lines', o.data),

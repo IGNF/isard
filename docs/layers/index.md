@@ -21,6 +21,11 @@ Every `add…` returns a handle: `layer.setStyle(…)`, `layer.setVisible(b)`, `
 `layer.remove()`, and what is specific to the layer (`setValues`, `setData`…). Each takes `before` to go under
 another layer. `await layer.ready` resolves once the map has drawn it, what it shows in view loaded.
 
+A hidden layer (`setVisible(false)`, or the option `visible: false`) is not drawn, not picked and asks for no new tile;
+the requests under way end, and what it holds is kept, so that it is back at once. What reads it has nothing meanwhile: a
+raster layer draped on buildings, or whose data mask another one. The questions waiting for its tiles (a 3D Tiles
+layer's `bounds()`) wait until it is shown.
+
 ## From a configuration
 
 `map.add({ type, ...options })` takes a layer as an application's configuration describes it, the options of its
@@ -64,6 +69,7 @@ map.setSwipe(undefined);
 
 ```python [Python]
 m.set_swipe(position=400, layers=[old])  # `old` left of x = 400 CSS pixels only
+buildings = m.js.add_extrusions(data=communes)  # the layer itself: `m.add_extrusions` returns its id
 m.set_swipe(position=400, layers=[buildings], side="right")
 m.set_swipe(None)
 ```
@@ -84,6 +90,8 @@ map.setSwipe({ position: 400, layers: [mesh2018], other: [mesh2022] });
 ```
 
 ```python [Python]
+mesh_2018 = m.js.add_tiles3d(url=url_2018)  # the layers themselves, not their ids
+mesh_2022 = m.js.add_tiles3d(url=url_2022)
 m.set_swipe(position=400, layers=[mesh_2018], other=[mesh_2022])
 ```
 

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { type FeatureCollection, featuresOf, polygonGeometry, sourceOf } from '../../src/data/features.ts';
 import { reproject } from '../../src/data/reproject.ts';
-import { getCrs } from '../../src/geodesy/geodesy.api.ts';
+import { getCrs } from '../../src/generated/geodesy/geodesy.ts';
 
 describe('reproject', () => {
   const collection = (name?: string): FeatureCollection => ({

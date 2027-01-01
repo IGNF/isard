@@ -25,11 +25,11 @@ One implementation, three users: a change reaches all of them, with the same num
   relief, 3D Tiles and point clouds raised by the geoid.
 - **The SDK** (`packages/typescript`): its CRSs (`getCrs`, `registerCrs`, `reproject`, `gridNorth`, the rasters and
   vector tiles in another grid, the data files read) are a thin facade over the crate's WebAssembly module, generated
-  from `bindings/geodesy` (`geodesy/geodesy.api.ts` over `geodesy/module.ts`): the class `Crs`, the names' registry
-  (`isard_geodesy::crs::Registry`, held by the module), a proj4 definition read by `isard_geodesy::proj4` in the texts
-  module (`bindings/geodesy-texts`, compiled at its first use) into its parameters (`CrsParameters`), which the
-  geodesy module takes: it reads no text. Only an object an application plugs in (proj4js's `proj4('EPSG:27572')`) is
-  computed elsewhere: it stays on the page, a point at a time, its grid north from its own conversions
+  from `bindings/geodesy` (`generated/geodesy/geodesy.ts` over `geodesy/module.ts`): the class `Crs`, the names'
+  registry (`isard_geodesy::crs::Registry`, held by the module), a proj4 definition read by `isard_geodesy::proj4` in
+  the texts module (`bindings/geodesy-texts`, compiled at its first use) into its parameters (`CrsParameters`), which
+  the geodesy module takes: it reads no text. Only an object an application plugs in (proj4js's `proj4('EPSG:27572')`)
+  is computed elsewhere: it stays on the page, a point at a time, its grid north from its own conversions
   (`isard_geodesy::crs::grid_north_of`).
 - **The command line** (`isard`): data prepared before the map ([data prepared before the map](../guide/prepare)).
 
@@ -70,6 +70,35 @@ read the same way (`crates/domain/geodesy/tests/{mgrs,wkt,proj4}.rs`, the SDK's 
 2. `cargo run --release -p isard-tools -- proj-check --write`: the points' PROJ values written again, isard compared.
 3. `cargo test -p isard-geodesy`, then `bun run build && bun run test`: the engine and the SDK follow.
 
+## Adding a projection method
+
+A CRS of a method isard has (Lambert conic, polar stereographic, transverse Mercator) stays in the crate, as above. A new
+method (an oblique Mercator, or the azimuthal equal-area of EPSG:3035) does not: every projection isard reads can also be the plane of a
+flat view, so the camera and the shaders must place points in it. Plan it with someone who knows the engine.
+
+In the geodesy, by a geodesist:
+
+1. the method in `crates/domain/geodesy/src/projection/`, a file of its own, and its variant of `Projection`
+   (`crates/domain/geodesy/src/projection.rs`), with its convergence and scale factor;
+2. what names it: `crs.rs` if a CRS is built in, `file_crs.rs` (`Method`), `proj4.rs`, `bindings/geodesy` and
+   `bindings/geodesy-texts` (the method's number between the two modules);
+3. its points in `tests/fixtures/crs.json`, `wkt.json` and `proj4.json`.
+
+In the engine:
+
+1. `crates/domain/map/src/camera/plane.rs` (`min_zoom`, `reaches`, `PlaneFrame`) and a file beside `camera/conic.rs` and
+   `camera/transverse.rs` for its terms round the view's center;
+2. `crates/domain/map/src/camera/uniforms.rs`, which gives them to the GPU;
+3. `project_up` in `crates/technique/graphic-engine/src/shaders/shared/view.wgsl`, which tells the methods apart by a number
+   (`view.plane[1].z`).
+
+The flat views and `convergence_and_scale` take one scale factor at a point, which only a conformal projection has. An
+equal-area one, as EPSG:3035's, asks for more than these steps: decide first how it is drawn.
+
+The compiler stops on each exhaustive `match` of `Projection`. It does not see two of the places: a proj4 name not added
+is refused as an unknown method, and the number in `view.wgsl` is compared by hand, so draw a flat view in the new
+projection before merging.
+
 ## Adding or replacing a geoid grid
 
 No code: data, the manifest and the acceptance test.
@@ -96,7 +125,7 @@ no step anywhere.
   the view's center from them, and the GPU draws in 32-bit floats from there.
 - The geoid continuous everywhere (`continuous_everywhere` in `src/geoid.rs`'s tests).
 - No GPU, no browser, no I/O in the crate: `bun run lint` checks it ([the dependency rule](../architecture#the-pattern)).
-- Its WebAssembly module within its size budget (`isard_geodesy` in `scripts/build/size.ts`): it is embedded in the SDK.
+- Its WebAssembly module within its size budget (`isard_geodesy` in `scripts/build/modules.ts`): it is embedded in the SDK.
 - No slower than before: every reprojected point goes through `forward` or `inverse`. On WebAssembly, libm's `hypot`
   (and so `f64::asinh`) costs some ten sines and `f64::sin_cos` two reductions of the angle: the projections take
   `hypot`, `asinh` and `sin_cos` of `projection/ellipsoid.rs` instead, a series by Clenshaw's recurrence. Measured by

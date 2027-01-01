@@ -9,6 +9,7 @@
 //! is what the layer chooses: the image's name, the size asked, the icon's offset.
 
 use std::collections::{BTreeMap, HashSet};
+use std::sync::atomic::{AtomicU32, Ordering};
 
 use serde::{Deserialize, Serialize};
 
@@ -76,11 +77,38 @@ pub struct Icon {
     pub offset: [f64; 2],
 }
 
-/// The images a layer of military symbols has asked for: each asked once, its offset kept
-#[derive(Debug, Default)]
+/// Layers of military symbols made so far
+static LAYERS: AtomicU32 = AtomicU32::new(0);
+
+/// What a layer keeps of an image it asked for
+#[derive(Debug)]
+struct Kept {
+    /// The icon's offset, or none where the provider drew nothing
+    offset: Option<[f64; 2]>,
+    /// The number of the last reading of the icons (`SymbolImages::icons`) that had it
+    read: u32,
+}
+
+/// The images a layer of military symbols has asked for: each asked once, its offset kept as long as a symbol has it
+#[derive(Debug)]
 pub struct SymbolImages {
-    /// By image name: the icon's offset, or none where the provider drew nothing
-    kept: BTreeMap<String, Option<[f64; 2]>>,
+    /// The number of the layer, in its images' names: two layers may draw the same symbol, and each lets go of its own
+    /// image
+    layer: u32,
+    /// By image name
+    kept: BTreeMap<String, Kept>,
+    /// Times the icons were read (`icons`)
+    reads: u32,
+}
+
+impl Default for SymbolImages {
+    fn default() -> Self {
+        Self {
+            layer: LAYERS.fetch_add(1, Ordering::Relaxed),
+            kept: BTreeMap::new(),
+            reads: 0,
+        }
+    }
 }
 
 /// The size asked of the provider for symbols `size` CSS pixels across (the default where none is said)
@@ -88,21 +116,23 @@ fn asked_size(size: Option<f64>) -> f64 {
     size.unwrap_or(DEFAULT_SIZE) * PIXEL_RATIO
 }
 
-/// The name of a symbol's image among the map's images: its code, its size (in hundredths of a pixel, a whole
-/// number) and its fields
-#[must_use]
-pub fn image_key(symbol: &Symbol, size: f64) -> String {
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "a size is a few pixels, positive: its hundredths fit"
-    )]
-    let hundredths = (size * 100.0).round() as u32;
-
-    format!("isard-mil:{}:{hundredths}:{}", symbol.sidc, symbol.fields)
-}
-
 impl SymbolImages {
+    /// The name of a symbol's image among the map's images: the layer, the symbol's code, its size (in hundredths of a
+    /// pixel, a whole number) and its fields
+    fn image_key(&self, symbol: &Symbol, size: f64) -> String {
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a size is a few pixels, positive: its hundredths fit"
+        )]
+        let hundredths = (size * 100.0).round() as u32;
+
+        format!(
+            "isard-mil:{}:{}:{hundredths}:{}",
+            self.layer, symbol.sidc, symbol.fields
+        )
+    }
+
     /// What to ask the provider for `symbols` drawn `size` CSS pixels across: the images not asked yet, each once,
     /// nothing for a symbol without a code
     #[must_use]
@@ -112,7 +142,7 @@ impl SymbolImages {
         let mut asked = HashSet::new();
 
         for symbol in symbols.iter().filter(|symbol| !symbol.sidc.is_empty()) {
-            let key = image_key(symbol, size);
+            let key = self.image_key(symbol, size);
 
             if self.kept.contains_key(&key) || !asked.insert(key.clone()) {
                 continue;
@@ -139,27 +169,62 @@ impl SymbolImages {
             ]
         });
 
-        self.kept.insert(key.to_owned(), offset);
+        self.kept.insert(
+            key.to_owned(),
+            Kept {
+                offset,
+                read: self.reads,
+            },
+        );
     }
 
     /// Each symbol's icon, in the order of `symbols`: none (an empty name) where its image is not there
-    #[must_use]
-    pub fn icons(&self, symbols: &[Symbol], size: Option<f64>) -> Vec<Icon> {
+    pub fn icons(&mut self, symbols: &[Symbol], size: Option<f64>) -> Vec<Icon> {
         let size = asked_size(size);
+
+        self.reads = self.reads.wrapping_add(1);
 
         symbols
             .iter()
             .map(|symbol| {
-                let key = image_key(symbol, size);
+                let key = self.image_key(symbol, size);
+                let Some(kept) = self.kept.get_mut(&key) else {
+                    return Icon::default();
+                };
 
-                match self.kept.get(&key) {
-                    Some(Some(offset)) => Icon {
-                        image: key,
-                        offset: *offset,
-                    },
-                    _ => Icon::default(),
-                }
+                kept.read = self.reads;
+                kept.offset
+                    .map_or_else(Icon::default, |offset| Icon { image: key, offset })
             })
+            .collect()
+    }
+
+    /// Forgets the images that no symbol had when the icons were last read (`icons`), and gives the names of those the
+    /// map has, for it to remove them. One of these symbols back on the map has its image asked for again
+    pub fn forget_unused(&mut self) -> Vec<String> {
+        let reads = self.reads;
+        let mut removed = Vec::new();
+
+        self.kept.retain(|name, kept| {
+            let used = kept.read == reads;
+
+            if !used && kept.offset.is_some() {
+                removed.push(name.clone());
+            }
+
+            used
+        });
+
+        removed
+    }
+
+    /// Forgets every image, the layer being removed, and gives the names of those the map has
+    pub fn forget_all(&mut self) -> Vec<String> {
+        let kept = std::mem::take(&mut self.kept);
+
+        kept.into_iter()
+            .filter(|(_, kept)| kept.offset.is_some())
+            .map(|(name, _)| name)
             .collect()
     }
 
@@ -270,6 +335,41 @@ mod tests {
 
         assert_eq!(icons, [Icon::default()]);
         assert_eq!(provider.asked, ["unknown 40 {}"]);
+    }
+
+    #[test]
+    fn a_day_of_a_unit_whose_field_changes_keeps_one_image() {
+        let mut images = SymbolImages::default();
+        let mut provider = Squares { asked: Vec::new() };
+        let mut on_the_map = HashSet::new();
+
+        for minute in 0..2_000 {
+            let symbols = [symbol("SFGPUCI----D---", Some(&minute.to_string()))];
+            let icons = images.resolve(&symbols, None, Some(&mut provider), &mut |request, _| {
+                on_the_map.insert(request.key.clone());
+            });
+
+            for name in images.forget_unused() {
+                assert!(on_the_map.remove(&name));
+            }
+            assert_eq!(on_the_map.iter().collect::<Vec<_>>(), [&icons[0].image]);
+        }
+        assert_eq!(images.kept.len(), 1);
+        assert_eq!(images.forget_all().len(), 1);
+        assert_eq!(images.forget_all().len(), 0);
+    }
+
+    #[test]
+    fn a_layer_lets_go_of_its_own_images_only() {
+        let mut provider = Squares { asked: Vec::new() };
+        let symbols = [symbol("SFGPUCI----D---", None)];
+        let mut names = || {
+            SymbolImages::default().resolve(&symbols, None, Some(&mut provider), &mut |_, _| {})[0]
+                .image
+                .clone()
+        };
+
+        assert_ne!(names(), names());
     }
 
     #[test]

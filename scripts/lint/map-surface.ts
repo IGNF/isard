@@ -1,9 +1,9 @@
 /**
  * `map.ts` a thin hand-written shell (`docs/contribute/decisions.md`): what is a
  * declaration (a setting, a camera call, a reading, an event) is declared in Rust and generated into `GeoMapApi`
- * (`map.api.ts`); `GeoMap` keeps only what has no Rust equivalent. A public method of `GeoMap` (neither `private` nor
- * `protected`) outside the list below fails, and so does a name of the list `map.ts` no longer has: the list only
- * shrinks as methods are declared.
+ * (`generated/map.ts`); `GeoMap` keeps only what has no Rust equivalent. A public method of `GeoMap` (neither `private`
+ * nor `protected`) outside the list below fails, and so does a name of the list `map.ts` no longer has: the list
+ * shrinks as methods are declared, and grows only by an `@internal` method that has no Rust equivalent.
  *
  *   bun scripts/lint/map-surface.ts    lists the methods out of place and fails if there is one (`bun run lint`)
  */
@@ -24,6 +24,7 @@ const HAND_WRITTEN: Record<string, readonly string[]> = {
     'xrSupported',
     'requestRender',
     'frameDue',
+    'beforeNextFrame',
     'animate',
     'destroy',
     'addControl',
@@ -36,6 +37,7 @@ const HAND_WRITTEN: Record<string, readonly string[]> = {
     'setGestures',
     'on',
     'emit',
+    'failed',
     'track',
     'whenIdle',
     'attributions',

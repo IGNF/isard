@@ -49,31 +49,34 @@ impl<H: RasterHost> SourceImages<H> {
         url: &str,
         size: (u32, u32),
         blank: &Rc<[(u32, u64)]>,
-        request: &TileRequest<'_, H::Abort>,
+        request: &TileRequest<'_, H>,
     ) -> Decoded<H::Image> {
-        let (url, blank, reload, urgent) = (url.to_owned(), Rc::clone(blank), request.reload, request.urgent);
+        let (url, blank, asked) = (url.to_owned(), Rc::clone(blank), (request.reload, request.urgent));
         let colors = self.colors.clone();
 
         self.images
             .get(
                 (url.clone(), size),
-                download::<H>(url, size, blank, colors, reload, urgent),
+                download::<H>(url, size, (blank, colors), request.decoders.clone(), asked),
             )
             .await
     }
 }
 
+/// What a source's images are read with: the bodies (their hash and length) that stand for no image, and a COG's colors
+type Reading = (Rc<[(u32, u64)]>, Option<Rc<super::cog::Colors>>);
+
 /// A source image downloaded and decoded at `size` (a COG's tile: its pixels within the file's image, colored by
-/// `colors`), given up past a tile's timeouts
+/// `colors`), given up past a tile's timeouts, read by the page's `decoders`; `asked`: whether past the HTTP cache,
+/// whether first
 async fn download<H: RasterHost>(
     url: String,
     size: (u32, u32),
-    blank: Rc<[(u32, u64)]>,
-    colors: Option<Rc<super::cog::Colors>>,
-    reload: bool,
-    urgent: bool,
+    (blank, colors): Reading,
+    decoders: H::Decoders,
+    asked: (bool, bool),
 ) -> Decoded<H::Image> {
-    with_timeouts::<H, _>(&url, reload, urgent, async |request| {
+    with_timeouts::<H, _>(&url, &decoders, asked, async |request| {
         let image = if super::cog::CogTile::of_url(request.url).is_some() {
             H::cog_image(request, colors.as_deref()).await?
         } else {
@@ -89,11 +92,12 @@ async fn download<H: RasterHost>(
 
 #[cfg(all(test, feature = "native"))]
 mod tests {
-    use super::Decoded;
+    use super::{Decoded, SourceImages};
     use crate::xyz::geoplateforme;
     use crate::xyz::grid::Grid;
-    use crate::xyz::host::SourceImage;
-    use crate::xyz::native::{Image, Native};
+    use crate::xyz::host::{RasterHost, SourceImage, TileRequest};
+    use crate::xyz::native::{Abort, Image, Native};
+    use crate::xyz::scripted::{self, Scripted};
     use isard_map::camera::tiles::TileId;
     use std::cell::Cell;
     use std::pin::pin;
@@ -112,6 +116,31 @@ mod tests {
             Grid::new(set.matrices.iter().map(Into::into).collect(), set.bounds, Box::new(crs)),
             template,
         )
+    }
+
+    #[test]
+    fn a_files_tile_is_read_by_the_map_that_asks_for_it_not_by_the_last_one_made() {
+        for map in ["first", "second", "first"] {
+            Scripted::spawn(async move {
+                let request = TileRequest {
+                    url: "",
+                    abort: &Abort::default(),
+                    responded: &Cell::new(false),
+                    reload: false,
+                    urgent: false,
+                    decoders: &map,
+                };
+                let url = "cog://https://file.test/a.tif/0/0/0";
+
+                // The file has nothing there: who read it is what matters
+                let _ = SourceImages::<Scripted>::default()
+                    .image(url, (256, 256), &Rc::from([]), &request)
+                    .await;
+            });
+            scripted::pass(0.0);
+        }
+
+        assert_eq!(scripted::readers(), ["first", "second", "first"]);
     }
 
     /// The source tiles the Web Mercator tiles of a 1920 × 1080 view over Paris at `z` ask for (each decoded once per

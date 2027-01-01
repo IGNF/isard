@@ -1,12 +1,12 @@
 /** A swipe between layers (`GeoMap.setSwipe`) as the engine takes it */
 
-import type { Layer } from '../layers/layers.ts';
-import type { SwipeOptions } from '../types.api.ts';
+import type { SwipeOptions } from '../generated/types.ts';
+import { type Layer, layersGiven } from '../layers/layers.ts';
 
 /** The ids of the layers the engine has */
-const idsOf = (layers: readonly Layer[] = []): Uint32Array =>
+const idsOf = (option: string, layers: readonly Layer[] = []): Uint32Array =>
   Uint32Array.from(
-    layers.filter((layer) => layer.id >= 0),
+    layersGiven(option, layers).filter((layer) => layer.id >= 0),
     (layer) => layer.id,
   );
 
@@ -14,7 +14,7 @@ const idsOf = (layers: readonly Layer[] = []): Uint32Array =>
 export const swipeValues = (
   swipe: SwipeOptions | undefined,
 ): [x: number, right: boolean, layers: Uint32Array, others: Uint32Array] => {
-  const [layers, others] = [idsOf(swipe?.layers), idsOf(swipe?.other)];
+  const [layers, others] = [idsOf('setSwipe: layers', swipe?.layers), idsOf('setSwipe: other', swipe?.other)];
   const shown = layers.length > 0 || others.length > 0;
 
   return [swipe && shown ? swipe.position : Number.NaN, swipe?.side === 'right', layers, others];

@@ -1,6 +1,9 @@
-/** The page's values of a ground layer (`relief/ground.api.ts`) as the engine takes them: its uniforms and textures
- * (`layers/wgsl-values.ts`, a shader layer's too), its box and its anchor in Mercator */
+/** The page's values of a ground layer (`generated/relief/ground.ts`) as the engine takes them: its uniforms and
+ * textures (`layers/wgsl-values.ts`, a shader layer's too), its box and its anchor in Mercator */
 
+import type { GroundOptions } from '../generated/relief/ground.ts';
+import type { GroundTexture, GroundUniform } from '../generated/types.ts';
+import type { Engine } from '../generated/wasm/isard_webgpu.js';
 import {
   bytesOf,
   numbersOf,
@@ -9,10 +12,7 @@ import {
   textureValues,
   uniformTypes,
 } from '../layers/wgsl-values.ts';
-import type { GroundTexture, GroundUniform } from '../types.api.ts';
 import { toMercator } from '../util/geo.ts';
-import type { Engine } from '../wasm/isard_webgpu.js';
-import type { GroundOptions } from './ground.api.ts';
 
 /** What a ground layer is made with and keeps: its code, its uniforms' types, its anchor */
 export const groundCreation = ({ code, uniforms, anchor }: GroundOptions) => {

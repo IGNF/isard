@@ -180,13 +180,13 @@ impl<B: NativeBackend> NativeMap<B> {
         map
     }
 
-    /// The map without a window, its frames of `size` pixels read back (`read_frame`)
+    /// The map without a window, its frames of `size` pixels, antialiased, read back (`read_frame`)
     ///
     /// # Errors
     ///
     /// No GPU this backend draws with
     pub fn headless(size: (u32, u32), ratio: f64) -> Result<Self, String> {
-        Ok(Self::new(B::headless(size)?, size, ratio, Rc::new(|| {})))
+        Ok(Self::new(B::headless(size, true)?, size, ratio, Rc::new(|| {})))
     }
 
     /// The next frames at `size` device pixels, `ratio` device pixels per CSS pixel
@@ -350,13 +350,13 @@ impl<B: NativeBackend> NativeMap<B> {
             Vec::new()
         });
         let drawn = pick.drawn.as_ref().map(|drawn| (drawn, pixels.as_slice()));
+        let map = &self.map_view.layered.map;
 
         Some(PickAnswer {
-            hit: self
-                .map_view
-                .layered
-                .map
-                .picked(drawn, pick.ground, pick.only.as_deref()),
+            // None on a layer removed since
+            hit: map
+                .picked(drawn, pick.ground, pick.only.as_deref())
+                .filter(|hit| map.layers.contains(hit.layer)),
             lon_lat: pick.ground.map(|m| isard_geodesy::crs::lon_lat(m).to_array()),
         })
     }

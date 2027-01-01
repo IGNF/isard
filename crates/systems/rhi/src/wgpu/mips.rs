@@ -2,8 +2,6 @@
 //! four texels, for some layers of an array at once (one dispatch a level, whatever the number of layers). The
 //! memory's own (`Gpu::image` mipmapped, a composed page: `Memory::make_mips`), its WGSL beside it (`mips.wgsl`)
 
-use wgpu::util::DeviceExt;
-
 /// The pipeline computing the levels, and its group's layout
 pub struct Mips {
     layout: wgpu::BindGroupLayout,
@@ -76,24 +74,15 @@ impl Mips {
         Self { layout, pipeline }
     }
 
-    /// Computes the levels of `texture`'s `layers` (`FORMAT`, their first level written) from the second down, in one
-    /// compute pass of `encoder`
+    /// Computes the levels of some layers of `texture` (`FORMAT`, their first level written) from the second down, in one
+    /// compute pass of `encoder`; `numbers`: a storage buffer of the layers' numbers, and how many
     pub fn generate(
         &self,
         device: &wgpu::Device,
         encoder: &mut wgpu::CommandEncoder,
-        (texture, layers): (&wgpu::Texture, &[u32]),
+        texture: &wgpu::Texture,
+        (numbers, layers): (&wgpu::Buffer, u32),
     ) {
-        if layers.is_empty() || texture.mip_level_count() < 2 {
-            return;
-        }
-
-        let numbers: Vec<u8> = layers.iter().flat_map(|layer| layer.to_le_bytes()).collect();
-        let layers_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("mips"),
-            contents: &numbers,
-            usage: wgpu::BufferUsages::STORAGE,
-        });
         let level_view = |level: u32| {
             texture.create_view(&wgpu::TextureViewDescriptor {
                 dimension: Some(wgpu::TextureViewDimension::D2Array),
@@ -124,18 +113,14 @@ impl Mips {
                     },
                     wgpu::BindGroupEntry {
                         binding: 2,
-                        resource: layers_buffer.as_entire_binding(),
+                        resource: numbers.as_entire_binding(),
                     },
                 ],
             });
             let size = texture.size().mip_level_size(level, wgpu::TextureDimension::D2);
 
             pass.set_bind_group(0, &group, &[]);
-            pass.dispatch_workgroups(
-                size.width.div_ceil(WORKGROUP),
-                size.height.div_ceil(WORKGROUP),
-                layers.len() as u32,
-            );
+            pass.dispatch_workgroups(size.width.div_ceil(WORKGROUP), size.height.div_ceil(WORKGROUP), layers);
         }
     }
 }

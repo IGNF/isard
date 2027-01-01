@@ -18,4 +18,13 @@ pub trait LayerHost {
 
     /// Says a warning in the application's console
     fn warn(&self, message: &str);
+
+    /// Tells that something of the layer's source (at `url`) could not be loaded: called at each failure, retries
+    /// included, the host telling a few of them (`super::failures::LayerFailures`)
+    fn failed(&self, message: &str, _url: &str) {
+        self.error(message);
+    }
+
+    /// Something of the layer arrived: its next failure may be told
+    fn arrived(&self) {}
 }

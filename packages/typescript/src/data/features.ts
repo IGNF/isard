@@ -1,25 +1,36 @@
 /**
  * Feature layers: lines, circles and fills from GeoJSON or a GeoArrow table, kept in columns (`data/columns.ts`),
  * styled per feature. Their public methods are declared in Rust (`isard_layers::feature_layers::api`) and written in
- * `features.api.ts` over the base here (`FeatureLayerBase`): the data as the page keeps it, the style sent to the
- * engine. A style value is a constant, zoom stops (`[[zoom, value], …]`, linear in between, as MapLibre's
+ * `generated/data/features.ts` over the base here (`FeatureLayerBase`): the data as the page keeps it, the style sent
+ * to the engine. A style value is a constant, zoom stops (`[[zoom, value], …]`, linear in between, as MapLibre's
  * `interpolate linear zoom`), or a function of the feature returning either, evaluated once per feature when the data
  * or the style change (once for all when it is the same for all): the engine keeps the result in textures, and
  * restyling, recoloring by values or filtering never touches the geometry.
  */
 
-import type { ApplicationCrs, Crs, CrsLike } from '../geodesy/geodesy.api.ts';
+import type { FeatureLayerStyle } from '../generated/data/features.ts';
+import type { FeatureFile } from '../generated/data/files.ts';
+import type { ApplicationCrs, Crs, CrsLike } from '../generated/geodesy/geodesy.ts';
+import type { FeatureLayerData } from '../generated/types.ts';
+import type { Engine } from '../generated/wasm/isard_webgpu.js';
 import { prepareGeodesy } from '../geodesy/module.ts';
 import { crsOfWkt } from '../geodesy/wkt.ts';
 import { Layer } from '../layers/layers.ts';
 import type { Json } from '../style/style.ts';
-import type { FeatureLayerData } from '../types.api.ts';
 import type { LayerHost } from '../types.ts';
 import { parseColor, type Ramp } from '../util/color.ts';
-import type { Feature, FeatureCollection, FeatureData, Geometry, Position, Properties } from '../util/geojson.ts';
+import {
+  type Feature,
+  type FeatureCollection,
+  type FeatureData,
+  type Geometry,
+  givenFeatures,
+  isCollection,
+  type Position,
+  type Properties,
+} from '../util/geojson.ts';
 import { isRecord } from '../util/guards.ts';
 import { report } from '../util/report.ts';
-import type { Engine } from '../wasm/isard_webgpu.js';
 import {
   circleArrays,
   FeatureColumns,
@@ -35,8 +46,6 @@ import {
   rowsGeometry,
   toMercator,
 } from './columns.ts';
-import type { FeatureLayerStyle } from './features.api.ts';
-import type { FeatureFile } from './files.api.ts';
 import type { FeatureFileRead } from './files.ts';
 import { type GeoArrowTable, geoArrowColumns, isGeoArrowTable } from './geoarrow.ts';
 import { crsOf, projectedCrs, reproject } from './reproject.ts';
@@ -69,9 +78,9 @@ export type Styled<T, P = Properties> = T | ((properties: P, index: number) => T
 const reprojected = new WeakMap<object, Feature<unknown>[]>();
 
 export const featuresOf = <P>(data: FeatureData<P>): Feature<P>[] => {
-  if (Array.isArray(data)) return data;
-  if (data.type !== 'FeatureCollection') return [data];
-  if (crsOf(data) === undefined) return data.features;
+  const given = givenFeatures(data);
+
+  if (!isCollection(data) || crsOf(data) === undefined) return given;
 
   const cached = reprojected.get(data) as Feature<P>[] | undefined;
 
@@ -90,10 +99,9 @@ export const featuresOf = <P>(data: FeatureData<P>): Feature<P>[] => {
 export const sourceOf = <P>(
   data: FeatureData<P>,
 ): { features: Feature<P>[]; crs: Crs | ApplicationCrs | undefined } => {
-  if (Array.isArray(data)) return { features: data, crs: undefined };
-  if (data.type !== 'FeatureCollection') return { features: [data], crs: undefined };
+  const features = givenFeatures(data);
 
-  return { features: data.features, crs: projectedCrs(crsOf(data)) };
+  return { features, crs: isCollection(data) ? projectedCrs(crsOf(data)) : undefined };
 };
 
 /** Whether data is a file to read (`{ url | bytes | parts, format }`) */
@@ -170,7 +178,7 @@ export const polygonGeometry = (features: readonly Feature<unknown>[], crs?: Crs
 const GEOMETRY_KINDS = { circles: 'points', fills: 'polygons', lines: 'lines', volumes: 'polygons' } as const;
 
 /** What every feature layer keeps and sends to the engine: its data (`D`, read into its rows `R`), its style, its
- * values; its public methods are the generated `FeatureLayer`'s (`features.api.ts`) */
+ * values; its public methods are the generated `FeatureLayer`'s (`generated/data/features.ts`) */
 export abstract class FeatureLayerBase<
   P,
   S extends FeatureLayerStyle<P>,
@@ -235,7 +243,10 @@ export abstract class FeatureLayerBase<
         this.replaceData(data);
       }),
     );
-    this.#reading.catch(report);
+    this.#reading.catch((error: unknown) => {
+      // Other data given since: nobody waits for this file
+      if (file === this.#file) this.map.failed(error, { layer: this, url: given.url }, report);
+    });
   }
 
   /** @internal The data as the layer keeps it */
@@ -246,6 +257,18 @@ export abstract class FeatureLayerBase<
   /** The rows whose geometry types and ids the engine has, for the style that reads them */
   #identitiesSent: R | undefined;
 
+  /** The rows the engine has, which its picks number; undefined: none, its layer not made */
+  #rowsSent: R | undefined;
+  /** The values it has for them */
+  #valuesSent: Float32Array | undefined;
+  /** The engine waits for the rows, given while the page is hidden: their style and their values are sent with them */
+  #rowsWait = false;
+  /** The values changed while the rows wait */
+  #valuesWait = false;
+
+  /** The style the engine has for these rows; undefined: none yet */
+  #styleSent: S | undefined;
+
   /** The map's time changed: the features standing then, if others */
   private timeChanged(): void {
     if (this.style.time && this.id >= 0 && this.map.engine.setFeatureTime(this.id, this.map.clock.time))
@@ -255,6 +278,13 @@ export abstract class FeatureLayerBase<
   /** @internal The feature of an index (`featureAt`): the one given, or made from a table's columns */
   protected featureOf(index: number): Feature<P> | undefined {
     return this.rows.feature(index);
+  }
+
+  /** @internal */
+  override numbering(): ((index: number) => Feature<P> | undefined) | undefined {
+    const rows = this.#rowsSent;
+
+    return rows && ((index) => rows.feature(index));
   }
 
   /** @internal The features in longitudes and latitudes (`features`): those given, or made from a table's columns */
@@ -298,40 +328,110 @@ export abstract class FeatureLayerBase<
     this.rows = rows;
     // Data that came after its removal: not drawn again
     if (this.removed) return;
-    if (this.rows.length !== before) this.values = undefined;
-    // A new feature count needs new textures: the layer is created again at its place
-    if (this.rows.length !== before) this.recreate();
-    else {
-      this.upload(this.map.engine, this.id);
-      this.sendStyle(this.map.engine, this.id, this.style);
+    if (this.rows.length !== before) {
+      this.values = undefined;
+      this.#valuesWait = true;
     }
+    this.#rowsWait = true;
+    // A hidden page draws no frame, and the GPU's memory is given back after a frame: rows sent at each call would pile
+    // up there. The next frame sends the last ones
+    if (document.hidden) this.map.beforeNextFrame(this.#sendWaiting);
+    else this.sendRows();
     this.map.requestRender();
+  }
+
+  /** The rows waiting for a frame, sent as it is about to be drawn */
+  readonly #sendWaiting = (): void => {
+    if (!this.removed) this.sendRows();
+  };
+
+  /** @internal Whether the engine waits for the rows: nothing sent of them alone */
+  protected get rowsWait(): boolean {
+    return this.#rowsWait;
+  }
+
+  /** @internal Sends the engine the rows it waits for, if any: before the engine answers about them too. Rows a
+   * function of the style throws for are refused: those the engine has stay, in the layer's style now, or in the one
+   * they were drawn in if it throws for them too */
+  protected sendRows(): void {
+    if (!this.#rowsWait) return;
+
+    const [rows, values, drawn] = [this.#rowsSent, this.#valuesSent, this.#styleSent];
+
+    try {
+      this.replaceSent();
+    } catch (error) {
+      this.#rowsWait = false;
+      this.#valuesWait = false;
+      if (rows) {
+        this.rows = this.#rowsSent = rows;
+        this.values = this.#valuesSent = values;
+        this.sendStyleOr(drawn);
+      }
+      throw error;
+    }
+  }
+
+  /** The layer's style sent for the rows put back (`setStyle` may have changed it while the refused ones waited); a
+   * function of it that throws for them: the style `drawn` before again */
+  private sendStyleOr(drawn: S | undefined): void {
+    const { engine } = this.map;
+
+    this.#styleSent = undefined;
+    try {
+      this.sendStyle(engine, this.id, this.style);
+    } catch (error) {
+      if (!drawn) throw error;
+      this.style = drawn;
+      this.sendStyle(engine, this.id, drawn);
+    }
+  }
+
+  private replaceSent(): void {
+    // A new feature count needs new textures: the layer is created again at its place
+    if (this.rows.length !== this.#rowsSent?.length) {
+      this.recreate();
+
+      return;
+    }
+
+    const { engine } = this.map;
+
+    this.#rowsWait = false;
+    this.#styleSent = undefined;
+    // The style first: a function of it that throws leaves the geometry there
+    this.sendStyle(engine, this.id, this.style);
+    this.upload(engine, this.id);
+    this.#rowsSent = this.rows;
+    if (this.#valuesWait) this.sendValues(engine, this.id, this.values);
   }
 
   /** @internal The values sent (`setValues`); none: NaN for each feature, its color kept */
   protected sendValues(engine: Engine, id: number, values: Float32Array | undefined): void {
+    this.#valuesWait = this.#rowsWait;
+    if (this.#rowsWait) return;
     engine.setFeatureValues(id, values ?? new Float32Array(this.rows.length).fill(Number.NaN));
-  }
-
-  /** Recreated in the engine at the same place (a new feature count) */
-  private recreate(): void {
-    const engine = this.map.engine;
-    const old = this.id;
-
-    this.attach(engine);
-    this.map.replaceLayer(this, old);
+    this.#valuesSent = values;
   }
 
   /** @internal */
   protected create(engine: Engine): number {
+    this.#rowsWait = false;
+    this.#valuesWait = false;
+    this.#rowsSent = undefined;
+    this.#valuesSent = undefined;
+
     const id = this.add(engine);
 
+    this.#rowsSent = this.rows;
     this.#propertiesSent = undefined;
     this.#identitiesSent = undefined;
-    this.sendStyle(engine, id, this.style);
-    if (this.values) this.sendValues(engine, id, this.values);
+    this.#styleSent = undefined;
 
-    return id;
+    return this.withSettings(engine, id, () => {
+      this.sendStyle(engine, id, this.style);
+      if (this.values) this.sendValues(engine, id, this.values);
+    });
   }
 
   /** @internal Adds the geometry to the engine, returns the layer id */
@@ -344,10 +444,22 @@ export abstract class FeatureLayerBase<
   protected abstract applyExtra(engine: Engine, id: number): void;
 
   /** @internal The style sent to the engine (`setStyle`), evaluated there feature by feature; the properties first when
-   * it reads them and the engine does not have these rows' */
+   * it reads them and the engine does not have these rows'. When only the filter or fields read for the whole layer
+   * changed, those alone: the functions of the features' look are not called again. While the rows wait for a frame,
+   * only read by the engine: a style it refuses is an error of the call that gives it, not of that frame */
   protected sendStyle(engine: Engine, id: number, style: S): void {
     const { rows } = this;
     const properties = (index: number) => rows.properties(index);
+
+    if (this.#rowsWait) {
+      engine.checkFeatureStyle(this.kind, styleJson(style, properties, rows.length));
+
+      return;
+    }
+
+    const change = this.#styleSent && lightChange(this.#styleSent, style);
+    // The functions called before anything is sent: one that throws changes nothing
+    const json = styleJson(change ?? style, properties, rows.length);
 
     if (readsProperties(style) && this.#propertiesSent !== rows) {
       engine.setFeatureProperties(id, propertiesJson(properties, rows.length));
@@ -360,10 +472,40 @@ export abstract class FeatureLayerBase<
       engine.setFeatureIdentities(id, types, ids);
       this.#identitiesSent = rows;
     }
-    engine.styleFeatures(id, this.kind, styleJson(style, properties, rows.length), this.map.clock.time);
-    this.applyExtra(engine, id);
+
+    if (change) engine.restyleLayer(id, json);
+    else {
+      engine.styleFeatures(id, this.kind, json, this.map.clock.time);
+      this.applyExtra(engine, id);
+    }
+    this.#styleSent = style;
   }
 }
+
+/** The fields of a style the engine reads for the whole layer (`Engine.restyleLayer`) */
+const LAYER_FIELDS = ['opacity', 'minZoom', 'maxZoom', 'visible'] as const;
+
+/** What `Engine.restyleLayer` takes for the change of a style from `before` to `after`: the fields read for the whole
+ * layer, and the filter if it is another one. Undefined when the features' look is to be evaluated again: another field
+ * changed, or none did (a function given again may read something that changed) */
+const lightChange = (before: FeatureLayerStyle<never>, after: FeatureLayerStyle<never>): object | undefined => {
+  const light: readonly string[] = [...LAYER_FIELDS, 'filter'];
+  const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
+  const changed = [...keys].filter((key) => Reflect.get(before, key) !== Reflect.get(after, key));
+
+  if (changed.length === 0 || !changed.every((key) => light.includes(key))) return undefined;
+
+  const { opacity, minZoom, maxZoom, visible, filter } = after;
+
+  return {
+    opacity,
+    minZoom,
+    maxZoom,
+    visible,
+    // Null, as JSON has no undefined: every feature drawn
+    ...(changed.includes('filter') && { filter: filter ?? null }),
+  };
+};
 
 /** Whether a value of a style is a MapLibre expression: a list whose first item is the operator's name */
 export const isExpression = (value: unknown): value is Expression =>

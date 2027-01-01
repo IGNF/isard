@@ -65,9 +65,8 @@ impl AnchorUniforms {
         let offset = camera_offset(camera.center, anchor.origin);
         let ((xh, xl), (yh, yl)) = (split(offset.x), split(offset.y));
         let ((x, y), level) = anchor.page;
-        // A shader's bias is its `DEPTH_BIAS` times this: a fraction of the distance along the view moves a clip depth
-        // from 0 to 1 by near × the fraction
-        let bias = camera.near;
+        // A shader's bias is its `DEPTH_BIAS`, a fraction of the distance along the view, times this
+        let bias = camera.bias;
         let [raster, raster_first, raster_style] = anchor.raster;
 
         Self {

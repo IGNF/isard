@@ -8,8 +8,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { createElement, type FunctionComponent, type ReactNode } from 'react';
 import { LayerOrder } from '../../src/bind/layers.ts';
 import type { FeatureCollection } from '../../src/data/features.ts';
+import type { ClipVolumeProps } from '../../src/generated/react/components.tsx';
 import type { GeoMap } from '../../src/map.ts';
-import type { ClipVolumeProps } from '../../src/react/components.api.tsx';
 import { type Binding, MapContext } from '../../src/react/context.ts';
 import * as components from '../../src/react/index.ts';
 import { mounted } from './react-page.ts';
@@ -51,9 +51,9 @@ const handle = (kind: string): object => {
   );
 };
 
-const RETURNS: Record<string, () => unknown> = {
+const RETURNS: Record<string, (...args: never[]) => unknown> = {
   add: () => handle('layer'),
-  rebuildLayer: () => handle('layer'),
+  rebuildLayer: (_old: object, add: () => unknown) => add(),
   addCustomLayer: () => handle('custom'),
   addEffect: () => handle('effect'),
   hasLayer: () => true,
@@ -71,7 +71,7 @@ const fakeMap = (): GeoMap =>
           calls.push(['map', key, ...args.map(written)]);
           if (key === 'on') return () => calls.push(['map', 'off', args[0]]);
 
-          return RETURNS[key]?.();
+          return RETURNS[key]?.(...(args as never[]));
         };
       },
     },

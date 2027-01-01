@@ -15,6 +15,7 @@ use isard_layers::city::models::paths::Path;
 use isard_layers::city::models::{Animation, Glow, Highlight, Instance, ModelLayer};
 use isard_layers::city::placed::models::{BuiltInModel, TreeColors};
 use isard_map::ground::AltitudeReference;
+use isard_map::map::failures::LayerFailures;
 use isard_rhi::memory::Gpu;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -51,6 +52,8 @@ pub struct ModelSource {
     /// Where its file places the model, once arrived (an IFC file that says): its one instance when the page gives
     /// none
     file_place: Option<Instance>,
+    /// What of its file failed
+    failures: LayerFailures,
     /// An IFC model's summary as the worker read it (`IfcFile.summary`): its place, its storeys, its elements;
     /// undefined for another model
     #[cfg(target_arch = "wasm32")]
@@ -79,6 +82,7 @@ impl ModelSource {
             if arriving.last {
                 self.loading = false;
             }
+            self.failures.arrived();
             self.take(gpu, held, arriving);
         }
     }
@@ -178,6 +182,10 @@ impl Engine {
             loading: true,
             instances_given: false,
             file_place: None,
+            failures: LayerFailures::new(
+                self.map_view.failures.clone(),
+                self.map_view.layered.map.layers.next_id(),
+            ),
             #[cfg(target_arch = "wasm32")]
             ifc: JsValue::UNDEFINED,
         };
@@ -429,9 +437,18 @@ impl Engine {
     /// for a layer removed meanwhile, whose request was aborted)
     pub(crate) fn model_failed(&mut self, id: u32, message: &str) {
         self.map_view.layered.model_files.arrived(id);
-        if let Some((source, _)) = self.model_mut(id) {
-            source.loading = false;
-            isard_system::platform::error(&format!("Model {}: {message}", source.url));
+
+        let Some((source, _)) = self.model_mut(id) else {
+            return;
+        };
+
+        source.loading = false;
+
+        let message = format!("Model {}: {message}", source.url);
+        let now = isard_system::platform::now();
+
+        if source.failures.tell(now, &message, &source.url) {
+            isard_system::platform::error(&message);
         }
     }
 }

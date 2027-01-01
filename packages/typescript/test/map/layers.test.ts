@@ -1,15 +1,15 @@
 /** The layers on the map: lines in space, rasters draped, map.add, removal */
 
-import { describe, expect, test } from 'bun:test';
-import { VectorLayer } from '../../src/cartography/vectors.api.ts';
+import { describe, expect, spyOn, test } from 'bun:test';
 import { VectorTiles } from '../../src/cartography/vectortiles.ts';
 import type { Feature, FeatureCollection, Position } from '../../src/data/features.ts';
+import { VectorLayer } from '../../src/generated/cartography/vectors.ts';
 import type { Layer } from '../../src/layers/layers.ts';
 import type { Drape } from '../../src/types.ts';
 import type { FakeEngine } from '../shared/fakes.ts';
 import { mapHarness } from '../shared/map-harness.ts';
 
-const { create, frames, loseDevice, restoreDevice } = await mapHarness();
+const { create, frames, loseDevice, reported, restoreDevice } = await mapHarness();
 
 describe('lines in space', () => {
   const path = (coordinates: Position[]): Feature => ({
@@ -44,7 +44,197 @@ describe('lines in space', () => {
   });
 });
 
+describe('data given while the page is hidden', () => {
+  const ships = (lons: number[]): Feature[] =>
+    lons.map((lon) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [lon, 48] }, properties: { lon } }));
+  const hide = (hidden: boolean) => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
+  };
+
+  test('the last data alone is sent, when a frame is drawn again; whoever reads the layer has it at once', async () => {
+    const { map, engine } = await create();
+    const layer = map.addCircles({ data: ships([1, 2]) });
+
+    frames.flush();
+    hide(true);
+    try {
+      for (let lon = 0; lon < 100; lon += 1) layer.setData(ships([lon, lon + 1]));
+      layer.setStyle({ radius: 9 });
+      layer.setValues(Float32Array.of(5, 6));
+      expect(layer.features().map((f) => f.properties)).toEqual([{ lon: 99 }, { lon: 100 }]);
+      expect(engine.args('setCircles')).toHaveLength(0);
+      expect(engine.args('setFeatureValues')).toHaveLength(0);
+
+      hide(false);
+      frames.flush();
+      expect(engine.args('setCircles')).toHaveLength(1);
+      expect(engine.last('setFeatureValues')?.[1]).toEqual(Float32Array.of(5, 6));
+      expect(String(engine.last('styleFeatures')?.[2])).toContain('"radius":9');
+      // Shown: sent in the call
+      layer.setData(ships([7, 8]));
+      expect(engine.args('setCircles')).toHaveLength(2);
+    } finally {
+      hide(false);
+    }
+  });
+
+  test('a refused style throws at once and is not kept', async () => {
+    const { map, engine } = await create();
+    const layer = map.addCircles({ data: ships([1, 2]), color: 'blue' });
+
+    frames.flush();
+    hide(true);
+    try {
+      layer.setData(ships([3, 4]));
+      expect(() => layer.setStyle({ color: 'nocolor' })).toThrow('nocolor');
+      hide(false);
+      frames.flush();
+      expect(String(engine.last('styleFeatures')?.[2])).toContain('"color":"blue"');
+    } finally {
+      hide(false);
+    }
+  });
+
+  test('an error of what waits for a frame is reported, the frame drawn', async () => {
+    const { map, engine } = await create();
+
+    frames.flush();
+
+    const rendered = engine.args('render').length;
+
+    map.beforeNextFrame(() => {
+      throw new Error('late');
+    });
+    map.requestRender();
+    frames.flush();
+    expect(engine.args('render').length).toBeGreaterThan(rendered);
+    expect(reported.map(String)).toEqual(['Error: late']);
+  });
+
+  test('another number of features: the layer made again once, as the frame is drawn', async () => {
+    const { map, engine } = await create();
+    const layer = map.addCircles({ data: ships([1, 2]) });
+
+    frames.flush();
+    hide(true);
+    try {
+      layer.setData(ships([1]));
+      layer.setData(ships([1, 2, 3]));
+      expect(engine.args('addCircles')).toHaveLength(1);
+      hide(false);
+      frames.flush();
+      expect(engine.args('addCircles')).toHaveLength(2);
+      expect(engine.last('addCircles')?.[2]).toBe(3);
+      expect(engine.args('removeLayer')).toHaveLength(1);
+    } finally {
+      hide(false);
+    }
+  });
+});
+
+describe('the layers of vector tiles, shown and hidden together', () => {
+  const style = { version: 8 as const, sources: {}, layers: [] };
+  /** Whether the engine draws a layer: neither it nor its group hidden (`Layers::set_group_visible`) */
+  const groupOf = (engine: FakeEngine, id: number) =>
+    engine
+      .args('setLayerGroupVisible')
+      .filter(([layer]) => layer === id)
+      .at(-1)?.[1] ?? true;
+
+  test('a layer made while they are hidden is hidden too; one hidden alone stays so when they are shown', async () => {
+    const { map, engine } = await create();
+    const tiles = map.vectorTiles({ style });
+    const alone = tiles.vectors();
+
+    alone.setVisible(false);
+    tiles.setVisible(false);
+    expect(tiles.getVisible()).toBe(false);
+
+    const late = tiles.vectors();
+
+    expect([alone, late].map((layer) => groupOf(engine, layer.id))).toEqual([false, false]);
+    tiles.setVisible(true);
+    expect([alone, late].map((layer) => groupOf(engine, layer.id))).toEqual([true, true]);
+    expect(engine.args('setVectorLayerShown').filter(([id]) => id === alone.id)).toEqual([
+      [alone.id, true],
+      [alone.id, false],
+    ]);
+    expect(alone.visible).toBe(false);
+    expect(late.visible).toBe(true);
+  });
+
+  test('the layer of their polygons that masks a raster stays shown, made before they are hidden or after', async () => {
+    const { map, engine } = await create();
+    const tiles = map.vectorTiles({ style });
+    const masked = () =>
+      map.addRaster({ url: 'https://tiles.example/{z}/{x}/{y}.png', mask: { vectorTiles: tiles, layer: 'water' } });
+    const maskOf = (raster: Layer) => {
+      const id = engine
+        .args('setRasterDataMask')
+        .filter(([cut]) => cut === raster.id)
+        .at(-1)?.[1];
+
+      if (typeof id !== 'number') throw new Error('no mask');
+
+      return id;
+    };
+    const before = masked();
+
+    tiles.setVisible(false);
+
+    const after = masked();
+
+    expect([before, after].map((raster) => groupOf(engine, maskOf(raster)))).toEqual([true, true]);
+  });
+
+  test('hidden from their creation with the option, and in an engine made after a GPU loss', async () => {
+    const { map, engine } = await create();
+    const tiles = map.vectorTiles({ style, visible: false });
+    const layer = tiles.vectors();
+
+    expect(tiles.getVisible()).toBe(false);
+    expect(groupOf(engine, layer.id)).toBe(false);
+    await loseDevice(map);
+    await restoreDevice();
+    expect(groupOf(map.engine as unknown as FakeEngine, layer.id)).toBe(false);
+  });
+});
+
+describe('a pick', () => {
+  test("reads a layer's features once, by the numbers they had when it was asked", async () => {
+    const { map, engine } = await create();
+    const layer = map.addCircles({
+      data: [{ type: 'Feature', geometry: { type: 'Point', coordinates: [2, 48] }, properties: { name: 'a' } }],
+    });
+    const read = spyOn(layer, 'featureAt');
+
+    frames.flush();
+    engine.polls = [{ x: 1, y: 1, hit: { layer: layer.id, index: 0 } }];
+
+    const picked = map.pickFeature([1, 1]);
+
+    frames.run();
+    expect((await picked)?.feature?.properties).toEqual({ name: 'a' });
+    expect(read).not.toHaveBeenCalled();
+  });
+});
+
 describe('layers', () => {
+  test('a map destroyed ends its layers as their removal does, once', async () => {
+    const { map } = await create();
+    const layer = map.addCircles({ data: [] });
+    let ended = 0;
+
+    layer.whenRemoved.push(() => {
+      ended += 1;
+    });
+    map.destroy();
+    expect(ended).toBe(1);
+    expect(layer.removed).toBe(true);
+    layer.remove();
+    expect(ended).toBe(1);
+  });
+
   test("a raster's style: either value alone keeps the other", async () => {
     const { map, engine } = await create();
     const raster = map.addRaster({ url: 'https://tiles.example/{z}/{x}/{y}.png', opacity: 0.8, saturation: 0.5 });
@@ -450,5 +640,168 @@ describe('the order of a layer and its companions', () => {
 
     map.destroy();
     await expect(idle).resolves.toBeUndefined();
+  });
+});
+
+describe('what is given for data or a layer', () => {
+  const ring: Position[] = [
+    [0, 0],
+    [1, 0],
+    [1, 1],
+    [0, 0],
+  ];
+  const area = { type: 'Polygon' as const, coordinates: [ring] };
+
+  test('a geometry alone is a feature without properties', async () => {
+    const { map } = await create();
+    const fills = map.addFills({ data: area });
+
+    expect(fills.toGeoJson().features).toEqual([{ type: 'Feature', geometry: area, properties: {} }]);
+  });
+
+  test('data that is no GeoJSON is refused, naming map.load', async () => {
+    const { map } = await create();
+    const refused = (data: unknown) => () => map.addLines({ data: data as Feature[] });
+
+    for (const data of ['https://data.test/a.geojson', { url: 'walk.gpx' }, { type: 'Topology' }, null]) {
+      expect(refused(data)).toThrow('map.load');
+    }
+  });
+
+  test('a before that is not on the map is refused, the layers left as they were', async () => {
+    const { map } = await create();
+    const gone = map.addLines({ data: [] });
+    const kept = map.addLines({ data: [] });
+    const layers = () => (map as unknown as { layers: readonly Layer[] }).layers;
+
+    gone.remove();
+
+    const before = layers();
+
+    expect(() => map.addFills({ data: [], before: gone })).toThrow('isard: before');
+    expect(() => map.addFills({ data: [], before: 'roads' as unknown as Layer })).toThrow('isard: before');
+    expect(() => kept.moveBefore(gone)).toThrow('isard: before');
+    expect(layers()).toEqual(before);
+  });
+
+  test('a swipe or a pick given ids is refused', async () => {
+    const { map } = await create();
+    const layers = ['lines-1'] as unknown as Layer[];
+
+    expect(() => map.setSwipe({ position: 100, layers })).toThrow('isard: setSwipe: layers');
+    await expect(map.pickFeature([1, 1], { layers })).rejects.toThrow('isard: pick: layers');
+  });
+
+  test('a color the same for every label that is none is refused', async () => {
+    const { map } = await create();
+
+    expect(() => map.addSymbols({ data: [], text: 'a', color: 'nocolor' })).toThrow('isard: color: "nocolor"');
+  });
+
+  test('data a function of the style throws for is refused: the layer drawn before stays, and is still the one changed', async () => {
+    const { map, engine } = await create();
+    const point = (name?: string): Feature<{ name: string | undefined }> => ({
+      type: 'Feature',
+      properties: { name },
+      geometry: { type: 'Point', coordinates: [5, 45] },
+    });
+    const color = ({ name }: { name?: string | undefined }) => {
+      if (!name) throw new Error('no name');
+
+      return 'red';
+    };
+    const layer = map.addCircles({ data: [point('a')], color });
+    const { id } = layer;
+
+    layer.setValues(Float32Array.of(3));
+    // Another number of features, then the same
+    [[point(), point()], [point()]].forEach((data) => {
+      expect(() => layer.setData(data)).toThrow('no name');
+      expect(layer.features().map(({ properties }) => properties.name)).toEqual(['a']);
+      expect(layer.id).toBe(id);
+    });
+    expect(engine.args('setCircles')).toHaveLength(0);
+    // The one made for the refused data, and it alone
+    expect(engine.args('removeLayer')).toEqual([[id + 1]]);
+
+    layer.setVisible(false);
+    expect(engine.last('restyleLayer')?.[0]).toBe(id);
+    expect(JSON.parse(String(engine.last('restyleLayer')?.[1]))).toMatchObject({ visible: false });
+  });
+
+  test('data refused as the frame is drawn, after a style accepted for other data: the former data in a style it takes', async () => {
+    const { map, engine } = await create();
+    const point = (properties: Record<string, string>): Feature<Record<string, string | undefined>> => ({
+      type: 'Feature',
+      properties,
+      geometry: { type: 'Point', coordinates: [5, 45] },
+    });
+    const by = (name: string) => (properties: Record<string, string | undefined>) => {
+      const value = properties[name];
+
+      if (!value) throw new Error(`no ${name}`);
+
+      return value;
+    };
+    const drawnStyle = () => JSON.parse(String(engine.last('styleFeatures')?.[2] ?? '{}'));
+
+    for (const [drawn, opacity] of [
+      [{ hue: 'red', tint: 'blue' }, 0.5],
+      [{ hue: 'red' }, 1],
+    ] as [Record<string, string>, number][]) {
+      const layer = map.addCircles<Record<string, string | undefined>>({
+        data: [point(drawn)],
+        color: by('hue'),
+        opacity: 1,
+      });
+
+      frames.flush();
+      Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+      try {
+        layer.setData([point({ tint: 'green' })]);
+        layer.setStyle({ color: by('tint'), opacity: 0.5 });
+        layer.setData([point({ none: '' })]);
+      } finally {
+        Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+      }
+      frames.flush();
+      expect(layer.features().map(({ properties }) => properties)).toEqual([drawn]);
+      expect(layer.getStyle().opacity).toBe(opacity);
+      expect(drawnStyle()).toMatchObject({ opacity });
+      layer.remove();
+    }
+  });
+
+  test('a style the engine refuses: the layer not left in it, nor the style kept', async () => {
+    const { map, engine } = await create();
+    const line = map.addLines({ data: [], color: '#f00' });
+
+    Object.assign(engine, {
+      styleFeatures: () => {
+        throw new Error('refused');
+      },
+    });
+    expect(() => line.setStyle({ color: 'nocolor' })).toThrow('refused');
+    expect(line.getStyle().color).toBe('#f00');
+
+    const removed = engine.args('removeLayer').length;
+
+    expect(() => map.addLines({ data: [] })).toThrow('refused');
+    expect(engine.args('removeLayer').length).toBe(removed + 1);
+  });
+
+  test('a file that arrives after the map is destroyed rejects, saying so', async () => {
+    const { map } = await create();
+    const { fetch } = globalThis;
+
+    globalThis.fetch = (async () => Response.json(area)) as unknown as typeof fetch;
+    try {
+      const loading = map.load({ type: 'fills', data: 'https://data.test/late.geojson' });
+
+      map.destroy();
+      await expect(loading).rejects.toThrow('isard: the map was destroyed');
+    } finally {
+      globalThis.fetch = fetch;
+    }
   });
 });

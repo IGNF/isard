@@ -1,5 +1,5 @@
 //! The map's basemaps by name, whatever their tiles (the Géoplateforme's rasters, `geoplateforme::basemap`; the vector
-//! styles, `vector_tiles::known_styles`): the sea's color under each and the names isard 0.5 replaced. The SDK's
+//! styles, `maplibre_style::known_styles`): the sea's color under each and the names isard 0.5 replaced. The SDK's
 //! `setBasemap` and the native app read them.
 
 use super::geoplateforme;

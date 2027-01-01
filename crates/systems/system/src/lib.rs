@@ -37,7 +37,7 @@ pub mod platform;
 
 pub use ports::cache::Cache;
 pub use ports::clock::Clock;
-pub use ports::fetch::{Answer, Fetch, FetchError, IntoBytes, Priority, Request, Timeout};
+pub use ports::fetch::{Answer, Fetch, FetchError, IntoBytes, Priority, Request, SILENCE, Timeout};
 pub use ports::image_decode::{DecodeError, DecodeSize, Decoded, ImageDecode, edges};
 pub use ports::tasks::{HostedTasks, Output, Task, Tasks, next_task_id};
 pub use ports::video_decode::{VideoDecode, VideoError, VideoFrame};

@@ -6,8 +6,7 @@
  * does with the columns (their CRS, Mercator) is in `features.ts`.
  */
 
-import { bytesOfBase64 } from '../util/base64.ts';
-import { fetchOk, httpError, request } from '../util/fetch.ts';
+import type { FeatureFile } from '../generated/data/files.ts';
 import {
   type FileFeatures,
   initSync,
@@ -15,10 +14,11 @@ import {
   readShapefile,
   readsEncoding,
   shapefileInZip,
-} from '../wasm/isard_features.js';
-import embedded from '../wasm/isard_features_wasm.js';
+} from '../generated/wasm/isard_features.js';
+import embedded from '../generated/wasm/isard_features_wasm.js';
+import { bytesOfBase64 } from '../util/base64.ts';
+import { fetchOk, httpError, request } from '../util/fetch.ts';
 import type { AttributeColumn, GeometryKind } from './columns.ts';
-import type { FeatureFile } from './files.api.ts';
 
 /** A Shapefile's parts given one by one (files dropped together): its `.shp`, and as far as given its attributes
  * (`.dbf`), CRS (`.prj`'s WKT) and encoding (`.cpg`: `UTF-8`, `1252`, any label the browser decodes) */
@@ -66,7 +66,7 @@ export const transfersOf = (read: FeatureFileRead): ArrayBuffer[] => {
 let compiled: WebAssembly.Module | undefined;
 
 /** Whether the features module is instantiated in this thread */
-const instance = { ready: false };
+const instance: { ready: boolean; memory?: WebAssembly.Memory } = { ready: false };
 
 /** The features module compiled, on the page: with the first table or file a layer is given or the first expression
  * the page evaluates (`style/values.ts`) */
@@ -81,9 +81,12 @@ export const compiledFeaturesModule = (): WebAssembly.Module => {
 /** The features module instantiated in this thread, once: from the module the page compiled */
 export const featuresModule = (module: WebAssembly.Module = compiledFeaturesModule()): void => {
   if (instance.ready) return;
-  initSync({ module });
+  instance.memory = initSync({ module }).memory;
   instance.ready = true;
 };
+
+/** The bytes the features module takes in this thread */
+export const featuresBytes = (): number => instance.memory?.buffer.byteLength ?? 0;
 
 // ── Reading ──
 
@@ -117,27 +120,39 @@ const besideShp = async (url: string, extension: string, signal: AbortSignal | u
   return new Uint8Array(await response.arrayBuffer());
 };
 
-/** Deflated bytes inflated by the browser */
-const inflate = async (bytes: Uint8Array): Promise<Uint8Array> => {
-  const stream = new Blob([bytes as Uint8Array<ArrayBuffer>])
+/** Deflated bytes inflated by the browser, up to `limit` bytes: a small archive may hold gigabytes of zeros */
+const inflate = async (bytes: Uint8Array, limit: number): Promise<Uint8Array> => {
+  const reader = new Blob([bytes as Uint8Array<ArrayBuffer>])
     .stream()
-    .pipeThrough(new DecompressionStream('deflate-raw'));
+    .pipeThrough(new DecompressionStream('deflate-raw'))
+    .getReader();
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
+  let length = 0;
 
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+  for (let read = await reader.read(); !read.done; read = await reader.read()) {
+    length += read.value.length;
+    if (length > limit) {
+      await reader.cancel();
+      throw new Error('isard: the zip file is not read: a part of its Shapefile inflates out of proportion');
+    }
+    chunks.push(read.value);
+  }
+
+  return new Uint8Array(await new Blob(chunks).arrayBuffer());
 };
 
 /** The parts of the Shapefile of base name `name` in a zip archive: found by the module, inflated by the browser */
 const partsInZip = async (archive: Uint8Array, name: string | undefined): Promise<ShapefileParts> => {
-  // For the .shp, .dbf, .prj and .cpg: start, end and compression, -1 for one missing
+  // For the .shp, .dbf, .prj and .cpg: start, end, compression and the most bytes inflated, -1 for one missing
   const places = shapefileInZip(archive, name ?? '');
   const part = (index: number): Promise<Uint8Array | undefined> => {
-    const [start = -1, end = -1, method = -1] = places.subarray(3 * index, 3 * index + 3);
+    const [start = -1, end = -1, method = -1, limit = 0] = places.subarray(4 * index, 4 * index + 4);
 
     if (start < 0) return Promise.resolve(undefined);
 
     const bytes = archive.subarray(start, end);
 
-    return method === 0 ? Promise.resolve(bytes) : inflate(bytes);
+    return method === 0 ? Promise.resolve(bytes) : inflate(bytes, limit);
   };
   const [shp, dbf, prj, cpg] = await Promise.all([0, 1, 2, 3].map(part));
 

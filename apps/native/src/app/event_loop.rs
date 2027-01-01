@@ -123,7 +123,7 @@ impl<B: NativeBackend> App<B> {
             .with_title("isard")
             .with_inner_size(LogicalSize::new(options.size.0, options.size.1));
         let window = Arc::new(event_loop.create_window(attributes).map_err(|e| e.to_string())?);
-        let (backend, surface) = B::windowed(&window, window.inner_size().into())?;
+        let (backend, surface) = B::windowed(&window, window.inner_size().into(), options.antialias)?;
         let ratio = options.pixel_ratio.unwrap_or_else(|| window.scale_factor());
         let size = B::window_size(&window, &surface, ratio);
         let asked = window.clone();

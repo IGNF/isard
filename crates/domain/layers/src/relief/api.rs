@@ -1,9 +1,9 @@
 //! The relief and the ground in the public API (`map.setTerrain`, `map.elevationAt`, `map.altitudeAboveSea`,
 //! `map.addGround`), declared once for every binding. Never compiled: wasm-facade reads it (`wasm-facade.toml`),
-//! isard's TypeScript target writes the methods into `GeoMap`'s generated base (`map.api.ts`); the options they take
-//! are `presets::TerrainOptions`, declared where the engine reads them. Each is one function of the engine for the page
-//! and the native application alike (`isard_layers::relief::layer::set_terrain`, `isard_map::map::Map::elevation_at`,
-//! `isard_map::map::Map::altitude_above_sea`).
+//! isard's TypeScript target writes the methods into `GeoMap`'s generated base (`generated/map.ts`); the options they
+//! take are `presets::TerrainOptions`, declared where the engine reads them. Each is one function of the engine for the
+//! page and the native application alike (`isard_layers::relief::layer::set_terrain`,
+//! `isard_map::map::Map::elevation_at`, `isard_map::map::Map::altitude_above_sea`).
 
 /// `GeoMap`'s relief
 #[api(class, map_methods)]
@@ -67,8 +67,8 @@ pub enum PngEncoding {
     deps = "map: GeoMap",
     engine_add = "addGround",
     creation = "groundCreation",
-    file = "relief/ground.api.ts",
-    converters = "./ground.ts",
+    file = "relief/ground.ts",
+    converters = "relief/ground.ts",
     types = "types.ts: LonLat"
 )]
 impl GroundLayer {
@@ -101,7 +101,11 @@ impl GroundLayer {
     fn set_bounds(#[api(ts = "[west: number, south: number, east: number, north: number]")] bounds: [f64; 4]) {}
 
     /// Whether it is drawn
-    #[api(setting = "visible", engine = "setGroundVisible", default = "true")]
+    #[api(
+        setting = "visible",
+        engine = "setGroundVisible",
+        default = "options.visible ?? true"
+    )]
     fn set_visible(visible: bool) {}
 }
 
@@ -153,4 +157,6 @@ pub struct GroundOptions {
     pub textures: Option<BTreeMap<String, GroundTexture>>,
     /// Declared once, with their types: `setUniform` changes their values
     pub uniforms: Option<BTreeMap<String, GroundUniform>>,
+    /// Shown (default true); `setVisible` after
+    pub visible: Option<bool>,
 }

@@ -746,6 +746,7 @@ pub fn mesh(parts: &[Part], model: &Model, anchor: Option<DVec3>) -> (Mesh, Vec<
                 positions,
                 indices: group.indices.into(),
                 image: None,
+                wrap: Default::default(),
                 color: group.color,
                 features: Some(Rc::from(group.features)),
                 skin: None,

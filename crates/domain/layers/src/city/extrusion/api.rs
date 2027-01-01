@@ -1,7 +1,7 @@
 //! The extrusion layer of the public API (`map.addExtrusions`), declared once for every binding: its style, its options
 //! and its methods. Never compiled: wasm-facade reads it (`wasm-facade.toml`), isard's TypeScript target writes the
-//! class from it (`city/extrusions.api.ts`) over its hand-written base (`city/extrusions.ts`: the buildings kept by
-//! tile, each tile a batch of the engine, the network they are colored by, the raster draped on their roofs).
+//! class from it (`generated/city/extrusions.ts`) over its hand-written base (`city/extrusions.ts`: the buildings kept
+//! by tile, each tile a batch of the engine, the network they are colored by, the raster draped on their roofs).
 
 /// An extruded building's style: its color, its heights, its roof, its facades
 #[api(style)]
@@ -42,9 +42,9 @@ pub struct ExtrusionStyle {
     method = "addExtrusions",
     rows = "polygons",
     base = "ExtrusionLayerBase",
-    file = "city/extrusions.api.ts",
-    converters = "./extrusions.ts",
-    types = "city/extrusions.ts: PolygonArrays, TileKey; networks/network.api.ts: NetworkLayer"
+    file = "city/extrusions.ts",
+    converters = "city/extrusions.ts",
+    types = "city/extrusions.ts: PolygonArrays, TileKey; generated/networks/network.ts: NetworkLayer"
 )]
 impl ExtrusionLayer {
     /// Its style; a change gives some of it, the rest kept. A new roof builds its blocks again; the rest is evaluated

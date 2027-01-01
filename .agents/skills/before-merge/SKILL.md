@@ -20,7 +20,13 @@ public API that is not exported.
 
 Check `checks.yml` first: if it gained a step, run it too (cargo-deny runs in CI only).
 The `///` on `#[wasm_bindgen]` exports grow the JS bindings (copied as JSDoc): the `bindings` budget
-counts comments. A budget is raised only on purpose, with a line that says why (`scripts/build/size.ts`).
+counts comments. A budget is raised only on purpose, with a line that says why (`scripts/build/modules.ts` for a wasm
+module, `scripts/build/size.ts` for the rest).
+
+**On a Mac**, when the branch touches `crates/systems/rhi`, `crates/technique/graphic-engine`, `apps/native` or a video
+decoder of Apple's: `cargo test -p isard-rhi --all-features` and `cargo test -p isard-native`. The CI runs on Linux and
+compiles neither the Metal backend nor AVFoundation: a method added to the backends' interface and written for wgpu only
+passes every check there and breaks the macOS and iOS builds. Without a Mac, say in the PR that Metal was not compiled.
 
 A visual test that fails only on the IGNF runners: `gh run download <id> --repo IGNF/isard -n visual-diffs-<n>`.
 

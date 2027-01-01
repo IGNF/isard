@@ -1,20 +1,7 @@
 {
   "about": "The engine's calls of a map (frames and readings left out): `created` at creation per option set, `restored` on the engine made after a device loss, `steps` of each setter or reading on a default map, `afterSteps` the engine made after a device loss once every step ran.",
-  "source": "packages/typescript/test/map/engine-state.test.ts (ISARD_RECORD_ENGINE_STATE=1), first on map.ts of main 5c062fcb, again on slice 27.7c, again on slice 27.7f",
-  "stated": [
-    {
-      "what": "created, restored, afterSteps: the same calls in another order: the settings declared in Rust (zoom range, max pitch, background, orthographic, sky, atmosphere, loading, collisions) sent by GeoMapApi.sendSettings once the map adopts the engine (after its task host, before its atlases, camera and layers), the others (body, request rules, files' reader, memory budget, projection, relief, globe color) still at its creation",
-      "why": "27.7c: one declaration per setting gives its setter, its live option and its sending to a new engine; the order between independent settings means nothing to the engine, the memory budget still comes before the layers"
-    },
-    {
-      "what": "created, restored, steps, afterSteps: setGlobe(g) and setPlane(p) are one call setProjection(g, p), sent with the declared settings once the map adopts the engine (after the relief and the globe color, before the atlases, camera and layers) instead of at its creation; every other call identical (quality, pickSurface, setTargetFrameRate)",
-      "why": "27.7f: the projection a declared setting (one engine call, its setter, its live option and its sending to a new engine generated); the camera and the layers still come after it"
-    },
-    {
-      "what": "created, restored, steps, afterSteps: setBody and setAtmosphere take the page's own value, no setGlobeColor off the Earth, metersPerPixel is one call",
-      "why": "The sizes, colors and defaults of the bodies and of the atmosphere are read in Rust only (isard_layers::backdrop::settings, held to tests/fixtures/map-settings.json), as the metres a pixel covers (isard_map::camera::scale)"
-    }
-  ],
+  "source": "packages/typescript/test/map/engine-state.test.ts (ISARD_RECORD_ENGINE_STATE=1), on map.ts of main 5c062fcb",
+  "stated": [],
   "recorded": {
     "created": {
       "defaults": [
@@ -27,6 +14,7 @@
         "setGlobeColor(0.85,0.85,0.83)",
         "textureFormats()",
         "setTasks({\"broadcast\":\"fn\",\"start\":\"fn\",\"cancel\":\"fn\",\"forget\":\"fn\"})",
+        "setFailureListener(\"fn\")",
         "setZoomRange(0,22)",
         "setMaxPitch(70)",
         "setBackground(0.949,0.949,0.9412)",
@@ -53,6 +41,7 @@
         "setGlobeColor(0.85,0.85,0.83)",
         "textureFormats()",
         "setTasks({\"broadcast\":\"fn\",\"start\":\"fn\",\"cancel\":\"fn\",\"forget\":\"fn\"})",
+        "setFailureListener(\"fn\")",
         "setZoomRange(2,18)",
         "setMaxPitch(60)",
         "setBackground(0.0706,0.2039,0.3373)",
@@ -78,6 +67,7 @@
         "setTerrain(null,[],[])",
         "textureFormats()",
         "setTasks({\"broadcast\":\"fn\",\"start\":\"fn\",\"cancel\":\"fn\",\"forget\":\"fn\"})",
+        "setFailureListener(\"fn\")",
         "setZoomRange(0,22)",
         "setMaxPitch(70)",
         "setBackground(0,0,0)",
@@ -105,6 +95,7 @@
         "setTerrain(null,[],[])",
         "setGlobeColor(0.85,0.85,0.83)",
         "setTasks({\"broadcast\":\"fn\",\"start\":\"fn\",\"cancel\":\"fn\",\"forget\":\"fn\"})",
+        "setFailureListener(\"fn\")",
         "setZoomRange(0,22)",
         "setMaxPitch(70)",
         "setBackground(0.949,0.949,0.9412)",
@@ -131,6 +122,7 @@
         "setTerrain(null,[],[])",
         "setGlobeColor(0.85,0.85,0.83)",
         "setTasks({\"broadcast\":\"fn\",\"start\":\"fn\",\"cancel\":\"fn\",\"forget\":\"fn\"})",
+        "setFailureListener(\"fn\")",
         "setZoomRange(2,18)",
         "setMaxPitch(60)",
         "setBackground(0.0706,0.2039,0.3373)",
@@ -156,6 +148,7 @@
         "setMemoryBudget(536870912)",
         "setTerrain(null,[],[])",
         "setTasks({\"broadcast\":\"fn\",\"start\":\"fn\",\"cancel\":\"fn\",\"forget\":\"fn\"})",
+        "setFailureListener(\"fn\")",
         "setZoomRange(0,22)",
         "setMaxPitch(70)",
         "setBackground(0,0,0)",
@@ -208,6 +201,7 @@
       "setTerrain(null,[],[])",
       "setGlobeColor(0.85,0.85,0.83)",
       "setTasks({\"broadcast\":\"fn\",\"start\":\"fn\",\"cancel\":\"fn\",\"forget\":\"fn\"})",
+      "setFailureListener(\"fn\")",
       "setZoomRange(0,22)",
       "setMaxPitch(45)",
       "setBackground(1,0.5333,0)",

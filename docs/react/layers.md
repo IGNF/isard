@@ -109,7 +109,8 @@ useMapEvent('hover', (e) => network.current?.setValues(times(e.lonLat)));
 
 Each takes the options of its method as props, compared by value: an object written inline (`colors`) keeps the
 layer; functions and layers by identity, so keep them at the module's level or in a memo. Another value makes the layer
-anew, the tiles kept; another `style` makes the tiles anew. `useVectorTiles()` gives the tiles to a component of your
+anew, the tiles kept; another `style` makes the tiles anew. `visible` on `<VectorTiles>` shows or hides all of them,
+the tiles kept. `useVectorTiles()` gives the tiles to a component of your
 own under it, for what has no component. The refs and `onLayer` give the layers, `onTiles`
 the tiles.
 

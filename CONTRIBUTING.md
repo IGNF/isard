@@ -1,85 +1,87 @@
 # Contributing
 
-Thank you for helping. Isard is a map engine in two halves, a Rust core compiled to WebAssembly and a TypeScript SDK:
-the [Architecture](https://ideal-adventure-zqn6y6p.pages.github.io/architecture) page shows how they work together,
-the [develop guide](https://ideal-adventure-zqn6y6p.pages.github.io/guide/develop) the layout, the commands and the
-release. New to the repository: [Joining isard](https://ideal-adventure-zqn6y6p.pages.github.io/contribute/)
-goes from the setup to a first pull request, editors and visual tests included.
+Thank you for helping. New to the repository: read
+[A first change](https://ignf.github.io/isard/contribute/) first. It says what isard is made of, how to
+build it, and follows one change to the screen. This page takes a change from a branch to `main`.
 
-## Before you start
+## 1. An issue first, for a change of behaviour
 
-- Open an issue first for a change of behaviour or of the API, so that it can be discussed before the code.
-- Requirements: Rust (the version of `rust-toolchain.toml`), `wasm-bindgen-cli` at the version of `Cargo.lock`, Bun.
-  Then `bun install`, `bun run build` and, once per clone, `bun run setup:git`: it lets git merge `CHANGELOG.md` by
-  its entries (`scripts/release/changelog-merge.ts`), so that branches merged one after the other no longer conflict on
-  `[Unreleased]`. With a code assistant, also `bun run setup:agents` (see `AGENTS.md`).
+A change of the API or of what the map does starts with an issue, discussed before the code. A fix or a small improvement
+can go straight to a pull request.
 
-## Where new code goes
+## 2. A branch
 
-The repository is cut by layer into crates (the domain and the graphic engine, pure; the systems, the only code that
-knows the GPU and the browser; what builds on them) and by trade into folders, the same English names in every layer:
-geodesy, services, data, networks, relief, weather, lidar,
-city, cartography, imagery, defense, analysis. New code goes to its trade's folder (`packages/typescript/src/<trade>/`,
-its tests in `packages/typescript/test/<trade>/`, the Rust layers' `crates/domain/layers/src/<module>/`); the base (`map/`, `layers/`, `ui/`,
-`util/`…) takes only what every trade uses. A trade imports another only as `scripts/lint/trades.json` declares, without
-cycles: a new dependency is added there and said in the pull request. `bun run lint` checks it (`scripts/lint/trades.ts`),
-as it checks that the pure crates depend on no GPU and no browser (`scripts/lint/dependency-rule.ts`). The Rust crates
-are in `crates/`, by level (domain, technique, systems), and their entry points in `bindings/` and `apps/`
-([crates/README.md](crates/README.md)). Why each rule, and the
-table of the trades: [Trades, and where their code lives](https://ideal-adventure-zqn6y6p.pages.github.io/contribute/domain).
+```sh
+git switch main && git pull
+git switch -c circles-blur      # a short name saying what it does
+```
 
-## A change
+A member of the IGNF organization pushes the branch to `origin`; anyone else, to a fork.
 
-1. A branch from `main`, then a pull request to `main`: `main` only takes commits whose checks pass.
-2. Run what the checks run, from the root:
+## 3. The change, with what comes with it
 
-   ```sh
-   bun run check                       # build, lint, typecheck, test, test:tools, test:qgis, test:python, docs:check, docs:site, then a table
-   bun run check --visual              # and the examples in a headless browser, against recorded data
-   bun run perf                        # frames, long tasks and heap of the heavy examples while dragged
-   bun run perf:main                   # the same on main and on the branch, alternated: a before/after table
-   ```
+- **The code, in the folder of its trade.** A trade imports another only as `scripts/lint/trades.json` declares; a new
+  dependency is added there and said in the pull request
+  ([the rules](https://ignf.github.io/isard/contribute/domain#the-rules)). Code and comments are in
+  English. Every public Rust item is documented, every `unsafe` justified.
+- **Its tests.** Rust unit tests are at the end of the file they test, a crate's integration tests in its `tests/`, the
+  TypeScript tests in `packages/typescript/test/<trade>/`, the Python ones in `packages/python/tests/`.
+- **Its docs**: the page of the guide or of the layer, `docs/api.md` for a new method.
+- **An example**, when a new feature shows on a map
+  ([its versions](https://ignf.github.io/isard/guide/develop#the-examples-four-versions)).
+- **Its line in `CHANGELOG.md`**, under `[Unreleased]`, when a user can see the change.
 
-   `bun run perf` is not a test (its numbers depend on the machine and the network): run it before and after a change
-   of the drawing or of the workers (`--headed` to draw in a window, example names to pick them, `--report` with a
-   `map.report()` recorded during the drag). `bun run perf:main` does the before and after at once, main built
-   apart, on a quiet machine (it refuses while a build, another measure or a game runs), and says
-   whether a path is slower beyond the noise.
+Commit messages are in English and say what changed as a sentence: "Circles blurred at their edge (`blur`)". Format before
+committing: `bun run format`.
 
-   The build fails when a WebAssembly module, the package's modules or a worker grows over its size budget
-   (`scripts/build/size.ts`): raise it deliberately, with a line saying why.
-3. Code: English, the conventions of the code around (`biome.json` for TypeScript, `rustfmt.toml` and the workspace
-   lints for Rust: every public item documented, every `unsafe` justified). A Rust module's unit tests are inline at the
-   end of its file, in `#[cfg(test)] mod tests { use super::*; … }` (`bun run lint` fails on a `tests.rs` under `src/`,
-   `bun scripts/lint/inline-tests.ts` moves it back), a crate's integration tests in its `tests/`; the TypeScript ones in
-   the package's `test/` (`packages/typescript/test/<trade>/`; the scripts' and the Python widget's beside them, in
-   `scripts/` and `packages/python/js/`), the Python ones in `packages/python/tests/`. A new feature comes with its
-   tests, its docs page and, when it shows on a map, an example: in its four versions (TypeScript, React, Python, web
-   component), which the visual tests compare but for React's, only compiled (see Develop and release).
-4. Commit messages say what changed, as a sentence; describe the change in `CHANGELOG.md` under `[Unreleased]`.
+## 4. The checks
+
+```sh
+bun run check             # what GitHub's checks run, but for the browser's tests, then a table of what passed
+bun run check --visual    # and the examples drawn in a headless browser, compared with their pictures
+bun run check lint test   # only these steps
+bun run perf:main         # the heavy examples on main and on the branch: a before/after table
+```
+
+Three steps run on GitHub only: the fuzz targets compiled, the dependencies' licences and vulnerabilities, the bill of
+materials.
+
+`bun run perf:main` is for a change of the drawing, the workers or the data path. It needs a quiet machine: it refuses to
+run beside a build or another measure ([Performance](https://ignf.github.io/isard/guide/performance)).
+`bun run perf:crates` compares the crates' benchmarks with main's; the Performance workflow runs it on each pull request
+that touches the Rust and writes the table in its summary.
+
+The build fails when a WebAssembly module, the package or a worker grows past its size budget
+(`scripts/build/modules.ts` for a module, `scripts/build/size.ts` for the rest). Raise the budget only on purpose, with
+a line saying why.
+
+## 5. The pull request
+
+```sh
+git push -u origin circles-blur
+gh pr create
+```
+
+The checks run on it. A failure names its step; the visual tests attach their pictures to the run. Once approved and
+green, the pull request is merged into `main`, and the documentation site is deployed.
 
 ## Before merging into `main`
 
-Green checks are not enough: each pull request is reviewed against these points before it is merged, and what falls
-short is fixed in the pull request, not left for later.
+Green checks are not enough. Each pull request is reviewed against these points, and what falls short is fixed in the
+pull request, not left for later.
 
-- **Performance.** Speed and lightness are what isard is for. A change of the drawing, the workers or the data path
-  is measured before and after (`bun run perf:main`: frame times, main thread a frame, long tasks, heap; a profile when a
-  number moves) and does not make them worse without a reason written in the pull request. Sizes stay within their
-  budgets, raised only on purpose: a cost in bytes may be accepted deliberately, a cost in time may not.
-- **No technical debt.** No workaround, `TODO`, dead code, temporary file or test page left behind; no shortcut taken
-  that the next change will have to undo. What the change found broken or awkward nearby is fixed or written down in
-  an issue.
-- **Readable.** A developer new to the code understands it: names that say what things are, functions of one purpose,
-  the comments the code around has (why, not what), no clever trick where a plain loop reads better.
-- **Clean and in the repository's conventions.** It reads like the code around it: same idioms, same structure, same
-  style of comments and docs (`biome.json`, `rustfmt.toml`, the workspace lints, the code's own habits).
-- **No duplication.** It reuses what exists (shaders, helpers, the geometry and style paths) rather than copying it;
-  code repeated in the change is shared.
-- **It fits.** It belongs where it is and agrees with the design around it (the architecture page): no second way of
-  doing what the code already does, the public API consistent with the rest.
+- **Performance.** The change does not make frame times, the main thread, loading or memory worse, measured before and
+  after. A cost in bytes may be accepted on purpose, a cost in time may not.
+- **No technical debt.** No workaround, `TODO`, dead code or temporary file. What the change found broken nearby is fixed
+  or written down in an issue.
+- **Readable.** A developer new to the code understands it: names that say what things are, functions with one purpose,
+  comments that say why.
+- **In the repository's conventions.** It reads like the code around it (`biome.json`, `rustfmt.toml`, the workspace
+  lints).
+- **No duplication.** It reuses what exists, and shares what it repeats.
+- **It fits.** There is no second way of doing what the code already does, and the public API stays consistent.
 
 ## Releases
 
-Raising the version (`packages/typescript/package.json`, `[workspace.package]` of `Cargo.toml`, a `CHANGELOG.md` section)
-and merging it to `main` is the release: the checks then publish the package on npm, with provenance, and tag it.
+Raising the version and merging it to `main` is the release: how, in
+[Develop and release](https://ignf.github.io/isard/guide/develop#release).

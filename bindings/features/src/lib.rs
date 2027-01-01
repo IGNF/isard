@@ -4,6 +4,7 @@
 //! columns (`readFile`, `readShapefile`), in the decoding worker. Embedded in the package and compiled with the first
 //! GeoArrow table or file a layer is given, the compiled module sent to the worker.
 
+use isard_data::bounds;
 use isard_data::features::attributes::Column;
 use isard_data::features::formats::geoarrow::{
     self, Chunk, ColumnEncoding, Coordinates, Field, GeometryField, WkbChunk,
@@ -482,8 +483,8 @@ pub fn reads_encoding(label: &str) -> bool {
 }
 
 /// Where the parts of the Shapefile of base name `name` (empty: the first) are in a zip archive, for the page to
-/// inflate them: for the `.shp`, `.dbf`, `.prj` and `.cpg` in turn, the start and end of its bytes in the archive and
-/// its compression (0 stored, 8 deflated), or three -1 for a part missing
+/// inflate them: for the `.shp`, `.dbf`, `.prj` and `.cpg` in turn, the start and end of its bytes in the archive, its
+/// compression (0 stored, 8 deflated) and the most bytes it may inflate to, or four -1 for a part missing
 ///
 /// # Errors
 /// What is not a zip archive, or one without such a Shapefile
@@ -492,12 +493,17 @@ pub fn shapefile_in_zip(archive: &[u8], name: &str) -> Result<Vec<f64>, JsError>
     let entries = zip::entries(archive).map_err(|e| file_error("zip", &e))?;
     let found = shapefile::ZipParts::find(&entries, given(name)).map_err(|e| file_error("zip", &e))?;
     let base = archive.as_ptr() as usize;
-    let place = |index: Option<usize>| -> [f64; 3] {
-        index.map_or([-1.0; 3], |i| {
+    let place = |index: Option<usize>| -> [f64; 4] {
+        index.map_or([-1.0; 4], |i| {
             let entry = &entries[i];
             let start = entry.data.as_ptr() as usize - base;
 
-            [start as f64, (start + entry.data.len()) as f64, f64::from(entry.method)]
+            [
+                start as f64,
+                (start + entry.data.len()) as f64,
+                f64::from(entry.method),
+                bounds::inflation_limit(entry.data.len()) as f64,
+            ]
         })
     };
 

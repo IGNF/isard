@@ -2,15 +2,16 @@
  * The web component `<isard-map>`: an attribute per setting (`max-pitch="60"`) and per field or value marked
  * `attribute` (the camera's, the map options' `basemap`…, `setTerrain`'s `terrain`), read as a number, a position or a
  * flag where its type is one, taken again when it changes (through the options the TypeScript target writes). It exposes no layers: they
- * are the map's (`element.map`). Its events are the map's, by their names. A whole file, `element.api.ts`, that `element.ts` takes in
+ * are the map's (`element.map`). Its events are the map's, by their names. A whole file, `generated/element.ts`, that
+ * `element.ts` takes in
  */
 
 import type { Output, Target } from 'wasm-facade';
-import { HEADER, isNumber, joined, kebab } from '../model.ts';
+import { GENERATED, HEADER, isNumber, joined, kebab } from '../model.ts';
 import { type Model, outputsOf } from '../patterns.ts';
 import { hostEvents } from './typescript.ts';
 
-const PATH = 'packages/typescript/src/element.api.ts';
+const PATH = `${GENERATED}/element.ts`;
 
 const file = (model: Model): string => {
   const attributes = [
@@ -30,7 +31,7 @@ const file = (model: Model): string => {
     `// ${HEADER}`,
     "/** `<isard-map>`'s attributes (`element.ts` takes them in) */",
     '',
-    "import type { GeoMapOptions, MapEvents } from './types.api.ts';",
+    "import type { GeoMapOptions, MapEvents } from './types.ts';",
     '',
     '/** Each attribute: the option it gives, how its text is read (a number, a position `lon,lat`, a flag that may be a',
     ' * name, text), and whether a change moves the camera rather than gives the option again */',

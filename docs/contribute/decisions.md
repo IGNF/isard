@@ -13,10 +13,17 @@ code.
 
 ## The criterion
 
-Each notion appears once. The **technique** says how to draw or compute, without knowing what a map is (no longitude,
-no date, no data format with a map's meaning, no MapLibre style). The **domain** says what to show and by which rules: a
+Each notion appears once. The **technique** says how to draw or compute, without knowing the map's rules: no reference
+system, no service, no date, no data format with a map's meaning, no MapLibre style. The **domain** says what to show and by which rules: a
 domain module does not rewrite what the engine does, it sets its parameters. The **systems** are what touches the outside
 world (network, files, clock, threads, GPU, browser), behind ports.
+
+The technique does know the space it draws in: the Web Mercator square, from 0 to 1, for the ground and what lies on it,
+and ECEF for the 3D Tiles. Its shaders are written for these two, so another tiling of the ground would change the
+renderer, not only the domain. Two of its modules hold longitudes and latitudes, which are the axes of their data: the
+grids of values (`isard-data::grids`), and the particles of a flow (`isard_graphic_engine::scene::flow`). A particle is
+moved by a field read on such a grid, in metres a second along its east and north, and is born as often per square
+kilometre at every latitude. The projection to Mercator is given to it as a function, by the layer.
 
 ## Why Rust, and an engine of its own
 
@@ -30,18 +37,61 @@ world (network, files, clock, threads, GPU, browser), behind ports.
   would have been to write on it as well. An application still draws a three.js scene in the map
   ([`isard/three`](../layers/custom)).
 
+### What Rust and WebAssembly cost
+
+Counted in the sources on 31 December 2026, with the engines isard is compared to. Lines are lines of code, without
+comments and blank lines. Files on a path are counted by hand, to within a few.
+
+- **A border to write.** For 90,000 lines of Rust in `crates/`, 13,700 lines export and declare it, and 12,700 lines of
+  TypeScript are the page's side: 29 % on top. An engine written in JavaScript would keep part of that TypeScript (the
+  gestures, the API) and need none of the exports. MapLibre Native's side for Android, in Java, Kotlin and C++, is 32 %
+  of its core.
+- **Two languages, and more files on each path.** To follow a 3D tile from the call to the screen, one opens 30 files in
+  isard, 19 in CesiumJS, 16 in deck.gl. For a raster tile, 23 in isard and 9 in MapLibre GL JS. The border explains 2 to 4
+  of these files. Most of the difference comes from how isard cuts its own work, which can be shortened without leaving
+  Rust.
+- **Copies.** WebAssembly has its own memory. The result of a vector tile is copied three times between the worker and
+  the GPU (out of the worker's module, into the engine's, then the upload), where MapLibre GL JS and deck.gl copy it once.
+  A 3D tile is copied three times before its upload, where CesiumJS, deck.gl and iTowns copy it once or not at all; they
+  parse it on the page's thread, isard in a worker.
+- **A build.** Any change of the Rust is compiled before it is seen: the whole build takes 9 to 17 minutes on GitHub's
+  machines. A page downloads the engine's module before its first image ([its
+  size](../architecture#the-engines)).
+
+What it brings is the list above: one implementation for the page, the native window and the command line, borders the
+compiler checks, tests without a browser. It is not a proof of speed. The projections were measured in both languages, and
+Rust was faster on most paths, not on all ([the figures](./domain#the-projections-once)). No whole engine was written
+twice to compare. For an engine that would only ever run in a page, these costs would weigh more than they do here.
+
 ## In one table
 
 | Decision | What it means, and why |
 |---|---|
 | **Three levels, ten crates** | `crates/domain/`, `crates/technique/`, `crates/systems/`: a crate's level is its folder, and a level depends only on itself and on those below it ([why ten](#ten-crates)). |
 | **One tree for every tiled source** | Vector tiles, rasters, relief, 3D Tiles and point clouds are all quadtrees or octrees: one `SpatialTree`, one traversal, and an adapter per format ([below](#one-tree-one-traversal)). |
-| **WebGPU only on the web** | No WebGL fallback: two renderers would mean two versions of every shader and pass, and a compute pass usable by one of them only. The known cost is Firefox on Linux, where WebGPU is still behind `dom.webgpu.enabled` in release builds. |
+| **WebGPU only on the web** | No WebGL fallback: two renderers would mean two versions of every shader and pass, and a compute pass usable by one of them only. The known cost is Firefox on Linux, where WebGPU is still behind `dom.webgpu.enabled` in release builds ([turning it on](../guide/devices#firefox-on-linux-turning-webgpu-on)). |
 | **A visualization API only** | Neither the SDK nor the crates open files or take system paths: the application does its own I/O and gives isard data, or implements isard's ports. |
 | **No PROJ, no EPSG database** | `isard-geodesy` reads proj4 definitions and WKT (Lambert conic, transverse Mercator, UTM, polar stereographic) into its own projections; an application plugs proj4js for the other families. One million Lambert-93 points, natively: proj4js about 280 ms, proj4rs about 197 ms, `isard-geodesy` about 41 ms. proj-core was set aside: its 1.1 MB EPSG table is always included, and it fails without an EPSG code. |
-| **The API generated from Rust** | The public API is declared once, in Rust; the TypeScript facade, React, the web component, Python and the reference are generated from it by [wasm-facade](https://github.com/IGNF/wasm-facade) (`bun run api`): IGN's generator, which reads the `#[api(…)]` attributes of the `api.rs` files; isard's own patterns are in `scripts/build/api/`, so that one language is maintained. |
+| **The API generated from Rust** | An option, a setting, a getter or an event is declared once, in Rust. [wasm-facade](https://github.com/IGNF/wasm-facade), IGN's generator, writes the TypeScript, React, the web component, Python and the reference from it (`bun run api`), so that they stay consistent. It does not save lines ([the figures](#what-the-generator-costs)). |
 | **A replaceable renderer** | The graphics API is behind `isard-rhi`; the Metal backend, without wgpu, proves it ([below](#the-gpu-behind-an-interface)). |
 | **One name, one type** | Technical terms stay in English (draw call, frame graph, worker, upload), and two types do not share a name where a reader meets both. |
+
+### What the generator costs
+
+isard's part of the generator (`scripts/build/api/`) is 4,352 lines, and the declarations it reads (`api.rs`) 2,515. It
+writes 4,842 lines of TypeScript, and 1,905 of Python with its comments and blank lines (counted as above, on the same
+day). isard therefore maintains as many lines as it gets, without counting wasm-facade itself. The scripts that generate
+MapLibre Native's style code are 2,230 lines and write 17,138, comments included.
+
+What it brings is consistency: the same names, defaults and documentation in four packages and the reference, checked by
+`bun run lint`. This holds for the outside of the API only. Inside, an option is still passed by hand from the generated
+class to the engine ([one option, followed](./generated-api#one-option-followed)). For these reasons a pattern is not
+added for a single class.
+
+Two languages are still maintained: the page's side is written in TypeScript ([what stays
+there](#what-stays-in-typescript)), the generator too, and the methods of `GeoMap` that `scripts/lint/map-surface.ts`
+lists as `undeclared` are not declared in Rust yet. How the generator works, and how to leave it:
+[the API generated from Rust](./generated-api).
 
 ## Ten crates
 
@@ -83,7 +133,8 @@ packages of their own ([its packages](https://github.com/CesiumGS/cesium/tree/0e
 
 A module loaded apart is a crate of `bindings/`, a `cdylib` per WebAssembly file, which converts and calls and computes
 nothing; the notion stays a module of its library crate, behind a Cargo feature when it is heavy. A page pays only for
-the modules it uses, and a notion is not cut into a crate for the way it is loaded. CesiumJS also keeps one engine package
+the modules it uses, and a notion is not cut into a crate for the way it is loaded. One row of
+`scripts/build/modules.ts` says all of a module; the lists that repeat it are written from there. CesiumJS also keeps one engine package
 and runs its heavy decoders apart
 ([`decodeDraco.js`](https://github.com/CesiumGS/cesium/blob/0ee9f6e35177ed43497831e588863faede0c9969/packages/engine/Source/Workers/decodeDraco.js)).
 
@@ -106,8 +157,9 @@ call per node), modelled on cesium-native's
   error of 1 CSS pixel, which is a tile refined once it covers more than 724 CSS pixels: 512·√2, halfway between two
   levels of tiles 512 CSS pixels wide.
 - **Selection on the GPU** (a compute pass over the columns, indirect draws, the requests read back a frame or two late)
-  is not done: it would be adopted only if it measured faster than the traversal on the CPU at isard's sizes, a few
-  thousand nodes loaded.
+  is not done, and has not been measured: neither its time against the traversal on the CPU at isard's sizes, a few
+  thousand nodes loaded, nor the delay of the readback in Chrome and in Firefox. It would be adopted only if it measured
+  faster.
 
 ## The frame
 
@@ -250,6 +302,11 @@ on the point tiles of a tileset too ([`Cesium3DTileset.imageryLayers`](https://g
 "glTF, B3DM, PNTS, or GeoJSON tile content"); 3DTilesRendererJS drapes on meshes only
 ([`ImageOverlayPlugin`](https://github.com/NASA-AMMOS/3DTilesRendererJS/blob/11d084ce0038a0a79fc86db747dd36e4086ed5ae/src/three/plugins/images/ImageOverlayPlugin.js)).
 
+- **A 3D layer takes one raster, and no vector style.** Its faces read the raster's own tiles, at the screen's
+  resolution, without a page composed for them. Several layers or a vector style would need such a page for each 3D
+  tile. By an estimate made on the example `ortho-city`, a page of 512 pixels a tile would be 8 times coarser than today
+  (3.1 m a texel against 0.39), and pages as sharp as today would take some 89 MB for each batch of buildings. CesiumJS's
+  `imageryLayers`, above, takes several rasters. Pages at the screen's resolution depend on issue #503.
 - **The detail follows the camera.** The tiles in view are loaded, finer ones as the camera comes near. Loads are not driven
   by the pages the screen really samples (virtual texturing, as games do it): that is issue #503.
 - **The cache.** A source keeps its tiles in a pool of 256 slots at most (`MAX_SLOTS`), the least recently drawn let go
@@ -263,9 +320,16 @@ which pages hold altitudes. A second table there would write the notion twice.
 
 ## Shaders
 
-A domain module may bring WGSL in two ways: by filling hook functions the engine publishes with fixed signatures
-(`filter_color`), and by adding passes that declare what they read and what they produce. A viewshed is a generic pass that
-renders the depth from a point, plus a hook that colors what that point sees.
+**A domain crate brings WGSL in one way: geometry with a material of its own** (`CustomMaterial`,
+`GroundMaterial`, `crates/technique/graphic-engine/src/renderer/custom.rs`), described at run time and drawn on wgpu and
+on Metal. An application's layer uses it (`isard_layers::custom`, `addShaderLayer` in the page).
+
+**Every other shader is in the graphic engine**, a trade's too. A tint over the finished frame fills the hook
+`filter_color`, whose signature is fixed (`crates/technique/graphic-engine/src/shaders/shared/filter.wgsl`), and a pass is
+a step of the frame's graph; but the shaders (`Shader`), the materials and the graph's steps (`FRAME`) are closed lists of
+the engine, so a domain crate can add to none of them. The viewshed is the example to follow: its depth pass and its tint
+are in `crates/technique/graphic-engine/src/renderer/viewshed.rs` and
+`crates/technique/graphic-engine/src/shaders/analysis/viewshed/`, its observers and their settings in `isard-analysis`.
 
 The resources a module of WGSL reads are declared beside it, never found by parsing the WGSL in the page: the web's
 engine ships no shader parser. A test checks each declaration against naga's reading of the module
@@ -294,7 +358,7 @@ no Metal code.
 
 ## What stays in TypeScript
 
-`packages/typescript/src` holds some 19,000 hand-written lines (end of 2026), and by an estimate made file by file about
+`packages/typescript/src` holds some 19,000 hand-written lines, comments and blank lines included (end of 2026), and by an estimate made file by file about
 four fifths of them handle what belongs to the page. WebAssembly
 [reaches the browser's APIs through JavaScript only](https://hacks.mozilla.org/2026/02/making-webassembly-a-first-class-language-on-the-web/):
 written in
@@ -310,15 +374,15 @@ Rust, this code would make the same calls through generated JavaScript.
 | Video, images, panoramas' files, downloads | `imagery/`, `util/` | the browser's decoders and `fetch`, with the page's request rules |
 
 What could still move is the rest: declarations the generator can write, a few rules that belong in Rust, some
-repeated code. The generator is TypeScript too (`scripts/build/api`): a pattern added there for a single class costs more than the
-lines it removes.
+repeated code.
 
 ## Two exceptions in the SDK
 
 The rule is that the SDK computes nothing: `GeoMap` (`packages/typescript/src/map.ts`) keeps what the page itself owns, the
-canvas and its size, the DOM's events, the handles of the layers. Every option, setting, getter and event is declared in
-Rust and generated. `scripts/lint/map-surface.ts` holds the list of `GeoMap`'s hand-written public methods: one outside it
-fails, and so does a listed name that no longer exists.
+canvas and its size, the DOM's events, the handles of the layers. The options, settings, getters and events are declared in
+Rust and generated, but for those `scripts/lint/map-surface.ts` lists as `undeclared` (`pick`, `memory`, `report`,
+`projected`…): written by hand, they do not reach Python by themselves. The same file holds the whole list of `GeoMap`'s
+hand-written public methods: one outside it fails, and so does a listed name that no longer exists.
 
 **A map's description is compared on the page** (`map.setSpec`, `packages/typescript/src/map/description-state.ts`). In
 Rust, it would have to cross as a JSON text at each call, where the page compares a layer's data by identity. Restyling a

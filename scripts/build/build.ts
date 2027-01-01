@@ -1,9 +1,8 @@
 /**
  * Builds everything, in three stages:
  *
- * 1. The WebAssembly modules (`MODULES`): the Rust engine (through WebGPU) and the workers' modules (point clouds,
- *    3D Tiles, vector tiles, grids, geodesy), each compiled by Cargo, bound by wasm-bindgen and made smaller by
- *    wasm-opt.
+ * 1. The WebAssembly modules, listed in scripts/build/modules.ts: the Rust engine and the modules loaded apart, each
+ *    compiled by Cargo, bound by wasm-bindgen and made smaller by wasm-opt.
  * 2. The bundles, at once: the `isard` package (packages/typescript/dist: module, workers, type declarations), the
  *    demo, the viewer and the examples (bundled together from the package sources); the benchmark too with `--bench`
  *    (iTowns, three.js, MapLibre, CesiumJS, Horizon).
@@ -15,74 +14,111 @@
  *   bun run build:bench        and the benchmark's pages
  *   PROFILE=1 bun run build    the engines keeping their functions' names, for a profile; sizes not checked
  *
- * Reading the output: a `── <module>: <what it is>` line before each module's Cargo output, then the sizes' table
+ * `--quick` is `bun run dev`'s (scripts/dev/dev.ts): the modules whose code changed, without wasm-opt, the demo and the
+ * examples; with `--bundles`, no module at all. Never what ships (scripts/build/quick.ts).
+ *
+ * Reading the output: a `── <module>: <when it is loaded>` line before each module's Cargo output, then the sizes' table
  * (scripts/build/size.ts says how to read it).
  */
 import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { $ } from 'bun';
-import { EMBEDDED, MODULES } from './modules.ts';
+import { crateOf, fileOf, isEmbedded, loadedOf, MODULES } from './modules.ts';
+import { type Bound, forgetQuickBuild, hasQuickBuild, readBound, writeBound } from './quick.ts';
 import { checkSizes } from './size.ts';
 import { checkUnusedModules } from './unused-modules.ts';
 
 const pkg = 'packages/typescript';
-const bindings = `${pkg}/src/wasm`;
+const bindings = `${pkg}/src/generated/wasm`;
 
 const root = join(import.meta.dir, '../..');
 const bin = join(process.env.CARGO_HOME ?? join(homedir(), '.cargo'), 'bin');
 process.env.PATH = `${bin}:${process.env.PATH ?? ''}`;
 $.cwd(root);
 
-// The bindings made from the Rust declarations first (wasm-facade, `wasm-facade.toml`): not in git, the rest builds on them
-await $`bun run api`;
-
 const wasmOf = (name: string) => `${bindings}/${name}_bg.wasm`;
-
-// The bindings generator must be the version of the wasm-bindgen crate (Cargo.lock), or the module does not load
-const locked = /name = "wasm-bindgen"\nversion = "([^"]+)"/.exec(readFileSync(join(root, 'Cargo.lock'), 'utf8'))?.[1];
-const installed = /wasm-bindgen ([\d.]+)/.exec(await $`wasm-bindgen --version`.nothrow().text())?.[1];
-if (!installed || installed !== locked) {
-  console.error(
-    `wasm-bindgen ${installed ?? 'not found'}, the engine needs ${locked}: cargo install wasm-bindgen-cli --version ${locked} --locked`,
-  );
-  process.exit(1);
-}
 
 // PROFILE=1: a build to profile, not to ship: the engines keep their functions' names (a profile of the browser names
 // them), the sizes not checked
 const profile = Boolean(process.env.PROFILE);
-// Size and speed pass (binaryen, a dev dependency, run by Bun): about a third smaller, without the debug sections
-const features = [
-  '--enable-bulk-memory',
-  '--enable-nontrapping-float-to-int',
-  '--enable-sign-ext',
-  '--enable-mutable-globals',
-];
-const strip = profile ? ['-g'] : ['--strip-debug', '--strip-producers'];
-const wasmOpt = join(root, 'node_modules/.bin/wasm-opt');
-const optimized: Promise<unknown>[] = [];
+// `--quick`: `bun run dev`'s build, not to ship either (`quick.ts`); `--bundles`: no Rust changed since the last one
+const quick = process.argv.includes('--quick');
+const bundlesOnly = quick && process.argv.includes('--bundles');
 
-for (const { name, crate, bindgen = [], why } of MODULES) {
-  console.log(`── ${name}: ${why}`);
-  await $`cargo build -p ${crate.replaceAll('_', '-')} --target wasm32-unknown-unknown --release`;
-  await $`wasm-bindgen --target web ${bindgen} --out-dir ${bindings} --out-name ${name} target/wasm32-unknown-unknown/release/${crate}.wasm`;
-  // Not started yet: Bun runs a `$` command once it is awaited, so all of them run at once after the last module
-  optimized.push($`bun --bun ${wasmOpt} -O3 ${features} ${strip} ${wasmOf(name)} -o ${wasmOf(name)}`);
-}
-await Promise.all(optimized);
-// The embedded modules' bytes as modules of the package (`geodesy/module.ts`, `map/module.ts` import them): no file to
-// fetch
-EMBEDDED.forEach((name) => {
-  writeFileSync(
-    join(root, bindings, `${name}_wasm.js`),
-    `/** ${name}_bg.wasm in base64, made by scripts/build/build.ts */\nexport default '${readFileSync(join(root, wasmOf(name))).toString('base64')}';\n`,
-  );
-  writeFileSync(
-    join(root, bindings, `${name}_wasm.d.ts`),
-    `/** ${name}_bg.wasm in base64; undefined in a worker's bundle */\ndeclare const wasm: string | undefined;\nexport default wasm;\n`,
-  );
-});
+/** The modules compiled, bound and optimized; by a quick build, those whose code changed, without wasm-opt */
+const buildModules = async (): Promise<void> => {
+  // A module without its row, or a file not written again from the rows, said before anything is compiled
+  await $`bun scripts/lint/wasm-modules.ts`;
+  // The bindings made from the Rust declarations first (wasm-facade, `wasm-facade.toml`): not in git, the rest builds
+  // on them
+  await $`bun run api`;
+
+  // The bindings generator must be the version of the wasm-bindgen crate (Cargo.lock), or the module does not load
+  const locked = /name = "wasm-bindgen"\nversion = "([^"]+)"/.exec(readFileSync(join(root, 'Cargo.lock'), 'utf8'))?.[1];
+  const installed = /wasm-bindgen ([\d.]+)/.exec(await $`wasm-bindgen --version`.nothrow().text())?.[1];
+
+  if (!installed || installed !== locked) {
+    console.error(
+      `wasm-bindgen ${installed ?? 'not found'}, the engine needs ${locked}: cargo install wasm-bindgen-cli --version ${locked} --locked`,
+    );
+    process.exit(1);
+  }
+
+  // Size and speed pass (binaryen, a dev dependency, run by Bun): about a third smaller, without the debug sections
+  const features = [
+    '--enable-bulk-memory',
+    '--enable-nontrapping-float-to-int',
+    '--enable-sign-ext',
+    '--enable-mutable-globals',
+  ];
+  const strip = profile ? ['-g'] : ['--strip-debug', '--strip-producers'];
+  const wasmOpt = join(root, 'node_modules/.bin/wasm-opt');
+  const optimized: Promise<unknown>[] = [];
+  const cargoProfile = quick ? 'quick' : 'release';
+  const bound: Bound = quick ? readBound() : {};
+
+  mkdirSync(join(root, bindings), { recursive: true });
+  writeBound(bound);
+
+  for (const module of MODULES) {
+    const { name, bindgen = [] } = module;
+    const crate = crateOf(module);
+    const compiled = join(root, `target/wasm32-unknown-unknown/${cargoProfile}/${crate.replaceAll('-', '_')}.wasm`);
+
+    console.log(`── ${name}: ${loadedOf(module)}`);
+    await $`cargo build -p ${crate} --target wasm32-unknown-unknown --profile ${cargoProfile}`;
+
+    const hash = String(Bun.hash(readFileSync(compiled)));
+
+    if (quick && bound[name] === hash) continue;
+
+    await $`wasm-bindgen --target web ${bindgen} --out-dir ${bindings} --out-name ${name} ${compiled}`;
+
+    if (quick) {
+      bound[name] = hash;
+      writeBound(bound);
+    } else {
+      // Not started yet: Bun runs a `$` command once it is awaited, so all of them run at once after the last module
+      optimized.push($`bun --bun ${wasmOpt} -O3 ${features} ${strip} ${wasmOf(name)} -o ${wasmOf(name)}`);
+    }
+  }
+  await Promise.all(optimized);
+  // The embedded modules' bytes as modules of the package (`geodesy/module.ts`, `map/module.ts` import them): no file to
+  // fetch
+  MODULES.filter(isEmbedded).forEach(({ name }) => {
+    writeFileSync(
+      join(root, bindings, `${name}_wasm.js`),
+      `/** ${name}_bg.wasm in base64, made by scripts/build/build.ts */\nexport default '${readFileSync(join(root, wasmOf(name))).toString('base64')}';\n`,
+    );
+    writeFileSync(
+      join(root, bindings, `${name}_wasm.d.ts`),
+      `/** ${name}_bg.wasm in base64; undefined in a worker's bundle */\ndeclare const wasm: string | undefined;\nexport default wasm;\n`,
+    );
+  });
+};
+
+if (!bundlesOnly) await buildModules();
 
 /** The workers' bundles without the features module's bytes: the page sends them its compiled module
  * (`compiledFeaturesModule`) */
@@ -108,7 +144,8 @@ const bundle = async (
 ) => {
   const { split, empty = true, define = {} } = options;
 
-  if (empty) rmSync(join(root, outdir), { recursive: true, force: true });
+  // A quick build that fails leaves the last one served
+  if (empty && !quick) rmSync(join(root, outdir), { recursive: true, force: true });
 
   const common = {
     target: 'browser',
@@ -150,8 +187,8 @@ const bundle = async (
 
   if (failed) throw new AggregateError(failed.logs, `bundling ${entries.join(', ')} failed`);
   mkdirSync(join(root, outdir), { recursive: true });
-  MODULES.filter(({ name }) => !EMBEDDED.has(name)).forEach(({ name }) => {
-    copyFileSync(join(root, wasmOf(name)), join(root, outdir, `${name}_bg.wasm`));
+  MODULES.filter((module) => !isEmbedded(module)).forEach((module) => {
+    copyFileSync(join(root, wasmOf(module.name)), join(root, outdir, fileOf(module)));
   });
 };
 
@@ -220,14 +257,17 @@ const buildPackage = async (): Promise<void> => {
   placeModules(join(compiled, 'typescript/src'), dist, dist);
   placeModules(join(compiled, 'ui/src'), join(dist, 'ui'), dist);
   rmSync(compiled, { recursive: true });
-  mkdirSync(join(dist, 'wasm'), { recursive: true });
-  [...MODULES.map(({ name }) => name), ...[...EMBEDDED].map((name) => `${name}_wasm`)].forEach((name) => {
-    copyFileSync(join(root, bindings, `${name}.js`), join(dist, `wasm/${name}.js`));
+  mkdirSync(join(dist, 'generated/wasm'), { recursive: true });
+  MODULES.flatMap((module) => [module.name, ...(isEmbedded(module) ? [`${module.name}_wasm`] : [])]).forEach((name) => {
+    copyFileSync(join(root, bindings, `${name}.js`), join(dist, `generated/wasm/${name}.js`));
 
     // Without `Symbol.dispose` (ES2025 lib), which fails the type check of applications on an older lib
     const declarations = readFileSync(join(root, bindings, `${name}.d.ts`), 'utf8');
 
-    writeFileSync(join(dist, `wasm/${name}.d.ts`), declarations.replace(/^\s*\[Symbol\.dispose\]\(\): void;\n/gm, ''));
+    writeFileSync(
+      join(dist, `generated/wasm/${name}.d.ts`),
+      declarations.replace(/^\s*\[Symbol\.dispose\]\(\): void;\n/gm, ''),
+    );
   });
   // After tsc: the workers it emitted module by module (imported for their types) are replaced by their bundles,
   // their modules leaving their declarations alone
@@ -259,9 +299,9 @@ const buildViewer = async (): Promise<void> => {
 };
 
 const bundles: Promise<void>[] = [
-  buildPackage(),
+  // Neither the package nor the viewer from a quick build: what ships is a whole build's
+  ...(quick ? [] : [buildPackage(), buildViewer()]),
   bundle(['apps/demo/src/main.ts'], 'apps/demo/dist'),
-  buildViewer(),
   // The examples together: each page loads its own entry, the package's code and the engine once for all of them
   bundle(
     ['examples/*/main.ts', 'examples/react/*/main.tsx', 'examples/element/*/main.ts'].flatMap((pattern) => [
@@ -307,6 +347,16 @@ if (process.argv.includes('--bench')) {
   );
 }
 await Promise.all(bundles);
+
+// The rest is of the package, which a quick build does not make
+if (quick) process.exit(0);
+
+// The benchmark's pages a quick build left hold its modules: not to be measured after this build, which did not make
+// them again
+if (hasQuickBuild() && !process.argv.includes('--bench')) {
+  rmSync(join(root, 'apps/bench/dist'), { recursive: true, force: true });
+}
+forgetQuickBuild();
 
 // The JSON Schema of a map's description, into the package (scripts/build/api/schema.ts)
 await $`bun scripts/build/api/schema.ts`;

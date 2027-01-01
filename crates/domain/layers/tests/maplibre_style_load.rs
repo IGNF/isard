@@ -119,6 +119,12 @@ impl Fetch for Documents {
 
     #[expect(clippy::unused_async_trait_impl, reason = "answered at once")]
     async fn fetch(&self, request: &Request) -> Result<Option<Vec<u8>>, FetchError> {
+        assert!(
+            request.timeout.is_some(),
+            "a server that never answers is given up: {}",
+            request.url
+        );
+
         Ok(self.0.get(request.url.as_str()).map(|body| body.as_bytes().to_vec()))
     }
 }

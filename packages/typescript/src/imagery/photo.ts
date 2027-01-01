@@ -1,10 +1,10 @@
 /** A photo in the scene (`GeoMap.addPhoto`): its file fetched here, its model made by the imagery module */
 
-import type { ModelLayer } from '../city/models.api.ts';
+import type { ModelLayer } from '../generated/city/models.ts';
+import { photoModel } from '../generated/imagery/module.ts';
+import type { PhotoOptions } from '../generated/types.ts';
 import type { GeoMap } from '../map.ts';
-import type { PhotoOptions } from '../types.api.ts';
 import { fetchOk } from '../util/fetch.ts';
-import { photoModel } from './module.api.ts';
 
 /** The bytes of a photo's file */
 const photoBytes = async ({ url, data }: PhotoOptions): Promise<Uint8Array> => {

@@ -1,0 +1,57 @@
+/**
+ * Isard in React: the map, its layers and effects as components, created when they mount, updated by the least their props
+ * need and removed when they unmount. The markers, popups and panels are in `isard/ui/react`.
+ *
+ * ```tsx
+ * import { Geometry, IsardMap, Labels, Layer, Trees, VectorTiles } from 'isard/react';
+ * import { Marker, Popup } from 'isard/ui/react';
+ *
+ * <IsardMap preset="ign-3d" center={[2.35, 48.85]} zoom={15} style={{ height: 400 }}>
+ *   <VectorTiles style={OPENFREEMAP_STYLES.liberty}>
+ *     <Geometry roofs="generated" />
+ *     <Trees />
+ *     <Labels />
+ *   </VectorTiles>
+ *   <Layer type="lines" data={routes} color="#0057b8" width={3} />
+ *   <Marker lonLat={[2.35, 48.85]}><Popup>Here</Popup></Marker>
+ * </IsardMap>
+ * ```
+ */
+
+export * from '../generated/react/index.ts';
+
+export type { Camera } from '../generated/wasm/isard_webgpu.js';
+export type { Layer as LayerHandle } from '../layers/layers.ts';
+export type { GeoMap, LayerSpec } from '../map.ts';
+export type { LonLat } from '../types.ts';
+export { Control, type ControlProps } from './Control.tsx';
+export { CustomLayer, type CustomLayerProps } from './CustomLayer.tsx';
+export { useMap, useMapEvent, useMapRedraw } from './context.ts';
+export { useFrame } from './frame.ts';
+export { IsardMap, type IsardMapProps, type MapEventProps } from './IsardMap.tsx';
+export { Layer, type LayerProps, type LayerType } from './Layer.tsx';
+export { Panoramas, type PanoramasProps, Photo, type PhotoProps } from './Street.tsx';
+export { Swipe, SwipeOther, type SwipeProps } from './Swipe.tsx';
+export {
+  geojson,
+  gpx,
+  ogcFeatures,
+  type Source,
+  shapefile,
+  source,
+  useLoaded,
+  useLoadedEvent,
+  useSource,
+  wfs,
+  windGrids,
+} from './sources.ts';
+export { Geometry, type GeometryProps, VectorGeometry, type VectorGeometryProps } from './VectorGeometry.tsx';
+export {
+  Furniture,
+  Labels,
+  Lamps,
+  Trees,
+  useVectorTiles,
+  VectorTiles,
+  type VectorTilesProps,
+} from './VectorTiles.tsx';

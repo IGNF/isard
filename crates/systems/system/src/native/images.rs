@@ -10,6 +10,7 @@ use super::caught;
 use super::threads::Wake;
 use crate::ports::image_decode::{DecodeError, DecodeSize, Decoded, ImageDecode, edges};
 use image::imageops::FilterType;
+use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -90,6 +91,23 @@ impl Images {
 
         Ok(Self { jobs })
     }
+}
+
+thread_local! {
+    /// The calling thread's decoding threads (`set_images`)
+    static IMAGES: RefCell<Option<Images>> = const { RefCell::new(None) };
+}
+
+/// The threads decoding the images the calling thread asks for, made with the application's wake (`Images::new`): each
+/// image decoded wakes its event loop. Without, `decoding_threads` gives none and no image is decoded
+pub fn set_images(images: Images) {
+    IMAGES.with(|i| *i.borrow_mut() = Some(images));
+}
+
+/// The calling thread's decoding threads (`set_images`)
+#[must_use]
+pub fn decoding_threads() -> Option<Images> {
+    IMAGES.with(|i| i.borrow().clone())
 }
 
 /// A thread's loop: the next image, unless its caller let it go, until the `Images` are dropped

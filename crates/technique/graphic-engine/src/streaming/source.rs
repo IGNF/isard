@@ -18,4 +18,17 @@ pub trait Source {
     fn weight(&self, _key: u64) -> usize {
         0
     }
+
+    /// The nodes read from contents that the source holds (`Streaming::children_loaded`). Past
+    /// `Streaming::kept_read_nodes`, those long out of view are let go (`Work::forgotten`). It is 0 for a source that
+    /// computes its nodes and holds none
+    fn read_nodes(&self) -> usize {
+        0
+    }
+
+    /// Whether the children read from the content of node `key` may be let go, for that content to be loaded again
+    /// once the view is back
+    fn may_forget(&self, _key: u64) -> bool {
+        true
+    }
 }

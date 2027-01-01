@@ -59,7 +59,7 @@ cargo test -p isard-map     # the unit tests, and the references (tests/: PROJ, 
 | `navigation::controls` | the gestures, keys and wheel: their rates and what two fingers, the street-level drag and wheel do, from raw values (pixels, lines or notches, Shift, the fingers' moves) handed over by the page and the native app; checked against `data/camera-trajectories.json` (`tests/controls.rs`) |
 | `navigation::flight` | `easeTo`, `flyTo` and the street-level flight, stepped by the engine's frame |
 | `navigation::requests` | the application's camera requests (`setCamera`, `easeTo`, `flyTo`, `fitBounds`), read once a frame |
-| `navigation::api` | the camera methods and their option types, declared for the generator: `map.api.ts`, the Python methods and the option interfaces come from it |
+| `navigation::api` | the camera methods and their option types, declared for the generator: `generated/map.ts`, the Python methods and the option interfaces come from it |
 | `time::dates` | civil dates to milliseconds since 1970 and back, a CF time's units (`hours since 2026-10-22 00:00:00`), the date in a feature's property, checked against ecCodes, cftime, UDUNITS and `Date.parse` (`tests/dates.rs`) |
 | `time::feature_time` | the features shown by the dates in their properties (`FeatureTime`: the `time` of the feature layers, the extrusions and 3D Tiles): when each one stands |
 | `time::steps` | a series of dates sorted: the step at or before a time, the next one, the two around it |

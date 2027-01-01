@@ -20,9 +20,9 @@ export const bareFetches = (source: string): number[] =>
   source.split('\n').flatMap((line, i) => (BARE.test(line) && !COMMENT.test(line) ? [i + 1] : []));
 
 if (import.meta.main) {
-  // `wasm/`: wasm-bindgen's own loaders, given the bytes the SDK downloaded
+  // `generated/wasm/`: wasm-bindgen's own loaders, given the bytes the SDK downloaded
   const files = readdirSync(SOURCES, { recursive: true, encoding: 'utf8' }).filter(
-    (file) => /\.tsx?$/.test(file) && !file.startsWith('wasm/') && file !== HOLDS_THE_RULES,
+    (file) => /\.tsx?$/.test(file) && !file.startsWith('generated/wasm/') && file !== HOLDS_THE_RULES,
   );
   const found = files.flatMap((file) =>
     bareFetches(readFileSync(join(SOURCES, file), 'utf8')).map((line) => `packages/typescript/src/${file}:${line}`),

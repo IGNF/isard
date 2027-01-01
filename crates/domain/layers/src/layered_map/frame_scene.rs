@@ -134,13 +134,13 @@ impl<L: Layer + ?Sized, H: RasterHost> LayeredMap<L, H> {
     }
 
     /// What the raster layers draw into their pools' pages this frame, before anything reads them: their tiles of
-    /// another grid and their masks, their polar caps (`isard_graphic_engine::renderer::pages::slots`); none on a
-    /// frame without a tile arrived
+    /// another grid and their masks, their polar caps (`isard_graphic_engine::renderer::pages::slots`), those of the
+    /// hidden layers that mask another too; none on a frame without a tile arrived
     #[must_use]
     pub fn slot_drawings(&self) -> Vec<SlotDrawing<'_>> {
         self.map
             .layers
-            .iter()
+            .all()
             .filter_map(|(_, layer)| as_raster::<L, H>(&**layer))
             .flat_map(|source| {
                 let caps = source.caps.as_ref().map(crate::xyz::caps::Caps::drawing);

@@ -1,10 +1,9 @@
 /**
  * The JSON Schema of a map's description (`MapDescription`), made from the type `bun run api` writes from its keys
- * declared in Rust (isard_map's `map::api::DescriptionKey`, `types.api.ts`): checked by editors and validators, the
- * same for TypeScript, Python and the web component. Each key's own schema comes from the TypeScript
- * type of `GeoMapOptions` it names. Written into
- * the package (`isard/map.schema.json`) and the docs site (`/map.schema.json`): by `bun run build` and the docs' build
- * (scripts/docs/docs.ts), not kept in the repository.
+ * declared in Rust (isard_map's `map::api::DescriptionKey`, `generated/types.ts`): checked by editors and validators,
+ * the same for TypeScript, Python and the web component. Each key's own schema comes from the TypeScript type of
+ * `GeoMapOptions` it names. Written into the package (`isard/map.schema.json`) and the docs site (`/map.schema.json`):
+ * by `bun run build` and the docs' build (scripts/docs/docs.ts), not kept in the repository.
  *
  *   bun scripts/build/api/schema.ts
  *
@@ -88,7 +87,7 @@ const reachable = (schema: Schema): Schema => {
 /** The schema of a map's description, made from its type */
 export const mapSchema = (): Schema => {
   const generated = createGenerator({
-    path: join(root, 'packages/typescript/src/types.api.ts'),
+    path: join(root, 'packages/typescript/src/generated/types.ts'),
     tsconfig: join(root, 'packages/typescript/tsconfig.json'),
     type: 'MapDescription',
     functions: 'hide',

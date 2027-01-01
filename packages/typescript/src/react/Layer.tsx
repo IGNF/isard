@@ -16,12 +16,13 @@ import {
   applyLayerChange,
   type BoundLayerSpec,
   layerChange,
+  type Refusals,
   rebuildBoundLayer,
 } from '../bind/layers.ts';
+import type { LayerHandles } from '../generated/react/components.tsx';
 import type { Layer as LayerHandle } from '../layers/layers.ts';
-import type { LayerSpec } from '../map.ts';
-import type { LayerHandles } from './components.api.tsx';
-import { MapContext, SwipeContext, useRank } from './context.ts';
+import type { GeoMap, LayerSpec } from '../map.ts';
+import { MapContext, SwipeContext, tellRefusal, useRank } from './context.ts';
 
 export type LayerType = LayerSpec['type'];
 
@@ -29,7 +30,8 @@ export type LayerProps<P = Record<string, unknown>, T extends LayerType = LayerT
   BoundLayerSpec<P>,
   { type: T }
 > & {
-  /** Its place among the layers of the components: from the bottom up, the same order as declared (default 0) */
+  /** Its place among the layers of the components, from the bottom up (default 0). Those of the same `order` are drawn in
+   * the order they were first declared: to put one above another later, change its `order`, not its place in the JSX */
   order?: number;
   /** The layer, once created and each time it is made anew */
   onLayer?: (layer: LayerHandles<P>[T]) => void;
@@ -37,10 +39,58 @@ export type LayerProps<P = Record<string, unknown>, T extends LayerType = LayerT
 };
 
 interface Mounted {
-  layer: LayerHandle;
-  spec: BoundLayerSpec;
+  /** Undefined while the map refuses its description */
+  layer: LayerHandle | undefined;
+  /** The description the layer follows: the last one given, but for what the map refused of it */
+  spec: BoundLayerSpec | undefined;
+  /** The last description given */
+  given: BoundLayerSpec | undefined;
+  /** The messages of what the map refused of it, by key (`WHOLE`: all of it) */
+  refused: ReadonlyMap<string, string>;
   order: number;
 }
+
+const WHOLE = '';
+
+/** Gives the map the description `spec`, if it is another one: the layer added, what changed of it sent, or the layer
+ * made anew in its place. What the map refuses is told, the rest is followed; a value written inline is another one at
+ * each render, so an error is told again only when its message changes */
+const follow = (map: GeoMap, current: Mounted, spec: BoundLayerSpec): void => {
+  const { layer: old, spec: prev, refused } = current;
+
+  if (current.given && !layerChange(current.given, spec)) return;
+  current.given = spec;
+
+  const change = prev ? layerChange(prev, spec) : { rebuild: true as const };
+  let refusals: Refusals = new Map();
+  let anew = change?.rebuild;
+
+  if (old && prev && change && !change.rebuild) {
+    const applied = applyLayerChange(old, prev, spec, change);
+
+    refusals = applied.refusals;
+    current.spec = applied.followed;
+    // Data may be refused only beside the style or the filter it had to replace: the whole description is tried
+    anew = Object.keys(change.own).some((key) => refusals.has(key));
+  }
+  if (anew) {
+    try {
+      current.layer = old ? rebuildBoundLayer(map, old, spec) : addBoundLayer(map, spec);
+      current.spec = spec;
+      refusals = new Map();
+    } catch (error) {
+      // Else what the layer refused is told, key by key
+      if (refusals.size === 0) refusals = new Map([[WHOLE, error]]);
+    }
+  }
+
+  const told = new Set([...refusals].filter(([key, error]) => refused.get(key) !== String(error)).map(([, e]) => e));
+
+  current.refused = new Map([...refusals].map(([key, error]) => [key, String(error)]));
+  told.forEach((error) => {
+    tellRefusal(map, { layer: old }, error);
+  });
+};
 
 const LayerComponent = forwardRef<LayerHandle | undefined, Omit<LayerProps, 'ref'>>(function Layer(props, ref) {
   const binding = useContext(MapContext);
@@ -55,59 +105,50 @@ const LayerComponent = forwardRef<LayerHandle | undefined, Omit<LayerProps, 'ref
   latest.current = { spec, order, onLayer };
   useImperativeHandle(ref, () => layer, [layer]);
 
-  // Added once the map is there, removed when unmounted (or when the map goes)
+  // Watched once the map is there: the effect below adds the layer; removed when unmounted (or when the map goes)
   useEffect(() => {
     if (!binding) return;
 
-    const { spec, order, onLayer } = latest.current;
-    const created = addBoundLayer(binding.map, spec);
-
-    binding.order.place(created, order, { rank });
-    mounted.current = { layer: created, spec, order };
-    swipe?.set(created);
-    setLayer(created);
-    onLayer?.(created as never);
+    mounted.current = {
+      layer: undefined,
+      spec: undefined,
+      given: undefined,
+      order: latest.current.order,
+      refused: new Map(),
+    };
 
     return () => {
-      const current = mounted.current;
+      const layer = mounted.current?.layer;
 
       mounted.current = undefined;
-      if (!current) return;
-      binding.order.remove(current.layer);
-      swipe?.unset(current.layer);
-      if (binding.map.hasLayer(current.layer)) current.layer.remove();
+      if (!layer) return;
+      binding.order.remove(layer);
+      swipe?.unset(layer);
+      if (binding.map.hasLayer(layer)) layer.remove();
     };
-  }, [binding, swipe, rank]);
+  }, [binding, swipe]);
 
-  // Each render: what changed sent, or the layer made anew in its place
+  // Each render: the layer brought to its description, then to its place
   useEffect(() => {
     const current = mounted.current;
 
     if (!binding || !current) return;
 
-    const change = layerChange(current.spec, spec);
+    const old = current.layer;
 
-    current.spec = spec;
-    if (change?.rebuild) {
-      const old = current.layer;
-      const fresh = rebuildBoundLayer(binding.map, old, spec);
+    follow(binding.map, current, spec);
 
-      binding.order.place(fresh, order, { old });
-      swipe?.unset(old);
-      swipe?.set(fresh);
-      current.layer = fresh;
-      current.order = order;
-      setLayer(fresh);
-      latest.current.onLayer?.(fresh as never);
+    const { layer } = current;
 
-      return;
-    }
-
-    if (change) applyLayerChange(current.layer, spec, change);
-    if (current.order !== order) {
-      current.order = order;
-      binding.order.place(current.layer, order, { old: current.layer });
-    }
+    if (!layer) return;
+    if (layer !== old) {
+      binding.order.place(layer, order, old ? { old } : { rank });
+      if (old) swipe?.unset(old);
+      swipe?.set(layer);
+      setLayer(layer);
+      latest.current.onLayer?.(layer as never);
+    } else if (current.order !== order) binding.order.place(layer, order, { old: layer });
+    current.order = order;
   });
 
   return null;

@@ -668,8 +668,8 @@
         "options": "PinOptions",
         "deps": "owner: GeoMap",
         "engine_add": "addPins",
-        "file": "city/pins.api.ts",
-        "converters": "./pin-numbers.ts",
+        "file": "city/pins.ts",
+        "converters": "city/pin-numbers.ts",
         "component": "Pins"
       },
       "methods": [
@@ -1177,8 +1177,8 @@
         "method": "addMarks",
         "rows": "points",
         "base": "MarkLayerBase",
-        "file": "cartography/marks.api.ts",
-        "converters": "./marks.ts"
+        "file": "cartography/marks.ts",
+        "converters": "cartography/marks.ts"
       },
       "deps": [
         {

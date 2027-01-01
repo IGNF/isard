@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { decodeSheet, type Icon, Icons, type Pixels } from '../../src/cartography/icons.ts';
-import type { Engine, LoadedVectorStyle } from '../../src/wasm/isard_webgpu.js';
+import type { Engine, LoadedVectorStyle } from '../../src/generated/wasm/isard_webgpu.js';
 import { setGlobals } from '../shared/fakes.ts';
 import { fakeAtlases } from './fake-atlases.ts';
 
@@ -23,6 +23,7 @@ const recorder = (width?: number) => {
 
       return atlases.addIcon(w);
     },
+    removeIcon: atlases.removeIcon,
   } as unknown as Engine;
 
   return { icons: new Icons(() => engine), calls };
@@ -114,6 +115,73 @@ describe('icon atlas', () => {
     expect(removed).toEqual(['v0/']);
     icons.attach(engine);
     expect(sent.map(([prefix]) => prefix)).toEqual(['v0/', 'v1/', 'v1/']);
+  });
+
+  test('an image replaced or removed thousands of times takes no more than two places', () => {
+    const { icons } = recorder();
+    const places = new Set<number>();
+    let drawn: Icon | undefined;
+
+    for (let change = 0; change < 5_000; change += 1) {
+      // Under the same name, or as another image
+      const name = change % 2 === 0 ? 'unit' : `unit ${change}`;
+
+      icons.add(name, pixels(8, 8, [change % 256, 0, 0, 255]));
+
+      const icon = icons.get(name) as Icon;
+
+      icons.hold(icon);
+      // The labels are made again with the new icon, then the old one's go
+      if (drawn) icons.letGo(drawn);
+      drawn = icon;
+      places.add(icon.x);
+      icons.remove(name);
+    }
+    expect(places.size).toBeLessThanOrEqual(2);
+  });
+
+  test('the place of an image removed stays its own while labels draw it', () => {
+    const { icons } = recorder();
+
+    icons.add('a', pixels(8, 8, [1, 0, 0, 255]));
+
+    const a = icons.get('a') as Icon;
+
+    // Two layers draw it
+    icons.hold(a);
+    icons.hold(a);
+    icons.remove('a');
+    icons.add('b', pixels(8, 8, [2, 0, 0, 255]));
+    expect(icons.get('b')?.x).not.toBe(a.x);
+    icons.letGo(a);
+    icons.add('c', pixels(8, 8, [3, 0, 0, 255]));
+    expect(icons.get('c')?.x).not.toBe(a.x);
+    icons.letGo(a);
+    icons.add('d', pixels(8, 8, [4, 0, 0, 255]));
+    expect(icons.get('d')?.x).toBe(a.x);
+  });
+
+  test('an icon the atlas had no place for is tried again once a place is given back', () => {
+    let room = 1;
+    const engine = {
+      addIcon: () => (room-- > 0 ? Uint32Array.of(1, 1) : new Uint32Array()),
+      removeIcon: () => {
+        room = 1;
+
+        return true;
+      },
+    } as unknown as Engine;
+    const icons = new Icons(() => engine);
+    const warn = console.warn;
+
+    console.warn = () => undefined;
+    icons.add('a', pixels(8, 8, [1, 0, 0, 255]));
+    icons.add('b', pixels(8, 8, [2, 0, 0, 255]));
+    expect(icons.get('a')).toBeDefined();
+    expect(icons.get('b')).toBeUndefined();
+    icons.remove('a');
+    expect(icons.get('b')).toMatchObject({ x: 1, y: 1 });
+    console.warn = warn;
   });
 
   test('an icon the atlas has no place for: none, said once', () => {

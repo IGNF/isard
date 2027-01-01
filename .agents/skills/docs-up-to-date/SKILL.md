@@ -1,12 +1,12 @@
 ---
 name: docs-up-to-date
-description: Keeps isard's documentation site (VitePress in docs/, IGNF/isard's private GitHub Pages) up to date with the code — guide and layer pages, api.md, examples and their page, sidebar, thumbnails, architecture, roadmap, changelog — then checks that it was redeployed after a merge into main. Use whenever a change touches the public API, an option, a visible behavior, an example or the architecture, before committing or in the pre-merge review, and when the user talks about the docs (« la doc »), the site or the GitHub Page.
+description: Keeps isard's documentation site (VitePress in docs/, IGNF/isard's GitHub Pages) up to date with the code — guide and layer pages, api.md, examples and their page, sidebar, thumbnails, architecture, roadmap, changelog — then checks that it was redeployed after a merge into main. Use whenever a change touches the public API, an option, a visible behavior, an example or the architecture, before committing or in the pre-merge review, and when the user talks about the docs (« la doc »), the site or the GitHub Page.
 ---
 
 # Keeping the documentation up to date
 
 The site is built from `docs/` (VitePress) by `pages.yml` when Checks passes on a push to main, and published
-on IGNF/isard's private Pages (https://ideal-adventure-zqn6y6p.pages.github.io/, GitHub login). What is on main
+on IGNF/isard's Pages (https://ignf.github.io/isard/). What is on main
 must be in the docs: a feature without its page is not finished (CONTRIBUTING, "A change" 3.).
 
 ## 1. What the change touches
@@ -21,7 +21,8 @@ Start from the diff (`git diff main...HEAD --stat`) and go through this table:
 | Basemap, relief, IGN data, projections | `docs/guide/basemaps.md`, `geoplateforme.md`, `projections.md` |
 | Events, picking, markers, panoramas | `docs/guide/events.md`, `overlays.md`, `streetview.md` |
 | Performance, low-end devices | `docs/guide/performance.md`, `devices.md` |
-| Commands, build, release, repo structure | `docs/guide/develop.md` (and CONTRIBUTING) |
+| Commands, build, release, repo structure | `docs/guide/develop.md`, `docs/contribute/index.md` (at most 1,500 words), CONTRIBUTING |
+| The default blur of circles, or its path from `api.rs` to `circles.wgsl` | `docs/contribute/index.md`, which follows it |
 | Split of the engine, crates, workers, passes | `docs/architecture.md` |
 | A crate or a module moved, an architecture decision | `docs/contribute/decisions.md`, `crates/README.md` ("Where to start") |
 | React, Python, the Expo app | `docs/react/`, `docs/python/`, `docs/mobile/` |

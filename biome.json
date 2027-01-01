@@ -87,19 +87,7 @@
   },
   "overrides": [
     {
-      "includes": [
-        "packages/typescript/src/index.ts",
-        "packages/typescript/src/*.hand-written.ts",
-        "packages/typescript/src/formats.ts",
-        "packages/typescript/src/projections.ts",
-        "packages/typescript/src/geoplateforme.ts",
-        "packages/typescript/src/military.ts",
-        "packages/typescript/src/react/index.ts",
-        "packages/typescript/src/react/index.hand-written.ts",
-        "packages/ui/src/index.ts",
-        "packages/ui/src/react/index.ts",
-        "scripts/build/api/model.ts"
-      ],
+      "includes": ["packages/ui/src/index.ts", "packages/ui/src/react/index.ts", "scripts/build/api/model.ts"],
       "linter": {
         "rules": {
           "performance": {
@@ -109,7 +97,16 @@
       }
     },
     {
-      "includes": ["packages/typescript/src/ui/*.ts", "docs/reference.ts"],
+      "includes": [
+        "packages/typescript/src/index.ts",
+        "packages/typescript/src/formats.ts",
+        "packages/typescript/src/projections.ts",
+        "packages/typescript/src/geoplateforme.ts",
+        "packages/typescript/src/military.ts",
+        "packages/typescript/src/react/index.ts",
+        "packages/typescript/src/ui/*.ts",
+        "docs/reference.ts"
+      ],
       "linter": {
         "rules": {
           "performance": {

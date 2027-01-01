@@ -1,5 +1,5 @@
 //! The widgets' logic (`isard_widgets`) for the SDK's controls: the functions declared for `bun run api`, which writes
-//! the SDK's (`map/module.api.ts`); `ui/scale.ts` and `ui/minimap.ts` draw what they compute
+//! the SDK's (`generated/map/module.ts`); `ui/scale.ts` and `ui/minimap.ts` draw what they compute
 
 use isard_map::camera::scale;
 use isard_widgets::minimap::{self, MinimapView};

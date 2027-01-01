@@ -1,7 +1,7 @@
 /** Requests that fail as one: an error saying which URL answered which status */
 
 import { isRecord } from './guards.ts';
-import { requestInit } from './requests.ts';
+import { originOf, requestInit } from './requests.ts';
 
 /** A request's failure: `isard: <url>: HTTP <status>` */
 export const httpError = (url: string | URL, status: number): Error =>
@@ -26,9 +26,53 @@ export const askAgainOf = (error: unknown): AskAgain | undefined => {
 export const errorAskingAgain = (message: string, askAgain: AskAgain | undefined): Error =>
   Object.assign(new Error(message), askAgain && { askAgain });
 
-/** A request with the page's rules (`requestInit`: its headers, refused outside the allowed origins: a rejection) */
-export const request = async (url: string | URL, init?: RequestInit): Promise<Response> =>
-  fetch(url, requestInit(url, init));
+/** Milliseconds a server may stay silent before its answer; its body then comes as slowly as it must. The native
+ * client's limit (`isard_system::ports::fetch::SILENCE`), written here as no module is loaded yet for the first
+ * requests */
+export const ANSWER_TIMEOUT_MS = 30_000;
+
+/** By origin, what starts again the time of each request waiting for its answer */
+const waiting = new Map<string, Set<() => void>>();
+
+/**
+ * A request with the page's rules (`requestInit`: its headers, refused outside the allowed origins: a rejection).
+ * Rejected with a `TimeoutError` when its server stays silent for `ANSWER_TIMEOUT_MS`: an answer to another request of
+ * the same origin starts the time again. A browser keeps the requests past its connections to a server waiting (six in
+ * HTTP/1.1) and does not say which: those wait their turn, their server is not hung
+ */
+export const request = async (url: string | URL, init?: RequestInit): Promise<Response> => {
+  const given = requestInit(url, init);
+  const origin = originOf(url) ?? '';
+  const others = waiting.get(origin) ?? new Set();
+  const late = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const startTime = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      late.abort(new DOMException(`isard: ${String(url)}: no answer in ${ANSWER_TIMEOUT_MS / 1000} s`, 'TimeoutError'));
+    }, ANSWER_TIMEOUT_MS);
+  };
+
+  waiting.set(origin, others.add(startTime));
+  startTime();
+  try {
+    const response = await fetch(url, {
+      ...given,
+      signal: given.signal ? AbortSignal.any([given.signal, late.signal]) : late.signal,
+    });
+
+    others.forEach((startAgain) => {
+      startAgain();
+    });
+
+    return response;
+  } finally {
+    clearTimeout(timer);
+    others.delete(startTime);
+    // Another set may have taken its place since
+    if (others.size === 0 && waiting.get(origin) === others) waiting.delete(origin);
+  }
+};
 
 /** A request with the page's rules whose response is ok, else an `httpError` */
 export const fetchOk = async (url: string | URL, init?: RequestInit): Promise<Response> => {

@@ -7,7 +7,8 @@
 //! A source's `minzoom` and `bounds` are not read: its tiles are asked for there too, and found missing.
 
 use super::json::Json;
-use isard_system::{Fetch, FetchError, IntoBytes, Request};
+use crate::xyz::download::BODY_TIMEOUT;
+use isard_system::{Fetch, FetchError, IntoBytes, Request, SILENCE, Timeout};
 use std::fmt;
 
 /// Deepest level of a vector source that does not give its own: that of OpenMapTiles' tiles, isard's own choice (the
@@ -243,10 +244,25 @@ pub async fn load_style(
     })
 }
 
+/// How long a file of a style may take (the style, a TileJSON, a sprite): the map is not idle meanwhile, and a server
+/// that never answers would keep it so. Its body has the time of a tile's, for a slow connection
+const TIMEOUT: Timeout = Timeout {
+    answer: SILENCE,
+    body: BODY_TIMEOUT,
+};
+
+/// A GET of a file of a style, within `TIMEOUT`
+pub(super) fn request(url: impl Into<String>) -> Request {
+    Request {
+        timeout: Some(TIMEOUT),
+        ..Request::new(url)
+    }
+}
+
 /// The JSON at `url`, None if it is not JSON
 async fn fetch_json(fetch: &impl Fetch<Body: IntoBytes>, url: &str) -> Result<Option<Json>, LoadError> {
     let body = fetch
-        .fetch(&Request::new(url))
+        .fetch(&request(url))
         .await
         .map_err(|error| LoadError::Fetch(url.to_owned(), error))?
         .ok_or_else(|| LoadError::Missing(url.to_owned()))?

@@ -5,7 +5,7 @@
  * the projections.
  */
 
-import initRegrid, { __wbg_reset_state, regriddedTile as made } from '../wasm/isard_regrid.js';
+import initRegrid, { __wbg_reset_state, regriddedTile as made } from '../generated/wasm/isard_regrid.js';
 import { moduleBeside } from './module-beside.ts';
 
 /** The regrid module, loaded once; it makes no request of its own, so it takes no request rules */

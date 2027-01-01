@@ -1,14 +1,14 @@
 /** VectorTiles: its style resolved (TileJSON, raster sources), its layers and workers, its tiles drawn as geometry */
 import { afterAll, beforeAll, describe, expect, spyOn, test } from 'bun:test';
-import type { VectorLayer } from '../../src/cartography/vectors.api.ts';
 import { patternPlaces } from '../../src/cartography/vectortiles/companions.ts';
 import { VectorTiles } from '../../src/cartography/vectortiles.ts';
 import type { TaskPlace } from '../../src/decoding/task-pool.ts';
 import type { TaskAsked, TaskName, TaskResult, TileVectors } from '../../src/decoding/tasks.ts';
 import { forgetEngines } from '../../src/engine-loader.ts';
+import type { VectorLayer } from '../../src/generated/cartography/vectors.ts';
+import type { Engine, TaskHost } from '../../src/generated/wasm/isard_webgpu.js';
 import type { GeoMap } from '../../src/map.ts';
 import type { Style } from '../../src/style/style.ts';
-import type { Engine, TaskHost } from '../../src/wasm/isard_webgpu.js';
 import { setGlobals } from '../shared/fakes.ts';
 import { loadFakeEngine } from '../shared/loaded-engine.ts';
 import { inputTile, taskInput } from '../shared/vector-tile-task.ts';
@@ -86,7 +86,7 @@ describe('vectors', () => {
   });
 
   /** A VectorTiles on a fake map and engine, its geometry layer, its pool and what was sent to the engine */
-  const harness = () => {
+  const harness = (more: Partial<Style> = {}) => {
     const pool = new FakePool();
     const calls: [string, unknown[]][] = [];
     const engine = new Proxy(
@@ -127,6 +127,8 @@ describe('vectors', () => {
 
               return true;
             }
+            // The first failure alone is to be told (`isard_map::map::failures::LayerFailures`)
+            if (name === 'vectorTileFailed') return calls.filter(([n]) => n === name).length === 1;
             // A picked feature: read from the source the engine keeps for that tile
             if (name === 'vectorFeature') {
               const [, node, index] = args as number[];
@@ -146,6 +148,10 @@ describe('vectors', () => {
       },
     );
     const state = {
+      /** What the map waits on before it is idle (`GeoMap.track`) */
+      loading: 0,
+      /** The failures the map was given to tell */
+      told: [] as string[],
       /** The page's side of the layer's tasks, which the engine starts (`setVectorTileTasks`) */
       host: undefined as TaskHost | undefined,
       /** The version of the style the engine last broadcast, and its bytes */
@@ -162,8 +168,24 @@ describe('vectors', () => {
     const map = {
       engine,
       requestRender: () => {},
-      track: <T>(work: Promise<T>) => work,
+      failed: (error: unknown) => {
+        state.told.push(String(error));
+      },
+      track: <T>(work: Promise<T>) => {
+        const done = () => {
+          state.loading -= 1;
+        };
+
+        state.loading += 1;
+        work.then(done, done);
+
+        return work;
+      },
       vectorTasks: () => ({ pool, own: true }),
+      // The labels' layer: what `VectorTiles` reads of it
+      addSymbols: () => ({ group: [], whenRemoved: [] }),
+      keepOnTop: () => {},
+      icons: { addSprites: () => {}, removeSprites: () => {} },
       hasLayer: () => false,
       detach: () => {},
       dropVectorTiles: () => {},
@@ -197,6 +219,7 @@ describe('vectors', () => {
           paint: { 'line-dasharray': [2, 1], 'line-opacity': ['interpolate', ['linear'], ['zoom'], 8, 0, 10, 1] },
         },
       ],
+      ...more,
     };
     const tiles = new VectorTiles(map as unknown as GeoMap, { style });
     const vector = tiles.vectors();
@@ -228,6 +251,82 @@ describe('vectors', () => {
 
     return { tiles, vector, flush, worker, pool, asked, answer, calls, start, broadcast, engine, state, map };
   };
+
+  test('the map is not idle while the style downloads, nor from the moment the engine asks for a tile', async () => {
+    const { flush, start, answer, state } = harness();
+
+    expect(state.loading).toBeGreaterThan(0);
+    await flush();
+    expect(state.loading).toBe(0);
+
+    // The engine starts its tasks within the frame that then tells whether the map is idle
+    start(1, 2, 1, 1);
+    expect(state.loading).toBe(1);
+    await flush();
+    answer(1, { vectors: cut(1) });
+    await flush();
+    expect(state.loading).toBe(0);
+
+    // A tile given up, or failed, holds it no longer
+    start(2, 2, 1, 2);
+    start(3, 2, 2, 2);
+    expect(state.loading).toBe(2);
+    await flush();
+    state.host?.cancel('vectors', 2);
+    await flush();
+    answer(3, { error: 'no tile' });
+    await flush();
+    expect(state.loading).toBe(0);
+  });
+
+  test('vector tiles removed while their style downloads, or whose style is refused, hold the map no longer', async () => {
+    const { tiles, state } = harness();
+
+    tiles.labels();
+    tiles.remove();
+    await Promise.resolve().then(() => undefined);
+    expect(state.loading).toBe(0);
+
+    const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
+    const other = harness();
+    const refused = new VectorTiles(other.map as unknown as GeoMap, { style: {} as Style });
+
+    await refused.ready.catch(() => undefined);
+    await other.flush();
+    expect(other.state.loading).toBe(0);
+    warn.mockRestore();
+  });
+
+  test('vector tiles removed while the sprites of their labels download hold the map no longer', async () => {
+    const asked: string[] = [];
+    // A server that never answers
+    const fetching = spyOn(globalThis, 'fetch').mockImplementation(((request: Request | string) => {
+      asked.push(typeof request === 'string' ? request : request.url);
+
+      return new Promise(() => {});
+    }) as unknown as typeof fetch);
+    const { tiles, flush, state } = harness({
+      sprite: 'https://t/sprite',
+      layers: [
+        {
+          id: 'names',
+          type: 'symbol',
+          source: 'planet',
+          'source-layer': 'place',
+          layout: { 'icon-image': 'dot' },
+        },
+      ],
+    });
+
+    tiles.labels();
+    await flush();
+    expect(asked.some((url) => url.startsWith('https://t/sprite'))).toBe(true);
+    expect(state.loading).toBeGreaterThan(0);
+    tiles.remove();
+    await flush();
+    expect(state.loading).toBe(0);
+    fetching.mockRestore();
+  });
 
   test('the tiles the engine asks for: cut by the workers, uploaded under its keys; restyled without cutting them again', async () => {
     const { tiles, vector, flush, worker, asked, answer, calls, start, broadcast, state } = harness();
@@ -396,19 +495,23 @@ describe('vectors', () => {
     tiles.remove();
   });
 
-  test('a tile the worker failed to prepare (a trap of its module): told to the engine, which asks for it again', async () => {
-    const { tiles, vector, flush, asked, answer, calls, start } = harness();
+  test('a tile the worker failed to prepare (a trap of its module): told to the engine, which asks for it again and says whether the map tells it', async () => {
+    const { tiles, vector, flush, asked, answer, calls, start, state } = harness();
 
     await flush();
     start(4, 2, 1, 1);
+    start(5, 2, 1, 2);
     await flush();
-
-    const [a] = asked();
-
-    answer(a?.id ?? 0, { error: 'Error: isard: the vector tiles module trapped on the vector tile 2/1/1' });
+    for (const { id } of asked())
+      answer(id, { error: 'Error: isard: the vector tiles module trapped on the vector tile 2/1/1' });
     await flush();
     expect(vector.getTileKeys()).not.toContain('2/1/1');
-    expect(calls.filter(([n]) => n === 'vectorTileFailed').map(([, args]) => args)).toEqual([[7, 4]]);
+    expect(calls.filter(([n]) => n === 'vectorTileFailed').map(([, args]) => args)).toEqual([
+      [7, 4],
+      [7, 5],
+    ]);
+    expect(state.told).toHaveLength(1);
+    expect(state.told[0]).toContain('trapped on the vector tile 2/1/1');
     tiles.remove();
   });
 

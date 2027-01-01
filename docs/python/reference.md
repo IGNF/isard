@@ -48,8 +48,9 @@ basemap: The basemap (default 'osm-positron'; 'none' off the Earth)
 hillshade: Opacity of the IGN hillshade over the basemap (France, Géoplateforme), 0 for none (default 0)
 quality: What the map draws less of on a device that cannot keep up (`set_quality`): `'high'` (the default)
     all of it; `'medium'` at most 1.5 device pixels a CSS pixel, the 3D Tiles coarser far away; `'low'` one
-    device pixel a CSS pixel, no sun's shadows, the 3D Tiles coarser still; `'auto'` high, a level lower each
-    time the frames stay slow while the map moves (`'quality'` event)
+    device pixel a CSS pixel, no sun's shadows, the 3D Tiles coarser still; `'auto'` high, less while the
+    frames of a move are slow (a weak device, a GPU busy with another application): its pixels first, the
+    still map sharp again, then the levels (`'quality'` event); more again once they are fast
 target_frame_rate: The frames a second the map draws at most, as Cesium's (`set_target_frame_rate`); none by
     default: the display's rate. A map that keeps moving (models along their paths, a flow, the clock playing)
     at 30 does half the GPU's work of 60, for a laptop on battery or a phone that heats; the clock, flows and
@@ -70,9 +71,9 @@ gestures: Which gestures move the camera and how fast (`Gestures`; default all, 
 aria_label: Accessible name of the map, read by screen readers (default 'Map')
 preset: A preset of map options (`IGN_PRESETS`: `'ign'`, `'ign-3d'`, `'ign-ortho-3d'`), the other options over
     it
-assets_url: The folder isard's files are served from: every `isard_*_bg.wasm` of the package's `dist/wasm`,
-    and its worker, `decoder.worker.js`. One option for a bundler that moves them, the `…Url` options below
-    for each one. `isard/vite` sets it for the whole page; default next to the module
+assets_url: The folder isard's files are served from: every `isard_*_bg.wasm` of the package's `dist`, and its
+    worker, `decoder.worker.js`. One option for a bundler that moves them, the `…Url` options below for each
+    one. `isard/vite` sets it for the whole page; default next to the module
 webgpu_wasm_url: Where to load the engine on WebGPU from (`isard_webgpu_bg.wasm`), when a bundler does not
     resolve the default URL
 points_wasm_url: Where the decoding workers load the point cloud module from (`isard_points_bg.wasm`, the LAZ
@@ -101,8 +102,8 @@ attribution_control: Credits at the bottom right: false for none, or its options
 layers: The layers added once the map is made, in this order, each by its type and the options of its `add…`
     method as `map.load` takes it (`{ type: 'raster', url }`, `{ type: 'lines', data, color }`, `{ type:
     'pmtiles', url }`…): the map's description in one object. A feature layer's `data` may be the URL of a
-    GeoJSON file, downloaded first. `create` resolves with them added; each layer's `ready`, once it is drawn.
-    An `id` keeps a layer across `map.setSpec`
+    GeoJSON file, downloaded first. `create` resolves with them added, one that cannot be left out and told by
+    the `error` event; each layer's `ready`, once it is drawn. An `id` keeps a layer across `map.setSpec`
 controls: The controls put in the map's corners once it is made, each by its type and the options of its
     class: `{ type: 'navigation', position: 'top-right', visualizePitch: true }`, `'scale'`, `'search'`,
     `'coordinates'`, `'minimap'`, `'time'`, `'attribution'` (one listed takes the place of
@@ -217,7 +218,7 @@ ramp: Colors of the values given by `set_values`: a feature with a value takes i
 
 Lines from GeoJSON (line strings, and polygon outlines), styled per feature
 
-color: CSS color: `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()` (default `#000`)
+color: CSS color: `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()`, `hsl()`, a name (`red`) (default `#000`)
 width: CSS pixels (default 1)
 dash: Dash and gap, in line widths (MapLibre's `line-dasharray`); undefined: solid
 opacity: Layer opacity, 0 to 1, or zoom stops (a layer fading in past a zoom) (default 1)
@@ -309,7 +310,7 @@ time: The features shown at the map's time only, by the dates of their propertie
 ramp: Colors of the values given by `set_values`: a feature with a value takes its color here, the others keep
     theirs
 
-### `add_flow(options=unset, fields=unset, time=unset, clock=unset, particles=unset, trail=unset, playing=unset, colors=unset, width=unset, opacity=unset, height=unset, speed=unset, density=unset, then=None, **more)`
+### `add_flow(options=unset, fields=unset, time=unset, clock=unset, particles=unset, trail=unset, playing=unset, colors=unset, width=unset, opacity=unset, height=unset, speed=unset, density=unset, visible=unset, then=None, **more)`
 
 Particles carried by a field of velocities (a wind's, a current's east and north components on a grid of
 longitudes and latitudes, m/s), their trails drawn on the globe and the relief, animated and colored
@@ -329,8 +330,9 @@ height: Metres over the ground (default 0)
 speed: Speed on screen: pixels a second for 10 m/s, whatever the zoom (default 60)
 density: Particles moving for each 100 × 100 CSS pixels of the view, the screen as dense at any zoom (default
     60; at most `particles`)
+visible: Shown (default true); `set_visible` after
 
-### `add_ground(options=unset, code=unset, anchor=unset, bounds=unset, textures=unset, uniforms=unset, then=None, **more)`
+### `add_ground(options=unset, code=unset, anchor=unset, bounds=unset, textures=unset, uniforms=unset, visible=unset, then=None, **more)`
 
 The application's fragment shader run over the ground, draped on the relief (water depth, heat maps…: see
 `GroundOptions`); under `before` if given: its handle (`then=` gives it as plain data)
@@ -346,8 +348,9 @@ bounds: Box it shows in, `[west, south, east, north]` (default the world): only 
     again
 textures: The textures the code reads, by their names in it: `set_texture` creates or replaces one
 uniforms: Declared once, with their types: `set_uniform` changes their values
+visible: Shown (default true); `set_visible` after
 
-### `add_models(options=unset, url=unset, built_in=unset, colors=unset, data=unset, images=unset, format=unset, web_ifc=unset, altitude_reference=unset, instances=unset, storeys=unset, glow=unset, highlight=unset, drape=unset, animation=unset, then=None, **more)`
+### `add_models(options=unset, url=unset, built_in=unset, colors=unset, data=unset, images=unset, format=unset, web_ifc=unset, altitude_reference=unset, instances=unset, storeys=unset, glow=unset, highlight=unset, drape=unset, animation=unset, visible=unset, then=None, **more)`
 
 A model (glTF, COLLADA, IFC) drawn at positions, in one instanced draw; `pick_feature` gives the feature's
 index (an IFC model's element, with its properties): its handle (`then=` gives it as plain data)
@@ -384,8 +387,9 @@ glow: Its glow at night (`set_glow`)
 highlight: A feature highlighted (`set_highlight`)
 drape: A raster layer draped on the faces looking up (`set_drape`): an ortho on the roofs of a city's models
 animation: A clip of its animations played (`set_animation`); none: the model at rest
+visible: Shown (default true); `set_visible` after
 
-### `add_network(options=unset, nodes=unset, edges=unset, lines=unset, costs=unset, edge_widths=unset, width=unset, max=unset, contour=unset, opacity=unset, halo=unset, halo_opacity=unset, ramp=unset, unreached_color=unset, fade=unset, then=None, **more)`
+### `add_network(options=unset, nodes=unset, edges=unset, lines=unset, costs=unset, edge_widths=unset, visible=unset, width=unset, max=unset, contour=unset, opacity=unset, halo=unset, halo_opacity=unset, ramp=unset, unreached_color=unset, fade=unset, then=None, **more)`
 
 Line network colored by a value per node (travel time, water depth…); `set_values` recolors it in one
 texture upload: its handle (`then=` gives it as plain data)
@@ -399,6 +403,7 @@ costs: Per edge, the cost of travelling it from A to B then from B to A, in valu
     cost from A, value(B) + cost from B), as a travel time does. Without costs, values are interpolated along
     the edges
 edge_widths: Width factor of each edge (default 1): rail lines wider than streets
+visible: Shown (default true); `set_visible` after
 width: Line width, CSS pixels, or zoom stops `[[zoom, width], …]` (default 2)
 max: Values above are drawn as unreached (default 1800)
 contour: Darker line every `contour` value units, 0 for none (default 0)
@@ -410,7 +415,7 @@ ramp: Colors from 0 to `max`: `[[fraction of max, color], …]` (default green t
 unreached_color: Color of the parts beyond `max` or unreached (default `rgba(140, 140, 140, 0.25)`)
 fade: Share of `max` over which the colors fade out before it, 0 to 1 (default 0)
 
-### `add_panoramas(options=unset, url=unset, orientations_url=unset, calibration_url=unset, crs=unset, geoid=unset, photos=unset, background_distance=unset, opacity=unset, then=None, **more)`
+### `add_panoramas(options=unset, url=unset, orientations_url=unset, calibration_url=unset, crs=unset, geoid=unset, photos=unset, background_distance=unset, opacity=unset, visible=unset, then=None, **more)`
 
 Street-level panoramas projected onto the scene around the panorama shown: the oriented images of a
 vehicle's cameras around each of its positions (Stereopolis, the iTowns immersive examples: `url`,
@@ -432,8 +437,9 @@ photos: 360° photos instead, in the order of their walk: one equirectangular im
 background_distance: Radius of the sphere around the panorama its images are a backdrop on, metres (default
     1000)
 opacity: 0 to 1 (default 1)
+visible: Shown (default true); `set_visible` after
 
-### `add_point_cloud(options=unset, url=unset, files=unset, min_zoom=unset, crs=unset, geoid=unset, vertical_scale=unset, vertical_offset=unset, requests_per_second=unset, color_by=unset, point_size=unset, max_point_size=unset, size_mode=unset, shape=unset, edl=unset, classifications=unset, elevation_range=unset, elevation_ramp=unset, intensity_range=unset, max_screen_space_error=unset, point_budget=unset, then=None, **more)`
+### `add_point_cloud(options=unset, url=unset, files=unset, min_zoom=unset, crs=unset, geoid=unset, vertical_scale=unset, vertical_offset=unset, requests_per_second=unset, visible=unset, color_by=unset, point_size=unset, max_point_size=unset, size_mode=unset, shape=unset, edl=unset, classifications=unset, elevation_range=unset, elevation_ramp=unset, intensity_range=unset, max_screen_space_error=unset, point_budget=unset, then=None, **more)`
 
 A point cloud: a COPC file (LAZ 1.4 with an octree, read by HTTP range requests, as the IGN distributes
 `LiDAR HD`), many of them (a survey cut in tiles, opened as the camera moves: `files`, or a Virtual
@@ -460,6 +466,7 @@ vertical_offset: Metres added to its altitudes where it stands (after `vertical_
     m). Its colors by altitude (`elevation_range`) and `info()`'s altitudes stay the file's
 requests_per_second: Requests a second at most: 8 by default for the Géoplateforme (data.geopf.fr allows 10)
     and a cloud cut in tiles, no limit elsewhere
+visible: Shown (default true); `set_visible` after
 color_by: By RGB (files with colors), class (the ASPRS palette, `classifications`), altitude (`elevation_ramp`
     over `elevation_range`) or intensity (grey over `intensity_range`). Default: RGB when the file has colors,
     else class
@@ -482,7 +489,7 @@ max_screen_space_error: CSS pixels: a node is refined while the spacing of its p
     (default 1.5; lower is finer and heavier)
 point_budget: Points drawn at most, the nearest and the coarsest first (default 3 000 000)
 
-### `add_projected_image(options=unset, image=unset, camera=unset, opacity=unset, then=None, **more)`
+### `add_projected_image(options=unset, image=unset, camera=unset, opacity=unset, visible=unset, then=None, **more)`
 
 Throws a photo onto the scene from the camera that took it, as it saw it (an oblique aerial photo, a
 terrestrial one, a historical survey over today's model): on the relief, the 3D Tiles, the extrusions
@@ -495,8 +502,9 @@ image: The photo: a URL (from another origin, it must allow it: CORS), an image 
 camera: The camera that took it: on the relief, the 3D Tiles, the extrusions and the models it sees, hidden
     where it does not see
 opacity: 0 to 1 (default 1)
+visible: Shown (default true); `set_visible` after
 
-### `add_raster(options=unset, url=unset, ramp=unset, crs=unset, grid=unset, corners=unset, min_zoom=unset, max_zoom=unset, opacity=unset, saturation=unset, size=unset, loader=unset, blank_tiles=unset, attribution=unset, ground=unset, mask=unset, time=unset, then=None, **more)`
+### `add_raster(options=unset, url=unset, ramp=unset, crs=unset, grid=unset, corners=unset, min_zoom=unset, max_zoom=unset, opacity=unset, saturation=unset, size=unset, loader=unset, blank_tiles=unset, attribution=unset, ground=unset, mask=unset, time=unset, visible=unset, then=None, **more)`
 
 Raster tiles (basemaps, overlays): Web Mercator tiles of a URL, or reprojected from another `grid`
 (longitudes and latitudes, Lambert-93, UTM…), a Cloud-Optimized GeoTIFF, a PMTiles archive or an
@@ -536,8 +544,9 @@ mask: Shown within polygons only, or outside them: on the ground and on what it 
     default everywhere)
 time: Follows the map's time (`set_time`, `play`): `{time}` in `url` replaced by the time it shows, its tiles
     of the time before drawn until those of the new one replace them
+visible: Shown (default true); `set_visible` after
 
-### `add_shader_layer(options=unset, code=unset, anchor=unset, altitude=unset, attributes=unset, indices=unset, vertices=unset, instances=unset, topology=unset, blend=unset, solid=unset, cull=unset, pickable=unset, uniforms=unset, textures=unset, then=None, **more)`
+### `add_shader_layer(options=unset, code=unset, anchor=unset, altitude=unset, attributes=unset, indices=unset, vertices=unset, instances=unset, topology=unset, blend=unset, solid=unset, cull=unset, pickable=unset, uniforms=unset, textures=unset, visible=unset, then=None, **more)`
 
 The page's geometry drawn with its own WGSL among the layers (see `ShaderLayerOptions`); under `before` if
 given: its handle (`then=` gives it as plain data)
@@ -568,8 +577,9 @@ cull: Its back faces left out: the triangles clockwise on screen (default false)
 pickable: Picked (`pick_feature`, the hover), as its feature `isard_color` gives (default false)
 uniforms: Declared once, with their types: `set_uniform` changes their values
 textures: The textures the code reads, by their names in it: `set_texture` creates or replaces one
+visible: Shown (default true); `set_visible` after
 
-### `add_street_wind(options=unset, style_url=unset, layers=unset, wind=unset, size=unset, cell=unset, iterations=unset, min_zoom=unset, particles=unset, trail=unset, playing=unset, colors=unset, width=unset, opacity=unset, height=unset, speed=unset, density=unset, then=None, **more)`
+### `add_street_wind(options=unset, style_url=unset, layers=unset, wind=unset, size=unset, cell=unset, iterations=unset, min_zoom=unset, particles=unset, trail=unset, playing=unset, colors=unset, width=unset, opacity=unset, height=unset, speed=unset, density=unset, visible=unset, then=None, **more)`
 
 The wind through a city's streets around the view, as particles at street level between the buildings of a
 vector basemap: the air goes round the blocks and faster through the narrow streets (a potential flow
@@ -597,8 +607,9 @@ height: Metres over the ground (default 3)
 speed: Speed on screen: pixels a second for 10 m/s, whatever the zoom (default 60)
 density: Particles moving for each 100 × 100 CSS pixels of the view, the screen as dense at any zoom (default
     60; at most `particles`)
+visible: Shown (default true); `set_visible` after
 
-### `add_tiles3d(url, max_screen_space_error=unset, opacity=unset, point_size=unset, color=unset, feature_color=unset, time=unset, geoid=unset, facades=unset, compress_textures=unset, drape=unset, **more)`
+### `add_tiles3d(url, max_screen_space_error=unset, opacity=unset, point_size=unset, color=unset, feature_color=unset, time=unset, geoid=unset, facades=unset, compress_textures=unset, drape=unset, visible=unset, **more)`
 
 Textured meshes in 3D Tiles (photogrammetry, buildings), drawn with depth over the basemap
 
@@ -621,8 +632,9 @@ compress_textures: Its opaque JPEG and PNG textures (a photomesh's) compressed f
     workers, BC1 or else ETC1: an eighth of their memory, a slight loss (default true; false keeps them RGBA8,
     exactly as decoded)
 drape: A raster layer draped on its meshes (`set_drape`): an ortho or a solar potential on the roofs
+visible: Shown (default true); `set_visible` after
 
-### `add_splats(options=unset, url=unset, position=unset, heading=unset, scale=unset, up=unset, radius=unset, opacity=unset, then=None, **more)`
+### `add_splats(options=unset, url=unset, position=unset, heading=unset, scale=unset, up=unset, radius=unset, opacity=unset, visible=unset, then=None, **more)`
 
 Gaussian splats of one file (a SOG), placed by hand (see `SplatsOptions`): a scene captured in its own axes
 set at a position on the globe, turned and scaled; drawn as the splats of 3D Tiles are, blended over
@@ -638,8 +650,9 @@ up: The scene's up axis: `'y'` (glTF's, PlayCanvas's: the default), `'-y'` (the 
     down) or `'z'`
 radius: The radius of the scene in its units, for the camera to know when it is in view (100 by default)
 opacity: 0 to 1
+visible: Shown (default true); `set_visible` after
 
-### `add_video(options=unset, video=unset, camera=unset, corners=unset, klv=unset, opacity=unset, then=None, **more)`
+### `add_video(options=unset, video=unset, camera=unset, corners=unset, klv=unset, opacity=unset, visible=unset, then=None, **more)`
 
 A video in the scene. From a `camera`, thrown onto the scene as it saw it (a street camera's stream on the
 buildings it sees, a drone's video on the relief, each frame from its camera of the video's KLV
@@ -658,6 +671,7 @@ corners: The quad it is laid on, hidden behind what stands before it
 klv: Its metadata (MISB ST 0601), each frame thrown from the camera it was taken from as the video plays: the
     video's own MPEG-TS file or a stream of KLV packets: a URL, or their bytes
 opacity: 0 to 1 (default 1)
+visible: Shown (default true); `set_visible` after
 
 ### `set_min_zoom(min_zoom)`
 

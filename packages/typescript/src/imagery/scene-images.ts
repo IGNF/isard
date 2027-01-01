@@ -1,17 +1,17 @@
-/** The hand-written part of the photos and videos in the scene (`imagery/projected-image.api.ts`,
- * `imagery/video.api.ts`, declared in Rust): a photo read once into an image bitmap (at most `LARGEST` pixels a side,
- * as the GPU takes it), a video's element and its frames copied as they come (through a canvas where the device copies
- * no video: Firefox), a drone video's metadata downloaded, and the converters sending their places and images to the engine,
- * where each is one layer (`addSceneImage`). */
+/** The hand-written part of the photos and videos in the scene (`generated/imagery/projected-image.ts`,
+ * `generated/imagery/video.ts`, declared in Rust): a photo read once into an image bitmap (at most `LARGEST` pixels a
+ * side, as the GPU takes it), a video's element and its frames copied as they come (through a canvas where the device
+ * copies no video: Firefox), a drone video's metadata downloaded, and the converters sending their places and images to
+ * the engine, where each is one layer (`addSceneImage`). */
 
+import type { KlvFrame, ProjectorCamera } from '../generated/imagery/module.ts';
+import type { ProjectedImageOptions } from '../generated/imagery/projected-image.ts';
+import type { VideoOptions } from '../generated/imagery/video.ts';
+import type { Engine } from '../generated/wasm/isard_webgpu.js';
 import { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
 import { fetchOk } from '../util/fetch.ts';
 import { checkUrl } from '../util/requests.ts';
-import type { Engine } from '../wasm/isard_webgpu.js';
-import type { KlvFrame, ProjectorCamera } from './module.api.ts';
-import type { ProjectedImageOptions } from './projected-image.api.ts';
-import type { VideoOptions } from './video.api.ts';
 
 /** A corner of a quad in space: where it stands, and metres above the ground under the quad's middle (default 0) */
 export type QuadCorner = [lon: number, lat: number, height?: number];
@@ -36,7 +36,10 @@ export abstract class ProjectedImageBase extends Layer {
         if (this.removed) bitmap.close();
         else this.setBitmap(bitmap);
       },
-      (error: unknown) => console.warn('isard: projected image', error),
+      (error: unknown) =>
+        map.failed(error, { layer: this, url: typeof options.image === 'string' ? options.image : undefined }, (e) =>
+          console.warn('isard: projected image', e),
+        ),
     );
     this.whenRemoved.push(() => this.getBitmap()?.close());
   }
@@ -52,6 +55,8 @@ export abstract class ProjectedImageBase extends Layer {
 export abstract class VideoBase extends Layer {
   /** The video element: the page's, or the one made for the URL */
   readonly element: HTMLVideoElement;
+  /** Its metadata was given (`setKlvBytes`): what a URL still being read brings is no longer waited for */
+  #klvGiven = false;
 
   /** @internal */
   constructor(map: GeoMap, { video, klv }: VideoOptions) {
@@ -62,8 +67,13 @@ export abstract class VideoBase extends Layer {
     if (typeof klv === 'string') {
       fetchOk(klv)
         .then((response) => response.arrayBuffer())
-        .then((bytes) => this.setKlvBytes(bytes))
-        .catch((error: unknown) => console.warn('isard: video metadata', error));
+        .then((bytes) => {
+          if (!this.#klvGiven) this.setKlvBytes(bytes);
+        })
+        .catch((error: unknown) => {
+          if (this.#klvGiven) return;
+          map.failed(error, { layer: this, url: klv }, (e) => console.warn('isard: video metadata', e));
+        });
     }
   }
 
@@ -93,6 +103,7 @@ export abstract class VideoBase extends Layer {
 
   /** @internal Its metadata given to the engine: the camera at the video's time */
   protected klvBytesChanged(bytes: ArrayBuffer | Uint8Array | undefined): void {
+    this.#klvGiven = true;
     if (bytes !== undefined) this.sendTime();
   }
 

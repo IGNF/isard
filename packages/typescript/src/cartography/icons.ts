@@ -7,8 +7,8 @@
  * (`isard_graphic_engine::scene::text::layout_icon`).
  */
 
-import type { ImageOptions } from '../types.api.ts';
-import type { DecodeSheet, Engine, LoadedVectorStyle } from '../wasm/isard_webgpu.js';
+import type { ImageOptions } from '../generated/types.ts';
+import type { DecodeSheet, Engine, LoadedVectorStyle } from '../generated/wasm/isard_webgpu.js';
 
 /** RGBA pixels, straight alpha, row after row */
 export interface Pixels {
@@ -62,12 +62,21 @@ export const decodeSheet: DecodeSheet = async (png) => {
 };
 
 /** The icons of a map. The application's images are each given to the engine on first use, which packs it into the
- * map's icon atlas (`isard_graphic_engine::renderer::glyph_atlas`) and says where. The vector basemaps' sprites are
- * given whole to every engine of the map (`attach`), which cuts their images itself */
+ * map's icon atlas (`isard_graphic_engine::renderer::glyph_atlas`) and says where. The place of an image replaced or
+ * removed goes back to the atlas once no label draws it (`hold`, `letGo`), before the next image is packed. The vector
+ * basemaps' sprites are given whole to every engine of the map (`attach`), which cuts their images itself */
 export class Icons {
   private readonly images = new Map<string, { pixels: Pixels; options: ImageOptions }>();
   /** Images packed, null for those that cannot be (no pixels, the atlas full) */
   private readonly packed = new Map<string, Icon | null>();
+  /** The names of the images the atlas had no room for, packed again at their next use once a place is given back */
+  private readonly refused = new Set<string>();
+  /** How many symbol layers' labels draw each icon */
+  private readonly holders = new Map<Icon, number>();
+  /** The icons whose image was replaced or removed while labels draw them */
+  private readonly outdated = new Set<Icon>();
+  /** The icons nothing draws any more, whose places go back to the atlas before the next image is packed */
+  private unused: Icon[] = [];
   /** The vector basemaps' styles whose sprites are among the icons, by the prefix before their images' names */
   private readonly sprites = new Map<string, LoadedVectorStyle>();
   /** Whether the map has had an engine (`attach`): before, the sprites wait for it */
@@ -103,8 +112,8 @@ export class Icons {
   /** An image of the application under `name` (another image of that name is replaced) */
   add(name: string, pixels: Pixels, options: ImageOptions = {}): void {
     this.images.set(name, { pixels, options });
-    // Packed again on its next use (its old place stays taken)
-    this.packed.delete(name);
+    // Packed again on its next use
+    this.unpack(name);
   }
 
   has(name: string): boolean {
@@ -114,7 +123,54 @@ export class Icons {
   /** Forgets an image */
   remove(name: string): void {
     this.images.delete(name);
+    this.unpack(name);
+  }
+
+  /** `icon` is drawn by the labels a symbol layer makes: its place stays its own until `letGo`, even if its image is
+   * replaced or removed meanwhile */
+  hold(icon: Icon): void {
+    this.holders.set(icon, (this.holders.get(icon) ?? 0) + 1);
+  }
+
+  /** The labels that held `icon` are replaced or gone */
+  letGo(icon: Icon): void {
+    const left = (this.holders.get(icon) ?? 0) - 1;
+
+    if (left > 0) {
+      this.holders.set(icon, left);
+
+      return;
+    }
+    this.holders.delete(icon);
+    if (this.outdated.delete(icon)) this.giveBack(icon);
+  }
+
+  /** Forgets where the image `name` was packed, its place given back once no label draws it */
+  private unpack(name: string): void {
+    const icon = this.packed.get(name);
+
     this.packed.delete(name);
+    if (!icon) return;
+    if (this.holders.has(icon)) this.outdated.add(icon);
+    else this.giveBack(icon);
+  }
+
+  private giveBack(icon: Icon): void {
+    this.unused.push(icon);
+    this.refused.forEach((name) => {
+      this.packed.delete(name);
+    });
+    this.refused.clear();
+  }
+
+  /** Gives the unused icons' places back to the engine's atlas; they wait for the next engine after a GPU loss (the
+   * stand-in answers nothing) */
+  private freePlaces(engine: Engine): void {
+    this.unused = this.unused.filter(({ x, y, width, height }) => {
+      const freed: boolean | undefined = engine.removeIcon(x, y, width, height);
+
+      return freed === undefined;
+    });
   }
 
   /** The image of this name, packed into the atlas on first use; undefined if there is none */
@@ -127,7 +183,7 @@ export class Icons {
 
     if (!image) return undefined;
 
-    const icon = this.pack(image.pixels, image.options);
+    const icon = this.pack(name, image.pixels, image.options);
 
     // No engine at the moment (after a GPU loss): packed on its next use
     if (icon !== false) this.packed.set(name, icon ?? null);
@@ -137,7 +193,7 @@ export class Icons {
 
   /** Gives an image's pixels to the engine; undefined when it has no place (no pixels, the atlas full), false when the
    * map has no engine at the moment */
-  private pack(pixels: Pixels, options: ImageOptions): Icon | undefined | false {
+  private pack(name: string, pixels: Pixels, options: ImageOptions): Icon | undefined | false {
     const { width, height } = pixels;
 
     if (!(width > 0 && height > 0)) return undefined;
@@ -148,8 +204,12 @@ export class Icons {
     }
 
     const rgba = new Uint8Array(pixels.data.buffer, pixels.data.byteOffset, width * height * 4);
+    const engine = this.engine();
+
+    if (this.unused.length > 0) this.freePlaces(engine);
+
     // Undefined from the stand-in engine between a GPU loss and the next
-    const place: Uint32Array | undefined = this.engine().addIcon(width, height, rgba);
+    const place: Uint32Array | undefined = engine.addIcon(width, height, rgba);
 
     if (!place) return false;
 
@@ -158,6 +218,7 @@ export class Icons {
     if (x === undefined || y === undefined) {
       if (!this.full) console.warn('isard: the icon atlas is full');
       this.full = true;
+      this.refused.add(name);
 
       return undefined;
     }

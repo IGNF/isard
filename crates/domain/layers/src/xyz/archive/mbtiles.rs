@@ -154,6 +154,11 @@ impl Mbtiles {
     ///
     /// The file could not be read
     pub async fn tile(&self, bytes: &impl ReadBytes, z: u8, x: u32, y: u32) -> Result<Option<Vec<u8>>, String> {
+        // A damaged `maxzoom` may ask for any level
+        if z > DEEPEST_LEVEL {
+            return Ok(None);
+        }
+
         let shared = self.shared_images(bytes).await?;
         // Rows from the south in the file
         let row = (1i64 << z) - 1 - i64::from(y);

@@ -8,9 +8,9 @@ map of the first mount is dropped as it should be.
 |---|---|
 | `center`, `zoom`, `pitch`, `bearing` | the camera at creation, then left to the user's gestures |
 | `camera` | a camera the map follows: set again whenever it changes |
-| `basemap`, `hillshade`, `terrain`, `projection`, `minZoom`, `maxZoom`, `maxPitch`, `sky`, `sun`, `time`, `atmosphere`, `background`, `loading`, `quality`, `targetFrameRate`, `collisions`, `orthographic` | taken again when they change |
-| `preset`, `body`, `interactive`, the URLs of the engine… | read at creation: a new `key` makes the map anew (`key={bodyName}` to change of body) |
-| `onClick`, `onMove`, `onMoveStart`, `onMoveEnd`, `onHover`, `onHoverFeature`, `onIdle`, `onResize`, `onRender`, `onLeave`, `onQuality`, `onGpuLost`, `onClipVolume`, `onTime` | the map's [events](../guide/events) |
+| `basemap`, `hillshade`, `terrain`, `projection`, `minZoom`, `maxZoom`, `maxPitch`, `sky`, `sun`, `time`, `atmosphere`, `background`, `loading`, `quality`, `targetFrameRate`, `collisions`, `orthographic`, `gestures` | taken again when they change |
+| `preset`, `body`, `interactive`, `ariaLabel`, `memory`, `antialias`, `workers`, `glyphs`, `attributionControl`, `layers`, `controls`, the URLs of the engine | read at creation: a new `key` makes the map anew (`key={bodyName}` to change of body) |
+| `onClick`, `onMove`, `onMoveStart`, `onMoveEnd`, `onHover`, `onHoverFeature`, `onIdle`, `onResize`, `onRender`, `onLeave`, `onQuality`, `onGpuLost`, `onClipVolume`, `onTime`, `onMapError` | the map's [events](../guide/events) |
 | `hoverPicking` | what `onHoverFeature` picks: `{ layers, radius }` |
 | `onLoad(map)`, `onError(error)` | the map created, or its creation failed (no WebGPU, the engine not found) |
 
@@ -25,7 +25,7 @@ const map = useRef<GeoMap>(undefined);
 A controlled camera keeps it in a state:
 
 ```tsx
-const [camera, setCamera] = useState<Partial<Camera>>({ center: [2.35, 48.85], zoom: 14 });
+const [camera, setCamera] = useState<CameraTarget>({ center: [2.35, 48.85], zoom: 14 });
 <IsardMap camera={camera} onMove={setCamera} />
 ```
 

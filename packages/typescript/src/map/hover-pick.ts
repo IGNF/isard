@@ -4,9 +4,9 @@
  * `map.pick` (`pickOnce`).
  */
 
+import type { Engine, PickResult } from '../generated/wasm/isard_webgpu.js';
 import type { Layer } from '../layers/layers.ts';
 import type { Point } from '../types.ts';
-import type { Engine, PickResult } from '../wasm/isard_webgpu.js';
 
 /** Frames a picking waits for its answer at most (usually one or two) */
 const MAX_POLLS = 30;
@@ -59,10 +59,10 @@ export class HoverPick {
   /** What to ask once the request in flight is answered */
   private next: [point: Point, picking: HoverPicking] | undefined;
 
-  /** `engine`: the map's engine of the moment; `answer`: called with what the engine found */
+  /** `engine`: the map's engine of the moment; `asking`: called as a point is asked about, gives what takes the answer */
   constructor(
     private readonly engine: () => Engine,
-    private readonly answer: (result: PickResult) => void,
+    private readonly asking: () => (result: PickResult) => void,
   ) {}
 
   /** Asks the engine what is under the pointer; its answer, read without waiting for the GPU, comes on a later frame */
@@ -79,12 +79,15 @@ export class HoverPick {
 
     // The engine that cannot pick gives none
     if (!id) return;
+
+    const answer = this.asking();
+
     this.stop = pollAnswer(this.engine, id, (result) => {
       const { next } = this;
 
       this.cancel();
       if (next) this.request(...next);
-      if (result) this.answer(result);
+      if (result) answer(result);
     });
   }
 

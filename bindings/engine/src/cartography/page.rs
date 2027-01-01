@@ -4,6 +4,7 @@
 //! console are `isard_system::web`'s.
 
 use isard_layers::feature_layers::style::ramp_of;
+use isard_layers::maplibre_style::color::css_color;
 use isard_layers::xyz::archive::ArchivedTile;
 use isard_layers::xyz::blank::{is_blank, may_be_blank};
 use isard_layers::xyz::file_grid::FileGrid;
@@ -18,7 +19,6 @@ use isard_system::web::failures;
 use isard_system::web::images::{Images, bitmap_options};
 use isard_system::web::rules::{self, allowed_url, fetch_priority};
 use isard_system::{DecodeSize, Decoded, ImageDecode, Priority};
-use std::cell::{Cell, RefCell};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::JsFuture;
@@ -33,6 +33,15 @@ impl From<web_sys::ImageBitmap> for PageImage {
     fn from(bitmap: web_sys::ImageBitmap) -> Self {
         Self(bitmap)
     }
+}
+
+/// What a map's page reads for its rasters, each map its own: its workers, which stop with it
+#[derive(Clone, Default)]
+pub struct PageDecoders {
+    /// The workers decoding images (`TileLoaderLike`, `setTileLoader`); none without workers
+    pub images: Option<JsValue>,
+    /// What reads a tile of a file (`setArchiveReader`)
+    pub files: Option<js_sys::Function>,
 }
 
 /// The abort of a page's request: an `AbortController`
@@ -121,7 +130,7 @@ impl isard_layers::xyz::reprojection::SourceCrs for PageCrs {
 }
 
 /// A raster tile's request in the page
-type TileRequest<'a> = isard_layers::xyz::host::TileRequest<'a, PageAbort>;
+type TileRequest<'a> = isard_layers::xyz::host::TileRequest<'a, Browser>;
 
 impl GivesGrid<Browser> for PageGrid {
     fn grid(self) -> Option<GridSource<Browser>> {
@@ -131,20 +140,18 @@ impl GivesGrid<Browser> for PageGrid {
             return self.known().map(GridSource::Known);
         };
 
-        let said = std::rc::Rc::new(Cell::new(false));
-
         Some(GridSource::File(std::rc::Rc::new(FileGrid::new(Box::new(
             move |url| {
-                let (open, url, said) = (open.clone(), url.to_owned(), said.clone());
+                let (open, url) = (open.clone(), url.to_owned());
 
-                async move { opened(&open, &url, &said).await }.boxed_local()
+                async move { opened(&open, &url).await }.boxed_local()
             },
         )))))
     }
 }
 
-/// Why a file of the page could not be read, from the error its module or its worker threw
-fn failure(thrown: &JsValue) -> FetchFailure {
+/// Why the file of the page at `url` could not be read, from the error its module or its worker threw
+fn failure(url: &str, thrown: &JsValue) -> FetchFailure {
     // The layer writes its own `isard: ` before the message
     let without_prefix = |message: String| match message.split_once("isard: ") {
         Some((_, sentence)) => sentence.into(),
@@ -155,29 +162,22 @@ fn failure(thrown: &JsValue) -> FetchFailure {
         (AskAgain::Never, message) => FetchFailure::Final(without_prefix(message)),
         (AskAgain::Refused, message) => FetchFailure::Refused(without_prefix(message)),
         (AskAgain::Slower, _) => FetchFailure::Throttled,
-        (AskAgain::Later, _) => FetchFailure::Transient,
+        (AskAgain::Later, message) => {
+            let why: std::rc::Rc<str> = without_prefix(message);
+
+            // The browser's own errors ("Failed to fetch") do not name what they are of
+            FetchFailure::Unread(if why.contains("://") {
+                why
+            } else {
+                format!("{url}: {why}").into()
+            })
+        }
     }
 }
 
-/// The grid of the file at `url` as the page's `open` reads it. A failure that may pass is said on the console the
-/// first time (`said`): asked again without a word, a module that is not found would fail in silence for ever
-async fn opened(
-    open: &js_sys::Function,
-    url: &str,
-    said: &Cell<bool>,
-) -> Result<std::rc::Rc<Grid<Browser>>, FetchFailure> {
-    let failed = |thrown: JsValue| {
-        let failure = failure(&thrown);
-
-        if !matches!(failure, FetchFailure::Refused(_) | FetchFailure::Final(_)) && !said.replace(true) {
-            web_sys::console::warn_2(
-                &JsValue::from_str(&format!("isard: {url} could not be read, asked again:")),
-                &thrown,
-            );
-        }
-
-        failure
-    };
+/// The grid of the file at `url` as the page's `open` reads it
+async fn opened(open: &js_sys::Function, url: &str) -> Result<std::rc::Rc<Grid<Browser>>, FetchFailure> {
+    let failed = |thrown: JsValue| failure(url, &thrown);
     let promise = open
         .call1(&JsValue::NULL, &JsValue::from_str(url))
         .and_then(JsCast::dyn_into::<js_sys::Promise>)
@@ -228,6 +228,10 @@ impl PageGrid {
                 let css = crate::js::list(&crate::js::get(&ramp, "css"), "a ramp's colors").unwrap_or_default();
                 let css: Vec<String> = css.iter().map(|c| c.as_string().unwrap_or_default()).collect();
 
+                if let Some(error) = css.iter().find_map(|color| css_color("ramp", color).err()) {
+                    isard_system::platform::warn(&format!("isard: {error}: drawn black"));
+                }
+
                 let rgba = ramp_of(values.iter().copied().zip(css.iter().map(String::as_str)));
 
                 isard_layers::xyz::cog::Colors::over(&values, rgba)
@@ -246,7 +250,7 @@ impl RasterHost for Browser {
     type Abort = PageAbort;
     type TileLoader = PageTiles;
     type SourceGrid = PageGrid;
-    type Decoders = Option<JsValue>;
+    type Decoders = PageDecoders;
 
     fn now() -> f64 {
         platform::now()
@@ -301,11 +305,11 @@ impl RasterHost for Browser {
     async fn decode_image(
         blob: web_sys::Blob,
         size: u32,
-        edges: Option<&Option<JsValue>>,
+        edges: Option<&PageDecoders>,
         abort: &PageAbort,
     ) -> Result<(PageImage, Option<Vec<u8>>), FetchFailure> {
         // The decoding workers only when the edges are read: their signal asked for then only
-        let workers = edges.and_then(Option::as_ref);
+        let workers = edges.and_then(|decoders| decoders.images.as_ref());
         let images = Images::new(workers, workers.map(|_| abort.signal()));
         let size = if workers.is_some() {
             DecodeSize::SquareWithEdges(size)
@@ -333,10 +337,11 @@ impl RasterHost for Browser {
     async fn decode_pixels(
         blob: web_sys::Blob,
         side: u32,
-        decoders: &Option<JsValue>,
+        decoders: &PageDecoders,
         abort: &PageAbort,
     ) -> Result<Vec<u8>, FetchFailure> {
-        let images = Images::new(decoders.as_ref(), decoders.as_ref().map(|_| abort.signal()));
+        let workers = decoders.images.as_ref();
+        let images = Images::new(workers, workers.map(|_| abort.signal()));
 
         images
             .decode_pixels(blob, side)
@@ -386,28 +391,16 @@ impl RasterHost for Browser {
     }
 }
 
-thread_local! {
-    /// What reads a tile of a file on the page (`set_archive_reader`)
-    static ARCHIVE_READER: RefCell<Option<js_sys::Function>> = const { RefCell::new(None) };
-}
-
-/// `reader(url, priority, signal, cog)`: the tile of a file at `url`, a promise: the bytes of a tile of an archive
-/// (`pmtiles://<file>/{z}/{x}/{y}`, `mbtiles://…`, `gpkg://…`) as a `Uint8Array`; a COG's tile (`cog://…`) as an
-/// `ImageBitmap` of its pixels (`cog`: the colors of its one sample, `{ rgba, min, max }` or `{}`) or as its values
-/// (`cog`: `'values'`; `{ values: Float32Array, width, height }`); undefined where the file has none. The page's
-/// archives module, loaded apart with the first file (`cartography/archives.ts`), so that the engine's own module never
-/// holds the readers, a COG's tiles decoded in the page's workers; natively the engine reads the files itself
-/// (`isard_layers::xyz::archive`, `xyz::cog`)
-pub fn set_archive_reader(reader: Option<js_sys::Function>) {
-    ARCHIVE_READER.with(|r| *r.borrow_mut() = reader);
-}
-
-/// A tile of a file, read by the page (`set_archive_reader`); none there, or no reader, is no tile. The
-/// requests of the file have timeouts of their own (`isard_layers::xyz::archive`): the tile's answer timeout is theirs
+/// A tile of a file, read by the map's page (`PageDecoders::files`: `reader(url, priority, signal, cog)`, a promise).
+/// The bytes of a tile of an archive (`pmtiles://<file>/{z}/{x}/{y}`, `mbtiles://…`, `gpkg://…`) as a `Uint8Array`; a
+/// COG's tile (`cog://…`) as an `ImageBitmap` of its pixels (`cog`: the colors of its one sample, `{ rgba, min, max }`
+/// or `{}`) or as its values (`cog`: `'values'`; `{ values: Float32Array, width, height }`). None there (undefined), or
+/// no reader, is no tile. The archives module is loaded apart with the first file (`cartography/archives.ts`): the
+/// engine's own module never holds the readers. Natively the engine reads the files itself
+/// (`isard_layers::xyz::archive`, `xyz::cog`). The requests of the file have timeouts of their own: the tile's answer
+/// timeout is theirs
 async fn archived(request: &TileRequest<'_>, cog: &JsValue) -> Result<JsValue, FetchFailure> {
-    let reader = ARCHIVE_READER
-        .with(|r| r.borrow().clone())
-        .ok_or(FetchFailure::Missing)?;
+    let reader = request.decoders.files.as_ref().ok_or(FetchFailure::Missing)?;
 
     request.responded.set(true);
 
@@ -422,7 +415,9 @@ async fn archived(request: &TileRequest<'_>, cog: &JsValue) -> Result<JsValue, F
         )
         .and_then(JsCast::dyn_into::<js_sys::Promise>)
         .map_err(|_| FetchFailure::Transient)?;
-    let tile = JsFuture::from(read).await.map_err(|thrown| failure(&thrown))?;
+    let tile = JsFuture::from(read)
+        .await
+        .map_err(|thrown| failure(request.url, &thrown))?;
 
     if tile.is_undefined() {
         return Err(FetchFailure::Missing);

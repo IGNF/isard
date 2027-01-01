@@ -9,9 +9,9 @@
 import type { CogRead, CogTile } from '../cartography/archives.ts';
 import type { GeometryKind } from '../data/columns.ts';
 import type { FeatureFileRead, FeatureFileSource } from '../data/files.ts';
+import type { CompressedTexture, TextureFormats } from '../generated/wasm/isard_tiles3d.js';
 import type { AskAgain } from '../util/fetch.ts';
 import type { RequestRules } from '../util/requests.ts';
-import type { CompressedTexture, TextureFormats } from '../wasm/isard_tiles3d.js';
 
 /** Fetch priority of a request (`fetch`'s `priority`, a hint to the browser) */
 export type Priority = 'high' | 'low' | 'auto';
@@ -24,6 +24,11 @@ const KEPT_MB = 192;
 const LEAST_KEPT_MB = 16;
 /** The same in bytes: what a worker keeps until its pool tells it its share */
 export const LEAST_KEPT_BYTES = LEAST_KEPT_MB << 20;
+
+/** The bytes the wasm modules of a worker may take while it runs nothing, the vector tiles' apart (`LEAST_KEPT_BYTES`): a
+ * module's memory grows with the largest file it read and never shrinks, so past this the worker is stopped once idle.
+ * 256 MB is over what tiles take, and what a file of some 100 MB leaves. The value remains a choice */
+export const IDLE_MODULES_BYTES = 256 << 20;
 
 /** The bytes of source tiles one worker of `workers` keeps, of the pool's `kept` megabytes */
 export const keptShare = (workers: number, kept = KEPT_MB): number =>
@@ -194,12 +199,16 @@ export type TaskResult =
   /** `IfcFile.properties`' JSON: the element's sets by name, `{}` for a file not kept */
   | { task: 'ifcProperties'; attached: string };
 
-export type TaskReply =
-  /** `more`: the task goes on and answers again (an IFC file's storeys before its last). `kept`: the worker keeps
-   * something for this task until `forget` (an IFC file open for its elements' properties) */
+/**
+ * A task's reply. `outgrown`: the worker's modules take more than it may keep once idle (`IDLE_MODULES_BYTES`). `more`:
+ * the task goes on and answers again (an IFC file's storeys before its last). `kept`: the worker keeps something for
+ * this task until `forget` (an IFC file open for its elements' properties). `askAgain`: what the module that failed says
+ * of asking again (`askAgainOf`)
+ */
+export type TaskReply = { outgrown?: true } & (
   | ({ type: 'result'; id: number; more?: true; kept?: true } & TaskResult)
-  /** `askAgain`: what the module that failed says of asking again (`askAgainOf`) */
-  | { type: 'error'; id: number; error: string; aborted: boolean; askAgain?: AskAgain };
+  | { type: 'error'; id: number; error: string; aborted: boolean; askAgain?: AskAgain }
+);
 
 /** What a worker posts: `started` once its script has run (one that never does cannot be served from its URL), then
  * its tasks' replies */

@@ -6,8 +6,8 @@
  */
 import { describe, expect, test } from 'bun:test';
 import { join } from 'node:path';
-import type { FeatureFile } from '../../src/data/files.api.ts';
-import { getCrs } from '../../src/geodesy/geodesy.api.ts';
+import type { FeatureFile } from '../../src/generated/data/files.ts';
+import { getCrs } from '../../src/generated/geodesy/geodesy.ts';
 import { crsOfWkt } from '../../src/geodesy/wkt.ts';
 import type { Position } from '../../src/util/geojson.ts';
 import { mapHarness } from '../shared/map-harness.ts';
@@ -90,6 +90,39 @@ const dbf = (name: string, records: Uint8Array[]): Uint8Array => {
   return bytes;
 };
 
+/** A zip archive of entries (name, compression, bytes as compressed): what isard reads of one, no checksum */
+const zip = (entries: [name: string, method: number, data: Uint8Array][]): Uint8Array => {
+  const locals: Uint8Array[] = [];
+  const directory: Uint8Array[] = [];
+  let at = 0;
+
+  for (const [name, method, data] of entries) {
+    const text = new TextEncoder().encode(name);
+    const local = new DataView(new ArrayBuffer(30));
+    const central = new DataView(new ArrayBuffer(46));
+
+    local.setUint32(0, 0x04034b50, true);
+    local.setUint16(8, method, true);
+    local.setUint16(26, text.length, true);
+    central.setUint32(0, 0x02014b50, true);
+    central.setUint16(10, method, true);
+    central.setUint32(20, data.length, true);
+    central.setUint16(28, text.length, true);
+    central.setUint32(42, at, true);
+    locals.push(new Uint8Array(local.buffer), text, data);
+    directory.push(new Uint8Array(central.buffer), text);
+    at += 30 + text.length + data.length;
+  }
+
+  const end = new DataView(new ArrayBuffer(22));
+
+  end.setUint32(0, 0x06054b50, true);
+  end.setUint16(10, entries.length, true);
+  end.setUint32(16, at, true);
+
+  return new Uint8Array(Buffer.concat([...locals, ...directory, new Uint8Array(end.buffer)]));
+};
+
 describe('Shapefile', () => {
   test("the BD TOPO's buildings (a zip): Lambert-93 to longitudes and latitudes, Latin-1 attributes", async () => {
     const buildings = await read({ bytes: await fixture('bdtopo-batiment.zip'), format: 'shapefile' });
@@ -114,6 +147,23 @@ describe('Shapefile', () => {
     expect(first(communes[0]?.geometry)).toEqual([expect.closeTo(2.4563, 4), expect.closeTo(48.8465, 4)]);
     // A commune's code keeps its leading zero (a character field)
     expect(communes[0]?.properties.code_insee).toBe('94033');
+  });
+
+  test('a zip whose .dbf inflates out of proportion is refused', async () => {
+    const { map } = await create();
+    // 300 MB of zeros, past the 256 MB a part may take, in 300 KB
+    const zeros = Bun.deflateSync(new Uint8Array(300 << 20), { windowBits: -15 });
+    const layer = map.addFills({
+      data: {
+        bytes: zip([
+          ['a.shp', 0, shp([])],
+          ['a.dbf', 8, zeros],
+        ]),
+        format: 'shapefile',
+      },
+    });
+
+    await expect(layer.whenLoaded()).rejects.toThrow('out of proportion');
   });
 
   test('its parts given one by one; a .cpg the module does not read decoded by the browser', async () => {
@@ -201,6 +251,24 @@ describe('CSV', () => {
 
     expect(first(features[0]?.geometry)).toEqual([expect.closeTo(2.3522, 3), expect.closeTo(48.8566, 3)]);
     expect(features[1]?.geometry).toBeNull();
+  });
+
+  test('positions in metres without their CRS are told once, with the option to give', async () => {
+    const warn = console.warn;
+    const said: string[] = [];
+
+    console.warn = (...what: unknown[]) => said.push(what.join(' '));
+    try {
+      await read({ bytes: bytes('x,y\n2.35,48.85\n'), format: 'csv' }, 'circles');
+      expect(said).toEqual([]);
+      await read({ bytes: bytes('x,y\n652000,6862000\n'), format: 'csv' }, 'circles');
+      await read({ bytes: bytes('x,y\n653000,6863000\n'), format: 'csv' }, 'circles');
+      expect(said).toHaveLength(1);
+      expect(said[0]).toContain("crs: 'EPSG:2154'");
+      expect(said[0]).toContain('652000, 6862000');
+    } finally {
+      console.warn = warn;
+    }
   });
 
   test('a WKT column of polygons with holes; a CSV without coordinates refused', async () => {

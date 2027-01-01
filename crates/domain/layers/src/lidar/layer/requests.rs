@@ -145,6 +145,9 @@ impl PointCloudLayer {
         for (node, id, files) in own {
             if self.requests.get(&node).is_some_and(|request| request.id == id) {
                 self.requests.remove(&node);
+                if files.is_ok() {
+                    self.host.arrived();
+                }
                 self.receive_files(node, files, now);
             }
         }
@@ -168,12 +171,18 @@ impl PointCloudLayer {
                 continue;
             };
 
+            if matches!(loaded, Ok(Loaded::Children(_) | Loaded::Files(_) | Loaded::Vertices(_))) {
+                self.host.arrived();
+            }
+
             match loaded {
                 Ok(Loaded::Children(bytes)) => self.receive_children(node, &bytes, now),
                 Ok(Loaded::Files(files)) => self.receive_files(node, Ok(files), now),
                 Ok(Loaded::Vertices(vertices)) => {
                     if let Some(anchor) = request.anchor {
-                        self.queue.push_back((node, vertices, anchor));
+                        let key = self.streaming.tree().key(node);
+
+                        self.queue.push_back((node, key, vertices, anchor));
                     }
                 }
                 Ok(Loaded::Missing) => {
@@ -184,8 +193,15 @@ impl PointCloudLayer {
                     self.fail(self.url_of(node), &why);
                     self.streaming.missing(node);
                 }
+                // The page's rules (`setAllowedOrigins`) have said it
                 Ok(Loaded::Refused) => self.streaming.missing(node),
-                Ok(Loaded::Throttled) => self.streaming.throttled(node, now),
+                Ok(Loaded::Throttled) => {
+                    self.fail(
+                        self.url_of(node),
+                        "its server is down or asks for fewer requests; retried",
+                    );
+                    self.streaming.throttled(node, now);
+                }
                 Err(e) => {
                     self.fail(self.url_of(node), &format!("{e}; retried"));
                     self.streaming.failed(node, now);
@@ -241,7 +257,9 @@ impl PointCloudLayer {
                 self.streaming.children_loaded(node, &*source, &children);
             }
             Err(e) => {
-                self.host.warn(&format!("isard: a point cloud's files: {e}"));
+                let url = self.url_of(node);
+
+                self.host.failed(&format!("isard: a point cloud's files: {e}"), url);
                 self.streaming.failed(node, now);
             }
         }
@@ -254,10 +272,11 @@ impl PointCloudLayer {
     }
 
     /// Uploads the first node come from its task through `gpu` in frame `frame`, where its request anchored it (one no
-    /// longer waited for, stopped meanwhile, dropped); whether others still wait
+    /// longer waited for, stopped meanwhile, its node maybe another's since, dropped); whether others still wait
     pub fn upload_next(&mut self, gpu: &dyn Gpu, frame: u64) -> bool {
-        if let Some((node, vertices, anchor)) = self.queue.pop_front()
+        if let Some((node, key, vertices, anchor)) = self.queue.pop_front()
             && self.streaming.awaits(node)
+            && self.streaming.tree().key(node) == key
         {
             self.upload_node(gpu, frame, node, (&vertices, anchor));
         }
@@ -369,4 +388,116 @@ fn node_points(
         ),
         Format::Ept { .. } | Format::Potree1 { .. } => (file(), None, Stored::LasFile),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::lidar::layer::{FilesSource, PointCloudCrs};
+    use isard_map::camera::Camera;
+    use isard_map::map::host::LayerHost;
+    use isard_map::map::update::update_alone;
+    use isard_rhi::memory::Numbers;
+    use isard_system::{HostedTasks, Output, Task, Tasks};
+    use std::cell::{Cell, RefCell};
+    use std::rc::Rc;
+
+    /// What the layer told its host
+    #[derive(Default)]
+    struct Told {
+        now: Cell<f64>,
+        failed: RefCell<Vec<(String, String)>>,
+        arrived: Cell<usize>,
+    }
+
+    impl LayerHost for Told {
+        fn now(&self) -> f64 {
+            self.now.get()
+        }
+        fn redraw(&self) {}
+        fn redraw_at(&self, _: f64) {}
+        fn error(&self, _: &str) {}
+        fn warn(&self, _: &str) {}
+        fn failed(&self, message: &str, url: &str) {
+            self.failed.borrow_mut().push((message.to_owned(), url.to_owned()));
+        }
+        fn arrived(&self) {
+            self.arrived.set(self.arrived.get() + 1);
+        }
+    }
+
+    /// A server that answers every task alike
+    struct Answers(fn() -> Loaded, Vec<u32>);
+
+    impl Tasks for Answers {
+        fn broadcast(&mut self, _: u32, _: &[u8]) {}
+        fn start(&mut self, task: Task) {
+            self.1.push(task.id);
+        }
+        fn cancel(&mut self, _: u32) {}
+        fn forget(&mut self, _: u32) {}
+        fn finished(&mut self) -> Vec<(u32, Output)> {
+            self.1.drain(..).map(|id| (id, Ok((self.0)().to_words()))).collect()
+        }
+    }
+
+    /// What a cloud of `files` tells its host over two frames of a view of Paris, its tasks answered by `answer`
+    fn told(files: FilesSource, answer: fn() -> Loaded) -> Rc<Told> {
+        let gpu = Numbers::default();
+        let host = Rc::new(Told::default());
+        let mut tasks = HostedTasks::default();
+
+        tasks.set_host(Box::new(Answers(answer, Vec::new())));
+
+        let resolve = Rc::new(|_: Option<&str>, _: Option<u32>| Err("no CRS".to_owned()));
+        let crs = (resolve as _, PointCloudCrs::default());
+        let tasks = Rc::new(RefCell::new(tasks));
+        let mut layer = PointCloudLayer::new(&gpu, None, crs, tasks, host.clone()).unwrap();
+        let mut camera = Camera::new(2.35, 48.85, 15.0);
+
+        (camera.width, camera.height) = (800.0, 600.0);
+        layer.set_files(files, 14);
+
+        let view = camera.view();
+
+        for now in [0.0, 16.0] {
+            host.now.set(now);
+            update_alone(&mut layer, &crate::Frame::of_view(&gpu, &view, now));
+        }
+
+        host
+    }
+
+    fn vpc() -> FilesSource {
+        FilesSource::Vpc("https://h.org/paris.vpc".to_owned())
+    }
+
+    #[test]
+    fn a_vpc_that_cannot_be_read_is_told_with_its_url() {
+        let host = told(vpc(), || Loaded::Children(b"no JSON".to_vec()));
+        let failed = host.failed.borrow();
+
+        assert_eq!(failed.len(), 1, "{failed:?}");
+        assert_eq!(failed[0].1, "https://h.org/paris.vpc");
+    }
+
+    #[test]
+    fn a_url_the_page_refuses_is_not_told_again() {
+        assert_eq!(*told(vpc(), || Loaded::Refused).failed.borrow(), []);
+        assert_eq!(told(vpc(), || Loaded::Missing).failed.borrow().len(), 1);
+    }
+
+    #[test]
+    fn the_files_the_application_s_function_gives_count_as_arrived() {
+        let host = told(
+            FilesSource::Own(Rc::new(|_, given| {
+                given(Ok(Vec::new()));
+
+                None
+            })),
+            || Loaded::Missing,
+        );
+
+        assert!(host.arrived.get() > 0);
+    }
 }

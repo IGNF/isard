@@ -5,7 +5,6 @@
  */
 import { afterAll, describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
-import { setRequestHeaders } from '../../src/index.ts';
 import {
   type GeocodedPlace,
   geoplateformeElevations,
@@ -16,7 +15,8 @@ import {
   ogcCollections,
   parseWmtsCapabilities,
   type TravelProfile,
-} from '../../src/services/services.api.ts';
+} from '../../src/generated/services/services.ts';
+import { setRequestHeaders } from '../../src/index.ts';
 import { setGlobals } from '../shared/fakes.ts';
 import { loadServices } from '../shared/services.ts';
 

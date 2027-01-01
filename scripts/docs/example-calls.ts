@@ -14,6 +14,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import puppeteer, { type Target } from 'puppeteer-core';
+import { MODULES } from '../build/modules.ts';
 import { readArgs } from '../shared/args.ts';
 import { gpuFlags, proxyFlags, systemChrome } from '../shared/chrome.ts';
 import { serveFiles } from '../shared/server.ts';
@@ -74,19 +75,8 @@ const IMPLIED: [RegExp, string][] = [
   [/^(readGrids|addStreetWind)$/, 'isard_grid'],
 ];
 
-/** Where each module runs */
-const WORKER: Record<string, string> = {
-  isard_points: 'decoding',
-  isard_tiles3d: 'decoding',
-  isard_sog: 'decoding',
-  isard_draco: 'decoding',
-  isard_ktx2: 'decoding',
-  isard_collada: 'decoding',
-  isard_ifc: 'decoding',
-  isard_vector_tiles: 'decoding',
-  isard_regrid: 'decoding',
-  isard_grid: 'decoding',
-};
+/** The modules the decoding workers load */
+const IN_WORKERS = new Set(MODULES.filter(({ loads }) => loads === 'worker').map(({ name }) => name));
 
 /** The functions that load something: a layer, a source, a file, a module; and the report, what its example shows (the
  * others left out of the diagram) */
@@ -200,13 +190,9 @@ for (const slug of slugs) {
     ...seen.modules,
     ...IMPLIED.filter(([f]) => functions.some((n) => f.test(n))).map(([, m]) => m),
   ]);
-  const workers: Record<string, string[]> = {};
+  const inWorkers = [...modules].filter((module) => IN_WORKERS.has(module)).sort();
+  const workers: Record<string, string[]> = inWorkers.length > 0 ? { decoding: inWorkers } : {};
 
-  [...modules].forEach((module) => {
-    const worker = WORKER[module];
-
-    if (worker) workers[worker] = [...(workers[worker] ?? []), module].sort();
-  });
   // A worker running none of the modules (the basemap's vector tiles cut and styled)
   seen.workers.forEach((worker) => {
     const name = worker === 'decoder' ? 'decoding' : worker;
@@ -224,7 +210,7 @@ for (const slug of slugs) {
 
   calls[slug] = {
     api: functions,
-    page: [...modules].filter((m) => !WORKER[m]).sort(),
+    page: [...modules].filter((m) => !IN_WORKERS.has(m)).sort(),
     workers: Object.fromEntries(Object.entries(workers).sort()),
     services: [...new Set([...seen.hosts].map((host) => SERVICES.find(([p]) => p.test(host))?.[1] ?? host))].sort(),
     libraries: [

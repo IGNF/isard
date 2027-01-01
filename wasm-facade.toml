@@ -4,7 +4,8 @@
 # `#[cfg_attr(isard_api, api(…))]`, wherever they are in the workspace; the calls they name the `js_name` methods of
 # the `#[wasm_bindgen] impl Engine` blocks. isard's targets are its plugins (scripts/build/api/targets).
 
-# Files the plugins read besides the API: the known vector styles and their credits (cartography/vectortiles/styles.api.ts)
+# Files the plugins read besides the API: the known vector styles and their credits
+# (generated/cartography/vectortiles/styles.ts)
 inputs = ["crates/domain/layers/data/vector-styles.json"]
 
 # isard's style: a property is a pair of methods, `getMaxPitch()` / `setMaxPitch(value)`
@@ -20,8 +21,8 @@ FollowedWfs = "packages/typescript/src/map/follow.ts"
 LineOfSight = "packages/typescript/src/analysis/sight.ts"
 CrsGrid = "packages/typescript/src/cartography/coordinate-grids.ts"
 MgrsGrid = "packages/typescript/src/cartography/coordinate-grids.ts"
-CrsLike = "packages/typescript/src/geodesy/geodesy.api.ts"
-RasterLayerStats = "packages/typescript/src/wasm/isard_webgpu.js"
+CrsLike = "packages/typescript/src/generated/geodesy/geodesy.ts"
+RasterLayerStats = "packages/typescript/src/generated/wasm/isard_webgpu.js"
 
 [extract]
 cfg = "isard_api"
@@ -34,30 +35,32 @@ out = "scripts/build/api.json"
 ".tsx" = ["bunx", "biome", "format", "--stdin-file-path={name}"]
 ".py" = ["bun", "scripts/build/api/format-python.ts", "{name}"]
 
-# The TypeScript facade: the feature layers (data/features.api.ts), the vector layer (cartography/vectors.api.ts), the map's methods, its options, the live options, the known vector styles (cartography/vectortiles/styles.api.ts)
+# The TypeScript facade: the feature layers (generated/data/features.ts), the vector layer
+# (generated/cartography/vectors.ts), the map's methods, its options, the live options, the known vector styles
+# (generated/cartography/vectortiles/styles.ts)
 [targets.isard-typescript]
 plugin = "scripts/build/api/targets/typescript.ts"
 
-# The embedded modules' functions and their records: the geodesy modules' (geodesy/geodesy.api.ts, UTM and MGRS among
-# them), the map module's (map/module.api.ts, the sun's position)
+# The embedded modules' functions and their records: the geodesy modules' (generated/geodesy/geodesy.ts, UTM and MGRS
+# among them), the map module's (generated/map/module.ts, the sun's position)
 [targets.isard-embedded]
 plugin = "scripts/build/api/targets/embedded.ts"
 
-# The services' functions over their module loaded apart (services/services.api.ts)
+# The services' functions over their module loaded apart (generated/services/services.ts)
 [targets.isard-services]
 plugin = "scripts/build/api/targets/services.ts"
 
-# The package's entry (index.ts): the generated files' public names, then the hand-written web host's
-# (index.hand-written.ts)
+# What the package's entries export of the generated files (generated/index.ts, projections.ts…); the entries, by hand,
+# export them with the web host's names
 [targets.isard-index]
 plugin = "scripts/build/api/targets/index.ts"
 
 # React: a component per feature layer, per map layer or map method marked `component`, the handles by type
-# (react/components.api.tsx), and the entry isard/react (react/index.ts, with react/index.hand-written.ts)
+# (generated/react/components.tsx), and what isard/react exports of them (generated/react/index.ts)
 [targets.isard-react]
 plugin = "scripts/build/api/targets/react.ts"
 
-# <isard-map>'s attributes: the settings and the fields and values marked `attribute` (element.api.ts)
+# <isard-map>'s attributes: the settings and the fields and values marked `attribute` (generated/element.ts)
 [targets.isard-element]
 plugin = "scripts/build/api/targets/element.ts"
 

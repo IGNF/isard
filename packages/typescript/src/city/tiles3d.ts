@@ -1,29 +1,36 @@
 /**
- * The 3D Tiles layer's base, under its class generated from the Rust declaration (`city/tiles3d.api.ts`): its error
- * scaled by the map's quality, its features' colors; and the converters of its settings and of the engine's answers.
+ * The 3D Tiles layer's base, under its class generated from the Rust declaration (`generated/city/tiles3d.ts`): its
+ * error scaled by the map's quality, its features' colors; and the converters of its settings and of the engine's
+ * answers.
  */
 
 import type { Feature } from '../data/features.ts';
+import type { SplatsOptions, Tiles3dOptions } from '../generated/city/tiles3d.ts';
+import type { Tiles3dStyle } from '../generated/types.ts';
+import type { Engine } from '../generated/wasm/isard_webgpu.js';
 import { Layer } from '../layers/layers.ts';
 import { rgb } from '../settings.ts';
-import type { Tiles3dStyle } from '../types.api.ts';
 import type { FeatureColor, FitBox, LayerHost } from '../types.ts';
 import { absoluteUrl } from '../util/absolute-url.ts';
-import { parseColor } from '../util/color.ts';
-import type { Engine } from '../wasm/isard_webgpu.js';
-import type { SplatsOptions, Tiles3dOptions } from './tiles3d.api.ts';
+import { parseCssColor } from '../util/color.ts';
 
-/** The engine's colors of a tile's features from a `featureColor`: RGBA bytes for each (alpha 0: the layer's color),
- * the CSS colors parsed once each */
+/** The engine's colors of a tile's features from a `featureColor`: RGBA bytes for each (alpha 0: the layer's color, for
+ * a text that is not a color too, said once), the CSS colors parsed once each */
 const featureColors = (color: FeatureColor) => {
   const parsed = new Map<string, number[]>();
+  let told = false;
   const bytesOf = (css: string) => {
     const known = parsed.get(css);
 
     if (known) return known;
 
-    const [r, g, b] = parseColor(css);
-    const made = [r, g, b].map((c) => Math.round(c * 255)).concat(255);
+    const color = parseCssColor(css);
+    const made = color ? [...color.slice(0, 3).map((c) => Math.round(c * 255)), 255] : [0, 0, 0, 0];
+
+    if (!color && !told) {
+      told = true;
+      console.warn(`isard: featureColor: "${css}" is not a CSS color: the layer's color drawn`);
+    }
 
     parsed.set(css, made);
 
@@ -58,6 +65,7 @@ interface PlacedSplats {
 export const splatsOptions = (options: SplatsOptions): Tiles3dOptions & PlacedSplats => ({
   url: options.url,
   opacity: options.opacity,
+  visible: options.visible,
   splats: options,
 });
 
@@ -105,7 +113,7 @@ export abstract class Tiles3dLayerBase extends Layer {
     const error = maxScreenSpaceError * this.map.quality.errorScale;
     const colored = this.#colored;
 
-    engine.setTiles3dStyle(id, error, opacity, pointSize, new Float32Array(color ? rgb(color) : []));
+    engine.setTiles3dStyle(id, error, opacity, pointSize, new Float32Array(color ? rgb(color, 'color') : []));
     engine.setTiles3dTime(id, time?.start, time?.end);
     if (!this.#shown) engine.setTiles3dShown(id, false);
     if (colored?.engine === engine && colored.featureColor === featureColor) return;

@@ -5,9 +5,8 @@ import type { AtmosphereOptions, ClipVolume } from '../../src/types.ts';
 import { creditsOf, FakeElement, FakeEngine, TERRAIN_CREDITS } from '../shared/fakes.ts';
 import { mapHarness } from '../shared/map-harness.ts';
 
-const { GeoMap, create, canvasOf, maps, loseDevice, restoreDevice, reported } = await mapHarness();
-const { memoryBudget, reportingFirstFailure } = await import('../../src/settings.ts');
-const { errorAskingAgain } = await import('../../src/util/fetch.ts');
+const { GeoMap, create, canvasOf, frames, maps, loseDevice, restoreDevice, reported } = await mapHarness();
+const { memoryBudget } = await import('../../src/settings.ts');
 const { geoplateformeWms, geoplateformeWmts } = await import('../../src/cartography/geoplateforme.ts');
 const { IGN_ATTRIBUTION, OPENFREEMAP_ATTRIBUTION } = await import('../../src/cartography/basemaps.ts');
 
@@ -115,6 +114,42 @@ describe('options', () => {
     expect(engine.last('resize')).toEqual([800, 600, 2]);
     expect(engine.last('setSun')?.[2]).toBeCloseTo(0.35);
     expect(seen).toEqual(['medium', 'low', 'high']);
+  });
+
+  test('quality auto: a slow move drawn with fewer pixels, the still map sharp again before it is idle', async () => {
+    const { engine, map } = await create({ quality: 'auto' });
+    const start = performance.now() + 1000;
+    let idles = 0;
+
+    map.on('idle', () => {
+      idles += 1;
+    });
+    // Twenty frames a second
+    for (let i = 0; i < 20; i += 1) {
+      map.setCamera({ center: [2 + i / 100, 48] });
+      frames.run(start + i * 50);
+    }
+    expect(engine.last('resize')).toEqual([800, 600, 1]);
+    expect([canvasOf(map).width, canvasOf(map).height]).toEqual([800, 600]);
+    expect(map.getQuality()).toBe('high');
+    // The frame that finds the camera still
+    frames.run(start + 1000);
+    expect(engine.last('resize')).toEqual([800, 600, 1]);
+    expect(idles).toBe(0);
+    await Bun.sleep(300);
+    expect(engine.last('resize')).toEqual([800, 600, 2]);
+    expect([canvasOf(map).width, canvasOf(map).height]).toEqual([1600, 1200]);
+    frames.flush();
+    expect(idles).toBe(1);
+    // The next move starts with the pixels of the last
+    [0, 50, 100].forEach((ms, i) => {
+      map.setCamera({ center: [3 + i / 100, 48] });
+      // The engine asks for it as its camera moves
+      map.requestRender();
+      frames.run(start + 5000 + ms);
+    });
+    expect(engine.last('resize')).toEqual([800, 600, 1]);
+    map.destroy();
   });
 
   test('given options are normalized', async () => {
@@ -335,11 +370,19 @@ describe('options', () => {
     expect(container.children).toHaveLength(0);
   });
 
-  test('an unknown background color is black', async () => {
-    const { engine, map } = await create();
+  test('a background that is not a color is refused, the one drawn kept', async () => {
+    const { engine, map } = await create({ background: '#fff' });
 
-    map.setBackground('not a color');
-    expect(engine.last('setBackground')).toEqual([0, 0, 0]);
+    expect(() => map.setBackground('not a color')).toThrow('isard: background: "not a color" is not a CSS color');
+    expect(engine.last('setBackground')).toEqual([1, 1, 1]);
+    await expect(create({ background: 'not a color' })).rejects.toThrow('isard: background');
+  });
+
+  test('no container: refused before the engine is asked for', async () => {
+    const made = FakeEngine.instances.length;
+
+    await expect(GeoMap.create(null as unknown as HTMLElement)).rejects.toThrow('needs the element the map fills');
+    expect(FakeEngine.instances.length).toBe(made);
   });
 
   test('credits follow the basemap, hillshade and relief; a name basemaps no longer have throws, naming the new one', async () => {
@@ -541,44 +584,6 @@ describe('options', () => {
     expect(engine.last('setZoomRange')).toEqual([4, 18]);
     map.setMaxZoom(10);
     expect(engine.last('setZoomRange')).toEqual([4, 10]);
-  });
-});
-
-describe("the tiles of files' failures", () => {
-  test('the first failure of each file said once on the console, a request given up never; the error still thrown', async () => {
-    const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
-    const failure = new Error('isard: nitf://https://h/a.ntf/0/1/0/0: no isard_nitf_bg.wasm to read it');
-    const read = reportingFirstFailure(async (url: string, _priority: string) => {
-      if (url.includes('given-up')) throw new DOMException('isard: aborted', 'AbortError');
-      if (url.includes('fine')) return url;
-      throw failure;
-    });
-
-    expect(await read('pmtiles://https://h/fine.pmtiles/3/4/5', 'auto')).toBe('pmtiles://https://h/fine.pmtiles/3/4/5');
-    await expect(read('cog://https://h/given-up.tif/0/0/0', 'auto')).rejects.toThrow('aborted');
-    expect(warn).not.toHaveBeenCalled();
-
-    await expect(read('nitf://https://h/a.ntf/0/1/0/0', 'auto')).rejects.toBe(failure);
-    await expect(read('nitf://https://h/a.ntf/0/1/1/0', 'low')).rejects.toBe(failure);
-    expect(warn.mock.calls).toEqual([
-      ['isard: nitf://https://h/a.ntf/0: a tile could not be read (its next failures not reported)', failure],
-    ]);
-
-    // Another file: said too
-    await expect(read('cog://https://h/b.tif/2/0/0', 'auto')).rejects.toBe(failure);
-    expect(warn).toHaveBeenCalledTimes(2);
-
-    // One never asked again, one whose credentials are refused: their layer says them
-    for (const askAgain of ['never', 'refused'] as const) {
-      const failure = errorAskingAgain(`isard: cog://https://h/${askAgain}.tif/0/0/0: it failed`, askAgain);
-      const failing = reportingFirstFailure(async (_url: string) => {
-        throw failure;
-      });
-
-      await expect(failing(`cog://https://h/${askAgain}.tif/0/0/0`)).rejects.toBe(failure);
-    }
-    expect(warn).toHaveBeenCalledTimes(2);
-    warn.mockRestore();
   });
 });
 

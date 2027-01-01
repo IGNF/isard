@@ -3,12 +3,12 @@
  * a raster layer the engine plans. The pictures of its tiles are made by that module in a worker of the map
  * (`nitf.ts`' `nitfTilePicture`, which a worker imports without the map) */
 
+import type { RasterLayer, RasterOptions } from '../generated/cartography/raster.ts';
+import type { NitfOptions } from '../generated/types.ts';
+import { nitfLayers as layersOfNitf } from '../generated/wasm/isard_nitf.js';
 import type { GeoMap } from '../map.ts';
-import type { NitfOptions } from '../types.api.ts';
 import { absoluteUrl } from '../util/absolute-url.ts';
-import { nitfLayers as layersOfNitf } from '../wasm/isard_nitf.js';
 import { withNitf } from './nitf.ts';
-import type { RasterLayer, RasterOptions } from './raster.api.ts';
 
 /** The images of a file to draw, as the NITF module writes them: each as `addRaster` takes it, and a sentence on those
  * left out for their compression */

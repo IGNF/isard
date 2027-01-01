@@ -259,9 +259,14 @@ impl ExtrusionLayer {
         }
     }
 
+    /// Whether it draws at `zoom`: it has batches, it is shown and in its zooms
+    fn shows(&self, zoom: f64) -> bool {
+        !self.keys.is_empty() && self.layer.shows(zoom)
+    }
+
     /// Its draws of `frame`, made again; whether it still loads (never: its batches are given)
     pub fn prepare(&mut self, frame: &Frame) -> bool {
-        let shows = !self.keys.is_empty() && self.layer.shows(frame.camera.zoom);
+        let shows = self.shows(frame.camera.zoom);
         // A translucent color too (a feature's, or the ramp's): the faces behind would show through
         let material = Material::Blocks {
             translucent: self.layer.translucent() || self.batches.values().any(|b| b.features.colors_translucent()),
@@ -356,8 +361,8 @@ impl isard_map::map::layer::Layer for ExtrusionLayer {
         });
     }
 
-    fn solid(&self) -> bool {
-        true
+    fn solid(&self, zoom: f64) -> bool {
+        self.shows(zoom)
     }
 
     fn as_any_mut(&mut self) -> Option<&mut dyn std::any::Any> {

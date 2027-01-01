@@ -1,19 +1,32 @@
 /**
- * The SDK's services (`services/services.api.ts`), from the declarations of `bindings/services` and `isard-services`
- * (`module = "services"`). What is isard's: a service is a request the page downloads between two calls of the module.
- * Each service makes the module ready (`servicesModule`, at once when it is), has it write its requests (`ask`),
- * downloads them with the page's `fetch` and request rules (`answer`, `answers`), has it read each answer, and gives
- * the result: rebuilt by wasm-facade's flat decoders (`flat`), read from JSON (a record that nests), or numbers (the
- * answers' joined). A service of several requests in a row (`follows`) asks and reads step by step until its result;
- * one of GeoJSON features page by page (`pages`) asks its next pages together, and the pages' features are gathered
- * on the page (`featureCollection`). The records, the unions, the options and the decoders are wasm-facade's.
+ * The SDK's services (`generated/services/services.ts`), from the declarations of `bindings/services` and
+ * `isard-services` (`module = "services"`). What is isard's: a service is a request the page downloads between two
+ * calls of the module. Each service makes the module ready (`servicesModule`, at once when it is), has it write its
+ * requests (`ask`), downloads them with the page's `fetch` and request rules (`answer`, `answers`), has it read each
+ * answer, and gives the result: rebuilt by wasm-facade's flat decoders (`flat`), read from JSON (a record that nests),
+ * or numbers (the answers' joined). A service of several requests in a row (`follows`) asks and reads step by step
+ * until its result; one of GeoJSON features page by page (`pages`) asks its next pages together, and the pages'
+ * features are gathered on the page (`featureCollection`). The records, the unions, the options and the decoders are
+ * wasm-facade's.
  */
 
 import { flatDecoderCode, type Output, records, type Target, unions } from 'wasm-facade';
-import { type Api, camel, HEADER, joined, lowerFirst, type Param, structOf, text, tsDoc, tsTypeOf } from '../model.ts';
+import {
+  type Api,
+  camel,
+  GENERATED,
+  HEADER,
+  joined,
+  lowerFirst,
+  type Param,
+  structOf,
+  text,
+  tsDoc,
+  tsTypeOf,
+} from '../model.ts';
 import { type ModuleFunction, modelOf } from '../patterns.ts';
 
-const OUT = 'packages/typescript/src/services/services.api.ts';
+const OUT = `${GENERATED}/services/services.ts`;
 
 const paramType = (api: Api, p: Param): string => text(p.api?.ts) ?? tsTypeOf(api, p.type.replace(/^&/, ''));
 
@@ -182,8 +195,8 @@ const servicesFile = (api: Api): string => {
     '/** The services over the services module (`bindings/services`, `isard-services`), and what they return */',
     '',
     moduleFunctions.some((f) => f.pages)
-      ? "import { answer, answers, type FeatureCollection, featureCollection, type Page, type Pages, type Properties, servicesModule, servicesReady } from './module.ts';"
-      : "import { answer, answers, servicesModule, servicesReady } from './module.ts';",
+      ? "import { answer, answers, type FeatureCollection, featureCollection, type Page, type Pages, type Properties, servicesModule, servicesReady } from '../../services/module.ts';"
+      : "import { answer, answers, servicesModule, servicesReady } from '../../services/module.ts';",
     '',
     ...unionsCode(services, listed),
     ...recordsCode(services),

@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { cogTile } from '../../src/cartography/archives.ts';
 import { geoPackageGrid, openGeoPackage } from '../../src/cartography/geopackage.ts';
 import { setModules } from '../../src/decoding/task-modules.ts';
-import { inverseMany } from '../../src/geodesy/geodesy.api.ts';
+import { inverseMany } from '../../src/generated/geodesy/geodesy.ts';
 
 const fixtures = new URL('../../../../tests/fixtures/', import.meta.url);
 const file = 'https://t/features.gpkg';
@@ -15,7 +15,7 @@ const asked: (string | null)[] = [];
 
 beforeAll(async () => {
   const bytesOf = async (url: URL) => new Uint8Array(await Bun.file(url).arrayBuffer());
-  const wasm = await bytesOf(new URL('../../src/wasm/isard_archives_bg.wasm', import.meta.url));
+  const wasm = await bytesOf(new URL('../../src/generated/wasm/isard_archives_bg.wasm', import.meta.url));
   const files = new Map([
     [file, await bytesOf(new URL('archives/features.gpkg', fixtures))],
     [elevations, await bytesOf(new URL('archives/elevations-integer.gpkg', fixtures))],

@@ -1,8 +1,8 @@
 //! The page's geometry drawn with its own WGSL (`map.addShaderLayer`) in the public API, declared once for every
 //! binding: its options, its settings, its attributes, uniforms and textures by name. Never compiled: wasm-facade reads
-//! it (`wasm-facade.toml`), isard's TypeScript target writes the class from it (`layers/shader.api.ts`); the page's
-//! values become the engine's in `layers/shader.ts` (`converters`). The textures and uniforms are a ground layer's
-//! (`relief::api`).
+//! it (`wasm-facade.toml`), isard's TypeScript target writes the class from it (`generated/layers/shader.ts`); the
+//! page's values become the engine's in `layers/shader.ts` (`converters`). The textures and uniforms are a ground
+//! layer's (`relief::api`).
 
 /// The page's geometry drawn with its own WGSL among the layers (see `ShaderLayerOptions`); under `before` if given
 #[api(
@@ -14,8 +14,8 @@
     deps = "map: GeoMap",
     engine_add = "addShaderLayer",
     creation = "shaderCreation",
-    file = "layers/shader.api.ts",
-    converters = "./shader.ts",
+    file = "layers/shader.ts",
+    converters = "layers/shader.ts",
     types = "types.ts: LonLat"
 )]
 impl ShaderLayer {
@@ -58,7 +58,11 @@ impl ShaderLayer {
     fn set_anchor(#[api(ts = "LonLat")] anchor: LonLat, #[api(default = "0")] altitude: f64) {}
 
     /// Whether it is drawn
-    #[api(setting = "visible", engine = "setShaderVisible", default = "true")]
+    #[api(
+        setting = "visible",
+        engine = "setShaderVisible",
+        default = "options.visible ?? true"
+    )]
     fn set_visible(visible: bool) {}
 }
 
@@ -123,4 +127,15 @@ pub struct ShaderLayerOptions {
     pub uniforms: Option<BTreeMap<String, GroundUniform>>,
     /// The textures the code reads, by their names in it: `setTexture` creates or replaces one
     pub textures: Option<BTreeMap<String, GroundTexture>>,
+    /// Shown (default true); `setVisible` after
+    pub visible: Option<bool>,
+}
+
+/// The options of `map.addCustomLayer`
+#[api(interface)]
+pub struct CustomLayerOptions {
+    #[api(flatten)]
+    pub placement: Placement,
+    /// Shown (default true); `setVisible` after
+    pub visible: Option<bool>,
 }

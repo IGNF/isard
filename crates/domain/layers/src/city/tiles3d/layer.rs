@@ -61,9 +61,8 @@ enum Arrival {
     Mesh(Box<Mesh>, MeshImages),
     /// A tileset or an implicit subtree, and its URL
     Tileset(Vec<u8>, String),
+    /// Not loaded, which was told as its task ended
     Failed,
-    /// Outside the allowed origins (`setAllowedOrigins`): never asked again
-    Refused,
 }
 
 /// Tiles whose features' colors are asked for again and uploaded in a frame (`color_features`): a city's colors changed
@@ -148,8 +147,8 @@ pub struct Tiles3dLayer {
     /// The tasks in flight (`isard_system::next_task_id`), by node
     requests: HashMap<u32, u32>,
     inbox: Inbox,
-    /// Arrived, waiting for their upload, by node
-    queue: VecDeque<(u32, Box<Mesh>, MeshImages)>,
+    /// Arrived, waiting for their upload, by node and by the key of the tile it stood for
+    queue: VecDeque<(u32, u64, Box<Mesh>, MeshImages)>,
     /// Its tasks' host, its images' decoder, its clock and its console
     app: Tiles3dHost,
     /// The images the page's decoding workers prepared for its tasks, by task, until the tile itself is taken
@@ -566,6 +565,9 @@ impl Tiles3dLayer {
             }
         }
         self.released.extend(work.released);
+        for key in work.forgotten {
+            self.source.forget(key);
+        }
         for load in work.load {
             self.request(load.node, load.key, load.urgent);
         }
@@ -794,8 +796,13 @@ impl Layer for Tiles3dLayer {
         self.streaming.unload(node);
     }
 
-    fn solid(&self) -> bool {
-        true
+    fn solid(&self, _zoom: f64) -> bool {
+        self.shown
+    }
+
+    /// Its splats are hidden by the scene's depth (`SplatsInto::Alone`)
+    fn wants_scene_depth(&self) -> bool {
+        self.shown && self.streaming.contents().any(|(_, content)| content.has_splats())
     }
 
     fn carries_ground(&self) -> bool {
@@ -1028,9 +1035,12 @@ mod tests {
         city.layer.shown = false;
         city.frame();
         assert_eq!(city.layer.stats.drawn, 0);
+        assert!(!city.layer.solid(16.0), "nothing of it in the scene's depth");
         city.layer.shown = true;
         city.frame();
         assert_eq!(city.layer.stats.drawn, 2);
+        assert!(city.layer.solid(16.0));
+        assert!(!city.layer.wants_scene_depth(), "no splats to hide behind the scene");
     }
 
     #[test]

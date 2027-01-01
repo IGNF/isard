@@ -4,8 +4,9 @@
  * frame, so the values computed for it are drawn in the same frame), 'render', and 'idle' once everything is loaded.
  */
 
+import type { Camera, Engine } from '../generated/wasm/isard_webgpu.js';
 import type { Point } from '../types.ts';
-import type { Camera, Engine } from '../wasm/isard_webgpu.js';
+import { report } from '../util/report.ts';
 import type { MapListeners } from './events.ts';
 
 /** A step of an application's own animation (`map.animate`) at `now` (ms, the frame's time): false once done. The
@@ -22,8 +23,10 @@ export interface FrameHost {
   lost(): boolean;
   /** The pointer or the keys are moving the camera: no 'moveend' yet */
   interacting(): boolean;
-  /** Work the page waits on for what it draws (the vector tiles cut in the workers, uploaded over frames): not idle */
+  /** Work the page waits on for what it draws (a vector style, the vector tiles cut in the workers): not idle */
   working(): boolean;
+  /** A frame starts, at the page's time `now`; the frame before took `pageMs` on the main thread */
+  starting(now: number, pageMs: number): void;
   /** The frame is drawn: what follows it (the overlays placed, the hover picking asked for at `hovered`) */
   drawn(hovered: Point | undefined): void;
 }
@@ -53,7 +56,10 @@ export class FrameLoop {
   private beatAt = Number.NEGATIVE_INFINITY;
   /** The page's frame the last beat fell on */
   private beatFrame = Number.NaN;
-  private inFrame = false;
+  /** A frame runs and the engine has not drawn yet: what changes now is in that frame */
+  private beforeDrawing = false;
+  /** The time the last frame took on the main thread (ms), its listeners' included */
+  private pageMs = 0;
   private animation: Step | undefined;
   /** The pointer's position for the next frame */
   private hoverPoint: Point | undefined;
@@ -62,6 +68,8 @@ export class FrameLoop {
   /** The camera moved since the last 'moveend' */
   private moving = false;
   #settled = false;
+  /** What the next frame does before it is drawn (`beforeNext`) */
+  private readonly waiting = new Set<() => void>();
   /** Told of each frame drawn (`watch`) */
   private readonly watchers = new Set<(frame: DrawnFrame) => void>();
 
@@ -107,8 +115,9 @@ export class FrameLoop {
 
   /** Asks for a frame; several calls before the next frame draw it once */
   request(): void {
-    // Changes made by listeners during a frame are drawn by that frame; nothing is drawn without a device
-    if (this.inFrame || this.host.lost()) return;
+    // Changed before the frame under way is drawn (an animation's step, a 'hover' listener): it shows them. Changed
+    // after (a 'move', 'moveend' or 'render' listener): another frame. Nothing is drawn without a device
+    if (this.beforeDrawing || this.host.lost()) return;
     this.requested ||= requestAnimationFrame((now) => this.frame(now));
   }
 
@@ -130,6 +139,24 @@ export class FrameLoop {
   /** The pointer's position for the next frame (undefined: none) */
   hover(point: Point | undefined): void {
     this.hoverPoint = point;
+  }
+
+  /** Runs `run` as the next frame is about to be drawn, once however often it is given until then; asks for no frame */
+  beforeNext(run: () => void): void {
+    this.waiting.add(run);
+  }
+
+  /** Runs what waits for the next frame, and what that asks to wait for it too; an error there is reported, the frame
+   * drawn all the same */
+  runWaiting(): void {
+    for (const run of this.waiting) {
+      this.waiting.delete(run);
+      try {
+        run();
+      } catch (error) {
+        report(error);
+      }
+    }
   }
 
   /** Tells `watcher` of each frame drawn until the end returned */
@@ -175,12 +202,17 @@ export class FrameLoop {
       return;
     }
     this.drawnAt = now;
+
+    const start = performance.now();
+
     try {
-      this.inFrame = true;
+      this.beforeDrawing = true;
+      this.host.starting(now, this.pageMs);
       this.draw(now);
     } finally {
       // Whatever throws in a frame, the next ones are still drawn
-      this.inFrame = false;
+      this.beforeDrawing = false;
+      this.pageMs = performance.now() - start;
     }
   }
 
@@ -227,17 +259,19 @@ export class FrameLoop {
       }
     }
 
+    this.runWaiting();
+
     const t0 = performance.now();
 
-    // The engine asks for the next frame while it draws (uploads past the frame budget, fades): not ignored
-    this.inFrame = false;
+    // From here a frame asked for is the next one: by the engine as it draws (uploads past the frame budget, fades), by
+    // the listeners told after
+    this.beforeDrawing = false;
     const loading = host.engine().render();
 
     const ms = performance.now() - t0;
     // The engine's flight moved the camera in this frame and goes on in the next
     const flying = host.engine().flying();
 
-    this.inFrame = true;
     const moved = this.tellMoves(flying);
 
     host.drawn(hovered);
@@ -249,7 +283,6 @@ export class FrameLoop {
         watcher(frame);
       });
     }
-    this.inFrame = false;
     // A move goes on until a frame finds the camera still: that frame sends 'moveend'
     if (this.animation || flying || (moved && this.moving)) this.request();
     // Idle: nothing loading (nor the page's work for what it draws), no animation, no frame asked for (uploads

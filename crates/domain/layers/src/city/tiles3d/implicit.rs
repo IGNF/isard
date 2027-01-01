@@ -174,6 +174,7 @@ pub(super) struct Subtree {
 
 /// An implicit tile waiting for its expansion: `tile` and below, from `subtree` if already loaded (else its file is
 /// the content of the placeholder tile)
+#[derive(Clone)]
 pub struct Placeholder {
     /// The tiling it belongs to
     tiling: Rc<Implicit>,

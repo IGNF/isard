@@ -3,8 +3,11 @@
 //! cannot hold (the sprites and fonts, the vector tiles' loading, the placed things, the followed WFS, the task
 //! hosts, the clipping volume, the sight lines, the viewshed). What a renderer's engine holds: wgpu's for the page,
 //! the native application's. The engine's layer type is `L` (trait objects of `Layer`), its raster layers' host `H`.
+//!
+//! - `feature_tables`: the feature tables of a map's layer, whatever its kind, for a style or values written into them
 
 pub mod effects;
+pub mod feature_tables;
 pub mod frame;
 pub mod frame_scene;
 pub mod host;
@@ -139,8 +142,12 @@ impl<L: Layer + ?Sized, H: RasterHost> LayeredMap<L, H> {
         let mut wake_at: Option<f64> = None;
 
         self.placed.retain(|_, (models, layer)| {
-            let kept = layers.iter().any(|(id, _)| *id == models[0]);
+            let kept = layers.contains(models[0]);
 
+            // Hidden, its tiles are not followed
+            if kept && models.iter().all(|&id| layers.index_of(id).is_none()) {
+                return true;
+            }
             if kept {
                 if let Some(instances) = layer.frame(camera, bounds, (now, warn)) {
                     chosen.extend(models.iter().copied().zip(instances));
@@ -162,7 +169,12 @@ impl<L: Layer + ?Sized, H: RasterHost> LayeredMap<L, H> {
         let mut changed = false;
 
         self.map.time = time;
-        for (_, layer) in self.map.layers.layers_as_any_mut() {
+        // The hidden ones too: right at once when shown again
+        for (_, layer) in self.map.layers.all_mut() {
+            let Some(layer) = layer.as_any_mut() else {
+                continue;
+            };
+
             if let Some(models) = layer.downcast_mut::<crate::city::models::layer::HeldModels>() {
                 changed |= models.models.place_at(time);
                 continue;
@@ -232,5 +244,60 @@ impl<L: Layer + ?Sized, H: RasterHost> LayeredMap<L, H> {
         );
 
         volume.in_view(view, from)
+    }
+}
+
+#[cfg(all(test, feature = "native"))]
+mod tests {
+    use super::*;
+    use crate::labels::layer::SymbolLayer;
+    use crate::xyz::native::Native;
+    use isard_rhi::memory::Numbers;
+    use isard_system::{Output, Task};
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    /// Counts the tasks started
+    struct Started(Rc<Cell<usize>>);
+
+    impl isard_system::Tasks for Started {
+        fn broadcast(&mut self, _: u32, _: &[u8]) {}
+        fn start(&mut self, _: Task) {
+            self.0.set(self.0.get() + 1);
+        }
+        fn cancel(&mut self, _: u32) {}
+        fn forget(&mut self, _: u32) {}
+        fn finished(&mut self) -> Vec<(u32, Output)> {
+            Vec::new()
+        }
+    }
+
+    #[test]
+    fn things_placed_ask_for_no_tile_while_their_layers_are_hidden_and_for_them_once_shown() {
+        let mut map = LayeredMap::<dyn Layer, Native>::default();
+        let started = Rc::new(Cell::new(0));
+        // Whatever layer: the placed things only look at whether it is there and shown
+        let models = map
+            .map
+            .layers
+            .add(Box::new(SymbolLayer::new(&Numbers::default()).unwrap()));
+        let camera = &mut map.map.nav.camera;
+
+        (camera.width, camera.height) = (800.0, 600.0);
+        camera.set_view(2.35, 48.85, 17.0, 0.0, 0.0);
+        map.add_placed(
+            vec![models],
+            r#"{"lamps":{},"models":1,"level":14}"#,
+            Box::new(Started(started.clone())),
+        )
+        .unwrap();
+
+        map.map.layers.set_visible(models, false);
+        map.choose_placed(0.0, &|_| {});
+        assert_eq!(started.get(), 0);
+
+        map.map.layers.set_visible(models, true);
+        map.choose_placed(1.0, &|_| {});
+        assert!(started.get() > 0);
     }
 }

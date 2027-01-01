@@ -5,12 +5,26 @@ use crate::engine::Engine;
 use isard_graphic_engine::renderer::feature_tables::FeatureTables;
 use isard_layers::city::extrusion::ExtrusionLayer;
 use isard_layers::feature_layers::identities::Identities;
-use isard_layers::feature_layers::style::{FeatureStyle, StyledFeatures};
-use isard_layers::feature_layers::tables::with_features;
+use isard_layers::feature_layers::style::{FeatureStyle, LayerRestyle, StyledFeatures};
+use isard_layers::layered_map::feature_tables::with_features;
 use wasm_bindgen::prelude::*;
+
+/// A feature layer's style from its JSON, its refusal as the page's error
+fn read_style(kind: &str, style: &str) -> Result<FeatureStyle, JsError> {
+    FeatureStyle::parse(kind, style).map_err(|e| JsError::new(&format!("isard: {e}")))
+}
 
 #[wasm_bindgen]
 impl Engine {
+    /// Reads a style as `styleFeatures` does and changes nothing: for features the page has not sent yet
+    ///
+    /// # Errors
+    /// What `styleFeatures` refuses
+    #[wasm_bindgen(js_name = checkFeatureStyle)]
+    pub fn check_feature_style(&self, kind: &str, style: &str) -> Result<(), JsError> {
+        read_style(kind, style).map(|_| ())
+    }
+
     /// Style of the features of a line, circle, fill, volume or extrusion layer (batch `key` of the last), `kind` the
     /// layer's (`lines`, `circles`, `fills`, `volumes`, `extrusions`): a JSON object of the public API's style (`color`, `width`, `radius`,
     /// `strokeColor`, `strokeWidth`, `outlineColor`, `outlineWidth`, `height`, `base`, `opacity`, `minZoom`, `maxZoom`, `visible`, `filter`, `time`,
@@ -28,7 +42,7 @@ impl Engine {
         now: f64,
         key: Option<u32>,
     ) -> Result<(), JsError> {
-        let style = FeatureStyle::parse(kind, style).map_err(|e| JsError::new(&e))?;
+        let style = read_style(kind, style)?;
 
         for warning in style.unsupported_warnings(&mut self.unsupported) {
             isard_system::platform::warn(&warning);
@@ -68,6 +82,42 @@ impl Engine {
                         ramp.as_ref().map(|r| (r.rgba.as_slice(), r.min, r.max)),
                     );
                     features.layer = layer;
+                }
+            },
+        );
+
+        Ok(())
+    }
+
+    /// A change of the style of a line, circle, fill or volume layer that leaves its features' look as it is: `style`, a
+    /// JSON object of its `opacity`, `minZoom`, `maxZoom` and `visible`, all of them, and its `filter` if that changed
+    /// (null: none), written as for `styleFeatures`. The features' colors and sizes are not evaluated again
+    ///
+    /// # Errors
+    /// If the style is not JSON
+    #[wasm_bindgen(js_name = restyleLayer)]
+    pub fn restyle_layer(&mut self, id: u32, style: &str) -> Result<(), JsError> {
+        let change = LayerRestyle::parse(style).map_err(|e| JsError::new(&format!("isard: {e}")))?;
+
+        for warning in change.unsupported_warnings(&mut self.unsupported) {
+            isard_system::platform::warn(&warning);
+        }
+
+        let shared = self.shared.clone();
+        let layer = change.layer;
+        let mask = self
+            .feature_styles
+            .get_mut(&(id, None))
+            .and_then(|styled| styled.refilter(change));
+
+        with_features(
+            &mut self.map_view.layered.map.layers,
+            id,
+            None,
+            |features: &mut FeatureTables| {
+                features.layer = layer;
+                if let Some(mask) = mask {
+                    features.set_mask(&*shared.memory, mask);
                 }
             },
         );

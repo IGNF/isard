@@ -373,7 +373,11 @@ impl Engine {
     /// The layer's palette and ramp could not be made on the GPU
     fn hold_point_cloud(&mut self, url: Option<String>, crs: (Resolve, PointCloudCrs)) -> Result<u32, String> {
         let host = std::rc::Rc::new(
-            isard_layers::layered_map::host::LayersHost::<crate::host::Platform>::new(self.map_view.redraw.clone()),
+            isard_layers::layered_map::host::LayersHost::<crate::host::Platform>::new(self.map_view.redraw.clone())
+                .of_layer(
+                    self.map_view.layered.map.layers.next_id(),
+                    self.map_view.failures.clone(),
+                ),
         );
         let tasks = self.map_view.layered.point_cloud_tasks.clone();
         let layer = PointCloudLayer::new(&*self.shared.memory, url, crs, tasks, host)?;

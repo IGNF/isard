@@ -8,11 +8,11 @@ use isard_graphic_engine::scene::shapes::Polygons;
 use isard_layers::feature_layers::fills::FillLayer;
 use isard_layers::feature_layers::lines::LineLayer;
 use isard_layers::feature_layers::style::{FeatureStyle, StyledFeatures};
-use isard_layers::feature_layers::tables::with_features;
 use isard_layers::labels::features::{FeatureLabels, Labelling, Rings, label_features};
 use isard_layers::labels::layer::SymbolLayer;
 use isard_layers::labels::placement::SymbolStyle;
 use isard_layers::layered_map::Layers;
+use isard_layers::layered_map::feature_tables::with_features;
 use isard_layers::maplibre_style::json::Json;
 use isard_layers::maplibre_style::sprites::Sprites;
 use isard_layers::vector_tiles::drawn::VectorLayer;
@@ -20,6 +20,7 @@ use isard_layers::vector_tiles::loading::VectorTileLoading;
 use isard_layers::xyz::layer::{RasterLayer, RasterOptions};
 use isard_layers::xyz::native::Native;
 use isard_map::ground::AltitudeReference;
+use isard_map::map::failures::LayerFailures;
 use isard_map::map::layer::Layer;
 use isard_map::map::layers::Rank;
 use isard_system::platform;
@@ -95,8 +96,9 @@ impl<B: NativeBackend> NativeMap<B> {
         let layer = VectorLayer::new(self.backend.memory());
 
         let id = self.add_layer(layer);
+        let failures = LayerFailures::new(self.map_view.failures.clone(), id);
 
-        self.map_view.layered.vector_tiles.add(id);
+        self.map_view.layered.vector_tiles.add(id, failures);
 
         id
     }

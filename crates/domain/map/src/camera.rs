@@ -81,9 +81,8 @@ use std::f64::consts::PI;
 
 /// Size of the world in CSS pixels at zoom 0 (`MapLibre` convention)
 pub const TILE_SIZE: f64 = 512.0;
-/// How much further the far plane goes over relief, whose valleys lie below the center and are seen further than the
-/// plane at its altitude: further would cost depth precision, nearer would cut deep valleys off at the horizon. isard's
-/// own
+/// How much further the far plane goes at least over relief, whose ground beside the center may lie a little lower
+/// (under the sea's level too). High ground sends it further (`Camera::valley_reach`). isard's own
 const VALLEY_MARGIN: f64 = 1.25;
 /// Default pitch limit; `Camera::max_pitch` can raise it up to `PITCH_LIMIT`. isard's own
 pub const MAX_PITCH: f64 = 70.0;
@@ -133,6 +132,9 @@ pub struct Camera {
     pub globe: bool,
     /// Altitude of the center (metres): the camera turns around the ground of the relief, not sea level
     pub elevation: f64,
+    /// How many times the relief's altitudes are exaggerated (1 without relief): `elevation` holds it already, the
+    /// body's lowest and highest altitudes do not
+    pub exaggeration: f64,
     /// The body the map is drawn on: its size turns zoom levels into metres
     pub body: Body,
     /// Seen from an eye standing above the center instead of around it (a street-level view): `pitch` then from
@@ -162,6 +164,7 @@ impl Camera {
             max_pitch: MAX_PITCH,
             globe: false,
             elevation: 0.0,
+            exaggeration: 1.0,
             body: Body::EARTH,
             first_person: None,
             orthographic: false,
@@ -268,8 +271,12 @@ impl Camera {
         let pitch = self.pitch.to_radians();
         let center_distance = 0.5 * self.height / (FOV / 2.0).tan();
         let globe = self.globe();
-        // `MapLibre`'s near and far planes (`MercatorTransform`, `_calculateNearFarZ`), without its terms for the
-        // horizon and for a center below sea level. Far plane: just past the furthest ground point visible at the top
+        // The center stands at its altitude: the local frame goes down under the camera
+        let plane = self.plane_frame();
+        let vertical = self.vertical(&globe, plane.as_ref());
+        let lift = self.elevation * vertical;
+        // `MapLibre`'s near and far planes (`MercatorTransform`, `_calculateNearFarZ`), without its term for the
+        // horizon. Far plane: just past the furthest ground point visible at the top
         // of the screen, by the law of sines…
         let top_angle = (PI / 2.0 - pitch - FOV / 2.0).max(0.01);
         let top_half = (FOV / 2.0).sin() * center_distance / top_angle.sin();
@@ -280,14 +287,25 @@ impl Camera {
         if globe.factor > 0.0 {
             far = far.max(center_distance + 2.0 * globe.radius);
         }
-        // Valleys of the relief lie below the center: some margin
+        // The valleys of the relief lie below the center, seen past the plane at its altitude. A far plane further away
+        // costs little depth precision: a step of the depth at a distance d is d² / (near × 2^24), whatever the far
         if self.elevation != 0.0 {
-            far *= VALLEY_MARGIN;
+            let valleys = (far * self.valley_reach(center_distance, vertical)).min(center_distance * FAR_LIMIT);
+
+            far = (far * VALLEY_MARGIN).max(valleys);
         }
 
-        let near = self.height / 50.0;
         // Parallel rays on the plane, the viewport's pixels at the center's scale as in the perspective
         let orthographic = self.orthographic && globe.factor <= 0.0;
+        // Parallel rays have no eye for things to stand behind: the near plane lies as far behind it as the far plane
+        // before it, and as the body's highest ground stands. Nearer, it would cut the ground at the bottom of a tilted
+        // screen and the top of a tower. The depth is even along the rays: a step of it is some millimetres at zoom 18,
+        // around 10 cm at zoom 14 past 72° of pitch, where the far plane is at `FAR_LIMIT`
+        let near = if orthographic {
+            -(far + self.body.relief.1.max(0.0) * self.exaggeration * vertical)
+        } else {
+            self.height / 50.0
+        };
         let proj = if orthographic {
             let (w, h) = (self.width / 2.0, self.height / 2.0);
 
@@ -295,10 +313,6 @@ impl Camera {
         } else {
             glam::dcamera::rh::proj::opengl::perspective(FOV, self.width / self.height, near, far)
         };
-        // The center stands at its altitude: the local frame goes down under the camera
-        let plane = self.plane_frame();
-        let vertical = self.vertical(&globe, plane.as_ref());
-        let lift = self.elevation * vertical;
         // Local frame (y south, z up) to eye space (y up, looking down -z)
         let view = DMat4::from_translation(DVec3::new(0.0, 0.0, -center_distance))
             * DMat4::from_rotation_x(-pitch)
@@ -324,6 +338,16 @@ impl Camera {
             orthographic,
             plane,
         }
+    }
+
+    /// How many times further than the ground at the center's altitude the lowest ground is seen, on any ray: the eye
+    /// stands higher over it. The lowest is the sea's level on the Earth, as `MapLibre` takes it, its body's lowest
+    /// ground elsewhere, exaggerated as the center's altitude is; 1 for a center as low
+    fn valley_reach(&self, center_distance: f64, vertical: f64) -> f64 {
+        let lowest = if self.body.is_earth() { 0.0 } else { self.body.relief.0 };
+        let drop = (self.elevation - lowest * self.exaggeration).max(0.0) * vertical;
+
+        1.0 + drop / (center_distance * self.pitch.to_radians().cos())
     }
 
     /// The plane of its projection around its center, if it has one
@@ -1420,6 +1444,91 @@ mod tests {
         c.zoom = 0.0;
         c.clamp();
         assert!(c.zoom >= 5.0);
+    }
+
+    /// Whether the ground point `m` at `altitude` (metres) lies between the planes of `view`
+    fn between_the_planes(view: &View, m: DVec2, altitude: f64) -> bool {
+        let clip = view.view_proj * (view.position(m, 0.0) + DVec3::Z * altitude * view.vertical).extend(1.0);
+
+        -clip.w <= clip.z && clip.z <= clip.w
+    }
+
+    #[test]
+    fn the_valley_under_a_summit_is_not_cut_by_the_far_plane() {
+        // The Aiguille du Midi (3842 m), the valley 2 km away at 1100 m
+        for pitch in [0.0, 45.0, 70.0] {
+            let mut c = Camera::new(6.887, 45.879, 14.0);
+
+            (c.width, c.height) = (1600.0, 900.0);
+            (c.pitch, c.elevation) = (pitch, 3842.0);
+
+            let view = c.view();
+            let valley = c.center - DVec2::new(0.0, 2000.0 * view.vertical / view.world_size);
+
+            assert!(between_the_planes(&view, valley, 1100.0), "pitch {pitch}");
+            // The near plane where it was: the depth's precision with it
+            assert!((view.near - 18.0).abs() < 1e-9);
+            assert!(view.far <= view.center_distance * FAR_LIMIT * VALLEY_MARGIN);
+        }
+    }
+
+    #[test]
+    fn low_ground_keeps_its_far_plane() {
+        // Paris: the sea's level some tens of metres under the center changes nothing
+        let mut c = camera();
+        let flat = c.view().far;
+
+        c.elevation = 35.0;
+        assert!((c.view().far / flat - VALLEY_MARGIN).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_basin_of_another_body_is_not_cut_by_the_far_plane() {
+        // Mars has ground 8 km under its datum: a center at 1000 m does not take the datum for the lowest
+        let mut c = Camera::new(70.0, -30.0, 12.0);
+
+        (c.width, c.height) = (1200.0, 800.0);
+        (c.body, c.elevation) = (Body::MARS, 1000.0);
+        assert!(between_the_planes(&c.view(), c.center, -8000.0));
+    }
+
+    #[test]
+    fn exaggerated_relief_is_cut_neither_by_the_far_plane_nor_by_that_of_parallel_rays() {
+        // A canyon of Mars twice as deep: its rim at 4000 m, its floor at -5000 m
+        let mut c = Camera::new(-70.0, -10.0, 12.0);
+
+        (c.width, c.height, c.body) = (1200.0, 800.0, Body::MARS);
+        (c.elevation, c.exaggeration) = (2.0 * 4000.0, 2.0);
+        assert!(between_the_planes(&c.view(), c.center, 2.0 * -5000.0));
+
+        // The body's highest ground, seen close through parallel rays
+        c.orthographic = true;
+        (c.zoom, c.elevation) = (15.0, 0.0);
+        assert!(between_the_planes(&c.view(), c.center, 2.0 * 21_000.0));
+    }
+
+    #[test]
+    fn parallel_rays_cut_neither_the_bottom_of_the_screen_nor_a_tower() {
+        for pitch in [0.0, 60.0, 80.0] {
+            let mut c = camera();
+
+            c.orthographic = true;
+            c.max_pitch = PITCH_LIMIT;
+            (c.pitch, c.zoom) = (pitch, 20.0);
+
+            let view = c.view();
+
+            for (x, y) in [(0.0, 800.0), (1200.0, 800.0), (600.0, 400.0), (0.0, 0.0), (1200.0, 0.0)] {
+                let ground = c.ground(&view, x, y).expect("parallel rays meet the plane");
+
+                assert!(between_the_planes(&view, ground, 0.0), "pitch {pitch} at ({x}, {y})");
+            }
+            assert!(between_the_planes(&view, c.center, 300.0), "a tower at pitch {pitch}");
+            // What is pulled towards the eye is pulled by the same share of the center's distance as in perspective
+            let pulled = view.depth_bias() * (view.far - view.near);
+
+            assert!((pulled / view.center_distance - 1.0).abs() < 1e-9);
+        }
     }
 
     /// The eye's ground point and altitude (metres)

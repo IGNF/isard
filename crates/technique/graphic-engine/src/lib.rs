@@ -1,5 +1,7 @@
-//! How isard draws and computes, without knowing what a map is: no longitude, no date, no data format with a map's
-//! meaning, no MapLibre style. The domain crates set its parameters; it never imports them.
+//! How isard draws and computes, without knowing the map's rules: no reference system, no service, no date, no data
+//! format with a map's meaning, no MapLibre style. The domain crates set its parameters; it never imports them. It draws
+//! in the Web Mercator square and in ECEF; only `scene::flow` holds longitudes and latitudes, the axes of the field that
+//! carries its particles.
 //!
 //! - `formats`: the generic formats, read without giving a map's meaning to what they hold (glTF, meshopt, Draco,
 //!   KTX2, texture compression, protobuf)

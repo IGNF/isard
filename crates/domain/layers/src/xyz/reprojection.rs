@@ -9,7 +9,7 @@
 //! latitudes), not `OpenLayers`' adaptive triangulation: the same
 //! cost for every tile, one loop to read, and an interpolation error under the pixel from level 5 on.
 
-use super::template::grid_tile_url;
+use crate::tile_template::grid_tile_url;
 use glam::DVec2;
 use isard_geodesy::crs::{Crs, WEB_MERCATOR_MAX_LATITUDE, lon_lat, longitude_near, mercator};
 use isard_graphic_engine::renderer::pages::slots::CELLS;

@@ -33,17 +33,8 @@ pub struct Relief<H: RasterHost> {
 
 /// Shared by the requests of its tiles
 impl<H: RasterHost> AltitudeSource<H> for Rc<Relief<H>> {
-    async fn altitudes(
-        &self,
-        tile: TileId,
-        request: &TileRequest<'_, H::Abort>,
-        decoders: &H::Decoders,
-    ) -> Result<Option<Vec<f32>>, FetchFailure> {
-        let downloads = HostDownloads {
-            relief: self,
-            request,
-            decoders,
-        };
+    async fn altitudes(&self, tile: TileId, request: &TileRequest<'_, H>) -> Result<Option<Vec<f32>>, FetchFailure> {
+        let downloads = HostDownloads { relief: self, request };
         let Some(mut heights) = self.source.altitudes(tile, &downloads).await? else {
             return Ok(None);
         };
@@ -70,8 +61,7 @@ impl<H: RasterHost> AltitudeSource<H> for Rc<Relief<H>> {
 /// wait for (a tile its finer ones are cut from, a DTED cell)
 struct HostDownloads<'a, H: RasterHost> {
     relief: &'a Relief<H>,
-    request: &'a TileRequest<'a, H::Abort>,
-    decoders: &'a H::Decoders,
+    request: &'a TileRequest<'a, H>,
 }
 
 impl<H: RasterHost> HostDownloads<'_, H> {
@@ -81,10 +71,12 @@ impl<H: RasterHost> HostDownloads<'_, H> {
         &self,
         url: &str,
         shared: bool,
-        load: impl AsyncFnOnce(&TileRequest<'_, H::Abort>) -> Result<T, FetchFailure>,
+        load: impl AsyncFnOnce(&TileRequest<'_, H>) -> Result<T, FetchFailure>,
     ) -> Result<Option<T>, FetchFailure> {
         let loaded = if shared {
-            with_timeouts::<H, _>(url, self.request.reload, self.request.urgent, load).await
+            let asked = (self.request.reload, self.request.urgent);
+
+            with_timeouts::<H, _>(url, self.request.decoders, asked, load).await
         } else {
             load(&TileRequest { url, ..*self.request }).await
         };
@@ -111,7 +103,7 @@ impl<H: RasterHost> Downloads for HostDownloads<'_, H> {
         self.load(url, shared, async |request| {
             let encoded = H::fetch_encoded_image(request, &[]).await?;
 
-            H::decode_pixels(encoded, SIDE as u32, self.decoders, request.abort).await
+            H::decode_pixels(encoded, SIDE as u32, request.decoders, request.abort).await
         })
         .await
     }
@@ -231,8 +223,9 @@ mod tests {
                 responded: &task.responded,
                 reload: false,
                 urgent: false,
+                decoders: &"",
             };
-            let got = relief.altitudes(TileId::new(6, x, 22), &request, &()).await;
+            let got = relief.altitudes(TileId::new(6, x, 22), &request).await;
 
             *task.got.borrow_mut() = Some(got);
         });

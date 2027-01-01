@@ -4,10 +4,10 @@
  * opens the grid.
  */
 
-import { type CrsLike, forwardMany, getCrs, inverseMany } from '../geodesy/geodesy.api.ts';
+import { type CrsLike, forwardMany, getCrs, inverseMany } from '../generated/geodesy/geodesy.ts';
+import { cogValueRange, describeCog } from '../generated/wasm/isard_archives.js';
 import type { Ramp } from '../util/color.ts';
 import { errorAskingAgain } from '../util/fetch.ts';
-import { cogValueRange, describeCog } from '../wasm/isard_archives.js';
 import { withArchives } from './archives.ts';
 
 /** The CRS of a file; one that isard does not know fails for good */

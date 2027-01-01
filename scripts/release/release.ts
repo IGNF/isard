@@ -16,6 +16,7 @@
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { $ } from 'bun';
+import { refuseQuickBuild } from '../build/quick.ts';
 import { cliDependencies, cliManifest, cliPackages, layOutCliPackage } from './cli-packages.ts';
 import { binaryFile, npmView, remainingFor, stuckMessage } from './release-state.ts';
 
@@ -88,6 +89,7 @@ const licence = join(root, 'LICENSE');
 /** isard as npm takes it: the repository's README, changelog and licence beside it, its command line's binaries as
  * optional dependencies at its version (npm installs the one of the machine) */
 const prepareIsard = () => {
+  refuseQuickBuild();
   ['README.md', 'CHANGELOG.md', 'LICENSE'].forEach((file) => {
     copyFileSync(join(root, file), join(isard.dir, file));
   });

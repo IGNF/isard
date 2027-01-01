@@ -1,14 +1,15 @@
 /**
- * The TypeScript facade, in whole files: the feature layers' options, defaults and classes (`data/features.api.ts`), the
- * tables of every feature layer the bindings and `map.add` use (`map/feature-layers.api.ts`), the map's methods of both patterns (`map.api.ts`, `GeoMap`'s base), the
- * options the bindings take again (`map/live-options.api.ts`), the map's options of the settings and the objects its
- * methods take (`types.api.ts`) and
- * the known vector styles from their data file (`cartography/vectortiles/styles.api.ts`), the groups of feature layers
- * an entry point adds together (`defense/graphics.api.ts`, `defense/symbols.api.ts`)
+ * The TypeScript facade, in whole files: the feature layers' options, defaults and classes
+ * (`generated/data/features.ts`), the tables of every feature layer the bindings and `map.add` use
+ * (`generated/map/feature-layers.ts`), the map's methods of both patterns (`generated/map.ts`, `GeoMap`'s base), the
+ * options the bindings take again (`generated/map/live-options.ts`), the map's options of the settings and the objects
+ * its methods take (`generated/types.ts`) and the known vector styles from their data file
+ * (`generated/cartography/vectortiles/styles.ts`), the groups of feature layers an entry point adds together
+ * (`generated/defense/graphics.ts`, `generated/defense/symbols.ts`)
  */
 
 import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { events, type HostEvents, type Output, type Target } from 'wasm-facade';
 import {
   type Api,
@@ -17,6 +18,7 @@ import {
   type Declared,
   type Field,
   fieldType,
+  GENERATED,
   HEADER,
   importsFrom,
   isTypedUnion,
@@ -56,13 +58,12 @@ import {
   type Setting,
 } from '../patterns.ts';
 
-const T = 'packages/typescript/src';
-const FEATURES = `${T}/data/features.api.ts`;
+const FEATURES = `${GENERATED}/data/features.ts`;
 /** The tables across the trades' feature layers (data's, city's): the map's, so that no trade imports another */
-const FEATURE_TABLES = `${T}/map/feature-layers.api.ts`;
-const MAP = `${T}/map.api.ts`;
-const VECTORS = `${T}/cartography/vectors.api.ts`;
-const STYLES = `${T}/cartography/vectortiles/styles.api.ts`;
+const FEATURE_TABLES = `${GENERATED}/map/feature-layers.ts`;
+const MAP = `${GENERATED}/map.ts`;
+const VECTORS = `${GENERATED}/cartography/vectors.ts`;
+const STYLES = `${GENERATED}/cartography/vectortiles/styles.ts`;
 
 /** The vector styles isard knows by name and their credits, written once (`inputs` of wasm-facade.toml) */
 const KNOWN_STYLES = 'crates/domain/layers/data/vector-styles.json';
@@ -387,12 +388,12 @@ const featuresFile = (
     '/** The feature layers declared in Rust: their styles and options, their defaults, what they all do, their layers */',
     '',
     ...dependencyImports(imports, FEATURES, here),
-    "import type { FeatureLayerData } from '../types.api.ts';",
-    "import type { FeatureTime, Placement } from '../types.ts';",
-    "import type { Ramp } from '../util/color.ts';",
-    "import type { Feature, FeatureCollection, Properties } from '../util/geojson.ts';",
+    "import type { FeatureLayerData } from '../types.ts';",
+    "import type { FeatureTime, Placement } from '../../types.ts';",
+    "import type { Ramp } from '../../util/color.ts';",
+    "import type { Feature, FeatureCollection, Properties } from '../../util/geojson.ts';",
     "import type { Engine } from '../wasm/isard_webgpu.js';",
-    "import type { FeatureRows } from './columns.ts';",
+    "import type { FeatureRows } from '../../data/columns.ts';",
     'import {',
     '  convertValue,',
     '  engineArrays,',
@@ -402,7 +403,7 @@ const featuresFile = (
     '  rowsOf,',
     '  type Size,',
     '  type Styled,',
-    "} from './features.ts';",
+    "} from '../../data/features.ts';",
     '',
     ...interfaces(api, here),
     ...styleFunctions(here),
@@ -414,14 +415,14 @@ const featuresFile = (
 /** The tables of every declared feature layer, whatever its trade: their types, descriptions, handles, the keys of a
  * change, `map.add`'s dispatch */
 const featureTablesFile = (layers: FeatureLayer[]): string => {
-  const modules = [...new Set(layers.map((l) => l.file ?? 'data/features.api.ts'))].sort();
+  const modules = [...new Set(layers.map((l) => l.file ?? 'data/features.ts'))].sort();
   const typeImports = modules.map((module) => {
     const names = layers
-      .filter((l) => (l.file ?? 'data/features.api.ts') === module)
+      .filter((l) => (l.file ?? 'data/features.ts') === module)
       .flatMap((l) => [l.layer, l.options.name])
       .sort();
 
-    return `import type { ${names.join(', ')} } from '${importsFrom(FEATURE_TABLES)(module)}';`;
+    return `import type { ${names.join(', ')} } from '${relativeImport(FEATURE_TABLES, `${GENERATED}/${module}`)}';`;
   });
 
   return joined([
@@ -430,13 +431,13 @@ const featureTablesFile = (layers: FeatureLayer[]): string => {
     " * bindings' keys */",
     '',
     ...typeImports,
-    "import type { Properties } from '../util/geojson.ts';",
+    "import type { Properties } from '../../util/geojson.ts';",
     '',
     ...tables(layers),
   ]);
 };
 
-const DESCRIPTIONS = `${T}/map/layer-descriptions.api.ts`;
+const DESCRIPTIONS = `${GENERATED}/map/layer-descriptions.ts`;
 
 /** A set of keys written out */
 const keySet = (keys: string[]): string =>
@@ -456,7 +457,7 @@ const ownTable = (own: OwnKey[]): string => `{ ${own.map((o) => `${o.key}: ${own
 
 /**
  * The layers a map's description names (`{ type, …options }`), by type: the declared feature layers, the declared map
- * layers (`description`), the hand-written layers (`map/layer-descriptions.hand-written.ts`); `map.add`'s dispatch, and
+ * layers (`description`), the hand-written layers (`map/layer-descriptions.ts`); `map.add`'s dispatch, and
  * the keys the bindings and `map.setSpec` compare: those `setStyle` takes, those taken at creation only, those a setter
  * of the layer's own takes
  */
@@ -490,16 +491,16 @@ const descriptionsFile = (features: FeatureLayer[], mapLayers: MapLayer[]): stri
     ...modules.map((module) => {
       const names = [...new Set(described.filter((d) => d.layer.file === module).map((d) => d.options))].sort();
 
-      return `import type { ${names.join(', ')} } from '${fromHere(module)}';`;
+      return `import type { ${names.join(', ')} } from '${fromHere(`generated/${module}`)}';`;
     }),
-    "import type { Layer } from '../layers/layers.ts';",
-    "import type { GeoMap } from '../map.ts';",
-    "import { addFeatureLayer, type FeatureLayerSpec, isFeatureLayerSpec } from './feature-layers.api.ts';",
+    "import type { Layer } from '../../layers/layers.ts';",
+    "import type { GeoMap } from '../../map.ts';",
+    "import { addFeatureLayer, type FeatureLayerSpec, isFeatureLayerSpec } from './feature-layers.ts';",
     'import {',
     '  addHandWritten,',
     '  HAND_WRITTEN_STYLE_KEYS,',
     '  type HandWrittenLayerSpec,',
-    "} from './layer-descriptions.hand-written.ts';",
+    "} from '../../map/layer-descriptions.ts';",
     '',
     '/** A layer by its type and the options of its `add…` method (`GeoMap.add`) */',
     'export type LayerSpec<P = Record<string, unknown>> =',
@@ -561,7 +562,7 @@ const typeImport = (names: string[], module: string): string => {
 
 /** A feature layer's own file (`file`): its style and options, their defaults, its class over its hand-written base */
 const ownFeatureLayerFile = (api: Api, model: Model, layer: FeatureLayer, imports: Record<string, string>): string => {
-  const path = `${T}/${layer.file}`;
+  const path = `${GENERATED}/${layer.file}`;
   const fromHere = importsFrom(path);
   const body = joined([...interfaces(api, [layer], false), ...styleFunctions([layer]), ...ownBaseClass(layer)]);
   // The shared modules' names the body uses, each imported only if used (`type` for a type)
@@ -582,11 +583,11 @@ const ownFeatureLayerFile = (api: Api, model: Model, layer: FeatureLayer, import
     '',
     ...dependencyImports(imports, path, [layer]),
     ...otherFileImports(path, declaredTypes(api, model), body),
-    ...used(['FEATURE_DEFAULTS', 'type FeatureLayerStyle'], 'data/features.api.ts'),
+    ...used(['FEATURE_DEFAULTS', 'type FeatureLayerStyle'], 'generated/data/features.ts'),
     ...used(['type FeatureData', 'type Filter', 'type Position', 'type Size', 'type Styled'], 'data/features.ts'),
     ...used(['type Feature', 'type Properties'], 'util/geojson.ts'),
     ...layer.types.map(({ module, names }) => typeImport(names, fromHere(module))),
-    `import { ${layer.classBase} } from '${layer.converters}';`,
+    `import { ${layer.classBase} } from '${fromHere(layer.converters ?? '')}';`,
     '',
     body,
   ]);
@@ -627,7 +628,7 @@ const argumentsOf = (type: string): string => /<.*>$/.exec(type)?.[0] ?? '';
  * `remove`), and the function adding its layers to the map, each with its ready-made options
  */
 const layerGroupFile = (api: Api, group: LayerGroup): string => {
-  const path = `${T}/${group.file}`;
+  const path = `${GENERATED}/${group.file}`;
   const generics = group.generics ? `<${group.generics}>` : '';
   const used = typeArguments(group.generics);
   const names = group.layers.map((l) => l.name);
@@ -653,7 +654,7 @@ const layerGroupFile = (api: Api, group: LayerGroup): string => {
     `import type { GeoMap } from '${importsFrom(path)('map.ts')}';`,
     ...(group.placement ? [`import type { Placement } from '${importsFrom(path)('types.ts')}';`] : []),
     ...group.types.map(({ module, names: types }) => typeImport(types, importsFrom(path)(module))),
-    ...(group.prepare ? [`import { ${group.prepare} } from '${group.converters}';`] : []),
+    ...(group.prepare ? [`import { ${group.prepare} } from '${importsFrom(path)(group.converters ?? '')}';`] : []),
     '',
     ...groupOptions(api, group),
     '',
@@ -824,13 +825,38 @@ const waitingSetter = (s: LayerSetting, wait: LayerWait): string[] => [
 const settingMembers = (s: LayerSetting, on = 'this.host'): string[] =>
   s.wait ? waitingSetter(s, s.wait) : plainSettingMembers(s, on);
 
+/** What leaves a setter given what is kept already: nothing sent, no frame. A value that is not a number nor a boolean
+ * may hold something else than when it was given: sent again */
+const sameValue = (s: LayerSetting): string[] => {
+  if (s.merge) return [`    if (this.unchanged(this.${s.name}, ${s.param})) return;`];
+  if (s.more.length > 0 || !['boolean', 'number'].includes(s.type)) return [];
+
+  return [`    if (${s.param} === this.${s.name}) return;`];
+};
+
 const plainSettingMembers = (s: LayerSetting, on: string): string[] => [
   tsDoc(s.doc, '  '),
   `  ${s.setter}(${[`${s.param}: ${s.merge ? `Partial<${s.type}>` : s.type}`, ...s.more.map((m) => `${m.name} = ${m.default}`)].join(', ')}): void {`,
   ...told(s.check, s.merge ? `{ ...this.${s.name}, ...${s.param} }` : s.param, on),
-  `    this.${s.name} = ${s.merge ? `{ ...this.${s.name}, ...${s.param} }` : s.param};`,
-  ...s.more.map((m) => `    this.${m.name} = ${m.name};`),
-  `    if (this.id >= 0) ${sent(s, 'this.map.engine', 'this.id', settingValues(s))};`,
+  ...sameValue(s),
+  ...(s.merge
+    ? [
+        `    const before = this.${s.name};`,
+        '',
+        `    this.${s.name} = { ...before, ...${s.param} };`,
+        '    try {',
+        `      if (this.id >= 0) ${sent(s, 'this.map.engine', 'this.id', settingValues(s))};`,
+        '    } catch (error) {',
+        '      // Refused: the one drawn stays',
+        `      this.${s.name} = before;`,
+        '      throw error;',
+        '    }',
+      ]
+    : [
+        `    this.${s.name} = ${s.param};`,
+        ...s.more.map((m) => `    this.${m.name} = ${m.name};`),
+        `    if (this.id >= 0) ${sent(s, 'this.map.engine', 'this.id', settingValues(s))};`,
+      ]),
   ...told(s.companion, `this.${s.name}`, on),
   '    this.map.requestRender();',
   '  }',
@@ -900,6 +926,7 @@ const keyedPropertyMembers = (k: LayerKeyed): string[] => [
   tsDoc(k.doc, '  '),
   `  ${k.setter}(layer: string, name: string, value: Json): void {`,
   '    this.checkStyleLayer(layer);',
+  `    if (this.unchanged(this.${k.group}.get(layer) ?? {}, { [name]: value })) return;`,
   `    this.${k.group}.set(layer, { ...this.${k.group}.get(layer), [name]: value });`,
   '    this.propertiesChanged();',
   `    if (this.styleSent()) this.map.engine.${k.engine}(this.id, layer, name, JSON.stringify(value));`,
@@ -997,14 +1024,14 @@ const vectorsFile = (api: Api, layers: LayerClass[], imports: Record<string, str
     '/** The layers made by another object than the map, declared in Rust: their options, their companions, their class',
     ' * over its hand-written base (`vectors.ts`) */',
     '',
-    "import type { Tiles3dLayer, Tiles3dOptions } from '../city/tiles3d.api.ts';",
+    "import type { Tiles3dLayer, Tiles3dOptions } from '../city/tiles3d.ts';",
     ...dependencyImports(imports, VECTORS, layers),
-    "import { sendDrape } from '../layers/layers.ts';",
-    "import type { Json, StyleLayer } from '../style/style.ts';",
-    "import type { RoofMode } from '../types.api.ts';",
-    "import type { Drape, Placement } from '../types.ts';",
+    "import { sendDrape } from '../../layers/layers.ts';",
+    "import type { Json, StyleLayer } from '../../style/style.ts';",
+    "import type { RoofMode } from '../types.ts';",
+    "import type { Drape, Placement } from '../../types.ts';",
     "import type { Engine } from '../wasm/isard_webgpu.js';",
-    `import { ${layers.map((l) => `${l.name}Base`).join(', ')} } from './vectors.ts';`,
+    `import { ${layers.map((l) => `${l.name}Base`).join(', ')} } from '../../cartography/vectors.ts';`,
     '',
     ...layers.flatMap((layer) => [
       tsDoc(layer.options.doc),
@@ -1141,9 +1168,9 @@ const mapLayerImports = (
     ...(/\bFeature\b/.test(typesUsed) ? [`import type { Feature } from '${fromHere('util/geojson.ts')}';`] : []),
     ...otherFileImports(path, declaredTypes(api, model), typesUsed),
     ...layer.types.map(({ module, names }) => typeImport(names, fromHere(module))),
-    `import type { Engine } from '${fromHere('wasm/isard_webgpu.js')}';`,
+    `import type { Engine } from '${fromHere('generated/wasm/isard_webgpu.js')}';`,
     // The converters' module, when the layer has a base or a converter
-    ...(fromConverters.length ? [`import { ${fromConverters.join(', ')} } from '${layer.converters}';`] : []),
+    ...(fromConverters.length ? [`import { ${fromConverters.join(', ')} } from '${fromHere(layer.converters)}';`] : []),
   ];
 };
 
@@ -1216,6 +1243,14 @@ const queryMembers = (q: LayerQuery): string[] => {
 const mapLayerCreation = (layer: MapLayer): string[] => {
   // The values of its creation: made by its base each time (`values`), or kept from its options
   const creationOf = layer.values ? 'values' : 'this.creation';
+  const sends = [
+    ...layer.entries.flatMap((e) => [
+      `this.${e.name}.forEach((value, name) => {`,
+      `  ${e.convert}(engine, id, name, value);`,
+      '});',
+    ]),
+    ...layer.settings.filter((s) => s.created.length === 0).map((s) => sentOnCreation(s, 'engine', 'id')),
+  ];
 
   return [
     '  /** @internal Added to the engine with the values of its creation, then its settings */',
@@ -1223,14 +1258,9 @@ const mapLayerCreation = (layer: MapLayer): string[] => {
     ...(layer.values ? [`    const values = this.${layer.values}();`] : []),
     `    const id = engine.${layer.add.name}(${layer.creation.map((value) => creationValue(value, creationOf)).join(', ')});`,
     '',
-    ...layer.entries.flatMap((e) => [
-      `    this.${e.name}.forEach((value, name) => {`,
-      `      ${e.convert}(engine, id, name, value);`,
-      '    });',
-    ]),
-    ...layer.settings.filter((s) => s.created.length === 0).map((s) => `    ${sentOnCreation(s, 'engine', 'id')}`),
-    '',
-    '    return id;',
+    ...(sends.length > 0
+      ? ['    return this.withSettings(engine, id, () => {', ...sends.map((line) => `      ${line}`), '    });']
+      : ['    return id;']),
     '  }',
     ...(layer.settings.some((s) => s.relink)
       ? [
@@ -1250,7 +1280,7 @@ const mapLayerFile = (api: Api, model: Model, layer: MapLayer, imports: Record<s
     `// ${HEADER}`,
     '/** A layer the map adds, declared in Rust: its options and its class, its settings kept and sent to the engine */',
     '',
-    ...mapLayerImports(api, model, layer, imports, `${T}/${layer.file}`),
+    ...mapLayerImports(api, model, layer, imports, `${GENERATED}/${layer.file}`),
     '',
     ...mapLayerOptions(layer).flatMap((options) => mapLayerOptionsInterface(api, options)),
     ...layer.presets.flatMap((preset) => presetOf(preset, layer.options.name)),
@@ -1319,15 +1349,16 @@ const sceneObjectFile = (api: Api, object: SceneObject): string => {
   const converters = settings.flatMap((s) => s.convert ?? []);
   const creationArgs = creation.map((c) => `this.options.${c.name}${c.default ? ` ?? ${c.default}` : ''}`);
   const sentTo = (s: LayerSetting, engine: string): string => sent(s, engine, 'this.#id', `this.#${s.name}`);
+  const fromHere = importsFrom(`${GENERATED}/${object.file}`);
 
   return joined([
     `// ${HEADER}`,
     '/** What the map draws besides its layers, declared in Rust: its options and its class, its settings kept and sent to',
     ' * the engine, to each new one too */',
     '',
-    ...(converters.length ? [`import { ${converters.join(', ')} } from '${object.converters}';`] : []),
-    `import type { Engine } from '${importsFrom(`${T}/${object.file}`)('./wasm/isard_webgpu.js')}';`,
-    `import type { InScene, SceneHost } from '${importsFrom(`${T}/${object.file}`)('./map/in-scene.ts')}';`,
+    ...(converters.length ? [`import { ${converters.join(', ')} } from '${fromHere(object.converters)}';`] : []),
+    `import type { Engine } from '${fromHere('generated/wasm/isard_webgpu.js')}';`,
+    `import type { InScene, SceneHost } from '${fromHere('map/in-scene.ts')}';`,
     '',
     tsDoc(options.doc),
     `export interface ${options.name} {`,
@@ -1477,7 +1508,7 @@ const mapMethodCall = (m: MapMethod): string => {
 const readingsImport = (methods: MapMethod[]): string[] => {
   const readings = [...new Set(methods.flatMap((m) => (m.convert ? [m.convert] : [])))].sort();
 
-  return readings.length ? [`import { ${readings.join(', ')} } from './map/readings.ts';`] : [];
+  return readings.length ? [`import { ${readings.join(', ')} } from '../map/readings.ts';`] : [];
 };
 
 /** GeoMap's methods that are one call each (its camera's to the engine, its time's to the map module's object, its
@@ -1638,37 +1669,38 @@ const mapFile = (model: Model, imports: Record<string, string>): string => {
       .filter((l) => !l.file)
       .flatMap((l) => [`  ${l.layer},`, `  type ${l.options.name},`])
       .sort(),
-    "} from './data/features.api.ts';",
+    "} from './data/features.ts';",
     ...layers.filter((l) => l.file).map((l) => `import { ${l.layer}, type ${l.options.name} } from './${l.file}';`),
-    "import type { Layer } from './layers/layers.ts';",
+    "import type { Layer } from '../layers/layers.ts';",
     // Each map layer's class and options, and the converters of its other methods' options (`adds`)
     ...model.mapLayers.flatMap((l) => {
       const types = [l.options, ...l.adds.map((a) => a.options)].map((o) => `type ${o.name}`);
       const converters = l.adds.map((a) => a.convert);
-      const fromConverters = `./${join(dirname(l.file), l.converters)}`;
 
       return [
         `import { ${[l.name, ...types].join(', ')} } from './${l.file}';`,
-        ...(converters.length ? [`import { ${converters.join(', ')} } from '${fromConverters}';`] : []),
+        ...(converters.length ? [`import { ${converters.join(', ')} } from '../${l.converters}';`] : []),
       ];
     }),
     ...model.sceneObjects.map((o) => `import { ${o.name}, type ${o.options.name} } from './${o.file}';`),
-    ...(model.sceneObjects.length ? ["import type { InScene, SceneHost } from './map/in-scene.ts';"] : []),
+    ...(model.sceneObjects.length ? ["import type { InScene, SceneHost } from '../map/in-scene.ts';"] : []),
     ...new Set(
-      model.mapMethods.filter((m) => m.on === 'function').map((m) => `import { ${m.call} } from './${m.from}';`),
+      model.mapMethods.filter((m) => m.on === 'function').map((m) => `import { ${m.call} } from '../${m.from}';`),
     ),
-    ...new Set(model.mapMethods.filter((m) => m.kept && m.args).map((m) => `import { ${m.args} } from './${m.from}';`)),
+    ...new Set(
+      model.mapMethods.filter((m) => m.kept && m.args).map((m) => `import { ${m.args} } from '../${m.from}';`),
+    ),
     ...(model.mapMethods.some((m) => m.kept) || model.settings.some((s) => keepsCopy(model.api, s))
-      ? ["import { keptCopy } from './map/kept.ts';"]
+      ? ["import { keptCopy } from '../map/kept.ts';"]
       : []),
     // The classes the functions' results name, from wasm-facade.toml's [imports]
     ...returnedImports(model, imports),
     ...dependencyImports(imports, MAP, layers),
-    `import { ${[...converters, 'type Settings'].join(', ')} } from './settings.ts';`,
+    `import { ${[...converters, 'type Settings'].join(', ')} } from '../settings.ts';`,
     ...readingsImport(model.mapMethods),
-    ...(/\bLonLat\b/.test(body) ? ["import type { LonLat } from './geodesy/lon-lat.ts';"] : []),
-    ...(/\bProperties\b/.test(body) ? ["import type { Properties } from './util/geojson.ts';"] : []),
-    `import type { ${objects.join(', ')} } from './types.api.ts';`,
+    ...(/\bLonLat\b/.test(body) ? ["import type { LonLat } from '../geodesy/lon-lat.ts';"] : []),
+    ...(/\bProperties\b/.test(body) ? ["import type { Properties } from '../util/geojson.ts';"] : []),
+    `import type { ${objects.join(', ')} } from './types.ts';`,
     "import type { MapModel } from './wasm/isard_map.js';",
     "import type { Engine } from './wasm/isard_webgpu.js';",
     '',
@@ -1724,9 +1756,9 @@ const liveOptionsFile = (settings: Setting[], methods: MapMethod[]): string =>
     `// ${HEADER}`,
     "/** The settings' options a map takes again after its creation (`map/live-options.ts` takes them in) */",
     '',
-    "import type { GeoMap } from '../map.ts';",
-    "import type { GeoMapOptions } from '../types.ts';",
-    "import type { GeoMapSettings } from '../types.api.ts';",
+    "import type { GeoMap } from '../../map.ts';",
+    "import type { GeoMapOptions } from '../../types.ts';",
+    "import type { GeoMapSettings } from '../types.ts';",
     '',
     'export const LIVE_SETTINGS: { [K in keyof GeoMapSettings]: (map: GeoMap, options: GeoMapOptions) => void } = {',
     ...settings.map((s) => liveSetting(s)),
@@ -1761,7 +1793,7 @@ const interfaceOf = (api: Api, declared: Interface): string[] => {
   const fields = declared.fields ?? [];
   const tag = tagOf(api, declared);
   const generics = text(declared.api.generics);
-  // A flattened struct is extended: as its `ts` says where it is not taken whole (`Partial<Camera>`)
+  // A flattened struct is extended: as its `ts` says where it is not taken whole (`CameraTarget`)
   const parents = fields.filter((f) => f.api.flatten).map((f) => text(f.api.ts) ?? f.type);
   // A field `internal` is the page's to the engine (a COG source's loader), not the user's
   const own = fields.filter((f) => !f.api.flatten && f.api.internal !== true);
@@ -1856,16 +1888,16 @@ const unionOf = (api: Api, declared: Declared): string => {
 
 /** The hand-written types the objects' fields and the unions name (their `ts`), and where they come from */
 const HAND_WRITTEN_TYPES: Record<string, string> = {
-  LonLat: './geodesy/lon-lat.ts',
-  CrsLike: './geodesy/geodesy.api.ts',
-  Geometry: './util/geojson.ts',
-  Feature: './util/geojson.ts',
-  FeatureData: './util/geojson.ts',
-  Properties: './util/geojson.ts',
-  GeoArrowTable: './data/geoarrow.ts',
-  Ramp: './util/color.ts',
-  Size: './data/features.ts',
-  TileMatrixSet: './services/services.api.ts',
+  LonLat: 'geodesy/lon-lat.ts',
+  CrsLike: 'generated/geodesy/geodesy.ts',
+  Geometry: 'util/geojson.ts',
+  Feature: 'util/geojson.ts',
+  FeatureData: 'util/geojson.ts',
+  Properties: 'util/geojson.ts',
+  GeoArrowTable: 'data/geoarrow.ts',
+  Ramp: 'util/color.ts',
+  Size: 'data/features.ts',
+  TileMatrixSet: 'generated/services/services.ts',
 };
 
 /** The imports, from the file `from`, of the hand-written types the objects' fields and the unions name, one line per
@@ -1892,12 +1924,13 @@ const handWrittenImports = (
   return [...byPath].map(([path, names]) => `import type { ${names.join(', ')} } from '${importsFrom(from)(path)}';`);
 };
 
-/** The file a declared type is written in (`file`: one a worker reads without the map's types), else `types.api.ts` */
-const TYPES = `${T}/types.api.ts`;
+/** The file a declared type is written in (`file`: one a worker reads without the map's types), else
+ * `generated/types.ts` */
+const TYPES = `${GENERATED}/types.ts`;
 const fileOf = (declared: Declared): string => {
   const file = text(declared.api.file);
 
-  return file ? `${T}/${file}` : TYPES;
+  return file ? `${GENERATED}/${file}` : TYPES;
 };
 
 /** A named union as a type: its type parameters (`generics`), its variants */
@@ -2091,13 +2124,13 @@ interface KnownStyles {
 const key = (name: string): string => (/^[A-Za-z_$][\w$]*$/.test(name) ? name : `'${name}'`);
 
 /**
- * The SDK's constants of the known vector styles (`cartography/vectortiles/styles.api.ts`): their credits, the styles
- * by group, the vector basemaps by name and `styleAttribution`, from the data file the Rust reads too
+ * The SDK's constants of the known vector styles (`generated/cartography/vectortiles/styles.ts`): their credits, the
+ * styles by group, the vector basemaps by name and `styleAttribution`, from the data file the Rust reads too
  */
 const stylesFile = (known: KnownStyles): string =>
   joined([
     `// Made by \`bun run api\` from ${KNOWN_STYLES}: not to edit`,
-    "import type { Style } from '../../style/style.ts';",
+    "import type { Style } from '../../../style/style.ts';",
     '',
     ...Object.entries(known.credits).flatMap(([name, { doc, html }]) => [
       tsDoc(doc),
@@ -2139,19 +2172,22 @@ export const typescript: Target = {
       { path: DESCRIPTIONS, text: descriptionsFile(model.featureLayers, model.mapLayers) },
       ...model.featureLayers
         .filter((l) => l.file)
-        .map((l) => ({ path: `${T}/${l.file}`, text: ownFeatureLayerFile(api, model, l, config.imports) })),
+        .map((l) => ({ path: `${GENERATED}/${l.file}`, text: ownFeatureLayerFile(api, model, l, config.imports) })),
       { path: MAP, text: mapFile(model, config.imports) },
-      { path: `${T}/map/live-options.api.ts`, text: liveOptionsFile(model.settings, model.mapMethods) },
+      { path: `${GENERATED}/map/live-options.ts`, text: liveOptionsFile(model.settings, model.mapMethods) },
       { path: TYPES, text: typesFile(api, model) },
       ...ownTypeFiles(api, model),
       { path: STYLES, text: stylesFile(known) },
       ...model.mapLayers.map((layer) => ({
-        path: `${T}/${layer.file}`,
+        path: `${GENERATED}/${layer.file}`,
         text: mapLayerFile(api, model, layer, config.imports),
       })),
-      ...model.sceneObjects.map((object) => ({ path: `${T}/${object.file}`, text: sceneObjectFile(api, object) })),
+      ...model.sceneObjects.map((object) => ({
+        path: `${GENERATED}/${object.file}`,
+        text: sceneObjectFile(api, object),
+      })),
       ...(model.layers.length ? [{ path: VECTORS, text: vectorsFile(api, model.layers, config.imports) }] : []),
-      ...model.layerGroups.map((group) => ({ path: `${T}/${group.file}`, text: layerGroupFile(api, group) })),
+      ...model.layerGroups.map((group) => ({ path: `${GENERATED}/${group.file}`, text: layerGroupFile(api, group) })),
     ];
   },
 };

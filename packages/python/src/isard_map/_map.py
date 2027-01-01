@@ -11,7 +11,7 @@ import anywidget
 import traitlets
 
 from ._data import camel, options, plain, to_geojson
-from ._js import JsObject, names_page_object, to_js
+from ._js import JsObject, names_page_object, refuse_ids_of, to_js
 from ._map_api import MapApi
 from ._replay import Replay
 
@@ -146,6 +146,7 @@ class Map(MapApi, anywidget.AnyWidget):
         access: str | None = None,
     ) -> JsObject:
         then = kwargs.pop("then", None)
+        refuse_ids_of(self, method, [*args, kwargs])
         values = [to_js(self, a) for a in args]
         if kwargs:
             values.append(to_js(self, kwargs))
@@ -191,6 +192,7 @@ class Map(MapApi, anywidget.AnyWidget):
     def _call(self, method: str, *args: Any) -> None:
         self._ids += 1
         # Dates, isard's exports and the like as the page reads them (`set_sun(date=datetime(...))`)
+        refuse_ids_of(self, method, args)
         args = [to_js(self, a) for a in args if a is not None]
         self._post({"kind": "call", "id": self._ids, "method": method, "args": args})
 

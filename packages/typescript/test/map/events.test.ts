@@ -2,7 +2,7 @@
 import { describe, expect, mock, test } from 'bun:test';
 import { mapHarness } from '../shared/map-harness.ts';
 
-const { frames, reported, create } = await mapHarness();
+const { frames, reported, create, canvasOf } = await mapHarness();
 
 describe('events', () => {
   test('on returns the function that stops listening', async () => {
@@ -23,6 +23,40 @@ describe('events', () => {
     map.emit('render', { ms: 3 });
     expect(other).toHaveBeenCalledTimes(1);
     expect(seen).toEqual([1]);
+  });
+
+  test('an event the map does not have, or a listener that is none, is refused at the call', async () => {
+    const { map } = await create();
+    const on = map.on.bind(map) as unknown as (...args: unknown[]) => void;
+
+    expect(() => on('load', () => {})).toThrow('once GeoMap.create resolves');
+    expect(() => on('mousemove', () => {})).toThrow("'hover'");
+    expect(() => on('nothing', () => {})).toThrow("no event 'nothing'");
+    expect(() => on('click', 'my-layer', () => {})).toThrow('needs a function');
+  });
+
+  test('a canvas without a size (its container hidden) is given one CSS pixel, which the GPU takes', async () => {
+    const { map } = await create();
+    const canvas = canvasOf(map);
+
+    const resize = (width: number, height: number) => {
+      canvas.clientWidth = width;
+      canvas.clientHeight = height;
+      (map as unknown as { resize(): void }).resize();
+
+      return [canvas.width, canvas.height];
+    };
+
+    // At the page's pixel ratio of 2, the engine's own size, or its depth and its color would not match
+    expect(resize(0, 0)).toEqual([2, 2]);
+    expect(resize(300, 0)).toEqual([600, 2]);
+
+    const ratio = window.devicePixelRatio;
+
+    // A page zoomed out: less than half a pixel is one still
+    window.devicePixelRatio = 0.25;
+    expect(resize(0, 0)).toEqual([1, 1]);
+    window.devicePixelRatio = ratio;
   });
 
   test('a listener that throws is reported and does not stop the others', async () => {
@@ -47,6 +81,122 @@ describe('events', () => {
     map.on('idle', after);
     map.emit('idle', {});
     expect(after).not.toHaveBeenCalled();
+  });
+
+  test('a listener added while its event is told waits for the next one', async () => {
+    const { map } = await create();
+    const added = mock(() => {});
+
+    map.on('click', () => map.on('click', added));
+    map.emit('click', { point: [0, 0], lonLat: undefined });
+    expect(added).not.toHaveBeenCalled();
+    map.emit('click', { point: [0, 0], lonLat: undefined });
+    expect(added).toHaveBeenCalledTimes(1);
+  });
+
+  test("a layer added by an 'idle' listener is ready once drawn, not in that same 'idle'", async () => {
+    const { map } = await create();
+    const ready = mock(() => {});
+
+    frames.flush();
+
+    const off = map.on('idle', () => {
+      off();
+      map.addLines({ data: { type: 'FeatureCollection', features: [] } }).ready.then(ready);
+    });
+
+    // An idle map tells 'idle' again for who waits for it
+    void map.whenIdle();
+    frames.run();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(ready).not.toHaveBeenCalled();
+    frames.flush();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(ready).toHaveBeenCalledTimes(1);
+  });
+
+  (['movestart', 'move', 'moveend', 'render'] as const).forEach((type) => {
+    test(`what a '${type}' listener changes is drawn by one more frame, 'idle' told once after it`, async () => {
+      const { map, engine } = await create();
+
+      frames.flush();
+      map.setCamera({ zoom: 5 });
+      map.requestRender();
+
+      const told: string[] = [];
+      const drawn = () => engine.args('render').length;
+      const change = { drawnBefore: 0 };
+      const off = map.on(type, () => {
+        off();
+        change.drawnBefore = drawn();
+        map.requestRender();
+        told.push('changed');
+      });
+
+      map.on('idle', () => told.push('idle'));
+      while (change.drawnBefore === 0 && frames.pending > 0) frames.run();
+      expect(frames.pending).toBe(1);
+      expect(told).toEqual(['changed']);
+      frames.flush();
+      expect(drawn()).toBeGreaterThan(change.drawnBefore);
+      expect(told).toEqual(['changed', 'idle']);
+      expect(frames.pending).toBe(0);
+    });
+  });
+
+  test("a flight started by a 'moveend' listener goes on: a tour", async () => {
+    const { map, engine } = await create();
+
+    frames.flush();
+    map.setCamera({ zoom: 5 });
+    map.requestRender();
+
+    const off = map.on('moveend', () => {
+      off();
+      // What the engine does for `flyTo`: its flight set, a frame asked for
+      engine.flight = true;
+      map.requestRender();
+    });
+
+    // The move, its end, then the flight's frames
+    for (let i = 0; i < 5; i += 1) frames.run();
+    expect(frames.pending).toBe(1);
+    engine.flight = false;
+    frames.flush();
+    expect(frames.pending).toBe(0);
+  });
+
+  test("a map whose listener sets the same thing at each 'render' draws it once, then rests", async () => {
+    const { map, engine } = await create();
+    const layer = map.addLines({ data: { type: 'FeatureCollection', features: [] } });
+    const idle = mock(() => {});
+
+    frames.flush();
+    map.on('render', () => layer.setStyle({ opacity: 0.5 }));
+    map.on('idle', idle);
+
+    const before = engine.args('render').length;
+
+    map.requestRender();
+    frames.flush();
+    // The frame asked for, then the one that shows the opacity
+    expect(engine.args('render').length).toBe(before + 2);
+    expect(frames.pending).toBe(0);
+    expect(idle).toHaveBeenCalledTimes(1);
+  });
+
+  test("a map asked for a frame at each 'render' draws without end, as MapLibre's", async () => {
+    const { map } = await create();
+    const off = map.on('render', () => map.requestRender());
+
+    map.requestRender();
+    frames.flush(20);
+    expect(frames.pending).toBe(1);
+    off();
+    frames.flush();
+    expect(frames.pending).toBe(0);
   });
 
   test('movestart, move and moveend around a camera change; idle once settled', async () => {

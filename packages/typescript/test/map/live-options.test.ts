@@ -2,6 +2,7 @@
 import { expect, test } from 'bun:test';
 import { LIVE_OPTIONS } from '../../src/map/live-options.ts';
 import type { GeoMap } from '../../src/map.ts';
+import type { Gestures } from '../../src/types.ts';
 
 test('the hillshade changes the default basemap too, and a basemap taken away gives the default back', () => {
   const set: unknown[][] = [];
@@ -19,6 +20,16 @@ test('the hillshade changes the default basemap too, and a basemap taken away gi
   ]);
   // One function: a change of the two sets them once
   expect(LIVE_OPTIONS.basemap).toBe(LIVE_OPTIONS.hillshade);
+});
+
+test('gestures changed are set, those left out back to their defaults', () => {
+  const set: Gestures[] = [];
+  const map = { setGestures: (gestures: Gestures) => set.push(gestures) } as unknown as GeoMap;
+
+  LIVE_OPTIONS.gestures?.(map, { gestures: { doubleClickZoom: false } });
+  LIVE_OPTIONS.gestures?.(map, {});
+  expect(set.map((gestures) => gestures.doubleClickZoom)).toEqual([false, true]);
+  expect(set.map((gestures) => gestures.dragPan)).toEqual([true, true]);
 });
 
 test("a relief or a projection taken away gives its preset's back", () => {

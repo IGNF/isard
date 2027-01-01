@@ -1,7 +1,7 @@
 /** The fields of a flow layer read from an image (`GeoMap.flowFieldsFromImage`): decoded here, read by the engine */
 
+import type { FlowField, ImageFields } from '../generated/types.ts';
 import type { GeoMap } from '../map.ts';
-import type { FlowField, ImageFields } from '../types.api.ts';
 import { imagePixels } from '../util/image-pixels.ts';
 
 export const flowFieldsFromImage = async (

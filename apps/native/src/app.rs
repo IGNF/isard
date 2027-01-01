@@ -60,6 +60,7 @@ Usage: isard-native [options]
   --night                  the night (N toggles it)
   --size WxH               the window's size, CSS pixels (default 1280x800)
   --pixel-ratio R          device pixels per CSS pixel (default: the screen's)
+  --no-antialias           one sample a pixel, as the page's `antialias: false`
   --no-cache               every request to the network (the cache: the platform's cache folder, isard-native)
   --profile[=WAIT_S]       once loaded (15 s by default), the moves of `bun run profile`, their frame times
                            printed, then quits
@@ -112,12 +113,18 @@ enum Drawing {
 }
 
 /// What the command line asks for
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "one flag an option of the command line, each on its own"
+)]
 struct Options {
     view: View,
     basemap: Basemap,
     night: bool,
     size: (f64, f64),
     pixel_ratio: Option<f64>,
+    /// The frame multisampled (the page's `antialias` option)
+    antialias: bool,
     cache: bool,
     profile: Option<f64>,
     screenshot: Option<String>,
@@ -162,6 +169,7 @@ impl Options {
             night: false,
             size: SIZE,
             pixel_ratio: None,
+            antialias: true,
             cache: true,
             profile: None,
             screenshot: None,
@@ -224,6 +232,7 @@ impl Options {
                     );
                 }
                 "--pixel-ratio" => options.pixel_ratio = Some(positive(args.next(), "--pixel-ratio")?),
+                "--no-antialias" => options.antialias = false,
                 "--no-cache" => options.cache = false,
                 "--backend" => match args.next().as_deref() {
                     Some("wgpu") => options.backend = Drawing::Wgpu,
@@ -338,7 +347,12 @@ fn screenshot<B: NativeBackend>(options: &Options, path: &str) -> Result<(), Str
         (options.size.0 * ratio).round() as u32,
         (options.size.1 * ratio).round() as u32,
     );
-    let mut map = NativeMap::<B>::headless(size, ratio)?;
+    let mut map = NativeMap::new(
+        B::headless(size, options.antialias)?,
+        size,
+        ratio,
+        std::rc::Rc::new(|| {}),
+    );
 
     map.waits_for_labels = true;
     open::open(&mut map, options, &(Arc::new(|| {}) as Wake))?.finish(&mut map)?;
@@ -465,12 +479,13 @@ mod tests {
             "--zoom",
             "16.8",
             "--no-cache",
+            "--no-antialias",
         ])
         .expect("valid");
 
         assert_eq!(options.basemap, Basemap::Plan);
         assert_eq!((options.view.center, options.view.zoom), ([2.33, 48.87], 16.8));
-        assert!(!options.cache && options.profile.is_none());
+        assert!(!options.cache && !options.antialias && options.profile.is_none());
         assert_eq!(parse(&["--profile=20"]).expect("valid").profile, Some(20_000.0));
         assert_eq!(parse(&["--size", "800x600"]).expect("valid").size, (800.0, 600.0));
     }

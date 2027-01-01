@@ -6,7 +6,7 @@
 //! `TileMatrix` by `Matrix::from`).
 
 use isard_geodesy::body::Body;
-use isard_geodesy::crs::{epsg_code, is_geographic_epsg, is_north_first_epsg};
+use isard_geodesy::crs::{epsg_code, is_geographic_epsg, is_north_first};
 use serde::{Deserialize, Serialize};
 
 /// The size of a pixel by which WMTS turns scale denominators into resolutions, metres (OGC 07-057r7, 6.1)
@@ -75,12 +75,6 @@ pub struct TileMatrixSet {
     pub name: Option<String>,
 }
 
-/// Whether a CRS's corners are written latitude or northing first: as EPSG orders its axes when named by its code there
-/// (`CRS:84` and the IGN's `IGNF:WGS84G`, the same CRS, are longitude first)
-pub(super) fn north_first(crs: &str) -> bool {
-    crs.to_ascii_uppercase().contains("EPSG") && epsg_code(crs).is_some_and(is_north_first_epsg)
-}
-
 impl TileMatrix {
     /// A matrix of a WMTS in `crs`, its tiles 256 pixels and unbounded until set: its resolution from its scale
     /// denominator (in degrees for a geographic CRS), its origin from its top-left corner as the capabilities write it,
@@ -98,7 +92,7 @@ impl TileMatrix {
             id: id.to_owned(),
             resolution: scale_denominator * WMTS_PIXEL / unit,
             resolution_y: None,
-            origin: if north_first(crs) { [b, a] } else { [a, b] },
+            origin: if is_north_first(crs) { [b, a] } else { [a, b] },
             tile_width: TILE_SIZE,
             tile_height: TILE_SIZE,
             matrix_width: None,
@@ -127,7 +121,7 @@ impl TileMatrixSet {
             Some(axis) => {
                 ["lat", "latitude", "n", "north", "northing", "y"].contains(&axis.to_ascii_lowercase().as_str())
             }
-            None => north_first(&crs),
+            None => is_north_first(&crs),
         };
         let mut matrices = Vec::with_capacity(set.tile_matrices.len());
 

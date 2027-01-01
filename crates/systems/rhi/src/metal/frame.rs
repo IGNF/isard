@@ -11,13 +11,13 @@ use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2_metal::{
     MTLBlitCommandEncoder, MTLBuffer, MTLCommandBuffer, MTLCommandBufferStatus, MTLCommandEncoder, MTLCommandQueue,
-    MTLDevice, MTLDrawable, MTLOrigin, MTLPixelFormat, MTLResourceOptions, MTLSize, MTLTexture, MTLTextureType,
-    MTLTextureUsage,
+    MTLDevice, MTLDrawable, MTLGPUFamily, MTLOrigin, MTLPixelFormat, MTLResourceOptions, MTLSize, MTLStorageMode,
+    MTLTexture, MTLTextureType, MTLTextureUsage,
 };
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::VecDeque;
 
-/// Samples a pixel of the frame
+/// Samples a pixel of an antialiased frame
 const SAMPLES: u32 = 4;
 
 /// A window's frames' colors (a `CAMetalLayer`'s pixels)
@@ -47,29 +47,68 @@ pub enum Output<'f> {
     Drawable(&'f ProtocolObject<dyn MTLTexture>, &'f ProtocolObject<dyn MTLDrawable>),
 }
 
-/// The textures of the frames of a size
-struct FrameTextures {
+/// What a frame's pass draws into: its samples, resolved into the frame's picture (None: one a pixel, drawn into the
+/// picture itself), and its depth and stencil
+pub(super) struct DrawnInto {
+    pub(super) samples: Option<MetalTexture>,
+    pub(super) depth: MetalTexture,
+}
+
+/// The textures of the frames of a size, `samples` a pixel
+pub(super) struct FrameTextures {
+    device: Device,
+    color: MTLPixelFormat,
     size: (u32, u32),
-    samples: MetalTexture,
-    depth: MetalTexture,
+    samples: u32,
+    /// What a frame drawn in one pass draws into, let go after it: in the tiles' memory alone on an Apple GPU, where
+    /// nothing is held for it (<https://developer.apple.com/documentation/metal/mtlstoragemode/memoryless>)
+    let_go: OnceCell<DrawnInto>,
+    /// What a frame drawn in several passes draws into, stored from one to the next: made for the first such frame
+    /// (one whose parts are timed)
+    kept: OnceCell<DrawnInto>,
     /// The picture of a frame without a window, made for the first one
     target: OnceCell<MetalTexture>,
 }
 
 impl FrameTextures {
-    fn new(device: &Device, color: MTLPixelFormat, size: (u32, u32)) -> Self {
-        let made = |format| {
-            let kind = (format, MTLTextureType::Type2DMultisample, MTLTextureUsage::RenderTarget);
-
-            texture(device.metal(), kind, size, SAMPLES)
-        };
-
+    fn new(device: &Device, color: MTLPixelFormat, size: (u32, u32), samples: u32) -> Self {
         Self {
+            device: device.clone(),
+            color,
             size,
-            samples: made(color),
-            depth: made(DEPTH),
+            samples,
+            let_go: OnceCell::new(),
+            kept: OnceCell::new(),
             target: OnceCell::new(),
         }
+    }
+
+    /// What a pass of the frame draws into: `kept` for the frame's next pass, or let go after it
+    pub(super) fn drawn_into(&self, kept: bool) -> &DrawnInto {
+        // Only an Apple GPU has a memory of its tiles
+        let in_tiles = !kept && self.device.metal().supportsFamily(MTLGPUFamily::Apple1);
+        let storage = if in_tiles {
+            MTLStorageMode::Memoryless
+        } else {
+            MTLStorageMode::Private
+        };
+        let kind = if self.samples > 1 {
+            MTLTextureType::Type2DMultisample
+        } else {
+            MTLTextureType::Type2D
+        };
+        let made = |format| {
+            let kind = (format, kind, MTLTextureUsage::RenderTarget);
+
+            texture(self.device.metal(), kind, self.size, (self.samples, storage))
+        };
+
+        let textures = if kept { &self.kept } else { &self.let_go };
+
+        textures.get_or_init(|| DrawnInto {
+            samples: (self.samples > 1).then(|| made(self.color)),
+            depth: made(DEPTH),
+        })
     }
 }
 
@@ -86,6 +125,16 @@ impl Metal {
         Self::new(WINDOW_COLOR, size)
     }
 
+    /// The same, its frames `antialias`ed (as they are made) or drawn with one sample a pixel
+    #[must_use]
+    pub fn antialiased(mut self, antialias: bool) -> Self {
+        let samples = if antialias { SAMPLES } else { 1 };
+
+        self.textures = FrameTextures::new(&self.device, self.pipelines.frame, self.textures.size, samples);
+
+        self
+    }
+
     fn new(color: MTLPixelFormat, (width, height): (u32, u32)) -> Option<Self> {
         let device = Device::new()?;
         let queue = device.queue();
@@ -94,7 +143,7 @@ impl Metal {
             memory: Memory::new(&device, &queue),
             defaults: Defaults::new(device.metal())?,
             pipelines: MetalPipelines::new(device.clone(), color),
-            textures: FrameTextures::new(&device, color, (width.max(1), height.max(1))),
+            textures: FrameTextures::new(&device, color, (width.max(1), height.max(1)), SAMPLES),
             timing: Timing::default(),
             device,
             queue,
@@ -190,7 +239,12 @@ impl Metal {
         let usage = MTLTextureUsage::RenderTarget | MTLTextureUsage::ShaderRead;
         let kind = (self.pipelines.frame, MTLTextureType::Type2D, usage);
 
-        texture(self.device.metal(), kind, self.textures.size, 1)
+        texture(
+            self.device.metal(),
+            kind,
+            self.textures.size,
+            (1, MTLStorageMode::Private),
+        )
     }
 }
 
@@ -212,12 +266,12 @@ impl Backend for Metal {
     }
 
     fn samples(&self) -> u32 {
-        SAMPLES
+        self.textures.samples
     }
 
     fn resize_frame(&mut self, size: (u32, u32)) {
         if size != self.textures.size && size.0 > 0 && size.1 > 0 {
-            self.textures = FrameTextures::new(&self.device, self.pipelines.frame, size);
+            self.textures = FrameTextures::new(&self.device, self.pipelines.frame, size, self.textures.samples);
         }
     }
 
@@ -241,8 +295,7 @@ impl Backend for Metal {
             Output::Drawable(texture, drawable) => (Retained::from(texture), Some(drawable)),
         };
         let frame = Frame {
-            samples: &self.textures.samples,
-            depth: &self.textures.depth,
+            textures: &self.textures,
             picture: output.clone(),
             output,
             drawable,
@@ -273,8 +326,7 @@ impl Backend for Metal {
 
 /// A frame begun: what its own pass draws into
 pub(super) struct Frame<'f> {
-    pub(super) samples: &'f MetalTexture,
-    pub(super) depth: &'f MetalTexture,
+    pub(super) textures: &'f FrameTextures,
     /// What its samples are resolved into: its output, or an image the page's effects read
     pub(super) picture: MetalTexture,
     /// Where it goes
@@ -333,6 +385,51 @@ impl Timing {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::encode::{Commands, TimedPart};
+    use objc2_metal::MTLResource;
+
+    #[test]
+    fn a_frame_drawn_in_one_pass_holds_no_memory_for_its_samples() {
+        let Some(metal) = Metal::headless((256, 256)) else {
+            eprintln!("no Metal device");
+            return;
+        };
+        let apple = metal.device.metal().supportsFamily(MTLGPUFamily::Apple1);
+        let storage = |kept| {
+            let into = metal.textures.drawn_into(kept);
+
+            [into.samples.as_ref().expect("samples"), &into.depth].map(|texture| texture.storageMode())
+        };
+        let let_go = if apple {
+            MTLStorageMode::Memoryless
+        } else {
+            MTLStorageMode::Private
+        };
+
+        assert_eq!(storage(false), [let_go; 2]);
+        assert_eq!(storage(true), [MTLStorageMode::Private; 2], "stored for the next pass");
+    }
+
+    #[test]
+    fn a_frame_without_antialiasing_is_drawn_into_its_picture() {
+        let Some(metal) = Metal::headless((8, 8)).map(|metal| metal.antialiased(false)) else {
+            eprintln!("no Metal device");
+            return;
+        };
+
+        assert_eq!(metal.samples(), 1);
+        // In one pass, then in two
+        for timed in [None, Some(TimedPart { kind: 0, item: None })] {
+            let mut commands = metal.begin(Output::Target).unwrap().unwrap();
+
+            commands.frame_pass(Some([0.0, 0.0, 1.0, 1.0]), timed, |_| ()).unwrap();
+            if timed.is_some() {
+                commands.frame_pass(None, timed, |_| ()).unwrap();
+            }
+            metal.submit(commands).unwrap();
+            assert_eq!(metal.read_target().unwrap()[..4], [0, 0, 255, 255]);
+        }
+    }
 
     #[test]
     fn a_frame_is_measured_while_the_gpu_is_still_behind_on_the_next() {

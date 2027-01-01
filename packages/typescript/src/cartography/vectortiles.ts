@@ -12,58 +12,37 @@
  * (`VectorTilesContext`); the style's loading is in `vectortiles/style.ts`.
  */
 
-import { ExtrusionLayerBase } from '../city/extrusions.ts';
-import type { ModelLayer } from '../city/models.api.ts';
 import { newLayerKey, type TaskPool } from '../decoding/task-pool.ts';
 import type { TaskAsked } from '../decoding/tasks.ts';
+import type { SymbolLayer } from '../generated/cartography/symbols.ts';
+import { VectorLayer, type VectorsOptions } from '../generated/cartography/vectors.ts';
+import {
+  OPENFREEMAP_STYLES,
+  PLAN_STYLES,
+  styleAttribution,
+  VECTOR_BASEMAPS,
+} from '../generated/cartography/vectortiles/styles.ts';
+import type { ModelLayer } from '../generated/city/models.ts';
+import type {
+  FurnitureOptions,
+  LabelsOptions,
+  LampsOptions,
+  TreesOptions,
+  VectorTilesOptions,
+} from '../generated/types.ts';
 import type { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
-import type { Style, StyleLayer } from '../style/style.ts';
-import type { FurnitureOptions, LabelsOptions, LampsOptions, TreesOptions } from '../types.api.ts';
+import type { StyleLayer } from '../style/style.ts';
 import { decodeSheet } from './icons.ts';
-import type { SymbolLayer } from './symbols.api.ts';
-import { VectorLayer, type VectorsOptions } from './vectors.api.ts';
 import { VectorLayerBase } from './vectors.ts';
 import { VectorLayerCompanions } from './vectortiles/companions.ts';
 import type { PlacementLayers, VectorTilesContext } from './vectortiles/context.ts';
+import { BasemapLabels } from './vectortiles/labels.ts';
 import { furniture, lamps, trees } from './vectortiles/models.ts';
-import { keptLayers, type LoadedStyle, loadVectorStyle } from './vectortiles/style.ts';
-import { OPENFREEMAP_STYLES, PLAN_STYLES, styleAttribution, VECTOR_BASEMAPS } from './vectortiles/styles.api.ts';
-
-/** Which of the style's symbol layers `layers`, the application's function, keeps (`keptLayers`). Its failure is
- * reported here */
-const labelsKept = (all: readonly StyleLayer[], layers: (layer: StyleLayer) => boolean): Uint8Array => {
-  try {
-    return keptLayers(all, (l) => l.type === 'symbol' && layers(l));
-  } catch (error) {
-    console.warn("isard: a symbol layer's style", error);
-    throw error;
-  }
-};
+import { type LoadedStyle, loadVectorStyle } from './vectortiles/style.ts';
 
 // The names the package and its tests import from here, now made in `vectortiles/`
 export { OPENFREEMAP_STYLES, PLAN_STYLES, styleAttribution, VECTOR_BASEMAPS };
-
-/** Whether a layer of the basemap raises its buildings: its extrusions, or a style layer `fill-extrusion` of its
- * vectors shown */
-const raisesBuildings = (layer: Layer): boolean =>
-  layer instanceof ExtrusionLayerBase ||
-  (layer instanceof VectorLayerBase &&
-    layer.getStyle().layers.some((l) => l.type === 'fill-extrusion' && l.layout?.visibility !== 'none'));
-
-export interface VectorTilesOptions {
-  /** A style URL or object (default OpenFreeMap's Positron) */
-  style?: string | Style;
-  /** Workers preparing the tiles (default cores - 1, 1 to 4). The vector tiles of a map share its workers (and the
-   * source tiles they keep); another count gives these tiles workers of their own */
-  workers?: number;
-  /** Credits of the tiles, shown while its vector layers are on the map (default: OpenFreeMap's for its styles, the
-   * IGN's for PLAN.IGN's) */
-  attribution?: string;
-  /** @internal The style's `fill-extrusion` layers drawn as flat fills in their color: the map's
-   * basemap, a backdrop */
-  flatBuildings?: boolean;
-}
 
 export class VectorTiles {
   /** The pool its tasks run on */
@@ -80,6 +59,8 @@ export class VectorTiles {
   private readonly attribution: string | undefined;
   /** Its layers, removed with it */
   private readonly layers = new Set<Layer>();
+  /** Its layers are shown (`setVisible`), those it makes later too */
+  private visible: boolean;
   /** What its layers made in `vectortiles/` use of it */
   private readonly context: VectorTilesContext;
   /** The style once loaded, with its source resolved */
@@ -96,6 +77,7 @@ export class VectorTiles {
   ) {
     const { pool, own } = map.vectorTasks(options.workers);
 
+    this.visible = options.visible ?? true;
     this.pool = pool;
     this.ownPool = own;
     // The workers start and load the vector tiles module while the style downloads, not with the first tile
@@ -105,17 +87,22 @@ export class VectorTiles {
 
     this.attribution = options.attribution ?? styleAttribution(style);
 
-    const loaded = loadVectorStyle(style, options.flatBuildings ?? false);
+    // The map is not idle while it downloads: the engine, without a style, asks for no tile yet
+    const loaded = this.trackUntilRemoved(loadVectorStyle(style, options.flatBuildings ?? false));
 
     this.ready = loaded.then(({ engineStyle: _, ...said }) => said);
     // Reported once here; `ready`, the raster tiles and the labels fail with it
     this.ready.catch((error: unknown) => {
-      if (!this.destroyed) console.warn('isard: vector tiles', error);
+      if (this.destroyed) return;
+      map.failed(error, { url: typeof style === 'string' ? style : undefined }, (e) =>
+        console.warn('isard: vector tiles', e),
+      );
     });
     this.context = {
       map,
       ready: loaded,
       layers: this.layers,
+      labels: new Set(),
       iconPrefix: this.iconPrefix,
       destroyed: () => this.destroyed,
       newLayerKey: (task) => {
@@ -132,10 +119,26 @@ export class VectorTiles {
       runTileTask: (asked, signal, affinity) => this.runTileTask(asked, signal, affinity),
       broadcastPlacementLayers: (select) => this.broadcastPlacementLayers(select),
       addSprites: () => this.addSprites(),
+      trackUntilRemoved: (work) => this.trackUntilRemoved(work),
       stopWith: (layer, stop) => {
         this.stopWith(layer, stop);
       },
     };
+  }
+
+  /** `work` counted among what the map is loading, until it is done or these vector tiles are removed: the download goes
+   * on, and the map drawn without them does not wait for it */
+  private trackUntilRemoved<T>(work: Promise<T>): Promise<T> {
+    const removed = new Promise<void>((resolve) => {
+      const done = () => this.cleanup.delete(resolve);
+
+      this.cleanup.add(resolve);
+      work.then(done, done);
+    });
+
+    void this.map.track(Promise.race([work, removed]));
+
+    return work;
   }
 
   /** The style's sprites loaded, for the fill patterns and the icons, and given to the map's icons */
@@ -148,7 +151,7 @@ export class VectorTiles {
   private addSprites(): Promise<void> {
     if (!this.sprites || this.spritesMissing) {
       this.spritesMissing = false;
-      this.sprites = this.loadSprites();
+      this.sprites = this.trackUntilRemoved(this.loadSprites());
     }
 
     return this.sprites;
@@ -164,10 +167,37 @@ export class VectorTiles {
 
     if (this.destroyed) return;
     if (missing > 0) {
-      console.warn(`isard: ${missing} of the style's sprites not loaded, its icons and patterns missing`);
+      this.map.failed(
+        new Error(`isard: ${missing} of the style's sprites not loaded, its icons and patterns missing`),
+        {},
+        (e) => console.warn(e.message),
+      );
       this.spritesMissing = true;
     }
     this.map.icons.addSprites(this.iconPrefix, engineStyle);
+  }
+
+  /** Shows its layers or hides them all, those made later too: hidden, they ask for no new tile. A layer hidden by its
+   * own `setVisible` stays hidden when they are shown again. A raster layer masked by their polygons is still masked */
+  setVisible(visible: boolean): void {
+    this.visible = visible;
+    this.layers.forEach((layer) => {
+      // The layer of a raster's mask works for that raster, shown or hidden with it alone
+      if (!layer.worksFor || this.layers.has(layer.worksFor)) layer.setGroupVisible(visible);
+    });
+  }
+
+  getVisible(): boolean {
+    return this.visible;
+  }
+
+  /** A layer just made, hidden with the others if they are, and what is drawn with it */
+  private withVisibility<L extends Layer>(layer: L): L {
+    layer.group.forEach((made) => {
+      if (this.layers.has(made)) made.setGroupVisible(this.visible);
+    });
+
+    return layer;
   }
 
   /** Prefix of the names of its sprites' images among the map's icons */
@@ -175,11 +205,11 @@ export class VectorTiles {
     return `${this.namespace}/`;
   }
 
-  /** A task of one of its layers' tiles, on the worker of its source tile, counted among what the map is loading */
+  /** A task of one of its layers' tiles, on the worker of its source tile */
   private runTileTask(asked: TaskAsked, signal: AbortSignal, affinity: bigint | undefined) {
     if (this.destroyed) return Promise.reject(new DOMException('isard: vector tiles destroyed', 'AbortError'));
 
-    return this.map.track(this.pool.run(asked, signal, { affinity }));
+    return this.pool.run(asked, signal, { affinity });
   }
 
   /** Tells the workers the style layers `select` keeps and their source, for the tasks placing things on them */
@@ -206,7 +236,7 @@ export class VectorTiles {
    * 25000); at most `maxTiles` tiles (default 9) and `maxTrees` trees in each (default 30000).
    */
   trees(options: TreesOptions = {}): ModelLayer {
-    return trees(this.context, options);
+    return this.withVisibility(trees(this.context, options));
   }
 
   /**
@@ -216,7 +246,7 @@ export class VectorTiles {
    * them near the ground under the camera, fewer and fewer away from it, at most `maxInstances` drawn (default 15000).
    */
   lamps(options: LampsOptions = {}): ModelLayer {
-    return lamps(this.context, options);
+    return this.withVisibility(lamps(this.context, options));
   }
 
   /**
@@ -227,7 +257,7 @@ export class VectorTiles {
    * `companions`); removed with it
    */
   furniture(options: FurnitureOptions = {}): ModelLayer {
-    return furniture(this.context, options);
+    return this.withVisibility(furniture(this.context, options));
   }
 
   /**
@@ -251,7 +281,9 @@ export class VectorTiles {
    * a road, not its casing, a railway, a path or a tunnel).
    */
   vectors(options: VectorsOptions = {}): VectorLayer {
-    return this.map.placeLayer(new VectorLayer(this.map, this, options), options.before, this.attribution);
+    const layer = this.map.placeLayer(new VectorLayer(this.map, this, options), options.before, this.attribution);
+
+    return this.withVisibility(layer);
   }
 
   /** @internal What it does for vector layer `layer`: its tasks, its 3D buildings, its sprites */
@@ -265,96 +297,18 @@ export class VectorTiles {
    * tiles far away in a tilted view, with the few labels of their lower zoom; past the source's deepest level, cut from
    * its tiles there), the higher style layers placed first. It stays above the layers added after it unless one is
    * moved over it. The tiles of a `vectors()` layer of these tiles already on the map bring them, each tile cut once
-   * for both; else a layer of tiles of their own does.
+   * for both; else a layer of tiles of their own does. They stand on the roofs while these tiles show raised buildings,
+   * on the ground otherwise (`occluded`: always one or the other).
    */
   labels(options: LabelsOptions = {}): SymbolLayer {
-    const { map, context } = this;
-    const { layers = () => true } = options;
-    const symbols = map.addSymbols({ data: [] });
+    const symbols = this.map.addSymbols({ data: [] });
 
-    map.keepOnTop(symbols);
-    context.layers.add(symbols);
-
-    // Its icons from its sprites, given to the engine before its labels; with the buildings: a label in one
-    // stands on its roof
-    const ready = context.ready.then(async ({ style, engineStyle }) => {
-      const kept = labelsKept(style.layers, layers);
-
-      if (!context.destroyed() && engineStyle.showsIcons()) await context.addSprites();
-
-      return { kept, engineStyle };
-    });
-
-    // Reported by the style's `ready`, or by `labelsKept`
-    ready.catch(() => undefined);
-
-    /** A vector layer of these tiles already on the map, drawing their fills and lines: its tiles bring the labels too,
-     * each tile requested and cut once for both (as MapLibre's layers share their source's tiles) */
-    const host = [...context.layers].find(
-      (l): l is VectorLayerBase => l instanceof VectorLayerBase && !l.worksFor && !l.labelled && map.hasLayer(l),
+    this.map.keepOnTop(symbols);
+    this.context.labels.add(
+      new BasemapLabels(this.context, symbols, options, () => this.vectors({ layers: () => false })),
     );
-    /** The host has its labels (or will not): its tiles never waited for them, their fills and lines drawn while the
-     * labels' sprites load (as MapLibre's tiles are asked before the sprite is in) */
-    const given = () => {
-      if (host) host.labelsComing = false;
-    };
 
-    if (host) host.labelsComing = true;
-
-    /** The engine's vector tile layer whose tiles bring the labels: the host, or else one of their own, drawing none of
-     * the style's layers */
-    let tiles: VectorLayerBase | undefined;
-    /** Whether the labels stand on the roofs, as last sent */
-    let roofs: boolean | undefined;
-    /** The labels' style sent to the engine, again when the basemap's buildings are raised or no longer (its tiles then
-     * labelled again, on the roofs or on the ground) */
-    const follow = async () => {
-      const { kept, engineStyle } = await ready;
-      const others = [...context.layers].filter((l) => l !== symbols && l.worksFor !== symbols);
-
-      // Its vectors' style layers known first
-      await Promise.all(others.map((l) => (l instanceof VectorLayerBase ? l.styled : undefined)));
-
-      const raised = options.occluded ?? others.some(raisesBuildings);
-
-      // The labels may have been removed while the style loaded
-      if (context.destroyed() || !map.hasLayer(symbols) || raised === roofs) return;
-      roofs = raised;
-      symbols.setStyle({ occluded: raised });
-      if (!tiles && host && map.hasLayer(host)) {
-        tiles = host;
-      } else if (!tiles) {
-        tiles = this.vectors({ layers: () => false });
-        tiles.worksFor = symbols;
-      }
-      tiles.setLabels(engineStyle.labels(kept, raised), symbols, context.iconPrefix);
-    };
-    // The map not idle before its labels are given to its tiles (as MapLibre's waits for the style's sprite)
-    const refresh = () => {
-      map
-        .track(follow())
-        .catch(() => undefined)
-        .finally(given);
-    };
-    const off = map.on('moveend', refresh);
-
-    // The host removed, the labels keep: tiles of their own
-    host?.whenRemoved.push(() => {
-      given();
-      if (tiles !== host) return;
-      tiles = undefined;
-      roofs = undefined;
-      if (map.hasLayer(symbols)) refresh();
-    });
-    context.stopWith(symbols, () => {
-      off();
-      given();
-      if (tiles === host) host?.dropLabels();
-      else if (tiles && map.hasLayer(tiles)) tiles.remove();
-    });
-    refresh();
-
-    return symbols;
+    return this.withVisibility(symbols);
   }
 
   /** Calls `stop` when destroyed or once `layer` is removed, whichever comes first; a removed layer is kept no longer */

@@ -14,7 +14,7 @@ Why isard is built this way, against what other engines do, is in [the architect
 
 Nothing gets slower: no data path, frame or load, measured against `main` before a change merges (`bun run perf:main`, the
 first frame, `bun run profile` when a number moves; [Performance](../guide/performance)). A cost in bytes can be
-accepted on purpose, written down where the budget is raised (`scripts/build/size.ts`, its reason); a cost in time
+accepted on purpose, written down where the budget is raised (`scripts/build/modules.ts`, its reason); a cost in time
 cannot. A change that cannot keep its numbers is reported with them, not merged.
 
 **Why.** Speed and lightness are what isard is for: a map that stutters while dragged is a map nobody uses, whatever
@@ -23,8 +23,12 @@ frame by every user, and small losses accumulate unseen until a release is slow 
 Every other rule below is followed only in a form that costs no time: one implementation of the projections, say,
 was adopted because the batched calls were measured no slower ([The projections, once](#the-projections-once)).
 
-**What keeps it true.** The review measures every change of the drawing, the workers or the data path
-([Before merging](https://github.com/IGNF/isard/blob/main/CONTRIBUTING.md#before-merging-into-main)); the build fails
+**What keeps it true.** On a pull request that touches the Rust, the Performance workflow runs the crates' benchmarks on
+main and on the branch, on the same runner, and compares the tiles a view asks for and the draws of a small scene. It
+writes what differs in the job's summary, and blocks nothing: a shared runner is noisy. Frames, GPU time and loading need
+a real machine: whoever changes the drawing, the workers or the data path measures them there with `bun run perf:main`,
+and the review reads the numbers
+([Before merging](https://github.com/IGNF/isard/blob/main/CONTRIBUTING.md#before-merging-into-main)). The build fails
 when a WebAssembly module, the package's modules or a worker grows past its budget.
 
 ### 2. The crates follow the layers
@@ -33,7 +37,8 @@ Rust's crates are cut by layer, not by trade: **`isard-geodesy`**, **`isard-map`
 map's time, the order of its layers) and **`isard-layers`** (`crates/domain/layers`: the data the map displays, their
 state and what they prepare each frame), pure (no GPU, no browser, no I/O: their draws are lists, their GPU memory
 handles); **`isard-graphic-engine`** and **`isard-data`** (`crates/technique/`), which draw and hold features without
-knowing the trades; **`isard-rhi`** (`crates/systems/rhi`), the interface of the GPU and its backends, wgpu and Metal,
+knowing the trades' rules (the engine holds the shaders of a few, the viewshed's or the flows':
+[why](./decisions#shaders)); **`isard-rhi`** (`crates/systems/rhi`), the interface of the GPU and its backends, wgpu and Metal,
 on which the graphic engine's renderer draws the same lists and the same WGSL, the Metal one never depending on wgpu
 ([#529](https://github.com/IGNF/isard/issues/529)); **`isard-system`** (`crates/systems/system`), the ports to the rest
 of the outside (the clock, the tasks, the network, the images) and their implementations, a browser's and a native
@@ -47,13 +52,13 @@ A trade is a folder of `isard-layers`, and has a crate of its own for one of thr
   `services` asks a server one question and reads its answer. With `isard-widgets`, the logic of the controls, they are
   used without a layer, and `isard-layers` does not import the services nor the widgets;
 - it is **loaded separately**, so that only the maps that use it fetch its WebAssembly module: this makes a crate of
-  `bindings/` over `isard-layers`, never a crate of the trade.
+  `bindings/` over `isard-layers`, never a crate of the trade (`bindings/README.md`, "Adding a module").
 
 There are no small crates such as an `isard-networks`.
 
 The layers and the map are pure (no I/O either: their state and draws given what arrived, tested in milliseconds);
 what makes things arrive is their host, behind ports a browser or a native app implements. `scripts/lint/dependency-rule.ts`
-holds them to it (`PURE`). The pictures both renderers draw of the same scenes are the
+keeps the GPU and the browser out of them (`PURE`), `scripts/lint/crate-borders.ts` the files and the network. The pictures both renderers draw of the same scenes are the
 native application's tests (`apps/native/tests/`).
 
 An **application** (`apps/<name>`, `isard-native`) is a host, not a layer: it may depend on the layers, nothing
@@ -75,7 +80,8 @@ A WebAssembly module keeps its name when the crate that builds it changes: `isar
 gains.
 
 **What keeps it true.** `scripts/lint/dependency-rule.ts`, in `bun run lint` (rule 7), which also forbids the pure crates
-the applications; the size budgets, which fail the build when a module loaded on demand grows into the engine's.
+the applications; `scripts/lint/crate-borders.ts`, which fails on a layer or the map importing the services or the
+widgets; the size budgets, which fail the build when a module loaded on demand grows into the engine's.
 
 ### 3. The folders follow the trades, with the same names everywhere
 
@@ -106,14 +112,16 @@ lives in its trade's `worker/` folder, `cartography/worker/`, `city/worker/`, as
 plumbing (`decoding/`: the tasks' protocol, the page's pool, the worker's runner), the style expressions every layer evaluates
 (`style/`), the helpers (`util/`), the entry points at the root of `src/`. One more folder is the base because it
 belongs to no trade:
-`wasm/`, the bindings the build generates for every module. A file used by several trades goes to the base, or to
-`data/` when it is a format. In Rust, what every trade uses is mostly in crates of its own: the camera and the tiles in
-view (`crates/domain/map/src/camera/`), the reading of what `GeoMap.report` recorded
-(`crates/domain/map/src/report.rs`), and in `crates/technique/graphic-engine/src/` the tiles' loading (`streaming`),
-the raster tiles' pool and its page tables (`renderer/pages`: the ground's imagery, the relief and the draped layers
-share it), the draw list (`renderer/frame`) and picking (`renderer/picking`). In `isard-layers`, the base is
-`backdrop` (the sky and the body), `custom` (an application's own layer), `maplibre_style` (the style expressions) and
-`layered_map` (what assembles the trades' layers for a host: it imports them, none imports it).
+`generated/`, what the build generates: the classes and options declared in Rust, and every module's bindings (`wasm/`).
+A file used by several trades goes to the base, or to `data/` when it is a format. In Rust, what every trade uses is
+mostly in crates of its own: the camera and the tiles in view (`crates/domain/map/src/camera/`), the reading of what
+`GeoMap.report` recorded (`crates/domain/map/src/report.rs`), and in `crates/technique/graphic-engine/src/` the tiles'
+loading (`streaming`), the raster tiles' pool and its page tables (`renderer/pages`: the ground's imagery, the relief
+and the draped layers share it), the draw list (`renderer/frame`) and picking (`renderer/picking`). In `isard-layers`,
+the base is
+`backdrop` (the sky and the body), `custom` (an application's own layer), `maplibre_style` (the style expressions, the
+known styles), `tile_template` (the URL of a tile from its source's template) and `layered_map` (what assembles the
+trades' layers for a host: it imports them, none imports it).
 
 **Why.** A base that takes what does not fit elsewhere becomes a catch-all, where every trade depends on everything and
 no one owns anything.
@@ -136,8 +144,11 @@ the trades can be read, built and tested from the bottom up.
 **What keeps it true.** `scripts/lint/trades.ts` reads every import between the trades' folders of `src/` and fails on an
 undeclared one or a cycle, naming the file; between the trades' crates, the same of their `Cargo.toml` dependencies (a
 crate is a trade's when it is among the trade's Rust places). In `crates/domain/layers/src/`, it reads the
-`crate::<module>` paths (the tests' left out) and fails on a cycle between modules. None is left; an import that
-closes one would have to be listed in `trades.json` (`cyclesLeft`) with its reason. A helper or fixture of the tests' `shared/` used by one folder only fails too: its place is there.
+`crate::<module>` paths and the trades' crates (`isard_geodesy`; the tests' left out), and fails on an import between two
+trades that is not declared, and on a cycle between modules. An import that would close a cycle between trades cannot be
+declared: it is listed in `trades.json` (`cyclesLeft`), with its reason, until the code moves. The list is empty.
+The relief depends on cartography, never the other way: its elevation tiles are raster tiles, asked, kept and cut as the
+others are (`xyz`), as MapLibre's `raster-dem` source extends its `raster` one. A helper or fixture of the tests' `shared/` used by one folder only fails too: its place is there.
 
 ### 6. Each crate in Cargo's layout, the tests beside their trade
 
@@ -193,16 +204,16 @@ that neither is written twice:
 | Widgets | `isard-widgets`: what they show, computed | none: the entry points draw them |
 | Formats | in the module of their data type (MVT, COPC, `tileset.json`, GRIB2, the tile archives) | `formats` for those without a map's meaning (glTF, COLLADA, meshopt, Draco, KTX2, TIFF, NITF's blocks, protobuf, SQLite); `isard-data::features::formats` for the feature exchange formats |
 
-Inside a crate, where the compiler checks nothing, the same direction holds: in the graphic engine, `formats`
-and `scene` never import `renderer`, and `streaming` knows only the tree (`spatial`); in the domain, `isard-map` imports
-neither the layers, the services nor the widgets.
+Inside a crate, where the compiler checks nothing, the same direction holds: in the graphic engine, `formats` and
+`spatial` import no other module, `scene` only `formats`, `streaming` only the tree (`spatial`); in the domain,
+`isard-map` imports neither the layers, the services nor the widgets.
 
 **Why.** A notion written twice drifts apart unseen; one that mixes its rules with its drawing cannot be changed by
 the person of the trade without the engine, nor the engine replaced without the trade.
 
 **What keeps it true.** The review (the skill `place-the-code` gives the questions to ask, in order);
-`scripts/lint/dependency-rule.ts` for the direction between levels, `scripts/lint/trades.ts` between the modules of
-`isard-layers`.
+`scripts/lint/dependency-rule.ts` for the direction between levels, `scripts/lint/crate-borders.ts` between the modules of
+the graphic engine and between the domain's crates, `scripts/lint/trades.ts` between the modules of `isard-layers`.
 
 ## The trades
 
@@ -218,15 +229,15 @@ the trade when it has one there.
 | **services** | Remote services, one question and one answer each: geocoding, routes and isochrones, altitudes at points, catalogs (WMTS capabilities, OGC API collections); the Géoplateforme's by default | `src/services/` | `crates/domain/services` | — |
 | **data** | Features and the exchange formats: GeoJSON, GeoArrow and columns, Shapefile, KML, GPX, CSV, TopoJSON, WKB, MVT, WFS; the feature layers | `src/data/` | `crates/domain/layers/src/feature_layers`, `crates/domain/layers/src/mvt` | geodesy |
 | **networks** | Networks and their flows of traffic | `src/networks/` | `crates/domain/layers/src/networks` | data |
-| **relief** | Elevation models, DTED, the relief composed of several sources, ground shaders | `src/relief/` | `crates/domain/layers/src/relief` | data |
-| **weather** | A model's grids (GRIB2, NetCDF), the wind, the particles carried by a flow | `src/weather/` | `crates/domain/layers/src/fields` | analysis, geodesy |
-| **lidar** | Point clouds (COPC, LAZ, EPT, Potree): their formats, their layer, a point picked | `src/lidar/` | `crates/domain/layers/src/lidar` | data, geodesy |
+| **relief** | Elevation models, DTED, the relief composed of several sources, ground shaders | `src/relief/` | `crates/domain/layers/src/relief` | cartography, data, geodesy |
+| **weather** | A model's grids (GRIB2, NetCDF), the wind, the particles carried by a flow | `src/weather/` | `crates/domain/layers/src/fields` | analysis, cartography, data, geodesy |
+| **lidar** | Point clouds (COPC, LAZ, EPT, Potree): their formats, their layer, a point picked | `src/lidar/` | `crates/domain/layers/src/lidar` | cartography, data, geodesy |
 | **city** | Buildings and the 3D city: extrusions and roofs, 3D Tiles, IFC, glTF and COLLADA models, trees, volumes | `src/city/` | `crates/domain/layers/src/city` | data, geodesy, networks |
-| **cartography** | Basemaps: raster sources (WMTS, TMS, COG, NITF, PMTiles, MBTiles, GeoPackage, OGC API tiles), rasters in another grid, vector tiles, labels, the Géoplateforme, the grids drawn on the map | `src/cartography/` | `crates/domain/layers/src/coordinate_grids`, `crates/domain/layers/src/labels`, `crates/domain/layers/src/vector_tiles`, `crates/domain/layers/src/xyz` | city, data, geodesy, relief, services, weather |
+| **cartography** | Basemaps: raster sources (WMTS, TMS, COG, NITF, PMTiles, MBTiles, GeoPackage, OGC API tiles), rasters in another grid, vector tiles, labels, the Géoplateforme, the grids drawn on the map | `src/cartography/` | `crates/domain/layers/src/coordinate_grids`, `crates/domain/layers/src/labels`, `crates/domain/layers/src/vector_tiles`, `crates/domain/layers/src/xyz` | city, data, geodesy, services |
 | **imagery** | Panoramas, photos, Panoramax, videos and their KLV, images thrown from where they were taken | `src/imagery/` | `crates/domain/layers/src/imagery` | city, geodesy |
-| **defense** | Military symbols and tactical graphics (isard/military) | `src/defense/` | `crates/domain/layers/src/defense` | cartography, data |
+| **defense** | Military symbols and tactical graphics (isard/military) | `src/defense/` | `crates/domain/layers/src/defense` | cartography, data, geodesy |
 | **analysis** | Lines of sight, viewsheds, clipping volumes, the wind through a city's streets | `src/analysis/` | `crates/domain/analysis` | geodesy |
-| *base* | What every trade uses: the map's shell, the layers' base, the entries of the widgets (`packages/ui`), the bindings, the workers, the style expressions, the decoding plumbing, the helpers | `src/bind/`, `src/decoding/`, `src/layers/`, `src/map/`, `src/react/`, `src/style/`, `src/ui/`, `src/util/`, `src/wasm/`, `src/workers/`, the files at the root of `src/` | `crates/domain/layers/src/backdrop.rs`, `crates/domain/layers/src/custom`, `crates/domain/layers/src/layered_map`, `crates/domain/layers/src/maplibre_style`, `crates/domain/layers/src/task_words.rs` | |
+| *base* | What every trade uses: the map's shell, the layers' base, the entries of the widgets (`packages/ui`), the bindings, the workers, the style expressions, the decoding plumbing, the helpers | `src/bind/`, `src/decoding/`, `src/generated/`, `src/layers/`, `src/map/`, `src/react/`, `src/style/`, `src/ui/`, `src/util/`, `src/workers/`, the files at the root of `src/` | `crates/domain/layers/src/backdrop.rs`, `crates/domain/layers/src/custom`, `crates/domain/layers/src/layered_map`, `crates/domain/layers/src/maplibre_style`, `crates/domain/layers/src/task_words.rs`, `crates/domain/layers/src/tile_template.rs` | |
 
 <!-- trades: end -->
 
@@ -241,8 +252,8 @@ the trade's layer and the renderer; the API and the data, in the trade's folder 
 computations also run before the map, in the command line (`apps/tools`).
 
 The Rust paths below are from the repository's root; the TypeScript ones, without a folder of the root before them, from
-`packages/typescript/src/`. The files ending in `.api.ts` are generated from the Rust declarations (`bun run api`), and are
-not in git.
+`packages/typescript/src/`. The files under `generated/` are generated from the Rust declarations (`bun run api`): all
+of them are there, under the trades' folder names, none written by hand is, and they are not in git.
 
 ### Geodesy and the geoid
 
@@ -254,8 +265,9 @@ not in git.
 - **Drawing**: `crates/domain/layers/src/xyz/attempt.rs` (the relief's tiles),
   `crates/domain/layers/src/city/tiles3d/layer/load.rs` (a 3D Tiles tile in altitudes raised under its anchor),
   `crates/domain/layers/src/lidar/copc.rs`.
-- **API and data**: `relief/geoid.ts` (`map.geoidHeight`), the `geoid` option of `city/tiles3d.api.ts` and
-  `lidar/pointclouds.api.ts`, `cartography/geoplateforme.ts`; the guide: [the relief and the geoid](../guide/basemaps).
+- **API and data**: `relief/geoid.ts` (`map.geoidHeight`), the `geoid` option of `generated/city/tiles3d.ts` and
+  `generated/lidar/pointclouds.ts`, `cartography/geoplateforme.ts`; the guide: [the relief and the
+  geoid](../guide/basemaps).
 - **Before the map**: `apps/tools/src/geojson.rs` and `apps/tools/src/warp.rs` (`isard heights`: a GeoJSON's or a
   GeoTIFF's heights).
 
@@ -272,9 +284,9 @@ not in git.
   `crates/domain/map/src/camera/plane.rs` (`PlaneFrame`).
 - **Drawing**: `crates/technique/graphic-engine/src/shaders/shared/view.wgsl` (a point placed on the projection's plane:
   `project_up`, `isard_series_offset`), `crates/domain/map/src/camera/uniforms.rs`.
-- **API and data**: `geodesy/geodesy.api.ts` (the class `Crs`, `getCrs`, `registerCrs`, UTM and MGRS; from
+- **API and data**: `generated/geodesy/geodesy.ts` (the class `Crs`, `getCrs`, `registerCrs`, UTM and MGRS; from
   `bindings/geodesy` and `bindings/geodesy-texts`), `geodesy/wkt.ts` (`crsOfWkt`), `data/reproject.ts` (`reproject`),
-  `projections.hand-written.ts` (the entry point `isard/projections`); the rasters of another grid
+  `projections.ts` (the entry point `isard/projections`); the rasters of another grid
   (`crates/domain/layers/src/xyz/reprojection.rs`) and its vector tiles
   (`crates/domain/layers/src/vector_tiles/regrid.rs`); the guides: [projections](../guide/projections),
   [Lambert-93](../guide/lambert93).
@@ -291,7 +303,7 @@ not in git.
   a flat view's plane), `crates/domain/map/src/camera/frames.rs` (the ECEF and east-north-up frames placed in the view).
 - **Drawing**: `crates/technique/graphic-engine/src/shaders/shared/view.wgsl` (a conic plane turned by the convergence
   at its center), `crates/technique/graphic-engine/src/shaders/layers/models.wgsl` (`enu_at`: a model's axes turned by it).
-- **API and data**: `geodesy/geodesy.api.ts` (`gridNorth`: a CRS's north as a bearing, behind `map.gridNorth`);
+- **API and data**: `generated/geodesy/geodesy.ts` (`gridNorth`: a CRS's north as a bearing, behind `map.gridNorth`);
   `crates/domain/layers/src/coordinate_grids/` computes the grids that `cartography/coordinate-grids.ts` draws;
   `crates/domain/layers/src/imagery/` turns a vehicle's attitude to true north; `city/worker/ifc.ts` places a building.
 - **Before the map**: `apps/tools/src/panoramas.rs` (`isard attitudes`: a vehicle's panoramas to longitudes, latitudes
@@ -308,7 +320,7 @@ not in git.
   `crates/technique/graphic-engine/src/renderer/overlay.rs` (positions relative to an origin, for the GPU's 32-bit floats).
 - **Drawing**: `bindings/engine/src/camera.rs` (set, moved, following the relief), `bindings/engine/src/engine/view.rs`
   (the frame's view, written once a frame).
-- **API and data**: `map.api.ts` (`getCamera`, `setCamera`, `easeTo`, `flyTo`, `fitBounds`…, from
+- **API and data**: `generated/map.ts` (`getCamera`, `setCamera`, `easeTo`, `flyTo`, `fitBounds`…, from
   `crates/domain/map/src/navigation/api.rs`), `map/gestures.ts` (reads the mouse, touch and keyboard events and hands
   the raw values over), `util/geo.ts` (Web Mercator on the page and in the workers).
 - **From the command line**: `apps/tools/src/tiles.rs` (`isard tiles`: the tiles a camera chooses).
@@ -326,9 +338,9 @@ not in git.
 - **Drawing**: `crates/domain/layers/src/labels/layer.rs` (the labels' tables, quads and fades, without a GPU),
   `bindings/engine/src/cartography/symbols.rs` (the page's API, the atlases),
   `crates/technique/graphic-engine/src/shaders/layers/symbols.wgsl` (glyphs from signed distance fields, icons).
-- **API and data**: `cartography/symbols.api.ts` (`addSymbols`, from `crates/domain/layers/src/labels/api.rs`) over
-  `cartography/symbols.ts`, `cartography/glyphs.ts`, `cartography/icons.ts`, `style/values.ts` (a style's values for the
-  features the page lists); the pages: [styling](../layers/styling), [labels](../layers/labels).
+- **API and data**: `generated/cartography/symbols.ts` (`addSymbols`, from `crates/domain/layers/src/labels/api.rs`)
+  over `cartography/symbols.ts`, `cartography/glyphs.ts`, `cartography/icons.ts`, `style/values.ts` (a style's values
+  for the features the page lists); the pages: [styling](../layers/styling), [labels](../layers/labels).
 
 ### Rasters
 
@@ -343,9 +355,10 @@ not in git.
   `crates/domain/layers/src/xyz/source_images.rs` (the source images of another grid's tiles),
   `crates/technique/graphic-engine/src/renderer/pages/slots.rs` (a tile of another grid drawn into its slot, the masks),
   `crates/domain/layers/src/xyz/caps.rs` (the polar caps), `bindings/engine/src/cartography/raster.rs` (the page's API).
-- **API and data**: `cartography/raster.api.ts` (from `crates/domain/layers/src/xyz/api.rs`) over `cartography/raster.ts`
-  (where a layer's tiles come from), `cartography/archives.ts` (`pmtiles://`, `mbtiles://`, `gpkg://`, `cog://`, read by
-  `bindings/archives`), `cartography/nitf.ts` (`bindings/nitf`); the page: [rasters](../layers/rasters).
+- **API and data**: `generated/cartography/raster.ts` (from `crates/domain/layers/src/xyz/api.rs`) over
+  `cartography/raster.ts` (where a layer's tiles come from), `cartography/archives.ts` (`pmtiles://`, `mbtiles://`,
+  `gpkg://`, `cog://`, read by `bindings/archives`), `cartography/nitf.ts` (`bindings/nitf`); the page:
+  [rasters](../layers/rasters).
 
 A new raster format: its reader in Rust, bounds-checked, in `crates/technique/graphic-engine/src/formats/` (the bytes) and
 its tiles in `crates/domain/layers/src/xyz/` (its grid, its URL scheme), as the GeoTIFF's above, exported by a module of
@@ -368,7 +381,7 @@ skill `add-a-worker-message`). A raster on its own grid gives the engine that gr
   list and resources), `crates/technique/graphic-engine/src/renderer/overlay.rs` (the anchor of a layer over the ground, its
   page tables), `bindings/engine/src/data/features/`, `bindings/engine/src/city/`,
   `bindings/engine/src/cartography/vectors.rs` (the page's API).
-- **API and data**: `data/features.ts` and `data/features.api.ts` (from
+- **API and data**: `data/features.ts` and `generated/data/features.ts` (from
   `crates/domain/layers/src/feature_layers/api.rs`), `city/extrusions.ts`, `city/volumes.ts`,
   `cartography/vectors.ts`, `cartography/worker/vectors.ts` (a vector tile prepared by the vector tiles module, copied out
   to the page), `data/columns.ts` and `data/geoarrow.ts`; the exchange formats are read in Rust,
@@ -395,9 +408,10 @@ skill `add-a-worker-message`). A raster on its own grid gives the engine that gr
   furniture of a vector tile: `tests/fixtures/placed.json`), `crates/domain/layers/src/lidar/layer.rs`,
   `crates/technique/graphic-engine/src/renderer/points.rs` and `crates/technique/graphic-engine/src/renderer/edl.rs` (the
   points, Eye-Dome Lighting), `bindings/engine/src/city/` and `bindings/engine/src/lidar.rs` (the page's API).
-- **API and data**: `city/tiles3d.api.ts` over `city/tiles3d.ts`, `city/models.api.ts` and `city/model-numbers.ts`,
-  `lidar/pointclouds.api.ts`, `decoding/tasks.ts` (the task workers' protocol), `decoding/task-pool.ts` (the page's pool),
-  `decoding/task-runner.ts` (a task run by its name), `city/worker/tiles3d.ts` (the task itself).
+- **API and data**: `generated/city/tiles3d.ts` over `city/tiles3d.ts`, `generated/city/models.ts` and
+  `city/model-numbers.ts`, `generated/lidar/pointclouds.ts`, `decoding/tasks.ts` (the task workers' protocol),
+  `decoding/task-pool.ts` (the page's pool), `decoding/task-runner.ts` (a task run by its name),
+  `city/worker/tiles3d.ts` (the task itself).
 - **From the command line**: `apps/tools/src/inspect/tiles3d.rs` and `apps/tools/src/inspect/lidar.rs`
   (`isard inspect`: a tile, a LAS, LAZ or COPC file as the crates read it).
 
@@ -411,7 +425,7 @@ skill `add-a-worker-message`). A raster on its own grid gives the engine that gr
   `crates/technique/graphic-engine/src/shaders/analysis/viewshed/` (a depth cube per observer, its comparison, the tint),
   `crates/domain/analysis/src/visibility/viewshed/drawn.rs` and `crates/domain/analysis/src/visibility/sight/drawn.rs` (their
   state), `crates/technique/graphic-engine/src/renderer/outlines.rs` (the lines of sight).
-- **API and data**: `map.api.ts` (from `crates/domain/analysis/src/visibility/api.rs`), `analysis/sight.ts`,
+- **API and data**: `generated/map.ts` (from `crates/domain/analysis/src/visibility/api.rs`), `analysis/sight.ts`,
   `analysis/clip-volume.ts` (the volume's handles drawn and dragged).
 
 ### Panoramas and images in the scene
@@ -435,8 +449,8 @@ skill `add-a-worker-message`). A raster on its own grid gives the engine that gr
 - **Drawing**: `crates/technique/graphic-engine/src/renderer/flow.rs` (the trails),
   `crates/domain/layers/src/fields/layer.rs` (the layer, what the camera sees),
   `crates/technique/graphic-engine/src/shaders/layers/flow.wgsl`, `bindings/engine/src/weather/` (the page's API).
-- **API and data**: `weather/flow.api.ts` (`map.addFlow`, `map.readGrids`, `map.windFields`, from
-  `crates/domain/layers/src/fields/api.rs`), `weather/street-wind.api.ts` (`map.addStreetWind`),
+- **API and data**: `generated/weather/flow.ts` (`map.addFlow`, `map.readGrids`, `map.windFields`, from
+  `crates/domain/layers/src/fields/api.rs`), `generated/weather/street-wind.ts` (`map.addStreetWind`),
   `crates/domain/layers/src/fields/task.rs` (a file's grids read on the workers, through `bindings/fields`); the page:
   [flows](../layers/flows).
 - **From the command line**: `apps/tools/src/inspect/weather.rs` (`isard inspect`: a GRIB2 or NetCDF file's grids).
@@ -447,26 +461,26 @@ skill `add-a-worker-message`). A raster on its own grid gives the engine that gr
 
 Lambert-93, the CC zones, UTM and the polar grids are written once, in Rust: `crates/domain/geodesy/src/projection`
 ([#499](https://github.com/IGNF/isard/issues/499)), on any ellipsoid. The engine places its flat views with it, the
-command line reprojects files with it, and the SDK's built-in CRSs are a thin facade over it: `geodesy/geodesy.api.ts`,
-generated from `bindings/geodesy`, calls the crate's WebAssembly module (`geodesy/module.ts`,
-`bindings/geodesy/src/crs.rs`), only the CRSs an application plugs (proj4) computed elsewhere. One file of reference points
-made with PROJ checks them, `tests/fixtures/crs.json` ([#497](https://github.com/IGNF/isard/issues/497)): read by
-`cargo test` and by `bun test` (the facade, `gridNorth`), made again by `isard proj-check`. How to change them:
-[changing the geodesy](./geodesy).
+command line reprojects files with it, and the SDK's built-in CRSs are a thin facade over it:
+`generated/geodesy/geodesy.ts`, generated from `bindings/geodesy`, calls the crate's WebAssembly module
+(`geodesy/module.ts`, `bindings/geodesy/src/crs.rs`), only the CRSs an application plugs (proj4) computed elsewhere. One
+file of reference points made with PROJ checks them, `tests/fixtures/crs.json`
+([#497](https://github.com/IGNF/isard/issues/497)): read by `cargo test` and by `bun test` (the facade, `gridNorth`),
+made again by `isard proj-check`. How to change them: [changing the geodesy](./geodesy).
 
 **Why one implementation, at the cost of a module.** Written twice, in Rust and in TypeScript, the projections had drifted
 apart unseen (the panoramas' convergence was 0.3 % short in the page, its metric spherical): isard is to be kept up for
 years by many people, a geodesy team among them, who should find one source of truth and not need to know the page or the
 engine. The TypeScript formulas took 2.5 KB gzipped; the module takes more (its size and its budget:
-`isard_geodesy` in `scripts/build/size.ts`).
+`isard_geodesy` in `scripts/build/modules.ts`).
 
 **How it stays synchronous and fast.**
 
-- Its bytes are embedded in the package (`wasm/isard_geodesy_wasm.js`, made by the build) and compiled the first time a
-  CRS needs them (`new WebAssembly.Module`, a fraction of a millisecond): a map without one never pays for it, and there
-  is no URL to resolve, no `await` before `getCrs`, `reproject` or `gridNorth`, nothing for a bundler to configure. No
-  worker loads it: the page alone names CRSs, the vector tiles of another grid made by a module of their own
-  (`bindings/regrid`).
+- Its bytes are embedded in the package (`generated/wasm/isard_geodesy_wasm.js`, made by the build) and compiled the
+  first time a CRS needs them (`new WebAssembly.Module`, a fraction of a millisecond): a map without one never pays for
+  it, and there is no URL to resolve, no `await` before `getCrs`, `reproject` or `gridNorth`, nothing for a bundler to
+  configure. No worker loads it: the page alone names CRSs, the vector tiles of another grid made by a module of their
+  own (`bindings/regrid`).
 - The bulk paths make one call for all their points, on typed arrays: `reproject` (every position of a collection
   in one array), the feature layers (a GeoJSON collection naming its CRS read as it is given, its positions made
   Mercator in one call into the arrays the engine takes, without a reprojected copy of the features: one is made only

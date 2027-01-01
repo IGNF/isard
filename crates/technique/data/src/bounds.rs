@@ -46,15 +46,20 @@ pub fn decoded_size(factors: &[usize]) -> Result<usize, TooLarge> {
         .ok_or(TooLarge)
 }
 
+/// The most bytes a piece made from `source` bytes of a file may take: `MAX_DECODED_BYTES`, or `MAX_INFLATION` times
+/// its source for a larger one
+#[must_use]
+pub fn inflation_limit(source: usize) -> usize {
+    MAX_DECODED_BYTES.max(source.saturating_mul(MAX_INFLATION))
+}
+
 /// All that `decoder` inflates of a stream of `compressed` bytes
 ///
 /// # Errors
 ///
-/// The stream does not inflate, or inflates past both `MAX_DECODED_BYTES` and `MAX_INFLATION` times its size
+/// The stream does not inflate, or inflates past its `inflation_limit`
 pub fn read_to_end(decoder: impl Read, compressed: usize) -> Result<Vec<u8>, String> {
-    let limit = MAX_DECODED_BYTES.max(compressed.saturating_mul(MAX_INFLATION));
-
-    read_within(decoder, limit)
+    read_within(decoder, inflation_limit(compressed))
 }
 
 /// `read_to_end`, up to `limit` bytes
@@ -83,9 +88,17 @@ mod tests {
         assert_eq!(decoded_size(&[256, 256, 4]), Ok(262_144));
         assert_eq!(decoded_size(&[8192, 8192, 4]), Ok(MAX_DECODED_BYTES));
         assert_eq!(decoded_size(&[8192, 8193, 4]), Err(TooLarge));
-        // Products that wrap to 0
-        assert_eq!(decoded_size(&[1 << 32, 1 << 32]), Err(TooLarge));
+        // A product that wraps to 0, on 32 bits as on 64
+        assert_eq!(decoded_size(&[usize::MAX / 2 + 1, 2]), Err(TooLarge));
         assert_eq!(decoded_size(&[usize::MAX, 0]), Ok(0));
+    }
+
+    #[test]
+    fn a_large_stream_may_inflate_in_proportion() {
+        assert_eq!(inflation_limit(10), MAX_DECODED_BYTES);
+        // 8 MB, 64 times: 512 MB
+        assert_eq!(inflation_limit(1 << 23), 1 << 29);
+        assert_eq!(inflation_limit(usize::MAX), usize::MAX);
     }
 
     #[test]

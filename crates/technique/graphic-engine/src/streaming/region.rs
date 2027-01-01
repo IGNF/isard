@@ -72,6 +72,8 @@ impl<C> Streaming<C> {
                 RegionStep::Through => {
                     let read = read + u32::from(self.tree.has(node, CHILDREN_IN_CONTENT));
 
+                    // What was read for the region stays while the caller looks at it
+                    self.nodes[node as usize].visited = self.traversals;
                     next.extend(self.tree.children(node).map(|child| (child, read)));
                 }
             }

@@ -1,6 +1,6 @@
 /** A vector layer's style given to the engine, its raster layers shown as raster layers of the map */
 import { describe, expect, spyOn, test } from 'bun:test';
-import type { VectorsOptions } from '../../../src/cartography/vectors.api.ts';
+import type { VectorsOptions } from '../../../src/generated/cartography/vectors.ts';
 import { FakeStyleRasters } from '../../shared/fakes.ts';
 import { mapHarness } from '../../shared/map-harness.ts';
 

@@ -1,9 +1,9 @@
 //! The map's camera methods of the public API (`map.setCamera`, `flyTo`, `fitBounds`…), declared once for every
-//! binding: each one the engine's call behind it, which takes the page's values as they are (`Partial<Camera>`, the
+//! binding: each one the engine's call behind it, which takes the page's values as they are (`CameraTarget`, the
 //! options) and moves the camera through the navigation. Never compiled: wasm-facade reads it (`wasm-facade.toml`),
-//! isard's TypeScript target writes the methods into `GeoMap`'s generated base (`map.api.ts`) and the structs below
-//! (`Camera`, `FlyToOptions`…) as TypeScript interfaces (`types.api.ts`, which the engine's declarations import);
-//! a `keywords` struct's fields are also the Python methods' keywords.
+//! isard's TypeScript target writes the methods into `GeoMap`'s generated base (`generated/map.ts`) and the structs
+//! below (`Camera`, `FlyToOptions`…) as TypeScript interfaces (`generated/types.ts`, which the engine's declarations
+//! import); a `keywords` struct's fields are also the Python methods' keywords.
 
 /// `GeoMap`'s camera
 #[api(class, map_methods)]
@@ -16,13 +16,13 @@ impl CameraMethods {
     /// Puts the camera at once where `camera` says, what it leaves out kept: stops a flight, leaves a street-level
     /// view, and the camera keeps this center as the relief comes in
     #[api(engine = "setCamera")]
-    fn set_camera(#[api(ts = "Partial<Camera>")] camera: Camera) {}
+    fn set_camera(#[api(ts = "CameraTarget")] camera: Camera) {}
 
     /// Animated move to a camera: over `duration` milliseconds (or the options), ease-out by default, the bearing
     /// turning the shortest way round; the destination's tiles load during the move (as Cesium does)
     #[api(engine = "easeTo")]
     fn ease_to(
-        #[api(ts = "Partial<Camera>")] camera: Camera,
+        #[api(ts = "CameraMove")] camera: Camera,
         #[api(ts = "number | AnimationOptions", optional)] options: AnimationOptions,
     ) {
     }
@@ -30,11 +30,7 @@ impl CameraMethods {
     /// Flight to a camera that zooms out on its way and back in (van Wijk and Nuij's optimal path, as MapLibre's
     /// `flyTo`): long moves stay readable. Pitch and bearing follow the progress
     #[api(engine = "flyTo")]
-    fn fly_to(
-        #[api(ts = "Partial<Camera>")] camera: Camera,
-        #[api(ts = "FlyToOptions", optional)] options: FlyToOptions,
-    ) {
-    }
+    fn fly_to(#[api(ts = "CameraMove")] camera: Camera, #[api(ts = "FlyToOptions", optional)] options: FlyToOptions) {}
 
     /// Moves the camera to frame a box: a ground box (`[west, south, east, north]`), or a box in space (a building, a
     /// pipe underground: `{ bounds, bottom, top }`, altitudes in metres), all its corners within the canvas less the
@@ -98,7 +94,7 @@ impl CameraMethods {
     fn pick_surface(#[api(ts = "Point", py = "Sequence[float]", spread)] point: Point) {}
 }
 
-/// Camera, with the conventions of `MapLibre` (the methods take a `Partial<Camera>`: what is left out stays; in Python
+/// Camera, with the conventions of `MapLibre` (the methods take a `CameraTarget`: what is left out stays; in Python
 /// its fields are keywords, `m.fly_to(center, zoom=16)`). `py_default`: the Python widget's start view (`Map()`, all of
 /// France), not the TypeScript map's default
 #[api(keywords)]
@@ -120,6 +116,33 @@ pub struct Camera {
     /// Degrees clockwise from north
     #[api(required, attribute, py_default = "0")]
     pub bearing: Option<f64>,
+}
+
+/// The center a camera is asked for, in degrees: a pair, longitude first, or an object as `MapLibre`'s
+#[api(alias = "[lon: number, lat: number] | { lng: number; lat: number } | { lon: number; lat: number }")]
+pub struct CameraCenter {}
+
+/// The camera asked for: what is left out stays as it is
+#[api(interface)]
+pub struct CameraTarget {
+    /// Where it looks (degrees)
+    pub center: Option<CameraCenter>,
+    /// Zoom level
+    pub zoom: Option<f64>,
+    /// Degrees from straight down, 0 to the map's `maxPitch`
+    pub pitch: Option<f64>,
+    /// Degrees clockwise from north
+    pub bearing: Option<f64>,
+}
+
+/// A camera to move to and how, in one object as `MapLibre`'s (`flyTo({ center, zoom, duration })`); the options are
+/// read there when they are not given apart. `curve` and `speed` are a flight's (`flyTo`)
+#[api(interface)]
+pub struct CameraMove {
+    #[api(flatten)]
+    pub target: CameraTarget,
+    #[api(flatten)]
+    pub flight: FlyToOptions,
 }
 
 /// Animation of a camera move

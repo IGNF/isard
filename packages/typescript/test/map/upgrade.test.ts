@@ -4,7 +4,7 @@
  */
 import { beforeEach, describe, expect, mock, spyOn, test } from 'bun:test';
 import type { Feature } from '../../src/data/features.ts';
-import { lidarHd, vpcFiles } from '../../src/lidar/pointclouds.api.ts';
+import { lidarHd, vpcFiles } from '../../src/generated/lidar/pointclouds.ts';
 import type { GeoMapOptions, MapEvents } from '../../src/types.ts';
 import { FakeEngine, GpuFakeEngine } from '../shared/fakes.ts';
 import { mapHarness } from '../shared/map-harness.ts';
@@ -725,9 +725,15 @@ describe('custom layers', () => {
     const lost = engineOf(map);
 
     map.on('gpulost', (event) => events.push(event));
-    map.addLines({ data: point });
+
+    const { ready } = map.addLines({ data: point });
+    const blank = 'isard: no new WebGPU device after the GPU was lost, the map left blank';
+
     GpuFakeEngine.refusals = 1;
     lost.loseDevice();
+    // Nothing will be drawn: whoever waits for it is told, then and later
+    await expect(ready).rejects.toThrow(blank);
+    await expect(map.addLines({ data: point }).ready).rejects.toThrow(blank);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();

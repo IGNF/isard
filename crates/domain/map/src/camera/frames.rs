@@ -23,7 +23,7 @@ pub struct View {
     pub eye: DVec3,
     /// Distance from the camera to the center, in pixels
     pub center_distance: f64,
-    /// Near plane distance, in pixels
+    /// Near plane distance, in pixels; through parallel rays, negative: behind the eye
     pub near: f64,
     /// Far plane distance, in pixels
     pub far: f64,
@@ -254,6 +254,17 @@ impl View {
         let n = g.east * local.x - g.north * local.y + g.up * local.z;
 
         mercator(n.y.atan2(n.x).to_degrees(), n.z.clamp(-1.0, 1.0).asin().to_degrees())
+    }
+
+    /// What a clip depth (0 to 1) moves by for a thing to come nearer by its whole distance from the eye (through
+    /// parallel rays, by the center's): the layers pull what they draw towards the camera by a fraction of it
+    #[must_use]
+    pub fn depth_bias(&self) -> f64 {
+        if self.orthographic {
+            self.center_distance / (self.far - self.near)
+        } else {
+            self.near
+        }
     }
 
     /// How much larger than at the center (`center_distance` from the eye) a thing shows at `distance` from the eye

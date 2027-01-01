@@ -380,3 +380,28 @@ def test_the_keys_of_a_literal_table_and_of_images_are_data():
     kept = to_js(m, {"images": {"textures/wall_brick.jpg": b"\x01"}, "params": {"cql_filter": "a_b = 1"}})
 
     assert kept == {"images": {"textures/wall_brick.jpg": {"$bytes": "AQ=="}}, "params": {"cql_filter": "a_b = 1"}}
+
+
+PLACE = {"type": "Point", "coordinates": [2.35, 48.85]}
+
+
+@pytest.mark.parametrize("option", ["layers", "other"])
+def test_a_swipe_given_the_id_of_a_layer_is_refused(option):
+    m = Map()
+    buildings = m.add_extrusions(PLACE)
+
+    with pytest.raises(TypeError, match=r"m\.js\.add_"):
+        m.set_swipe(position=400, **{option: [buildings]})
+    with pytest.raises(TypeError, match=r"m\.js\.add_"):
+        m.js.set("hover_picking", {"layers": [buildings]})
+    with pytest.raises(TypeError, match="before"):
+        m.add_fills(PLACE, before=buildings)
+
+
+def test_a_service_s_layers_are_texts():
+    m = Map()
+    m.add_extrusions(PLACE, id="building")
+    m.js.add_raster(layers=["ROADS"])
+    # Though one of the map's layers has it as its id
+    m.js.add_raster(layers=["building"])
+    m.add_street_wind(speed=5, layers=["building"])

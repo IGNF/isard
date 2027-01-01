@@ -281,6 +281,10 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - Python: `set_data` and `remove` raise `KeyError` for an unknown id and `TypeError` for a handle, where they did
   nothing. `ref(…)` to a name isard does not export is an error. A Python function as a layer's option is a `TypeError`
   (`prop` or `js` instead), and `values` with data the page holds a `ValueError`: both were ignored.
+- **What was ignored is an error, told at the call**: `map.on` with an event the map does not have (`'load'`) or a
+  listener that is no function, `data` that is no GeoJSON (a URL: `map.load`), a `before` that is not on the map, a
+  camera's `center` that is no position, a date's text that is none, `GeoMap.create` without its element, and a color
+  that is not a CSS color in a style, a ramp or `background` (drawn black before).
 
 ### Added
 
@@ -400,9 +404,38 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   for three bands of integers.
 
 - The examples *3D Tiles in Draco* and, with both grids side by side, *Lambert-93*.
+- A geometry alone is a layer's `data`, as GeoJSON allows. `GeoMap.create` takes an element's `id`. The camera reads
+  `center: { lng, lat }` and `flyTo({ center, zoom, duration })` as MapLibre writes them (the types `CameraCenter`,
+  `CameraTarget` and `CameraMove`), the `camera` of `<IsardMap>` and of `<isard-map>` too; `getCamera` gives a pair.
+- `setVisible(visible)` on every layer handle, with the option `visible` at creation: 3D Tiles, models, point clouds,
+  rasters, networks, flows, street wind, projected images, videos, panoramas, custom layers (`addCustomLayer`,
+  `addThreeLayer`) and `VectorTiles` had none. A hidden layer is not drawn, not picked and asks for no new tile; it
+  keeps what it holds. A hidden raster layer still masks the others (`setMask({ raster })`), its tiles loaded for that,
+  as do the polygons of a hidden `VectorTiles` (`setMask({ vectorTiles, layer })`), which made the raster vanish; it is
+  no longer draped on the 3D layers.
+- `VectorTiles.setVisible` holds for the layers made after it too, and a layer hidden by its own `setVisible` stays
+  hidden when they are shown again; `VectorTiles.getVisible()`, and `visible` on `<VectorTiles>` in React.
+- The map's `error` event (`map.on('error')`, `onMapError` in React, `isard-error` on `<isard-map>`): a layer's tiles or
+  file, the relief that could not be loaded, with the layer, the URL and the message, keys and passwords left out. Once
+  for a server that is down; the console says it when nobody listens. Nothing for a layer removed or a file replaced
+  meanwhile. `isard-error` has the same `detail` for a map that could not be created, which was the error alone: read
+  `event.detail.error`.
+- Pull requests that touch the Rust run the crates' benchmarks against main (`bun run perf:crates`, the Performance
+  workflow), with the tiles a view asks for and the draws of a small scene. The table is in the job's summary; it blocks
+  nothing.
 
 ### Changed
 
+- Hiding a whole vector layer (`setVisible(false)`) brings its basemap's labels down from the roofs to the ground; they
+  stayed at the height of buildings no longer shown.
+- The visibility, the opacity, the zooms and the filter of lines, circles, fills and volumes change without calling the
+  functions of their style again for each feature.
+- The page's own requests (a WFS followed, glyphs, services, files) fail when a server stays silent for 30 seconds,
+  as the native client's. A request waiting for a free connection to a server that answers others does not. The files of
+  a vector basemap's style (the style, a TileJSON, a sprite) do too, or when they take more than two minutes.
+
+- The npm package's generated files are under `dist/generated/` (`dist/wasm/*` is `dist/generated/wasm/*`). The entry
+  points, the `.wasm` files and the workers keep their URLs: only a page that loads an inner file by its URL changes.
 - Setting a vector tile layer's constant opacity, its translation or an unchanged value no longer computes the tiles'
   styles again. The tiles no longer carry the data of a drawing of fills that no layer used.
 - `klvCamera` and `klvCameraAt` throw what `groundAt` throws, taken for an unknown altitude before. `readGrids`
@@ -538,8 +571,54 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 - An XML file (KML, GPX, COLLADA, a WMTS's capabilities) not in UTF-8 is refused wherever its other bytes are, a comment
   or an attribute's name too, with the error `cannot decode input using UTF-8`: only those in what is read counted.
+- The buildings, the 3D Tiles and the relief are drawn once a frame while the camera moves, no longer twice, unless a
+  sun, a viewshed, splats, labels hidden behind the buildings, an effect or a custom layer read the scene's depth. The
+  sun's shadows and the night are not worked out for the sky nor past the ground they cover.
+- The native application on Metal holds no memory for the samples of its frames on an Apple GPU, and takes
+  `--no-antialias`, as the page's `antialias: false`, on both backends.
+- A layer's setter given the number, the text or the boolean the layer has already (`setStyle({ opacity })`,
+  `setVisible`, `setPaintProperty`) sends nothing and draws no frame, as MapLibre's. A function given again is still
+  called again.
+- A layer of `create({ layers })` that cannot be added no longer makes `create` reject: the map is there without it, and
+  the `error` event tells it. `map.load` and `map.setSpec` still reject.
+- A raster layer or a relief whose server is down or silent is told once; it was not at all. The 3D Tiles, the point
+  clouds, the vector tiles, the features followed and the street wind are told once too, no longer at each retry. The
+  next failure of the layer is told once something of it has loaded since, a minute later at the earliest.
+- The tiles of a file (COG, PMTiles, MBTiles, GeoPackage, NITF) that cannot be read are told by the `error` event alone,
+  with the reason; the console repeated it.
+- The street wind's failures go to the `error` event; they were on the console alone.
+- `followWfs` no longer tells a tile with nothing there (404, 410, 204) as an error.
+- A point cloud's or a tileset's URL refused by `setAllowedOrigins` is told once, by the rule itself, no longer by the
+  layer too; a Virtual Point Cloud that cannot be read is told with its URL.
+- `quality: 'auto'` keeps the map fluid when the GPU is busy with another application too. A slow move is drawn with fewer
+  pixels within a second, the still map sharp again; the levels (`'medium'`, `'low'`) come after, and at once when it is
+  the page that is slow. It goes back up by itself once the frames are fast: the `'quality'` event also tells a level up.
+- Over relief, a tile whose ground is known to stand out of view is no longer downloaded: the selection took the sea's
+  level as the lowest ground under every tile, and a view of a plateau or a summit asked for tiles past its horizon and
+  beside the screen. The same picture of a building at 1,470 m takes about 250 requests instead of 434.
 
 ### Fixed
+
+- Data in metres that does not name its CRS (a Lambert-93 GeoJSON or CSV) drew nothing without a word: the console says
+  it once, with the option to give (`crs: 'EPSG:2154'`).
+- A CSV that is not UTF-8 is read as Windows-1252, as a Shapefile's attributes: « Orléans » in a file saved by Excel no
+  longer loses its accent.
+- Damaged or malicious files are refused with an error instead of taking the memory: a zipped Shapefile or a TopoJSON
+  out of proportion with its size, a GRIB2 grid of more than 256 MB, a Draco stream whose points share few values, a
+  COG's tile longer than any tile. A LAZ file whose two record sizes disagree is refused, no longer drawn as noise; so
+  is a GeoTIFF whose pixels have no size.
+- A model given as a `.gltf` (JSON) is said to be one, with what to do.
+
+- A basemap's labels go up on the roofs or down to the ground as soon as its buildings are shown, hidden, added or
+  removed; they waited for the camera to stop.
+- The street wind downloads its tiles as the other layers do: given up when the server hangs, asked again when it fails
+  a moment. One tile that fails no longer loses the whole square, and a style's PMTiles and MBTiles sources are read.
+- The street wind solved without the buildings of a tile that failed is solved again after a pause when the failure may
+  pass (a server down); it kept its streets without them until the view moved.
+- `followWfs` no longer asks for ever what the server refuses (a type name it does not know, HTTP 400) or answers with
+  something other than features.
+- `geoplateformeWfs`, and `geoplateforme_wfs` in Python, get every feature from a server that gives fewer in one answer
+  than the 5000 asked; they stopped after the first page.
 
 - The MGRS grid has Norway's and Svalbard's zones (31V and 32V, 31X to 37X), as the coordinates written by `toMgrs`; a
   view too wide for its step takes a coarser one instead of no lines.
@@ -1087,6 +1166,62 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - A CRS's or an MGRS grid is fitted again when the map is resized and once it has loaded, not only when it moves.
 - The labels of a vector tile whose task failed are asked for again though the map stays still; natively, a panorama
   waiting for the relief under it is placed again at the end of its wait at the latest.
+- Over a summit, the valley below is drawn: the ground lower than the center by more than a quarter of the camera's
+  distance was cut off. The ground's fog, a share of the far plane's distance, starts further away over high ground.
+  On another body than the Earth, the floor of a canyon is drawn under an exaggerated relief too, and in an
+  `orthographic` map the highest exaggerated ground.
+- An `orthographic` map draws the ground at the bottom of a view tilted past 70° and the top of the tall buildings seen
+  close, both cut off; its lines and labels no longer show through the buildings standing close before them.
+- A glTF texture is read past its edges as its sampler says (`wrapS`, `wrapT`: repeated by default, mirrored or
+  clamped), on the models and the 3D Tiles; its last pixels were stretched over the rest of the face.
+- In a browser, the GPU memory given back is freed at once: a removed layer's, an unloaded tile's, the canvas's targets
+  when it is resized, the whole device when the map is destroyed. It waited for the garbage collector, which does not see
+  its size. A custom layer's `color` and `depth` are those of the frame: do not keep them for the next one.
+- `map.destroy()` ends the layers as `layer.remove()` does: a video stops, the street view gives back the container's
+  wheel and keys, the memory of a model given as bytes is freed. `layer.removed` is then true.
+- In a hidden tab, `setData` on lines, circles, fills, volumes and extrusions no longer adds GPU memory at each call: the
+  last data is sent when the page is shown again. The layer's `features()` has it at once.
+- `pickFeature`, `pick` and 'hoverfeature' answer with the feature that was under the point when they were asked, though
+  `setData` or `removeTile` changed the data before the answer.
+- A three.js layer with `renderer: 'webgl'` gives back its WebGL context when it is removed.
+- What a `movestart`, `move`, `moveend` or `render` listener changes is drawn at once, a flight it starts goes on (a tour
+  of `flyTo`), and `idle` comes after it. It waited for the next gesture. A `render` listener that sets data or the
+  camera at each frame now keeps the map drawing, as with MapLibre.
+- A listener added while its event is told waits for the next one: the `ready` of a layer added in an `idle` listener
+  resolves once the layer is drawn.
+- Two maps on a page each read the tiles of their COGs and NITF files with their own workers. The last map made read
+  them for both; once it was removed (a minimap), the other decoded them on the main thread.
+- `layer.ready` rejects when the GPU is lost and the browser gives no new device, where it never ended.
+- Picking an element of an IFC model whose file was lost with its decoding worker rejects with the reason, where the
+  element came without its properties.
+- A map left flying over 3D Tiles made of external tilesets, or over the LiDAR HD, no longer holds every tile it read:
+  past 65,536, those out of view longest are let go and read again when back. Such a tileset stopped refining at a
+  million tiles.
+- Military symbols whose fields change with each `setData` no longer fill the icon atlas: an image no point has any more
+  is removed. An image replaced (`addImage`) or removed (`removeImage`) gives its place back once no label draws it.
+- A worker that read a very large file is stopped once idle, and its memory freed; the next task starts another.
+- A date in a JSON description (`time`, `sun: { date }`, a raster's `times`, a model's path) is read from its text:
+  `GeoMap.create(element, JSON.parse(JSON.stringify(map.toSpec())))` opens at the same time, under the same sun.
+- After `map.destroy()`, `setTime`, `getTime`, `play`, `setSun` and `setQuality` no longer throw a WebAssembly error,
+  nor does a map destroyed by one of its own listeners; adding a layer throws `isard: the map was destroyed`.
+- `gestures` changed in React or by `map.setSpec` is taken. An option of `<IsardMap>` written inline
+  (an object in `gestures`) is no longer set again at each render, over the application's own `setGestures`.
+- React: a layer's style or an option of the map that is refused (a color that is none), or a property set on a style
+  layer the vector layer does not draw, is told by `onMapError`, else the console; it unmounted the whole application.
+  It is told once, until the value or the error changes (a camera too), and the other props given with it are applied;
+  new data and the new style that goes with it are taken together. `map.setSpec` applies them too and rejects with the
+  refusal; the description before, given again, sets the map back.
+- `setData`, or `setTile` on extrusions, with data a function of the style throws for leaves the former data drawn and
+  the layer usable; one such tile of buildings kept the layer from being hidden, filtered or styled.
+- `values` described with new `data` are kept (`<Layer>`, `map.setSpec`); they were lost when only the data changed.
+- Hidden vector tiles and hidden labels ask for no tile as the camera moves, unless they mask a shown raster layer.
+- A layer whose first style is refused is not left drawn, and a refused `setStyle` leaves the style as it was, in a
+  hidden page too, where it was accepted and failed at the next frame. An error in what waits for a frame no longer
+  stops that frame.
+- `idle` and a layer's `ready` wait for a vector basemap, and any `VectorTiles`, to be there: its style, its sprites and
+  its first tiles. They came before the first tile was asked for. Removed meanwhile, it holds them no longer.
+- A map made in a container not shown yet (`display: none`) no longer gives WebGPU errors until it is shown.
+- Python: a layer's id given where the layer is expected (`set_swipe(layers=…)`, `before=…`) raises `TypeError`.
 
 ## [2.38.1] - 2026-11-23
 
@@ -1138,14 +1273,14 @@ With `isard-react-native` and `isard-map` (Python) 2.38.0.
   true north (the map then turns and raises nothing), `isard proj-check` makes the projections' reference points
   again with PROJ and compares. `cargo run --release -p isard-tools -- reproject in.geojson out.geojson`; built and run
   in the checks (`bun run test:tools`). When to prepare and when to reproject on the fly: the guide's
-  [data prepared before the map](https://ideal-adventure-zqn6y6p.pages.github.io/guide/prepare).
+  [data prepared before the map](https://ignf.github.io/isard/guide/prepare).
 
 - The geoid overseas (#498): the IGN's grids of Guadeloupe (and La Désirade, Les Saintes, Marie-Galante), Saint-Martin,
   Saint-Barthélemy, Martinique, French Guiana, Réunion, Mayotte and Saint Pierre and Miquelon next to RAF20, each to
   the datum of the RGE ALTI's altitudes there: the IGN relief, the 3D Tiles and point clouds in altitudes and
   `map.geoidHeight` lifted onto the ellipsoid there too (-40 m in the Antilles, +3 to +7 m in Réunion), within 0.1 m
   of the full grids. Their coverage and accuracy in the guide's
-  [French geoid](https://ideal-adventure-zqn6y6p.pages.github.io/guide/basemaps#the-french-geoid); `bun
+  [French geoid](https://ignf.github.io/isard/guide/basemaps#the-french-geoid); `bun
 scripts/geoid.ts` makes the grids again from PROJ's data, each node stored as its difference from its neighbours
   (all the grids in 11 KB gzipped, RAF20's alone took 14 KB: the engine no bigger). A relief tile out of reach of
   every grid skips the geoid.
@@ -1473,7 +1608,7 @@ With `isard-react-native` and `isard-map` (Python) 2.37.0.
   `map.add` takes it (`{ type: 'raster', url }`…), and `controls`, each by its type and the options of its class
   (`{ type: 'navigation', position: 'top-right' }`, `'scale'`, `'search'`, `'coordinates'`, `'minimap'`, `'time'`,
   `'attribution'`); `controlOf` makes a control from its description. The guide's page
-  [A map in one object](https://ideal-adventure-zqn6y6p.pages.github.io/guide/map-description).
+  [A map in one object](https://ignf.github.io/isard/guide/map-description).
 - A map's description as JSON (#478): the feature layers' styles and `filter` take MapLibre expressions of their
   features' properties as well as functions (`color: ["get", "color"]`); `map.load(spec)` adds a layer once what it
   reads is there, a feature layer's `data` as a GeoJSON file's URL and the layers read from a file or a server
@@ -3239,7 +3374,7 @@ The API made one way of doing each thing (no aliases kept: each old call → its
 - A request that fails says so as one: `isard: <url>: HTTP <status>` (six formats before), and every error and warning
   of the library begins with `isard:`.
 - The rules of adding and removing (which `add…` returns a `Promise`, which a layer at once with its `ready`) in
-  [Concepts](https://ideal-adventure-zqn6y6p.pages.github.io/guide/concepts#adding-and-removing).
+  [Concepts](https://ignf.github.io/isard/guide/concepts#adding-and-removing).
 - Inside, for readability: the basemap worker's messages in `workers/basemap/protocol.ts`, its jobs a table by work
   type; `layers/layers.ts` split into a file per layer; shared helpers (`RAD`, `metresAt`, `tileUrl`, `clamp`,
   `fetchOk`); the docs of the tree (`develop.md`, `architecture.md`) as it stands.

@@ -29,6 +29,9 @@ pub enum FetchFailure {
     Missing,
     /// Network error, server error, decoding error: worth a retry
     Transient,
+    /// As `Transient`, why being known: a file the page could not read (its module not found). A sentence the layer
+    /// says
+    Unread(Rc<str>),
     /// The server asks for fewer requests (429, 503): retried later, the source slowing down
     Throttled,
     /// The server wants other credentials (401, 403): retried later, as the page may renew them
@@ -55,17 +58,19 @@ impl FetchFailure {
 }
 
 /// A raster tile's request
-pub struct TileRequest<'a, A> {
+pub struct TileRequest<'a, H: RasterHost> {
     /// The tile's URL
     pub url: &'a str,
     /// Its abort
-    pub abort: &'a A,
+    pub abort: &'a H::Abort,
     /// Set once its server answered (its body may still be on the way): a request answered is given more time
     pub responded: &'a Cell<bool>,
     /// Past the HTTP cache: a tile that failed before (the cache may hold the error)
     pub reload: bool,
     /// Asked first (a tile at the screen's center)
     pub urgent: bool,
+    /// What reads it for its map, where its host does not itself
+    pub decoders: &'a H::Decoders,
 }
 
 /// What a raster source asks of its host
@@ -81,14 +86,14 @@ pub trait RasterHost: Sized + 'static {
     /// A raster's grid as the application gives it (`addRaster`'s `grid`): the page's description in a browser, its
     /// CRS the page's geodesy module; the engine's own natively
     type SourceGrid: GivesGrid<Self>;
-    /// What reads a decoded image's edges off the page's main thread: the page's decoding workers in a browser
-    /// (`setTileLoader`'s pool, none without workers); nothing natively, the decoded pixels at hand
+    /// What a map's page reads for its rasters: a decoded image's edges off its main thread (`setTileLoader`'s
+    /// workers, none without them), the tiles of files (`setArchiveReader`). Nothing natively: the host reads both
     type Decoders: Clone + Default + 'static;
 
     /// A raster tile's encoded image, its server's answer. An answer of one of the source's `blank` tiles (byte
     /// length, FNV-1a 64: `is_blank`) is no tile
     fn fetch_encoded_image(
-        request: &TileRequest<'_, Self::Abort>,
+        request: &TileRequest<'_, Self>,
         blank: &[(u32, u64)],
     ) -> impl Future<Output = Result<Self::Encoded, FetchFailure>>;
 
@@ -122,20 +127,20 @@ pub trait RasterHost: Sized + 'static {
     ) -> impl Future<Output = Result<Vec<u8>, FetchFailure>>;
 
     /// A body in the module's memory: a relief's raw grid of altitudes, a DTED cell
-    fn fetch_bytes(request: &TileRequest<'_, Self::Abort>) -> impl Future<Output = Result<Vec<u8>, FetchFailure>>;
+    fn fetch_bytes(request: &TileRequest<'_, Self>) -> impl Future<Output = Result<Vec<u8>, FetchFailure>>;
 
     /// The tile of a Cloud-Optimized `GeoTIFF` at the request's URL (`cog://<file>/<level>/<column>/<row>`) as an
     /// image of its pixels within the file's image, one sample colored by `colors` (else grey): read and decoded by
     /// `isard_layers::xyz::cog`, in the page's workers in a browser
     fn cog_image(
-        request: &TileRequest<'_, Self::Abort>,
+        request: &TileRequest<'_, Self>,
         colors: Option<&super::cog::Colors>,
     ) -> impl Future<Output = Result<Self::Image, FetchFailure>>;
 
     /// The values of the tile of a file at the request's URL (`file_grid::tile_values`: a COG's first sample, a
     /// `GeoPackage`'s elevations; NaN where there is no data) and their width and height
     fn file_values(
-        request: &TileRequest<'_, Self::Abort>,
+        request: &TileRequest<'_, Self>,
     ) -> impl Future<Output = Result<super::cog::TileValues, FetchFailure>>;
 
     /// Milliseconds on a monotonic, sub-millisecond clock: for time budgets within a frame, the tiles' ages, the fades
@@ -249,16 +254,16 @@ pub async fn timed_out<H: RasterHost>(responded: &Cell<bool>) {
 }
 
 /// What `load` gives for a request of `url` of its own (not a tile's: several wait for it), given up past a tile's
-/// timeouts even if `load` ignores its abort (a page's loader)
+/// timeouts even if `load` ignores its abort (a page's loader); `reload` and `urgent`: the request's
 ///
 /// # Errors
 ///
 /// What `load` fails with, or `FetchFailure::Transient` past the timeouts or when no request can start
 pub async fn with_timeouts<H: RasterHost, T>(
     url: &str,
-    reload: bool,
-    urgent: bool,
-    load: impl AsyncFnOnce(&TileRequest<'_, H::Abort>) -> Result<T, FetchFailure>,
+    decoders: &H::Decoders,
+    (reload, urgent): (bool, bool),
+    load: impl AsyncFnOnce(&TileRequest<'_, H>) -> Result<T, FetchFailure>,
 ) -> Result<T, FetchFailure> {
     let abort = H::Abort::start().ok_or(FetchFailure::Transient)?;
     let responded = Cell::new(false);
@@ -268,6 +273,7 @@ pub async fn with_timeouts<H: RasterHost, T>(
         responded: &responded,
         reload,
         urgent,
+        decoders,
     };
     let loading = pin!(load(&request));
     let late = pin!(timed_out::<H>(&responded));

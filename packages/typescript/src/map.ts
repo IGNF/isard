@@ -13,33 +13,45 @@ import { seaOf } from './cartography/basemaps.ts';
 import { withPreset } from './cartography/geoplateforme.ts';
 import { Glyphs } from './cartography/glyphs.ts';
 import { Icons, type Pixels, readPixels } from './cartography/icons.ts';
-import { SymbolLayer } from './cartography/symbols.api.ts';
-import { VectorTiles, type VectorTilesOptions } from './cartography/vectortiles.ts';
-import { ModelLayer } from './city/models.api.ts';
+import { VectorTiles } from './cartography/vectortiles.ts';
 import type { GeometryKind } from './data/columns.ts';
 import type { Feature, Properties } from './data/features.ts';
 import type { FeatureFileRead, FeatureFileSource } from './data/files.ts';
 import { moduleUrl, setModules } from './decoding/task-modules.ts';
 import type { TaskPool } from './decoding/task-pool.ts';
 import {
-  coordinateGridsUrl,
+  assetUrl,
   destroyedEngine,
+  destroyedModel,
   type EngineClass,
   engineUrl,
   gridUrl,
   loadEngine,
   preparePageDecoder,
-  reportUrl,
   requireWebGpu,
-  servicesUrl,
   vectorTilesUrl,
 } from './engine-loader.ts';
-import { type CrsLike, getCrs } from './geodesy/geodesy.api.ts';
+import { SymbolLayer } from './generated/cartography/symbols.ts';
+import { ModelLayer } from './generated/city/models.ts';
+import { type CrsLike, getCrs } from './generated/geodesy/geodesy.ts';
+import { addSpec, type LayerSpec } from './generated/map/layer-descriptions.ts';
+import { checkBasemap, type QualitySettings, qualitySettings } from './generated/map/module.ts';
+import { GeoMapApi } from './generated/map.ts';
+import type {
+  CustomLayerOptions,
+  FollowWfsOptions,
+  ImageOptions,
+  MapDescription,
+  VectorTilesOptions,
+} from './generated/types.ts';
+import { LayerRank, MapChange, MapModel } from './generated/wasm/isard_map.js';
+import type { Camera, Engine, LabelAtlases, PickHit } from './generated/wasm/isard_webgpu.js';
 import { arrange, arrangeOne } from './layers/arrange.ts';
 import { CustomLayer, type CustomLayerInterface } from './layers/custom.ts';
-import type { Layer } from './layers/layers.ts';
+import { type Layer, layersGiven } from './layers/layers.ts';
 import { AttributionControl } from './map/attribution-control.ts';
 import { createCanvas, labelCanvas, watchPixelRatio } from './map/canvas.ts';
+import { checkListener } from './map/check-listener.ts';
 import { Clock } from './map/clock.ts';
 import type { Control, ControlPosition } from './map/control.ts';
 import { Credits } from './map/credits.ts';
@@ -47,22 +59,19 @@ import { makeControls, type Widgets, widgetsModule } from './map/described-contr
 import { DescriptionState } from './map/description-state.ts';
 import { MapEngines } from './map/engines.ts';
 import { MapListeners } from './map/events.ts';
+import { type FailedSource, MapFailures, type SayFailure } from './map/failures.ts';
 import { type FollowedLayer, type FollowedWfs, WfsFollow } from './map/follow.ts';
 import { FrameLoop, type Step } from './map/frame-loop.ts';
 import { DEFAULT_GESTURES, Interaction, NO_GESTURES } from './map/gestures.ts';
 import { HoverPick, type HoverPicking, pickOnce } from './map/hover-pick.ts';
 import type { InScene, SceneHost } from './map/in-scene.ts';
-import { addSpec, type LayerSpec } from './map/layer-descriptions.api.ts';
 import { type DescribedLayer, type Loaded, loadAll, loadSpec } from './map/layer-spec.ts';
-import { checkBasemap, type QualitySettings, qualitySettings } from './map/module.api.ts';
 import { mapModule } from './map/module.ts';
 import { OverlayHost, type Positioned } from './map/overlay-host.ts';
 import { record, reportReader } from './map/report.ts';
 import { type MapXRSession, startXR, type XROptions, xrSupported } from './map/xr.ts';
-import { GeoMapApi } from './map.api.ts';
 import { setServicesUrl } from './services/module.ts';
-import { defaultBasemap, mapSettings, planeCode, type Settings, terrainSettings } from './settings.ts';
-import type { FollowWfsOptions, ImageOptions, MapDescription } from './types.api.ts';
+import { DEFAULTS, defaultBasemap, mapSettings, planeCode, rgb, type Settings, terrainSettings } from './settings.ts';
 import type {
   Basemap,
   ClipVolume,
@@ -85,10 +94,8 @@ import type {
 import { touchScreen } from './util/device.ts';
 import { report } from './util/report.ts';
 import { onRequestRules, sendRules } from './util/requests.ts';
-import { LayerRank, MapChange, MapModel } from './wasm/isard_map.js';
-import type { Camera, Engine, LabelAtlases, PickHit } from './wasm/isard_webgpu.js';
 
-export type { LayerSpec } from './map/layer-descriptions.api.ts';
+export type { LayerSpec } from './generated/map/layer-descriptions.ts';
 
 /** Where a map of the Earth opens without a camera given: Saint-Mandé, the IGN's home, its streets in view; of another
  * body, all of it */
@@ -97,6 +104,23 @@ const BODY_START: Camera = { center: [0, 0], zoom: 2, pitch: 0, bearing: 0 };
 
 /** The least GPU memory budget a lost device leaves the map (bytes, `lighten`) */
 const MIN_MEMORY = 64 * 2 ** 20;
+
+/** The layers by their id when a pick is asked, and their features as numbered then (`Layer.numbering`): the answer comes
+ * a frame or two later, after other data maybe, which gives a layer other features, or another id */
+type Asked = ReadonlyMap<number, { layer: Layer; numbered: ReturnType<Layer['numbering']> }>;
+
+/** The element of the page a map is given, by itself or by its `id` */
+const containerOf = (given: HTMLElement | string): HTMLElement => {
+  const element = typeof given === 'string' ? document.getElementById(given) : given;
+
+  if (!element?.ownerDocument) {
+    const what = typeof given === 'string' ? `no element of the page has the id "${given}"` : `${given} given`;
+
+    throw new TypeError(`isard: GeoMap.create needs the element the map fills, or its id: ${what}`);
+  }
+
+  return element;
+};
 
 /** A layer whose picked features come back with their properties (lines, circles, fills, extrusions, 3D Tiles…) */
 const hasFeatures = (layer: Layer): layer is Layer & { featureAt(index: number, node?: number): Feature | undefined } =>
@@ -119,7 +143,7 @@ export class GeoMap extends GeoMapApi {
   private readonly engines: MapEngines;
   /** @internal The map kept across the engines (the map module's): the layers' drawing order and ranks, each layer
    * under its id there; the clock; the sun */
-  protected readonly model: MapModel;
+  protected model: MapModel;
   /** The layers on the map by their id in `model`; a layer whose creation failed stays, not in the engine */
   readonly #layers = new Map<Layer, number>();
   /** The layers in drawing order (`layers`), undefined once the order changed */
@@ -146,14 +170,14 @@ export class GeoMap extends GeoMapApi {
   readonly assetsUrl: string | URL | undefined;
   /** @internal Where the workers load the grid module from (`isard_grid_bg.wasm`) */
   readonly gridUrl: string;
-  /** Where the page loads the report module from (`isard_report_bg.wasm`) */
-  private readonly reportUrl: string | URL;
   /** @internal Where the page loads the coordinate grids module from (`isard_coordinate_grids_bg.wasm`) */
   readonly coordinateGridsUrl: string | URL;
   /** The GPU is lost (the WebGPU device): nothing is drawn until a new engine is there */
   private lost = false;
   private gone = false;
   private readonly listeners = new MapListeners();
+  /** What it could not load (the `error` event) */
+  private readonly failures = new MapFailures(this.listeners);
   /** @internal The map's clock (`setTime`, `play`): the time the layers that follow it show */
   readonly clock: Clock;
   /** Frames drawn on demand, with their events */
@@ -167,12 +191,16 @@ export class GeoMap extends GeoMapApi {
   /** The picking for 'hoverfeature', its answer emitted on a later frame */
   private readonly hoverPick = new HoverPick(
     () => this.engine,
-    (result) =>
-      this.emit('hoverfeature', {
-        point: [result.x, result.y],
-        lonLat: result.lonLat,
-        hit: result.hit && this.featureHit(result.hit, [result.x, result.y]),
-      }),
+    () => {
+      const asked = this.asked();
+
+      return (result) =>
+        this.emit('hoverfeature', {
+          point: [result.x, result.y],
+          lonLat: result.lonLat,
+          hit: result.hit && this.featureHit(result.hit, asked, [result.x, result.y]),
+        });
+    },
   );
   /** What 'hoverfeature' looks for: within `radius` CSS pixels, in `layers` only if given */
   hoverPicking: HoverPicking = {};
@@ -187,11 +215,14 @@ export class GeoMap extends GeoMapApi {
   /** Stops the camera following an instance (`follow`) */
   private unfollow: () => void = () => undefined;
 
-  /** Loads the engine (once per page) and creates a map filling `container` */
-  static async create(container: HTMLElement, given: GeoMapOptions = {}): Promise<GeoMap> {
+  /** Loads the engine (once per page) and creates a map filling `container`: an element, or its `id` */
+  static async create(container: HTMLElement | string, given: GeoMapOptions = {}): Promise<GeoMap> {
+    // Before anything is downloaded or created
+    const element = containerOf(container);
     const options = withPreset(given);
-    // Before anything is created
+
     if (options.basemap !== undefined) checkBasemap(options.basemap);
+    if (options.background !== undefined) rgb(options.background);
 
     // The engine on wgpu through WebGPU (#146), the only renderer: said once here where the browser has none, before
     // the engine is downloaded
@@ -202,12 +233,13 @@ export class GeoMap extends GeoMapApi {
       loadEngine(engineUrl(options)),
       options.controls?.length ? widgetsModule.load() : undefined,
     ]);
-    const map = new GeoMap(container, options, bindings.Engine);
+    const map = new GeoMap(element, options, bindings.Engine);
 
     try {
       await map.start(options, widgets);
+      map.failures.created();
     } catch (error) {
-      // An option the engine refuses, no device, a layer that cannot be read: nothing of the map stays in the page
+      // An option the engine refuses, no device, controls that cannot be made: nothing of the map stays in the page
       map.destroy();
       throw error;
     }
@@ -227,12 +259,15 @@ export class GeoMap extends GeoMapApi {
   private async start(options: GeoMapOptions, widgets: Widgets | undefined): Promise<void> {
     const layers = options.layers ?? [];
 
+    if (options.sun) this.setSun(options.sun);
     this.addControls(options, widgets);
     // Its device asked for: the map started on a placeholder meanwhile, its layers created on the engine once it is
     // there (as after a device loss)
     this.adopt(await this.engines.create(this.canvas, () => this.requestRender(), this.settings));
-    // In their order, what they read downloaded first
-    const loaded = await loadAll(this, layers);
+    // In their order; one that cannot be read or made is left out and told, the map up with the others
+    const loaded = await loadAll(this, layers, (error, place) => {
+      this.failed(error, { id: layers[place]?.id ?? `layers[${place}]` });
+    });
 
     layers.forEach((spec, i) => {
       const done = loaded[i];
@@ -244,21 +279,20 @@ export class GeoMap extends GeoMapApi {
   private constructor(container: HTMLElement, options: GeoMapOptions, engineClass: EngineClass) {
     super();
     mapModule();
-    this.model = new MapModel(Number(options.time ?? Date.now()));
-    this.model.setQuality(options.quality ?? 'high');
-    this.#quality = qualitySettings(this.model.quality(), touchScreen());
+    this.model = new MapModel(options.time);
+    this.model.setQuality(options.quality ?? DEFAULTS.quality);
+    this.#quality = this.drawnQuality();
     this.engines = new MapEngines(engineClass, options, () => this.quality);
 
     // The page reads tile archives (`pmtiles://`, `mbtiles://`: their header, a raster layer's tiles) through the
     // archives module, loaded from beside the vector tiles module: the first map's
     if (!moduleUrl('vectorTiles')) setModules({ vectorTiles: vectorTilesUrl(options) });
     this.gridUrl = gridUrl(options);
-    this.coordinateGridsUrl = coordinateGridsUrl(options);
-    this.reportUrl = reportUrl(options);
+    this.coordinateGridsUrl = assetUrl('isard_coordinate_grids_bg.wasm', undefined, options.assetsUrl);
     this.assetsUrl = options.assetsUrl;
     // The services' module in the map's assets too: a service asked from this page loads it there. A map given no
     // assets leaves the page's as another map set them
-    if (options.assetsUrl) setServicesUrl(servicesUrl(options));
+    if (options.assetsUrl) setServicesUrl(assetUrl('isard_services_bg.wasm', undefined, options.assetsUrl));
 
     this.basemaps = new BasemapLayers(this);
     this.container = container;
@@ -274,11 +308,10 @@ export class GeoMap extends GeoMapApi {
         // Nothing drawn in its page without a device, nor during an immersive session (its own frames draw)
         lost: () => this.lost || this.#immersive,
         interacting: () => this.interaction?.active === true,
-        working: () => this.#working > 0,
+        // A still map not yet sharp again is not idle: a page that waits for 'idle' to read the canvas reads it sharp
+        working: () => this.#working > 0 || this.#sharpening !== undefined,
+        starting: (now, pageMs) => this.adaptQuality(now, pageMs),
         drawn: (hovered) => {
-          const lower = this.model.qualityFrame(performance.now(), this.movingNow, this.frames.interval);
-
-          if (lower !== undefined) this.applyQuality();
           // The picking pass sees the frame just drawn; its answer comes on a later frame
           if (hovered && this.listeners.has('hoverfeature')) this.hoverPick.request(hovered, this.hoverPicking);
           // Overlays follow the frame just drawn
@@ -307,15 +340,16 @@ export class GeoMap extends GeoMapApi {
 
     this.setCamera({ ...start, ...options });
     this.setBasemap(options.basemap ?? defaultBasemap(this.earth), options.hillshade ?? 0);
-    if (options.sun) this.setSun(options.sun);
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
     // The frames the quality 'auto' measures (`setQuality` may ask for it later) are those of a move
     this.on('movestart', () => {
       this.movingNow = true;
+      this.stopSharpening();
     });
     this.on('moveend', () => {
       this.movingNow = false;
+      this.sharpenSoon();
     });
     this.unwatchRatio = watchPixelRatio(() => this.resize());
     this.resize();
@@ -431,8 +465,9 @@ export class GeoMap extends GeoMapApi {
         engine: () => this.engine,
         center: () => this.getCamera().center,
         elevationAt: (lonLat) => this.elevationAt(lonLat),
-        featureAt: (hit) => this.featureHit(hit),
+        featureAt: (hit) => this.featureHit(hit, this.asked()),
         pause: (paused) => {
+          if (paused) this.frames.runWaiting();
           this.#immersive = paused;
           if (!paused) this.requestRender();
         },
@@ -519,7 +554,7 @@ export class GeoMap extends GeoMapApi {
   /**
    * After the GPU lost: a new engine with the same camera, settings and layers (same handles, same order), made
    * asynchronously and adopted once there; then `gpulost`, `restored` saying whether the map is drawn again. WebGPU
-   * giving no new device (an adapter refused): reported once, the map left blank
+   * giving no new device (an adapter refused): reported once, the map left blank, those waiting for it to be idle told
    */
   private async restore(loss: Omit<MapEvents['gpulost'], 'restored'>): Promise<void> {
     if (this.gone) return;
@@ -527,7 +562,16 @@ export class GeoMap extends GeoMapApi {
     const engine = await this.engines
       .create(this.canvas, () => this.requestRender(), this.settings, report)
       .catch((error: unknown) => {
-        report(new Error('isard: no new WebGPU device after the GPU was lost, the map left blank', { cause: error }));
+        const failure = new Error('isard: no new WebGPU device after the GPU was lost, the map left blank', {
+          cause: error,
+        });
+
+        this.#leftBlank = failure;
+        report(failure);
+        // No frame will come to tell them the map is idle
+        this.#idleWaits.forEach((done) => {
+          done(failure);
+        });
       });
 
     if (!engine) {
@@ -559,6 +603,7 @@ export class GeoMap extends GeoMapApi {
     this.lostAtlases = undefined;
     this.#engine.free();
     this.#engine = engine;
+    this.listenToFailures(engine);
     this.giveSettings();
     if (atlases) engine.adoptAtlases(atlases);
     // The vector basemaps' sprites, after the atlases: those the old engine handed over keep their places
@@ -584,6 +629,32 @@ export class GeoMap extends GeoMapApi {
     this.requestRender();
   }
 
+  /** Tells what `engine`'s layers and relief could not load, once the engine is done with its call: it is busy while it
+   * tells, and a listener may call it */
+  private listenToFailures(engine: Engine): void {
+    engine.setFailureListener((id, message, url) => {
+      queueMicrotask(() => {
+        if (this.#engine !== engine) return;
+
+        const layer = id === 0 ? undefined : this.layers.find((l) => l.id === id);
+
+        // Removed meanwhile: nobody waits for it
+        if (id !== 0 && !layer) return;
+        this.failed(new Error(message), {
+          layer: layer?.worksFor ?? layer,
+          source: id === 0 ? 'terrain' : undefined,
+          url,
+        });
+      });
+    });
+  }
+
+  /** @internal Tells that something could not be loaded: the `error` event, else the console (`say`). Nothing for a
+   * layer removed meanwhile: nobody waits for it */
+  failed(error: unknown, what: FailedSource = {}, say?: SayFailure): void {
+    if (!this.gone && !what.layer?.removed) this.failures.tell(error, what, say);
+  }
+
   /**
    * The settings kept, given to the new engine. An atmosphere set while the device was lost met no engine to refuse it:
    * one that is not valid is reported and left out here, the map drawn again without it
@@ -599,7 +670,7 @@ export class GeoMap extends GeoMapApi {
     }
   }
 
-  /** Creates the layers in the new engine, in their order; a layer that fails is reported and left out */
+  /** Creates the layers in the new engine, in their order; a layer that fails is told and left out */
   private reattach(): void {
     const layers = this.layers;
 
@@ -611,7 +682,7 @@ export class GeoMap extends GeoMapApi {
       try {
         layer.attach(this.#engine);
       } catch (error) {
-        report(error);
+        this.failed(error, { layer }, report);
       }
     });
     this.sendOrder();
@@ -643,9 +714,30 @@ export class GeoMap extends GeoMapApi {
     return !this.gone && this.#layers.has(layer);
   }
 
+  /** Refuses what would add something to a destroyed map (`destroy`) */
+  private checkAlive(): void {
+    if (this.gone) throw new Error('isard: the map was destroyed');
+  }
+
+  /** Refuses a `before` that is not on the map: the layer would go over all, the labels too */
+  private checkBefore(before: Layer | undefined): void {
+    if (before && !this.#layers.has(before)) {
+      throw new Error('isard: before: a layer of this map expected (removed, of another map, or not a layer)');
+    }
+  }
+
   /** Creates the layer in the engine, then puts it on the map: a layer whose creation throws is not kept */
   private addLayer<L extends Layer>(layer: L): L {
-    layer.attach(this.engine);
+    try {
+      layer.attach(this.engine);
+    } catch (error) {
+      // The layer of its mask's polygons, on the map before it
+      layer.companions.forEach((companion) => {
+        companion.remove();
+      });
+      layer.end();
+      throw error;
+    }
 
     const id = this.model.add();
 
@@ -680,6 +772,9 @@ export class GeoMap extends GeoMapApi {
   /** @internal Moves layers, in their present order, under `before` and what is drawn with it (the rasters of a vector
    * basemap's style, under its vectors), or on top of all */
   moveLayers(layers: readonly Layer[], before: Layer | undefined): void {
+    if (this.gone) return;
+    this.checkBefore(before);
+
     const moved = new Set(layers);
     const over = new Set(before?.group);
     const order = this.layers;
@@ -734,7 +829,13 @@ export class GeoMap extends GeoMapApi {
 
   /** Listens to an event; returns the function that stops listening */
   on<K extends keyof MapEvents>(type: K, listener: (event: MapEvents[K]) => void): () => void {
-    return this.listeners.on(type, listener);
+    checkListener(type, listener);
+
+    const off = this.listeners.on(type, listener);
+
+    if (type === 'error') this.failures.listened();
+
+    return off;
   }
 
   /** @internal Calls the listeners; one that throws is reported and does not stop the others nor the frame */
@@ -747,6 +848,8 @@ export class GeoMap extends GeoMapApi {
   /** What its quality draws (the level the map module's `MapModel` keeps, `setQuality`) */
   #quality: QualitySettings;
   private movingNow = false;
+  /** The timer that draws the still map sharp again, after a move drawn with fewer pixels */
+  #sharpening: ReturnType<typeof setTimeout> | undefined;
 
   /** @internal What its quality draws */
   get quality(): QualitySettings {
@@ -764,13 +867,56 @@ export class GeoMap extends GeoMapApi {
     this.requestRender();
   }
 
-  /** The page following the level of quality the map module now keeps */
+  /** What the map module's quality draws now: its level's settings, at the pixel ratio 'auto' may lower for a move */
+  private drawnQuality(): QualitySettings {
+    return { ...qualitySettings(this.model.quality(), touchScreen()), pixelRatio: this.model.pixelRatio() };
+  }
+
+  /** The page following the quality the map module now keeps */
   private applyQuality(): void {
+    this.#quality = this.drawnQuality();
+    this.resize();
+    this.followLevel();
+  }
+
+  /** A frame starts: under 'auto', it is drawn at the quality the last ones ask for. The canvas is sized before the
+   * frame that fills it: sized after, it would be drawn twice */
+  private adaptQuality(now: number, pageMs: number): void {
+    const { interval } = this.frames;
+    const change = this.model.qualityFrame(now, this.movingNow, interval, pageMs, window.devicePixelRatio || 1);
+
+    if (change === undefined) return;
+    this.#quality = this.drawnQuality();
+    this.sizeCanvas();
+    if (change === 'level') this.followLevel();
+  }
+
+  /** The map stands still: drawn sharp again after a short rest */
+  private sharpenSoon(): void {
+    const delay = this.model.sharpenDelay();
+
+    if (delay === undefined) return;
+    this.stopSharpening();
+    this.#sharpening = setTimeout(() => {
+      this.#sharpening = undefined;
+      this.model.sharpen();
+      this.#quality = this.drawnQuality();
+      if (this.lost) return;
+      this.sizeCanvas();
+      // Now: a resized canvas is cleared
+      this.frames.drawNow();
+    }, delay);
+  }
+
+  private stopSharpening(): void {
+    clearTimeout(this.#sharpening);
+    this.#sharpening = undefined;
+  }
+
+  /** The sun's shadows and the layers' detail at the level of quality now drawn, and its event */
+  private followLevel(): void {
     const quality = this.model.quality();
 
-    this.#quality = qualitySettings(quality, touchScreen());
-    // The canvas at its pixel ratio, the sun's shadows, the layers' detail
-    this.resize();
     this.applySun();
     this.layers.forEach((layer) => {
       layer.qualityChanged();
@@ -832,6 +978,7 @@ export class GeoMap extends GeoMapApi {
 
   /** @internal An effect given to the engine, and to each new one */
   protected addToScene<T extends InScene>(item: T): T {
+    this.checkAlive();
     item.attach(this.engine);
     this.inScene.add(item);
     this.requestRender();
@@ -953,7 +1100,7 @@ export class GeoMap extends GeoMapApi {
         gpuTimings: () => this.gpuTimings(),
         rasterStats: () => this.stats(),
         memory: () => this.memory(),
-        reader: () => reportReader(this.reportUrl),
+        reader: () => reportReader(assetUrl('isard_report_bg.wasm', undefined, this.assetsUrl)),
       },
       options.seconds,
     );
@@ -990,8 +1137,19 @@ export class GeoMap extends GeoMapApi {
    * the point of an offscreen picking pass, whatever the number of features, once the GPU is done (a frame or two
    * later: the GPU is not waited for). On hover, listen to 'hoverfeature' instead.
    */
-  async pick(point: Point, { radius = 0, layers }: PickOptions = {}): Promise<PickHit | undefined> {
-    const only = layers && Uint32Array.from(layers.map((l) => l.id));
+  async pick(point: Point, options: PickOptions = {}): Promise<PickHit | undefined> {
+    const asked = this.asked();
+    const hit = await this.pickHit(point, options);
+    const layer = hit && asked.get(hit.layer)?.layer;
+
+    if (!layer) return hit;
+
+    return layer.removed ? undefined : { ...hit, layer: layer.id };
+  }
+
+  /** What the engine answers a pick, its layer's id the one it had when asked */
+  private async pickHit(point: Point, { radius = 0, layers }: PickOptions): Promise<PickHit | undefined> {
+    const only = layers && Uint32Array.from(layersGiven('pick: layers', layers), (layer) => layer.id);
 
     return (await pickOnce(() => this.engine, point, radius, only))?.hit;
   }
@@ -999,12 +1157,13 @@ export class GeoMap extends GeoMapApi {
   /**
    * The feature under a screen point (CSS pixels), or the nearest one within `radius` pixels: its layer handle, its
    * index there and, for line, circle and fill layers, the feature itself (an IFC model's element with its
-   * properties, read from its file then); undefined if none. `layers` restricts the search to some layers (the others
+   * properties, read from its file then: rejected when the worker keeping it failed); undefined if none. `layers` restricts the search to some layers (the others
    * hide nothing).
    */
   async pickFeature(point: Point, options: PickOptions = {}): Promise<FeatureHit | undefined> {
-    const hit = await this.pick(point, options);
-    const found = hit && this.featureHit(hit, point);
+    const asked = this.asked();
+    const hit = await this.pickHit(point, options);
+    const found = hit && this.featureHit(hit, asked, point);
 
     // An IFC model's element: its properties read when it is picked, by the worker keeping its file
     if (found?.feature && found.layer instanceof ModelLayer && found.layer.getIfc()) {
@@ -1014,19 +1173,26 @@ export class GeoMap extends GeoMapApi {
     return found;
   }
 
-  /** A hit at `point` with its layer handle and feature (a custom layer's: what its `pick` answers there; none
-   * without a point, along a controller's ray); undefined if the layer is gone */
-  private featureHit(hit: PickHit, point?: Point): FeatureHit | undefined {
-    const layer = this.layers.find((l) => l.id === hit.layer);
+  /** The layers as a pick asked now finds them */
+  private asked(): Asked {
+    return new Map(this.layers.map((layer) => [layer.id, { layer, numbered: layer.numbering() }]));
+  }
 
-    if (!layer) return undefined;
+  /** A hit at `point` of a pick `asked` with these layers, with its layer handle and feature (a custom layer's: what its
+   * `pick` answers there; none without a point, along a controller's ray); undefined if the layer is gone */
+  private featureHit(hit: PickHit, asked: Asked, point?: Point): FeatureHit | undefined {
+    const { layer, numbered } = asked.get(hit.layer) ?? {};
+
+    if (!layer || layer.removed) return undefined;
     if (layer instanceof CustomLayer) {
       const object = point && layer.pickAt(point);
 
       return { layer, index: hit.index, feature: undefined, ...(object !== undefined && { object }) };
     }
 
-    const feature = hasFeatures(layer) ? layer.featureAt(hit.index, hit.node) : undefined;
+    // Read from the layer only when it did not number its features as the pick was asked
+    const read = !numbered && hasFeatures(layer) ? layer.featureAt(hit.index, hit.node) : undefined;
+    const feature = numbered ? (numbered(hit.index) as Feature | undefined) : read;
 
     return { layer, index: hit.index, ...(hit.node !== undefined && { node: hit.node }), feature };
   }
@@ -1110,6 +1276,7 @@ export class GeoMap extends GeoMapApi {
    * names of the Géoplateforme basemaps throw, naming the new ones */
   setBasemap(basemap: Basemap, hillshade = 0): void {
     checkBasemap(basemap);
+    if (this.gone) return;
     this.basemaps.replace(basemap);
     // Off the Earth, the body's own color
     if (this.earth) {
@@ -1175,14 +1342,15 @@ export class GeoMap extends GeoMapApi {
     return this.#description.setSpec(spec);
   }
 
-  /** @internal A layer made anew from its description, in the place of `old` in the drawing order (old removed) */
-  rebuildLayer<P = Record<string, unknown>>(old: Layer, spec: LayerSpec<P>): Layer {
+  /** @internal A layer made anew by `add`, in the place of `old` in the drawing order (old removed, unless `add`
+   * throws); `before`: it was added under that layer, and stays there */
+  rebuildLayer(old: Layer, add: () => Layer, before?: Layer): Layer {
     const index = this.layers.indexOf(old);
     // The first layer above that goes not with it: its companions are removed with it
     const above = index >= 0 ? this.layers.slice(index + 1).find((l) => !old.companions.includes(l)) : undefined;
-    const layer = this.add(spec);
+    const layer = add();
 
-    if (!('before' in spec && spec.before) && index >= 0) layer.moveBefore(above);
+    if (!before && index >= 0) layer.moveBefore(above);
     old.remove();
 
     return layer;
@@ -1190,13 +1358,16 @@ export class GeoMap extends GeoMapApi {
 
   /** @internal A feature layer's file read off the page (`data/files.ts`), by a decoding worker */
   readFeatures(file: FeatureFileSource, kind: GeometryKind): Promise<FeatureFileRead> {
+    this.checkAlive();
+
     return this.engines.readFeatures(file, kind);
   }
 
   /**
-   * @internal Work the map waits on before it is idle (the vector tiles cut in the workers, uploaded over frames): the
-   * engine knows only the tiles it holds, not those coming (an engine made anew holds none until the workers cut them
-   * again from their cache, no request on the network meanwhile); a frame once it is done, to tell
+   * @internal Work the map waits on before it is idle (a vector style and its sprites downloaded, the vector tiles cut
+   * in the workers, uploaded over frames): the engine knows only the tiles it holds, not those coming (an engine made
+   * anew holds none until the workers cut them again from their cache, no request on the network meanwhile); a frame
+   * once it is done, to tell
    */
   track<T>(work: Promise<T>): Promise<T> {
     this.#working += 1;
@@ -1211,21 +1382,26 @@ export class GeoMap extends GeoMapApi {
     return work;
   }
 
-  /** Those waiting for the map to be idle (`whenIdle`), told too when it is destroyed */
-  readonly #idleWaits = new Set<() => void>();
+  /** Those waiting for the map to be idle (`whenIdle`), told too when it is destroyed or left blank (with why) */
+  readonly #idleWaits = new Set<(failure?: Error) => void>();
+
+  /** Why the map draws nothing more: the GPU lost and no new device given; undefined while it can draw */
+  #leftBlank: Error | undefined;
 
   /** @internal Resolves once the map is idle (everything in view loaded and drawn), or destroyed: nothing more to wait
-   * for */
+   * for. Rejects when the GPU was lost and no new device given: nothing will be drawn */
   whenIdle(): Promise<void> {
     if (this.gone) return Promise.resolve();
+    if (this.#leftBlank) return Promise.reject(this.#leftBlank);
 
-    return new Promise((resolve) => {
-      const done = () => {
+    return new Promise((resolve, reject) => {
+      const done = (failure?: Error) => {
         off();
         this.#idleWaits.delete(done);
-        resolve();
+        if (failure) reject(failure);
+        else resolve();
       };
-      const off = this.on('idle', done);
+      const off = this.on('idle', () => done());
 
       this.#idleWaits.add(done);
       this.frames.requestIdle();
@@ -1250,8 +1426,8 @@ export class GeoMap extends GeoMapApi {
    * An image for the symbol layers' icons (`icon: name`), as MapLibre's `addImage`: its pixels (an image, a canvas,
    * `ImageData`, or RGBA bytes with their size), `pixelRatio` 2 for an image drawn at twice its CSS size; `sdf` for a
    * signed distance field drawn in the `iconColor`; `stretchX`, `stretchY` and `content` for an icon stretched around its
-   * text. An image of the same name is replaced; it takes a new place in the atlas, the old one lost: not made to be
-   * redrawn again and again
+   * text. An image of the same name is replaced, and the labels whose icons name it are made again: not made to be
+   * redrawn at each frame
    */
   addImage(
     name: string,
@@ -1325,6 +1501,8 @@ export class GeoMap extends GeoMapApi {
 
   /** @internal */
   protected place<L extends Layer>(layer: L, before: Layer | undefined): L {
+    this.checkAlive();
+    this.checkBefore(before);
     this.addLayer(layer);
     if (before) this.moveLayer(layer, before);
 
@@ -1333,6 +1511,8 @@ export class GeoMap extends GeoMapApi {
 
   /** @internal A WFS followed into a layer (`followWfs`), given again to a new engine, stopped with the layer */
   protected startFollow<P = Properties>(layer: FollowedLayer<P>, options: FollowWfsOptions): FollowedWfs {
+    this.checkAlive();
+
     const host = {
       onViewChange: (listener: () => void) => {
         const offs = [this.on('moveend', listener), this.on('resize', listener), this.on('idle', listener)];
@@ -1344,6 +1524,7 @@ export class GeoMap extends GeoMapApi {
         };
       },
       forget: (item: InScene) => this.inScene.delete(item),
+      failed: (error: unknown, what?: FailedSource, say?: SayFailure) => this.failed(error, what, say),
     };
     const followed = new WfsFollow<P>(host, layer, options);
 
@@ -1359,9 +1540,13 @@ export class GeoMap extends GeoMapApi {
    * map's device (`render`), or the page's own WebGL in a canvas the map copies (`renderCanvas`), with the matrices
    * of the frame (`frame.matrixAt`); under `before` if given. A three.js scene: `isard/three`
    */
-  addCustomLayer(layer: CustomLayerInterface, options: { before?: Layer } = {}): CustomLayer {
-    const custom = new CustomLayer(this, layer, this, (lon, lat, altitude) =>
-      this.engines.customMatrix(lon, lat, altitude),
+  addCustomLayer(layer: CustomLayerInterface, options: CustomLayerOptions = {}): CustomLayer {
+    const custom = new CustomLayer(
+      this,
+      layer,
+      this,
+      (lon, lat, altitude) => this.engines.customMatrix(lon, lat, altitude),
+      options.visible ?? true,
     );
 
     return this.place(custom, options.before);
@@ -1378,6 +1563,12 @@ export class GeoMap extends GeoMapApi {
    * those only */
   frameDue(now: number): boolean {
     return this.frames.due(now);
+  }
+
+  /** @internal See `LayerHost.beforeNextFrame` */
+  beforeNextFrame(run: () => void): void {
+    if (this.#immersive) run();
+    else this.frames.beforeNext(run);
   }
 
   /** @internal Runs `step` every frame until it returns false; replaces the running animation */
@@ -1399,28 +1590,49 @@ export class GeoMap extends GeoMapApi {
     this.requestRender();
   }
 
-  private resize(): void {
-    if (this.lost) return;
-
+  /** The canvas's pixels and the engine's viewport, at the pixel ratio of the quality drawn; its size (CSS pixels) */
+  private sizeCanvas(): { width: number; height: number } {
     const { clientWidth: width, clientHeight: height } = this.canvas;
     const ratio = Math.min(window.devicePixelRatio || 1, this.quality.pixelRatio);
 
-    this.canvas.width = Math.round(width * ratio);
-    this.canvas.height = Math.round(height * ratio);
+    // A container not shown yet has no size, and the GPU refuses a canvas of none: one CSS pixel, as `Engine.resize`,
+    // and one pixel at least, as the engine's frame (a page zoomed out has a ratio under 0.5)
+    const pixels = (size: number) => Math.max(1, Math.round(Math.max(1, size) * ratio));
+
+    this.canvas.width = pixels(width);
+    this.canvas.height = pixels(height);
     this.engine.resize(width, height, ratio);
+
+    return { width, height };
+  }
+
+  private resize(): void {
+    if (this.lost) return;
+
+    const { width, height } = this.sizeCanvas();
+
     this.overlays.size = [width, height];
     this.emit('resize', { width, height });
+    // Destroyed by a listener
+    if (this.gone) return;
     // Draw at once: a resized canvas is cleared, waiting one frame would flash
     this.frames.drawNow();
   }
 
+  /**
+   * Frees the map: its engine, its workers, its layers, what it put in the page. Calls that come later do nothing (its
+   * getters answer what they last did, its layers' methods draw nothing), but those that would add a layer, an effect or
+   * vector tiles, which throw `isard: the map was destroyed`: a `load` whose file arrives then rejects with it
+   */
   destroy(): void {
     [...this.inScene].forEach((item) => {
       item.remove();
     });
     if (this.gone) return;
     this.gone = true;
+    this.failures.stop();
     this.endXR();
+    this.stopSharpening();
 
     const camera = this.getCamera();
 
@@ -1437,11 +1649,18 @@ export class GeoMap extends GeoMapApi {
     this.resizeObserver.disconnect();
     this.interaction?.destroy();
     this.engines.destroy();
-    // Custom layers free their GPU objects, models their data, while the device is there
+    // What the layers started stops (a video, a download, a listener), and the custom layers free their GPU objects,
+    // while the device is there: it goes with the engine
     this.#layers.forEach((_, layer) => {
-      layer.dispose();
+      layer.end();
     });
-    this.model.free();
+
+    // A listener that destroys the map is called from a frame, a resize, a change of the time: what follows it there
+    // finds a map that answers and does nothing
+    const { model } = this;
+
+    this.model = destroyedModel(model);
+    model.free();
     this.engine.free();
     // Work still under way (labels being shaped, tiles arriving, timers) may call the engine after this: it finds one
     // that does nothing, and nothing is drawn again

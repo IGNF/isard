@@ -68,7 +68,7 @@ const here = (): { base: string; origin: string } | undefined => {
 };
 
 /** The origin of a URL against the page (undefined for `data:` and `blob:` URLs, always allowed, or none) */
-const originOf = (url: string | URL): string | undefined => {
+export const originOf = (url: string | URL): string | undefined => {
   const base = here()?.base;
 
   if (!URL.canParse(String(url), base)) return undefined;

@@ -1,6 +1,6 @@
 /** Point clouds: the files of a cloud cut in tiles (their sources: the engine reads them), LiDAR HD's options */
 import { describe, expect, test } from 'bun:test';
-import { lidarHd, lidarHdFiles, vpcFiles } from '../../src/lidar/pointclouds.api.ts';
+import { lidarHd, lidarHdFiles, vpcFiles } from '../../src/generated/lidar/pointclouds.ts';
 
 describe('a cloud cut in tiles: files the engine reads (`isard_layers::lidar::files`)', () => {
   test("a VPC's options: its URL or itself as the files, read by the engine", () => {

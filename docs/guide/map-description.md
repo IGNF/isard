@@ -30,7 +30,8 @@ const map = await GeoMap.create(document.getElementById('map')!, {
 Each layer is its `type` and the options of the `add…` method of that type, as `map.add` takes it: `'raster'` for
 `addRaster`, `'lines'` for `addLines`, `'tiles3d'` for `addTiles3d`… ([the types](../api#layers)). They are added once
 the map is made, in their order: the first under the others. `create` resolves with them added; each layer's `ready`,
-once it is drawn.
+once it is drawn. A layer that cannot be added (its file not found, an option refused) is left out, and the map's
+[`error` event](./events#errors) tells it.
 
 ## Controls
 
@@ -100,8 +101,8 @@ objects (`before`: the description's order says it; a mask's or a drape's raster
 
 `map.toSpec()` gives the map's description back: the scene's settings and the controls as they were given, the camera
 as it stands, the layers added from a description (`create`'s `layers`, `map.add`, `map.load`) still on the map. JSON
-when what was given is: saved, sent, and given to `GeoMap.create` again, it makes the same map. The layers added by
-their own method (`addLines`…) are not in it.
+when what was given is: saved, sent, and given to `GeoMap.create` again, it makes the same map, its dates (`time`, `sun`, a raster's `times`)
+read back from their text. The layers added by their own method (`addLines`…) are not in it.
 
 ```ts
 localStorage.setItem('map', JSON.stringify(map.toSpec()));

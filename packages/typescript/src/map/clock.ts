@@ -5,7 +5,7 @@
  * `'time'` event) when the map says the time changed or the clock started or stopped (`tell`).
  */
 
-import type { MapModel } from '../wasm/isard_map.js';
+import type { MapModel } from '../generated/wasm/isard_map.js';
 
 /** The map's clock */
 export class Clock {

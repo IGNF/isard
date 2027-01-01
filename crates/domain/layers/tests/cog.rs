@@ -120,6 +120,37 @@ fn a_striped_image_with_tiled_overviews_is_refused() {
 }
 
 #[test]
+fn an_image_without_a_pixel_or_without_a_place_is_refused() {
+    // The full image's width set to 0: the first field 256 (a short, little-endian)
+    let mut empty = File::named("rgb-lzw");
+    let field = [256u16.to_le_bytes(), 3u16.to_le_bytes()].concat();
+    let at = empty.0.windows(4).position(|bytes| bytes == field).expect("a width");
+
+    empty.0[at + 8..at + 12].fill(0);
+    assert_eq!(
+        read(&empty).err().as_deref(),
+        Some("a TIFF whose image has no width or no height")
+    );
+
+    // The width of its pixels, 10 m as their height, set to 0, then to not a number
+    for width in [0.0, f64::NAN] {
+        let mut flat = File::named("rgb-lzw");
+        let scale = [10f64.to_le_bytes(), 10f64.to_le_bytes()].concat();
+        let at = flat
+            .0
+            .windows(16)
+            .position(|bytes| bytes == scale)
+            .expect("a pixel scale");
+
+        flat.0[at..at + 8].copy_from_slice(&width.to_le_bytes());
+
+        let error = read(&flat).expect_err("no place");
+
+        assert!(error.contains("have no place"), "{error}");
+    }
+}
+
+#[test]
 fn the_tiles_decode_to_the_pixels_gdal_wrote() {
     let file = File::named("rgb-lzw");
     let rgb = cog(&file);

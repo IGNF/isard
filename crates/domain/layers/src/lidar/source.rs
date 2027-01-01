@@ -1,7 +1,7 @@
-//! Domain · lidar — the source of a point cloud's tree (`graphic-engine::streaming::Source`): every node read so far,
-//! by its key, with what the tree does not hold of it: its sphere in longitude, latitude and height (what the view
-//! measures it by, `map::camera::volumes`), its file, its place in the file's octree, its chunk. Does not know how a
-//! node's bytes are fetched or decoded, nor how its points are drawn.
+//! Domain · lidar — the source of a point cloud's tree (`graphic-engine::streaming::Source`): the nodes read, by their
+//! key (`streaming::KeyedSlots`), each with what the tree does not hold of it: its sphere in longitude, latitude and
+//! height (what the view measures it by, `map::camera::volumes`), its file, its place in the file's octree, its chunk.
+//! Does not know how a node's bytes are fetched or decoded, nor how its points are drawn.
 //!
 //! A cloud of one file has its head for root. A cloud cut in files has them as nodes of the tree (the loading of a
 //! node gives a content or its children), as a tileset has its external tilesets:
@@ -17,6 +17,10 @@
 //! deeper pages as nodes of their own. A node's weight is its points, known as soon as its entry is read
 //! (`Source::weight`). A file cut by the index's cells is one node, under the cell that read it first: the cells that
 //! read it after grow its footprint, and the box of the cell holding it, so that it is reached wherever it shows.
+//!
+//! The nodes a hierarchy page gave are let go once the source holds many and the page is long out of view (`forget`,
+//! asked by the streaming), and the page is downloaded again when it is back. The files stay, with their head: a few
+//! nodes each, and a cell let go would take with it the files that its neighbors list too.
 
 use super::copc::{Entry as PageEntry, Info, Key, Page};
 use super::files::PointCloudFile;
@@ -28,12 +32,12 @@ use isard_geodesy::body::{self as geodesy, Body};
 use isard_geodesy::crs::lon_lat;
 use isard_geodesy::crs::mercator;
 use isard_graphic_engine::spatial::{CHILDREN_IN_CONTENT, HAS_CONTENT, Node, REFINE_ADD};
-use isard_graphic_engine::streaming::Source;
+use isard_graphic_engine::streaming::{KeyedSlots, Source};
 use isard_map::camera::tiles::{self, TileId};
 use isard_map::camera::volumes::{OrientedBox, Volume};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-/// Most nodes of a file's octree: a page past it is refused
+/// Most nodes held of a file's octree: a page past it is refused
 const MAX_NODES: usize = 1 << 20;
 
 /// The cells across an octree's root, which the spacing of its points is its side over: a file's error before its head
@@ -44,7 +48,7 @@ const ROOT_CELLS: f64 = 128.0;
 /// ones are too curved to be one
 const LARGEST_BOX: f64 = 200_000.0;
 
-/// The bit telling a tile of the quadtree's key from a node read (whose key is its index)
+/// The bit telling a tile of the quadtree's key from a node read, whose key never has it (`streaming::KeyedSlots`)
 const TILE: u64 = 1 << 63;
 
 /// Where a point cloud's files come from
@@ -154,7 +158,7 @@ struct File {
     info: Option<Info>,
     /// What its CRS gives of its units, once its head is read
     units: Option<Units>,
-    /// Nodes of its octree read
+    /// Nodes of its octree held
     nodes: usize,
     /// Its footprint's node, for a cloud cut in files
     footprint: Option<u64>,
@@ -162,10 +166,10 @@ struct File {
     cell: Option<u64>,
 }
 
-/// The nodes of a point cloud's tree read so far
+/// The nodes read of a point cloud's tree
 pub struct PointCloudSource {
     files_from: Files,
-    entries: Vec<Entry>,
+    entries: KeyedSlots<Entry>,
     files: Vec<File>,
     /// The files by URL: a file listed by several cells is one
     by_url: HashMap<String, usize>,
@@ -184,7 +188,7 @@ impl PointCloudSource {
     pub fn new(files: Files) -> Self {
         let mut source = Self {
             files_from: files,
-            entries: Vec::new(),
+            entries: KeyedSlots::default(),
             files: Vec::new(),
             by_url: HashMap::new(),
             cells: HashMap::new(),
@@ -225,7 +229,7 @@ impl PointCloudSource {
             });
         }
 
-        match self.entries.get(key as usize)?.kind {
+        match self.entries.get(key)?.kind {
             EntryKind::Vpc => match &self.files_from {
                 Files::Vpc(url) => Some(Content::Vpc(url)),
                 _ => None,
@@ -262,7 +266,7 @@ impl PointCloudSource {
             return ground_volume(bbox, self.cell_error(bbox));
         }
 
-        let entry = &self.entries[key as usize];
+        let entry = &self.entries[key];
 
         Volume {
             center: entry.center,
@@ -287,7 +291,7 @@ impl PointCloudSource {
             .map(|file| file.url.as_str())
     }
 
-    /// The nodes of the octrees read so far
+    /// The nodes of the octrees held
     #[must_use]
     pub fn known(&self) -> usize {
         self.files.iter().map(|file| file.nodes).sum()
@@ -297,8 +301,7 @@ impl PointCloudSource {
     /// to position its points (`frame::node_grid`); None for a node of no octree
     #[must_use]
     pub fn cube(&self, key: u64) -> Option<(([f64; 3], f64), Units)> {
-        let (EntryKind::Points { file, key, .. } | EntryKind::Page { file, key, .. }) =
-            self.entries.get(key as usize)?.kind
+        let (EntryKind::Points { file, key, .. } | EntryKind::Page { file, key, .. }) = self.entries.get(key)?.kind
         else {
             return None;
         };
@@ -311,7 +314,7 @@ impl PointCloudSource {
     /// latitude of its center; None for a node of no octree
     #[must_use]
     pub fn spacing(&self, key: u64, levels: u32) -> Option<(f64, f64)> {
-        let entry = self.entries.get(key as usize)?;
+        let entry = self.entries.get(key)?;
         let EntryKind::Points { key: node, .. } = entry.kind else {
             return None;
         };
@@ -327,7 +330,7 @@ impl PointCloudSource {
         let read = if cell {
             self.cells.get(&key)
         } else {
-            let entry = &self.entries[key as usize];
+            let entry = &self.entries[key];
 
             entry.read.then_some(&entry.children)
         };
@@ -352,7 +355,7 @@ impl PointCloudSource {
             let footprint = self.push(EntryKind::Footprint { file }, volume, Some(bbox));
             let head = self.push(EntryKind::Head { file }, volume, Some(bbox));
 
-            self.entries[footprint as usize].children.push(head);
+            self.entries[footprint].children.push(head);
             self.files[file].footprint = Some(footprint);
             self.files[file].cell = cell.then_some(key);
             children.push(footprint);
@@ -361,7 +364,7 @@ impl PointCloudSource {
         if cell {
             self.cells.insert(key, children.clone());
         } else {
-            let entry = &mut self.entries[key as usize];
+            let entry = &mut self.entries[key];
 
             entry.children.clone_from(&children);
             entry.read = true;
@@ -384,13 +387,12 @@ impl PointCloudSource {
         units: Units,
         inverse: impl Fn(&[f64]) -> Result<Vec<f64>, String>,
     ) -> Result<Vec<Node>, String> {
-        let at = key as usize;
-        let EntryKind::Head { file } = self.entries.get(at).ok_or("no such node")?.kind else {
+        let EntryKind::Head { file } = self.entries.get(key).ok_or("no such node")?.kind else {
             return Err("not a file's head".into());
         };
 
-        if self.entries[at].read {
-            return Ok(self.nodes(&self.entries[at].children.clone()));
+        if self.entries[key].read {
+            return Ok(self.nodes(&self.entries[key].children.clone()));
         }
 
         let (cube, side) = Key::ROOT.cube(&info);
@@ -418,13 +420,13 @@ impl PointCloudSource {
         self.files[file].units = Some(units);
         self.files[file].nodes = 0;
         // The head and its footprint now measured as the root they hold
-        for node in std::iter::once(at).chain(self.files[file].footprint.map(|f| f as usize)) {
+        for node in std::iter::once(key).chain(self.files[file].footprint) {
             let entry = &mut self.entries[node];
 
             (entry.center, entry.radius, entry.error, entry.ground) = (geodetic, radius, error, None);
         }
-        self.entries[at].children = vec![page];
-        self.entries[at].read = true;
+        self.entries[key].children = vec![page];
+        self.entries[key].read = true;
 
         Ok(self.nodes(&[page]))
     }
@@ -444,16 +446,15 @@ impl PointCloudSource {
         entries: &[PageEntry],
         inverse: impl Fn(&[f64]) -> Result<Vec<f64>, String>,
     ) -> Result<Vec<Node>, String> {
-        let at = key as usize;
-        let EntryKind::Page { file, key: top, .. } = self.entries.get(at).ok_or("no such node")?.kind else {
+        let EntryKind::Page { file, key: top, .. } = self.entries.get(key).ok_or("no such node")?.kind else {
             return Err("not a hierarchy page".into());
         };
 
-        if self.entries[at].read {
-            return Ok(self.nodes(&self.entries[at].children.clone()));
+        if self.entries[key].read {
+            return Ok(self.nodes(&self.entries[key].children.clone()));
         }
         // Read once, whatever happens: the page gives what it says, or nothing
-        self.entries[at].read = true;
+        self.entries[key].read = true;
 
         let (Some(info), Some(units)) = (self.files[file].info, self.files[file].units) else {
             return Err("a page of a file whose head is not read".into());
@@ -488,7 +489,7 @@ impl PointCloudSource {
             let child = self.push(kind, volume, None);
 
             if let Some(parent) = node.parent().and_then(|p| index.get(&p)) {
-                self.entries[*parent as usize].children.push(child);
+                self.entries[*parent].children.push(child);
             }
             index.insert(node, child);
         }
@@ -497,9 +498,27 @@ impl PointCloudSource {
 
         let children: Vec<u64> = index.get(&top).copied().into_iter().collect();
 
-        self.entries[at].children.clone_from(&children);
+        self.entries[key].children.clone_from(&children);
 
         Ok(self.nodes(&children))
+    }
+
+    /// Lets go of the nodes read from the content of node `key`, a hierarchy page, those of the pages under it
+    /// included. They left the tree (`streaming::Work::forgotten`), and `read_page` reads them again
+    pub fn forget(&mut self, key: u64) {
+        let Some(entry) = self.entries.get_mut(key) else {
+            return;
+        };
+        let EntryKind::Page { file, .. } = entry.kind else {
+            return;
+        };
+        let mut below = std::mem::take(&mut entry.children);
+
+        entry.read = false;
+        while let Some(entry) = below.pop().and_then(|key| self.entries.remove(key)) {
+            below.extend(entry.children);
+            self.files[file].nodes -= 1;
+        }
     }
 
     /// The zoom of the cells of the quadtree, for a cloud cut by them
@@ -551,12 +570,11 @@ impl PointCloudSource {
         if let Some(footprint) = footprint
             && info.is_none()
         {
-            let at = footprint as usize;
-            let grown = union(self.entries[at].ground.unwrap_or(bbox), bbox);
+            let grown = union(self.entries[footprint].ground.unwrap_or(bbox), bbox);
             let volume = ground_volume(grown, side_metres(grown) / ROOT_CELLS);
 
-            let nodes: Vec<usize> = std::iter::once(at)
-                .chain(self.entries[at].children.iter().map(|&c| c as usize))
+            let nodes: Vec<u64> = std::iter::once(footprint)
+                .chain(self.entries[footprint].children.iter().copied())
                 .collect();
 
             for node in nodes {
@@ -585,7 +603,7 @@ impl PointCloudSource {
 
     /// A node read, its key
     fn push(&mut self, kind: EntryKind, volume: Volume, ground: Option<[f64; 4]>) -> u64 {
-        self.entries.push(Entry {
+        self.entries.insert(Entry {
             kind,
             center: volume.center,
             radius: volume.radius,
@@ -593,9 +611,7 @@ impl PointCloudSource {
             ground,
             children: Vec::new(),
             read: false,
-        });
-
-        (self.entries.len() - 1) as u64
+        })
     }
 
     /// The tree's nodes of `keys`
@@ -648,12 +664,7 @@ impl Source for PointCloudSource {
             return;
         }
 
-        out.extend(
-            self.entries[key as usize]
-                .children
-                .iter()
-                .map(|&child| self.node(child)),
-        );
+        out.extend(self.entries[key].children.iter().map(|&child| self.node(child)));
     }
 
     fn weight(&self, key: u64) -> usize {
@@ -661,6 +672,15 @@ impl Source for PointCloudSource {
             Some(Content::Points { count, .. }) => count as usize,
             _ => 0,
         }
+    }
+
+    fn read_nodes(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// The hierarchy pages (`forget`)
+    fn may_forget(&self, key: u64) -> bool {
+        matches!(self.content(key), Some(Content::Page { .. }))
     }
 }
 
@@ -1115,6 +1135,32 @@ mod tests {
                 .is_err()
         );
         assert_eq!(source.known(), 0);
+    }
+
+    #[test]
+    fn a_day_of_pages_read_and_forgotten_holds_the_nodes_of_one() {
+        let mut source = PointCloudSource::new(Files::One("paris.copc.laz".into()));
+        let page = source.read_head(0, paris(), METRES, inverse).unwrap()[0].key;
+        let entries = parse_page(PARIS_PAGE).unwrap();
+        let mut held = None;
+        let mut former = None;
+
+        for _ in 0..2_000 {
+            let root = source.read_page(page, &entries, inverse).unwrap()[0].key;
+
+            assert_eq!(source.known(), *held.get_or_insert(source.known()));
+            // The keys of the nodes forgotten name none of those read in their place
+            assert_ne!(former, Some(root));
+            former = Some(root);
+            source.forget(page);
+            assert_eq!(source.known(), 0);
+            assert_eq!(source.content(root), None);
+        }
+        // The head and its page besides them
+        assert_eq!(Some(source.entries.slots() - 2), held);
+        // The head keeps what it read
+        source.forget(0);
+        assert_eq!(children(&source, 0)[0].key, page);
     }
 
     #[test]

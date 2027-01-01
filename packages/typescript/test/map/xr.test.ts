@@ -1,9 +1,9 @@
 /** An immersive session with a fake WebXR: the controllers' rays handed to the engine, a trigger, a hand gripping, the
  * map laid on a surface in AR */
 import { afterAll, describe, expect, test } from 'bun:test';
+import type { Engine } from '../../src/generated/wasm/isard_webgpu.js';
 import { startXR, withXrAdapters, type XRSelectEvent, xrSupported } from '../../src/map/xr.ts';
 import { webglDepth } from '../../src/util/clip-depth.ts';
-import type { Engine } from '../../src/wasm/isard_webgpu.js';
 
 type Listener = (event: unknown) => void;
 

@@ -6,8 +6,9 @@
  * as the camera stops.
  */
 
-import type { FillLayer, LineLayer } from '../data/features.api.ts';
 import type { Feature } from '../data/features.ts';
+import type { SymbolLayer } from '../generated/cartography/symbols.ts';
+import type { FillLayer, LineLayer } from '../generated/data/features.ts';
 import {
   areaOfUse,
   type CrsLike,
@@ -17,11 +18,8 @@ import {
   gridNorth,
   inverseMany,
   isBuiltInCrs,
-} from '../geodesy/geodesy.api.ts';
-import type { GeoMap } from '../map.ts';
-import type { CrsGridLabel, CrsGridOptions, MgrsGridLabel, MgrsGridOptions } from '../types.api.ts';
-import type { LonLat } from '../types.ts';
-import { loadedOnce } from '../util/compile.ts';
+} from '../generated/geodesy/geodesy.ts';
+import type { CrsGridLabel, CrsGridOptions, MgrsGridLabel, MgrsGridOptions } from '../generated/types.ts';
 import {
   type GridDrawing,
   GridLabelKind,
@@ -30,8 +28,10 @@ import {
   mgrsGridSpacing,
   mgrsGridZones,
   ProjectedGrid,
-} from '../wasm/isard_coordinate_grids.js';
-import type { SymbolLayer } from './symbols.api.ts';
+} from '../generated/wasm/isard_coordinate_grids.js';
+import type { GeoMap } from '../map.ts';
+import type { LonLat } from '../types.ts';
+import { loadedOnce } from '../util/compile.ts';
 
 /** An MGRS grid on the map */
 export interface MgrsGrid {

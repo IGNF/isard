@@ -10,8 +10,6 @@
  */
 
 import type { Priority } from '../decoding/tasks.ts';
-import { absoluteUrl } from '../util/absolute-url.ts';
-import { isRecord } from '../util/guards.ts';
 import initArchives, {
   __wbg_reset_state,
   describeArchive,
@@ -20,7 +18,9 @@ import initArchives, {
   readFileValues,
   setRequestHeaders,
   setUrlCheck,
-} from '../wasm/isard_archives.js';
+} from '../generated/wasm/isard_archives.js';
+import { absoluteUrl } from '../util/absolute-url.ts';
+import { isRecord } from '../util/guards.ts';
 import { moduleBeside } from './module-beside.ts';
 
 /** The archives module, loaded once, with the page's request rules */

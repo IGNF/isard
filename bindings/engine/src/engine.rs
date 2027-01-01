@@ -28,10 +28,11 @@ use wasm_bindgen::prelude::*;
 
 // The camera and what its methods take are declared once in `isard_map::navigation::api` (an IFC model's summary in
 // `isard_layers::city::models::api`, a point cloud's files in `isard_layers::lidar::api`), written by `bun run api`
-// into the SDK's `types.api.ts` next to this module's folder (`src/wasm/`, `dist/wasm/`), exported again from here
+// into the SDK's `generated/types.ts` next to this module's folder (`src/generated/wasm/`, `dist/generated/wasm/`),
+// exported again from here
 #[wasm_bindgen(typescript_custom_section)]
 const TYPES: &str = r#"
-import type { AnimationOptions, AtmosphereOptions, Camera, CelestialBody, ClipVolume, FirstPersonView, FitBoundsOptions, FitBox, FlyToOptions, Grid, IfcElement, IfcSummary, PointCloudFiles, PointCloudFilesSource } from '../types.api.js';
+import type { AnimationOptions, AtmosphereOptions, Camera, CameraMove, CameraTarget, CelestialBody, ClipVolume, FirstPersonView, FitBoundsOptions, FitBox, FlyToOptions, Grid, IfcElement, IfcSummary, PointCloudFiles, PointCloudFilesSource } from '../types.js';
 export type { AnimationOptions, Camera, FirstPersonView, FitBoundsOptions, FitBox, FlyToOptions, IfcElement, IfcSummary, PointCloudFiles, PointCloudFilesSource };
 "#;
 
@@ -58,9 +59,9 @@ pub struct Engine {
     pub(crate) wgpu: Wgpu,
     /// The groups of the views the engine's own layers draw with (`frame::own_view_group`), by their uniforms
     own_view_groups: RefCell<Vec<(isard_rhi::memory::Object, wgpu::BindGroup)>>,
-    /// The page's decoding workers for the images of the raster tiles (`TileLoaderLike`), set by `setTileLoader`
+    /// What the map's page reads for its raster layers and its relief (`setTileLoader`, `setArchiveReader`)
     #[cfg(target_arch = "wasm32")]
-    pub(crate) loader: Option<JsValue>,
+    pub(crate) decoders: crate::cartography::page::PageDecoders,
     /// The files being read into grids for the page (`readGrids`), shared with their signals' abort
     #[cfg(target_arch = "wasm32")]
     pub(crate) grid_reads: Rc<RefCell<crate::weather::grids::GridReads>>,
@@ -96,6 +97,16 @@ pub struct Engine {
     /// What an immersive session draws with, once one has drawn (`xr`)
     #[cfg(target_arch = "wasm32")]
     pub(crate) xr: Option<crate::xr::Xr>,
+}
+
+/// The engine freed: its map destroyed, or its device lost. The device is its own (`create` asks for it, none is ever
+/// given by the application), and goes with all that was made on it. In a browser a device only dropped keeps it all
+/// until the garbage collector passes; natively it goes with its last handle
+#[cfg(target_arch = "wasm32")]
+impl Drop for Engine {
+    fn drop(&mut self) {
+        self.wgpu.device.device.destroy();
+    }
 }
 
 /// The web adapter's constructor: the engine of a canvas
@@ -180,7 +191,7 @@ impl Engine {
             wgpu,
             own_view_groups: RefCell::default(),
             #[cfg(target_arch = "wasm32")]
-            loader: None,
+            decoders: crate::cartography::page::PageDecoders::default(),
             #[cfg(target_arch = "wasm32")]
             grid_reads: Rc::default(),
             next_wake: Rc::new(Cell::new(f64::INFINITY)),
@@ -240,10 +251,10 @@ impl Engine {
             .layered
             .map
             .layers
-            .iter()
+            .all()
             .map(|(id, layer)| {
                 (
-                    *id,
+                    id,
                     as_raster(&**layer).map_or_else(|| layer.gpu_bytes(), RasterLayer::pool_bytes),
                 )
             })
@@ -339,11 +350,53 @@ impl Engine {
         self.feature_styles.retain(|&(layer, _), _| layer != id);
     }
 
+    /// Shows a layer or hides it (`Layers::set_visible`): hidden, it is not drawn, not picked, asks for no new tile, and
+    /// keeps what it holds
+    #[wasm_bindgen(js_name = setLayerVisible)]
+    pub fn set_layer_visible(&mut self, id: u32, visible: bool) {
+        if self.map_view.layered.map.layers.set_visible(id, visible) {
+            (self.map_view.redraw)();
+        }
+    }
+
+    /// Shows or hides a layer with the group it is made by (`VectorTiles.setVisible`), its own visibility kept: drawn
+    /// when both show it
+    #[wasm_bindgen(js_name = setLayerGroupVisible)]
+    pub fn set_layer_group_visible(&mut self, id: u32, visible: bool) {
+        if self.map_view.layered.map.layers.set_group_visible(id, visible) {
+            (self.map_view.redraw)();
+        }
+    }
+
     /// Puts the layers in the order of `ids` (bottom first): the order the page keeps across its engines
     /// (`MapModel`, the map module's); the layers not in it go on top
     #[wasm_bindgen(js_name = setLayerOrder)]
     pub fn set_layer_order(&mut self, ids: &[u32]) {
         self.map_view.layered.map.layers.reorder(ids);
+    }
+}
+
+/// The web adapter's export: the layers' failures told to the page
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+impl Engine {
+    /// `listener` is told what a layer could not load: its id (0: the relief), the failure, the URL as the page gave it;
+    /// an outage of a layer's server once. The engine is busy meanwhile: the listener must not call it
+    #[wasm_bindgen(js_name = setFailureListener)]
+    pub fn set_failure_listener(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "(layer: number, message: string, url: string) => void")]
+        listener: js_sys::Function,
+    ) {
+        self.map_view.failures.listen(Rc::new(move |failure| {
+            // It only queues the event (`GeoMap.listenToFailures`): nothing of the page's code throws here
+            let _ = listener.call3(
+                &JsValue::NULL,
+                &failure.layer.into(),
+                &failure.message.into(),
+                &failure.url.into(),
+            );
+        }));
     }
 }
 

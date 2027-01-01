@@ -45,14 +45,15 @@ units.setData(next);
 units.remove();
 ```
 
-- Each code with its fields is asked once and kept among the map's images, at twice its CSS size.
+- Each code with its fields is asked once and kept among the map's images, at twice its CSS size, as long as a point has
+  it. A field that changes with each `setData` (a speed, a time) has its symbol drawn again each time.
 - A symbol's anchor (the frame's center, or the foot of a headquarters staff) stands on its point.
 - The symbols are decluttered as labels are: one that would overlap another waits until the camera makes room. To show
   them all, set `overlap: true`.
 
 Natively the contract is the same, a trait: `isard_layers::defense::symbol_images::SymbolImageProvider` (a SIDC, a
 size and the fields in, `SymbolImage` out), given by the application; `SymbolImages::resolve` asks it for a layer's
-missing images and gives each point's icon. Without a provider nothing is asked and nothing is reported: the symbols
+missing images and gives each point's icon; `forget_unused` names those to remove from the map. Without a provider nothing is asked and nothing is reported: the symbols
 are simply absent. isard's own symbols are such a provider (`isard_layers::defense::symbols::DrawnSymbols`, feature
 `military-symbols`: the symbol from its code, its fields written around it as milsymbol writes them). The native application (`apps/native`)
 gives it, and draws the symbols of `--military` with it.

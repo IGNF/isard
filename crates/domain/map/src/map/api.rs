@@ -215,6 +215,8 @@ pub enum DescriptionKey {
     Background,
     /// The sun casting shadows
     Sun,
+    /// The map's time
+    Time,
     /// The quality settings
     Quality,
     /// When the tiles are loaded
@@ -483,7 +485,7 @@ pub enum CelestialBody {
 )]
 pub struct GeoMapOptions {
     /// The camera the map starts with, what it leaves out the default's
-    #[api(flatten, ts = "Partial<Camera>")]
+    #[api(flatten, ts = "CameraTarget")]
     pub camera: Camera,
     /// The settings, each one changed afterwards by its setter
     #[api(flatten, ts = "GeoMapSettings")]
@@ -498,8 +500,9 @@ pub struct GeoMapOptions {
     pub hillshade: Option<f64>,
     /// What the map draws less of on a device that cannot keep up (`setQuality`): `'high'` (the default) all of it;
     /// `'medium'` at most 1.5 device pixels a CSS pixel, the 3D Tiles coarser far away; `'low'` one device pixel a CSS
-    /// pixel, no sun's shadows, the 3D Tiles coarser still; `'auto'` high, a level lower each time the frames stay slow
-    /// while the map moves (`'quality'` event)
+    /// pixel, no sun's shadows, the 3D Tiles coarser still; `'auto'` high, less while the frames of a move are slow (a
+    /// weak device, a GPU busy with another application): its pixels first, the still map sharp again, then the levels
+    /// (`'quality'` event); more again once they are fast
     #[api(attribute, ts = "Quality | 'auto'")]
     pub quality: Option<Page>,
     /// The frames a second the map draws at most, as Cesium's (`setTargetFrameRate`); none by default: the display's rate. A map that keeps
@@ -528,7 +531,7 @@ pub struct GeoMapOptions {
     /// A preset of map options (`IGN_PRESETS`: `'ign'`, `'ign-3d'`, `'ign-ortho-3d'`), the other options over it
     #[api(attribute, ts = "'ign' | 'ign-3d' | 'ign-ortho-3d'")]
     pub preset: Option<Page>,
-    /// The folder isard's files are served from: every `isard_*_bg.wasm` of the package's `dist/wasm`, and its worker,
+    /// The folder isard's files are served from: every `isard_*_bg.wasm` of the package's `dist`, and its worker,
     /// `decoder.worker.js`. One option for a bundler that moves them, the `…Url` options below for each one. `isard/vite` sets it for the whole page; default next to the module
     #[api(ts = "string | URL")]
     pub assets_url: Option<Page>,
@@ -575,7 +578,8 @@ pub struct GeoMapOptions {
     /// The layers added once the map is made, in this order, each by its type and the options of its `add…` method as
     /// `map.load` takes it (`{ type: 'raster', url }`, `{ type: 'lines', data, color }`, `{ type: 'pmtiles', url }`…):
     /// the map's description in one object. A feature layer's `data` may be the URL of a GeoJSON file, downloaded first.
-    /// `create` resolves with them added; each layer's `ready`, once it is drawn. An `id` keeps a layer across
+    /// `create` resolves with them added, one that cannot be left out and told by the `error` event; each layer's
+    /// `ready`, once it is drawn. An `id` keeps a layer across
     /// `map.setSpec`
     #[api(ts = "readonly DescribedLayer[]")]
     pub layers: Option<Page>,
@@ -607,6 +611,29 @@ pub struct MapHoverFeatureEvent {
     pub hit: Option<FeatureHit>,
 }
 
+/// What 'error' tells: something the map could not load
+#[api(interface)]
+pub struct MapErrorEvent {
+    /// The failure. The secrets of its URLs are left out: a password, the values of the query's parameters but those of
+    /// the OGC services and of the tiles
+    #[api(ts = "Error")]
+    pub error: Page,
+    /// Its message
+    pub message: String,
+    /// The layer it concerns, when it is on the map
+    #[api(required, ts = "Layer | undefined")]
+    pub layer: Option<Page>,
+    /// For a layer of `create`'s `layers` left out: its `id` in the description, else its place (`'layers[2]'`)
+    #[api(required, ts = "string | undefined")]
+    pub id: Option<String>,
+    /// `'terrain'` for the relief
+    #[api(required, ts = "'terrain' | undefined")]
+    pub source: Option<String>,
+    /// The URL as it was given (a tile template, a tileset), its secrets left out
+    #[api(required, ts = "string | undefined")]
+    pub url: Option<String>,
+}
+
 /// The map's events (`map.on`): its size, its pointer, its frames, its quality, its GPU; its camera's and its time's
 /// are declared with them (`navigation::api::CameraEvents`, `TimeEvents`)
 #[api(events, host = "GeoMap", name = "MapEvents")]
@@ -624,7 +651,7 @@ pub enum MapEvents {
     /// A frame was drawn; duration of the engine call in milliseconds
     #[api(ts = "{ ms: number }")]
     Render(Page),
-    /// The map's quality changed, by `setQuality` or stepped down by `'auto'`
+    /// The map's quality changed, by `setQuality`, or a level down or up by `'auto'`
     #[api(ts = "{ quality: Quality }")]
     Quality(Page),
     /// The WebGPU device was lost (a phone taking its memory back, the GPU process gone) and the map made again at
@@ -640,6 +667,9 @@ pub enum MapEvents {
     /// The pointer left the canvas (a mouse going out of the map, or onto a control or marker)
     #[api(ts = "Record<string, never>")]
     Leave(Page),
+    /// Something could not be loaded (a layer's tiles or file, the relief, a layer of `create`'s `layers`): once for a
+    /// server that is down, not at each tile nor retry. Without a listener, the console says it, as MapLibre's
+    Error(MapErrorEvent),
     /// The clipping volume moved or was sized by its handles (`ClipVolume.handles`): the volume now set
     Clipvolume(ClipVolume),
 }
@@ -687,8 +717,8 @@ pub struct SwipeOptions {
     options = "EffectOptions",
     engine_add = "addEffect",
     engine_remove = "removeEffect",
-    file = "map/effect.api.ts",
-    converters = "./effect.ts",
+    file = "map/effect.ts",
+    converters = "map/effect.ts",
     component = "Effect"
 )]
 impl Effect {
@@ -813,7 +843,7 @@ pub struct MapReportOptions {
 /// memory it holds (bytes) and its counters (its `stats()`, the raster layers' `GeoMap.stats`)
 #[api(
     interface,
-    types = "layers/layers.ts: Layer; wasm/isard_webgpu.js: NetworkStats, PointCloudStats, RasterLayerStats, Tiles3dStats"
+    types = "layers/layers.ts: Layer; generated/wasm/isard_webgpu.js: NetworkStats, PointCloudStats, RasterLayerStats, Tiles3dStats"
 )]
 pub struct MapReportLayer {
     /// Its handle

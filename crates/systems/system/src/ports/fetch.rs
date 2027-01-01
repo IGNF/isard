@@ -102,6 +102,12 @@ impl Priority {
     }
 }
 
+/// A server silent this long before its answer is a network error, for the requests without a `Timeout` of their own:
+/// the native client's (in the middle of a body too), and those the page makes itself (`ANSWER_TIMEOUT_MS`,
+/// `packages/typescript/src/util/fetch.ts`, which has no module to ask it from before the first one is there). Also the
+/// `answer` of a style's files. A slow service has the time to work an answer out
+pub const SILENCE: Duration = Duration::from_secs(30);
+
 /// How long a request may take: past `answer` without its server answering (the connection, the request sent, the
 /// answer's head), the connection is taken as hung; past `body` from the start, its body is too slow. Either way the
 /// request fails (`FetchError::TimedOut`)

@@ -1,7 +1,8 @@
 /** The map under the fingers, the keys and the pointer: touch gestures, the keyboard, hover and picking */
 import { describe, expect, mock, test } from 'bun:test';
+import type { Feature } from '../../src/data/features.ts';
+import type { PickResult } from '../../src/generated/wasm/isard_webgpu.js';
 import type { Point } from '../../src/types.ts';
-import type { PickResult } from '../../src/wasm/isard_webgpu.js';
 import { mapHarness } from '../shared/map-harness.ts';
 
 const { frames, create, canvasOf, GeoMap } = await mapHarness();
@@ -158,6 +159,40 @@ describe('hover', () => {
     // The engine refusing: undefined at once
     engine.canPick = false;
     expect(await map.pick([1, 1])).toBeUndefined();
+  });
+
+  test('pickFeature: the data replaced before the answer, the feature that was under the point', async () => {
+    const { map, engine } = await create();
+    const plane = (name: string): Feature => ({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [2, 48] },
+      properties: { name },
+    });
+    const planes = map.addCircles({ data: [plane('A'), plane('B')] });
+    const pickThen = async (change: () => void) => {
+      frames.flush();
+      engine.polls = [{ ...hit, hit: { layer: planes.id, index: 0 } }];
+
+      const picked = map.pickFeature([10, 20]);
+
+      change();
+      frames.run();
+
+      return picked;
+    };
+
+    // The same number of features, in another order
+    expect((await pickThen(() => planes.setData([plane('B'), plane('A')])))?.feature?.properties).toEqual({
+      name: 'A',
+    });
+
+    // Another number: the layer has another id in the engine
+    const found = await pickThen(() => planes.setData([plane('C')]));
+
+    expect(found?.feature?.properties).toEqual({ name: 'B' });
+    expect(found?.layer).toBe(planes);
+    // The layer removed: nothing
+    expect(await pickThen(() => planes.remove())).toBeUndefined();
   });
 
   test("pickFeature: a custom layer that picks, asked for what it drew there, its answer the hit's object", async () => {

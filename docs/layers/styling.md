@@ -31,7 +31,9 @@ m.add_lines(
 :::
 
 Zoom stops are `[[zoom, value], …]` in increasing zooms, up to four (more are resampled), as MapLibre's
-`["interpolate", ["linear"], ["zoom"], …]`. Colors are CSS strings (`#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()`).
+`["interpolate", ["linear"], ["zoom"], …]`. Colors are CSS strings (`#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()`, `hsl()`, a name as `red`); a
+color that is not one is refused with an error, one a function gives for a feature is drawn as the default, said once in
+the console.
 A per-feature value can also be a MapLibre expression of the properties (`["get", "color"]`): see
 [styles as expressions](./features#styles-as-expressions). The colors and sizes are per feature; the layer-wide
 settings below (`opacity` among them) are one for the layer.

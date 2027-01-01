@@ -14,7 +14,7 @@ use super::frame::Frame;
 use super::memory::{GroupKey, Memory, Objects, target_format};
 use super::pipeline::{attributes, blend, buffer, compare, primitive, stencil};
 use crate::encode::{Attachments, ColorFormat, Commands, ComputePass, PassInto, Pipelines, RenderPass, TimedPart};
-use crate::memory::{Buffer, Group, Image};
+use crate::memory::{Buffer, Group, Image, Wrap};
 use crate::pipeline::{Blend, Compare, STENCIL_CLEAR, Stencil, Step, Topology, Vertices, Winding};
 use crate::reflect::{Binding, Dimension, Reflected, Sample, Sampling};
 use std::borrow::BorrowMut;
@@ -426,10 +426,20 @@ fn entry(at: u32, binding: Binding) -> wgpu::BindGroupLayoutEntry {
     }
 }
 
+/// wgpu's name of a wrap
+const fn address_mode(wrap: Wrap) -> wgpu::AddressMode {
+    match wrap {
+        Wrap::Clamp => wgpu::AddressMode::ClampToEdge,
+        Wrap::Repeat => wgpu::AddressMode::Repeat,
+        Wrap::Mirror => wgpu::AddressMode::MirrorRepeat,
+    }
+}
+
 /// What a group leaves empty is bound with: the samplers (the groups bind none) and an empty texture of each kind,
 /// made the first time one is asked
 struct Defaults {
-    linear: wgpu::Sampler,
+    /// Linear, by the number of its wrap along u, then along v
+    linear: [[wgpu::Sampler; 3]; 3],
     nearest: wgpu::Sampler,
     compare: wgpu::Sampler,
     textures: RefCell<Vec<((wgpu::TextureSampleType, wgpu::TextureViewDimension), wgpu::TextureView)>>,
@@ -437,6 +447,17 @@ struct Defaults {
 
 impl Defaults {
     fn new(device: &wgpu::Device) -> Self {
+        let linear = |[u, v]: [Wrap; 2]| {
+            device.create_sampler(&wgpu::SamplerDescriptor {
+                label: Some("linear"),
+                address_mode_u: address_mode(u),
+                address_mode_v: address_mode(v),
+                mag_filter: wgpu::FilterMode::Linear,
+                min_filter: wgpu::FilterMode::Linear,
+                mipmap_filter: wgpu::MipmapFilterMode::Linear,
+                ..Default::default()
+            })
+        };
         let sampler = |label, filter, mipmap_filter, compare| {
             device.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some(label),
@@ -449,7 +470,7 @@ impl Defaults {
         };
 
         Self {
-            linear: sampler("linear", wgpu::FilterMode::Linear, wgpu::MipmapFilterMode::Linear, None),
+            linear: Wrap::ALL.map(|u| Wrap::ALL.map(|v| linear([u, v]))),
             nearest: sampler(
                 "nearest",
                 wgpu::FilterMode::Nearest,
@@ -466,9 +487,10 @@ impl Defaults {
         }
     }
 
-    const fn sampler(&self, sampling: Sampling) -> &wgpu::Sampler {
+    /// The sampler of a binding, a linear one wrapping as its group says
+    const fn sampler(&self, sampling: Sampling, [u, v]: [Wrap; 2]) -> &wgpu::Sampler {
         match sampling {
-            Sampling::Linear => &self.linear,
+            Sampling::Linear => &self.linear[u.number() as usize][v.number() as usize],
             Sampling::Nearest => &self.nearest,
             Sampling::Comparison => &self.compare,
         }
@@ -573,7 +595,9 @@ fn make_group(
                 Binding::Uniform | Binding::Storage { .. } if at == 0 => whole(objects.buffer(group.uniforms?)),
                 Binding::Uniform | Binding::Storage { .. } => whole(objects.buffer_of(object(at)?)?),
                 Binding::Texture(..) => wgpu::BindingResource::TextureView(texture.as_ref()?),
-                Binding::Sampler(sampling) => wgpu::BindingResource::Sampler(pipelines.defaults.sampler(sampling)),
+                Binding::Sampler(sampling) => {
+                    wgpu::BindingResource::Sampler(pipelines.defaults.sampler(sampling, group.wrap))
+                }
             };
 
             Some(wgpu::BindGroupEntry { binding: at, resource })
@@ -727,6 +751,7 @@ fn bind_group(
                 own: group.uniforms.map_or(u32::MAX, Buffer::id),
                 owner,
                 binds: group.objects,
+                wrap: group.wrap,
             };
 
             memory.try_group(key, |objects| make_group((pipelines, objects), layout, group))

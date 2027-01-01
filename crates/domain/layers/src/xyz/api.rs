@@ -1,7 +1,8 @@
 //! The raster layer of the public API (`map.addRaster`), declared once for every binding: its options, its settings and
 //! the engine's calls behind them. Never compiled: wasm-facade reads it (`wasm-facade.toml`), isard's TypeScript target
-//! writes the class from it (`cartography/raster.api.ts`) over its hand-written base (`cartography/raster.ts`: where its
-//! tiles come from, the map's time it follows, the layer of its mask's polygons), which also holds its converters.
+//! writes the class from it (`generated/cartography/raster.ts`) over its hand-written base (`cartography/raster.ts`:
+//! where its tiles come from, the map's time it follows, the layer of its mask's polygons), which also holds its
+//! converters.
 
 /// Raster tiles (basemaps, overlays): Web Mercator tiles of a URL, or reprojected from another `grid` (longitudes and
 /// latitudes, Lambert-93, UTM…), a Cloud-Optimized GeoTIFF, a PMTiles archive or an MBTiles file, or tiles the
@@ -17,11 +18,17 @@
     base = "RasterLayerBase",
     values = "engineValues",
     credits = "attribution",
-    file = "cartography/raster.api.ts",
-    converters = "./raster.ts",
-    types = "util/color.ts: Ramp; geodesy/geodesy.api.ts: CrsLike; cartography/raster.ts: EngineSource"
+    file = "cartography/raster.ts",
+    converters = "cartography/raster.ts",
+    types = "util/color.ts: Ramp; generated/geodesy/geodesy.ts: CrsLike; cartography/raster.ts: EngineSource"
 )]
 impl RasterLayer {
+    /// Shows the layer or hides it: hidden, it is not drawn, not picked and asks for no new tile; what it holds is
+    /// kept. A raster layer it masks (`RasterTilesMask`) is still masked, its tiles still loaded for it; a 3D layer it
+    /// is draped on (`Drape`) shows without it
+    #[api(setting = "visible", engine = "setLayerVisible", default = "options.visible ?? true")]
+    fn set_visible(visible: bool) {}
+
     /// Its opacity and saturation; a change gives one or both, the other kept
     #[api(
         setting = "style",
@@ -99,6 +106,8 @@ pub struct RasterOptions {
     /// Follows the map's time (`setTime`, `play`): `{time}` in `url` replaced by the time it shows, its tiles of the time
     /// before drawn until those of the new one replace them
     pub time: Option<RasterTime>,
+    /// Shown (default true); `setVisible` after
+    pub visible: Option<bool>,
 }
 
 /// What `RasterLayer.setStyle` changes
@@ -112,9 +121,10 @@ pub struct RasterStyle {
 /// A raster layer draped on a 3D layer's faces (3D Tiles, extrusions, a vector tiles layer's buildings, models), as
 /// Cesium's imagery on 3D Tiles: each point of a face takes the raster's color where it stands (its longitude and
 /// latitude, whatever its height)
-#[api(interface, types = "cartography/raster.api.ts: RasterLayer")]
+#[api(interface, types = "generated/cartography/raster.ts: RasterLayer")]
 pub struct Drape {
-    /// The raster layer, on the same map (with `ground: false`, on the 3D layers only)
+    /// The raster layer, on the same map (with `ground: false`, on the 3D layers only); hidden, it is off the 3D layers
+    /// too
     #[api(required, ts = "RasterLayer")]
     pub raster: Page,
     /// 'up': the faces looking up, the roofs (default); 'all': the walls too, the raster stretched down them
@@ -313,10 +323,11 @@ pub struct VectorTilesMask {
 }
 
 /// A raster layer shown where another one's tiles are (`RasterMask`)
-#[api(interface, types = "cartography/raster.api.ts: RasterLayer")]
+#[api(interface, types = "generated/cartography/raster.ts: RasterLayer")]
 pub struct RasterTilesMask {
     /// Another raster layer of the map: shown where its tiles are opaque; or, with `range`, by its altitudes. Read at
-    /// the other layer's own levels, its own mask counted; nothing is shown where the other layer has no tile loaded
+    /// the other layer's own levels, its own mask counted; nothing is shown where the other layer has no tile loaded.
+    /// The other layer hidden (`setVisible(false)`) still masks, its tiles loaded for that
     #[api(ts = "RasterLayer")]
     pub raster: Page,
     /// Shown where the other raster's altitudes lie in this range (metres, inclusive): its tiles a relief's PNG in

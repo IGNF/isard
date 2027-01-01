@@ -6,10 +6,10 @@
 
 import { type Answer, moduleReady, type Running } from '../../decoding/task-modules.ts';
 import { modelUrl } from '../../decoding/tasks.ts';
+import initIfc, { IfcFile } from '../../generated/wasm/isard_ifc.js';
 import { concatenated } from '../../util/concatenated.ts';
 import { fetchOk } from '../../util/fetch.ts';
 import { checkUrl } from '../../util/requests.ts';
-import initIfc, { IfcFile } from '../../wasm/isard_ifc.js';
 
 /** One storey of an IFC file as it is meshed: its index in the summary's storeys, its primitives in words
  * (`IfcFile.meshStorey`); the summary (`IfcFile.summary`'s JSON) with the first one; whether it is the file's last */

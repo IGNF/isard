@@ -24,10 +24,10 @@ const read = (file: string) => readFileSync(join(root, 'tests/fixtures', file), 
 const sdk = join(root, 'packages/typescript/src');
 const { servicesModule, setServicesUrl } = await import(join(sdk, 'services/module.ts'));
 const { ogcMapTiles, ogcTiles, parseTileMatrixSet, parseWmtsGrid } = await import(
-  join(sdk, 'services/services.api.ts')
+  join(sdk, 'generated/services/services.ts')
 );
 
-setServicesUrl(new URL(join(sdk, 'wasm/isard_services_bg.wasm'), 'file://'));
+setServicesUrl(new URL(join(sdk, 'generated/wasm/isard_services_bg.wasm'), 'file://'));
 await servicesModule();
 
 /** A value as JSON writes it, an unbounded size left out */

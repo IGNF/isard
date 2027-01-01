@@ -2,7 +2,7 @@
 //! settings and the style properties set by style layer (MapLibre's `setPaintProperty`, `setLayoutProperty`), the
 //! engine's calls behind them, and its companions written by hand in TypeScript (`host`). Never
 //! compiled: wasm-facade reads it (`wasm-facade.toml`), isard's TypeScript target writes the class from it
-//! (`cartography/vectors.api.ts`), over its hand-written base (`cartography/vectors.ts`).
+//! (`generated/cartography/vectors.ts`), over its hand-written base (`cartography/vectors.ts`).
 
 /// The fills, lines and buildings of a MapLibre style drawn as geometry, tile by tile, instead of into the images of a
 /// raster layer: sharp at any zoom and pitch, on the relief, picked by feature, restyled without cutting the tiles
@@ -103,6 +103,24 @@ pub trait VectorLayerCompanionsHost {
     fn buildings3d() -> Option<Tiles3dLayer>;
     /// A raster layer draped on its 3D buildings (undefined: none)
     fn set_drape(#[api(ts = "Drape | undefined")] drape: Option<Drape>);
+}
+
+/// The options of `map.vectorTiles`
+#[api(interface, types = "style/style.ts: Style")]
+pub struct VectorTilesOptions {
+    /// A style URL or object (default OpenFreeMap's Positron)
+    #[api(ts = "string | Style")]
+    pub style: Option<Page>,
+    /// Workers preparing the tiles (default cores - 1, 1 to 4). The vector tiles of a map share its workers (and the
+    /// source tiles they keep); another count gives these tiles workers of their own
+    pub workers: Option<f64>,
+    /// Credits of the tiles, shown while its vector layers are on the map (default: OpenFreeMap's for its styles, the
+    /// IGN's for PLAN.IGN's)
+    pub attribution: Option<String>,
+    /// Its layers shown (default true); `setVisible` after
+    pub visible: Option<bool>,
+    /// @internal The style's `fill-extrusion` layers drawn as flat fills in their color: the map's basemap, a backdrop
+    pub flat_buildings: Option<bool>,
 }
 
 /// The options of `VectorTiles.labels`

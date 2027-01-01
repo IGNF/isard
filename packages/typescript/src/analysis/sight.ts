@@ -1,11 +1,11 @@
 /** Lines of sight (`GeoMap.lineOfSight`, `GeoMap.addLineOfSight`): the page's side of them. The engine measures a
  * line (the solid scene's depth drawn from the one looking at the other, read back a frame or two later) and builds
  * its result, the first surface in the way and the relief's profile under it (`isard_analysis::visibility::sight`,
- * whose objects are generated into `types.api.ts`); here the wait for that measure, and the lines drawn, given to the
- * engine again in a new engine. */
+ * whose objects are generated into `generated/types.ts`); here the wait for that measure, and the lines drawn, given to
+ * the engine again in a new engine. */
 
+import type { LineOfSightEnds, LineOfSightOptions, LineOfSightResult } from '../generated/types.ts';
 import type { GeoMap } from '../map.ts';
-import type { LineOfSightEnds, LineOfSightOptions, LineOfSightResult } from '../types.api.ts';
 
 /** @internal What a line of sight needs of its map */
 type SightMap = Pick<GeoMap, 'engine' | 'requestRender' | 'whenIdle' | 'sightLines'>;

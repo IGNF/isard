@@ -2,8 +2,8 @@
 //! the page, exposed to JavaScript. Embedded in the package as the map module is, and compiled at the first call that
 //! needs it (`packages/typescript/src/defense/module.ts`), so that a page without a military plan compiles none of
 //! it. Only the JavaScript boundary is here: the control points, the options and the graphics cross as JSON, the
-//! facade reading them back (`defense/module.api.ts`); the images a layer of military symbols asked its provider for
-//! are kept here (`MilitarySymbolImages`, read by `defense/symbols.ts`).
+//! facade reading them back (`generated/defense/module.ts`); the images a layer of military symbols asked its provider
+//! for are kept here (`MilitarySymbolImages`, read by `defense/symbols.ts`).
 
 use isard_layers::defense::symbol_images::{Symbol, SymbolImages};
 use isard_layers::defense::tactical::{self, TacticalGraphic, TacticalOptions};
@@ -122,9 +122,22 @@ impl MilitarySymbolImages {
     /// # Errors
     ///
     /// Throws when `symbols` are not symbols
-    pub fn icons(&self, symbols: &str, size: Option<f64>) -> Result<String, JsError> {
+    pub fn icons(&mut self, symbols: &str, size: Option<f64>) -> Result<String, JsError> {
         let symbols: Vec<Symbol> = serde_json::from_str(symbols).map_err(|e| JsError::new(&format!("isard: {e}")))?;
 
         Ok(json(&self.images.icons(&symbols, size)))
+    }
+
+    /// Forgets the images no symbol had when the icons were last read (`icons`): the names of those to remove from the
+    /// map
+    #[wasm_bindgen(js_name = forgetUnused)]
+    pub fn forget_unused(&mut self) -> Vec<String> {
+        self.images.forget_unused()
+    }
+
+    /// Forgets every image, the layer being removed: the names of those to remove from the map
+    #[wasm_bindgen(js_name = forgetAll)]
+    pub fn forget_all(&mut self) -> Vec<String> {
+        self.images.forget_all()
     }
 }

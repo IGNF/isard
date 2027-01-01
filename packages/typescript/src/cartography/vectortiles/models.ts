@@ -5,13 +5,13 @@
  * places there and chooses the instances drawn; this file gives it the options and is the page's side of its tasks.
  */
 
-import type { ModelLayer, ModelOptions } from '../../city/models.api.ts';
 import { treeModel } from '../../city/trees.ts';
 import { loadedEngine } from '../../engine-loader.ts';
+import type { ModelLayer, ModelOptions } from '../../generated/city/models.ts';
+import type { FurnitureOptions, LampsOptions, TreesOptions } from '../../generated/types.ts';
+import type { TaskHost } from '../../generated/wasm/isard_webgpu.js';
 import type { Layer } from '../../layers/layers.ts';
 import type { StyleLayer } from '../../style/style.ts';
-import type { FurnitureOptions, LampsOptions, TreesOptions } from '../../types.api.ts';
-import type { TaskHost } from '../../wasm/isard_webgpu.js';
 import { isStreet } from './companions.ts';
 import type { VectorTilesContext } from './context.ts';
 import { InFlight } from './in-flight.ts';
@@ -57,7 +57,7 @@ const placedLayers = (context: VectorTilesContext, kind: PlacedKind): ModelLayer
       // A view of the engine's memory: copied
       const copy = input.slice();
 
-      placementLayers
+      const placed = placementLayers
         .then(({ key }) =>
           context.runTileTask(
             { task: 'place', key, input: copy, priority: urgent ? 'auto' : 'low' },
@@ -76,6 +76,8 @@ const placedLayers = (context: VectorTilesContext, kind: PlacedKind): ModelLayer
         .finally(() => {
           inFlight.ended(request, controller);
         });
+
+      void map.track(placed);
     },
     cancel: (_task, request) => inFlight.abort(request),
     forget: (_task, request) => inFlight.abort(request),

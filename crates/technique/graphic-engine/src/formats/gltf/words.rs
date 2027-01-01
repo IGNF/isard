@@ -1,13 +1,14 @@
 //! A mesh in one buffer of 8-byte words, for a thread or a worker to hand over in one piece (`Mesh::to_words`), read
 //! back by the engine (`Mesh::from_words`): its anchor, its primitives (positions, texture coordinates, triangles,
-//! image, color, features, skins, morph targets), its encoded images and their media types, its points, its Gaussian
-//! splats, its rig, the features its property table lists. A model layer draws its triangles only; a 3D tile draws its
-//! points and splats too. The numbers are in the machine's own byte order: the words are read on the machine that wrote
-//! them.
+//! image and its wrap, color, features, skins, morph targets), its encoded images and their media types, its points,
+//! its Gaussian splats, its rig, the features its property table lists. A model layer draws its triangles only; a 3D
+//! tile draws its points and splats too. The numbers are in the machine's own byte order: the words are read on the
+//! machine that wrote them.
 
 use super::animation::Rig;
 use super::{Mesh, MorphTargets, Points, Primitive, Splats};
 use glam::DVec3;
+use isard_rhi::memory::Wrap;
 
 impl Mesh {
     /// The mesh in one buffer of 8-byte words, `from_words` reading it back
@@ -22,6 +23,9 @@ impl Mesh {
             out.numbers(&p.uvs);
             out.numbers(&p.indices);
             out.u32(p.image.map_or(NONE, |i| i as u32));
+            for wrap in p.wrap {
+                out.u32(wrap.number());
+            }
             out.numbers(&p.color);
             out.optional(p.features.as_deref(), Writer::numbers);
             out.optional(p.skin.as_deref(), |out, skin| {
@@ -81,6 +85,7 @@ impl Mesh {
             let uvs = r.numbers::<f32>()?.into();
             let indices = r.numbers::<u32>()?.into();
             let image = Some(r.u32()?).filter(|&i| i != NONE).map(|i| i as usize);
+            let wrap = [r.wrap()?, r.wrap()?];
             let color = r
                 .numbers::<f32>()?
                 .try_into()
@@ -99,6 +104,7 @@ impl Mesh {
                 uvs,
                 indices,
                 image,
+                wrap,
                 color,
                 features,
                 skin,
@@ -213,6 +219,10 @@ impl<'a> Reader<'a> {
 
     fn u32(&mut self) -> Result<u32, String> {
         Ok(bytemuck::pod_read_unaligned(self.take(4)?))
+    }
+
+    fn wrap(&mut self) -> Result<Wrap, String> {
+        Wrap::from_number(self.u32()?).ok_or_else(|| "a mesh's words: a wrap of none".into())
     }
 
     /// An array written by `Writer::numbers`

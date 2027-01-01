@@ -58,6 +58,9 @@ impl Device {
         options.setLanguageVersion(MTLLanguageVersion::Version2_4);
         // As wgpu compiles them: the positions worked out alike in every pipeline drawing the same vertices
         options.setPreserveInvariance(true);
+        // The math mode is Metal's default, which may regroup operations: a compiler taking `(offset - hi) - lo` for
+        // `offset - (hi + lo)` would lose the low part of the positions (`plane_of` in `shared/overlay.wgsl`), which the
+        // engine's `tests/shader_values.rs` reads on the system's GPU, through wgpu
         self.device
             .newLibraryWithSource_options_error(&NSString::from_str(msl), Some(&options))
             .map_err(|e| e.localizedDescription().to_string())

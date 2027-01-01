@@ -1,23 +1,21 @@
 /**
- * React: a component per declared layer and per map value set while mounted, and the entry `isard/react`.
- * `react/components.api.tsx` holds a feature layer's component (`<Circles data={…} color="…" />` for
- * `<Layer type="circles" …>`), a map layer's (`component = "StreetWind"`: `<Layer type="streetWind">`), a map
- * method's (`component = "ClipVolume"` on `setClipVolume`: the value set while mounted, its props its fields, the
- * event `changed` told back as `onChange`; `collected`: the values of all those mounted given together,
- * `<Viewshed>`), a scene object's (`component = "Effect"`: made anew when what it is created with changes, its settings
- * set), and the handle of each layer type (`LayerHandles`). `react/index.ts`
- * exports them with the hand-written root, context, markers and hooks (`react/index.hand-written.ts`). The settings are
- * `<IsardMap>`'s props already: it takes them again through the options the TypeScript target writes
- * (`map/live-options.ts`)
+ * React: a component per declared layer and per map value set while mounted, and the names `isard/react` exports of
+ * them. `generated/react/components.tsx` holds a feature layer's component (`<Circles data={…} color="…" />` for
+ * `<Layer type="circles" …>`), a map layer's (`component = "StreetWind"`: `<Layer type="streetWind">`), a map method's
+ * (`component = "ClipVolume"` on `setClipVolume`: the value set while mounted, its props its fields, the event
+ * `changed` told back as `onChange`; `collected`: the values of all those mounted given together, `<Viewshed>`), a
+ * scene object's (`component = "Effect"`: made anew when what it is created with changes, its settings set), and the
+ * handle of each layer type (`LayerHandles`). `generated/react/index.ts` names those that are public, which the entry
+ * `react/index.ts`, by hand, exports with the root, the context and the hooks. The settings are `<IsardMap>`'s props
+ * already: it takes them again through the options the TypeScript target writes (`map/live-options.ts`)
  */
 
 import type { Output, Target } from 'wasm-facade';
-import { HEADER, importsFrom, joined, lowerFirst, tsDoc } from '../model.ts';
+import { GENERATED, HEADER, importsFrom, joined, lowerFirst, tsDoc } from '../model.ts';
 import { type MapLayer, type MapMethod, type Model, outputsOf, type SceneObject } from '../patterns.ts';
 import { exportsOf, publicNames } from './index.ts';
 
-const T = 'packages/typescript/src';
-const COMPONENTS = `${T}/react/components.api.tsx`;
+const COMPONENTS = `${GENERATED}/react/components.tsx`;
 
 /** A layer's component: its class's name, plural (`CircleLayer` → `Circles`) */
 export const componentName = (layer: string): string => layer.replace(/Layer$/, 's');
@@ -208,16 +206,17 @@ const components = (model: Model): string => {
     ...modules.map((module) => {
       const names = [...new Set(layers.filter((d) => d.layer.file === module).map((d) => d.layer.name))].sort();
 
-      return `import type { ${names.join(', ')} } from '${fromHere(module)}';`;
+      return `import type { ${names.join(', ')} } from '${fromHere(`generated/${module}`)}';`;
     }),
-    "import type { FeatureLayerHandles } from '../map/feature-layers.api.ts';",
-    "import type { HandWrittenLayerHandles } from '../map/layer-descriptions.hand-written.ts';",
-    ...(values.length ? [`import type { ${values.join(', ')} } from '../types.api.ts';`] : []),
+    "import type { FeatureLayerHandles } from '../map/feature-layers.ts';",
+    "import type { HandWrittenLayerHandles } from '../../map/layer-descriptions.ts';",
+    ...(values.length ? [`import type { ${values.join(', ')} } from '../types.ts';`] : []),
     ...objects.map(
-      (o) => `import type { ${o.name} as ${o.name}Handle, ${o.options.name} } from '${fromHere(o.file)}';`,
+      (o) =>
+        `import type { ${o.name} as ${o.name}Handle, ${o.options.name} } from '${fromHere(`generated/${o.file}`)}';`,
     ),
-    ...(hooks.length ? [`import { ${hooks.join(', ')} } from './context.ts';`] : []),
-    "import { Layer, type LayerProps } from './Layer.tsx';",
+    ...(hooks.length ? [`import { ${hooks.join(', ')} } from '../../react/context.ts';`] : []),
+    "import { Layer, type LayerProps } from '../../react/Layer.tsx';",
     '',
     '/** The handle of a layer by its type */',
     'export interface LayerHandles<P = Record<string, unknown>> extends FeatureLayerHandles<P>, HandWrittenLayerHandles {',
@@ -232,32 +231,12 @@ const components = (model: Model): string => {
 };
 
 /** `isard/react`'s documentation, shown by the editors and at the top of its declarations */
-const ABOUT = [
-  '/**',
-  ' * Isard in React: the map, its layers, markers, popups, panels and effects as components, created when they mount,',
-  ' * updated by the least their props need and removed when they unmount.',
-  ' *',
-  ' * ```tsx',
-  ' * <IsardMap preset="ign-3d" center={[2.35, 48.85]} zoom={15} style={{ height: 400 }}>',
-  ' *   <VectorTiles style={OPENFREEMAP_STYLES.liberty}>',
-  ' *     <Geometry roofs="generated" />',
-  ' *     <Trees />',
-  ' *     <Labels />',
-  ' *   </VectorTiles>',
-  ' *   <Layer type="lines" data={routes} color="#0057b8" width={3} />',
-  ' *   <Marker lonLat={[2.35, 48.85]}><Popup>Here</Popup></Marker>',
-  ' * </IsardMap>',
-  ' * ```',
-  ' */',
-];
-
 const entry = (text: string): string =>
   joined([
     `// ${HEADER}`,
-    ...ABOUT,
+    '/** The generated components `isard/react` exports (`react/index.ts`) */',
     '',
-    ...exportsOf('components.api.tsx', publicNames(text)),
-    "export * from './index.hand-written.ts';",
+    ...exportsOf('components.tsx', publicNames(text)),
   ]);
 
 export const react: Target = {
@@ -267,7 +246,7 @@ export const react: Target = {
 
     return [
       { path: COMPONENTS, text },
-      { path: `${T}/react/index.ts`, text: entry(text) },
+      { path: `${GENERATED}/react/index.ts`, text: entry(text) },
     ];
   }),
 };

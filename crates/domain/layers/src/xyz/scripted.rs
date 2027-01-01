@@ -27,6 +27,8 @@ struct Script {
     /// The answer to every other URL
     otherwise: Option<Answer>,
     asked: Vec<String>,
+    /// The map each tile of a file was read by, in order
+    readers: Vec<&'static str>,
     said: Vec<String>,
 }
 
@@ -47,6 +49,11 @@ pub(crate) fn answer_all(answer: Answer) {
 /// The URLs asked for, in order
 pub(crate) fn asked() -> Vec<String> {
     SCRIPT.with(|script| script.borrow().asked.clone())
+}
+
+/// The map each tile of a file was read by, in order
+pub(crate) fn readers() -> Vec<&'static str> {
+    SCRIPT.with(|script| script.borrow().readers.clone())
 }
 
 /// What was said on the console
@@ -82,7 +89,8 @@ impl RasterHost for Scripted {
     type Abort = Abort;
     type TileLoader = TileLoader;
     type SourceGrid = GridSource<Self>;
-    type Decoders = ();
+    /// The name of the map whose page reads the tiles
+    type Decoders = &'static str;
 
     fn now() -> f64 {
         SCRIPT.with(|script| script.borrow().now)
@@ -112,7 +120,7 @@ impl RasterHost for Scripted {
         Self::warn(message);
     }
 
-    async fn fetch_bytes(request: &TileRequest<'_, Abort>) -> Result<Vec<u8>, FetchFailure> {
+    async fn fetch_bytes(request: &TileRequest<'_, Self>) -> Result<Vec<u8>, FetchFailure> {
         let answer = SCRIPT.with(|script| {
             let mut script = script.borrow_mut();
 
@@ -142,7 +150,7 @@ impl RasterHost for Scripted {
         }
     }
 
-    async fn fetch_encoded_image(request: &TileRequest<'_, Abort>, _: &[(u32, u64)]) -> Result<Vec<u8>, FetchFailure> {
+    async fn fetch_encoded_image(request: &TileRequest<'_, Self>, _: &[(u32, u64)]) -> Result<Vec<u8>, FetchFailure> {
         Self::fetch_bytes(request).await
     }
 
@@ -150,7 +158,7 @@ impl RasterHost for Scripted {
     async fn decode_image(
         _: Vec<u8>,
         size: u32,
-        _: Option<&()>,
+        _: Option<&&'static str>,
         _: &Abort,
     ) -> Result<(Image, Option<Vec<u8>>), FetchFailure> {
         blank(size, size).map(|image| (image, None))
@@ -162,17 +170,19 @@ impl RasterHost for Scripted {
     }
 
     #[expect(clippy::unused_async_trait_impl, reason = "decoded at once")]
-    async fn decode_pixels(_: Vec<u8>, side: u32, (): &(), _: &Abort) -> Result<Vec<u8>, FetchFailure> {
+    async fn decode_pixels(_: Vec<u8>, side: u32, _: &&'static str, _: &Abort) -> Result<Vec<u8>, FetchFailure> {
         Ok(vec![0; side as usize * side as usize * 4])
     }
 
     #[expect(clippy::unused_async_trait_impl, reason = "no COG among the tests' sources")]
-    async fn cog_image(_: &TileRequest<'_, Abort>, _: Option<&super::cog::Colors>) -> Result<Image, FetchFailure> {
+    async fn cog_image(request: &TileRequest<'_, Self>, _: Option<&super::cog::Colors>) -> Result<Image, FetchFailure> {
+        SCRIPT.with(|script| script.borrow_mut().readers.push(request.decoders));
+
         Err(FetchFailure::Missing)
     }
 
     #[expect(clippy::unused_async_trait_impl, reason = "no COG among the tests' sources")]
-    async fn file_values(_: &TileRequest<'_, Abort>) -> Result<super::cog::TileValues, FetchFailure> {
+    async fn file_values(_: &TileRequest<'_, Self>) -> Result<super::cog::TileValues, FetchFailure> {
         Err(FetchFailure::Missing)
     }
 }

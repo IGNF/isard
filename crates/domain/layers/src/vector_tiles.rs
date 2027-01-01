@@ -1,7 +1,6 @@
 //! Vector tiles: a source's tiles of features, cut into the map's tiles and drawn by a MapLibre style.
 //!
 //! - `api`: the vector layer of the public API, declared for wasm-facade (never compiled)
-//! - `known_styles`: the vector styles isard knows by name (`data/vector-styles.json`)
 //! - `basic_style`: a plain style for vector tiles known only by their layers' names (`basicStyle`)
 //! - `regrid`: the tiles of a source in another grid (Lambert-93, a polar grid…) recomposed into Web Mercator tiles
 //! - `source`: the source's tiles as the quadtree the engine streams (`graphic_engine::streaming`), and a tile past
@@ -29,7 +28,6 @@ pub mod api;
 pub mod basic_style;
 pub mod cut;
 pub mod drawn;
-pub mod known_styles;
 pub mod layer;
 pub mod loading;
 pub mod mesh;

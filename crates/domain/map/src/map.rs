@@ -15,6 +15,7 @@
 
 #[cfg(isard_api)]
 pub mod api;
+pub mod failures;
 pub mod host;
 pub mod layer;
 pub mod layers;
@@ -215,29 +216,40 @@ impl<L: Layer + ?Sized, R: Relief> Map<L, R> {
 }
 
 /// The camera before a frame (`Navigation::follow`), for the page and the native app alike: the application's pitch
-/// and zoom given back, the relief's tops made again as finer relief comes in (`KeptAltitudes::tops`, times its
-/// exaggeration), the center down to the relief, the eye kept clear of it and of what the `probes` measure
+/// and zoom given back, the relief's tops made again as finer relief comes in (`KeptAltitudes::tops` and `lows`, times
+/// its exaggeration, which the camera holds too), the center down to the relief, the eye kept clear of it and of what
+/// the `probes` measure
 pub fn follow_camera<R: Relief>(nav: &mut Navigation, terrain: &Option<(R, f32)>, probes: &mut dyn Probes) {
     let tops = || {
         terrain
             .as_ref()
-            .and_then(|(source, exaggeration)| Some(source.kept_altitudes()?.tops(*exaggeration)))
+            .and_then(|(source, exaggeration)| {
+                let kept = source.kept_altitudes()?;
+
+                Some(ReliefTops::new(kept.tops(*exaggeration)).with_lows(kept.lows(*exaggeration)))
+            })
             .unwrap_or_default()
     };
     let relief = terrain
         .as_ref()
         .map(|(source, _)| (source.generation(), &tops as &dyn Fn() -> _));
 
+    nav.camera.exaggeration = terrain
+        .as_ref()
+        .map_or(1.0, |(_, exaggeration)| f64::from(*exaggeration));
     nav.follow(&relief_ground(terrain), probes, relief);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::camera::View;
     use crate::camera::tiles::TileId;
     use crate::ground::Raster;
     use crate::ground::kept::{KEPT_SIDE, KeptAltitudes};
     use crate::map::layer::FrameScene;
+    use crate::navigation::{Arm, ArmEnds, EyeTop};
+    use glam::DVec2;
     use isard_graphic_engine::renderer::frame::LayerFrame;
     use isard_graphic_engine::renderer::graph::Layering;
     use isard_graphic_engine::renderer::ground::{GroundSource, Look};
@@ -385,5 +397,32 @@ mod tests {
         assert_eq!(map.elevation_at(lon, lat), Some(100.0));
         assert!((altitude - (100.0 - geoid)).abs() < 1e-3, "{altitude}");
         assert_eq!(map.altitude_above_sea(f64::NAN, lat), None);
+    }
+
+    #[test]
+    fn the_camera_holds_the_exaggeration_of_the_relief_while_there_is_one() {
+        struct NothingMeasured;
+
+        impl Probes for NothingMeasured {
+            fn depth_at(&self, _: f64, _: f64) -> Option<(f64, View)> {
+                None
+            }
+            fn under_center(&mut self, _: DVec2) -> Option<f64> {
+                None
+            }
+            fn arm(&mut self, _: ArmEnds) -> Option<Arm> {
+                None
+            }
+            fn top_round_eye(&mut self, _: DVec2, _: f64) -> Option<EyeTop> {
+                None
+            }
+        }
+
+        let mut nav = Navigation::default();
+
+        follow_camera(&mut nav, &Some((Plateau::at(100.0), 2.0)), &mut NothingMeasured);
+        assert_eq!(nav.camera.exaggeration, 2.0);
+        follow_camera(&mut nav, &None::<(Plateau, f32)>, &mut NothingMeasured);
+        assert_eq!(nav.camera.exaggeration, 1.0);
     }
 }

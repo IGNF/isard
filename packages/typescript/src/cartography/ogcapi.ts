@@ -5,7 +5,7 @@
  * from (`isard_layers::vector_tiles::regrid`).
  */
 
-import { ogcTiles } from '../services/services.api.ts';
+import { ogcTiles } from '../generated/services/services.ts';
 
 /** What `ogcSource` asks for: of a list of tilesets, the one in `tileMatrixSet` (its id, `'WorldCRS84Quad'`, or its
  * URI; default the one in Web Mercator, else the first) */

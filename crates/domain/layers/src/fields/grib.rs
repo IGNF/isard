@@ -8,11 +8,9 @@
 //! factors.
 
 use super::{ccsds, west_east};
+use isard_data::bounds;
 use isard_data::grids::Grid;
 use isard_map::time::dates;
-
-/// Most points of a grid read (a global grid every 0.022°): a file asking for more is an error, not a huge allocation
-const MAX_POINTS: usize = 1 << 27;
 
 /// The grid of a message: its points' count, sides, corner points and how they are scanned
 #[derive(Clone, Copy, Debug)]
@@ -133,11 +131,14 @@ fn message_fields(message: &[u8], grids: &mut Vec<Grid>) -> Result<(), String> {
             },
             7 => {
                 let grid = grid.ok_or("data before its grid")?;
-                let points = grid
-                    .ni
-                    .checked_mul(grid.nj)
-                    .filter(|&n| n <= MAX_POINTS && packing.points <= n)
-                    .ok_or("a grid of more points than read, or fewer than its values")?;
+                let points = bounds::decoded_size(&[grid.ni, grid.nj, size_of::<f32>()])
+                    .map_err(|error| format!("a grid of {} × {} points: {error}", grid.ni, grid.nj))?
+                    / size_of::<f32>();
+
+                if packing.points > points {
+                    return Err("a grid of fewer points than its values".into());
+                }
+
                 let values = unpack(&packing, &section[5..], bitmap, points)?;
 
                 grids.push(field(discipline, reference, &grid, &product, values)?);
@@ -335,26 +336,27 @@ fn unpack(p: &Packing, data: &[u8], bitmap: Option<&[u8]>, points: usize) -> Res
             .collect();
     }
 
-    let integers = match p.template {
-        0 => simple(p, data)?,
-        42 => compressed(p, data)?,
-        _ => groups(p, data)?,
+    let mut packed = match p.template {
+        0 => simple(p, data, value)?,
+        42 => compressed(p, data, value)?,
+        _ => groups(p, data, value)?,
     };
 
     let Some(bits) = bitmap else {
-        if integers.len() < points {
+        if packed.len() < points {
             return Err("fewer values than points".into());
         }
+        packed.truncate(points);
 
-        return Ok(integers[..points].iter().map(|&x| value(x)).collect());
+        return Ok(packed);
     };
 
-    let mut packed = integers.iter();
+    let mut packed = packed.into_iter();
 
     (0..points)
         .map(|i| {
             Ok(if bitmap_has(bits, i)? {
-                value(*packed.next().ok_or("fewer values than the bitmap's")?)
+                packed.next().ok_or("fewer values than the bitmap's")?
             } else {
                 f32::NAN
             })
@@ -367,8 +369,8 @@ fn bitmap_has(bits: &[u8], i: usize) -> Result<bool, String> {
     Ok(bits.get(i / 8).ok_or("bitmap too short")? & (0x80 >> (i % 8)) != 0)
 }
 
-/// 5.0: `points` integers of `bits` bits
-fn simple(p: &Packing, data: &[u8]) -> Result<Vec<Option<i64>>, String> {
+/// 5.0: `points` integers of `bits` bits, each made its `value`
+fn simple(p: &Packing, data: &[u8], value: impl Fn(Option<i64>) -> f32) -> Result<Vec<f32>, String> {
     // All there before anything is allocated
     if p.points
         .checked_mul(usize::from(p.bits))
@@ -380,12 +382,12 @@ fn simple(p: &Packing, data: &[u8]) -> Result<Vec<Option<i64>>, String> {
     let mut reader = Bits::new(data);
 
     (0..p.points)
-        .map(|_| reader.read(p.bits).map(|x| Some(i64::from(x))))
+        .map(|_| reader.read(p.bits).map(|x| value(Some(i64::from(x)))))
         .collect()
 }
 
-/// 5.42: `points` integers of `bits` bits, CCSDS-compressed
-fn compressed(p: &Packing, data: &[u8]) -> Result<Vec<Option<i64>>, String> {
+/// 5.42: `points` integers of `bits` bits, CCSDS-compressed, each made its `value`
+fn compressed(p: &Packing, data: &[u8], value: impl Fn(Option<i64>) -> f32) -> Result<Vec<f32>, String> {
     let (flags, block, interval) = p.ccsds.ok_or("section 5 has no CCSDS parameters")?;
 
     let options = ccsds::Options {
@@ -399,19 +401,24 @@ fn compressed(p: &Packing, data: &[u8]) -> Result<Vec<Option<i64>>, String> {
 
     Ok(ccsds::decode(data, options, p.points)?
         .into_iter()
-        .map(|x| Some(i64::from(x)))
+        .map(|x| value(Some(i64::from(x))))
         .collect())
 }
 
-/// 5.2 and 5.3: the groups' references, widths and lengths, then their values (and for 5.3 the spatial differences
-/// undone); None where a value is missing (5.2's missing value management)
-fn groups(p: &Packing, data: &[u8]) -> Result<Vec<Option<i64>>, String> {
+/// 5.2 and 5.3: the groups' references, widths and lengths, then their integers (for 5.3 the spatial differences
+/// undone), each made its `value` as it is read: groups of no bit take none of the file, whatever their points. None
+/// where one is missing (5.2's missing value management)
+fn groups(p: &Packing, data: &[u8], value: impl Fn(Option<i64>) -> f32) -> Result<Vec<f32>, String> {
     if p.template == 3 && p.missing_management != 0 {
         return Err("missing values in spatial differences (not read)".into());
     }
     if p.groups > p.points.max(1) || p.difference_octets > 4 || p.order > 2 {
         return Err("malformed groups".into());
     }
+
+    // A reference, a width and a length each
+    bounds::decoded_size(&[p.groups, size_of::<(u32, u32, usize)>()])
+        .map_err(|error| format!("{} groups: {error}", p.groups))?;
 
     let mut reader = Bits::new(data);
     // 5.3: the first values and the smallest difference, `difference_octets` octets each, before the groups
@@ -461,6 +468,12 @@ fn groups(p: &Packing, data: &[u8]) -> Result<Vec<Option<i64>>, String> {
     reader.align();
 
     let mut values = Vec::with_capacity(p.points);
+    let mut differences = (p.template == 3 && p.order > 0).then(|| Differences {
+        firsts: firsts.into_iter().take(usize::from(p.order)),
+        smallest,
+        order: p.order,
+        last: [0; 2],
+    });
     let all = |bits: u32| if bits >= 64 { u64::MAX } else { (1u64 << bits) - 1 };
 
     for ((&reference, &width), &length) in references.iter().zip(&widths).zip(&lengths) {
@@ -476,29 +489,45 @@ fn groups(p: &Packing, data: &[u8]) -> Result<Vec<Option<i64>>, String> {
             let missing = (p.missing_management != 0 && packed == ones)
                 || (p.missing_management == 2 && ones > 0 && packed == ones - 1);
 
-            values.push((!missing).then(|| i64::from(reference) + i64::from(x)));
-        }
-    }
+            let read = i64::from(reference) + i64::from(x);
+            let integer = differences.as_mut().map_or(read, |differences| differences.undo(read));
 
-    if p.template == 3 && p.order > 0 {
-        undo_differences(&mut values, p.order, firsts, smallest);
+            values.push(value((!missing).then_some(integer)));
+        }
     }
 
     Ok(values)
 }
 
-/// 5.3: the values from their spatial differences of order 1 or 2, the first ones given apart
-fn undo_differences(values: &mut [Option<i64>], order: u8, firsts: [i64; 2], smallest: i64) {
-    let order = usize::from(order);
-    let mut x: Vec<i64> = values.iter().map(|v| v.unwrap_or(0)).collect();
+/// 5.3: spatial differences of order 1 or 2 being undone, one after the other
+struct Differences {
+    /// The first integers, given apart: as many as the order
+    firsts: std::iter::Take<std::array::IntoIter<i64, 2>>,
+    /// The smallest difference, left out of each
+    smallest: i64,
+    order: u8,
+    /// The last integer and the one before
+    last: [i64; 2],
+}
 
-    for (i, first) in firsts.iter().enumerate().take(order.min(x.len())) {
-        x[i] = *first;
+impl Differences {
+    /// The next integer, from its difference. The sums wrap: a malformed file's may go past 64 bits
+    fn undo(&mut self, difference: i64) -> i64 {
+        let [last, before] = self.last;
+        let integer = self.firsts.next().unwrap_or_else(|| {
+            let from = if self.order == 1 {
+                last
+            } else {
+                last.wrapping_mul(2).wrapping_sub(before)
+            };
+
+            difference.wrapping_add(self.smallest).wrapping_add(from)
+        });
+
+        self.last = [integer, last];
+
+        integer
     }
-    for j in order..x.len() {
-        x[j] += smallest + if order == 1 { x[j - 1] } else { 2 * x[j - 1] - x[j - 2] };
-    }
-    values.iter_mut().zip(x).for_each(|(v, x)| *v = Some(x));
 }
 
 /// A field from a message's sections: its values turned to rows from north to south, west to east
@@ -695,6 +724,18 @@ mod tests {
         let (i, j) = (k % g.width, k / g.width);
 
         g.values[(g.height - 1 - j) * g.width + i]
+    }
+
+    /// Where the section 3 of a file's first message starts
+    fn grid_section(file: &[u8]) -> usize {
+        // The sections from the 16th byte, each its length then its number
+        let mut at = 16;
+
+        while file[at + 4] != 3 {
+            at += u32_at(file, at).expect("a length") as usize;
+        }
+
+        at
     }
 
     fn check(file: &[u8], u: ([f32; 3], [f32; 3], f32, f32), v: ([f32; 3], f32, f32)) {
@@ -1007,6 +1048,39 @@ mod tests {
     }
 
     #[test]
+    fn a_grid_larger_than_a_piece_of_a_file_is_refused() {
+        let mut file = include_bytes!("../../data/fields/arome_ccsds.grib2").to_vec();
+        let at = grid_section(&file);
+
+        // 16384 × 8192 points: 512 MB of values
+        file[at + 30..at + 34].copy_from_slice(&16384u32.to_be_bytes());
+        file[at + 34..at + 38].copy_from_slice(&8192u32.to_be_bytes());
+
+        let error = read(&file).expect_err("too large");
+
+        assert!(error.contains("16384 × 8192 points: more than 256 MB"), "{error}");
+    }
+
+    #[test]
+    fn spatial_differences_that_go_past_64_bits_do_not_stop_the_reading() {
+        let packing = Packing {
+            template: 3,
+            points: 100_000,
+            bits: 32,
+            groups: 1,
+            last_length: 100_000,
+            length_increment: 1,
+            order: 2,
+            difference_octets: 4,
+            ..Packing::default()
+        };
+        // Two first values of 0, the largest smallest difference, then the group's reference, the largest too
+        let data = [[0; 4], [0; 4], [0x7f, 0xff, 0xff, 0xff], [0xff; 4]].concat();
+
+        assert_eq!(unpack(&packing, &data, None, 100_000).map(|v| v.len()), Ok(100_000));
+    }
+
+    #[test]
     fn a_surface_without_a_value_keeps_its_kind() {
         let mut section = vec![0; 34];
 
@@ -1040,13 +1114,7 @@ mod tests {
     #[test]
     fn a_grid_s_angles_are_in_its_own_unit() {
         let mut file = include_bytes!("../../data/fields/arome_ccsds.grib2").to_vec();
-        // The sections from the 16th byte, each its length then its number
-        let mut at = 16;
-
-        while file[at + 4] != 3 {
-            at += u32_at(&file, at).expect("a length") as usize;
-        }
-
+        let at = grid_section(&file);
         let mut bounds_with = |angle: u32, subdivisions: u32| {
             file[at + 38..at + 42].copy_from_slice(&angle.to_be_bytes());
             file[at + 42..at + 46].copy_from_slice(&subdivisions.to_be_bytes());

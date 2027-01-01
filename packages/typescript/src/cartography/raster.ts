@@ -1,24 +1,25 @@
 /**
  * The hand-written part of the raster layer, whose class is generated from its Rust declaration
- * (`isard_layers::xyz::api`, `raster.api.ts`): where its tiles come from (a URL's template or a PMTiles or MBTiles
- * file, both read by the engine, in Web Mercator or another grid the engine plans, a COG's read with its first tile;
- * the application's loader), the map's time it follows (`{time}`), the layer drawing the polygons of a vector tiles' mask;
- * and the converters sending its settings to the engine.
+ * (`isard_layers::xyz::api`, `generated/cartography/raster.ts`): where its tiles come from (a URL's template or a
+ * PMTiles or MBTiles file, both read by the engine, in Web Mercator or another grid the engine plans, a COG's read with
+ * its first tile; the application's loader), the map's time it follows (`{time}`), the layer drawing the polygons of a
+ * vector tiles' mask; and the converters sending its settings to the engine.
  */
 
 import type { Geometry, Position } from '../data/features.ts';
-import { forwardMany, getCrs, inverseMany } from '../geodesy/geodesy.api.ts';
+import type { RasterOptions } from '../generated/cartography/raster.ts';
+import type { VectorLayer } from '../generated/cartography/vectors.ts';
+import { forwardMany, getCrs, inverseMany } from '../generated/geodesy/geodesy.ts';
+import { isCog, stepAtOrBefore } from '../generated/map/module.ts';
+import type { TileMatrixSet } from '../generated/services/services.ts';
+import type { PolygonsMask, RasterMask, RasterStyle, RasterTime, VectorTilesMask } from '../generated/types.ts';
+import type { Engine } from '../generated/wasm/isard_webgpu.js';
 import { Layer } from '../layers/layers.ts';
-import { isCog, stepAtOrBefore } from '../map/module.api.ts';
 import type { GeoMap } from '../map.ts';
-import type { TileMatrixSet } from '../services/services.api.ts';
-import type { PolygonsMask, RasterMask, RasterStyle, RasterTime, VectorTilesMask } from '../types.api.ts';
 import { absoluteUrl } from '../util/absolute-url.ts';
-import type { Engine } from '../wasm/isard_webgpu.js';
+import { timeMs } from '../util/time.ts';
 import { isArchiveUrl } from './archives.ts';
 import { cogGrid } from './cog-grid.ts';
-import type { RasterOptions } from './raster.api.ts';
-import type { VectorLayer } from './vectors.api.ts';
 
 /** Where a raster's tiles come from besides its URL: the page's loader giving them (none: the engine fetches the URL's
  * template, planning a grid's tiles itself), its zooms (none: those of the engine's grid) */
@@ -195,6 +196,8 @@ export abstract class RasterLayerBase extends Layer {
     const layer = maskLayer(next);
 
     layer.worksFor = this;
+    // A mask is not a display: it cuts this layer though its vector tiles are hidden
+    layer.setGroupVisible(true);
     layer.wholeView = true;
     layer.setPickable(false);
     this.companions.push(layer);
@@ -280,7 +283,7 @@ const sortedTimes = new WeakMap<RasterTime, Float64Array>();
  * before them all), formatted */
 export const formatTime = (time: RasterTime, now: number): string => {
   const { times, format = isoDay } = time;
-  const sorted = sortedTimes.get(time) ?? Float64Array.from(times ?? [], Number).sort();
+  const sorted = sortedTimes.get(time) ?? Float64Array.from(times ?? [], (at) => timeMs('time: times', at)).sort();
 
   sortedTimes.set(time, sorted);
   return format(new Date(sorted[stepAtOrBefore(sorted, now)] ?? now));

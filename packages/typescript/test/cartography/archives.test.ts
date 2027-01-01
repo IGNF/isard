@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { archiveDescription, tileBytes } from '../../src/cartography/archives.ts';
 import { setModules } from '../../src/decoding/task-modules.ts';
-import { isCog } from '../../src/map/module.api.ts';
+import { isCog } from '../../src/generated/map/module.ts';
 
 /** A fixture of tests/fixtures (scripts/test/archives-fixture.ts) */
 const fixture = async (name: string) => Bun.file(new URL(`../../../../tests/fixtures/${name}`, import.meta.url));
@@ -14,7 +14,9 @@ const realFetch = globalThis.fetch;
 beforeAll(async () => {
   served.set(
     'https://t/isard_archives_bg.wasm',
-    new Uint8Array(await Bun.file(new URL('../../src/wasm/isard_archives_bg.wasm', import.meta.url)).arrayBuffer()),
+    new Uint8Array(
+      await Bun.file(new URL('../../src/generated/wasm/isard_archives_bg.wasm', import.meta.url)).arrayBuffer(),
+    ),
   );
   setModules({ vectorTiles: 'https://t/isard_vector_tiles_bg.wasm' });
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {

@@ -7,16 +7,16 @@
  * result to the engine.
  */
 
-import type { Tiles3dLayer } from '../../city/tiles3d.api.ts';
 import { loadedEngine } from '../../engine-loader.ts';
+import type { RasterLayer } from '../../generated/cartography/raster.ts';
+import { VectorLayerCompanionsApi, type VectorsOptions } from '../../generated/cartography/vectors.ts';
+import type { Tiles3dLayer } from '../../generated/city/tiles3d.ts';
+import type { Engine, TaskHost } from '../../generated/wasm/isard_webgpu.js';
 import type { StyleLayer } from '../../style/style.ts';
 import { warnOfUnsupported } from '../../style/unsupported.ts';
 import type { Drape } from '../../types.ts';
 import { latitude, longitude } from '../../util/geo.ts';
 import { report } from '../../util/report.ts';
-import type { Engine, TaskHost } from '../../wasm/isard_webgpu.js';
-import type { RasterLayer } from '../raster.api.ts';
-import { VectorLayerCompanionsApi, type VectorsOptions } from '../vectors.api.ts';
 import type { VectorLayerBase } from '../vectors.ts';
 import type { VectorTilesContext } from './context.ts';
 import { InFlight } from './in-flight.ts';
@@ -38,10 +38,6 @@ export const patternPlaces = (names: readonly string[], engine: Engine, prefix: 
 
   return places ?? new Float32Array(names.length * 5);
 };
-
-/** Whether a vector tile's failure was reported: the first one only, whichever layer met it (the others fail as it
- * does, asked for again later) */
-let failureReported = false;
 
 /**
  * What a vector layer's `VectorTiles` does for it (`VectorLayerCompanionsApi`, declared in Rust): its 3D buildings, its
@@ -70,10 +66,12 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
     },
     start: (_task, id, input, source, urgent) => {
       // The input is a view of the engine's memory: copied
-      this.run(id, input.slice(), source, urgent).catch((error: unknown) => {
+      const run = this.run(id, input.slice(), source, urgent).catch((error: unknown) => {
         report(error);
         this.vector.tileFailed(id);
       });
+
+      void this.context.map.track(run);
     },
     cancel: (_task, id) => this.inFlight.abort(id),
     forget: (_task, id) => this.inFlight.abort(id),
@@ -102,11 +100,20 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
     // As the style; the sprites that did not load are reported by `VectorTiles`
     this.sprites = hasPatterns.then((some) => (some ? context.addSprites() : undefined)).catch(() => undefined);
     context.layers.add(vector);
+
+    const refreshLabels = () => {
+      context.labels.forEach((labels) => {
+        labels.refresh();
+      });
+    };
+
+    vector.whenRaised.push(refreshLabels);
     // The engine streams the tiles once the style is known (its source's deepest level)
     this.refresh();
     context.stopWith(vector, () => {
       this.inFlight.abortAll();
       context.forgetLayerKey(this.key);
+      refreshLabels();
     });
   }
 
@@ -254,8 +261,14 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
     return covered?.length ? { covered: Float64Array.from(covered) } : {};
   }
 
+  /** Tells that a tile failed: the map's `error` event, else the console */
+  private tellFailure(error: unknown): void {
+    this.context.map.failed(error, { layer: this.vector.worksFor ?? this.vector }, (e) => console.warn(String(e)));
+  }
+
   /** Task `id` run on the worker of its source tile (`source`: its key, the task's affinity), its result handed to the
-   * engine; a failure told to the engine, which asks for the tile again after a pause */
+   * engine; a failure told to the engine, which asks for the tile again after a pause and says whether the map
+   * tells it */
   private async run(
     id: number,
     input: Uint8Array<ArrayBuffer>,
@@ -265,6 +278,7 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
     const controller = this.inFlight.start(id);
 
     try {
+      let failure: unknown;
       const covered = await this.coveredOver(source);
 
       const result = await this.context
@@ -282,10 +296,7 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
           source,
         )
         .catch((error: unknown) => {
-          const cancelled = error instanceof DOMException && error.name === 'AbortError';
-
-          if (!cancelled && !failureReported) console.warn(`${String(error)} (the next failed tiles not reported)`);
-          failureReported ||= !cancelled;
+          failure = error;
 
           return undefined;
         });
@@ -295,10 +306,11 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
       if (result?.task === 'vectors' && result.attached.length > 0) await this.sprites;
       if (controller.signal.aborted) return;
       if (result?.task !== 'vectors') {
-        this.vector.tileFailed(id);
+        if (this.vector.tileFailed(id)) this.tellFailure(failure);
 
         return;
       }
+
       const { engine } = this.context.map;
       const vectors = { packed: result.words, patterns: result.attached };
 

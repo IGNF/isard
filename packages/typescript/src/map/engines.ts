@@ -17,11 +17,11 @@ import {
 import type { TaskPool } from '../decoding/task-pool.ts';
 import { MODEL_TASKS, type ModelTask, modelUrl } from '../decoding/tasks.ts';
 import { defaultWorkerCount, type EngineClass, startTaskPool } from '../engine-loader.ts';
+import type { Engine, TaskHost } from '../generated/wasm/isard_webgpu.js';
 import type { ReadsCogTile, Settings } from '../settings.ts';
 import { applySettings, type NitfTiles } from '../settings.ts';
 import type { GeoMapOptions } from '../types.ts';
 import { absoluteUrl } from '../util/absolute-url.ts';
-import type { Engine, TaskHost } from '../wasm/isard_webgpu.js';
 import { withXrAdapters } from './xr.ts';
 
 /** What making the engine and its workers needs */
@@ -211,7 +211,8 @@ export class MapEngines {
   }
 
   /** The properties of element `element` of the IFC model of layer `layer` (a picked element: its attributes and its
-   * property and quantity sets by name), read from its file by the worker keeping it; `{}` for another layer */
+   * property and quantity sets by name), read from its file by the worker keeping it; `{}` for another layer, rejected
+   * when that worker failed */
   async ifcProperties(layer: number, element: number): Promise<Record<string, unknown>> {
     const request = this.modelRequests.get(layer);
 

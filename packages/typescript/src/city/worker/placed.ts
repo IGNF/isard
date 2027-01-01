@@ -10,8 +10,8 @@ import { CompiledByLayer } from '../../decoding/compiled-by-layer.ts';
 import type { Answer, Running } from '../../decoding/task-modules.ts';
 import type { TaskAsked } from '../../decoding/tasks.ts';
 import { type ReadTile, withModule } from '../../decoding/vector-tiles-module.ts';
+import { PlacingStyle, runPlacingTask } from '../../generated/wasm/isard_vector_tiles.js';
 import { isRecord } from '../../util/guards.ts';
-import { PlacingStyle, runPlacingTask } from '../../wasm/isard_vector_tiles.js';
 
 /** What each layer's tasks share: its source's tile URL and its style layers (their JSON array), compiled by the
  * module */

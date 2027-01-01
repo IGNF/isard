@@ -5,9 +5,9 @@
  * map's own device, an eye a layer of its texture (`Engine.renderXrTexture`).
  */
 
+import type { Engine } from '../generated/wasm/isard_webgpu.js';
 import type { FeatureHit, LonLat } from '../types.ts';
 import { webglDepth } from '../util/clip-depth.ts';
-import type { Engine } from '../wasm/isard_webgpu.js';
 import { anchor, groundHit, Hands, type Placed, toMap, type Vec3 } from './xr-hands.ts';
 
 /** Where the map stands in the room */

@@ -208,6 +208,7 @@ mod tests {
             uvs: uvs.into(),
             indices: Vec::new().into(),
             image: None,
+            wrap: Default::default(),
             color: [1.0; 4],
             features: None,
             skin: None,

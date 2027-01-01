@@ -1,7 +1,7 @@
 /** The search bar on a page: the coordinates typed, the suggestions as the service answers or fails */
 import { afterEach, expect, mock, spyOn, test } from 'bun:test';
-import { getCrs } from '../../typescript/src/geodesy/geodesy.api.ts';
-import type { GeocodedPlace } from '../../typescript/src/services/services.api.ts';
+import { getCrs } from '../../typescript/src/generated/geodesy/geodesy.ts';
+import type { GeocodedPlace } from '../../typescript/src/generated/services/services.ts';
 import type { FakeElement } from '../../typescript/test/shared/fakes.ts';
 import { mapHarness } from '../../typescript/test/shared/map-harness.ts';
 

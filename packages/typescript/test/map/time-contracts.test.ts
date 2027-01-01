@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { sunPosition } from '../../src/map/module.api.ts';
+import { sunPosition } from '../../src/generated/map/module.ts';
 
 const fixture = (name: string) =>
   JSON.parse(readFileSync(join(import.meta.dir, '../../../../tests/fixtures', name), 'utf8'));

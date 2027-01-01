@@ -14,7 +14,8 @@ use super::Map;
 use super::layer::Layer;
 use super::layers::Layers;
 use super::masks::{
-    data_masked, data_masks_changed, draw_polygon_masks, is_draped, load_data_masks, raster_mut, read_data_masks,
+    data_masked, data_masks_changed, draw_polygon_masks, hidden_masks, is_draped, load_data_masks, raster_mut,
+    read_data_masks,
 };
 use crate::camera::View;
 use crate::camera::tiles::{ReliefTops, TileId};
@@ -87,12 +88,13 @@ pub fn update_alone(layer: &mut impl Layer, frame: &LayerFrame<'_, View, KeptAlt
 /// Past their `budget` (bytes), unloads the tiles drawn least recently (never those of `frame`), whichever their
 /// layer: the 3D Tiles' meshes, the point clouds' nodes, the vector tiles parked. What the layers hold after
 pub fn keep_to_budget<T: Layer>(layers: &mut Layers<T>, frame: u64, budget: usize) -> usize {
-    let held = layers.iter().map(|(_, layer)| layer.gpu_bytes()).sum();
+    // The hidden layers too: they keep their tiles, drawn least recently
+    let held = layers.all().map(|(_, layer)| layer.gpu_bytes()).sum();
     let memory = Memory { held, budget };
     let mut candidates = Vec::new();
 
     if held > budget {
-        for (index, (_, layer)) in layers.iter().enumerate() {
+        for (index, (_, layer)) in layers.all().enumerate() {
             layer.unloadable(frame, index, &mut candidates);
         }
     }
@@ -101,7 +103,7 @@ pub fn keep_to_budget<T: Layer>(layers: &mut Layers<T>, frame: u64, budget: usiz
     let held = held - unload.iter().map(|(_, bytes, _)| bytes).sum::<usize>();
 
     for (_, _, (index, tile)) in unload {
-        if let Some(layer) = layers.get_mut(index) {
+        if let Some((_, layer)) = layers.all_mut().nth(index) {
             layer.unload(tile);
         }
     }
@@ -186,11 +188,12 @@ pub trait FrameHooks<L: ?Sized, R> {
 
 impl<L: Layer + ?Sized, R: Relief + 'static> Map<L, R> {
     /// The frame's first step, at `now` (ms): what the tasks of the relief and of the layers gave, taken in
+    /// (a layer hidden meanwhile keeps it)
     pub fn take_results(&mut self, now: f64) {
         if let Some((terrain, _)) = &mut self.terrain {
             terrain.take_results(now);
         }
-        for (_, layer) in self.layers.iter_mut() {
+        for (_, layer) in self.layers.all_mut() {
             layer.take_results(now);
         }
     }
@@ -211,7 +214,8 @@ impl<L: Layer + ?Sized, R: Relief + 'static> Map<L, R> {
         self.each_loading(now, |layer, loading| layer.upload(gpu, loading));
     }
 
-    /// Runs `step` on the relief, then on each layer from the bottom up, with what they read of the frame
+    /// Runs `step` on the relief, then on each layer shown from the bottom up and on the hidden masks, with what they
+    /// read of the frame
     fn each_loading(&mut self, now: f64, mut step: impl FnMut(&mut dyn Layer, &FrameLoading<'_>)) {
         let moving = self.nav.moving(now);
         let loading = FrameLoading {
@@ -229,6 +233,11 @@ impl<L: Layer + ?Sized, R: Relief + 'static> Map<L, R> {
         }
         for (_, layer) in self.layers.iter_mut() {
             step(layer, &loading);
+        }
+        for id in hidden_masks(&self.layers) {
+            if let Some(layer) = self.layers.by_id_mut(id) {
+                step(layer, &loading);
+            }
         }
     }
 
@@ -725,7 +734,7 @@ fn page_content_run<L: Layer + ?Sized>(
 }
 
 /// Prepares the raster layers, on the ground or off it, before what draws them: their columns of the canvas, their polar
-/// caps. Whether tiles are still loading
+/// caps; and the hidden masks, which no one draws. Whether tiles are still loading
 fn prepare_sources<L: Layer + ?Sized, R>(
     inputs: &FrameInputs<'_>,
     layers: &mut Layers<Box<L>>,
@@ -740,6 +749,11 @@ fn prepare_sources<L: Layer + ?Sized, R>(
             loading |= layer.update(inputs.frame, inputs.loading);
         }
     }
+    for id in hidden_masks(layers) {
+        if let Some(layer) = layers.by_id_mut(id) {
+            loading |= layer.update(inputs.frame, inputs.loading);
+        }
+    }
 
     loading
 }
@@ -748,7 +762,7 @@ fn prepare_sources<L: Layer + ?Sized, R>(
 type LayerAndDrape<'a, L> = (&'a mut L, Option<(u32, &'a dyn Raster)>);
 
 /// Layer `index` of `layers` (None for a raster layer) and the raster layer draped on it (`Layer::drape`) with its id,
-/// when that one is on the map
+/// when that one is shown: hidden, it is off the 3D layers as it is off the ground
 fn layer_and_drape<L: Layer + ?Sized>(layers: &mut Layers<Box<L>>, index: usize) -> Option<LayerAndDrape<'_, L>> {
     let (layer, mut others) = layers.split_mut(index)?;
 

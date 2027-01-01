@@ -122,7 +122,7 @@ impl Engine {
             opacity: opacity.clamp(0.0, 1.0),
         });
 
-        if let Some((_, layer)) = self.map_view.layered.map.layers.iter_mut().find(|(i, _)| *i == id) {
+        if let Some(layer) = self.map_view.layered.map.layers.by_id_mut(id) {
             layer.set_drape(drape);
         }
     }
@@ -156,8 +156,8 @@ impl Engine {
             .layered
             .map
             .layers
-            .iter()
-            .filter_map(|(id, layer)| Some((*id, super::as_raster(&**layer)?.stats())))
+            .all()
+            .filter_map(|(id, layer)| Some((id, super::as_raster(&**layer)?.stats())))
             .chain(terrain)
             .map(|(id, stats)| {
                 crate::js::object(&[
@@ -180,8 +180,8 @@ impl Engine {
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
 impl Engine {
     /// Raster tiles in Web Mercator, or in another `grid`; `url` holds {z}, {x} and {y} (or `{bbox}`, `{width}`,
-    /// `{height}` for a WMS: `isard_layers::xyz::template`), and `{time}` for a series, replaced by `time` (the time
-    /// shown, as the server takes it: `isard_layers::xyz::template::at_time`). `min_z`, `max_z`: its zooms (default
+    /// `{height}` for a WMS: `isard_layers::tile_template`), and `{time}` for a series, replaced by `time` (the time
+    /// shown, as the server takes it: `isard_layers::tile_template::at_time`). `min_z`, `max_z`: its zooms (default
     /// 0 and 19, or those its grid spans: `Grid::zooms`). `size`: side of the tiles' textures (256 by default);
     /// `loader`: draws each tile instead of fetching `url`, `(z, x, y, signal) => Promise<ImageBitmap |
     /// null>`, an image of `size` × `size` (null: nothing there); `ground: false`: draped on 3D layers only; `grid`: the grid its tiles are in where it is
@@ -246,9 +246,13 @@ impl Engine {
         );
 
         layer.set_caps(&*self.shared.memory, self.grid.clone());
-        // The orthophotos' edges read by the decoding workers (`isard_layers::xyz::blank`)
+        // The orthophotos' edges (`isard_layers::xyz::blank`) and the tiles of files read by the map's page
         #[cfg(target_arch = "wasm32")]
-        layer.set_decoders(self.loader.clone());
+        layer.set_decoders(self.decoders.clone());
+        layer.tell_failures(
+            self.map_view.layered.map.layers.next_id(),
+            self.map_view.failures.clone(),
+        );
         self.add_layer(Box::new(layer))
     }
 
@@ -268,7 +272,7 @@ impl Engine {
 /// A raster's URL at the time it shows: its template as it is when it does not follow the map's time
 fn url_at_time(template: String, time: Option<String>) -> String {
     match time {
-        Some(time) => isard_layers::xyz::template::at_time(&template, &time),
+        Some(time) => isard_layers::tile_template::at_time(&template, &time),
         None => template,
     }
 }

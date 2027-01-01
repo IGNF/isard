@@ -6,10 +6,10 @@
 
 import { featuresOf, type Geometry, type Position, type Properties } from '../data/features.ts';
 import { loadedEngine } from '../engine-loader.ts';
+import type { ModelLayer, ModelOptions } from '../generated/city/models.ts';
+import type { TreeColors, TreeKind, TreeOptions } from '../generated/types.ts';
 import type { GeoMap } from '../map.ts';
-import type { TreeColors, TreeKind, TreeOptions } from '../types.api.ts';
 import { isRecord } from '../util/guards.ts';
-import type { ModelLayer, ModelOptions } from './models.api.ts';
 
 /** A tree's built-in model and its colors (`ModelOptions.builtIn`, `colors`): of `colors`, its trunk's and its crown's */
 export const treeModel = (

@@ -8,6 +8,7 @@ import {
   loadThreshold,
   markdownTable,
   metricOf,
+  onBattery,
   parsePerf,
   parseProfile,
   type Sample,
@@ -215,5 +216,17 @@ describe('the busy threshold given (`--max-load`)', () => {
 
   test('what is not one is refused, no load being ever over it', () => {
     expect(['abc', '', '-1', '0'].map(loadThreshold)).toEqual([Number.NaN, Number.NaN, Number.NaN, Number.NaN]);
+  });
+});
+
+describe('the power the machine runs on', () => {
+  test('a battery discharging is one, the charger plugged in or no answer is not', () => {
+    const battery = ' -InternalBattery-0 (id=1)\t10%; discharging; 0:23 remaining present: true\n';
+
+    expect(onBattery(`Now drawing from 'Battery Power'\n${battery}`)).toBe(true);
+    expect(onBattery("Now drawing from 'AC Power'\n -InternalBattery-0 (id=1)\t10%; charging present: true\n")).toBe(
+      false,
+    );
+    expect(onBattery('')).toBe(false);
   });
 });

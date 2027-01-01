@@ -1,7 +1,7 @@
 /**
  * GeoJSON in another CRS reprojected to longitudes and latitudes, for the feature layers: every position in one array,
  * converted in one call (`inverseMany`), then the geometries made again from it. The data trade's; the CRSs
- * themselves are the geodesy module's (`geodesy/geodesy.api.ts`).
+ * themselves are the geodesy module's (`generated/geodesy/geodesy.ts`).
  */
 
 import {
@@ -11,8 +11,15 @@ import {
   getCrs,
   inverseMany,
   isGeographic,
-} from '../geodesy/geodesy.api.ts';
-import type { Feature, FeatureCollection, FeatureData, Geometry, Position } from '../util/geojson.ts';
+} from '../generated/geodesy/geodesy.ts';
+import {
+  type Feature,
+  type FeatureCollection,
+  type FeatureData,
+  type Geometry,
+  givenFeatures,
+  type Position,
+} from '../util/geojson.ts';
 import { isRecord } from '../util/guards.ts';
 
 /** The name in the legacy `crs` member of GeoJSON (`{ type: 'name', properties: { name } }`), if any */
@@ -84,13 +91,7 @@ const visit = (g: Geometry, f: (p: Position) => void): void => {
  * EPSG:2154)
  */
 export const reproject = <P>(data: FeatureData<P>, from?: CrsLike): FeatureCollection<P> => {
-  const featuresOf = (): Feature<P>[] => {
-    if (Array.isArray(data)) return data;
-    if (data.type === 'FeatureCollection') return data.features;
-
-    return [data];
-  };
-  const features = featuresOf();
+  const features = givenFeatures(data);
   const source = projectedCrs(from ?? crsOf(data));
 
   if (!source) return { type: 'FeatureCollection', features };

@@ -413,14 +413,13 @@ impl TileDraws {
     pub fn bindings_of<'a>(&'a self, draw: &Draw, tile: &'a Tile) -> Option<Bindings<'a>> {
         let k = draw.mesh.0 as usize;
         let image = match draw.material {
-            Material::Tiles3d { textured: true, .. } => tile
-                .mesh
-                .primitives
-                .get(draw.bindings.0 as usize)?
-                .texture
-                .and_then(|t| tile.mesh.textures.get(t))
-                .map(isard_rhi::memory::Image::object),
-            _ => None,
+            Material::Tiles3d { textured: true, .. } => {
+                let primitive = tile.mesh.primitives.get(draw.bindings.0 as usize)?;
+                let texture = primitive.texture.and_then(|t| tile.mesh.textures.get(t));
+
+                Group::tables(&[texture.map(isard_rhi::memory::Image::object)]).wrapped(primitive.wrap)
+            }
+            _ => Group::tables(&[]),
         };
 
         if draw.material == Material::Splats {
@@ -443,7 +442,7 @@ impl TileDraws {
         Some(Bindings::Tiles3d {
             layer: self.layer_group(k)?,
             tile: self.tile_group(k, tile),
-            image: Group::tables(&[image]),
+            image,
         })
     }
 
@@ -719,7 +718,7 @@ mod tests {
     use super::*;
     use crate::renderer::meshes::ReadyPrimitive;
     use crate::renderer::meshes::vertices::QUANTIZED_STRIDE;
-    use isard_rhi::memory::Numbers;
+    use isard_rhi::memory::{Numbers, Wrap};
 
     /// A tile of `counts` primitives (indices each, none: an empty one), with features or not, and `points`
     fn tile(gpu: &Numbers, counts: &[u32], featured: bool, points: usize) -> Tile {
@@ -738,6 +737,7 @@ mod tests {
                     features: featured.then_some(feature.as_slice()),
                     skin: None,
                     texture: None,
+                    wrap: Default::default(),
                     color: [1.0; 4],
                     morph: None,
                 },
@@ -811,6 +811,51 @@ mod tests {
 
         assert!(!draws.list.draws_in(Pass::Lights));
         assert_eq!(draws.list.runs().map(|(_, d)| d.len()).sum::<usize>(), 3);
+    }
+
+    #[test]
+    fn a_tile_s_image_wraps_as_its_primitive_says() {
+        let gpu = Numbers::default();
+        let mut mesh = UploadedMesh::new(glam::DVec3::ZERO);
+        let texture = mesh.add_texture(gpu.image(&[255; 4], (1, 1), true).unwrap(), 4);
+        let wrap = [Wrap::Repeat, Wrap::Mirror];
+
+        mesh.upload(
+            &gpu,
+            ReadyPrimitive {
+                vertices: &[0; QUANTIZED_STRIDE],
+                indices: &[0; 6],
+                short: true,
+                features: None,
+                skin: None,
+                texture: Some(texture),
+                wrap,
+                color: [1.0; 4],
+                morph: None,
+            },
+        );
+
+        let tile = Tile::new(mesh);
+        let mut draws = TileDraws {
+            uniforms: Some((gpu.uniforms(SLOT as u64), 1)),
+            layer: Some(gpu.uniforms(64)),
+            ..TileDraws::default()
+        };
+
+        draws.list_draws(&[(&tile, FINEST)], false);
+
+        let seen = draws
+            .list
+            .runs()
+            .flat_map(|(_, run)| run)
+            .find(|draw| matches!(draw.material, Material::Tiles3d { textured: true, .. }))
+            .expect("the primitive drawn with its image");
+        let Some(Bindings::Tiles3d { image, .. }) = draws.bindings_of(seen, &tile) else {
+            panic!("a mesh's bindings");
+        };
+
+        assert_eq!(image.wrap, wrap);
+        assert!(image.objects[0].is_some());
     }
 
     #[test]

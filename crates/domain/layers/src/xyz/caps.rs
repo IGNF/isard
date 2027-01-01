@@ -83,17 +83,18 @@ impl<H: RasterHost> Caps<H> {
     }
 
     /// Asks for both caps once the globe shows (`globe`: its factor), queues the drawing of those arrived, lists
-    /// the poles there with the layer's `look` (its opacity, its saturation); `redraw` asked for as each arrives.
+    /// the poles there with the layer's `look` (its opacity, its saturation); read by the layer's `decoders`, `redraw`
+    /// asked for as each arrives.
     /// Why a pole failed for good, when one just did
     pub fn prepare(
         &mut self,
         memory: &dyn Gpu,
         globe: f64,
         look: (f32, f32),
-        redraw: &Rc<dyn Fn()>,
+        (decoders, redraw): (&Rc<H::Decoders>, &Rc<dyn Fn()>),
     ) -> Option<Rc<str>> {
         if globe > 0.0 && !self.asked {
-            self.request(redraw);
+            self.request(decoders, redraw);
         }
 
         let mut failed = None;
@@ -149,23 +150,24 @@ impl<H: RasterHost> Caps<H> {
     }
 
     /// Asks for both caps; one the source has nothing for stays the globe's color
-    fn request(&mut self, redraw: &Rc<dyn Fn()>) {
+    fn request(&mut self, decoders: &Rc<H::Decoders>, redraw: &Rc<dyn Fn()>) {
         let Some(abort) = H::Abort::start() else {
             return;
         };
 
         self.asked = true;
         for pole in 0..2 {
-            let (grid, (url, blank), abort, inbox, redraw) = (
+            let (grid, (url, blank), abort, decoders, inbox, redraw) = (
                 self.grid.clone(),
                 self.source.clone(),
                 abort.clone(),
+                Rc::clone(decoders),
                 self.inbox.clone(),
                 redraw.clone(),
             );
 
             H::spawn(async move {
-                let answer = cap(&grid, (&url, &blank), pole == 0, &abort).await;
+                let answer = cap(&grid, (&url, &blank), pole == 0, (&abort, &*decoders)).await;
 
                 if !abort.aborted() {
                     inbox.borrow_mut().push((pole, answer));
@@ -184,7 +186,7 @@ async fn cap<H: RasterHost>(
     grid: &Grid<H>,
     (url, blank): (&str, &Rc<[(u32, u64)]>),
     north: bool,
-    abort: &H::Abort,
+    (abort, decoders): (&H::Abort, &H::Decoders),
 ) -> Result<Mosaic<H::Image>, FetchFailure> {
     let responded = Cell::new(false);
     let mut request = TileRequest {
@@ -193,12 +195,15 @@ async fn cap<H: RasterHost>(
         responded: &responded,
         reload: false,
         urgent: false,
+        decoders,
     };
     let mut failures = 0_u32;
 
     loop {
         match grid.cap(north, CAP_PX, blank, &request).await {
-            Err(FetchFailure::Transient | FetchFailure::Throttled | FetchFailure::Refused(_)) if !abort.aborted() => {
+            Err(
+                FetchFailure::Transient | FetchFailure::Unread(_) | FetchFailure::Throttled | FetchFailure::Refused(_),
+            ) if !abort.aborted() => {
                 H::sleep(retry_pause(failures)).await;
                 failures = failures.saturating_add(1);
                 request.reload = true;
@@ -245,10 +250,13 @@ impl<H: RasterHost> RasterLayer<H> {
     pub fn prepare_caps(&mut self, memory: &dyn Gpu, view: &isard_map::camera::View, redraw: &Rc<dyn Fn()>) {
         let look = isard_graphic_engine::renderer::ground::GroundSource::look(self);
 
+        let look = (look.opacity, look.saturation);
+        let reading = (&self.decoders, redraw);
+
         let failed = self
             .caps
             .as_mut()
-            .and_then(|caps| caps.prepare(memory, view.globe.factor, (look.opacity, look.saturation), redraw));
+            .and_then(|caps| caps.prepare(memory, view.globe.factor, look, reading));
 
         if let Some(why) = failed {
             self.say_failure(&why);
@@ -293,7 +301,12 @@ mod tests {
 
         // The north's image arrives, copied by the frame's preparation
         caps.inbox.borrow_mut().push((0, Ok(mosaic)));
-        caps.prepare(&gpu, 0.0, (1.0, 1.0), &(Rc::new(|| {}) as Rc<dyn Fn()>));
+        caps.prepare(
+            &gpu,
+            0.0,
+            (1.0, 1.0),
+            (&Rc::default(), &(Rc::new(|| {}) as Rc<dyn Fn()>)),
+        );
         assert_eq!(caps.uploaded.len(), 1);
 
         layer.frame_drawn();
@@ -306,7 +319,12 @@ mod tests {
         caps.set_source(("https://other.test/{z}/{x}/{y}".into(), Rc::from([])));
         assert!(caps.shows(), "until it is known");
         caps.inbox.borrow_mut().push((0, Err(FetchFailure::Missing)));
-        caps.prepare(&gpu, 0.0, (1.0, 1.0), &(Rc::new(|| {}) as Rc<dyn Fn()>));
+        caps.prepare(
+            &gpu,
+            0.0,
+            (1.0, 1.0),
+            (&Rc::default(), &(Rc::new(|| {}) as Rc<dyn Fn()>)),
+        );
         assert!(!caps.shows());
     }
 }

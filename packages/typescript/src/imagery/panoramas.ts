@@ -1,13 +1,13 @@
 /**
- * The hand-written part of the street-level panoramas (`imagery/panoramas.api.ts`, declared in Rust): their files read
- * once added, the panorama shown and its images downloaded, the walk's clicks, keys and wheel listened to on the map.
- * The engine holds the set as one layer (`addPanoramas`), the panorama shown in it (`setPanorama`, `setPanoramaImage`);
- * the walk's choices (the nearest, the next ahead, the eye's height) are `isard-layers::imagery` through the imagery
- * module. Either the oriented images of a vehicle's cameras around each of its positions (Stereopolis, the iTowns
- * immersive examples: their positions and attitudes as GeoJSON points, Lambert-93 by default, altitudes NGF-IGN69
- * raised by the RAF20 geoid onto the IGN relief; the calibration of the cameras as JSON; the images from a URL template
- * with `{cameraId}` and `{panoId}`), or 360° photos (`photos`: one equirectangular image each, where it was taken and
- * the way its middle faces: Panoramax's).
+ * The hand-written part of the street-level panoramas (`generated/imagery/panoramas.ts`, declared in Rust): their files
+ * read once added, the panorama shown and its images downloaded, the walk's clicks, keys and wheel listened to on the
+ * map. The engine holds the set as one layer (`addPanoramas`), the panorama shown in it (`setPanorama`,
+ * `setPanoramaImage`); the walk's choices (the nearest, the next ahead, the eye's height) are `isard-layers::imagery`
+ * through the imagery module. Either the oriented images of a vehicle's cameras around each of its positions
+ * (Stereopolis, the iTowns immersive examples: their positions and attitudes as GeoJSON points, Lambert-93 by default,
+ * altitudes NGF-IGN69 raised by the RAF20 geoid onto the IGN relief; the calibration of the cameras as JSON; the images
+ * from a URL template with `{cameraId}` and `{panoId}`), or 360° photos (`photos`: one equirectangular image each,
+ * where it was taken and the way its middle faces: Panoramax's).
  *
  * ```ts
  * const panoramas = map.addPanoramas({ url, orientationsUrl, calibrationUrl });
@@ -15,12 +15,7 @@
  * await panoramas.show(panoramas.nearest([2.3345, 48.8505])?.index ?? 0);
  * ```
  */
-import { geoidByDefault, gridNorth, inverseMany } from '../geodesy/geodesy.api.ts';
-import { Layer } from '../layers/layers.ts';
-import type { GeoMap } from '../map.ts';
-import type { LonLat } from '../types.ts';
-import { fetchOk } from '../util/fetch.ts';
-import type { Engine } from '../wasm/isard_webgpu.js';
+import { geoidByDefault, gridNorth, inverseMany } from '../generated/geodesy/geodesy.ts';
 import {
   type PanoramaPhoto,
   panoramaAhead,
@@ -30,8 +25,14 @@ import {
   panoramasToTrueNorth,
   readPanoramaCalibrations,
   readPanoramaOrientations,
-} from './module.api.ts';
-import type { PanoramaOptions } from './panoramas.api.ts';
+} from '../generated/imagery/module.ts';
+import type { PanoramaOptions } from '../generated/imagery/panoramas.ts';
+import type { Engine } from '../generated/wasm/isard_webgpu.js';
+import { Layer } from '../layers/layers.ts';
+import type { GeoMap } from '../map.ts';
+import type { LonLat } from '../types.ts';
+import { fetchOk } from '../util/fetch.ts';
+import { errorWithoutSecrets } from '../util/secrets.ts';
 
 /** A panorama: where it is and which way the vehicle faced */
 export interface Panorama {
@@ -93,12 +94,20 @@ export abstract class PanoramasBase extends Layer {
     super(map);
     this.#map = map;
     this.#backgroundDistance = options.backgroundDistance ?? 1000;
+
+    let failedUrl: string | undefined;
+    const failed = (url: string) => {
+      failedUrl ??= url;
+    };
+
     // 360° photos at once, a vehicle's once its files are read
     this.#read = options.photos
       ? Promise.resolve(this.#take(photoPanoramas(map, options.photos)))
-      : map.track(calibratedPanoramas(map, options)).then((read) => this.#take(read));
+      : map.track(calibratedPanoramas(map, options, failed)).then((read) => this.#take(read));
     // Told once here; `ready` rejects with it for whoever waits
-    this.#read.catch((error: unknown) => console.warn('isard: panoramas', error));
+    this.#read.catch((error: unknown) =>
+      map.failed(error, { layer: this, url: failedUrl }, (e) => console.warn('isard: panoramas', e)),
+    );
     this.whenRemoved.push(() => {
       this.#shown++;
       this.#loading?.abort();
@@ -340,7 +349,10 @@ export abstract class PanoramasBase extends Layer {
    * own height counts from the ground, is placed again where it stands, its image kept.
    */
   async #followRelief(pano: Panorama): Promise<void> {
-    await Promise.race([this.#map.whenIdle(), new Promise((resolve) => setTimeout(resolve, RELIEF_WAIT_MS))]);
+    // The GPU lost for good is reported by the map
+    const idle = this.#map.whenIdle().catch(() => undefined);
+
+    await Promise.race([idle, new Promise((resolve) => setTimeout(resolve, RELIEF_WAIT_MS))]);
     if (this.removed) return;
 
     const before = pano.height;
@@ -405,10 +417,12 @@ const photoPanoramas = (
   };
 };
 
-/** A vehicle's panoramas: their positions and attitudes, the calibration of their cameras, read from their files */
+/** A vehicle's panoramas: their positions and attitudes, the calibration of their cameras, read from their files;
+ * `failed` is told the URL of a file that could not be downloaded or read */
 const calibratedPanoramas = async (
   map: GeoMap,
   options: PanoramaOptions,
+  failed: (url: string) => void,
 ): Promise<{ list: Panorama[]; source: PanoramaSource }> => {
   const { url, orientationsUrl, calibrationUrl } = options;
 
@@ -416,9 +430,18 @@ const calibratedPanoramas = async (
     throw new Error('isard: panoramas take photos, or url, orientationsUrl and calibrationUrl');
   }
 
-  const text = async (src: string) => (await fetchOk(src)).text();
-  const [orientations, calibrations] = await Promise.all([text(orientationsUrl), text(calibrationUrl)]);
-  const read = readPanoramaOrientations(orientations);
+  const file = async <T>(src: string, parse: (text: string) => T): Promise<T> => {
+    try {
+      return parse(await (await fetchOk(src)).text());
+    } catch (error) {
+      failed(src);
+      throw error;
+    }
+  };
+  const [read, cameras] = await Promise.all([
+    file(orientationsUrl, readPanoramaOrientations),
+    file(calibrationUrl, readPanoramaCalibrations),
+  ]);
   // Any CRS the geodesy module knows: built in, registered by a proj4 definition or computed by the application
   const crs = options.crs ?? read.crs;
   // Their positions back to longitudes and latitudes, and their grid's north there, by the geodesy module
@@ -429,7 +452,6 @@ const calibratedPanoramas = async (
   const gridNorths = Float64Array.from(read.panoramas, (_, i) => gridNorth(crs, lonLatOf(i)));
   // Ten numbers each: the heading from true north, then the frame to east, north, up
   const frames = panoramasToTrueNorth(new Float64Array(read.panoramas.flatMap((p) => p.attitude)), gridNorths);
-  const cameras = readPanoramaCalibrations(calibrations);
   const camerasJson = JSON.stringify(cameras);
   // Altitudes above the geoid (NGF-IGN69) in Lambert-93 and the CC zones, as a point cloud's
   const geoid = options.geoid ?? geoidByDefault(crs);
@@ -460,5 +482,5 @@ const calibratedPanoramas = async (
 
 /** A step of the walk that failed (an image not found): told, the walk going on */
 const report = (error: unknown): void => {
-  console.warn('isard: panorama', error);
+  console.warn('isard: panorama', errorWithoutSecrets(error));
 };

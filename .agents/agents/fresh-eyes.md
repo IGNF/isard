@@ -18,8 +18,8 @@ fix nothing; you report.
 
 ## Paths to actually follow
 
-1. From `README.md` only: understand what isard is, install it, build, run an example. **Run** the
-   commands given (in a separate clone or worktree if they write: `git worktree add` in the scratchpad,
+1. From `README.md` and the page it sends to for development (`docs/contribute/index.md`) only: understand
+   what isard is, install it, build, run an example. **Run** the commands given (in a separate clone or worktree if they write: `git worktree add` in the scratchpad,
    `cd <absolute path> &&` before each command).
 2. Find where a trade lives (e.g. geodesy, vector tiles, point clouds) in Rust and in TypeScript,
    and why it is organized that way. Are the rule and its why where one looks for them?

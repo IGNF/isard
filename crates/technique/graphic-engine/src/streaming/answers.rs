@@ -82,11 +82,18 @@ impl<C> Streaming<C> {
         }
 
         state.failures = 0;
+        state.forgotten = false;
         self.in_flight -= 1;
         self.throttle.limit = self.throttle.limit.saturating_add(1);
         self.changed = true;
+
+        let had_children = !self.tree.children(node).is_empty();
+
         self.tree.add_children_from_content(node, children);
         self.weigh_children(source, node);
+        if !had_children && !children.is_empty() {
+            self.read_from_content.push(node);
+        }
     }
 
     /// Sets the weight of the content of `node`, such as its splats or its points. It counts against

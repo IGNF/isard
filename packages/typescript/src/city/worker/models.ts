@@ -9,8 +9,8 @@
 
 import { type Answer, moduleReady, type Running } from '../../decoding/task-modules.ts';
 import { type ModelGiven, modelUrl } from '../../decoding/tasks.ts';
+import initCollada, * as colladaModule from '../../generated/wasm/isard_collada.js';
 import { fetchOk } from '../../util/fetch.ts';
-import initCollada, * as colladaModule from '../../wasm/isard_collada.js';
 import { runModelInModules, tiles3dReady } from './tiles3d.ts';
 
 /** A model's file at the URL `input` names, downloaded while module `ready` loads */

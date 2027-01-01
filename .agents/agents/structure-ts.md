@@ -16,7 +16,7 @@ diverge, the repo wins: report the gap.
 
 1. **Performance above everything.** A change of the data path, the workers or the loading is measured against main
    (skill `perf-measure`: `bun run perf`, first image, size table). A byte cost can be accepted on purpose
-   (`scripts/build/size.ts`, its reason); a time cost cannot.
+   (`scripts/build/modules.ts` for a wasm module, `scripts/build/size.ts` for the rest, its reason); a time cost cannot.
 2. **`src/` is organized by trade**, same English names as the Rust: `geodesy`, `data`, `cartography`, `relief`,
    `city`, `lidar`, `imagery`, `weather`, `networks`, `defense`, `analysis` (the table in `scripts/lint/trades.json` is
    authoritative). The base (`map/`, base `layers/`, `style/`, `ui/`, `react/`, `bind/`, `workers/`, `decoding/`, `util/`, the
@@ -31,7 +31,7 @@ diverge, the repo wins: report the gap.
    `./projections`, `./geoplateforme`, `./element`, `./three`, `./military`…) change only on purpose: `dist/*.js` is
    loaded by URL by the Python widget, the mobile app and the CDN. An API changes directly, without a deprecated shim.
 7. **Code shared by both engines or by Rust and TS has a single implementation** (e.g. the projections: the
-   wasm module of `isard-geodesy`, `geodesy/geodesy.api.ts`, generated, being only its facade).
+   wasm module of `isard-geodesy`, `generated/geodesy/geodesy.ts`, generated, being only its facade).
 
 ## Checks
 

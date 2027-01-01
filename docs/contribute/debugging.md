@@ -47,6 +47,7 @@ bun run test:visual basic                              # visual: an example, its
 bun run test:visual basic.element                      # visual: one version of it
 ```
 
-The Rust tests need no build before them. The TypeScript ones read files the build makes (`packages/typescript/src/wasm`, the
-`*.api.ts`): `bun run build` once, then again after a change of the Rust they use. The visual tests draw the last build:
-`bun run build` before each. Some tests of `isard-layers` are behind its features: `cargo test -p isard-layers --all-features`.
+The Rust tests need no build before them. The TypeScript ones read files the build makes
+(`packages/typescript/src/generated/`): `bun run build` once, then again after a change of the Rust they use. The visual
+tests draw the last build: `bun run build` before each. Some tests of `isard-layers` are behind its features:
+`cargo test -p isard-layers --all-features`.

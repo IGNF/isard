@@ -16,15 +16,16 @@ import {
   type Size,
   type Styled,
 } from '../data/features.ts';
+import type { SymbolStyle } from '../generated/cartography/symbols.ts';
+import type { Overlap } from '../generated/types.ts';
+import type { Engine, FeatureLabels } from '../generated/wasm/isard_webgpu.js';
 import { Layer } from '../layers/layers.ts';
 import { listOf, stops, styleValues } from '../style/values.ts';
-import type { Overlap } from '../types.api.ts';
 import type { LayerHost } from '../types.ts';
+import { colorOf } from '../util/color.ts';
 import { isRecord } from '../util/guards.ts';
-import type { Engine, FeatureLabels } from '../wasm/isard_webgpu.js';
 import type { Glyphs } from './glyphs.ts';
 import type { Icon, Icons } from './icons.ts';
-import type { SymbolStyle } from './symbols.api.ts';
 
 /** Where a label may stand (degrees), as the engine reads it: the lists left out are empty */
 interface Places {
@@ -207,6 +208,15 @@ const concat = (pieces: readonly Piece[]): Labels => {
  * without making the labels again */
 const LAYER_FIELDS: ReadonlySet<string> = new Set(['opacity', 'minZoom', 'maxZoom', 'visible', 'occluded']);
 
+/** Refuses a color that is the same for every label and is not a CSS color; a feature's own is black then */
+const checkColors = <P>(style: SymbolStyle<P>): void => {
+  (['color', 'haloColor', 'iconColor'] as const).forEach((option) => {
+    const color = style[option];
+
+    if (typeof color === 'string') colorOf(option, color);
+  });
+};
+
 /** Whether a change of style makes the labels again: one of its fields read per label changed */
 const relabels = <P>(before: SymbolStyle<P>, after: SymbolStyle<P>): boolean =>
   Object.keys(after).some(
@@ -214,9 +224,9 @@ const relabels = <P>(before: SymbolStyle<P>, after: SymbolStyle<P>): boolean =>
   );
 
 /**
- * What the symbol layer (`SymbolLayer`, declared in Rust, `symbols.api.ts`) does on the page: its style evaluated for
- * each feature (its values may be functions of the feature), the labels shaped by the engine with the map's glyphs and
- * their icons laid out (`labelFeatures`), then handed to the engine, which places them every frame
+ * What the symbol layer (`SymbolLayer`, declared in Rust, `generated/cartography/symbols.ts`) does on the page: its
+ * style evaluated for each feature (its values may be functions of the feature), the labels shaped by the engine with
+ * the map's glyphs and their icons laid out (`labelFeatures`), then handed to the engine, which places them every frame
  */
 export abstract class SymbolLayerBase<P = Properties> extends Layer {
   protected style: SymbolStyle<P>;
@@ -233,6 +243,8 @@ export abstract class SymbolLayerBase<P = Properties> extends Layer {
   private current = false;
   /** The images its icons named when last labelled, there or not */
   private readonly images = new Set<string>();
+  /** The icons its labels draw, whose places in the atlas are theirs (`Icons.hold`) */
+  private icons: ReadonlySet<Icon> = new Set();
   /** A labelling is about to start for the images changed (`imageChanged`) */
   private relabelling = false;
 
@@ -259,6 +271,7 @@ export abstract class SymbolLayerBase<P = Properties> extends Layer {
 
   /** @internal `setStyle`: the layer's fields sent, the labels made again if a field read per label changed */
   protected sendStyle(engine: Engine, id: number, style: SymbolStyle<P>): void {
+    checkColors(style);
     this.sendLayer(engine, id);
     if (!this.shapedStyle || relabels(this.shapedStyle, style)) void this.update();
   }
@@ -279,29 +292,54 @@ export abstract class SymbolLayerBase<P = Properties> extends Layer {
     const generation = ++this.generation;
     const features = this.list;
     const pieces: Piece[] = [];
+    const icons = new Set<Icon>();
+    // Let go of at the end: the icons of this labelling if it is dropped, else those of the labels it replaces
+    let unused: ReadonlySet<Icon> = icons;
     let since = performance.now();
 
     this.shapedStyle = this.style;
     this.current = false;
     this.images.clear();
 
-    // A frame let through past `SLICE_MS`
-    for (let from = 0; from < features.length; from += SLICE_FEATURES) {
-      if (performance.now() - since > SLICE_MS) {
-        await pause();
-        if (generation !== this.generation) return;
-        since = performance.now();
+    try {
+      // A frame let through past `SLICE_MS`
+      for (let from = 0; from < features.length; from += SLICE_FEATURES) {
+        if (performance.now() - since > SLICE_MS) {
+          await pause();
+          if (generation !== this.generation) return;
+          since = performance.now();
+        }
+
+        const piece = await this.labelled(this.styled(features, from, from + SLICE_FEATURES, icons), generation);
+
+        if (!piece) return;
+        pieces.push(piece);
       }
-
-      const piece = await this.labelled(this.styled(features, from, from + SLICE_FEATURES), generation);
-
-      if (!piece) return;
-      pieces.push(piece);
+      this.labels = concat(pieces);
+      this.current = true;
+      if (this.id >= 0) this.send(this.map.engine, this.id);
+      if (!this.removed) {
+        unused = this.icons;
+        this.icons = icons;
+      }
+      this.map.requestRender();
+    } finally {
+      this.letGo(unused);
     }
-    this.labels = concat(pieces);
-    this.current = true;
-    if (this.id >= 0) this.send(this.map.engine, this.id);
-    this.map.requestRender();
+  }
+
+  /** Its labels no longer draw `icons` */
+  private letGo(icons: ReadonlySet<Icon>): void {
+    icons.forEach((icon) => {
+      this.host.icons.letGo(icon);
+    });
+  }
+
+  /** @internal The layer is removed or the map destroyed: its icons' places are no longer its own */
+  override end(): void {
+    super.end();
+    this.letGo(this.icons);
+    this.icons = new Set();
   }
 
   /**
@@ -364,9 +402,9 @@ export abstract class SymbolLayerBase<P = Properties> extends Layer {
   }
 
   /** The labels of the features `from` to `to` (excluded) as the engine reads them, and the map's images their icons
-   * name (their places in the icon atlas and how they stretch, a sprite's index); a feature filtered out, or with
-   * neither text nor icon, has none */
-  private styled(features: readonly Feature<P>[], from: number, to: number): StyledLabels {
+   * name (their places in the icon atlas and how they stretch, a sprite's index), each held and added to `held`; a
+   * feature filtered out, or with neither text nor icon, has none */
+  private styled(features: readonly Feature<P>[], from: number, to: number, held: Set<Icon>): StyledLabels {
     const { filter, ...st } = this.style;
     const labels: FeatureLabel[] = [];
     const rings = new Rings();
@@ -391,6 +429,10 @@ export abstract class SymbolLayerBase<P = Properties> extends Layer {
 
       if (!parts.some((t) => t.text) && !icon) return;
       if (icon) images[iconName] = icon;
+      if (icon && !held.has(icon)) {
+        held.add(icon);
+        this.host.icons.hold(icon);
+      }
 
       const alongLine = read(st.placement) === 'line';
       const alignment = read(st.iconRotationAlignment) ?? 'auto';
@@ -448,6 +490,8 @@ export abstract class SymbolLayerBase<P = Properties> extends Layer {
 
   /** @internal */
   protected create(engine: Engine): number {
+    checkColors(this.style);
+
     const id = engine.addSymbols();
 
     if (this.labels) this.send(engine, id);

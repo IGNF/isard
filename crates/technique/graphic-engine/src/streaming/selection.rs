@@ -193,7 +193,7 @@ impl<C> Streaming<C> {
     ///
     /// A child of a node that adds to its own content is left out where that content, seen from the child, already
     /// meets the error, as Cesium and 3DTilesRendererJS do. A child out of view is a sibling (`Policy::siblings`)
-    /// when its content is to load and `node` is replaced by its children
+    /// when its content is to load, `node` is replaced by its children, and its own were not let go
     fn push_children<V: View>(&self, node: u32, view: &V, next: &mut Next, siblings: &mut Vec<u32>) {
         let adds = self.tree.has(node, REFINE_ADD);
         // Only under a node that draws a content of its own. An external tileset does not, and its root has its error
@@ -207,6 +207,7 @@ impl<C> Streaming<C> {
                     && self.policy.siblings > 0
                     && self.tree.has(child, HAS_CONTENT)
                     && !self.holds(child)
+                    && !self.nodes[child as usize].forgotten
                     && !view.waits(&self.tree, child) =>
                 {
                     siblings.push(child);

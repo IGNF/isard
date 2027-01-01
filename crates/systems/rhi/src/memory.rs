@@ -777,6 +777,35 @@ pub trait Gpu {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Handle(pub u32);
 
+/// How a linear sampler reads an image past its edges, along one axis
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Wrap {
+    /// Its last texel
+    #[default]
+    Clamp,
+    /// The image again
+    Repeat,
+    /// The image again, every other time mirrored
+    Mirror,
+}
+
+impl Wrap {
+    /// Every wrap, each at the place of its number
+    pub const ALL: [Self; 3] = [Self::Clamp, Self::Repeat, Self::Mirror];
+
+    /// Its number, as it crosses from a decoding worker to the page's engine
+    #[must_use]
+    pub const fn number(self) -> u32 {
+        self as u32
+    }
+
+    /// The wrap of a `number`, None for one of none
+    #[must_use]
+    pub fn from_number(number: u32) -> Option<Self> {
+        Self::ALL.get(number as usize).copied()
+    }
+}
+
 /// A group of a draw's bindings, as a backend makes it: its own uniforms and the objects of its other slots (the
 /// pipeline's layout says what each slot holds). An empty slot binds the backend's empty object of its kind.
 /// No API's type: a backend (wgpu, Metal, a host's engine) makes its own group from it, and keeps it while what it
@@ -793,6 +822,8 @@ pub struct Group<'a> {
     /// (samplers are the backend's), and so is one the material does not bind: a module declaring some of the group's
     /// bindings only reads the objects of those
     pub objects: [Option<Object>; GROUP_OBJECTS],
+    /// How its linear sampler reads past its image's edges, along u and v
+    pub wrap: [Wrap; 2],
 }
 
 /// The bindings a group holds besides its uniforms, at most: a custom material's (its own uniforms and the page's eight
@@ -821,7 +852,14 @@ impl<'a> Group<'a> {
             uniforms: None,
             offset: None,
             objects: all,
+            wrap: [Wrap::Clamp; 2],
         }
+    }
+
+    /// The same, its linear sampler reading past its image's edges as `wrap` says
+    #[must_use]
+    pub fn wrapped(self, wrap: [Wrap; 2]) -> Self {
+        Self { wrap, ..self }
     }
 
     /// The same, reading its uniforms' slot at `offset` (bytes)

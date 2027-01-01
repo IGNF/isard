@@ -2,12 +2,13 @@
 //! page's engines. A layer keeps its place and its rank, the clock its time and the sun its setting while the engine
 //! drawing them is made again (after a GPU loss, or from the placeholder the map starts on): nothing is replayed. The
 //! page tells the engine the order after each change (`Engine.setLayerOrder`). The map's generated methods of time
-//! (`map.api.ts`) call this object; each change returns what it changed (`MapChange`), which the page then tells
+//! (`generated/map.ts`) call this object; each change returns what it changed (`MapChange`), which the page then tells
 //! (the `'time'` event, the layers following the time, the sun's light to the engine): a call back into the page from
 //! here would find this object still borrowed.
 
 use isard_graphic_engine::renderer::frame::LayerFrame;
 use isard_graphic_engine::renderer::graph::Layering;
+use isard_graphic_engine::streaming::quality::{Change, WatchedFrame};
 use isard_map::camera::View;
 use isard_map::ground::kept::KeptAltitudes;
 use isard_map::map::layer::FrameScene;
@@ -71,12 +72,17 @@ pub struct MapModel(Model<Placed>);
 
 #[wasm_bindgen]
 impl MapModel {
-    /// A map without layers nor sun, its clock stopped at `time` (ms since 1970), now if it is not finite (an invalid
-    /// `Date`)
+    /// A map without layers nor sun, its clock stopped at `time` (a `Date`, ms since 1970, a date as text), now without
+    /// one or for an invalid `Date`
+    ///
+    /// # Errors
+    ///
+    /// `time` is a text that is no date
     #[wasm_bindgen(constructor)]
-    #[must_use]
-    pub fn new(time: f64) -> Self {
-        Self(Model::new(if time.is_finite() { time } else { Date::now() }))
+    pub fn new(
+        #[wasm_bindgen(unchecked_param_type = "Date | number | string | undefined")] time: &JsValue,
+    ) -> Result<Self, JsError> {
+        Ok(Self(Model::new(date(time, "time")?.unwrap_or_else(Date::now))))
     }
 
     // ── Layers
@@ -125,16 +131,24 @@ impl MapModel {
 
     // ── Time
 
-    /// Sets the time (a `Date` or ms since 1970), held within the clock's range when it has one; an invalid `Date` or a
-    /// number that is not finite ignored
+    /// Sets the time (a `Date`, ms since 1970, a date as text), held within the clock's range when it has one; an
+    /// invalid `Date` or a number that is not finite ignored
+    ///
+    /// # Errors
+    ///
+    /// `time` is a text that is no date
     #[wasm_bindgen(js_name = setTime)]
-    pub fn set_time(&mut self, #[wasm_bindgen(unchecked_param_type = "Date | number")] time: &JsValue) -> u8 {
-        let Some(time) = values::milliseconds(time) else {
-            return 0;
+    pub fn set_time(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "Date | number | string")] time: &JsValue,
+    ) -> Result<u8, JsError> {
+        let Some(time) = date(time, "time")? else {
+            return Ok(0);
         };
 
         self.0.clock.set(time);
-        self.time_changed()
+
+        Ok(self.time_changed())
     }
 
     /// The time, as a `Date`
@@ -157,13 +171,21 @@ impl MapModel {
     }
 
     /// Runs the clock from its time (from its range's start when past it), the options given (`ClockOptions`) kept
-    pub fn play(&mut self, #[wasm_bindgen(unchecked_param_type = "object | undefined")] options: &JsValue) -> u8 {
-        self.0.clock.configure(clock_options(options));
-        if self.0.clock.play(now()) {
+    ///
+    /// # Errors
+    ///
+    /// A text that is not a date in its range or its steps: the clock left as it was
+    pub fn play(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "object | undefined")] options: &JsValue,
+    ) -> Result<u8, JsError> {
+        self.0.clock.configure(clock_options(options)?);
+
+        Ok(if self.0.clock.play(now()) {
             self.time_changed()
         } else {
             0
-        }
+        })
     }
 
     /// Stops the clock where it is
@@ -191,11 +213,19 @@ impl MapModel {
     }
 
     /// Sets how the clock runs (`ClockOptions`) without starting or stopping it, its time held within its new range
+    ///
+    /// # Errors
+    ///
+    /// A text that is not a date in its range or its steps: the clock left as it was
     #[wasm_bindgen(js_name = setClock)]
-    pub fn set_clock(&mut self, #[wasm_bindgen(unchecked_param_type = "object")] options: &JsValue) -> u8 {
-        self.0.clock.configure(clock_options(options));
+    pub fn set_clock(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "object")] options: &JsValue,
+    ) -> Result<u8, JsError> {
+        self.0.clock.configure(clock_options(options)?);
         self.0.clock.set(self.0.clock.time());
-        self.time_changed()
+
+        Ok(self.time_changed())
     }
 
     /// A frame the page draws at `now` (its ms) while the clock runs: the clock moved forward
@@ -210,10 +240,18 @@ impl MapModel {
     // ── Sun
 
     /// Sets the sun (`SunOptions`), undefined removes it
+    ///
+    /// # Errors
+    ///
+    /// Its `date` is a text that is no date
     #[wasm_bindgen(js_name = setSun)]
-    pub fn set_sun(&mut self, #[wasm_bindgen(unchecked_param_type = "object | undefined")] options: &JsValue) -> u8 {
-        self.0.sun = sun(options);
-        SUN
+    pub fn set_sun(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "object | undefined")] options: &JsValue,
+    ) -> Result<u8, JsError> {
+        self.0.sun = sun(options)?;
+
+        Ok(SUN)
     }
 
     /// The sun's light over `lon`, `lat` (degrees): its azimuth, altitude, shadows' opacity and night; without
@@ -236,8 +274,8 @@ impl MapModel {
 
     // ── Quality
 
-    /// Chooses the map's quality, `'high'`, `'medium'`, `'low'` or `'auto'` (from high, a level lower each time the
-    /// frames stay slow while the map moves): whether the level drawn changed
+    /// Chooses the map's quality, `'high'`, `'medium'`, `'low'` or `'auto'` (from high, less while the frames of the
+    /// moves are slow): whether what is drawn changed
     #[wasm_bindgen(js_name = setQuality)]
     pub fn set_quality(&mut self, level: &str) -> bool {
         self.0.quality.set(crate::quality::level(level))
@@ -250,13 +288,52 @@ impl MapModel {
         crate::quality::name(self.0.quality.level()).to_owned()
     }
 
-    /// A frame drawn at `now` (ms), the map moving or not, `interval` the least between two frames (0 for none): under
-    /// 'auto', the level it steps down to when the frames stay slow
-    #[wasm_bindgen(js_name = qualityFrame, unchecked_return_type = "'high' | 'medium' | 'low' | undefined")]
-    pub fn quality_frame(&mut self, now: f64, moving: bool, interval: f64) -> Option<String> {
-        let lower = self.0.quality.frame(now, moving, interval)?;
+    /// The highest pixel ratio drawn now (`MapQuality::pixel_ratio`)
+    #[wasm_bindgen(js_name = pixelRatio)]
+    #[must_use]
+    pub fn pixel_ratio(&self) -> f64 {
+        self.0.quality.pixel_ratio()
+    }
 
-        Some(crate::quality::name(lower).to_owned())
+    /// A frame about to be drawn at `now` (ms), the map moving or not, `interval` the least between two frames (0 for
+    /// none), `page_ms` the time the frame before took on the main thread, `device_ratio` the device's pixel ratio:
+    /// what 'auto' changes from it on
+    #[wasm_bindgen(js_name = qualityFrame, unchecked_return_type = "'pixels' | 'level' | undefined")]
+    pub fn quality_frame(
+        &mut self,
+        now: f64,
+        moving: bool,
+        interval: f64,
+        page_ms: f64,
+        device_ratio: f64,
+    ) -> Option<String> {
+        let change = self.0.quality.frame(&WatchedFrame {
+            now,
+            moving,
+            interval,
+            page_ms,
+            device_ratio,
+        })?;
+
+        Some(
+            match change {
+                Change::Pixels => "pixels",
+                Change::Level => "level",
+            }
+            .to_owned(),
+        )
+    }
+
+    /// The time (ms) the map stands still before it is drawn sharp again (`sharpen`); undefined when it is sharp
+    #[wasm_bindgen(js_name = sharpenDelay)]
+    #[must_use]
+    pub fn sharpen_delay(&self) -> Option<f64> {
+        self.0.quality.sharpen_delay()
+    }
+
+    /// The map stands still: drawn at the device's pixel ratio until it moves
+    pub fn sharpen(&mut self) {
+        self.0.quality.sharpen();
     }
 }
 
@@ -276,42 +353,60 @@ fn rank_of(rank: LayerRank) -> Rank {
     }
 }
 
-/// Times given as `Date`s or ms since 1970, those that are neither left out
-fn times(value: &JsValue) -> Option<Vec<f64>> {
-    value
-        .dyn_ref::<Array>()
-        .map(|array| array.iter().filter_map(|t| values::milliseconds(&t)).collect())
-}
-
-/// The page's `ClockOptions`, each left as it is when not given
-fn clock_options(options: &JsValue) -> ClockOptions {
-    ClockOptions {
-        speed: values::get(options, "speed").as_f64(),
-        range: times(&values::get(options, "range")).and_then(|range| <[f64; 2]>::try_from(range).ok()),
-        looping: values::get(options, "loop").as_bool(),
-        steps: times(&values::get(options, "steps")),
-        hold: values::get(options, "hold").as_f64(),
+/// The time `option` gives (`values::milliseconds`), None without one; an error naming the option for a text that is no
+/// date
+fn date(value: &JsValue, option: &str) -> Result<Option<f64>, JsError> {
+    match (values::milliseconds(value), value.as_string()) {
+        (None, Some(text)) => Err(JsError::new(&format!(
+            "isard: {option}: \"{text}\" is not a date (a Date, milliseconds or \"2026-06-21T15:00:00Z\" expected)"
+        ))),
+        (time, _) => Ok(time),
     }
 }
 
+/// The times `option` gives in an array (`date`), None without one
+fn times(value: &JsValue, option: &str) -> Result<Option<Vec<f64>>, JsError> {
+    let Some(array) = value.dyn_ref::<Array>() else {
+        return Ok(None);
+    };
+
+    array
+        .iter()
+        .filter_map(|time| date(&time, option).transpose())
+        .collect::<Result<_, _>>()
+        .map(Some)
+}
+
+/// The page's `ClockOptions`, each left as it is when not given
+fn clock_options(options: &JsValue) -> Result<ClockOptions, JsError> {
+    Ok(ClockOptions {
+        speed: values::get(options, "speed").as_f64(),
+        range: times(&values::get(options, "range"), "clock: range")?
+            .and_then(|range| <[f64; 2]>::try_from(range).ok()),
+        looping: values::get(options, "loop").as_bool(),
+        steps: times(&values::get(options, "steps"), "clock: steps")?,
+        hold: values::get(options, "hold").as_f64(),
+    })
+}
+
 /// The page's `SunOptions`; none for undefined
-fn sun(options: &JsValue) -> Option<Sun> {
+fn sun(options: &JsValue) -> Result<Option<Sun>, JsError> {
     if !options.is_object() {
-        return None;
+        return Ok(None);
     }
 
     let azimuth = values::get(options, "azimuth").as_f64();
     let altitude = values::get(options, "altitude").as_f64();
 
-    Some(Sun {
-        date: values::milliseconds(&values::get(options, "date")),
+    Ok(Some(Sun {
+        date: date(&values::get(options, "date"), "sun: date")?,
         clock: values::get(options, "clock").as_bool().unwrap_or(false),
         placed: azimuth
             .zip(altitude)
             .map(|(azimuth, altitude)| SunPosition { azimuth, altitude }),
         opacity: values::get(options, "opacity").as_f64(),
         night: values::get(options, "night").as_f64(),
-    })
+    }))
 }
 
 #[cfg(test)]

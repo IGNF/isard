@@ -7,7 +7,7 @@ use super::tile_matrix_set::{TileMatrix, TileMatrixSet};
 use isard_system::url::component;
 
 /// The template of a layer of the Géoplateforme's WMTS in tile matrix set `matrix_set`: `{z}`, `{x}`, `{y}` filled by
-/// `template::tile_url`. The layer names are those of its capabilities
+/// `crate::tile_template::tile_url`. The layer names are those of its capabilities
 /// (<https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetCapabilities>)
 #[must_use]
 pub fn wmts_template(layer: &str, format: &str, style: &str, matrix_set: &str) -> String {

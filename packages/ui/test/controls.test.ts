@@ -9,14 +9,14 @@ import {
   toMgrs,
   toUtm,
   utmCoordinatesText,
-} from '../../typescript/src/geodesy/geodesy.api.ts';
+} from '../../typescript/src/generated/geodesy/geodesy.ts';
 import {
   lengthLabel,
   minimapOutline,
   minimapView,
   roundLength,
   scaleBar,
-} from '../../typescript/src/map/module.api.ts';
+} from '../../typescript/src/generated/map/module.ts';
 
 describe('scale', () => {
   test('a round length: 1, 2 or 5 times a power of ten, at most the length given', () => {
