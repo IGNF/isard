@@ -125,6 +125,13 @@ describe('patterns', () => {
     const tint = styled.items.find((item) => item.name === 'PinLook')?.fields?.[0];
     const size = pins?.methods?.find((m) => m.name === 'set_size');
 
+    // Its setting made into the style's: an option of the creation then
+    styled.items
+      .find((item) => item.name === 'PinOptions')
+      ?.fields?.filter((f) => f.name === 'size')
+      .forEach((f) => {
+        f.api.option = true;
+      });
     if (!size || !tint) throw new Error('the fixture has no set_size or no tint');
 
     size.api = { setting: 'look', merge: true, engine: 'setPinLook' };
