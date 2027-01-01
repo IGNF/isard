@@ -30,7 +30,8 @@ export type LayerProps<P = Record<string, unknown>, T extends LayerType = LayerT
   BoundLayerSpec<P>,
   { type: T }
 > & {
-  /** Its place among the layers of the components: from the bottom up, the same order as declared (default 0) */
+  /** Its place among the layers of the components, from the bottom up (default 0). Those of the same `order` are drawn in
+   * the order they were first declared: to put one above another later, change its `order`, not its place in the JSX */
   order?: number;
   /** The layer, once created and each time it is made anew */
   onLayer?: (layer: LayerHandles<P>[T]) => void;

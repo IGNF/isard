@@ -47,6 +47,8 @@ const pickAll = async (points: [number, number][]): Promise<Picked[]> => {
   const picked: Picked[] = [];
 
   for (const point of points) {
+    // The layers and their data as they are when it is asked
+    const asked = map.asked();
     const id = engine.requestPick(point[0], point[1], 0, undefined);
     // Polled frame after frame, an error thrown by the engine rejecting the point instead of stopping the polls
     // unseen, the point given up after `FRAMES`
@@ -67,7 +69,7 @@ const pickAll = async (points: [number, number][]): Promise<Picked[]> => {
 
       nextFrame(next);
     });
-    const hit = answer?.hit && map.featureHit(answer.hit, point);
+    const hit = answer?.hit && map.featureHit(answer.hit, asked, point);
     const feature = hit?.feature;
 
     if (!hit) picked.push(null);
