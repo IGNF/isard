@@ -9,9 +9,10 @@
 //! on.
 
 use super::Map;
+use super::ground_draws::{LayerWalk, PagesAt, Step};
 use super::layer::Layer;
 use super::layers::Layers;
-use super::update::{FrameHooks, FrameInputs, PagesAt, Step};
+use super::update::FrameInputs;
 use crate::camera::tiles::TileId;
 use crate::ground::{Raster, Relief};
 use glam::DVec2;
@@ -60,7 +61,8 @@ pub fn masks_a_shown_layer<T: Layer>(layers: &Layers<T>, id: u32) -> bool {
 }
 
 /// The hidden raster layers a shown one is cut by: a mask is not a display, so they load their tiles as if shown
-pub(super) fn hidden_masks<L: Layer + ?Sized>(layers: &Layers<Box<L>>) -> Vec<u32> {
+#[must_use]
+pub fn hidden_masks<L: Layer + ?Sized>(layers: &Layers<Box<L>>) -> Vec<u32> {
     let mut ids: Vec<u32> = data_masked(layers)
         .into_iter()
         .map(|(_, by)| by)
@@ -75,7 +77,7 @@ pub(super) fn hidden_masks<L: Layer + ?Sized>(layers: &Layers<Box<L>>) -> Vec<u3
 
 /// Has the layer of each mask of data load the tiles the raster layer it cuts is drawn over, besides its own view's
 /// (another tile size: other levels). A layer that cuts none keeps none
-pub(super) fn load_data_masks<L: Layer + ?Sized>(layers: &mut Layers<Box<L>>) {
+pub fn load_data_masks<L: Layer + ?Sized>(layers: &mut Layers<Box<L>>) {
     let mut wanted: HashMap<u32, Vec<TileId>> = HashMap::new();
 
     for (id, by) in data_masked(layers) {
@@ -101,8 +103,8 @@ pub(super) fn load_data_masks<L: Layer + ?Sized>(layers: &mut Layers<Box<L>>) {
 }
 
 /// Gives each raster layer cut by a mask of data the tiles its mask's layer holds, copied again only when they changed
-/// (`Raster::set_mask_pages`). A mask of polygons gives its pages once they are drawn (`draw_polygon_masks`)
-pub(super) fn read_data_masks<L: Layer + ?Sized>(layers: &mut Layers<Box<L>>) {
+/// (`Raster::set_mask_pages`). A mask of polygons gives its pages once they are drawn (`draw_polygon_mask`)
+pub fn read_data_masks<L: Layer + ?Sized>(layers: &mut Layers<Box<L>>) {
     for (id, by) in data_masked(layers) {
         if cuts_with_polygons(layers, by) {
             continue;
@@ -126,7 +128,8 @@ pub(super) fn read_data_masks<L: Layer + ?Sized>(layers: &mut Layers<Box<L>>) {
 }
 
 /// Whether the tiles of a mask's layer changed since the layer it cuts read them (`read_data_masks`)
-pub(super) fn data_masks_changed<L: Layer + ?Sized>(layers: &Layers<Box<L>>) -> bool {
+#[must_use]
+pub fn data_masks_changed<L: Layer + ?Sized>(layers: &Layers<Box<L>>) -> bool {
     data_masked(layers).into_iter().any(|(id, by)| {
         let (Some(source), Some(by)) = (raster(layers, id), raster(layers, by)) else {
             return false;
@@ -136,32 +139,14 @@ pub(super) fn data_masks_changed<L: Layer + ?Sized>(layers: &Layers<Box<L>>) -> 
     })
 }
 
-/// The layers that cut a raster layer with their polygons in a frame
-#[derive(Clone, Copy, Default)]
-pub(super) struct PolygonMasks {
-    /// How many: the first of the stack (the frame's loop starts after them)
-    pub count: usize,
-    /// One of them still loads
-    pub loading: bool,
-}
-
 /// Whether layer `id` cuts with its polygons when a raster layer names it as its mask of data
 fn cuts_with_polygons<L: Layer + ?Sized>(layers: &Layers<Box<L>>, id: u32) -> bool {
     layers.iter().any(|(i, layer)| *i == id && layer.cuts_with_polygons())
 }
 
-/// Draws the polygons of each vector layer that cuts a raster layer into their pages, their steps the first of the
-/// frame, and gives the pages to the raster layers they cut. These vector layers are moved to the bottom of
-/// `layers`. No page is drawn where a vector tile is still to come: the raster layer waits there, rather than show
-/// whole outside a mask not known yet
-pub(super) fn draw_polygon_masks<L: Layer + ?Sized, R: Relief + 'static>(
-    map: &mut Map<L, R>,
-    layers: &mut Layers<Box<L>>,
-    inputs: &FrameInputs<'_>,
-    at: PagesAt,
-    hooks: &mut impl FrameHooks<L, R>,
-    steps: &mut Vec<Step>,
-) -> PolygonMasks {
+/// Moves the vector layers that cut a raster layer with their polygons to the bottom of `layers`, out of what follows
+/// them in the frame. How many they are
+pub fn polygon_masks_first<L: Layer + ?Sized>(layers: &mut Layers<Box<L>>) -> usize {
     let mut ids: Vec<u32> = data_masked(layers)
         .into_iter()
         .map(|(_, by)| by)
@@ -176,53 +161,57 @@ pub(super) fn draw_polygon_masks<L: Layer + ?Sized, R: Relief + 'static>(
         }
     }
 
-    let mut masks = PolygonMasks::default();
+    ids.len()
+}
 
-    for (i, id) in ids.into_iter().enumerate() {
-        let asked = tiles_cut_by(map, layers, id, inputs, at, hooks);
-        let Some((_, vector)) = layers.iter().find(|(layer, _)| *layer == id) else {
+/// Draws the polygons of layer `index`, which cuts raster layers (`polygon_masks_first`), into pages of their own, and
+/// gives these pages to it and to the raster layers it cuts. No page is drawn where a vector tile is still to come: the
+/// raster layer waits there, rather than show whole outside a mask not known yet
+pub fn draw_polygon_mask<L: Layer + ?Sized, R: Relief + 'static>(
+    map: &mut Map<L, R>,
+    layers: &mut Layers<Box<L>>,
+    index: usize,
+    inputs: &FrameInputs<'_>,
+    columns: impl Fn(u32) -> [f32; 2] + Copy,
+    walk: &mut LayerWalk,
+) {
+    let id = layers[index].0;
+    let asked = tiles_cut_by(map, layers, id, inputs, walk.at, columns);
+    let vector = &layers[index].1;
+    // Its style or its source not known yet: nothing drawn, no page
+    let to_come = vector.polygons_to_come();
+    let tiles: Vec<Tile> = asked
+        .iter()
+        .copied()
+        .filter(|&tile| {
+            to_come
+                .as_ref()
+                .is_some_and(|to_come| !to_come.iter().any(|&area| meet(area, bounds(tile))))
+        })
+        .collect();
+    let page_content = vector
+        .page_content(walk.at.zoom, walk.at.bearing, walk.at.over_relief)
+        .unwrap_or_default();
+    let draw = map
+        .ground
+        .draw_mask(inputs.frame.gpu, VECTOR_PAGE_SIDE, &tiles, &page_content, map.frame);
+    let pages = draw.and_then(|draw| map.ground.pages(draw));
+
+    if let Some(layer) = layers.get_mut(index) {
+        layer.take_pages(pages);
+    }
+    walk.steps.extend(draw.map(Step::Rasters));
+
+    for (raster, _) in data_masked(layers).into_iter().filter(|&(_, by)| by == id) {
+        let Some(source) = raster_mut(layers, raster) else {
             continue;
         };
-        // Its style or its source not known yet: nothing drawn, no page
-        let to_come = vector.polygons_to_come();
-        let tiles: Vec<Tile> = asked
-            .iter()
-            .copied()
-            .filter(|&tile| {
-                to_come
-                    .as_ref()
-                    .is_some_and(|to_come| !to_come.iter().any(|&area| meet(area, bounds(tile))))
-            })
-            .collect();
-        let page_content = vector
-            .page_content(at.zoom, at.bearing, at.over_relief)
-            .unwrap_or_default();
-        let draw = map
-            .ground
-            .draw_mask(inputs.frame.gpu, VECTOR_PAGE_SIDE, &tiles, &page_content, map.frame);
-        let pages = draw.and_then(|draw| map.ground.pages(draw));
+        let changed = pages.is_none_or(|pages| source.mask_changed(pages.pool()));
 
-        if let Some(layer) = layers.get_mut(i) {
-            layer.take_pages(pages);
-            masks.loading |= hooks.prepare_layer(map, layer, None);
+        if changed && let Some((_, cut)) = source.data_mask() {
+            source.set_mask_pages(pages.map(|pages| MaskPages::of(pages.pool(), cut)));
         }
-        steps.extend(draw.map(Step::Rasters));
-        steps.push(Step::Layer(i));
-
-        for (raster, _) in data_masked(layers).into_iter().filter(|&(_, by)| by == id) {
-            let Some(source) = raster_mut(layers, raster) else {
-                continue;
-            };
-            let changed = pages.is_none_or(|pages| source.mask_changed(pages.pool()));
-
-            if changed && let Some((_, cut)) = source.data_mask() {
-                source.set_mask_pages(pages.map(|pages| MaskPages::of(pages.pool(), cut)));
-            }
-        }
-        masks.count += 1;
     }
-
-    masks
 }
 
 /// The tiles the raster layers cut by layer `mask` are drawn over in this frame, in order, each once
@@ -232,7 +221,7 @@ fn tiles_cut_by<L: Layer + ?Sized, R: Relief + 'static>(
     mask: u32,
     inputs: &FrameInputs<'_>,
     at: PagesAt,
-    hooks: &impl FrameHooks<L, R>,
+    columns: impl Fn(u32) -> [f32; 2] + Copy,
 ) -> Vec<Tile> {
     let mut tiles = Vec::new();
 
@@ -245,7 +234,7 @@ fn tiles_cut_by<L: Layer + ?Sized, R: Relief + 'static>(
             continue;
         }
         if source.on_ground() {
-            tiles.extend(map.tiles_under(layers, i, inputs, at, hooks));
+            tiles.extend(map.tiles_under(layers, i, inputs, at, columns));
         }
         if is_draped(layers, *id) {
             tiles.extend_from_slice(source.tiles());

@@ -9,7 +9,7 @@ use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 use isard_graphic_engine::renderer::frame::SceneImages;
 use isard_layers::imagery::klv;
 use isard_layers::imagery::layer::{NewPlace, PanoramaSet, SceneImage, prepare_images, scene_images};
-use isard_layers::layered_map::frame::ViewHost;
+use isard_layers::layered_map::view_host::ViewHost;
 use isard_map::camera::View;
 use isard_map::map::layer::Layer;
 use isard_rhi::memory::ImageSource;

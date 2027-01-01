@@ -41,7 +41,7 @@ a camera chooses); to see a second host drawing them, the native app on Metal
 | a dispatch list (`DispatchList`) | compute passes | none: three's WebGL renderer has no compute |
 | the blocks (`Material::Blocks`) | | the extruded buildings |
 | a probe (`probe`) | a small depth read back | a `readRenderTargetPixels` a frame later |
-| the map's update (`Map::update`) | | the map's layers, each prepared in its order |
+| the map's update (`MapView::update`) | | the map's layers, each prepared in its order |
 
 ## What a backend implements today
 
@@ -102,8 +102,8 @@ does not describe yet stays the backend's at its place (`Resources::backend`).
 ### A frame, from the host's side
 
 1. The host's ports answer (`isard_system::platform`: the clock, the tasks; `isard_layers::xyz::host`: the network, the decoded images).
-2. The map takes its results in, selects its tiles and uploads them (`isard_map::map::Map::take_results`, `stream`,
-   `upload`), the labels are placed, then each layer's draws are listed (`Map::update`).
+2. The map takes its results in, selects its tiles and uploads them (`MapView::receive_tiles`,
+   `stream_layers`, `upload_layers`), the labels are placed, then each layer's draws are listed (`MapView::update`).
 3. The backend runs the dispatches, walks the graph (`isard_graphic_engine::renderer::frame::walk`) and encodes each node.
 4. After the frame: the tiles past the memory budget unloaded (`keep_to_budgets`), the probes and the depth copy read back (`Gpu::read`), the handles released.
 
@@ -114,12 +114,13 @@ map with, its images in the scene, the window it draws into, its picking passes)
 for every host, in `isard_layers::layered_map::frame`: `ViewFrame::run` is the frame
 (its steps one after the other, the last of them `draw_view`: the targets, the layers' draws listed, the shadows and
 the analyses, the scene assembled, walked and handed to the host's `draw`), asking the host through the port
-`ViewHost`. What a host holds of a map it shows, and each of those steps, is
-`isard_layers::layered_map::view::MapView` (the results taken, the uploads, the labels, the targets, the map's
-update, the shadows, the viewshed and the sight lines, the scene's assembly); the pick and the probes are in
-`isard_layers::layered_map::probes_and_picking`; the scene's lists are assembled in `view` (`listings`,
-`write_lists`). A host drawing layers
-outside the draw lists prepares them through `view::OwnLayers` (`ViewHost::Own`) and draws them in `ViewHost::draw`.
+`ViewHost` (`isard_layers::layered_map::view_host`). What each step does to the map and its layers is in the same file:
+the results taken, the uploads, the labels, the layers prepared in their order (`LayerPreparation::prepare_layers`), the
+scene's assembly (`scene`, `listings`, `write_lists`). What a host holds of a map it shows is
+`isard_layers::layered_map::view::MapView`, with what a frame prepares beside the layers (the targets, the shadows, the
+viewshed and the sight lines); the pick and the probes are in
+`isard_layers::layered_map::probes_and_picking`. A host drawing layers
+outside the draw lists prepares them through `view_host::OwnLayers` (`ViewHost::Own`) and draws them in `ViewHost::draw`.
 
 ## Conventions, implicit today
 

@@ -1,8 +1,8 @@
 //! The effects a host draws over a map's frame (`isard_graphic_engine::renderer::effects`): their uniforms written for
 //! the frame's view and, for those reading the features' ids, the layers numbered as the picking pass numbers them
 
-use super::frame::FrameNodes;
 use super::view::MapView;
+use super::view_host::FrameNodes;
 use crate::xyz::host::RasterHost;
 use isard_graphic_engine::renderer::effects::{EffectDraw, EffectFrame, Effects};
 use isard_graphic_engine::renderer::frame::numbered_in_ids;
