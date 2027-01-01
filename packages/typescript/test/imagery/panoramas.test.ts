@@ -45,7 +45,7 @@ const host = () => {
     elevationAt: (_lonLat: LonLat): number | undefined => 30,
     whenIdle: () => Promise.resolve(),
     // Nobody listens to the map's `error`: the console
-    failed: (error: Error, _what: object, say: (error: Error) => void) => say(error),
+    failed: (error: Error, _what: object, say: (error: Error) => void): unknown => say(error),
     on: () => () => {},
     getContainer: () => ({ addEventListener: () => {}, removeEventListener: () => {} }),
   };
@@ -72,6 +72,31 @@ const loadPanoramas = async (h: ReturnType<typeof host>['h'], options: PanoramaO
 };
 
 const round = (values: ArrayLike<number>) => Array.from(values, (v) => Math.round(v * 1000) / 1000 + 0);
+
+describe('the files of calibrated panoramas', () => {
+  test('a failure names the file that failed', async () => {
+    const files = {
+      orientationsUrl: 'https://t.test/orientations.json',
+      calibrationUrl: 'https://t.test/cameras.json',
+    };
+    const failing = async (bad: string) => {
+      const { h } = host();
+      const urls: unknown[] = [];
+
+      h.failed = (_error, what) => urls.push((what as { url?: string }).url);
+      globalThis.fetch = (async (url: unknown) =>
+        String(url) === bad
+          ? new Response('', { status: 404 })
+          : new Response('{"type":"FeatureCollection","features":[]}')) as unknown as typeof fetch;
+      await expect(add(h, { url: 'https://t.test/{cameraId}/{panoId}.jpg', ...files }).ready).rejects.toThrow('404');
+
+      return urls;
+    };
+
+    expect(await failing(files.calibrationUrl)).toEqual([files.calibrationUrl]);
+    expect(await failing(files.orientationsUrl)).toEqual([files.orientationsUrl]);
+  });
+});
 
 describe('360° photos as panoramas', () => {
   test("a 360° photo's camera: its middle at its heading, its top up, no focal", () => {

@@ -25,7 +25,7 @@ import { homedir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { $ } from 'bun';
 import { crateOf, fileOf, isEmbedded, loadedOf, MODULES } from './modules.ts';
-import { type Bound, forgetQuickBuild, readBound, writeBound } from './quick.ts';
+import { type Bound, forgetQuickBuild, hasQuickBuild, readBound, writeBound } from './quick.ts';
 import { checkSizes } from './size.ts';
 import { checkUnusedModules } from './unused-modules.ts';
 
@@ -351,6 +351,11 @@ await Promise.all(bundles);
 // The rest is of the package, which a quick build does not make
 if (quick) process.exit(0);
 
+// The benchmark's pages a quick build left hold its modules: not to be measured after this build, which did not make
+// them again
+if (hasQuickBuild() && !process.argv.includes('--bench')) {
+  rmSync(join(root, 'apps/bench/dist'), { recursive: true, force: true });
+}
 forgetQuickBuild();
 
 // The JSON Schema of a map's description, into the package (scripts/build/api/schema.ts)

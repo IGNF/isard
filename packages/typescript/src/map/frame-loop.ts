@@ -6,6 +6,7 @@
 
 import type { Camera, Engine } from '../generated/wasm/isard_webgpu.js';
 import type { Point } from '../types.ts';
+import { report } from '../util/report.ts';
 import type { MapListeners } from './events.ts';
 
 /** A step of an application's own animation (`map.animate`) at `now` (ms, the frame's time): false once done. The
@@ -22,7 +23,7 @@ export interface FrameHost {
   lost(): boolean;
   /** The pointer or the keys are moving the camera: no 'moveend' yet */
   interacting(): boolean;
-  /** Work the page waits on for what it draws (the vector tiles cut in the workers, uploaded over frames): not idle */
+  /** Work the page waits on for what it draws (a vector style, the vector tiles cut in the workers): not idle */
   working(): boolean;
   /** A frame starts, at the page's time `now`; the frame before took `pageMs` on the main thread */
   starting(now: number, pageMs: number): void;
@@ -145,11 +146,16 @@ export class FrameLoop {
     this.waiting.add(run);
   }
 
-  /** Runs what waits for the next frame, and what that asks to wait for it too */
+  /** Runs what waits for the next frame, and what that asks to wait for it too; an error there is reported, the frame
+   * drawn all the same */
   runWaiting(): void {
     for (const run of this.waiting) {
       this.waiting.delete(run);
-      run();
+      try {
+        run();
+      } catch (error) {
+        report(error);
+      }
     }
   }
 

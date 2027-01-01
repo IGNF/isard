@@ -3843,15 +3843,18 @@ fn a_timed_frame_draws_the_same_picture() {
 
     compare("blocks-alone", &frame);
 
-    // The times come back a few frames later
+    // The times come back a few frames later, more on a busy GPU: the last ones are kept, the first may be of a frame
+    // that drew the depth apart, to copy what is under the screen's points after the camera moved
     let mut timings = Vec::new();
 
     for _ in 0..8 {
         engine.backend.finish().expect("the GPU");
         engine.render();
-        timings = engine.backend.measured();
-        if !timings.is_empty() {
-            break;
+
+        let latest = engine.backend.measured();
+
+        if !latest.is_empty() {
+            timings = latest;
         }
     }
 

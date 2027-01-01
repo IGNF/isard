@@ -37,9 +37,11 @@ use isard_graphic_engine::scene::shapes::Polygons;
 use isard_graphic_engine::streaming::{Motion, Work};
 use isard_map::camera::View;
 use isard_map::camera::tiles::{ReliefTops, StreamedTiles, TileMeasure, key_tile, tile_key};
+use isard_map::map::failures::LayerFailures;
 use isard_map::map::host::LayerHost;
 use isard_map::map::layer::Layer;
 use isard_map::map::layers::Layers;
+use isard_map::map::masks::masks_a_shown_layer;
 use isard_rhi::memory::Gpu;
 use isard_system::{Output, Priority, Task, Tasks};
 use labels::{LABELS_TASKS, LabelImages, VectorTileLabels};
@@ -452,13 +454,16 @@ struct LoadedLayer {
     tasks: VectorTileTasks,
     /// Its tiles' labels, if its style has some
     labels: Option<VectorTileLabels>,
+    /// Where the failures of its tiles are told
+    failures: LayerFailures,
 }
 
 impl LoadedLayer {
-    /// Whether layer `id`, this one, asks for tiles: it is shown, or a symbol layer shows its labels. Hidden, it keeps
-    /// the tiles it has
+    /// Whether layer `id`, this one, asks for tiles: it is shown (itself and its group), it masks a shown raster layer,
+    /// or a shown symbol layer has its labels. Hidden, it keeps the tiles it has
     fn asks<T: Layer>(&self, layers: &Layers<T>, id: u32) -> bool {
-        layers.layer_of::<VectorLayer>(id).is_some_and(|layer| layer.shown)
+        layers.index_of(id).is_some() && layers.layer_of::<VectorLayer>(id).is_some_and(|layer| layer.shown)
+            || masks_a_shown_layer(layers, id)
             || self.labels.as_ref().is_some_and(|labels| labels.shown(layers))
     }
 }
@@ -477,9 +482,14 @@ pub struct VectorTileLoading {
 
 impl VectorTileLoading {
     /// Layer `id`, a vector tile layer just added to the map's layers (a `VectorLayer`, or what wraps it), is loaded
-    /// from here: its tasks, without a style nor a host yet
-    pub fn add(&mut self, id: u32) {
-        self.loaded.insert(id, LoadedLayer::default());
+    /// from here: its tasks, without a style nor a host yet, and where its `failures` are told
+    pub fn add(&mut self, id: u32, failures: LayerFailures) {
+        let loaded = LoadedLayer {
+            failures,
+            ..LoadedLayer::default()
+        };
+
+        self.loaded.insert(id, loaded);
     }
 
     /// Streams the tiles of vector tile layer `id` from `source`, `reach` center distances deep toward the horizon;
@@ -664,8 +674,8 @@ impl VectorTileLoading {
     }
 
     /// The frame's first step for the vector tiles: the tiles their tasks finished since the last frame (natively: on
-    /// the web the page hands each over itself, `arrived`), waiting for their upload; those that failed said in the
-    /// `host`'s console and asked for again after a pause from `now` (ms)
+    /// the web the page hands each over itself, `arrived`), waiting for their upload; those that failed told
+    /// (`LayerFailures`, by the `host`'s console when nobody listens) and asked for again after a pause from `now` (ms)
     pub fn take_results<T: Layer>(&mut self, layers: &mut Layers<T>, now: f64, host: &dyn LayerHost) {
         let finished: Vec<(u32, u32, Output)> = self
             .loaded
@@ -683,8 +693,8 @@ impl VectorTileLoading {
             let arrived = output.and_then(|packed| self.arrived(layers, id, node, packed, Vec::new()));
 
             if let Err(error) = arrived {
-                host.warn(&format!("isard: a vector tile not prepared: {error}"));
-                self.failed(layers, id, node, now);
+                self.tell_failure(id, now, &format!("isard: a vector tile not prepared: {error}"), host);
+                self.ask_again(layers, id, node, now);
             }
         }
     }
@@ -719,8 +729,30 @@ impl VectorTileLoading {
     }
 
     /// The task of tile `node` of vector tile layer `id` failed at `now` (ms): the tile asked again after a pause, cut
-    /// anew if it was one drawn that could not be restyled
-    pub fn failed<T: Layer>(&mut self, layers: &mut Layers<T>, id: u32, node: u32, now: f64) {
+    /// anew if it was one drawn that could not be restyled. Whether the caller, who has the error, is to tell it
+    #[must_use]
+    pub fn failed<T: Layer>(&mut self, layers: &mut Layers<T>, id: u32, node: u32, now: f64) -> bool {
+        self.ask_again(layers, id, node, now);
+
+        self.loaded
+            .get(&id)
+            .is_some_and(|loaded| loaded.failures.is_to_tell(now))
+    }
+
+    /// Tells a failure of vector tile layer `id` at `now` (ms), by the `host`'s console when nobody listens
+    fn tell_failure(&self, id: u32, now: f64, message: &str, host: &dyn LayerHost) {
+        // Its source is its style's, which the page or the application knows: no URL to give
+        if self
+            .loaded
+            .get(&id)
+            .is_some_and(|loaded| loaded.failures.tell(now, message, ""))
+        {
+            host.warn(message);
+        }
+    }
+
+    /// Tile `node` of vector tile layer `id` asked for again after a pause from `now` (ms)
+    fn ask_again<T: Layer>(&mut self, layers: &mut Layers<T>, id: u32, node: u32, now: f64) {
         if node >= LABELS_TASKS {
             if let Some(labels) = self.labels_mut(id) {
                 labels.task_failed(node, now);
@@ -755,6 +787,9 @@ impl VectorTileLoading {
     ) -> Result<bool, String> {
         let read = Packed::read(&packed)?;
 
+        if let Some(loaded) = self.loaded.get(&id) {
+            loaded.failures.arrived();
+        }
         if node >= LABELS_TASKS {
             return Ok(self.labels_arrived(id, node, packed));
         }
@@ -856,7 +891,7 @@ impl VectorTileLoading {
     /// The frame's upload step for the vector tiles (`crate::layered_map::frame::ViewFrame::upload`), in frame
     /// `frame`: uploads the first tile come from its task, drawn by this frame (which streamed its tiles before their
     /// upload), its labels placed in the atlases of `images`; a tile cut without the source bytes it needs is asked for
-    /// again, one malformed or past the GPU's limits said in the `host`'s console and asked for again (by the host's
+    /// again, one malformed or past the GPU's limits told as `take_results` does and asked for again (by the host's
     /// clock). Whether others still wait
     pub fn upload_next<T: Layer>(
         &mut self,
@@ -901,10 +936,12 @@ impl VectorTileLoading {
                 }
             }
             Ok(Installed::Dropped) => {}
-            Ok(Installed::Again) => self.failed(layers, id, node, host.now()),
+            Ok(Installed::Again) => self.ask_again(layers, id, node, host.now()),
             Err(error) => {
-                host.warn(&format!("isard: a vector tile not drawn: {error}"));
-                self.failed(layers, id, node, host.now());
+                let now = host.now();
+
+                self.tell_failure(id, now, &format!("isard: a vector tile not drawn: {error}"), host);
+                self.ask_again(layers, id, node, now);
             }
         }
 
@@ -936,7 +973,10 @@ impl VectorTileLoading {
         self.arrived
             .retain(|waiting| waiting.layer != id || matches!(waiting.arrival, Arrival::Labels(_)));
 
-        let Some(LoadedLayer { stream, tasks, labels }) = self.loaded.get_mut(&id) else {
+        let Some(LoadedLayer {
+            stream, tasks, labels, ..
+        }) = self.loaded.get_mut(&id)
+        else {
             return;
         };
         let (Some(stream), Some(layer)) = (stream, layers.layer_of_mut::<VectorLayer>(id)) else {
@@ -1116,8 +1156,8 @@ mod tests {
         let other = layers.add(VectorLayer::new(&gpu));
         let mut loading = VectorTileLoading::default();
 
-        loading.add(changed);
-        loading.add(other);
+        loading.add(changed, LayerFailures::default());
+        loading.add(other, LayerFailures::default());
         loading
             .arrived
             .extend([waiting(changed, 3, tile()), waiting(other, 3, tile())]);
@@ -1272,5 +1312,62 @@ mod tests {
             (7, 1, false, false)
         );
         assert_eq!((*again, restyled.version, restyled.restyle), (7, 2, true));
+    }
+
+    #[test]
+    fn a_hidden_layer_asks_for_its_tiles_while_a_symbol_layer_shows_its_labels() {
+        let gpu = Numbers::default();
+        let mut layers = Layers::<Box<dyn Layer>>::default();
+        let mut vector = VectorLayer::new(&gpu);
+
+        vector.shown = false;
+
+        let id = layers.add(Box::new(vector));
+        let symbols = layers.add(Box::new(crate::labels::layer::SymbolLayer::new(&gpu).unwrap()));
+        let mut loading = VectorTileLoading::default();
+
+        loading.add(id, LayerFailures::default());
+        assert!(!loading.loaded[&id].asks(&layers, id), "no labels");
+
+        loading.show_labels_of(id, "[]");
+        loading.set_labels(id, symbols, "");
+        assert!(loading.loaded[&id].asks(&layers, id));
+
+        if let Some(symbols) = layers.layer_of_mut::<crate::labels::layer::SymbolLayer>(symbols) {
+            symbols.labels.style.visible = false;
+        }
+        assert!(!loading.loaded[&id].asks(&layers, id), "its labels hidden too");
+    }
+
+    #[test]
+    fn a_layer_hidden_with_its_group_asks_for_nothing_nor_do_its_labels() {
+        let gpu = Numbers::default();
+        let mut layers = Layers::<Box<dyn Layer>>::default();
+        let id = layers.add(Box::new(VectorLayer::new(&gpu)));
+        let symbols = layers.add(Box::new(crate::labels::layer::SymbolLayer::new(&gpu).unwrap()));
+        let mut loading = VectorTileLoading::default();
+
+        loading.add(id, LayerFailures::default());
+        loading.set_labels(id, symbols, "");
+        layers.set_group_visible(id, false);
+        assert!(loading.loaded[&id].asks(&layers, id), "its labels are shown");
+
+        layers.set_group_visible(symbols, false);
+        assert!(!loading.loaded[&id].asks(&layers, id));
+
+        layers.set_group_visible(id, true);
+        assert!(loading.loaded[&id].asks(&layers, id));
+    }
+
+    #[test]
+    fn a_tile_s_failure_is_told_once_until_a_tile_arrived_and_a_minute_passed() {
+        let gpu = Numbers::default();
+        let mut layers = Layers::<VectorLayer>::default();
+        let id = layers.add(VectorLayer::new(&gpu));
+        let mut loading = VectorTileLoading::default();
+
+        loading.add(id, LayerFailures::default());
+        assert!(loading.failed(&mut layers, id, 1, 0.0));
+        assert!(!loading.failed(&mut layers, id, 2, 60_000.0));
     }
 }

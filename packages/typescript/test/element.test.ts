@@ -234,6 +234,8 @@ describe('<isard-map>', () => {
     element.connectedCallback();
     await expect(element.ready).rejects.toThrow('404');
     expect(errors).toHaveLength(1);
+    // The shape of the map's own `error` event
+    expect(errors[0]).toMatchObject({ error: expect.any(Error), message: expect.stringContaining('404') });
     downloads.status = 200;
     (element as unknown as FakeElement).remove();
   });

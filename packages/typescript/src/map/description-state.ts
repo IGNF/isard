@@ -296,7 +296,13 @@ export class DescriptionState {
           const url = urlOf(step);
 
           if (url !== undefined) change.own.data = await downloaded(url, downloads);
-          applyLayerChange(old.loaded, spec as BoundLayerSpec, change);
+
+          const next = spec as BoundLayerSpec;
+          const { refusals, followed } = applyLayerChange(old.loaded, old.spec as BoundLayerSpec, next, change);
+
+          // What it took is known though the rest is refused: the description before, given again, sets it back
+          old.spec = followed as DescribedLayer;
+          if (refusals.size > 0) throw [...refusals.values()][0];
         }
 
         return { given, spec, loaded: old.loaded };

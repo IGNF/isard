@@ -186,13 +186,14 @@ export abstract class VolumeLayerBase<P = Properties> extends FeatureLayer<
     engine.setVolumes(id, ...volumeArrays(this.rows.features, this.style));
   }
 
-  /** @internal Its style sent; a point's circle or a line's corridor changed: the shapes made again */
+  /** @internal Its style sent, then, a point's circle or a line's corridor changed, the shapes made again: not for a
+   * style refused */
   protected override sendStyle(engine: Engine, id: number, style: VolumeStyle<P>): void {
     const { radius, width } = this.#shaped;
 
+    super.sendStyle(engine, id, style);
     this.#shaped = { radius: style.radius, width: style.width };
     if (!this.rowsWait && (style.radius !== radius || style.width !== width)) this.upload(engine, id);
-    super.sendStyle(engine, id, style);
   }
 
   /** @internal */

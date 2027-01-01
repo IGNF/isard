@@ -4,10 +4,11 @@
 //! pixels; the index is read and the sheet cut here, the same on every host.
 
 use super::json::Json;
+use super::load::request;
 use futures_util::future::{join_all, try_join};
 use isard_graphic_engine::renderer::glyph_atlas::IconAtlas;
 use isard_graphic_engine::scene::text::IconImage;
-use isard_system::{Fetch, FetchError, IntoBytes, Request};
+use isard_system::{Fetch, FetchError, IntoBytes};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -138,9 +139,9 @@ async fn load_sprite<F: Fetch<Body: IntoBytes>>(
     decode: &impl AsyncFn(F::Body) -> Option<Sheet>,
 ) -> Result<Sprite, SpriteFailure> {
     let file = async |extension: &str| {
-        let request = Request::new(sprite_file(&source.url, extension, high_density));
+        let file = request(sprite_file(&source.url, extension, high_density));
 
-        match fetch.fetch(&request).await {
+        match fetch.fetch(&file).await {
             Ok(Some(body)) => Ok(body),
             Ok(None) | Err(FetchError::Status(_)) => Err(SpriteFailure::NotServed),
             Err(_) => Err(SpriteFailure::Unreadable),

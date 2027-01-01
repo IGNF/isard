@@ -58,8 +58,6 @@ export class WfsFollow<P = Properties> implements InScene, FollowedWfs {
   #publishing: ReturnType<typeof setTimeout> | undefined;
   #waking: ReturnType<typeof setTimeout> | undefined;
   #stopped = false;
-  /** A tile's failure was said: the engine asks for it again after a pause, the next ones are not */
-  #failureSaid = false;
   readonly #off: () => void;
 
   constructor(
@@ -157,7 +155,7 @@ export class WfsFollow<P = Properties> implements InScene, FollowedWfs {
   }
 
   /** Tile `node` downloaded and read. When it fails, the engine is told the server's answer: it says whether to ask
-   * again */
+   * again, and whether to tell it */
   private async download(engine: Engine, id: number, node: number, url: string): Promise<void> {
     const controller = new AbortController();
 
@@ -169,8 +167,7 @@ export class WfsFollow<P = Properties> implements InScene, FollowedWfs {
     if (this.#requests.get(node) !== controller) return;
     this.#requests.delete(node);
     if (failure) {
-      this.sayFailure(failure.error);
-      engine.followFailed(id, node, failure.status);
+      if (engine.followFailed(id, node, failure.status)) this.sayFailure(failure.error);
     } else {
       this.#properties.delete(node);
       if (!engine.followArrived(id, node)) this.forgetTile(node);
@@ -208,10 +205,8 @@ export class WfsFollow<P = Properties> implements InScene, FollowedWfs {
   }
 
   private sayFailure(error: unknown): void {
-    if (this.#failureSaid) return;
-    this.#failureSaid = true;
     this.host.failed(error, { layer: this.layer, url: this.#options.url }, (e) =>
-      console.warn(`isard: ${this.#options.typeName}: a tile could not be read (its next failures not reported)`, e),
+      console.warn(`isard: ${this.#options.typeName}: a tile could not be read`, e),
     );
   }
 

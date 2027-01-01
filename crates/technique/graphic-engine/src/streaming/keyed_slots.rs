@@ -1,6 +1,8 @@
 //! Technique · streaming: things kept by key, whose slots are given again once they are removed. A source keeps the
 //! nodes it read there, so that those let go (`Work::forgotten`) make room for the next ones. It does not know what it
-//! keeps.
+//! keeps. `isard_rhi::memory::Slots` was not enough: it gives the handle of a thing removed to another thing after
+//! `release`, called once no list can name the first, while a tile downloaded and waiting for its upload is still named
+//! by its key after it left the tree, with no such moment to wait for.
 
 use std::ops::{Index, IndexMut};
 

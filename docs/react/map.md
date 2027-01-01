@@ -25,7 +25,7 @@ const map = useRef<GeoMap>(undefined);
 A controlled camera keeps it in a state:
 
 ```tsx
-const [camera, setCamera] = useState<Partial<Camera>>({ center: [2.35, 48.85], zoom: 14 });
+const [camera, setCamera] = useState<CameraTarget>({ center: [2.35, 48.85], zoom: 14 });
 <IsardMap camera={camera} onMove={setCamera} />
 ```
 

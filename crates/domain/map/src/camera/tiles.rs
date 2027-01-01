@@ -22,22 +22,37 @@ const MAX_SAMPLES: usize = 25;
 /// The most points its visibility is tested with: the samples and its point nearest to the camera, on the ground, then
 /// the same raised by the sphere's bulge
 const MAX_RAISED_SAMPLES: usize = 2 * (MAX_SAMPLES + 1);
-/// Those points at the three altitudes the relief may reach
-const MAX_LIFTED_SAMPLES: usize = 3 * MAX_RAISED_SAMPLES;
+/// Those points at the lowest and at the highest altitude of the ground under the tile
+const MAX_LIFTED_SAMPLES: usize = 2 * MAX_RAISED_SAMPLES;
 /// On the globe, tiles coarser than this are always split (they would be too curved for their mesh)
 pub const GLOBE_MIN_Z: u8 = 2;
 
 /// The highest ground of the relief loaded under each tile (metres, as drawn: exaggerated), its ancestors holding
-/// the highest of theirs: a tile's selection lifts it to its own, or to its nearest ancestor's (`top`).
-/// Made again when the relief changes
+/// the highest of theirs: a tile's selection lifts it to its own, or to its nearest ancestor's (`top`). With them the
+/// lowest ground of each tile loaded (`lowest`). Made again when the relief changes
 #[derive(Clone, Debug, Default)]
-pub struct ReliefTops(std::sync::Arc<HashMap<TileId, f32>>);
+pub struct ReliefTops {
+    tops: std::sync::Arc<HashMap<TileId, f32>>,
+    lows: std::sync::Arc<HashMap<TileId, f32>>,
+}
 
 impl ReliefTops {
-    /// Of each tile's top (`isard_map::ground::kept::KeptAltitudes::tops`)
+    /// Of each tile's top (`isard_map::ground::kept::KeptAltitudes::tops`), no lowest ground known
     #[must_use]
     pub fn new(tops: HashMap<TileId, f32>) -> Self {
-        Self(tops.into())
+        Self {
+            tops: tops.into(),
+            lows: std::sync::Arc::default(),
+        }
+    }
+
+    /// The same, with the lowest ground of each tile loaded (`isard_map::ground::kept::KeptAltitudes::lows`)
+    #[must_use]
+    pub fn with_lows(self, lows: HashMap<TileId, f32>) -> Self {
+        Self {
+            lows: lows.into(),
+            ..self
+        }
     }
 
     /// The tops of flat ground: no tile has one. Lent to what reads tops where there is no relief (a layer updated on
@@ -52,20 +67,32 @@ impl ReliefTops {
     /// Whether no tile has a top (no relief loaded)
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.tops.is_empty()
     }
 
     /// Whether `other` is these very tops (a copy of them), not tops made again since
     #[must_use]
     pub fn is_same(&self, other: &Self) -> bool {
-        std::sync::Arc::ptr_eq(&self.0, &other.0)
+        std::sync::Arc::ptr_eq(&self.tops, &other.tops)
     }
 
     /// The highest ground under `tile` known: its own, else its nearest ancestor's; None without relief there
     #[must_use]
     pub fn top(&self, tile: TileId) -> Option<f64> {
-        std::iter::successors(Some(tile), |t| t.parent()).find_map(|t| self.0.get(&t).map(|&h| f64::from(h)))
+        nearest(&self.tops, tile)
     }
+
+    /// The lowest ground under `tile` known: its own, else its nearest ancestor's loaded, whose ground is
+    /// drawn there meanwhile; None if neither is loaded
+    #[must_use]
+    pub fn lowest(&self, tile: TileId) -> Option<f64> {
+        nearest(&self.lows, tile)
+    }
+}
+
+/// The altitude (metres) `altitudes` holds for `tile`, else for its nearest ancestor that has one
+fn nearest(altitudes: &HashMap<TileId, f32>, tile: TileId) -> Option<f64> {
+    std::iter::successors(Some(tile), |t| t.parent()).find_map(|t| altitudes.get(&t).map(|&h| f64::from(h)))
 }
 
 /// The key of tile `z/x/y` in the tree: its level, column and row packed (`MAX_LEVEL` at most)
@@ -355,10 +382,12 @@ fn sample_tile(view: &View, tile: TileId, (copies, axis): (&[f64], &Axis), tops:
 }
 
 /// Whether the samples of a tile, and on the globe its point nearest to the one under the camera, are in the frustum
-/// and in front of the horizon. Lifted, the tile counts as visible if any of 0, the altitude of the camera's center
-/// or the highest of twice that and the relief's top under the tile (`tops`) is: a valley at the center
-/// with summits round it (the relief's top unknown, twice the center's); a center at sea level over flat ground tests
-/// sea level only. On the globe, the samples are tested raised by the sphere's bulge between them too (`bulge`)
+/// and in front of the horizon. Over relief, the tile counts as visible if any altitude between its lowest and its
+/// highest ground is. The lowest is the sea's level (the center's if lower) until the relief under the tile, or under
+/// one of its ancestors, is loaded: from then on, a far tile whose ground all stands above the top of the screen is
+/// left out, as `MapLibre`, Cesium and iTowns do. The highest is twice the altitude of the camera's center (a valley
+/// with summits round it), or the relief's top if higher. A center at sea level over flat ground, with no sea floor,
+/// tests sea level only. On the globe, the samples are tested raised by the sphere's bulge between them too (`bulge`)
 fn samples_in_view(view: &View, tile: TileId, shift: f64, points: &[DVec3], (up, tops): (DVec3, &ReliefTops)) -> bool {
     let mut samples = [DVec3::ZERO; MAX_RAISED_SAMPLES];
 
@@ -386,16 +415,18 @@ fn samples_in_view(view: &View, tile: TileId, shift: f64, points: &[DVec3], (up,
     }
 
     let samples = &samples[..count];
-    // The tile's highest ground, in the local frame (pixels): the summits that rise into view from under its edge
+    // The tile's highest and lowest ground, in the local frame (pixels): the summits that rise into view from under
+    // the bottom of the screen, the valleys that show past the ground at the center's altitude
     let top = tops.top(tile).map_or(0.0, |h| h * view.vertical);
-    let in_view = if view.lift == 0.0 && top <= 0.0 {
+    let lowest = tops.lowest(tile).map_or(view.lift.min(0.0), |h| h * view.vertical);
+    let in_view = if view.lift == 0.0 && top <= 0.0 && lowest >= 0.0 {
         Frustum::reaches_points(&view.view_proj, samples, ALL_PLANES)
     } else {
         let mut column = [DVec3::ZERO; MAX_LIFTED_SAMPLES];
-        // From 0, at the center's altitude (where the samples stand), up to the highest
-        let highest = (2.0 * view.lift).max(top) - view.lift;
+        let highest = (2.0 * view.lift).max(top);
 
-        for (k, layer) in [-view.lift, 0.0, highest]
+        // The samples stand at the altitude of the camera's center
+        for (k, layer) in [lowest - view.lift, highest - view.lift]
             .into_iter()
             .zip(column.chunks_exact_mut(count))
         {
@@ -404,7 +435,7 @@ fn samples_in_view(view: &View, tile: TileId, shift: f64, points: &[DVec3], (up,
             }
         }
 
-        Frustum::reaches_points(&view.view_proj, &column[..count * 3], ALL_PLANES)
+        Frustum::reaches_points(&view.view_proj, &column[..count * 2], ALL_PLANES)
     };
 
     in_view && (view.globe.factor < 0.999 || samples.iter().any(|p| view.faces_camera(*p)))
@@ -542,6 +573,38 @@ mod tests {
         let (near, far) = sizes(true);
 
         assert!((near.unwrap() - far.unwrap()).abs() < 0.1 * near.unwrap());
+    }
+
+    #[test]
+    fn a_far_tile_is_left_out_once_its_ground_is_known_to_stand_above_the_screen() {
+        // The bim example: a plateau at 1,300 m seen from 200 m above it
+        let mut camera = super::super::Camera::new(4.2165, 44.8441, 18.2);
+
+        camera.width = 1280.0;
+        camera.height = 800.0;
+        camera.pitch = 60.0;
+        camera.bearing = 180.0;
+        camera.elevation = 1300.0;
+
+        let view = camera.view();
+        // 5 km away, toward the top of the screen: past the plateau's horizon, not past the sea level's
+        let far = super::super::mercator(4.2165, 44.8);
+        let parent = TileId::new(12, (far.x * 4096.0) as u32, (far.y * 4096.0) as u32);
+        let tile = TileId::new(14, (far.x * 16384.0) as u32, (far.y * 16384.0) as u32);
+        let in_view = |lows: &[(TileId, f32)]| {
+            let tops = ReliefTops::new(HashMap::from([(parent, 1500.0)])).with_lows(lows.iter().copied().collect());
+
+            TileMeasure::new(&view, &tops, f64::INFINITY).measure(tile).is_some()
+        };
+
+        // Not loaded, it may hold a valley
+        assert!(in_view(&[]));
+        assert!(!in_view(&[(tile, 1200.0)]));
+        // Its parent loaded, whose ground is drawn there meanwhile
+        assert!(!in_view(&[(parent, 1200.0)]));
+        // A valley in it
+        assert!(in_view(&[(tile, 300.0)]));
+        assert!(in_view(&[(tile, 300.0), (parent, 1200.0)]));
     }
 
     #[test]

@@ -16,7 +16,7 @@ import type { Tiles3dOptions } from '../generated/city/tiles3d.ts';
 import type { RoofMode } from '../generated/types.ts';
 import type { Json, Style, StyleLayer } from '../style/style.ts';
 import type { Drape } from '../types.ts';
-import { MapContext, SwipeContext, useRank, useStableOptions, VectorTilesContext } from './context.ts';
+import { MapContext, SwipeContext, tellingRefusal, useRank, useStableOptions, VectorTilesContext } from './context.ts';
 import { VectorTiles } from './VectorTiles.tsx';
 
 export interface GeometryProps {
@@ -129,11 +129,11 @@ const GeometryComponent = forwardRef<VectorLayer | undefined, Omit<GeometryProps
   // The paint properties changed since the last ones sent (all of them to a layer made anew), those of a function
   // once the style is loaded; a later render or layer drops the wait
   useEffect(() => {
-    if (!layer) return;
+    if (!binding || !layer) return;
 
     const apply = (next: Paint | undefined) => {
       changed(sent.current, next).forEach(([id, name, value]) => {
-        layer.setPaintProperty(id, name, value);
+        tellingRefusal(binding.map, { layer }, () => layer.setPaintProperty(id, name, value));
       });
       sent.current = next;
     };
@@ -165,7 +165,7 @@ const GeometryComponent = forwardRef<VectorLayer | undefined, Omit<GeometryProps
     return () => {
       wait.live = false;
     };
-  }, [layer, paint]);
+  }, [binding, layer, paint]);
 
   // The walls' windows shown or not
   useEffect(() => {

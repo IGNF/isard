@@ -68,9 +68,10 @@ struct Failed {
 }
 
 impl VectorTileLabels {
-    /// Whether the symbol layer that shows them is itself shown
+    /// Whether the symbol layer that shows them is itself shown, and its group
     pub(super) fn shown<T: Layer>(&self, layers: &Layers<T>) -> bool {
         self.symbols
+            .filter(|&id| layers.index_of(id).is_some())
             .and_then(|id| layers.layer_of::<SymbolLayer>(id))
             .is_some_and(|layer| layer.labels.style.visible)
     }
@@ -262,7 +263,7 @@ impl VectorTileLoading {
     /// symbol layer the labels of its tiles drawn, each drawn deeper than the map's zoom giving way to its tile at that
     /// level (`TiledLabels::label_tiles`, whose labels not here are asked alone, `VectorTileLabels::ask`), joined
     /// (`TiledLabels::joined`) when they or the style layers the map's zoom shows changed (the style layers' zoom
-    /// ranges are judged by the map's zoom, not by their tiles')
+    /// ranges are judged by the map's zoom, not by their tiles'). Hidden labels ask for nothing and stay as they are
     ///
     /// # Errors
     ///
@@ -271,11 +272,14 @@ impl VectorTileLoading {
     pub fn show_labels<T: Layer>(&mut self, gpu: &dyn Gpu, layers: &mut Layers<T>, at: LabelsAt) -> Result<(), String> {
         let mut joined = Vec::new();
 
-        for (&id, LoadedLayer { stream, tasks, labels }) in &mut self.loaded {
+        for (&id, loaded) in &mut self.loaded {
+            let LoadedLayer {
+                stream, tasks, labels, ..
+            } = loaded;
             let (Some(labels), Some(stream), Some(layer)) = (labels, stream, layers.layer_of::<VectorLayer>(id)) else {
                 continue;
             };
-            let Some(symbols) = labels.symbols else {
+            let Some(symbols) = labels.symbols.filter(|_| labels.shown(layers)) else {
                 continue;
             };
             let tree = layer.streaming.tree();
@@ -374,7 +378,10 @@ fn placed_labels(prefix: &str, read: &Packed<'_>, images: &mut LabelImages<'_>) 
 
 #[cfg(test)]
 mod tests {
-    use super::{LABELS_TASKS, VectorTileLabels};
+    use super::*;
+    use crate::vector_tiles::source::VectorTileSource;
+    use isard_map::map::failures::LayerFailures;
+    use isard_rhi::memory::Numbers;
 
     /// The labels of tile `tile` asked for, then their task failed at `now` (ms)
     fn fail(labels: &mut VectorTileLabels, tile: u64, now: f64) {
@@ -408,5 +415,34 @@ mod tests {
         assert_eq!(labels.retry_at(1000.0), Some(3000.0));
         fail(&mut labels, 7, 3000.0);
         assert_eq!(labels.retry_at(3000.0), Some(7000.0));
+    }
+
+    #[test]
+    fn hidden_labels_are_left_as_they_are_until_shown_again() {
+        let gpu = Numbers::default();
+        let mut layers = Layers::<Box<dyn Layer>>::default();
+        let vector = layers.add(Box::new(VectorLayer::new(&gpu)));
+        let symbols = layers.add(Box::new(SymbolLayer::new(&gpu).unwrap()));
+        let mut loading = VectorTileLoading::default();
+
+        loading.add(vector, LayerFailures::default());
+        loading.set_source(&mut layers, vector, VectorTileSource::new(14), 1.0);
+        loading.set_labels(vector, symbols, "");
+        // Asked for a tile that is no longer drawn
+        loading.labels_mut(vector).unwrap().asked.insert(LABELS_TASKS, 7);
+
+        let mut asked_after_a_frame = |layers: &mut Layers<Box<dyn Layer>>| {
+            loading
+                .show_labels(&gpu, layers, LabelsAt { zoom: 3.0, now: 0.0 })
+                .unwrap();
+
+            loading.loading(layers)
+        };
+
+        layers.set_group_visible(symbols, false);
+        assert!(asked_after_a_frame(&mut layers));
+
+        layers.set_group_visible(symbols, true);
+        assert!(!asked_after_a_frame(&mut layers));
     }
 }

@@ -318,12 +318,6 @@ impl RasterTiles {
         self.stream.failed(node, now);
     }
 
-    /// Whether the last requests for `node`'s tile failed (`Streaming::failed_before`)
-    #[must_use]
-    pub fn failed_before(&self, node: u32) -> bool {
-        self.stream.failed_before(node)
-    }
-
     /// The server of `node`'s tile asked for fewer requests at `now` (ms) (`Streaming::throttled`)
     pub fn throttled(&mut self, node: u32, now: f64) {
         self.stream.throttled(node, now);
@@ -548,5 +542,84 @@ mod tests {
         assert_eq!(tiles.install(load.node, None, 10.0), None);
         assert!(!tiles.awaits(load.node));
         assert_eq!(tiles.counts(11.0).backing_off, 1);
+    }
+
+    /// A plateau at 2,000 m whose coarse tiles each hold a valley at sea level, in one block of their altitudes
+    fn plateau(tile: TileId) -> Vec<f32> {
+        let side = TILE as usize;
+        let mut heights = vec![2000.0; side * side];
+
+        if tile.z < 12 {
+            for row in 0..32 {
+                heights[row * side..row * side + 32].fill(0.0);
+            }
+        }
+
+        heights
+    }
+
+    #[test]
+    fn a_full_pool_of_relief_asks_for_nothing_more_once_the_camera_is_still() {
+        let kind = Kind {
+            zooms: (0, 14),
+            slots: 24,
+            side: TILE as u32,
+            elevation: true,
+        };
+        let look = Look {
+            opacity: 1.0,
+            saturation: 1.0,
+            clip: [-1e9, 1e9],
+        };
+        let mut tiles = RasterTiles::new(&Numbers::default(), kind, look).expect("a pool");
+        let mut camera = Camera::new(6.0, 45.0, 13.0);
+        let mut now = 0.0;
+        // The answers to come, 300 ms after their request
+        let mut answers: Vec<(f64, Load, TileId)> = Vec::new();
+        let mut known = (u64::MAX, ReliefTops::default());
+
+        tiles.set_max_requests(6);
+        (camera.width, camera.height, camera.pitch, camera.elevation) = (1280.0, 800.0, 60.0, 2000.0);
+
+        // Forty seconds along the plateau, which fill the pool, then forty still: the requests of each second
+        let asked: Vec<usize> = (0..80)
+            .map(|second| {
+                if second < 40 {
+                    camera.center.x += 3e-4;
+                }
+                (0..20)
+                    .map(|_| {
+                        now += 50.0;
+
+                        // Made again as the pool changes, as the map does
+                        if known.0 != tiles.generation() {
+                            let kept = tiles.kept_altitudes().expect("a relief");
+
+                            known = (
+                                tiles.generation(),
+                                ReliefTops::new(kept.tops(1.0)).with_lows(kept.lows(1.0)),
+                            );
+                        }
+                        tiles.update(&camera.view(), &known.1, (second < 40, now));
+
+                        let (asked, _) = tiles.take_requests();
+
+                        answers.extend(asked.iter().map(|&(load, tile)| (now + 300.0, load, tile)));
+                        answers.retain(|&(at, load, tile)| {
+                            if at <= now {
+                                tiles.install(load.node, Some(&plateau(tile)), now);
+                            }
+
+                            at > now
+                        });
+                        tiles.show_loaded();
+                        asked.len()
+                    })
+                    .sum()
+            })
+            .collect();
+
+        assert!(asked[..40].iter().sum::<usize>() > 2 * 24, "{asked:?}");
+        assert_eq!(asked[60..].iter().sum::<usize>(), 0, "{asked:?}");
     }
 }

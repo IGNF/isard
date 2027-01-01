@@ -127,6 +127,8 @@ describe('vectors', () => {
 
               return true;
             }
+            // The first failure alone is to be told (`isard_map::map::failures::LayerFailures`)
+            if (name === 'vectorTileFailed') return calls.filter(([n]) => n === name).length === 1;
             // A picked feature: read from the source the engine keeps for that tile
             if (name === 'vectorFeature') {
               const [, node, index] = args as number[];
@@ -146,6 +148,10 @@ describe('vectors', () => {
       },
     );
     const state = {
+      /** What the map waits on before it is idle (`GeoMap.track`) */
+      loading: 0,
+      /** The failures the map was given to tell */
+      told: [] as string[],
       /** The page's side of the layer's tasks, which the engine starts (`setVectorTileTasks`) */
       host: undefined as TaskHost | undefined,
       /** The version of the style the engine last broadcast, and its bytes */
@@ -162,8 +168,19 @@ describe('vectors', () => {
     const map = {
       engine,
       requestRender: () => {},
-      failed: () => {},
-      track: <T>(work: Promise<T>) => work,
+      failed: (error: unknown) => {
+        state.told.push(String(error));
+      },
+      track: <T>(work: Promise<T>) => {
+        const done = () => {
+          state.loading -= 1;
+        };
+
+        state.loading += 1;
+        work.then(done, done);
+
+        return work;
+      },
       vectorTasks: () => ({ pool, own: true }),
       hasLayer: () => false,
       detach: () => {},
@@ -229,6 +246,50 @@ describe('vectors', () => {
 
     return { tiles, vector, flush, worker, pool, asked, answer, calls, start, broadcast, engine, state, map };
   };
+
+  test('the map is not idle while the style downloads, nor from the moment the engine asks for a tile', async () => {
+    const { flush, start, answer, state } = harness();
+
+    expect(state.loading).toBeGreaterThan(0);
+    await flush();
+    expect(state.loading).toBe(0);
+
+    // The engine starts its tasks within the frame that then tells whether the map is idle
+    start(1, 2, 1, 1);
+    expect(state.loading).toBe(1);
+    await flush();
+    answer(1, { vectors: cut(1) });
+    await flush();
+    expect(state.loading).toBe(0);
+
+    // A tile given up, or failed, holds it no longer
+    start(2, 2, 1, 2);
+    start(3, 2, 2, 2);
+    expect(state.loading).toBe(2);
+    await flush();
+    state.host?.cancel('vectors', 2);
+    await flush();
+    answer(3, { error: 'no tile' });
+    await flush();
+    expect(state.loading).toBe(0);
+  });
+
+  test('vector tiles removed while their style downloads, or whose style is refused, hold the map no longer', async () => {
+    const { tiles, state } = harness();
+
+    tiles.remove();
+    await Promise.resolve().then(() => undefined);
+    expect(state.loading).toBe(0);
+
+    const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
+    const other = harness();
+    const refused = new VectorTiles(other.map as unknown as GeoMap, { style: {} as Style });
+
+    await refused.ready.catch(() => undefined);
+    await other.flush();
+    expect(other.state.loading).toBe(0);
+    warn.mockRestore();
+  });
 
   test('the tiles the engine asks for: cut by the workers, uploaded under its keys; restyled without cutting them again', async () => {
     const { tiles, vector, flush, worker, asked, answer, calls, start, broadcast, state } = harness();
@@ -397,19 +458,23 @@ describe('vectors', () => {
     tiles.remove();
   });
 
-  test('a tile the worker failed to prepare (a trap of its module): told to the engine, which asks for it again', async () => {
-    const { tiles, vector, flush, asked, answer, calls, start } = harness();
+  test('a tile the worker failed to prepare (a trap of its module): told to the engine, which asks for it again and says whether the map tells it', async () => {
+    const { tiles, vector, flush, asked, answer, calls, start, state } = harness();
 
     await flush();
     start(4, 2, 1, 1);
+    start(5, 2, 1, 2);
     await flush();
-
-    const [a] = asked();
-
-    answer(a?.id ?? 0, { error: 'Error: isard: the vector tiles module trapped on the vector tile 2/1/1' });
+    for (const { id } of asked())
+      answer(id, { error: 'Error: isard: the vector tiles module trapped on the vector tile 2/1/1' });
     await flush();
     expect(vector.getTileKeys()).not.toContain('2/1/1');
-    expect(calls.filter(([n]) => n === 'vectorTileFailed').map(([, args]) => args)).toEqual([[7, 4]]);
+    expect(calls.filter(([n]) => n === 'vectorTileFailed').map(([, args]) => args)).toEqual([
+      [7, 4],
+      [7, 5],
+    ]);
+    expect(state.told).toHaveLength(1);
+    expect(state.told[0]).toContain('trapped on the vector tile 2/1/1');
     tiles.remove();
   });
 

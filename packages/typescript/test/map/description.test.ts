@@ -1,7 +1,7 @@
 /** A description as JSON holds it: the feature layers' styles and filters as expressions, their data by URL, the
  * layers read from a file waited for, the layers of `create` in their order */
 import { afterEach, describe, expect, mock, spyOn, test } from 'bun:test';
-import type { Filter, Styled } from '../../src/data/features.ts';
+import type { Feature, Filter, Styled } from '../../src/data/features.ts';
 import { mapHarness } from '../shared/map-harness.ts';
 
 const { GeoMap, create, fetchMock } = await mapHarness();
@@ -131,6 +131,23 @@ describe('map.load', () => {
     setAllowedOrigins(['https://elsewhere.test'], { onRefused: () => undefined });
     await expect(map.load({ type: 'lines', data: url })).rejects.toThrow('allowed origins');
     setAllowedOrigins();
+  });
+
+  test('a style refused with new data: the description before, given again, sets its data back', async () => {
+    const { map, engine } = await create();
+    const point = (lon: number): Feature[] => [
+      { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [lon, 45] } },
+    ];
+    const described = (lon: number, color: string) => ({
+      layers: [{ type: 'circles' as const, data: point(lon), color }],
+    });
+    const sent = () => engine.args('setCircles').map(([positions]) => positions);
+
+    await map.setSpec(described(1, 'blue'));
+    await expect(map.setSpec(described(2, 'nocolor'))).rejects.toThrow('nocolor');
+    expect(sent()).toHaveLength(1);
+    await map.setSpec(described(1, 'blue'));
+    expect(sent()).toHaveLength(2);
   });
 
   test('an archive read by its add method, waited for', async () => {

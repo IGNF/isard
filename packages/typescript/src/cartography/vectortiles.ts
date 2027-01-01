@@ -27,7 +27,13 @@ import {
   VECTOR_BASEMAPS,
 } from '../generated/cartography/vectortiles/styles.ts';
 import type { ModelLayer } from '../generated/city/models.ts';
-import type { FurnitureOptions, LabelsOptions, LampsOptions, TreesOptions } from '../generated/types.ts';
+import type {
+  FurnitureOptions,
+  LabelsOptions,
+  LampsOptions,
+  TreesOptions,
+  VectorTilesOptions,
+} from '../generated/types.ts';
 import type { LoadedVectorStyle } from '../generated/wasm/isard_webgpu.js';
 import type { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
@@ -40,20 +46,6 @@ import { furniture, lamps, trees } from './vectortiles/models.ts';
 
 // The names the package and its tests import from here, now made in `vectortiles/`
 export { OPENFREEMAP_STYLES, PLAN_STYLES, styleAttribution, VECTOR_BASEMAPS };
-
-export interface VectorTilesOptions {
-  /** A style URL or object (default OpenFreeMap's Positron) */
-  style?: string | Style;
-  /** Workers preparing the tiles (default cores - 1, 1 to 4). The vector tiles of a map share its workers (and the
-   * source tiles they keep); another count gives these tiles workers of their own */
-  workers?: number;
-  /** Credits of the tiles, shown while its vector layers are on the map (default: OpenFreeMap's for its styles, the
-   * IGN's for PLAN.IGN's) */
-  attribution?: string;
-  /** @internal The style's `fill-extrusion` layers drawn as flat fills in their color: the map's
-   * basemap, a backdrop */
-  flatBuildings?: boolean;
-}
 
 /** A style loaded: its layers of its vector source (and of its raster sources), the source's tiles and deepest level */
 export interface LoadedStyle {
@@ -98,8 +90,9 @@ export interface VectorTilesContext {
   forgetLayerKey(key: number): void;
   /** The state the tasks named `task` of the layer of key `key` read from now on, sent to every worker of its pool */
   broadcastLayerState(task: 'vectors' | 'place', key: number, version: number, state: Uint8Array<ArrayBuffer>): void;
-  /** A task run on the worker of its source tile (`affinity`: the tile's key, as the engine gives it), counted among
-   * what the map is loading; rejects with an `AbortError` once `signal` cancels it */
+  /** A task run on the worker of its source tile (`affinity`: the tile's key, as the engine gives it); rejects with an
+   * `AbortError` once `signal` cancels it. Its caller counts it among what the map is loading (`GeoMap.track`) from the
+   * moment the engine starts it: what it waits for first is loading too */
   runTileTask(asked: TaskAsked, signal: AbortSignal, affinity: bigint | undefined): Promise<TaskResult>;
   /** Tells the workers the style layers `select` keeps and their source, for the tasks placing things on them */
   broadcastPlacementLayers(select: (layer: StyleLayer) => boolean): Promise<PlacementLayers>;
@@ -174,6 +167,8 @@ export class VectorTiles {
   private readonly attribution: string | undefined;
   /** Its layers, removed with it */
   private readonly layers = new Set<Layer>();
+  /** Its layers are shown (`setVisible`), those it makes later too */
+  private visible: boolean;
   /** What its layers made in `vectortiles/` use of it */
   private readonly context: VectorTilesContext;
   /** The style once loaded, with its source resolved */
@@ -190,6 +185,7 @@ export class VectorTiles {
   ) {
     const { pool, own } = map.vectorTasks(options.workers);
 
+    this.visible = options.visible ?? true;
     this.pool = pool;
     this.ownPool = own;
     // The workers start and load the vector tiles module while the style downloads, not with the first tile
@@ -199,7 +195,8 @@ export class VectorTiles {
 
     this.attribution = options.attribution ?? styleAttribution(style);
 
-    const loaded = loadVectorStyle(style, options.flatBuildings ?? false);
+    // The map is not idle while it downloads: the engine, without a style, asks for no tile yet
+    const loaded = this.trackUntilRemoved(loadVectorStyle(style, options.flatBuildings ?? false));
 
     this.ready = loaded.then(({ engineStyle: _, ...said }) => said);
     // Reported once here; `ready`, the raster tiles and the labels fail with it
@@ -236,6 +233,21 @@ export class VectorTiles {
     };
   }
 
+  /** `work` counted among what the map is loading, until it is done or these vector tiles are removed: the download goes
+   * on, and the map drawn without them does not wait for it */
+  private trackUntilRemoved<T>(work: Promise<T>): Promise<T> {
+    const removed = new Promise<void>((resolve) => {
+      const done = () => this.cleanup.delete(resolve);
+
+      this.cleanup.add(resolve);
+      work.then(done, done);
+    });
+
+    void this.map.track(Promise.race([work, removed]));
+
+    return work;
+  }
+
   /** The style's sprites loaded, for the fill patterns and the icons, and given to the map's icons */
   private sprites: Promise<void> | undefined;
   /** One of the sprites failed: they are asked for again by the next layer */
@@ -246,7 +258,7 @@ export class VectorTiles {
   private addSprites(): Promise<void> {
     if (!this.sprites || this.spritesMissing) {
       this.spritesMissing = false;
-      this.sprites = this.loadSprites();
+      this.sprites = this.trackUntilRemoved(this.loadSprites());
     }
 
     return this.sprites;
@@ -272,11 +284,27 @@ export class VectorTiles {
     this.map.icons.addSprites(this.iconPrefix, engineStyle);
   }
 
-  /** Shows all its layers or hides them: hidden, they ask for no new tile */
+  /** Shows its layers or hides them all, those made later too: hidden, they ask for no new tile. A layer hidden by its
+   * own `setVisible` stays hidden when they are shown again. A raster layer masked by their polygons is still masked */
   setVisible(visible: boolean): void {
+    this.visible = visible;
     this.layers.forEach((layer) => {
-      layer.setVisible(visible);
+      // The layer of a raster's mask works for that raster, shown or hidden with it alone
+      if (!layer.worksFor || this.layers.has(layer.worksFor)) layer.setGroupVisible(visible);
     });
+  }
+
+  getVisible(): boolean {
+    return this.visible;
+  }
+
+  /** A layer just made, hidden with the others if they are, and what is drawn with it */
+  private withVisibility<L extends Layer>(layer: L): L {
+    layer.group.forEach((made) => {
+      if (this.layers.has(made)) made.setGroupVisible(this.visible);
+    });
+
+    return layer;
   }
 
   /** Prefix of the names of its sprites' images among the map's icons */
@@ -284,11 +312,11 @@ export class VectorTiles {
     return `${this.namespace}/`;
   }
 
-  /** A task of one of its layers' tiles, on the worker of its source tile, counted among what the map is loading */
+  /** A task of one of its layers' tiles, on the worker of its source tile */
   private runTileTask(asked: TaskAsked, signal: AbortSignal, affinity: bigint | undefined) {
     if (this.destroyed) return Promise.reject(new DOMException('isard: vector tiles destroyed', 'AbortError'));
 
-    return this.map.track(this.pool.run(asked, signal, { affinity }));
+    return this.pool.run(asked, signal, { affinity });
   }
 
   /** Tells the workers the style layers `select` keeps and their source, for the tasks placing things on them */
@@ -315,7 +343,7 @@ export class VectorTiles {
    * 25000); at most `maxTiles` tiles (default 9) and `maxTrees` trees in each (default 30000).
    */
   trees(options: TreesOptions = {}): ModelLayer {
-    return trees(this.context, options);
+    return this.withVisibility(trees(this.context, options));
   }
 
   /**
@@ -325,7 +353,7 @@ export class VectorTiles {
    * them near the ground under the camera, fewer and fewer away from it, at most `maxInstances` drawn (default 15000).
    */
   lamps(options: LampsOptions = {}): ModelLayer {
-    return lamps(this.context, options);
+    return this.withVisibility(lamps(this.context, options));
   }
 
   /**
@@ -336,7 +364,7 @@ export class VectorTiles {
    * `companions`); removed with it
    */
   furniture(options: FurnitureOptions = {}): ModelLayer {
-    return furniture(this.context, options);
+    return this.withVisibility(furniture(this.context, options));
   }
 
   /**
@@ -360,7 +388,9 @@ export class VectorTiles {
    * a road, not its casing, a railway, a path or a tunnel).
    */
   vectors(options: VectorsOptions = {}): VectorLayer {
-    return this.map.placeLayer(new VectorLayer(this.map, this, options), options.before, this.attribution);
+    const layer = this.map.placeLayer(new VectorLayer(this.map, this, options), options.before, this.attribution);
+
+    return this.withVisibility(layer);
   }
 
   /** @internal What it does for vector layer `layer`: its tasks, its 3D buildings, its sprites */
@@ -385,7 +415,7 @@ export class VectorTiles {
       new BasemapLabels(this.context, symbols, options, () => this.vectors({ layers: () => false })),
     );
 
-    return symbols;
+    return this.withVisibility(symbols);
   }
 
   /** Calls `stop` when destroyed or once `layer` is removed, whichever comes first; a removed layer is kept no longer */

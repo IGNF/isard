@@ -407,8 +407,9 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
         let (steps, loading) = map.map.update(&inputs, around, &mut hooks);
         let labels_fading = hooks.labels_fading;
 
-        // What the raster layers draw into the slots their tiles were just copied into
-        for (_, layer) in map.map.layers.iter_mut() {
+        // What the raster layers draw into the slots their tiles were just copied into, the hidden ones that mask
+        // another too
+        for (_, layer) in map.map.layers.all_mut() {
             if let Some(source) = as_raster_mut::<dyn Layer, H>(&mut **layer) {
                 source.prepare_slots(gpu);
             }
@@ -643,7 +644,7 @@ impl<B: Backend, H: RasterHost> MapView<B, H> {
         let map = &mut self.layered;
 
         map.map.keep_to_budgets();
-        for (_, layer) in map.map.layers.iter_mut() {
+        for (_, layer) in map.map.layers.all_mut() {
             if let Some(source) = as_raster_mut::<dyn Layer, H>(&mut **layer) {
                 source.frame_drawn();
             }
@@ -751,13 +752,13 @@ impl<L: Layer + ?Sized, H: RasterHost> LayeredMap<L, H> {
     }
 
     /// What the raster layers draw into their pools' pages this frame, before anything reads them: their tiles of
-    /// another grid and their masks, their polar caps (`isard_graphic_engine::renderer::pages::slots`); none on a
-    /// frame without a tile arrived
+    /// another grid and their masks, their polar caps (`isard_graphic_engine::renderer::pages::slots`), those of the
+    /// hidden layers that mask another too; none on a frame without a tile arrived
     #[must_use]
     pub fn slot_drawings(&self) -> Vec<SlotDrawing<'_>> {
         self.map
             .layers
-            .iter()
+            .all()
             .filter_map(|(_, layer)| as_raster::<L, H>(&**layer))
             .flat_map(|source| {
                 let caps = source.caps.as_ref().map(crate::xyz::caps::Caps::drawing);

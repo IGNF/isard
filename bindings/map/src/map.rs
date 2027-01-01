@@ -171,13 +171,21 @@ impl MapModel {
     }
 
     /// Runs the clock from its time (from its range's start when past it), the options given (`ClockOptions`) kept
-    pub fn play(&mut self, #[wasm_bindgen(unchecked_param_type = "object | undefined")] options: &JsValue) -> u8 {
-        self.0.clock.configure(clock_options(options));
-        if self.0.clock.play(now()) {
+    ///
+    /// # Errors
+    ///
+    /// A text that is not a date in its range or its steps: the clock left as it was
+    pub fn play(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "object | undefined")] options: &JsValue,
+    ) -> Result<u8, JsError> {
+        self.0.clock.configure(clock_options(options)?);
+
+        Ok(if self.0.clock.play(now()) {
             self.time_changed()
         } else {
             0
-        }
+        })
     }
 
     /// Stops the clock where it is
@@ -205,11 +213,19 @@ impl MapModel {
     }
 
     /// Sets how the clock runs (`ClockOptions`) without starting or stopping it, its time held within its new range
+    ///
+    /// # Errors
+    ///
+    /// A text that is not a date in its range or its steps: the clock left as it was
     #[wasm_bindgen(js_name = setClock)]
-    pub fn set_clock(&mut self, #[wasm_bindgen(unchecked_param_type = "object")] options: &JsValue) -> u8 {
-        self.0.clock.configure(clock_options(options));
+    pub fn set_clock(
+        &mut self,
+        #[wasm_bindgen(unchecked_param_type = "object")] options: &JsValue,
+    ) -> Result<u8, JsError> {
+        self.0.clock.configure(clock_options(options)?);
         self.0.clock.set(self.0.clock.time());
-        self.time_changed()
+
+        Ok(self.time_changed())
     }
 
     /// A frame the page draws at `now` (its ms) while the clock runs: the clock moved forward
@@ -348,22 +364,29 @@ fn date(value: &JsValue, option: &str) -> Result<Option<f64>, JsError> {
     }
 }
 
-/// Times given as `values::milliseconds` reads them, those that are none left out
-fn times(value: &JsValue) -> Option<Vec<f64>> {
-    value
-        .dyn_ref::<Array>()
-        .map(|array| array.iter().filter_map(|t| values::milliseconds(&t)).collect())
+/// The times `option` gives in an array (`date`), None without one
+fn times(value: &JsValue, option: &str) -> Result<Option<Vec<f64>>, JsError> {
+    let Some(array) = value.dyn_ref::<Array>() else {
+        return Ok(None);
+    };
+
+    array
+        .iter()
+        .filter_map(|time| date(&time, option).transpose())
+        .collect::<Result<_, _>>()
+        .map(Some)
 }
 
 /// The page's `ClockOptions`, each left as it is when not given
-fn clock_options(options: &JsValue) -> ClockOptions {
-    ClockOptions {
+fn clock_options(options: &JsValue) -> Result<ClockOptions, JsError> {
+    Ok(ClockOptions {
         speed: values::get(options, "speed").as_f64(),
-        range: times(&values::get(options, "range")).and_then(|range| <[f64; 2]>::try_from(range).ok()),
+        range: times(&values::get(options, "range"), "clock: range")?
+            .and_then(|range| <[f64; 2]>::try_from(range).ok()),
         looping: values::get(options, "loop").as_bool(),
-        steps: times(&values::get(options, "steps")),
+        steps: times(&values::get(options, "steps"), "clock: steps")?,
         hold: values::get(options, "hold").as_f64(),
-    }
+    })
 }
 
 /// The page's `SunOptions`; none for undefined

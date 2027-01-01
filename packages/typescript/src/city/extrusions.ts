@@ -26,6 +26,7 @@ import { Layer, sendDrape } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
 import { type FeatureList, styleValues } from '../style/values.ts';
 import type { Drape } from '../types.ts';
+import { report } from '../util/report.ts';
 
 /** Key of a tile of extrusions (see `ExtrusionLayer.setTile`) */
 export type TileKey = string | number;
@@ -58,6 +59,9 @@ interface Tile<P> {
   /** Whether the engine has its features' geometry types and ids, for the style that reads them (as above) */
   identitiesSent?: boolean;
 }
+
+/** Sends the engine something of extrusion layer `id`, all that the style's functions give for it known already */
+type Send = (engine: Engine, id: number) => void;
 
 /** A tile's buildings as its style is evaluated for them: polygons, those of arrays without an id */
 const buildingsOf = <P>({ properties, features }: Tile<P>): FeatureList<P> => ({
@@ -176,11 +180,15 @@ export abstract class ExtrusionLayerBase<P = Properties> extends Layer {
     const tile = this.tiles.get(key);
 
     if (!tile) return;
+    this.takeOff(this.map.engine, this.id, key, tile);
+    this.map.requestRender();
+  }
+
+  private takeOff(engine: Engine, id: number, key: TileKey | typeof DATA, { batch }: Tile<P>): void {
     this.tiles.delete(key);
     this.keepDrawn();
-    this.#sent.delete(tile.batch);
-    this.map.engine.removeExtrusionBatch(this.id, tile.batch);
-    this.map.requestRender();
+    this.#sent.delete(batch);
+    engine.removeExtrusionBatch(id, batch);
   }
 
   /** @internal `tileKeys` */
@@ -224,19 +232,28 @@ export abstract class ExtrusionLayerBase<P = Properties> extends Layer {
     return found && { key: key === DATA ? undefined : key, index: found.index };
   }
 
-  /** @internal `setStyle` */
+  /** @internal `setStyle`: refused, or a function of it throwing for a building, it changes nothing */
   protected restyle(style: Partial<ExtrusionStyle<P>>): void {
     if (this.unchanged(this.style, style)) return;
-    this.style = { ...this.style, ...style };
 
+    const before = this.style;
     const engine = this.map.engine;
     // The roofs are geometry: the blocks built again
     const reshaped = style.roof !== undefined || style.roofHeight !== undefined;
+    const restyled = [...this.tiles.values()].filter((tile) => !tile.waits);
+    const sends: Send[] = [];
 
-    this.tiles.forEach((tile) => {
-      if (tile.waits) return;
-      if (reshaped) this.sendTile(engine, this.id, tile);
-      else this.sendStyle(engine, this.id, tile);
+    this.style = { ...before, ...style };
+    try {
+      this.checkStyle(engine, style);
+      this.checkWaiting(style);
+      sends.push(...restyled.map((tile) => (reshaped ? this.prepareTile(tile) : this.prepareStyle(tile))));
+    } catch (error) {
+      this.style = before;
+      throw error;
+    }
+    sends.forEach((send) => {
+      send(engine, this.id);
     });
     engine.setFacades(this.id, this.style.facades);
     this.map.requestRender();
@@ -304,19 +321,52 @@ export abstract class ExtrusionLayerBase<P = Properties> extends Layer {
       waits: document.hidden,
     };
 
+    // The style throws for one of its buildings: the tile there before stays
+    const send = tile.waits ? undefined : this.prepareTile(tile);
+
     this.tiles.set(key, tile);
-    if (tile.waits) this.map.beforeNextFrame(this.#sendWaiting);
-    else this.sendTile(this.map.engine, this.id, tile);
+    if (send) send(this.map.engine, this.id);
+    else this.map.beforeNextFrame(this.#sendWaiting);
     this.map.requestRender();
   }
 
   /** The tiles waiting for a frame, sent as it is about to be drawn */
   readonly #sendWaiting = (): void => {
-    if (this.removed) return;
-    this.tiles.forEach((tile) => {
-      if (tile.waits) this.sendTile(this.map.engine, this.id, tile);
-    });
+    if (!this.removed) this.sendWaiting(this.map.engine, this.id);
   };
+
+  /** Sends the tiles that wait. One the style throws for is reported, the one drawn before in its place kept, else
+   * taken off: the others are drawn, and the layer can still be hidden, filtered and styled */
+  private sendWaiting(engine: Engine, id: number): void {
+    this.tiles.forEach((tile, key) => {
+      if (!tile.waits) return;
+      try {
+        this.prepareTile(tile)(engine, id);
+      } catch (error) {
+        report(error);
+        this.putBack(engine, id, key, tile);
+      }
+    });
+  }
+
+  /** Puts the tile the engine has back in the place of `refused`, in the layer's style now; none, or refused too: taken
+   * off */
+  private putBack(engine: Engine, id: number, key: TileKey | typeof DATA, refused: Tile<P>): void {
+    const drawn = this.#sent.get(refused.batch);
+
+    if (!drawn) {
+      this.takeOff(engine, id, key, refused);
+
+      return;
+    }
+    try {
+      this.prepareTile(drawn)(engine, id);
+      this.tiles.set(key, drawn);
+    } catch (error) {
+      report(error);
+      this.takeOff(engine, id, key, refused);
+    }
+  }
 
   /** The map's time changed: the buildings standing then, if others */
   private timeChanged(): void {
@@ -324,61 +374,101 @@ export abstract class ExtrusionLayerBase<P = Properties> extends Layer {
       this.map.requestRender();
   }
 
-  private sendTile(engine: Engine, id: number, tile: Tile<P>): void {
+  /** A tile's buildings, their style and their values, to send */
+  private prepareTile(tile: Tile<P>): Send {
     const g = tile.arrays ?? polygonGeometry(tile.features ?? []);
-    const { roof, roofHeight } = this.style;
-    // Each feature's roof as the style names it, and its height, not a number where the style gives none (the engine
-    // makes it as its slopes do, where 0 would flatten it); none: all flat
-    const flat = roof === 'flat';
-    const values = styleValues(flat ? {} : { roof, roofHeight }, buildingsOf(tile));
-    const roofs = flat ? [] : tile.properties.map((_, i) => values.of(roof, i) ?? 'flat');
-    const heights = flat
-      ? new Float32Array()
-      : Float32Array.from(tile.properties, (_, i) => values.of(roofHeight, i) ?? Number.NaN);
+    const { roofs, heights } = this.roofsOf(tile);
+    const sendStyle = this.prepareStyle(tile);
 
-    this.keepDrawn();
-    this.#sent.set(tile.batch, tile);
-    tile.waits = false;
-    // A batch sent anew: the engine forgets its properties and its identities
-    tile.propertiesSent = false;
-    tile.identitiesSent = false;
-
-    engine.setExtrusionBatch(
-      id,
-      tile.batch,
-      g.points,
-      g.ringStart,
-      g.polygonStart,
-      g.feature,
-      tile.properties.length,
-      roofs,
-      heights,
-    );
-    this.sendStyle(engine, id, tile);
-    if (tile.values) engine.setFeatureValues(id, tile.values, tile.batch);
-    if (tile.anchors) engine.setExtrusionAnchors(id, tile.batch, tile.anchors);
+    return (engine, id) => {
+      this.keepDrawn();
+      engine.setExtrusionBatch(
+        id,
+        tile.batch,
+        g.points,
+        g.ringStart,
+        g.polygonStart,
+        g.feature,
+        tile.properties.length,
+        roofs,
+        heights,
+      );
+      this.#sent.set(tile.batch, tile);
+      tile.waits = false;
+      // A batch sent anew: the engine forgot its properties and its identities
+      tile.propertiesSent = false;
+      tile.identitiesSent = false;
+      sendStyle(engine, id);
+      if (tile.values) engine.setFeatureValues(id, tile.values, tile.batch);
+      if (tile.anchors) engine.setExtrusionAnchors(id, tile.batch, tile.anchors);
+    };
   }
 
-  /** The buildings' style sent to the engine, evaluated there for each one (`isard_layers::feature_layers::style`):
-   * its ramp and layer-wide style with it, their properties first when it reads them */
-  private sendStyle(engine: Engine, id: number, tile: Tile<P>): void {
-    const { color, height, base, opacity, minZoom, maxZoom, visible, filter, time, ramp } = this.style;
-    const style = { color, height, base, opacity, minZoom, maxZoom, visible, filter, time, ramp };
+  /** Each building's roof as the style names it, and its height, not a number where the style gives none (the engine
+   * makes it as its slopes do, where 0 would flatten it); none: all flat */
+  private roofsOf(tile: Tile<P>): { roofs: string[]; heights: Float32Array } {
+    const { roof, roofHeight } = this.style;
+
+    if (roof === 'flat') return { roofs: [], heights: new Float32Array() };
+
+    const values = styleValues({ roof, roofHeight }, buildingsOf(tile));
+
+    return {
+      roofs: tile.properties.map((_, i) => values.of(roof, i) ?? 'flat'),
+      heights: Float32Array.from(tile.properties, (_, i) => values.of(roofHeight, i) ?? Number.NaN),
+    };
+  }
+
+  /** A tile's style to send, evaluated in the engine for each building (`isard_layers::feature_layers::style`): its
+   * ramp and layer-wide style with it, the buildings' properties first when it reads them */
+  private prepareStyle(tile: Tile<P>): Send {
+    const style = this.evaluatedStyle(this.style);
     const properties = (index: number) => tile.properties[index];
     const count = tile.properties.length;
+    const json = styleJson(style, properties, count);
 
-    if (readsProperties(style) && !tile.propertiesSent) {
-      engine.setFeatureProperties(id, propertiesJson(properties, count), tile.batch);
-      tile.propertiesSent = true;
-    }
-    // Buildings given as arrays have no id, and are the polygons the engine takes them for
-    if (tile.features && !tile.identitiesSent && readsIdentities(Object.values(style))) {
-      const { types, ids } = identitiesOf((i) => tile.features?.[i], count);
+    return (engine, id) => {
+      if (readsProperties(style) && !tile.propertiesSent) {
+        engine.setFeatureProperties(id, propertiesJson(properties, count), tile.batch);
+        tile.propertiesSent = true;
+      }
+      // Buildings given as arrays have no id, and are the polygons the engine takes them for
+      if (tile.features && !tile.identitiesSent && readsIdentities(Object.values(style))) {
+        const { types, ids } = identitiesOf((i) => tile.features?.[i], count);
 
-      engine.setFeatureIdentities(id, types, ids, tile.batch);
-      tile.identitiesSent = true;
-    }
-    engine.styleFeatures(id, 'extrusions', styleJson(style, properties, count), this.map.clock.time, tile.batch);
+        engine.setFeatureIdentities(id, types, ids, tile.batch);
+        tile.identitiesSent = true;
+      }
+      engine.styleFeatures(id, 'extrusions', json, this.map.clock.time, tile.batch);
+    };
+  }
+
+  /** What the engine evaluates of a style for each building: all of it but the roofs, sent as geometry, and the
+   * façades */
+  private evaluatedStyle(style: Partial<ExtrusionStyle<P>>) {
+    const { color, height, base, opacity, minZoom, maxZoom, visible, filter, time, ramp } = style;
+
+    return { color, height, base, opacity, minZoom, maxZoom, visible, filter, time, ramp };
+  }
+
+  /** Has the engine read the style given: what it refuses is now, before any tile is sent */
+  private checkStyle(engine: Engine, given: Partial<ExtrusionStyle<P>>): void {
+    engine.checkFeatureStyle(
+      'extrusions',
+      styleJson(this.evaluatedStyle(given), () => undefined, 0),
+    );
+  }
+
+  /** Calls the functions of the style given for the tiles that wait for a frame: one that throws does now */
+  private checkWaiting(given: Partial<ExtrusionStyle<P>>): void {
+    const style = this.evaluatedStyle(given);
+    const reshaped = given.roof !== undefined || given.roofHeight !== undefined;
+
+    this.tiles.forEach((tile) => {
+      if (!tile.waits) return;
+      styleJson(style, (index) => tile.properties[index], tile.properties.length);
+      if (reshaped) this.roofsOf(tile);
+    });
   }
 
   private sendLink(engine: Engine, id: number): void {
@@ -393,16 +483,17 @@ export abstract class ExtrusionLayerBase<P = Properties> extends Layer {
   protected create(engine: Engine): number {
     const id = engine.addExtrusions();
 
-    engine.setFacades(id, this.style.facades);
-    this.#sent.clear();
-    this.tiles.forEach((tile) => {
-      this.sendTile(engine, id, tile);
+    return this.withSettings(engine, id, () => {
+      this.checkStyle(engine, this.style);
+      engine.setFacades(id, this.style.facades);
+      this.tiles.forEach((tile) => {
+        if (!tile.waits) this.prepareTile(tile)(engine, id);
+      });
+      this.sendWaiting(engine, id);
+      // A network or a raster created before (on a new engine, the map relinks once every layer is there)
+      if (!this.network || this.network.layer.id >= 0) this.sendLink(engine, id);
+      sendDrape(engine, id, this.drape);
     });
-    // A network or a raster created before (on a new engine, the map relinks once every layer is there)
-    if (!this.network || this.network.layer.id >= 0) this.sendLink(engine, id);
-    sendDrape(engine, id, this.drape);
-
-    return id;
   }
 
   /** @internal On a new engine, the network and the raster may come after the buildings: linked once all are there */

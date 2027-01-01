@@ -105,6 +105,24 @@ pub trait VectorLayerCompanionsHost {
     fn set_drape(#[api(ts = "Drape | undefined")] drape: Option<Drape>);
 }
 
+/// The options of `map.vectorTiles`
+#[api(interface, types = "style/style.ts: Style")]
+pub struct VectorTilesOptions {
+    /// A style URL or object (default OpenFreeMap's Positron)
+    #[api(ts = "string | Style")]
+    pub style: Option<Page>,
+    /// Workers preparing the tiles (default cores - 1, 1 to 4). The vector tiles of a map share its workers (and the
+    /// source tiles they keep); another count gives these tiles workers of their own
+    pub workers: Option<f64>,
+    /// Credits of the tiles, shown while its vector layers are on the map (default: OpenFreeMap's for its styles, the
+    /// IGN's for PLAN.IGN's)
+    pub attribution: Option<String>,
+    /// Its layers shown (default true); `setVisible` after
+    pub visible: Option<bool>,
+    /// @internal The style's `fill-extrusion` layers drawn as flat fills in their color: the map's basemap, a backdrop
+    pub flat_buildings: Option<bool>,
+}
+
 /// The options of `VectorTiles.labels`
 #[api(interface, types = "style/style.ts: StyleLayer")]
 pub struct LabelsOptions {

@@ -106,7 +106,7 @@ const outcome = (prototype: object, prev: BoundLayerSpec, next: BoundLayerSpec):
 
   const { layer, calls } = recorder(prototype);
 
-  applyLayerChange(layer, next, change);
+  applyLayerChange(layer, prev, next, change);
 
   return calls.length ? calls.join('; ') : 'kept, no setter';
 };

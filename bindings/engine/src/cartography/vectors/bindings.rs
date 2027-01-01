@@ -5,6 +5,7 @@ use isard_layers::maplibre_style::json::Json;
 use isard_layers::vector_tiles::drawn::VectorLayer;
 use isard_layers::vector_tiles::layer::{Group, VectorTileLayer};
 use isard_layers::vector_tiles::rules::is_street;
+use isard_map::map::failures::LayerFailures;
 use wasm_bindgen::prelude::*;
 
 /// Whether the style layer of id `id` draws streets, which glow at night by default (`vectors({ streets })`) and are
@@ -28,8 +29,9 @@ impl Engine {
         let layer = VectorLayer::new(&*self.shared.memory);
 
         let id = self.map_view.layered.map.layers.add(Box::new(layer));
+        let failures = LayerFailures::new(self.map_view.failures.clone(), id);
 
-        self.map_view.layered.vector_tiles.add(id);
+        self.map_view.layered.vector_tiles.add(id, failures);
 
         Ok(id)
     }
@@ -270,16 +272,20 @@ impl Engine {
     }
 
     /// The tile `key` of a vector tile layer, asked for by its loader, failed to come (a download, a trap of the
-    /// worker's module): asked again after a pause, its parent drawn meanwhile
+    /// worker's module): asked again after a pause, its parent drawn meanwhile. True when the page is to tell
+    /// this failure (`LayerFailures`)
     #[wasm_bindgen(js_name = vectorTileFailed)]
-    pub fn vector_tile_failed(&mut self, id: u32, key: u32) {
-        self.map_view.layered.vector_tiles.failed(
+    pub fn vector_tile_failed(&mut self, id: u32, key: u32) -> bool {
+        let to_tell = self.map_view.layered.vector_tiles.failed(
             &mut self.map_view.layered.map.layers,
             id,
             key,
             isard_system::platform::now(),
         );
+
         (self.map_view.redraw)();
+
+        to_tell
     }
 
     /// The tiles a vector tile layer draws, in their order: level, column and row each

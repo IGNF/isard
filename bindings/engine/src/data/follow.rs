@@ -100,13 +100,14 @@ impl Engine {
     }
 
     /// Follow `id`'s tile `node` failed: `status` the server's answer (a success: an answer that is not features),
-    /// undefined without one. Asked again after a pause, unless the same request would get the same answer
+    /// undefined without one. Asked again after a pause, unless the same request would get the same answer.
+    /// True when the page is to tell this failure (`LayerFailures`)
     #[wasm_bindgen(js_name = followFailed)]
-    pub fn follow_failed(&mut self, id: u32, node: u32, status: Option<u16>) {
+    pub fn follow_failed(&mut self, id: u32, node: u32, status: Option<u16>) -> bool {
         self.map_view
             .layered
             .follows
-            .failed(id, node, status, isard_system::platform::now());
+            .failed(id, node, status, isard_system::platform::now())
     }
 
     /// Stops following `id`

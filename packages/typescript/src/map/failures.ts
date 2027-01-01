@@ -18,6 +18,13 @@ export type SayFailure = (error: Error) => void;
 
 type ErrorEvent = MapEvents['error'];
 
+/** A failure as the `error` event tells it, the secrets of its URLs left out */
+export const errorEvent = (error: unknown, { layer, id, source, url }: FailedSource = {}): ErrorEvent => {
+  const shown = errorWithoutSecrets(error);
+
+  return { error: shown, message: shown.message, layer, id, source, url: url ? withoutSecrets(url) : undefined };
+};
+
 /** Milliseconds the failures met while the map was created wait for a listener: nobody has the map before `create`
  * resolves, and React listens after its next render */
 const WAIT_FOR_A_LISTENER_MS = 1000;
@@ -31,16 +38,8 @@ export class MapFailures {
   constructor(private readonly listeners: MapListeners) {}
 
   /** Tells a failure, the secrets of its URLs left out; `say`: how the console says it without a listener */
-  tell(error: unknown, { layer, id, source, url }: FailedSource, say: SayFailure = (e) => console.error(e)): void {
-    const shown = errorWithoutSecrets(error);
-    const event: ErrorEvent = {
-      error: shown,
-      message: shown.message,
-      layer,
-      id,
-      source,
-      url: url ? withoutSecrets(url) : undefined,
-    };
+  tell(error: unknown, what: FailedSource, say: SayFailure = (e) => console.error(e)): void {
+    const event = errorEvent(error, what);
 
     if (this.#waiting) this.#waiting.push({ event, say });
     else this.deliver(event, say);

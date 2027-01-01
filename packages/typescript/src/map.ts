@@ -13,7 +13,7 @@ import { seaOf } from './cartography/basemaps.ts';
 import { withPreset } from './cartography/geoplateforme.ts';
 import { Glyphs } from './cartography/glyphs.ts';
 import { Icons, type Pixels, readPixels } from './cartography/icons.ts';
-import { VectorTiles, type VectorTilesOptions } from './cartography/vectortiles.ts';
+import { VectorTiles } from './cartography/vectortiles.ts';
 import type { GeometryKind } from './data/columns.ts';
 import type { Feature, Properties } from './data/features.ts';
 import type { FeatureFileRead, FeatureFileSource } from './data/files.ts';
@@ -37,7 +37,13 @@ import { type CrsLike, getCrs } from './generated/geodesy/geodesy.ts';
 import { addSpec, type LayerSpec } from './generated/map/layer-descriptions.ts';
 import { checkBasemap, type QualitySettings, qualitySettings } from './generated/map/module.ts';
 import { GeoMapApi } from './generated/map.ts';
-import type { FollowWfsOptions, ImageOptions, MapDescription } from './generated/types.ts';
+import type {
+  CustomLayerOptions,
+  FollowWfsOptions,
+  ImageOptions,
+  MapDescription,
+  VectorTilesOptions,
+} from './generated/types.ts';
 import { LayerRank, MapChange, MapModel } from './generated/wasm/isard_map.js';
 import type { Camera, Engine, LabelAtlases, PickHit } from './generated/wasm/isard_webgpu.js';
 import { arrange, arrangeOne } from './layers/arrange.ts';
@@ -643,9 +649,10 @@ export class GeoMap extends GeoMapApi {
     });
   }
 
-  /** @internal Tells that something could not be loaded: the `error` event, else the console (`say`) */
+  /** @internal Tells that something could not be loaded: the `error` event, else the console (`say`). Nothing for a
+   * layer removed meanwhile: nobody waits for it */
   failed(error: unknown, what: FailedSource = {}, say?: SayFailure): void {
-    if (!this.gone) this.failures.tell(error, what, say);
+    if (!this.gone && !what.layer?.removed) this.failures.tell(error, what, say);
   }
 
   /**
@@ -721,7 +728,16 @@ export class GeoMap extends GeoMapApi {
 
   /** Creates the layer in the engine, then puts it on the map: a layer whose creation throws is not kept */
   private addLayer<L extends Layer>(layer: L): L {
-    layer.attach(this.engine);
+    try {
+      layer.attach(this.engine);
+    } catch (error) {
+      // The layer of its mask's polygons, on the map before it
+      layer.companions.forEach((companion) => {
+        companion.remove();
+      });
+      layer.end();
+      throw error;
+    }
 
     const id = this.model.add();
 
@@ -1174,7 +1190,8 @@ export class GeoMap extends GeoMapApi {
       return { layer, index: hit.index, feature: undefined, ...(object !== undefined && { object }) };
     }
 
-    const read = hasFeatures(layer) ? layer.featureAt(hit.index, hit.node) : undefined;
+    // Read from the layer only when it did not number its features as the pick was asked
+    const read = !numbered && hasFeatures(layer) ? layer.featureAt(hit.index, hit.node) : undefined;
     const feature = numbered ? (numbered(hit.index) as Feature | undefined) : read;
 
     return { layer, index: hit.index, ...(hit.node !== undefined && { node: hit.node }), feature };
@@ -1325,14 +1342,15 @@ export class GeoMap extends GeoMapApi {
     return this.#description.setSpec(spec);
   }
 
-  /** @internal A layer made anew from its description, in the place of `old` in the drawing order (old removed) */
-  rebuildLayer<P = Record<string, unknown>>(old: Layer, spec: LayerSpec<P>): Layer {
+  /** @internal A layer made anew by `add`, in the place of `old` in the drawing order (old removed, unless `add`
+   * throws); `before`: it was added under that layer, and stays there */
+  rebuildLayer(old: Layer, add: () => Layer, before?: Layer): Layer {
     const index = this.layers.indexOf(old);
     // The first layer above that goes not with it: its companions are removed with it
     const above = index >= 0 ? this.layers.slice(index + 1).find((l) => !old.companions.includes(l)) : undefined;
-    const layer = this.add(spec);
+    const layer = add();
 
-    if (!('before' in spec && spec.before) && index >= 0) layer.moveBefore(above);
+    if (!before && index >= 0) layer.moveBefore(above);
     old.remove();
 
     return layer;
@@ -1346,9 +1364,10 @@ export class GeoMap extends GeoMapApi {
   }
 
   /**
-   * @internal Work the map waits on before it is idle (the vector tiles cut in the workers, uploaded over frames): the
-   * engine knows only the tiles it holds, not those coming (an engine made anew holds none until the workers cut them
-   * again from their cache, no request on the network meanwhile); a frame once it is done, to tell
+   * @internal Work the map waits on before it is idle (a vector style and its sprites downloaded, the vector tiles cut
+   * in the workers, uploaded over frames): the engine knows only the tiles it holds, not those coming (an engine made
+   * anew holds none until the workers cut them again from their cache, no request on the network meanwhile); a frame
+   * once it is done, to tell
    */
   track<T>(work: Promise<T>): Promise<T> {
     this.#working += 1;
@@ -1521,9 +1540,13 @@ export class GeoMap extends GeoMapApi {
    * map's device (`render`), or the page's own WebGL in a canvas the map copies (`renderCanvas`), with the matrices
    * of the frame (`frame.matrixAt`); under `before` if given. A three.js scene: `isard/three`
    */
-  addCustomLayer(layer: CustomLayerInterface, options: { before?: Layer } = {}): CustomLayer {
-    const custom = new CustomLayer(this, layer, this, (lon, lat, altitude) =>
-      this.engines.customMatrix(lon, lat, altitude),
+  addCustomLayer(layer: CustomLayerInterface, options: CustomLayerOptions = {}): CustomLayer {
+    const custom = new CustomLayer(
+      this,
+      layer,
+      this,
+      (lon, lat, altitude) => this.engines.customMatrix(lon, lat, altitude),
+      options.visible ?? true,
     );
 
     return this.place(custom, options.before);
@@ -1572,8 +1595,9 @@ export class GeoMap extends GeoMapApi {
     const { clientWidth: width, clientHeight: height } = this.canvas;
     const ratio = Math.min(window.devicePixelRatio || 1, this.quality.pixelRatio);
 
-    this.canvas.width = Math.round(width * ratio);
-    this.canvas.height = Math.round(height * ratio);
+    // A container not shown yet has no size, and the GPU refuses a canvas of none: one CSS pixel, as `Engine.resize`
+    this.canvas.width = Math.round(Math.max(1, width) * ratio);
+    this.canvas.height = Math.round(Math.max(1, height) * ratio);
     this.engine.resize(width, height, ratio);
 
     return { width, height };

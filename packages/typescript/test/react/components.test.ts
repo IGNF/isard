@@ -51,9 +51,9 @@ const handle = (kind: string): object => {
   );
 };
 
-const RETURNS: Record<string, () => unknown> = {
+const RETURNS: Record<string, (...args: never[]) => unknown> = {
   add: () => handle('layer'),
-  rebuildLayer: () => handle('layer'),
+  rebuildLayer: (_old: object, add: () => unknown) => add(),
   addCustomLayer: () => handle('custom'),
   addEffect: () => handle('effect'),
   hasLayer: () => true,
@@ -71,7 +71,7 @@ const fakeMap = (): GeoMap =>
           calls.push(['map', key, ...args.map(written)]);
           if (key === 'on') return () => calls.push(['map', 'off', args[0]]);
 
-          return RETURNS[key]?.();
+          return RETURNS[key]?.(...(args as never[]));
         };
       },
     },

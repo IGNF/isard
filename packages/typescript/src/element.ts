@@ -8,10 +8,11 @@
 
 import { ATTRIBUTES, EVENTS } from './generated/element.ts';
 import type { Camera } from './generated/wasm/isard_webgpu.js';
+import { errorEvent } from './map/failures.ts';
 import { isLiveOption, LIVE_OPTIONS } from './map/live-options.ts';
 import { addStyle } from './map/style-sheet.ts';
 import { GeoMap } from './map.ts';
-import type { GeoMapOptions, LonLat, MapEvents } from './types.ts';
+import type { CameraTarget, GeoMapOptions, LonLat, MapEvents } from './types.ts';
 
 type Attribute = keyof typeof ATTRIBUTES;
 
@@ -62,13 +63,12 @@ interface Listening {
   once: boolean;
 }
 
-/** The element's DOM events and their `detail` */
+/** The element's DOM events and their `detail`. `isard-error` also tells a map that could not be created (the element's
+ * `map` is then undefined), its `detail` the same as the map's `error` event */
 export type IsardMapEventMap = {
-  [K in Exclude<keyof MapEvents, 'error'> as `isard-${K}`]: CustomEvent<MapEvents[K]>;
+  [K in keyof MapEvents as `isard-${K}`]: CustomEvent<MapEvents[K]>;
 } & {
   'isard-load': CustomEvent<GeoMap>;
-  /** The error of a map that could not be created; once it is, the map's `error` event (`MapEvents['error']`) */
-  'isard-error': CustomEvent<unknown>;
 };
 
 /** A custom element extends HTMLElement, which is not there outside a browser (a server rendering the page) */
@@ -111,7 +111,7 @@ export class IsardMapElement extends Base {
   /** The last map could not be made: `ready` is the next one's once its creation starts */
   #failed = false;
   /** What changed while the map was made, given to it once there */
-  #late: { attributes: Set<Attribute>; camera: Partial<Camera> } = { attributes: new Set(), camera: {} };
+  #late: { attributes: Set<Attribute>; camera: CameraTarget } = { attributes: new Set(), camera: {} };
 
   constructor() {
     super();
@@ -152,7 +152,7 @@ export class IsardMapElement extends Base {
     return this.#map?.getCamera();
   }
 
-  set camera(camera: Partial<Camera>) {
+  set camera(camera: CameraTarget) {
     if (this.#map) this.#map.setCamera(camera);
     else {
       this.#options = { ...this.#options, ...camera };
@@ -205,7 +205,8 @@ export class IsardMapElement extends Base {
         this.#creating = false;
         this.#failed = true;
         this.#ready.reject(error);
-        if (!this.dispatchEvent(new CustomEvent('isard-error', { detail: error, cancelable: true }))) return;
+        if (!this.dispatchEvent(new CustomEvent('isard-error', { detail: errorEvent(error), cancelable: true })))
+          return;
         console.error(error);
       },
     );

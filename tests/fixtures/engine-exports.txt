@@ -30,6 +30,7 @@ Engine.altitudeAboveSea
 Engine.bounds
 Engine.camera
 Engine.cameraMoved
+Engine.checkFeatureStyle
 Engine.clearPanorama
 Engine.clearPivot
 Engine.clipVolumeHandles
@@ -127,6 +128,7 @@ Engine.setGroundTexture
 Engine.setGroundUniform
 Engine.setGroundVisible
 Engine.setImmediateLoading
+Engine.setLayerGroupVisible
 Engine.setLayerOrder
 Engine.setLayerVisible
 Engine.setLineDash

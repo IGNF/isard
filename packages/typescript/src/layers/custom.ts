@@ -95,7 +95,6 @@ export class CustomLayer extends Layer {
   private device: GPUDevice | undefined;
   private lost = false;
   private canvas = false;
-  private visible = true;
   private readonly matrix: CustomMatrix;
 
   /** @internal */
@@ -105,6 +104,7 @@ export class CustomLayer extends Layer {
     readonly implementation: CustomLayerInterface,
     private readonly owner: GeoMap,
     matrix: CustomMatrix,
+    private visible: boolean,
   ) {
     super(map);
     this.matrix = matrix;

@@ -243,7 +243,10 @@ export abstract class FeatureLayerBase<
         this.replaceData(data);
       }),
     );
-    this.#reading.catch((error: unknown) => this.map.failed(error, { layer: this, url: given.url }, report));
+    this.#reading.catch((error: unknown) => {
+      // Other data given since: nobody waits for this file
+      if (file === this.#file) this.map.failed(error, { layer: this, url: given.url }, report);
+    });
   }
 
   /** @internal The data as the layer keeps it */
@@ -256,6 +259,8 @@ export abstract class FeatureLayerBase<
 
   /** The rows the engine has, which its picks number; undefined: none, its layer not made */
   #rowsSent: R | undefined;
+  /** The values it has for them */
+  #valuesSent: Float32Array | undefined;
   /** The engine waits for the rows, given while the page is hidden: their style and their values are sent with them */
   #rowsWait = false;
   /** The values changed while the rows wait */
@@ -337,11 +342,7 @@ export abstract class FeatureLayerBase<
 
   /** The rows waiting for a frame, sent as it is about to be drawn */
   readonly #sendWaiting = (): void => {
-    try {
-      if (!this.removed) this.sendRows();
-    } catch (error) {
-      report(error);
-    }
+    if (!this.removed) this.sendRows();
   };
 
   /** @internal Whether the engine waits for the rows: nothing sent of them alone */
@@ -349,9 +350,44 @@ export abstract class FeatureLayerBase<
     return this.#rowsWait;
   }
 
-  /** @internal Sends the engine the rows it waits for, if any: before the engine answers about them too */
+  /** @internal Sends the engine the rows it waits for, if any: before the engine answers about them too. Rows a
+   * function of the style throws for are refused: those the engine has stay, in the layer's style now, or in the one
+   * they were drawn in if it throws for them too */
   protected sendRows(): void {
     if (!this.#rowsWait) return;
+
+    const [rows, values, drawn] = [this.#rowsSent, this.#valuesSent, this.#styleSent];
+
+    try {
+      this.replaceSent();
+    } catch (error) {
+      this.#rowsWait = false;
+      this.#valuesWait = false;
+      if (rows) {
+        this.rows = this.#rowsSent = rows;
+        this.values = this.#valuesSent = values;
+        this.sendStyleOr(drawn);
+      }
+      throw error;
+    }
+  }
+
+  /** The layer's style sent for the rows put back (`setStyle` may have changed it while the refused ones waited); a
+   * function of it that throws for them: the style `drawn` before again */
+  private sendStyleOr(drawn: S | undefined): void {
+    const { engine } = this.map;
+
+    this.#styleSent = undefined;
+    try {
+      this.sendStyle(engine, this.id, this.style);
+    } catch (error) {
+      if (!drawn) throw error;
+      this.style = drawn;
+      this.sendStyle(engine, this.id, drawn);
+    }
+  }
+
+  private replaceSent(): void {
     // A new feature count needs new textures: the layer is created again at its place
     if (this.rows.length !== this.#rowsSent?.length) {
       this.recreate();
@@ -362,10 +398,11 @@ export abstract class FeatureLayerBase<
     const { engine } = this.map;
 
     this.#rowsWait = false;
+    this.#styleSent = undefined;
+    // The style first: a function of it that throws leaves the geometry there
+    this.sendStyle(engine, this.id, this.style);
     this.upload(engine, this.id);
     this.#rowsSent = this.rows;
-    this.#styleSent = undefined;
-    this.sendStyle(engine, this.id, this.style);
     if (this.#valuesWait) this.sendValues(engine, this.id, this.values);
   }
 
@@ -374,15 +411,7 @@ export abstract class FeatureLayerBase<
     this.#valuesWait = this.#rowsWait;
     if (this.#rowsWait) return;
     engine.setFeatureValues(id, values ?? new Float32Array(this.rows.length).fill(Number.NaN));
-  }
-
-  /** Recreated in the engine at the same place (a new feature count) */
-  private recreate(): void {
-    const engine = this.map.engine;
-    const old = this.id;
-
-    this.attach(engine);
-    this.map.replaceLayer(this, old);
+    this.#valuesSent = values;
   }
 
   /** @internal */
@@ -390,6 +419,7 @@ export abstract class FeatureLayerBase<
     this.#rowsWait = false;
     this.#valuesWait = false;
     this.#rowsSent = undefined;
+    this.#valuesSent = undefined;
 
     const id = this.add(engine);
 
@@ -415,12 +445,21 @@ export abstract class FeatureLayerBase<
 
   /** @internal The style sent to the engine (`setStyle`), evaluated there feature by feature; the properties first when
    * it reads them and the engine does not have these rows'. When only the filter or fields read for the whole layer
-   * changed, those alone: the functions of the features' look are not called again */
+   * changed, those alone: the functions of the features' look are not called again. While the rows wait for a frame,
+   * only read by the engine: a style it refuses is an error of the call that gives it, not of that frame */
   protected sendStyle(engine: Engine, id: number, style: S): void {
-    if (this.#rowsWait) return;
-
     const { rows } = this;
     const properties = (index: number) => rows.properties(index);
+
+    if (this.#rowsWait) {
+      engine.checkFeatureStyle(this.kind, styleJson(style, properties, rows.length));
+
+      return;
+    }
+
+    const change = this.#styleSent && lightChange(this.#styleSent, style);
+    // The functions called before anything is sent: one that throws changes nothing
+    const json = styleJson(change ?? style, properties, rows.length);
 
     if (readsProperties(style) && this.#propertiesSent !== rows) {
       engine.setFeatureProperties(id, propertiesJson(properties, rows.length));
@@ -434,11 +473,9 @@ export abstract class FeatureLayerBase<
       this.#identitiesSent = rows;
     }
 
-    const change = this.#styleSent && lightChange(this.#styleSent, style);
-
-    if (change) engine.restyleLayer(id, styleJson(change, properties, rows.length));
+    if (change) engine.restyleLayer(id, json);
     else {
-      engine.styleFeatures(id, this.kind, styleJson(style, properties, rows.length), this.map.clock.time);
+      engine.styleFeatures(id, this.kind, json, this.map.clock.time);
       this.applyExtra(engine, id);
     }
     this.#styleSent = style;

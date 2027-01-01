@@ -26,10 +26,10 @@
       ["map", "arrangeLayer", "layer#1", {}]
     ],
     [
+      ["map", "rebuildLayer", "layer#1", "function", null],
       [
         "map",
-        "rebuildLayer",
-        "layer#1",
+        "add",
         {
           "type": "lines",
           "data": {
@@ -95,10 +95,10 @@
       ]
     ],
     [
+      ["map", "rebuildLayer", "layer#1", "function", null],
       [
         "map",
-        "rebuildLayer",
-        "layer#1",
+        "add",
         {
           "type": "streetWind",
           "styleUrl": "https://styles.test/other.json",

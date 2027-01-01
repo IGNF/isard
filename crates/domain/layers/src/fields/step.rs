@@ -16,7 +16,7 @@ pub struct FlowStep {
     pub again: bool,
     /// A frame at this time (ms, the host's clock) though nothing moves: a square that failed asked for again then
     pub wake_at: Option<f64>,
-    /// The squares that failed, to say on the console
+    /// What failed of the squares, to say on the console (`street_wind::Followed::to_say`)
     pub errors: Vec<String>,
 }
 
@@ -35,10 +35,10 @@ pub fn advance<'a>(
                 continue;
             };
 
-            match street.follow(tasks, camera, now) {
-                Ok(changed) => step.again |= changed,
-                Err(error) => step.errors.push(error),
-            }
+            let followed = street.follow(tasks, camera, now);
+
+            step.again |= followed.changed;
+            step.errors.extend(followed.to_say);
             // Asked at every step until then: a host may keep only the earliest of the frames asked of it
             if now < street.retry_at() {
                 step.wake_at = Some(step.wake_at.map_or(street.retry_at(), |at| at.min(street.retry_at())));

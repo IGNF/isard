@@ -29,8 +29,7 @@ impl Tiles3dLayer {
     }
 
     /// A tile's content arrived for request `id`: a tileset read into the tile's children, a mesh queued for its
-    /// upload, a failure asked again after a pause (`now`, ms), a refusal never asked again. A failure of the root
-    /// tileset is told
+    /// upload, a failure asked again after a pause (`now`, ms)
     fn receive_tile(&mut self, node: u32, id: u32, arrival: Arrival, now: f64) {
         // Only the answer to the current request of a tile counts (not one that was aborted, then asked again)
         if self.requests.get(&node).is_none_or(|&request| request != id) {
@@ -40,29 +39,19 @@ impl Tiles3dLayer {
 
         let key = self.streaming.tree().key(node);
 
-        if matches!(arrival, Arrival::Tileset(..) | Arrival::Mesh(..)) && self.streaming.failed_before(node) {
-            self.app.host.recovered();
+        if matches!(arrival, Arrival::Tileset(..) | Arrival::Mesh(..)) {
+            self.app.host.arrived();
         }
 
         match arrival {
             Arrival::Tileset(json, url) => self.read_tileset(node, key, &json, &url),
             Arrival::Mesh(mesh, images) => self.queue.push_back((node, key, mesh, images)),
-            Arrival::Failed => {
-                if key == ROOT {
-                    self.tell_failure("the tileset could not be loaded; retried");
-                }
-                self.streaming.failed(node, now);
-            }
-            Arrival::Refused => {
-                if key == ROOT {
-                    self.tell_failure(REFUSED);
-                }
-                self.streaming.missing(node);
-            }
+            Arrival::Failed => self.streaming.failed(node, now),
         }
     }
 
-    /// Tells the host what of its tileset failed
+    /// Tells the host what of its tileset or of its tiles failed, at each failure: the host tells a few of them
+    /// (`LayerFailures`)
     fn tell_failure(&self, why: &str) {
         self.app
             .host
@@ -222,13 +211,17 @@ impl Tiles3dLayer {
                     continue;
                 }
                 // A tile may have nothing at its URL; without its root tileset the layer shows nothing: said and retried
-                Ok(Loaded::Missing) if key == ROOT => Arrival::Failed,
-                Ok(Loaded::Missing) => {
+                Ok(Loaded::Missing) if key == ROOT => {
+                    self.tell_failure("the tileset could not be loaded; retried");
+
+                    Arrival::Failed
+                }
+                // The page's rules told the refusal as they made it
+                Ok(Loaded::Missing | Loaded::Refused) => {
                     self.requests.remove(&node);
                     self.streaming.missing(node);
                     continue;
                 }
-                Ok(Loaded::Refused) => Arrival::Refused,
                 Err(e) => {
                     self.tell_failure(&format!("{e}; retried"));
 
@@ -281,9 +274,6 @@ impl Tiles3dLayer {
     }
 }
 
-/// A root tileset outside the allowed origins
-const REFUSED: &str = "outside the allowed origins (`setAllowedOrigins`)";
-
 #[cfg(test)]
 pub(super) mod tests {
     use super::*;
@@ -296,23 +286,59 @@ pub(super) mod tests {
     use std::cell::{Cell, RefCell};
     use std::rc::Rc;
 
-    /// A server without the file asked: every task answered at once that nothing is there
-    #[derive(Default)]
-    struct NothingThere(Vec<u32>);
+    /// A server whose tasks end at once: the answer of each, given its URL
+    struct Answering {
+        answer: fn(&str) -> Output,
+        finished: Vec<(u32, Output)>,
+    }
 
-    impl Tasks for NothingThere {
+    impl Tasks for Answering {
         fn broadcast(&mut self, _: u32, _: &[u8]) {}
         fn start(&mut self, task: Task) {
-            self.0.push(task.id);
+            let url = Tiles3dTask::from_bytes(&task.input).expect("a tile's task").url;
+
+            self.finished.push((task.id, (self.answer)(&url)));
         }
         fn cancel(&mut self, _: u32) {}
         fn forget(&mut self, _: u32) {}
         fn finished(&mut self) -> Vec<(u32, Output)> {
-            self.0
-                .drain(..)
-                .map(|id| (id, Ok(Loaded::Missing.to_words())))
-                .collect()
+            std::mem::take(&mut self.finished)
         }
+    }
+
+    /// What the console of an application is told of a tileset over two minutes of frames, its server giving `answer`
+    /// at each URL
+    fn errors_of(answer: fn(&str) -> Output) -> Vec<String> {
+        let mut tasks = HostedTasks::default();
+        let console = Rc::new(Console::default());
+
+        tasks.set_host(Box::new(Answering {
+            answer,
+            finished: Vec::new(),
+        }));
+
+        let mut layer = Tiles3dLayer::new(
+            Tiles3dOptions {
+                url: "https://t/tileset.json".into(),
+                max_error: 16.0,
+                geoid: false,
+                compress_textures: false,
+                splats: None,
+            },
+            Tiles3dHost {
+                tasks: Rc::new(RefCell::new(tasks)),
+                decode_images: None,
+                host: console.clone(),
+            },
+        );
+        let (gpu, view) = (Numbers::default(), Camera::new(2.38, 48.84, 14.0).view());
+
+        for now in [0.0, 16.0, 32.0, 48.0, 60_000.0, 60_016.0] {
+            console.now.set(now);
+            update_alone(&mut layer, &crate::Frame::of_view(&gpu, &view, now));
+        }
+
+        console.errors.take()
     }
 
     /// An application with a clock set by hand and the errors its console was told
@@ -398,42 +424,37 @@ pub(super) mod tests {
 
     #[test]
     fn a_root_tileset_missing_is_an_error_in_the_console_and_asked_again() {
-        let mut tasks = HostedTasks::default();
-        let console = Rc::new(Console::default());
-
-        tasks.set_host(Box::new(NothingThere::default()));
-
-        let options = Tiles3dOptions {
-            url: "https://t/tileset.json".into(),
-            max_error: 16.0,
-            geoid: false,
-            compress_textures: false,
-            splats: None,
-        };
-        let mut layer = Tiles3dLayer::new(
-            options,
-            Tiles3dHost {
-                tasks: Rc::new(RefCell::new(tasks)),
-                decode_images: None,
-                host: console.clone(),
-            },
-        );
-        let (gpu, view) = (Numbers::default(), Camera::new(2.35, 48.85, 12.0).view());
-        let mut frame_at = |now: f64| {
-            console.now.set(now);
-            update_alone(&mut layer, &crate::Frame::of_view(&gpu, &view, now));
-        };
-
-        frame_at(0.0);
-        frame_at(16.0);
-        assert_eq!(
-            *console.errors.borrow(),
-            ["3D Tiles https://t/tileset.json: the tileset could not be loaded; retried"]
-        );
+        let errors = errors_of(|_| Ok(Loaded::Missing.to_words()));
 
         // Past its pause, it is asked again, and still missing
-        frame_at(60_000.0);
-        frame_at(60_016.0);
-        assert_eq!(console.errors.borrow().len(), 2);
+        assert_eq!(
+            errors,
+            ["3D Tiles https://t/tileset.json: the tileset could not be loaded; retried"; 2]
+        );
+    }
+
+    #[test]
+    fn a_root_tileset_the_page_s_rules_refuse_is_told_by_them_alone() {
+        assert_eq!(errors_of(|_| Ok(Loaded::Refused.to_words())), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_tile_that_fails_is_told_to_the_host_at_each_failure() {
+        let errors = errors_of(|url| {
+            if url != "https://t/tileset.json" {
+                return Err(format!("{url}: HTTP 500"));
+            }
+
+            let volume = r#""boundingVolume":{"region":[0.041,0.852,0.042,0.853,0,100]}"#;
+            let content = r#""geometricError":0,"content":{"uri":"a.b3dm"}"#;
+            let json = format!(r#"{{"asset":{{"version":"1.0"}},"geometricError":1e6,"root":{{{volume},{content}}}}}"#);
+
+            Ok(Loaded::Children(json.into_bytes()).to_words())
+        });
+
+        assert_eq!(
+            errors,
+            ["3D Tiles https://t/tileset.json: https://t/a.b3dm: HTTP 500; retried"; 2]
+        );
     }
 }

@@ -31,3 +31,12 @@ test('without an engine, what callers read at once is empty, not undefined', () 
   expect(engine.localMatrix(2, 48, 0)).toHaveLength(16);
   expect(engine.metersPerPixel(0, 0)).toBeUndefined();
 });
+
+test('while the device is lost, a center that is no position is refused at once, the last one kept', () => {
+  const engine = destroyedEngine({ center: [2, 48], zoom: 1, pitch: 0, bearing: 0 });
+
+  expect(() => engine.setCamera({ center: [Number.NaN, 48], zoom: 5 })).toThrow('center');
+  expect(engine.camera()).toMatchObject({ center: [2, 48], zoom: 1 });
+  engine.setCamera({ center: [3, 47] });
+  expect(engine.camera()).toMatchObject({ center: [3, 47], zoom: 1 });
+});

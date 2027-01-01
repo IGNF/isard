@@ -47,7 +47,7 @@ pub mod maplibre_style;
 pub mod mvt;
 pub mod networks;
 pub mod relief;
-#[cfg(any(feature = "lidar", feature = "tiles3d"))]
+#[cfg(any(feature = "fields", feature = "lidar", feature = "tiles3d"))]
 mod task_words;
 pub mod tile_template;
 pub mod vector_tiles;

@@ -1,5 +1,6 @@
 /** What a map could not load: its `error` event, the console without a listener; the layers left out of `create` */
 import { describe, expect, spyOn, test } from 'bun:test';
+import type { CircleLayer } from '../../src/generated/data/features.ts';
 import type { GeoMapOptions, MapEvents } from '../../src/types.ts';
 import type { FakeEngine } from '../shared/fakes.ts';
 import { mapHarness } from '../shared/map-harness.ts';
@@ -110,5 +111,56 @@ describe('a hidden layer', () => {
 
     expect(engine.last('setLayerVisible')).toEqual([layer.id, false]);
     expect(layer.getVisible()).toBe(false);
+
+    const custom = map.addCustomLayer({ render: () => undefined }, { visible: false });
+
+    expect(engine.last('setLayerVisible')).toEqual([custom.id, false]);
+    expect(custom.getVisible()).toBe(false);
+  });
+});
+
+describe('a file that fails late', () => {
+  const data = { url: 'https://t.test/missing.geojson', format: 'geojson' as const };
+  /** A layer whose file fails once `meanwhile` is done; the failures told */
+  const failsAfter = async (meanwhile: (layer: CircleLayer) => void) => {
+    const { map } = await create();
+    const urls: (string | undefined)[] = [];
+    let fail: (error: Error) => void = () => undefined;
+
+    map.on('error', ({ url }) => urls.push(url));
+    spyOn(map, 'readFeatures').mockImplementation(
+      () =>
+        new Promise((_, reject) => {
+          fail = reject;
+        }),
+    );
+
+    const layer = map.addCircles({ data });
+
+    meanwhile(layer);
+    fail(new Error('HTTP 404'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    return urls;
+  };
+
+  test('is told while the layer waits for it', async () => {
+    expect(await failsAfter(() => undefined)).toEqual([data.url]);
+  });
+
+  test('is not told once other data replaced it, nor once the layer is removed', async () => {
+    expect(await failsAfter((layer) => layer.setData([]))).toEqual([]);
+    expect(await failsAfter((layer) => layer.remove())).toEqual([]);
+  });
+
+  test('nothing is told of a layer removed, whatever failed', async () => {
+    const { map } = await create();
+    const layer = map.addRaster(raster);
+    const events: unknown[] = [];
+
+    map.on('error', (event) => events.push(event));
+    layer.remove();
+    map.failed(new Error('late'), { layer });
+    expect(events).toEqual([]);
   });
 });

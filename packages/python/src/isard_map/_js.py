@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import base64
 import datetime
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING, Any
 
 from ._data import GEOMETRIES, camel, plain, to_geojson
@@ -88,12 +88,13 @@ def _table(value: Any) -> Any:
 
 
 #: Options naming layers of the map: what `m.js.add_…` or `m.add_raster` returned, not an id
-LAYER_OPTIONS = {"layers", "other", "before"}
+LAYER_OPTIONS = {"other", "before"}
+#: What of the map takes its layers in an option `layers`: elsewhere they are texts, a WMS's or those of vector tiles
+TAKES_LAYERS = {"setSwipe", "hoverPicking"}
 
 
 def _refuse_ids(widget: Map, value: Any, key: str) -> None:
-    """An error for the id of one of the widget's layers where the page expects the layer. Another text passes (a WMS's
-    `layers`)"""
+    """An error for the id of one of the widget's layers where the page expects the layer"""
     ids = {layer["id"] for layer in widget.layers}
     for item in value if isinstance(value, (list, tuple)) else [value]:
         if isinstance(item, str) and item in ids:
@@ -101,6 +102,15 @@ def _refuse_ids(widget: Map, value: Any, key: str) -> None:
                 f"isard: {key}: {item!r} is a layer's id, the layer itself is expected: add it by m.js.add_…, "
                 "which returns it"
             )
+
+
+def refuse_ids_of(widget: Map, method: str, args: Sequence[Any]) -> None:
+    """An error for a call given, in an option `layers`, ids where the map's layers are expected"""
+    if method not in TAKES_LAYERS:
+        return
+    for options in args:
+        if isinstance(options, dict):
+            _refuse_ids(widget, options.get("layers"), "layers")
 
 
 def to_js(widget: Map, value: Any, key: str | None = None) -> Any:

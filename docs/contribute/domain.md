@@ -112,12 +112,13 @@ lives in its trade's `worker/` folder, `cartography/worker/`, `city/worker/`, as
 plumbing (`decoding/`: the tasks' protocol, the page's pool, the worker's runner), the style expressions every layer evaluates
 (`style/`), the helpers (`util/`), the entry points at the root of `src/`. One more folder is the base because it
 belongs to no trade:
-`wasm/`, the bindings the build generates for every module. A file used by several trades goes to the base, or to
-`data/` when it is a format. In Rust, what every trade uses is mostly in crates of its own: the camera and the tiles in
-view (`crates/domain/map/src/camera/`), the reading of what `GeoMap.report` recorded
-(`crates/domain/map/src/report.rs`), and in `crates/technique/graphic-engine/src/` the tiles' loading (`streaming`),
-the raster tiles' pool and its page tables (`renderer/pages`: the ground's imagery, the relief and the draped layers
-share it), the draw list (`renderer/frame`) and picking (`renderer/picking`). In `isard-layers`, the base is
+`generated/`, what the build generates: the classes and options declared in Rust, and every module's bindings (`wasm/`).
+A file used by several trades goes to the base, or to `data/` when it is a format. In Rust, what every trade uses is
+mostly in crates of its own: the camera and the tiles in view (`crates/domain/map/src/camera/`), the reading of what
+`GeoMap.report` recorded (`crates/domain/map/src/report.rs`), and in `crates/technique/graphic-engine/src/` the tiles'
+loading (`streaming`), the raster tiles' pool and its page tables (`renderer/pages`: the ground's imagery, the relief
+and the draped layers share it), the draw list (`renderer/frame`) and picking (`renderer/picking`). In `isard-layers`,
+the base is
 `backdrop` (the sky and the body), `custom` (an application's own layer), `maplibre_style` (the style expressions, the
 known styles), `tile_template` (the URL of a tile from its source's template) and `layered_map` (what assembles the
 trades' layers for a host: it imports them, none imports it).
