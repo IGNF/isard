@@ -17,8 +17,7 @@
     options = "FlowOptions",
     deps = "map: GeoMap",
     engine_add = "addFlow",
-    file = "weather/flow.ts",
-    types = "util/color.ts: Ramp"
+    file = "weather/flow.ts"
 )]
 impl FlowLayer {
     /// Shows the layer or hides it: hidden, it is not drawn, not picked and asks for no new tile; what it holds is kept

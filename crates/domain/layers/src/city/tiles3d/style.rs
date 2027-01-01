@@ -130,6 +130,22 @@ mod tests {
     }
 
     #[test]
+    fn the_page_s_defaults_are_these() {
+        // What the page fills in where an option is left out (`addTiles3d`), written beside each field
+        let declared = include_str!("style.rs");
+        let defaults = Tiles3dStyle::default();
+
+        for (field, default) in [
+            ("max_screen_space_error", defaults.max_screen_space_error),
+            ("opacity", defaults.opacity),
+        ] {
+            let written = format!("default = \"{default}\"))]\n    pub {field}: ");
+
+            assert!(declared.contains(&written), "{written}");
+        }
+    }
+
+    #[test]
     fn an_infinite_error_which_json_writes_null_refines_no_tile() {
         let style = Tiles3dStyle::from_json(r#"{"maxScreenSpaceError":null}"#).unwrap();
 

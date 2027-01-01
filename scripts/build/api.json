@@ -354,7 +354,7 @@
       ]
     },
     "addTiles3d": {
-      "doc": "3D Tiles (b3dm / glb textured meshes, external tilesets) from the URL of a `tileset.json`, in the default style (`setTiles3dStyle`).\n`geoid`: its heights are altitudes (NGF-IGN69; IGN78 in Corsica), each tile raised by the French geoid onto the relief.\n`compress_textures` (default true): its opaque images compressed for the GPU in the workers (BC1 or ETC1, an\neighth of RGBA8's memory). `splats` (`map.addSplats`): the URL is a file of Gaussian splats, not a tileset, placed\nby this JSON of `SplatsOptions`' placing fields (`city::splats::Placement`).\n\nThe tileset is read later: a bad one leaves the layer empty\n\n# Errors\n\n`splats` is not a placement",
+      "doc": "3D Tiles (b3dm / glb textured meshes, external tilesets) from the URL of a `tileset.json`, in the default style until\n`setTiles3dStyle`.\n`geoid`: its heights are altitudes (NGF-IGN69; IGN78 in Corsica), each tile raised by the French geoid onto the relief.\n`compress_textures` (default true): its opaque images compressed for the GPU in the workers (BC1 or ETC1, an\neighth of RGBA8's memory). `splats` (`map.addSplats`): the URL is a file of Gaussian splats, not a tileset, placed\nby this JSON of `SplatsOptions`' placing fields (`city::splats::Placement`).\n\nThe tileset is read later: a bad one leaves the layer empty\n\n# Errors\n\n`splats` is not a placement",
       "params": [
         {
           "name": "url",
@@ -4127,8 +4127,7 @@
         "file": "weather/flow.ts",
         "map_layer": true,
         "method": "addFlow",
-        "options": "FlowOptions",
-        "types": "util/color.ts: Ramp"
+        "options": "FlowOptions"
       },
       "deps": [
         {
