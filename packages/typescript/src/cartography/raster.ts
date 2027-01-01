@@ -21,14 +21,6 @@ import { timeMs } from '../util/time.ts';
 import { isArchiveUrl } from './archives.ts';
 import { cogGrid } from './cog-grid.ts';
 
-/** Where a raster's tiles come from besides its URL: the page's loader giving them (none: the engine fetches the URL's
- * template, planning a grid's tiles itself), its zooms (none: those of the engine's grid) */
-interface RasterSource {
-  loader: RasterOptions['loader'];
-  minZoom: number | undefined;
-  maxZoom: number | undefined;
-}
-
 /** @internal Where a raster's tiles come from at the time shown, as the engine takes it (`addRaster`,
  * `setRasterSource`): its URL's template, the time it shows (`{time}`, filled by the engine) */
 export interface EngineSource {
@@ -59,7 +51,7 @@ const maskLayer = ({ vectorTiles, layer, filter }: VectorTilesMask): VectorLayer
 const samePolygons = (a: VectorTilesMask, b: VectorTilesMask): boolean =>
   a.vectorTiles === b.vectorTiles && a.layer === b.layer && JSON.stringify(a.filter) === JSON.stringify(b.filter);
 
-/** Numbers the engine takes for each matrix of a grid (`PageGrid`, the page's raster host): resolution, its
+/** Numbers the engine takes for each matrix of a grid (`BrowserGrid`, the engine's browser host): resolution, its
  * height, origin x and y, tile width and height, matrix width and height (infinite: unbounded), limits (NaN: none) */
 const GRID_NUMBERS = 12;
 
@@ -116,21 +108,17 @@ const matrixNumbers = ({ matrices }: TileMatrixSet): { ids: string[]; numbers: F
   return { ids: matrices.map((m) => m.id), numbers };
 };
 
-/** Where a raster's tiles come from */
-const sourceOf = (options: RasterOptions): RasterSource => {
-  const { grid = 'mercator', loader } = options;
-
-  // Another grid: planned by the engine, which sets its zooms where they are not given
-  if (grid === 'equirectangular') {
-    if (loader) throw new Error("isard: a raster's loader gives Web Mercator tiles: not with grid 'equirectangular'");
-
-    // `minZoom` and `maxZoom` are levels of the source: its level n has the pixel size of Mercator level n + 1 at the
-    // equator
-    return { loader: undefined, minZoom: (options.minZoom ?? 0) + 1, maxZoom: (options.maxZoom ?? 19) + 1 };
-  }
-
-  return { loader, minZoom: options.minZoom, maxZoom: options.maxZoom };
-};
+/** The zooms of a raster's tiles as the engine takes them, undefined for those of its grid. With 'equirectangular',
+ * `minZoom` and `maxZoom` are levels of the source: its level n has the pixel size of Mercator level n + 1 at the
+ * equator */
+const engineZooms = ({
+  grid,
+  minZoom,
+  maxZoom,
+}: RasterOptions): { minZ: number | undefined; maxZ: number | undefined } =>
+  grid === 'equirectangular'
+    ? { minZ: (minZoom ?? 0) + 1, maxZ: (maxZoom ?? 19) + 1 }
+    : { minZ: minZoom, maxZ: maxZoom };
 
 /** The raster layer's base: its source at the time shown, its settings read from the generated class */
 export abstract class RasterLayerBase extends Layer {
@@ -138,7 +126,6 @@ export abstract class RasterLayerBase extends Layer {
   #shown: string | undefined;
   /** The layer drawing the polygons of its mask when it is a vector tiles', and that mask */
   #cut: { layer: VectorLayer; mask: VectorTilesMask } | undefined;
-  readonly #source: RasterSource;
 
   /** @internal */
   constructor(
@@ -146,7 +133,9 @@ export abstract class RasterLayerBase extends Layer {
     private readonly options: RasterOptions,
   ) {
     super(map);
-    this.#source = sourceOf(options);
+    if (options.grid === 'equirectangular' && options.loader) {
+      throw new Error("isard: a raster's loader gives Web Mercator tiles: not with grid 'equirectangular'");
+    }
     if (options.time) this.whenRemoved.push(map.clock.watch(() => this.timeChanged()));
   }
 
@@ -221,11 +210,10 @@ export abstract class RasterLayerBase extends Layer {
   /** @internal What the engine's `addRaster` takes, at the time shown */
   protected engineValues() {
     const { opacity, saturation } = this.getStyle();
-    const { size, ground = true, blankTiles } = this.options;
+    const { loader, size, ground = true, blankTiles } = this.options;
 
     this.#shown = this.timeKey();
 
-    const { loader, minZoom, maxZoom } = this.#source;
     // Three numbers each: byte length, then the high and low words of the FNV-1a 64
     const blank = blankTiles?.flatMap(({ bytes, fnv1a }) => {
       const hash = BigInt(`0x${fnv1a}`);
@@ -235,9 +223,8 @@ export abstract class RasterLayerBase extends Layer {
 
     return {
       ...this.engineSource(),
+      ...engineZooms(this.options),
       loader,
-      minZ: minZoom,
-      maxZ: maxZoom,
       grid: engineGrid(this.options),
       opacity,
       saturation,
