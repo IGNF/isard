@@ -35,14 +35,21 @@ describe('events', () => {
     expect(() => on('click', 'my-layer', () => {})).toThrow('needs a function');
   });
 
-  test('a canvas without a size (its container hidden) is given one pixel, which the GPU takes', async () => {
+  test('a canvas without a size (its container hidden) is given one CSS pixel, which the GPU takes', async () => {
     const { map } = await create();
     const canvas = canvasOf(map);
 
-    canvas.clientWidth = 0;
-    canvas.clientHeight = 0;
-    (map as unknown as { resize(): void }).resize();
-    expect([canvas.width, canvas.height]).toEqual([1, 1]);
+    const resize = (width: number, height: number) => {
+      canvas.clientWidth = width;
+      canvas.clientHeight = height;
+      (map as unknown as { resize(): void }).resize();
+
+      return [canvas.width, canvas.height];
+    };
+
+    // At the page's pixel ratio of 2, the engine's own size, or its depth and its color would not match
+    expect(resize(0, 0)).toEqual([2, 2]);
+    expect(resize(300, 0)).toEqual([600, 2]);
   });
 
   test('a listener that throws is reported and does not stop the others', async () => {

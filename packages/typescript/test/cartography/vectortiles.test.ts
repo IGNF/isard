@@ -261,6 +261,34 @@ describe('vectors', () => {
     answer(1, { vectors: cut(1) });
     await flush();
     expect(state.loading).toBe(0);
+
+    // A tile given up, or failed, holds it no longer
+    start(2, 2, 1, 2);
+    start(3, 2, 2, 2);
+    expect(state.loading).toBe(2);
+    await flush();
+    state.host?.cancel('vectors', 2);
+    await flush();
+    answer(3, { error: 'no tile' });
+    await flush();
+    expect(state.loading).toBe(0);
+  });
+
+  test('vector tiles removed while their style downloads, or whose style is refused, hold the map no longer', async () => {
+    const { tiles, state } = harness();
+
+    tiles.remove();
+    await Promise.resolve().then(() => undefined);
+    expect(state.loading).toBe(0);
+
+    const warn = spyOn(console, 'warn').mockImplementation(() => undefined);
+    const other = harness();
+    const refused = new VectorTiles(other.map as unknown as GeoMap, { style: {} as Style });
+
+    await refused.ready.catch(() => undefined);
+    await other.flush();
+    expect(other.state.loading).toBe(0);
+    warn.mockRestore();
   });
 
   test('the tiles the engine asks for: cut by the workers, uploaded under its keys; restyled without cutting them again', async () => {

@@ -1364,9 +1364,10 @@ export class GeoMap extends GeoMapApi {
   }
 
   /**
-   * @internal Work the map waits on before it is idle (the vector tiles cut in the workers, uploaded over frames): the
-   * engine knows only the tiles it holds, not those coming (an engine made anew holds none until the workers cut them
-   * again from their cache, no request on the network meanwhile); a frame once it is done, to tell
+   * @internal Work the map waits on before it is idle (a vector style and its sprites downloaded, the vector tiles cut
+   * in the workers, uploaded over frames): the engine knows only the tiles it holds, not those coming (an engine made
+   * anew holds none until the workers cut them again from their cache, no request on the network meanwhile); a frame
+   * once it is done, to tell
    */
   track<T>(work: Promise<T>): Promise<T> {
     this.#working += 1;
@@ -1594,9 +1595,9 @@ export class GeoMap extends GeoMapApi {
     const { clientWidth: width, clientHeight: height } = this.canvas;
     const ratio = Math.min(window.devicePixelRatio || 1, this.quality.pixelRatio);
 
-    // A container not shown yet has no size, and the GPU refuses a canvas of none
-    this.canvas.width = Math.max(1, Math.round(width * ratio));
-    this.canvas.height = Math.max(1, Math.round(height * ratio));
+    // A container not shown yet has no size, and the GPU refuses a canvas of none: one CSS pixel, as `Engine.resize`
+    this.canvas.width = Math.round(Math.max(1, width) * ratio);
+    this.canvas.height = Math.round(Math.max(1, height) * ratio);
     this.engine.resize(width, height, ratio);
 
     return { width, height };

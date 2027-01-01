@@ -23,7 +23,7 @@ export interface FrameHost {
   lost(): boolean;
   /** The pointer or the keys are moving the camera: no 'moveend' yet */
   interacting(): boolean;
-  /** Work the page waits on for what it draws (the vector tiles cut in the workers, uploaded over frames): not idle */
+  /** Work the page waits on for what it draws (a vector style, the vector tiles cut in the workers): not idle */
   working(): boolean;
   /** A frame starts, at the page's time `now`; the frame before took `pageMs` on the main thread */
   starting(now: number, pageMs: number): void;

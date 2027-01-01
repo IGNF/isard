@@ -88,7 +88,7 @@ export class VectorTiles {
     this.attribution = options.attribution ?? styleAttribution(style);
 
     // The map is not idle while it downloads: the engine, without a style, asks for no tile yet
-    const loaded = map.track(loadVectorStyle(style, options.flatBuildings ?? false));
+    const loaded = this.trackUntilRemoved(loadVectorStyle(style, options.flatBuildings ?? false));
 
     this.ready = loaded.then(({ engineStyle: _, ...said }) => said);
     // Reported once here; `ready`, the raster tiles and the labels fail with it
@@ -125,6 +125,21 @@ export class VectorTiles {
     };
   }
 
+  /** `work` counted among what the map is loading, until it is done or these vector tiles are removed: the download goes
+   * on, and the map drawn without them does not wait for it */
+  private trackUntilRemoved<T>(work: Promise<T>): Promise<T> {
+    const removed = new Promise<void>((resolve) => {
+      const done = () => this.cleanup.delete(resolve);
+
+      this.cleanup.add(resolve);
+      work.then(done, done);
+    });
+
+    void this.map.track(Promise.race([work, removed]));
+
+    return work;
+  }
+
   /** The style's sprites loaded, for the fill patterns and the icons, and given to the map's icons */
   private sprites: Promise<void> | undefined;
   /** One of the sprites failed: they are asked for again by the next layer */
@@ -135,7 +150,7 @@ export class VectorTiles {
   private addSprites(): Promise<void> {
     if (!this.sprites || this.spritesMissing) {
       this.spritesMissing = false;
-      this.sprites = this.map.track(this.loadSprites());
+      this.sprites = this.trackUntilRemoved(this.loadSprites());
     }
 
     return this.sprites;
