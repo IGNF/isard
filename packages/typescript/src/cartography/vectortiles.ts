@@ -99,6 +99,8 @@ export interface VectorTilesContext {
   /** The style's sprites loaded and given to the map's icons (under `iconPrefix`), once: the engine cuts the labels'
    * icons and the fills' patterns from them */
   addSprites(): Promise<void>;
+  /** `work` counted among what the map is loading (`GeoMap.track`), until it is done or this is destroyed */
+  trackUntilRemoved<T>(work: Promise<T>): Promise<T>;
   /** Calls `stop` when it is destroyed or the layer removed, once */
   stopWith(layer: Layer, stop: () => void): void;
 }
@@ -227,6 +229,7 @@ export class VectorTiles {
       runTileTask: (asked, signal, affinity) => this.runTileTask(asked, signal, affinity),
       broadcastPlacementLayers: (select) => this.broadcastPlacementLayers(select),
       addSprites: () => this.addSprites(),
+      trackUntilRemoved: (work) => this.trackUntilRemoved(work),
       stopWith: (layer, stop) => {
         this.stopWith(layer, stop);
       },

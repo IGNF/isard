@@ -50,6 +50,16 @@ describe('events', () => {
     // At the page's pixel ratio of 2, the engine's own size, or its depth and its color would not match
     expect(resize(0, 0)).toEqual([2, 2]);
     expect(resize(300, 0)).toEqual([600, 2]);
+
+    const ratio = window.devicePixelRatio;
+
+    // A page zoomed out: less than half a pixel is one still
+    window.devicePixelRatio = 0.25;
+    try {
+      expect(resize(0, 0)).toEqual([1, 1]);
+    } finally {
+      window.devicePixelRatio = ratio;
+    }
   });
 
   test('a listener that throws is reported and does not stop the others', async () => {

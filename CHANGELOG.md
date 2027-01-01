@@ -432,9 +432,6 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   stayed at the height of buildings no longer shown.
 - The visibility, the opacity, the zooms and the filter of lines, circles, fills and volumes change without calling the
   functions of their style again for each feature.
-- The page's own requests (a WFS followed, glyphs, services, files) fail when a server stays silent for 30 seconds,
-  as the native client's. A request waiting for a free connection to a server that answers others does not.
-
 - The npm package's generated files are under `dist/generated/` (`dist/wasm/*` is `dist/generated/wasm/*`). The entry
   points, the `.wasm` files and the workers keep their URLs: only a page that loads an inner file by its URL changes.
 - Setting a vector tile layer's constant opacity, its translation or an unchanged value no longer computes the tiles'
@@ -594,9 +591,13 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - `followWfs` no longer tells a tile with nothing there (404, 410, 204) as an error.
 - A point cloud's or a tileset's URL refused by `setAllowedOrigins` is told once, by the rule itself, no longer by the
   layer too; a Virtual Point Cloud that cannot be read is told with its URL.
+- The page's own requests (a WFS followed, glyphs, services, files) fail when a server stays silent for 30 seconds,
+  as the native client's. A request waiting for a free connection to a server that answers others does not.
+- The files of a vector basemap's style (the style, a TileJSON, a sprite) fail after 30 seconds without an answer, or two
+  minutes in all.
 - Over relief, a tile whose ground is known to stand out of view is no longer downloaded: the selection took the sea's
   level as the lowest ground under every tile, and a view of a plateau or a summit asked for tiles past its horizon and
-  beside the screen. The same picture of a building at 1,470 m takes 244 requests instead of 434.
+  beside the screen. The same picture of a building at 1,470 m takes about 250 requests instead of 434.
 
 ### Fixed
 
@@ -1220,9 +1221,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - A layer whose first style is refused is not left drawn, and a refused `setStyle` leaves the style as it was, in a
   hidden page too, where it was accepted and failed at the next frame. An error in what waits for a frame no longer
   stops that frame.
-- `idle` and a layer's `ready` wait for a vector basemap, and any `VectorTiles`, to be there: its style, its sprites and
-  its first tiles. They came before the first tile was asked for.
 - A map made in a container not shown yet (`display: none`) no longer gives WebGPU errors until it is shown.
+- `idle` and a layer's `ready` wait for a vector basemap, and any `VectorTiles`, to be there: its style, its sprites and
+  its first tiles. They came before the first tile was asked for. Removed meanwhile, it holds them no longer.
 
 ## [2.38.1] - 2026-11-23
 

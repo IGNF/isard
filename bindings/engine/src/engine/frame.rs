@@ -51,11 +51,10 @@ impl ViewHost for Engine {
 
     fn size(&self) -> (u32, u32) {
         let camera = &self.map_view.layered.map.nav.camera;
+        // One at least, as the page's canvas (`GeoMap.sizeCanvas`)
+        let pixels = |size: f64| (size * self.map_view.pixel_ratio).round().max(1.0) as u32;
 
-        (
-            (camera.width * self.map_view.pixel_ratio).round() as u32,
-            (camera.height * self.map_view.pixel_ratio).round() as u32,
-        )
+        (pixels(camera.width), pixels(camera.height))
     }
 
     /// The flows' particles, stepped while they play

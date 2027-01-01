@@ -67,8 +67,8 @@ export class BasemapLabels {
    * meanwhile (as MapLibre's waits for the style's sprite) */
   refresh(): void {
     if (this.context.destroyed()) return;
-    this.context.map
-      .track(this.update())
+    this.context
+      .trackUntilRemoved(this.update())
       // Reported where the style or the vector layer fails
       .catch(() => undefined)
       .finally(() => this.releaseHost());

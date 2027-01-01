@@ -49,9 +49,11 @@ git clone git@github.com:IGNF/isard.git
 cd isard
 bun install
 bun run setup:git           # once: lets git merge CHANGELOG.md entry by entry
-bun run build               # everything: the engine, the package, the examples
-bun scripts/dev/serve.ts    # http://127.0.0.1:5180/examples/
+bun run dev                 # builds, then serves http://127.0.0.1:5180/examples/ and follows your changes
 ```
+
+The first start takes about ten minutes: every crate is compiled. After that, a change is on the page in some ten
+seconds: reload it. `dev` is enough for everything on this page, the tests included.
 
 The build needs `wasm-bindgen-cli`. If it is missing or has another version, the build stops at its start and prints the
 command that installs the right one.
@@ -72,12 +74,13 @@ While you work, run one test rather than all of them:
 
 ```sh
 cargo test -p isard-geodesy mgrs                                    # Rust: needs no build before
-bun test packages/typescript/test/data/circle-layer.test.ts         # TypeScript: needs one build before
+bun test packages/typescript/test/data/circle-layer.test.ts         # TypeScript: needs one build before (`dev`'s is)
 ```
 
 ## One change, followed to the screen
 
-Circles have a sharp edge. We make the edge soft by default, and follow the value until it reaches a pixel.
+Circles have a sharp edge. We make the edge soft by default, and follow the value until it reaches a pixel. Leave
+`bun run dev` running in another terminal.
 
 **1. The declaration.** In `crates/domain/layers/src/feature_layers/api.rs`, find `pub blur` in `CircleStyle`:
 
@@ -88,8 +91,9 @@ pub blur: f64,
 
 Write `default = "0.5"`. This file is never compiled: a generator reads it to write the public API.
 
-**2. The generated class.** Run `bun run api`. In `packages/typescript/src/generated/data/features.ts`, the function
-`circleStyle` now has `blur: 0.5`, and `CircleLayer.applyExtra` calls `engine.setCircleBlur(id, this.style.blur)`.
+**2. The generated class.** `dev` generates it again as you save; without `dev`, run `bun run api`. In
+`packages/typescript/src/generated/data/features.ts`, the function `circleStyle` now has `blur: 0.5`, and
+`CircleLayer.applyExtra` calls `engine.setCircleBlur(id, this.style.blur)`.
 
 **3. The page's side.** The generated classes of these layers extend `FeatureLayerBase`, written by hand in
 `packages/typescript/src/data/features.ts`. Its method `sendStyle` sends the style to the engine and calls `applyExtra`.
@@ -103,8 +107,8 @@ the circles in view, adds them to its draw list and writes `blur` in the buffer 
 **6. The shader.** In `crates/technique/graphic-engine/src/shaders/layers/features/circles.wgsl`, `circle_blur` reads the
 value, and `fragment` computes the opacity of the edge from it with `smoothstep`.
 
-**See it.** Run `bun run build`, serve, and open `http://127.0.0.1:5180/examples/geopackage/`: the red circles of the
-forts have a soft edge.
+**See it.** Open `http://127.0.0.1:5180/examples/geopackage/`, or reload it: the red circles of the forts look smaller, and
+their thin white ring is gone. Both are in the edge, which now fades out.
 
 **Test it.** Run the test of `circle-layer.test.ts` above. "sharp by default" fails, because it expects 0. For a change you
 keep, you would update this test, the default in the comment above `blur`, and `docs/layers/features.md`.
@@ -115,6 +119,8 @@ keep, you would update this test, the default in the comment above `blur`, and `
 git restore crates/domain/layers/src/feature_layers/api.rs scripts/build/api.json
 bun run api
 ```
+
+With `dev` running, reload the page: the circles are sharp again.
 
 `scripts/build/api.json` is what the generator read. It is in git so that a review shows each change of the public API.
 
