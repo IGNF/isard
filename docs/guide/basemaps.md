@@ -124,7 +124,7 @@ const city = tiles.vectors({ layers: (l) => l.type === 'fill-extrusion' || isStr
 ```
 They stay sharp at any zoom and pitch, are restyled without
 cutting the tiles again (`setPaintProperty`, `setLayoutProperty`; the visibility, the dashes and a color the same
-for every feature at once, the other
+for every feature at once, unless the layer has a pattern, an outline color or an opacity per feature; the other
 properties evaluated again in the workers), and a feature picked gives its properties and its style layer. Its tiles
 follow the view, chosen again in each frame where it moved, coarser far away in a tilted view,
 those leaving it kept until their replacements are there.

@@ -280,7 +280,6 @@ impl<T: ViewHost> ViewFrame<'_, T> {
     /// then, within the same time, the layers holding a queue of their own (the relief, the raster layers, the 3D Tiles)
     pub fn upload(&mut self) {
         let layers_host = self.layers_host();
-        let now = self.host.now();
         let (map_view, backend, _) = self.host.parts();
         let gpu = backend.memory();
 
@@ -291,7 +290,11 @@ impl<T: ViewHost> ViewFrame<'_, T> {
         // The clock itself, read again after each tile: the frame's steps take their time from the host
         // (`ViewHost::now`)
         upload_until(until, T::Raster::now, || map_view.upload_next(gpu, &layers_host));
-        map_view.layered.map.upload(gpu, now);
+
+        let now = self.host.now();
+        let (map_view, backend, _) = self.host.parts();
+
+        map_view.layered.map.upload(backend.memory(), now);
     }
 
     /// Places the labels, under a time budget while the camera moves (`PLACE_STEP_MS`)

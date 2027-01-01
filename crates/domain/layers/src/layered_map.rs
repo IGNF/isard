@@ -10,7 +10,7 @@ pub mod effects;
 pub mod feature_tables;
 pub mod frame;
 pub mod host;
-pub mod measure;
+pub mod probes_and_picking;
 pub mod view;
 
 use crate::relief::layer::ReliefLayer;

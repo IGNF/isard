@@ -1114,6 +1114,24 @@ mod tests {
     use isard_rhi::memory::Numbers;
 
     #[test]
+    fn a_shared_color_says_alone_whether_its_sublayer_is_translucent() {
+        let translucent = |color: Option<[f32; 4]>, in_a_tile: bool| {
+            let rule = LayerRule {
+                color,
+                ..LayerRule::new(Kind::Fill)
+            };
+
+            shown_translucent(&[rule.at(10.0)], &[in_a_tile]).collect::<Vec<_>>()
+        };
+
+        // The tiles keep the colors they were styled with: theirs are read only where each feature has its own
+        assert_eq!(translucent(Some([1.0, 0.0, 0.0, 0.5]), false), [(true, true)]);
+        assert_eq!(translucent(Some([1.0, 0.0, 0.0, 1.0]), true), [(true, false)]);
+        assert_eq!(translucent(None, true), [(true, true)]);
+        assert_eq!(translucent(None, false), [(true, false)]);
+    }
+
+    #[test]
     fn a_style_with_buildings_is_solid_where_it_draws_them() {
         let mut layer = VectorLayer::new(&Numbers::default());
 

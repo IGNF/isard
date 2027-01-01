@@ -22,8 +22,8 @@ pub enum Restyle {
     /// follows at each frame: the tiles stay as they are
     Rules,
     /// Their features' styles evaluated again, tile by tile, their geometry kept: a color that depends on the feature or
-    /// follows the zoom, a width (written per feature whether it depends on it or not). A shared color changed, then given
-    /// by the features: until its styles come, a tile shows the one it was styled with last, as MapLibre's
+    /// follows the zoom, a width (written per feature whether it depends on it or not). A shared color changed, then no
+    /// longer shared (given by the features, a pattern or an outline set, which cuts the tiles): until they come back, a tile shows the one it was styled with last, as MapLibre's
     /// (`ConstantBinder`: the value at the tile's creation)
     Styles,
     /// The tiles cut again: an outline added or taken away, or another filter, is features more or less in each
@@ -64,7 +64,7 @@ pub struct VectorTileLayer {
     /// How its buildings' roofs are made
     roofs: RoofMode,
     /// Its tiles' labels, if it has some (`with_labels`)
-    pub(super) labels: Option<String>,
+    labels: Option<String>,
 }
 
 impl VectorTileLayer {
@@ -182,6 +182,11 @@ impl VectorTileLayer {
         rules(&self.layers, &self.lit)
     }
 
+    /// Its tiles' labels (`with_labels`) replaced by `labels`; whether it had some
+    pub fn replace_labels(&mut self, labels: String) -> bool {
+        self.labels.replace(labels).is_some()
+    }
+
     /// The style its tiles are cut under, as broadcast to their tasks (`TaskStyle::to_json`)
     #[must_use]
     pub fn task_style(&self) -> String {
@@ -225,7 +230,8 @@ impl VectorTileLayer {
 
         let restyled = with(layer, group.key(), properties);
         // A color the same for all the features, before and after, is in its rule too
-        let own_color = [&*layer, &restyled].map(|layer| rule(layer, false).is_some_and(|rule| rule.color.is_some()));
+        let shared_color =
+            [&*layer, &restyled].map(|layer| rule(layer, false).is_some_and(|rule| rule.color.is_some()));
 
         *layer = restyled;
 
@@ -237,7 +243,7 @@ impl VectorTileLayer {
             }
             (Group::Paint, _) if own_opacity && reads_feature == [false, false] => Restyle::Rules,
             (Group::Paint, name)
-                if name.ends_with("-color") && !name.contains("stroke") && own_color == [true, true] =>
+                if name.ends_with("-color") && !name.contains("stroke") && shared_color == [true, true] =>
             {
                 Restyle::Rules
             }

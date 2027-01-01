@@ -427,7 +427,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 ### Changed
 
 - The color of a vector style's layer, when it is the same for all its features at every zoom, changes at the next frame:
-  one value sent to the GPU, its tiles no longer styled again.
+  one value sent to the GPU, its tiles no longer styled again. They still are for a layer with a pattern, a
+  `fill-outline-color` or an opacity per feature; such a property set after a change of color shows the former color
+  until its tiles come back.
 - Hiding a whole vector layer (`setVisible(false)`) brings its basemap's labels down from the roofs to the ground; they
   stayed at the height of buildings no longer shown.
 - The visibility, the opacity, the zooms and the filter of lines, circles, fills and volumes change without calling the

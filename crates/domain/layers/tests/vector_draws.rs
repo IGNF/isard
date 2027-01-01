@@ -9,7 +9,7 @@ mod common;
 
 use common::{gunzipped, root};
 use isard_data::style::layer::{Kind, LayerAtZoom, LayerRule};
-use isard_graphic_engine::renderer::draw::DrawList;
+use isard_graphic_engine::renderer::draw::{DrawList, Material};
 use isard_graphic_engine::renderer::tiles::{self, UploadedTile};
 use isard_layers::city::RoofMode;
 use isard_layers::city::extrusion::Roofs;
@@ -99,14 +99,18 @@ fn draws(layer: &mut Layer, zoom: f64, in_view: &[(bool, bool, bool)]) -> Json {
         tile.shown = in_view[k];
     }
 
-    // As the scene's layer works them out: a translucent color too (a feature's at either end of its tile's zooms)
+    // As the layer works them out (`drawn::shown_translucent`): a translucent color too, the sublayer's or its features'
     let shows: Vec<(bool, bool)> = at
         .iter()
         .enumerate()
         .map(|(s, at)| {
             let translucent = at.shows
                 && matches!(at.kind, Kind::Line | Kind::Fill | Kind::Extrusion)
-                && (at.opacity < 1.0 || layer.tiles.iter().any(|t| t.translucent(s)));
+                && (at.opacity < 1.0
+                    || at.color.map_or_else(
+                        || layer.tiles.iter().any(|t| t.translucent(s)),
+                        |[.., alpha]| alpha < 1.0,
+                    ));
 
             (at.shows, translucent)
         })
@@ -117,6 +121,7 @@ fn draws(layer: &mut Layer, zoom: f64, in_view: &[(bool, bool, bool)]) -> Json {
         let (mut list, mut parts) = (DrawList::default(), Vec::new());
 
         tiles::list_draws((&mut list, &mut parts), (&at, &shows), &tiles_drawn, into);
+        each_fill_in_its_color(&list, &at, &layer.tiles);
 
         let listed: Vec<Json> = list
             .draws()
@@ -146,6 +151,29 @@ fn draws(layer: &mut Layer, zoom: f64, in_view: &[(bool, bool, bool)]) -> Json {
     });
 
     json!({ "frame": frame, "page": page })
+}
+
+/// Checks that the sublayers whose fills one draw of `list` holds are of the color of that draw's own sublayer: a draw
+/// reads one color for all of them (`FeatureUniforms::with_layer_color`)
+fn each_fill_in_its_color(list: &DrawList, at: &[LayerAtZoom], tiles: &[Tile]) {
+    for draw in list.draws() {
+        if !matches!(draw.material, Material::TileFills { .. }) {
+            continue;
+        }
+
+        let tile = tiles[draw.mesh.0 as usize].drawn(draw.mesh.0);
+        let own = at[draw.bindings.0 as usize / 2].color;
+
+        for span in list.spans(draw) {
+            for (s, at) in at.iter().enumerate() {
+                let (first, end) = tile.uploaded.sublayer_fills(s);
+
+                if first < end && span.first <= first && end <= span.end {
+                    assert_eq!(at.color, own, "sublayer {s} drawn in another's color");
+                }
+            }
+        }
+    }
 }
 
 /// The draw lists of the characterization's cases, by name

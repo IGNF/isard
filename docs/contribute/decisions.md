@@ -164,7 +164,7 @@ call per node), modelled on cesium-native's
 ## The frame
 
 The engine orders the work of a frame, and draws a frame only when something asks for one. One frame function
-(`frame` in `crates/technique/graphic-engine/src/renderer/frame.rs`) runs its steps in this order, on every host:
+(`ViewFrame::run` in `crates/domain/layers/src/layered_map/frame.rs`) runs its steps in this order, on every host:
 
 1. take the results of the tasks that finished;
 2. apply the changes the map signalled;

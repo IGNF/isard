@@ -4,8 +4,8 @@
 //! copy of the camera's depth, the labels' placement, the probes).
 //!
 //! What each step of the frame does to the map is written here; `super::frame::ViewFrame::run` calls them in their
-//! order, a host adding what is its own (the
-//! page's effects and its own WebGPU layers, the application's window) through `super::frame::ViewHost`.
+//! order, a host adding what is its own (the page's effects and its own WebGPU layers, the application's window)
+//! through `super::frame::ViewHost`.
 
 use super::LayeredMap;
 use super::host::LayersHost;
