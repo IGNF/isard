@@ -310,7 +310,7 @@ time: The features shown at the map's time only, by the dates of their propertie
 ramp: Colors of the values given by `set_values`: a feature with a value takes its color here, the others keep
     theirs
 
-### `add_flow(options=unset, fields=unset, time=unset, clock=unset, particles=unset, trail=unset, playing=unset, colors=unset, width=unset, opacity=unset, height=unset, speed=unset, density=unset, visible=unset, then=None, **more)`
+### `add_flow(options=unset, fields=unset, time=unset, clock=unset, particles=unset, trail=unset, playing=unset, visible=unset, colors=unset, width=unset, opacity=unset, height=unset, speed=unset, density=unset, then=None, **more)`
 
 Particles carried by a field of velocities (a wind's, a current's east and north components on a grid of
 longitudes and latitudes, m/s), their trails drawn on the globe and the relief, animated and colored
@@ -323,6 +323,7 @@ clock: The fields mixed at the map's time (`GeoMap.setTime`, `play`), following 
 particles: Particles moving, rounded up to a multiple of 4096 (default 16384)
 trail: Positions of a trail, one each 60th of a second (default 24): longer trails, more to draw
 playing: Moving from the start (default true); `set_playing` and `step` after
+visible: Shown (default true); `set_visible` after
 colors: The colors of the speeds (m/s), linear between them, up to 8 (default from calm blue to storm red)
 width: Width of a trail, CSS pixels (default 1.5)
 opacity: 0 to 1 (default 0.9)
@@ -330,7 +331,6 @@ height: Metres over the ground (default 0)
 speed: Speed on screen: pixels a second for 10 m/s, whatever the zoom (default 60)
 density: Particles moving for each 100 × 100 CSS pixels of the view, the screen as dense at any zoom (default
     60; at most `particles`)
-visible: Shown (default true); `set_visible` after
 
 ### `add_ground(options=unset, code=unset, anchor=unset, bounds=unset, textures=unset, uniforms=unset, visible=unset, then=None, **more)`
 
@@ -609,20 +609,12 @@ density: Particles moving for each 100 × 100 CSS pixels of the view, the screen
     60; at most `particles`)
 visible: Shown (default true); `set_visible` after
 
-### `add_tiles3d(url, max_screen_space_error=unset, opacity=unset, point_size=unset, color=unset, feature_color=unset, time=unset, geoid=unset, facades=unset, compress_textures=unset, drape=unset, visible=unset, **more)`
+### `add_tiles3d(url, geoid=unset, facades=unset, compress_textures=unset, drape=unset, visible=unset, max_screen_space_error=unset, opacity=unset, point_size=unset, color=unset, feature_color=unset, time=unset, **more)`
 
 Textured meshes in 3D Tiles (photogrammetry, buildings), drawn with depth over the basemap
 
 url: URL of a `tileset.json` (3D Tiles 1.0 b3dm, i3dm, cmpt and pnts, 1.1 glb meshes and points, external
     tilesets), relative to the page
-max_screen_space_error: Screen-space error (CSS pixels) above which a tile is refined: 16 by default, lower is
-    finer and heavier
-opacity: 1 by default
-point_size: Size of the points of point cloud tiles (`.pnts`, glTF points), CSS pixels: 2 by default
-color: A CSS color multiplying the textures of the meshes, the color of the untextured ones (buildings without
-    textures are light grey without it); none by default
-feature_color: Each feature's color from its properties, in place of `color` (`Tiles3dStyle.featureColor`)
-time: Its features shown at the map's time only, by the dates of their properties (`Tiles3dStyle.time`)
 geoid: Its heights are altitudes above the geoid (NGF-IGN69; IGN78 in Corsica), as the IGN's Bâtiments 3D,
     rather than above the ellipsoid (3D Tiles as specified): each tile raised by the French geoid, onto the
     IGN relief (default false)
@@ -633,6 +625,18 @@ compress_textures: Its opaque JPEG and PNG textures (a photomesh's) compressed f
     exactly as decoded)
 drape: A raster layer draped on its meshes (`set_drape`): an ortho or a solar potential on the roofs
 visible: Shown (default true); `set_visible` after
+max_screen_space_error: Screen-space error (CSS pixels) above which a tile is refined: 16 by default, lower is
+    finer and heavier
+opacity: Opacity of the layer, 0 to 1 (default 1)
+point_size: Size of the points of point cloud tiles (`.pnts`, glTF points), CSS pixels: 2 by default
+color: A CSS color multiplying the textures of the meshes, the color of the untextured ones (buildings without
+    textures are light grey without it); none by default
+feature_color: Each feature's color from its properties (a building's height, its use: a thematic map), in
+    place of `color`: a CSS color, or undefined for the layer's. Asked once for each feature of a tile, when
+    the tile is first drawn, and again for every tile when it changes (in React, keep the same function from
+    one render to the next)
+time: Its features shown at the map's time only, by the dates of their properties (default all, whatever the
+    time): the buildings of a city as it grew
 
 ### `add_splats(options=unset, url=unset, position=unset, heading=unset, scale=unset, up=unset, radius=unset, opacity=unset, visible=unset, then=None, **more)`
 

@@ -13,7 +13,8 @@ use isard_layers::city::tiles3d::layer::FeatureColors;
 use isard_layers::city::tiles3d::layer::{Tiles3dHost, Tiles3dLayer, Tiles3dOptions};
 #[cfg(target_arch = "wasm32")]
 use isard_layers::city::tiles3d::metadata::Properties;
-use isard_map::time::feature_time::FeatureTime;
+#[cfg(target_arch = "wasm32")]
+use isard_layers::city::tiles3d::style::Tiles3dStyle;
 use std::rc::Rc;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsCast;
@@ -82,8 +83,8 @@ impl Engine {
         ])
     }
 
-    /// 3D Tiles (b3dm / glb textured meshes, external tilesets) from the URL of a `tileset.json`. `max_error`:
-    /// screen-space error (CSS pixels) above which a tile is refined; 16 is the usual value, lower is finer.
+    /// 3D Tiles (b3dm / glb textured meshes, external tilesets) from the URL of a `tileset.json`, in the default style until
+    /// `setTiles3dStyle`.
     /// `geoid`: its heights are altitudes (NGF-IGN69; IGN78 in Corsica), each tile raised by the French geoid onto the relief.
     /// `compress_textures` (default true): its opaque images compressed for the GPU in the workers (BC1 or ETC1, an
     /// eighth of RGBA8's memory). `splats` (`map.addSplats`): the URL is a file of Gaussian splats, not a tileset, placed
@@ -98,7 +99,6 @@ impl Engine {
     pub fn add_tiles3d(
         &mut self,
         url: String,
-        max_error: f64,
         geoid: Option<bool>,
         compress_textures: Option<bool>,
         splats: Option<String>,
@@ -109,7 +109,6 @@ impl Engine {
             .map_err(|e| crate::host::Error::from(format!("isard: addSplats: {e}")))?;
         let options = Tiles3dOptions {
             url,
-            max_error,
             geoid: geoid.unwrap_or(false),
             compress_textures: compress_textures.unwrap_or(true),
             splats: placement,
@@ -140,18 +139,22 @@ impl Engine {
         Ok(self.add_layer(Box::new(layer)))
     }
 
-    /// Screen-space error threshold, opacity, size of the points (CSS pixels, 2 if not given) and color (RGB 0-1, empty
-    /// for none: it tints the textures and colors the untextured meshes) of a 3D Tiles layer
+    /// The style of a 3D Tiles layer: the page's `Tiles3dStyle`, read as JSON but for its `featureColor`, a function
+    /// (`setTiles3dFeatureColors`)
+    ///
+    /// # Errors
+    ///
+    /// Throws (to JavaScript) when it is not such an object, or its color is not a CSS color: the layer's style stays
+    #[cfg(target_arch = "wasm32")]
     #[wasm_bindgen(js_name = setTiles3dStyle)]
-    pub fn set_tiles3d_style(&mut self, id: u32, max_error: f64, opacity: f32, point_size: Option<f64>, color: &[f32]) {
-        if let Some(layer) = self.layer_mut::<Tiles3dLayer>(id) {
-            let color = match *color {
-                [r, g, b, ..] => Some([r, g, b]),
-                _ => None,
-            };
+    pub fn set_tiles3d_style(&mut self, id: u32, style: &JsValue) -> Result<(), crate::host::Error> {
+        let style = Tiles3dStyle::from_json(&js::json_of(style))?;
 
-            layer.set_style(max_error, opacity, point_size, color);
+        if let Some(layer) = self.layer_mut::<Tiles3dLayer>(id) {
+            layer.set_style(style)?;
         }
+
+        Ok(())
     }
 
     /// Shows a 3D Tiles layer or hides it, its tiles kept
@@ -167,7 +170,7 @@ impl Engine {
     // `colors(properties, count) → Uint8Array`: called once a tile with its properties (one object per feature,
     // undefined without) and its count of features, answering RGBA bytes for each (alpha 0: the layer's color, 1:
     // hidden); called again for every tile when set again, and for a tile whose features standing change with the
-    // map's time (`setTiles3dTime`). (A `//` comment: the `///` ones are copied into the JavaScript bindings)
+    // map's time (`Tiles3dStyle.time`). (A `//` comment: the `///` ones are copied into the JavaScript bindings)
     #[cfg(target_arch = "wasm32")]
     #[wasm_bindgen(js_name = setTiles3dFeatureColors)]
     pub fn set_tiles3d_feature_colors(
@@ -180,17 +183,6 @@ impl Engine {
     ) {
         if let Some(layer) = self.layer_mut::<Tiles3dLayer>(id) {
             layer.set_feature_colors(colors.dyn_into().ok().map(feature_colors));
-        }
-    }
-
-    /// The features of a 3D Tiles layer shown at the map's time only (`setMapTime`), by the dates in their properties
-    /// `start` and `end` (a date by one of them alone; without either, all are shown)
-    #[wasm_bindgen(js_name = setTiles3dTime)]
-    pub fn set_tiles3d_time(&mut self, id: u32, start: Option<String>, end: Option<String>) {
-        if let Some(layer) = self.layer_mut::<Tiles3dLayer>(id) {
-            let dated = start.is_some() || end.is_some();
-
-            layer.set_feature_time(dated.then_some(FeatureTime { start, end }));
         }
     }
 

@@ -34,9 +34,6 @@ use std::io::{Read as _, Seek as _, SeekFrom};
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The screen-space error (CSS pixels) above which a 3D tile is refined, as the page's default
-const TILES3D_ERROR: f64 = 16.0;
-
 /// Opens the map of `options` on `map`; `wake` is what the threads call once something is in. The layers whose files
 /// are still read are returned, to add once they are in
 ///
@@ -218,7 +215,6 @@ fn add_tiles3d(
     for url in urls {
         let options = Tiles3dOptions {
             url: url.clone(),
-            max_error: TILES3D_ERROR,
             geoid: false,
             compress_textures: true,
             splats: None,

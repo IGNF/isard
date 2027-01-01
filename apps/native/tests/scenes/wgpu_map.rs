@@ -620,7 +620,6 @@ impl WgpuMap {
     pub fn add_tiles3d(
         &mut self,
         url: String,
-        max_error: f64,
         geoid: Option<bool>,
         compress_textures: Option<bool>,
         splats: Option<String>,
@@ -630,7 +629,6 @@ impl WgpuMap {
             .transpose()?;
         let options = Tiles3dOptions {
             url,
-            max_error,
             geoid: geoid.unwrap_or(false),
             compress_textures: compress_textures.unwrap_or(true),
             splats,

@@ -218,7 +218,6 @@ fn tiles3d<B: isard_native::NativeBackend>() {
     };
     let options = Tiles3dOptions {
         url: TILESET_URL.to_owned(),
-        max_error: 16.0,
         geoid: false,
         compress_textures: true,
         splats: None,

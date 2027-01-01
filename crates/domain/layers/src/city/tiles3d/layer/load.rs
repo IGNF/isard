@@ -320,7 +320,6 @@ pub(super) mod tests {
         let mut layer = Tiles3dLayer::new(
             Tiles3dOptions {
                 url: "https://t/tileset.json".into(),
-                max_error: 16.0,
                 geoid: false,
                 compress_textures: false,
                 splats: None,
@@ -400,7 +399,6 @@ pub(super) mod tests {
         let mut layer = Tiles3dLayer::new(
             Tiles3dOptions {
                 url: "https://t/tileset.json".into(),
-                max_error: 16.0,
                 geoid: false,
                 compress_textures: false,
                 splats: None,
