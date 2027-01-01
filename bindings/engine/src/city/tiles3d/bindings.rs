@@ -139,8 +139,8 @@ impl Engine {
         Ok(self.add_layer(Box::new(layer)))
     }
 
-    /// The style of a 3D Tiles layer, its error times `error_scale` (coarser at a lower quality): the page's `Tiles3dStyle`, read as JSON but for its `featureColor`, a function
-    /// (`setTiles3dFeatureColors`)
+    /// The style of a 3D Tiles layer, its error times `error_scale` (coarser at a lower quality): the page's
+    /// `Tiles3dStyle`, read as JSON but for its `featureColor`, a function (`setTiles3dFeatureColors`)
     ///
     /// # Errors
     ///
@@ -148,9 +148,8 @@ impl Engine {
     #[cfg(target_arch = "wasm32")]
     #[wasm_bindgen(js_name = setTiles3dStyle)]
     pub fn set_tiles3d_style(&mut self, id: u32, style: &JsValue, error_scale: f64) -> Result<(), crate::host::Error> {
-        let mut style = Tiles3dStyle::from_json(&js::json_of(style))?;
+        let style = Tiles3dStyle::from_json(&js::json_of(style))?.coarser_by(error_scale);
 
-        style.max_screen_space_error *= error_scale;
         if let Some(layer) = self.layer_mut::<Tiles3dLayer>(id) {
             layer.set_style(style)?;
         }

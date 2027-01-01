@@ -32,9 +32,10 @@ The option `pointSize` of a 3D Tiles layer's style, which `setStyle` changes aft
    Python.
 
 Nothing else names it: the page gives its style to the engine as one object, read as JSON into the struct, and the layer
-hands the numbers whole to what draws them. The point clouds, the networks and the flow layers work the same way. One exception: the
-street wind (`addStreetWind`) takes the flow's style with a height of 3 metres by default, so its `default` is written in
-`crates/domain/layers/src/fields/api.rs`, where an option added to `FlowStyle` is named once more.
+hands the numbers whole to what draws them. The point clouds, the networks and the flow layers work the same way. One
+exception: the street wind (`addStreetWind`) takes the flow's style with a height of 3 metres by default, so its
+`default` is written in `crates/domain/layers/src/fields/api.rs`, where an option added to `FlowStyle` is named once
+more.
 
 An option of the creation alone takes another way, as `compressTextures`: its field in
 `crates/domain/layers/src/city/tiles3d/api.rs`, then how it reaches the engine. Most settings name their engine call in

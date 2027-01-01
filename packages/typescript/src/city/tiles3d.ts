@@ -128,9 +128,10 @@ export abstract class Tiles3dLayerBase extends Layer {
     if (this.id >= 0) this.map.engine.setTiles3dShown(this.id, shown);
   }
 
-  /** @internal */
+  /** @internal Nothing to send while the device is lost: the next engine is given the style at its quality. Nor may a
+   * style refused there stop the map's return */
   override qualityChanged(): void {
-    if (this.id >= 0) this.sendStyle(this.map.engine, this.id, this.getStyle());
+    if (this.id >= 0 && !this.map.lost) this.sendStyle(this.map.engine, this.id, this.getStyle());
   }
 }
 

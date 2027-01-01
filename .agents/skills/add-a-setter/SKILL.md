@@ -42,7 +42,8 @@ option added to `FlowStyle` is named there too.
 
 - A value refused is an `Err` naming the option (`style_json::read` for a type), before the layer's style is changed:
   the setter keeps the one before. A new style is read in `checkLayerStyle` too (`bindings/engine/src/engine.rs`, and
-  `destroyedEngine` in `engine-loader.ts`): a wrong one is refused while the GPU is lost.
+  `lostEngine` in `engine-loader.ts`, where each `add…` making a layer with this style answers 0: without an id,
+  its setters send nothing): a wrong one is refused while the GPU is lost.
 - JSON has neither infinity nor NaN (written `null`) nor functions (left out): read `null` on purpose where an infinite
   value has a meaning (`max_screen_space_error`); give a function by an export of its own (`setTiles3dFeatureColors`).
 - One call may come at each frame (an animated opacity). Big arrays (a value per feature) stay typed arrays

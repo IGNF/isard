@@ -27,6 +27,7 @@ import {
   engineUrl,
   gridUrl,
   loadEngine,
+  lostEngine,
   preparePageDecoder,
   requireWebGpu,
   vectorTilesUrl,
@@ -172,8 +173,8 @@ export class GeoMap extends GeoMapApi {
   readonly gridUrl: string;
   /** @internal Where the page loads the coordinate grids module from (`isard_coordinate_grids_bg.wasm`) */
   readonly coordinateGridsUrl: string | URL;
-  /** The GPU is lost (the WebGPU device): nothing is drawn until a new engine is there */
-  private lost = false;
+  /** @internal The GPU is lost (the WebGPU device): nothing is drawn until a new engine is there */
+  lost = false;
   private gone = false;
   private readonly listeners = new MapListeners();
   /** What it could not load (the `error` event) */
@@ -548,7 +549,7 @@ export class GeoMap extends GeoMapApi {
     // Its atlases go to the next engine: the places of the glyphs and icons given so far stay valid there
     this.lostAtlases = this.#engine.takeAtlases();
     this.#engine.free();
-    this.#engine = destroyedEngine(camera);
+    this.#engine = lostEngine(camera);
   }
 
   /**

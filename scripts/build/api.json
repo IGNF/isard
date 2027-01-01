@@ -13361,7 +13361,7 @@
           "api": {
             "ts": "FeatureColor | undefined"
           },
-          "doc": "Each feature's color from its properties (a building's height, its use: a thematic map), in place of `color`: a\nCSS color, or undefined for the layer's. Asked once for each feature of a tile, when the tile is first drawn, and\nagain for every tile when it changes: the same function kept from one change of the style to the next",
+          "doc": "Each feature's color from its properties (a building's height, its use: a thematic map), in place of `color`: a\nCSS color, or undefined for the layer's. Asked once for each feature of a tile, when the tile is first drawn, and\nagain for every tile when it changes: keep the same function from one change of the style to the next",
           "name": "feature_color",
           "type": "Option<Page>"
         },

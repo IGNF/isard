@@ -340,13 +340,12 @@ const refusedAsBy =
   (_id: number, style: unknown): void =>
     loadedEngine().checkLayerStyle(setter, style);
 
-/** The engine of a map that has none, destroyed or while its device is lost: every method a no-op returning
- * undefined, but the camera (the last one set: the next engine takes it) and the answers their callers read at once,
- * empty: a method whose result is indexed or walked without a test needs its own here */
-export const destroyedEngine = (camera: Camera): Engine => {
+/** What a map without an engine answers: the camera (the last one set: the next engine takes it), and what the callers
+ * read at once, empty: a method whose result is indexed or walked without a test needs its own here */
+const emptyAnswers = (camera: Camera): Partial<Engine> => {
   const state = { camera };
 
-  return standIn<Engine>({
+  return {
     camera: () => state.camera,
     // What it leaves out (or gives undefined) kept, as the engine's `setCamera`
     setCamera: ({ center, ...angles }: CameraTarget) => {
@@ -354,7 +353,24 @@ export const destroyedEngine = (camera: Camera): Engine => {
 
       state.camera = { ...state.camera, ...Object.fromEntries(given), ...(center && { center: pairOf(center) }) };
     },
-    // A wrong style refused at once: kept, the next engine would refuse it and the layer be left out
+    bounds: () => [-180, -85, 180, 85],
+    memory: () => new Float64Array(),
+    gpuTimings: () => new Float64Array(),
+    stats: () => [],
+    // What stands behind the camera: a `Panel` hides
+    localMatrix: () => new Float32Array(16),
+  };
+};
+
+/** The engine of a map destroyed, or not there yet: every method does nothing and returns undefined, but
+ * `emptyAnswers` */
+export const destroyedEngine = (camera: Camera): Engine => standIn<Engine>(emptyAnswers(camera));
+
+/** The engine of a map whose device is lost, until the next: as a destroyed one, but it refuses a wrong style. Kept by
+ * its layer, the next engine would refuse it and the layer be left out */
+export const lostEngine = (camera: Camera): Engine =>
+  standIn<Engine>({
+    ...emptyAnswers(camera),
     setTiles3dStyle: refusedAsBy('setTiles3dStyle'),
     setPointCloudStyle: refusedAsBy('setPointCloudStyle'),
     setNetworkStyle: refusedAsBy('setNetworkStyle'),
@@ -364,14 +380,8 @@ export const destroyedEngine = (camera: Camera): Engine => {
     addPointCloud: () => 0,
     addNetwork: () => 0,
     addFlow: () => 0,
-    bounds: () => [-180, -85, 180, 85],
-    memory: () => new Float64Array(),
-    gpuTimings: () => new Float64Array(),
-    stats: () => [],
-    // What stands behind the camera: a `Panel` hides
-    localMatrix: () => new Float32Array(16),
+    addStreetWind: () => 0,
   });
-};
 
 /** The map kept across the engines (`MapModel`) once its map is destroyed: its time, its clock and its quality as they
  * were, every change without effect */

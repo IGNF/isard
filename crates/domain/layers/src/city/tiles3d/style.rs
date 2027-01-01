@@ -33,7 +33,7 @@ pub struct Tiles3dStyle {
     pub color: Option<String>,
     /// Each feature's color from its properties (a building's height, its use: a thematic map), in place of `color`: a
     /// CSS color, or undefined for the layer's. Asked once for each feature of a tile, when the tile is first drawn, and
-    /// again for every tile when it changes: the same function kept from one change of the style to the next
+    /// again for every tile when it changes: keep the same function from one change of the style to the next
     // A function of the page, which its JSON leaves out: given apart (`Tiles3dLayer::set_feature_colors`)
     #[cfg(isard_api)]
     #[api(ts = "FeatureColor | undefined")]
@@ -74,6 +74,14 @@ impl Tiles3dStyle {
     /// The JSON is not a 3D Tiles layer's style (an option of another type, which the error names)
     pub fn from_json(json: &str) -> Result<Self, String> {
         style_json::read(json).map_err(|e| format!("a 3D Tiles layer's style: {e}"))
+    }
+
+    /// This style with its error times `error_scale`: coarser tiles at a lower quality of the map
+    #[must_use]
+    pub fn coarser_by(mut self, error_scale: f64) -> Self {
+        self.max_screen_space_error *= error_scale;
+
+        self
     }
 
     /// The numbers its tiles are drawn by: a size out of its range at its default, an empty color as none
@@ -133,6 +141,25 @@ mod tests {
             }
         );
         assert_eq!(Tiles3dStyle::from_json("{}").unwrap(), Tiles3dStyle::default());
+    }
+
+    #[test]
+    fn a_lower_quality_multiplies_the_error_given_or_by_default_and_nothing_else() {
+        for (json, error) in [
+            ("{}", 32.0),
+            (r#"{"maxScreenSpaceError":4}"#, 8.0),
+            (r#"{"maxScreenSpaceError":0}"#, 0.0),
+        ] {
+            let style = Tiles3dStyle::from_json(json).unwrap();
+
+            assert_eq!(
+                style.clone().coarser_by(2.0),
+                Tiles3dStyle {
+                    max_screen_space_error: error,
+                    ..style
+                }
+            );
+        }
     }
 
     #[test]

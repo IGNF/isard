@@ -21,6 +21,8 @@ export type Optional<T> = { [K in keyof T]?: T[K] | undefined };
 /** What a layer handle needs from its map */
 export interface LayerHost {
   readonly engine: Engine;
+  /** The GPU is lost: `engine` does nothing until the next one is there */
+  readonly lost: boolean;
   requestRender(): void;
   /** Forgets a removed layer */
   detach(layer: Layer): void;

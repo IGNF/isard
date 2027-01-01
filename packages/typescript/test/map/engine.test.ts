@@ -299,9 +299,14 @@ describe('device loss', () => {
     expect(() => map.addNetwork({ ...net, unreachedColor: wrong })).toThrow('"nocolor"');
     expect(() => map.addFlow({ fields, colors: [[0, wrong]] })).toThrow('"nocolor"');
 
-    const late = map.addTiles3d({ url: 'late.json' });
+    // Added meanwhile, they refuse it too
+    const colors: [number, string][] = [[0, wrong]];
 
-    expect(() => late.setStyle({ color: wrong })).toThrow('color: "nocolor"');
+    expect(() => map.addTiles3d({ url: 'late.json' }).setStyle({ color: wrong })).toThrow('"nocolor"');
+    expect(() => map.addPointCloud({ url: 'd.copc.laz' }).setStyle({ elevationRamp: colors })).toThrow('"nocolor"');
+    expect(() => map.addNetwork(net).setStyle({ unreachedColor: wrong })).toThrow('"nocolor"');
+    expect(() => map.addFlow({ fields }).setStyle({ colors })).toThrow('"nocolor"');
+    expect(() => map.addStreetWind({ styleUrl: 'wind.json' }).setStyle({ colors })).toThrow('"nocolor"');
     await restoreDevice();
 
     const fresh = map.engine as unknown as FakeEngine;
@@ -311,8 +316,31 @@ describe('device loss', () => {
       tiles.id,
       { color: 'red', opacity: 0.5 },
       // Coarser once the device was lost
-      expect.any(Number),
+      map.quality.errorScale,
     ]);
+    expect(map.quality.errorScale).toBeGreaterThan(1);
+  });
+
+  test('a style the page spoiled by itself does not keep the map from coming back', async () => {
+    const { map } = await create();
+    const tiles = map.addTiles3d({ url: 't.json', color: 'red' });
+    const circles = map.addCircles({ data: { type: 'FeatureCollection', features: [] } });
+
+    // Not through `setStyle`, which would refuse it
+    Object.assign(tiles.getStyle(), { color: 'nocolor' });
+    await loseDevice(map);
+    await restoreDevice();
+
+    expect((map.engine as unknown as FakeEngine).args('addCircles').length).toBe(1);
+    expect(circles.id).toBeGreaterThan(0);
+  });
+
+  test('a map destroyed refuses no style: its layers do nothing', async () => {
+    const { map } = await create();
+    const cloud = map.addPointCloud({ url: 'c.copc.laz' });
+
+    map.destroy();
+    expect(() => cloud.setStyle({ elevationRamp: [[0, 'nocolor']] })).not.toThrow();
   });
 
   test('a 3D Tiles error given undefined or null is the default, left to the engine', async () => {
