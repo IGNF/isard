@@ -91,8 +91,9 @@ pub blur: f64,
 
 Write `default = "0.5"`. This file is never compiled: a generator reads it to write the public API.
 
-**2. The generated class.** `dev` generates it again as you save; without `dev`, run `bun run api`. In `packages/typescript/src/generated/data/features.ts`, the function
-`circleStyle` now has `blur: 0.5`, and `CircleLayer.applyExtra` calls `engine.setCircleBlur(id, this.style.blur)`.
+**2. The generated class.** `dev` generates it again as you save; without `dev`, run `bun run api`. In
+`packages/typescript/src/generated/data/features.ts`, the function `circleStyle` now has `blur: 0.5`, and
+`CircleLayer.applyExtra` calls `engine.setCircleBlur(id, this.style.blur)`.
 
 **3. The page's side.** The generated classes of these layers extend `FeatureLayerBase`, written by hand in
 `packages/typescript/src/data/features.ts`. Its method `sendStyle` sends the style to the engine and calls `applyExtra`.

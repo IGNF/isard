@@ -431,7 +431,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - The visibility, the opacity, the zooms and the filter of lines, circles, fills and volumes change without calling the
   functions of their style again for each feature.
 - The page's own requests (a WFS followed, glyphs, services, files) fail when a server stays silent for 30 seconds,
-  as the native client's. A request waiting for a free connection to a server that answers others does not.
+  as the native client's. A request waiting for a free connection to a server that answers others does not. The files of
+  a vector basemap's style (the style, a TileJSON, a sprite) do too, or when they take more than two minutes.
 
 - The npm package's generated files are under `dist/generated/` (`dist/wasm/*` is `dist/generated/wasm/*`). The entry
   points, the `.wasm` files and the workers keep their URLs: only a page that loads an inner file by its URL changes.
@@ -594,7 +595,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   the page that is slow. It goes back up by itself once the frames are fast: the `'quality'` event also tells a level up.
 - Over relief, a tile whose ground is known to stand out of view is no longer downloaded: the selection took the sea's
   level as the lowest ground under every tile, and a view of a plateau or a summit asked for tiles past its horizon and
-  beside the screen. The same picture of a building at 1,470 m takes 244 requests instead of 434.
+  beside the screen. The same picture of a building at 1,470 m takes about 250 requests instead of 434.
 
 ### Fixed
 
@@ -1218,7 +1219,7 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
   hidden page too, where it was accepted and failed at the next frame. An error in what waits for a frame no longer
   stops that frame.
 - `idle` and a layer's `ready` wait for a vector basemap, and any `VectorTiles`, to be there: its style, its sprites and
-  its first tiles. They came before the first tile was asked for.
+  its first tiles. They came before the first tile was asked for. Removed meanwhile, it holds them no longer.
 - A map made in a container not shown yet (`display: none`) no longer gives WebGPU errors until it is shown.
 - Python: a layer's id given where the layer is expected (`set_swipe(layers=…)`, `before=…`) raises `TypeError`.
 

@@ -7,9 +7,9 @@
 //! A source's `minzoom` and `bounds` are not read: its tiles are asked for there too, and found missing.
 
 use super::json::Json;
+use crate::xyz::download::BODY_TIMEOUT;
 use isard_system::{Fetch, FetchError, IntoBytes, Request, SILENCE, Timeout};
 use std::fmt;
-use std::time::Duration;
 
 /// Deepest level of a vector source that does not give its own: that of OpenMapTiles' tiles, isard's own choice (the
 /// style specification says 22)
@@ -245,10 +245,10 @@ pub async fn load_style(
 }
 
 /// How long a file of a style may take (the style, a TileJSON, a sprite): the map is not idle meanwhile, and a server
-/// that never answers would keep it so. Its body has the time of some megabytes on a slow connection
+/// that never answers would keep it so. Its body has the time of a tile's, for a slow connection
 const TIMEOUT: Timeout = Timeout {
     answer: SILENCE,
-    body: Duration::from_secs(120),
+    body: BODY_TIMEOUT,
 };
 
 /// A GET of a file of a style, within `TIMEOUT`

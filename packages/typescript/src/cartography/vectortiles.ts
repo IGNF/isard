@@ -119,6 +119,7 @@ export class VectorTiles {
       runTileTask: (asked, signal, affinity) => this.runTileTask(asked, signal, affinity),
       broadcastPlacementLayers: (select) => this.broadcastPlacementLayers(select),
       addSprites: () => this.addSprites(),
+      trackUntilRemoved: (work) => this.trackUntilRemoved(work),
       stopWith: (layer, stop) => {
         this.stopWith(layer, stop);
       },

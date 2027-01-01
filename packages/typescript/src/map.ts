@@ -1595,9 +1595,12 @@ export class GeoMap extends GeoMapApi {
     const { clientWidth: width, clientHeight: height } = this.canvas;
     const ratio = Math.min(window.devicePixelRatio || 1, this.quality.pixelRatio);
 
-    // A container not shown yet has no size, and the GPU refuses a canvas of none: one CSS pixel, as `Engine.resize`
-    this.canvas.width = Math.round(Math.max(1, width) * ratio);
-    this.canvas.height = Math.round(Math.max(1, height) * ratio);
+    // A container not shown yet has no size, and the GPU refuses a canvas of none: one CSS pixel, as `Engine.resize`,
+    // and one pixel at least, as the engine's frame (a page zoomed out has a ratio under 0.5)
+    const pixels = (size: number) => Math.max(1, Math.round(Math.max(1, size) * ratio));
+
+    this.canvas.width = pixels(width);
+    this.canvas.height = pixels(height);
     this.engine.resize(width, height, ratio);
 
     return { width, height };

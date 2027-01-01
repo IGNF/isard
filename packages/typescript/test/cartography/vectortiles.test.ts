@@ -86,7 +86,7 @@ describe('vectors', () => {
   });
 
   /** A VectorTiles on a fake map and engine, its geometry layer, its pool and what was sent to the engine */
-  const harness = () => {
+  const harness = (more: Partial<Style> = {}) => {
     const pool = new FakePool();
     const calls: [string, unknown[]][] = [];
     const engine = new Proxy(
@@ -182,6 +182,10 @@ describe('vectors', () => {
         return work;
       },
       vectorTasks: () => ({ pool, own: true }),
+      // The labels' layer: what `VectorTiles` reads of it
+      addSymbols: () => ({ group: [], whenRemoved: [] }),
+      keepOnTop: () => {},
+      icons: { addSprites: () => {}, removeSprites: () => {} },
       hasLayer: () => false,
       detach: () => {},
       dropVectorTiles: () => {},
@@ -215,6 +219,7 @@ describe('vectors', () => {
           paint: { 'line-dasharray': [2, 1], 'line-opacity': ['interpolate', ['linear'], ['zoom'], 8, 0, 10, 1] },
         },
       ],
+      ...more,
     };
     const tiles = new VectorTiles(map as unknown as GeoMap, { style });
     const vector = tiles.vectors();
@@ -277,6 +282,7 @@ describe('vectors', () => {
   test('vector tiles removed while their style downloads, or whose style is refused, hold the map no longer', async () => {
     const { tiles, state } = harness();
 
+    tiles.labels();
     tiles.remove();
     await Promise.resolve().then(() => undefined);
     expect(state.loading).toBe(0);
@@ -289,6 +295,37 @@ describe('vectors', () => {
     await other.flush();
     expect(other.state.loading).toBe(0);
     warn.mockRestore();
+  });
+
+  test('vector tiles removed while the sprites of their labels download hold the map no longer', async () => {
+    const asked: string[] = [];
+    // A server that never answers
+    const fetching = spyOn(globalThis, 'fetch').mockImplementation(((request: Request | string) => {
+      asked.push(typeof request === 'string' ? request : request.url);
+
+      return new Promise(() => {});
+    }) as unknown as typeof fetch);
+    const { tiles, flush, state } = harness({
+      sprite: 'https://t/sprite',
+      layers: [
+        {
+          id: 'names',
+          type: 'symbol',
+          source: 'planet',
+          'source-layer': 'place',
+          layout: { 'icon-image': 'dot' },
+        },
+      ],
+    });
+
+    tiles.labels();
+    await flush();
+    expect(asked.some((url) => url.startsWith('https://t/sprite'))).toBe(true);
+    expect(state.loading).toBeGreaterThan(0);
+    tiles.remove();
+    await flush();
+    expect(state.loading).toBe(0);
+    fetching.mockRestore();
   });
 
   test('the tiles the engine asks for: cut by the workers, uploaded under its keys; restyled without cutting them again', async () => {
