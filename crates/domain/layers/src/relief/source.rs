@@ -317,7 +317,7 @@ pub struct Downloads<'a, H: RasterHost> {
 impl<H: RasterHost> Downloads<'_, H> {
     /// What `load` gives for `url`, with the attempt's abort, or, when several tiles wait for it (`shared`), an abort
     /// and timeouts of its own; no tile there is none
-    async fn load<T>(
+    async fn ask_host<T>(
         &self,
         url: &str,
         shared: bool,
@@ -346,14 +346,14 @@ impl<H: RasterHost> Downloads<'_, H> {
     /// The body at `url`; None where there is nothing (204, 404, 410). `shared`: several tiles wait for it, so it is
     /// not cancelled with the tile that asked first, and has timeouts of its own
     async fn bytes(&self, url: &str, shared: bool) -> Result<Option<Vec<u8>>, FetchFailure> {
-        self.load(url, shared, async |request| H::fetch_bytes(request).await)
+        self.ask_host(url, shared, async |request| H::fetch_bytes(request).await)
             .await
     }
 
     /// The image at `url` decoded into `SIDE` × `SIDE` RGBA pixels, straight alpha, its colors as they are (another
     /// size resized to the nearest pixel); None where there is nothing
     async fn pixels(&self, url: &str, shared: bool) -> Result<Option<Vec<u8>>, FetchFailure> {
-        self.load(url, shared, async |request| {
+        self.ask_host(url, shared, async |request| {
             let encoded = H::fetch_encoded_image(request, &[]).await?;
 
             H::decode_pixels(encoded, SIDE as u32, request.decoders, request.abort).await
@@ -369,7 +369,7 @@ impl<H: RasterHost> Downloads<'_, H> {
             ));
         };
 
-        self.load(self.request.url, shared, async |request| {
+        self.ask_host(self.request.url, shared, async |request| {
             // The application's answer comes whole: only its whole time counts
             request.responded.set(true);
             loader.heights(tile, request.abort).await
@@ -386,7 +386,7 @@ impl<H: RasterHost> Downloads<'_, H> {
             ));
         };
 
-        self.load(file.0, false, async |request| {
+        self.ask_host(file.0, false, async |request| {
             file_grid.heights(file, tile, request).await
         })
         .await
