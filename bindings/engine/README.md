@@ -57,7 +57,7 @@ flowchart TB
     itself (the page's own WebGPU layers), found by its type (`own`, `own_mut`) and drawn at
     its place in the frame's pass (`engine/frame.rs OwnDraws`). The frame is one pass, multisampled (4 samples,
     `antialias`), its samples and depth not kept past it; the stencil is kept between its layers as the renderer
-    prepares it (`isard_graphic_engine::renderer::encode::StencilUse`).
+    prepares it (`isard_graphic_engine::renderer::stencil::StencilUse`).
   - `engine/frame.rs`: the page's part of the frame (`impl ViewHost for Engine`). The frame is
     `isard_layers::layered_map::frame::ViewFrame`'s, the same as on Metal: the scene of the frame (the backdrop, the
     ground, the layers' draw lists), walked from the graph's order

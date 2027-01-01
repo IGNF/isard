@@ -1,24 +1,30 @@
-//! The frame's nodes (`graph::Drawn`, what `frame::walk` gives) drawn on any backend of `isard-rhi`: the views'
-//! uniforms written, the materials' pipelines made, then each node's pass begun, into its targets or the frame, and its
-//! lists encoded (`renderer::encode`); the page's effects over the frame. Besides the frame: the nodes drawn off it (a
-//! probe's depth, the ground's pages), the layers' dispatches, the picking pass.
+//! The frame's nodes (`graph::Drawn`, what `frame::walk` gives) drawn on any backend of `isard-rhi`. In the file's order:
 //!
-//! Written once over `isard_rhi::encode::Backend` and compiled for each: no call per draw goes through a pointer.
+//! - `Renderer::draw_with` is the frame: the views' uniforms written and the materials' pipelines made (`prepare`), then
+//!   each node's pass begun, into its targets or the frame (`encode`), the page's effects over the frame;
+//! - `encode_node` encodes a node's lists into its pass, `encode_list` a list's draws, a run of one material after the
+//!   other, `encode_draw` one draw: its view, its groups, its vertex buffers, its spans.
+//!
+//! Besides the frame: the nodes drawn off it (a probe's depth, the ground's pages), the layers' dispatches, the picking
+//! pass. The pipelines are made in `renderer::pipelines`, the stencil shared by the lists of a pass is
+//! `renderer::stencil`'s.
+//!
+//! Written once over `isard_rhi::encode::Backend` and compiled for each: no call per draw goes through a pointer. It
+//! knows the materials and the lists, not the layers nor a GPU API; the backend turns the commands into its own
+//! (`isard_rhi::wgpu::encode`, `isard_rhi::metal::encode`).
 
 use crate::renderer::compute::{DispatchList, Dispatched};
-use crate::renderer::draw::Pass;
+use crate::renderer::draw::{self, Draw, DrawList, Material, Mesh, Pass, Resources};
 use crate::renderer::effects::{self, EffectDraw};
-use crate::renderer::encode::{
-    self, Encoding, HostParts, KernelPipelines, MaterialPipelines, NodeViews, StencilUse, columns_within,
-    encode_dispatches, encode_list, encode_node,
-};
-use crate::renderer::graph::{self, Drawn, timed_part};
+use crate::renderer::graph::{self, Drawn, Listed, timed_part};
 use crate::renderer::picking::{self, Block};
+use crate::renderer::pipelines::{KernelPipelines, MaterialPipelines, encode_dispatches};
+use crate::renderer::stencil::StencilUse;
 use crate::renderer::view::{Clip, Uniforms, ViewUniforms, cuts};
 use crate::shaders::Shader;
 use isard_rhi::encode::{Attachments, Backend, ColorFormat, Commands, Pipelines, RenderPass, TimedPart};
 use isard_rhi::memory::{Buffer, Gpu, Group, Image, Read};
-use isard_rhi::pipeline::{Topology, Vertices, Winding};
+use isard_rhi::pipeline::{Stencil, Topology, Vertices, Winding};
 
 /// An effect of the page (`effects::Effects`' id of it), its module and its pipeline
 struct Effect<P: Pipelines> {
@@ -337,7 +343,7 @@ impl<B: Backend> Renderer<B> {
                 // A picking pass's layers each with its ordinal (the features' ids the effects read), from the node's
                 // view then from each copy of the world
                 if part.pass == Pass::Pick {
-                    let layers = part.lists.iter().filter(|listed| encode::takes_ordinal(listed)).count();
+                    let layers = part.lists.iter().filter(|listed| takes_ordinal(listed)).count();
                     let views = std::iter::once(node.view).chain(part.copies);
 
                     write_pick_views(memory, &mut self.pick_views, (views, &node.clip), layers)?;
@@ -560,6 +566,277 @@ fn encode_timed_frame<P: Pipelines, V, C: Commands<P>, H: for<'p> HostParts<C::P
     Ok(())
 }
 
+/// The views' uniforms a node is drawn from: its view's, in a picking pass each layer's of its ordinal (from 1), the
+/// copies of the world its repeating lists are drawn again from
+#[derive(Clone, Copy)]
+pub struct NodeViews<'a> {
+    /// Its view's
+    pub view: &'a Buffer,
+    /// A picking pass's: a layer taking an ordinal each (`takes_ordinal`), in turn, the relief's depth drawn with the
+    /// first's; then as many again for each copy of the world the pass repeats on (`Part::copies`)
+    pub picks: &'a [Buffer],
+    /// The copies of the world's (`Part::copies`)
+    pub copies: &'a [Buffer],
+}
+
+/// What a host draws itself into a pass (of type `Into`), at the place of a list it left empty for it
+/// (`draw::Placeholder`): the page's own WebGPU drawing laid over the frame at its place among the layers. A host that
+/// draws everything from lists gives `()`
+pub trait HostParts<Into> {
+    /// Draws the host's part numbered `part` into `pass`, a pass of the layers' `kind`, from the view whose uniforms
+    /// are `view`: the camera's, or a copy of the world's
+    fn draw(&self, pass: &mut Into, part: u32, kind: Pass, view: &Buffer);
+}
+
+impl<Into> HostParts<Into> for () {
+    fn draw(&self, _: &mut Into, _: u32, _: Pass, _: &Buffer) {}
+}
+
+/// `node`'s parts encoded into `pass`, each of its lists in turn: in its columns of the swipe on the frame, from its
+/// view then again from each copy of the world when it repeats, in a picking pass from its ordinal's view; a list the
+/// host left for itself drawn by `host`
+///
+/// # Errors
+///
+/// A picking pass with more layers than views, or a stencil the backend cannot clear
+pub fn encode_node<P: Pipelines, View, R: RenderPass<P>>(
+    pass: &mut R,
+    node: &Drawn<'_, View>,
+    views: NodeViews<'_>,
+    (pipelines, samples): (&MaterialPipelines<P>, u32),
+    host: &impl HostParts<R>,
+) -> Result<(), String> {
+    let mut stencil = StencilUse::default();
+
+    for part in &node.parts {
+        let picking = part.pass == Pass::Pick;
+        // In a picking pass, each layer taking an ordinal its view of that ordinal, the relief's depth the first's;
+        // the views of a copy of the world follow those of the one before
+        let ordinals = if picking {
+            part.lists.iter().filter(|listed| takes_ordinal(listed)).count().max(1)
+        } else {
+            0
+        };
+        let mut ordinal = 0;
+
+        for listed in &part.lists {
+            let at = ordinal;
+
+            if picking && takes_ordinal(listed) {
+                ordinal += 1;
+            }
+
+            // On the canvas and in the features' ids, which are of its size, not in a layer's own target
+            let columns = listed.layering.columns.filter(|_| node.target.is_none() || picking);
+            let copies = if listed.layering.repeats { part.copies.len() } else { 0 };
+
+            if let Some(columns) = columns {
+                stencil.scissor(pass, Some(columns_within(columns, [0, 0, u32::MAX, u32::MAX])));
+            }
+            // The host's part, numbered by its placeholder
+            let host_part = listed.resources.backend();
+
+            for copy in 0..=copies {
+                let view = if picking {
+                    views.picks.get(copy * ordinals + at).ok_or("a picking pass's views")?
+                } else if copy == 0 {
+                    views.view
+                } else {
+                    views
+                        .copies
+                        .get(copy - 1)
+                        .ok_or("the views of the copies of the world")?
+                };
+
+                if let Some(part_number) = host_part {
+                    host.draw(pass, part_number, part.pass, view);
+                    continue;
+                }
+
+                let encoding = Encoding {
+                    pipelines,
+                    samples,
+                    clipped: cuts(&node.clip),
+                    view,
+                };
+
+                encode_list(
+                    pass,
+                    &mut stencil,
+                    (listed.list, listed.resources),
+                    (part.pass, &encoding),
+                )?;
+            }
+            if columns.is_some() {
+                stencil.scissor(pass, None);
+            }
+        }
+    }
+
+    Ok(())
+}
+
+/// What a list is encoded with: the pipelines made, the pass's samples and whether its view's volume cuts, its view's
+/// uniforms (group 0 of the materials reading a view)
+pub struct Encoding<'a, P: Pipelines> {
+    /// The materials' pipelines, made for the pass beforehand (`MaterialPipelines::make`)
+    pub pipelines: &'a MaterialPipelines<P>,
+    /// Samples a pixel of the pass's attachments
+    pub samples: u32,
+    /// The view's clipping volume cuts something (`view::cuts`)
+    pub clipped: bool,
+    /// The view's uniforms
+    pub view: &'a Buffer,
+}
+
+/// `list`'s draws in `at`, into `pass`: each run with its material's steps (the stencil prepared for each), each draw
+/// with its mesh, groups and spans (of indices, or of instances bound from the first). A material whose pipelines
+/// were not made for the pass is left out
+///
+/// # Errors
+///
+/// A stencil the backend cannot clear
+pub fn encode_list<P: Pipelines>(
+    pass: &mut impl RenderPass<P>,
+    stencil: &mut StencilUse,
+    (list, resources): (&DrawList, &dyn Resources),
+    (at, encoding): (Pass, &Encoding<'_, P>),
+) -> Result<(), String> {
+    if !list.draws_in(at) {
+        return Ok(());
+    }
+
+    let leveled = |stencil| matches!(stencil, Stencil::Level | Stencil::Leveled);
+    // Each draw its reference: the levels', and the marks'
+    let referenced = |stencil| {
+        matches!(
+            stencil,
+            Stencil::Level
+                | Stencil::Leveled
+                | Stencil::Mark
+                | Stencil::Marked
+                | Stencil::MaskJoin
+                | Stencil::MaskCleared
+        )
+    };
+
+    if list
+        .runs()
+        .any(|(material, _)| material.steps(at).iter().any(|step| leveled(step.stencil)))
+    {
+        stencil.own(pass)?;
+    }
+    for (material, draws) in list.runs() {
+        let clipped = encoding.clipped && material.clipped();
+        let Some(made) = encoding.pipelines.find(material, at, (encoding.samples, clipped)) else {
+            continue;
+        };
+
+        for (step_stencil, pipeline) in &made.pipelines {
+            stencil.prepare(pass, *step_stencil)?;
+            pass.set_pipeline(pipeline);
+            for draw in draws {
+                let (Some(mesh), Some(bindings)) = (resources.mesh(draw), resources.bindings(draw)) else {
+                    continue;
+                };
+
+                encode_draw(
+                    pass,
+                    (&made.module, material, encoding.view),
+                    (list, draw, &mesh, &bindings),
+                    referenced(*step_stencil),
+                );
+            }
+        }
+    }
+
+    Ok(())
+}
+
+/// One draw: its view at group 0 when its material reads one and its groups after, its instances, its stencil's
+/// reference when `referenced`, then each span with its vertex buffers
+fn encode_draw<P: Pipelines>(
+    pass: &mut impl RenderPass<P>,
+    (module, material, view): (&P::Module, Material, &Buffer),
+    (list, draw, mesh, bindings): (&DrawList, &Draw, &Mesh<'_>, &draw::Bindings<'_>),
+    referenced: bool,
+) {
+    let buffers = material.vertices().buffers;
+    let stride = |k: usize| buffers.get(k).map_or(0, |b| u64::from(b.stride));
+    let first = u32::from(material.view());
+
+    if material.view() {
+        pass.bind(module, 0, &Group::new(view, &[]));
+    }
+    for (index, group) in (first..).zip(bindings.groups()) {
+        pass.bind(module, index, &group);
+    }
+    // Over indices, a second buffer's instances bound from the draw's first, drawn from 0; else the draw's own
+    let instances = match mesh.instances.filter(|_| mesh.indices.is_some()) {
+        Some(instances) => {
+            pass.vertex_buffer(1, instances, u64::from(draw.instances.0) * stride(1));
+            (0, draw.instances.1 - draw.instances.0)
+        }
+        None => (draw.instances.0, draw.instances.1 - draw.instances.0),
+    };
+
+    if referenced {
+        pass.stencil_reference(u32::from(draw.reference));
+    }
+    // The last buffer whole (a model's features or skin, a 3D tile's features)
+    if let Some(more) = mesh.more {
+        let slot = u32::try_from(buffers.len().saturating_sub(1)).unwrap_or(0);
+
+        pass.vertex_buffer(slot, more, 0);
+    }
+    // Over indices, the same vertices for every span
+    if let Some(vertices) = mesh.vertices.filter(|_| mesh.indices.is_some()) {
+        pass.vertex_buffer(0, vertices, 0);
+    }
+    for span in list.spans(draw) {
+        if let Some(indices) = mesh.indices {
+            pass.draw_indexed((indices, mesh.short), (span.first, span.end), instances);
+        } else {
+            // Instances alone from the span's first, a second buffer's too (a line's pieces in space, their
+            // heights); none for a triangle over the screen
+            let first = u64::from(span.first);
+
+            if let Some(vertices) = mesh.vertices {
+                pass.vertex_buffer(0, vertices, first * stride(0));
+            }
+            if let Some(second) = mesh.instances {
+                pass.vertex_buffer(1, second, first * stride(1));
+            }
+            pass.draw(span.vertices, span.end - span.first);
+        }
+    }
+}
+
+/// Whether `list` draws colors in `pass` (in a picking pass: a layer's features, not the relief's depth alone): such a
+/// list takes the next ordinal of the picking pass's views
+#[must_use]
+pub fn draws_colors(list: &DrawList, pass: Pass) -> bool {
+    list.runs()
+        .any(|(material, _)| material.steps(pass).iter().any(|step| step.colors))
+}
+
+/// Whether `listed` takes the next ordinal of a picking pass's views: a layer drawing colors there, or a part the host
+/// draws there itself (`HostParts`); the relief's depth alone takes none
+#[must_use]
+pub fn takes_ordinal(listed: &Listed<'_>) -> bool {
+    listed.resources.backend().is_some() || draws_colors(listed.list, Pass::Pick)
+}
+
+/// The part of `rect` (x, y, width, height, device pixels) in a layer's `columns` (from and to, device pixels from the
+/// left: `Layering::columns`)
+#[must_use]
+pub fn columns_within([from, to]: [f32; 2], [x, y, width, height]: [u32; 4]) -> [u32; 4] {
+    let left = x.max(from.max(0.0) as u32);
+    let right = x.saturating_add(width).min(to.max(0.0) as u32);
+
+    [left, y, right.saturating_sub(left), height]
+}
+
 /// One effect over the whole pass, reading `input`
 fn encode_effect<P: Pipelines>(
     pass: &mut impl RenderPass<P>,
@@ -612,4 +889,202 @@ fn write_pick_views<'v, V: Uniforms + 'v>(
     );
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::renderer::draw::Bindings;
+    use crate::renderer::stencil::tests::{Named, Written};
+    use isard_rhi::memory::{BufferUse, Handle, Numbers};
+
+    #[test]
+    fn a_layer_of_the_swipe_is_drawn_in_its_columns_within_the_part_drawn() {
+        let block = [90, 40, 21, 21];
+
+        // The line at 100: on its left, on its right, a block wholly on the other side
+        assert_eq!(columns_within([-1e9, 100.0], block), [90, 40, 10, 21]);
+        assert_eq!(columns_within([100.0, 1e9], block), [100, 40, 11, 21]);
+        assert_eq!(columns_within([-1e9, 50.0], block)[2], 0);
+        assert_eq!(
+            columns_within([300.0, 1e9], [0, 0, u32::MAX, u32::MAX]),
+            [300, 0, 999_999_700, u32::MAX]
+        );
+    }
+
+    /// The ground's tiles over a grid: vertices, indices, instances and the ground's uniforms
+    struct Ground {
+        buffers: [Buffer; 4],
+    }
+
+    impl Resources for Ground {
+        fn mesh(&self, _: &Draw) -> Option<Mesh<'_>> {
+            Some(Mesh {
+                vertices: Some(&self.buffers[0]),
+                indices: Some(&self.buffers[1]),
+                instances: Some(&self.buffers[2]),
+                more: None,
+                short: false,
+            })
+        }
+
+        fn bindings(&self, _: &Draw) -> Option<Bindings<'_>> {
+            Some(Bindings::Ground {
+                ground: Group::new(&self.buffers[3], &[]),
+            })
+        }
+    }
+
+    fn ground(gpu: &Numbers) -> Ground {
+        Ground {
+            buffers: [
+                gpu.buffer(BufferUse::Vertices, &[0; 16]),
+                gpu.buffer(BufferUse::Indices, &[0; 16]),
+                gpu.buffer(BufferUse::Instances, &[0; 16]),
+                gpu.uniforms(16),
+            ],
+        }
+    }
+
+    #[test]
+    fn a_draw_binds_its_view_and_groups_then_its_instances_from_its_first() {
+        let gpu = Numbers::default();
+        let resources = ground(&gpu);
+        let view = gpu.uniforms(16);
+        let material = Material::Ground { lifted: true };
+        let mut list = DrawList::default();
+        let mut pipelines = MaterialPipelines::default();
+
+        list.clear(material.passes());
+        list.push_instanced(material, (Handle(0), Handle(0)), (0, 6), (3, 5));
+        pipelines
+            .make(&Named, (material, Pass::Depth), (1, false))
+            .expect("its pipelines");
+
+        let mut pass = Written::default();
+        let encoding = Encoding {
+            pipelines: &pipelines,
+            samples: 1,
+            clipped: false,
+            view: &view,
+        };
+
+        encode_list(
+            &mut pass,
+            &mut StencilUse::default(),
+            (&list, &resources),
+            (Pass::Depth, &encoding),
+        )
+        .expect("encoded");
+
+        let stride = u64::from(material.vertices().buffers[1].stride);
+        let step = &material.steps(Pass::Depth)[0];
+
+        // The step's stencil prepared (no stencil: reference 0), its pipeline, then the draw
+        assert_eq!(
+            pass.0,
+            [
+                "reference 0".to_owned(),
+                format!("pipeline {}/{}", step.vertex, step.fragment),
+                "bind 0".to_owned(),
+                "bind 1".to_owned(),
+                format!("buffer 1 at {}", 3 * stride),
+                "buffer 0 at 0".to_owned(),
+                "indices 0..6, instances 0+2".to_owned(),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_material_whose_pipelines_were_not_made_is_left_out() {
+        let gpu = Numbers::default();
+        let resources = ground(&gpu);
+        let view = gpu.uniforms(16);
+        let material = Material::Ground { lifted: true };
+        let mut list = DrawList::default();
+        let pipelines = MaterialPipelines::<Named>::default();
+
+        list.clear(material.passes());
+        list.push_instanced(material, (Handle(0), Handle(0)), (0, 6), (3, 5));
+
+        let mut pass = Written::default();
+        let encoding = Encoding {
+            pipelines: &pipelines,
+            samples: 1,
+            clipped: false,
+            view: &view,
+        };
+
+        encode_list(
+            &mut pass,
+            &mut StencilUse::default(),
+            (&list, &resources),
+            (Pass::Depth, &encoding),
+        )
+        .expect("encoded");
+
+        assert_eq!(pass.0, Vec::<String>::new());
+    }
+
+    /// A host that writes down what it is asked to draw: the part, the pass's kind, the view's uniforms
+    #[derive(Default)]
+    struct HostDrew(std::cell::RefCell<Vec<(u32, Pass, isard_rhi::memory::Object)>>);
+
+    impl HostParts<Written> for HostDrew {
+        fn draw(&self, _: &mut Written, part: u32, kind: Pass, view: &Buffer) {
+            self.0.borrow_mut().push((part, kind, view.object()));
+        }
+    }
+
+    #[test]
+    fn a_host_s_part_in_a_picking_pass_is_drawn_with_its_ordinal_s_view_on_each_copy_of_the_world() {
+        use crate::renderer::draw::{Passes, Placeholder};
+        use crate::renderer::graph::{Drawn, Part};
+
+        let gpu = Numbers::default();
+        let resources = ground(&gpu);
+        let frame_view = gpu.uniforms(16);
+        // Two layers take an ordinal (the features' list and the host's part), drawn from the view and one copy
+        let picks: Vec<Buffer> = (0..4).map(|_| gpu.uniforms(16)).collect();
+        let features = Material::Circles;
+        let mut list = DrawList::default();
+        let mut pipelines = MaterialPipelines::default();
+
+        list.clear(features.passes());
+        list.push(features, (Handle(0), Handle(0)), &[(0, 6)]);
+        pipelines
+            .make(&Named, (features, Pass::Pick), (1, false))
+            .expect("its pipelines");
+
+        let own = Placeholder::new(7, Passes::NONE.with(Pass::Color).with(Pass::Pick));
+        let node = Drawn {
+            view: &(),
+            off_camera: false,
+            clip: crate::renderer::view::NO_CLIP,
+            target: None,
+            parts: vec![Part {
+                node: "ids",
+                pass: Pass::Pick,
+                lists: vec![
+                    (&list, &resources as &dyn Resources).into(),
+                    (&own.list, &own as &dyn Resources).into(),
+                ],
+                copies: &[()],
+            }],
+        };
+        let views = NodeViews {
+            view: &frame_view,
+            picks: &picks,
+            copies: &[],
+        };
+        let host = HostDrew::default();
+
+        encode_node(&mut Written::default(), &node, views, (&pipelines, 1), &host).expect("encoded");
+
+        // The second ordinal's view of the camera, then of the copy
+        assert_eq!(
+            host.0.into_inner(),
+            [(7, Pass::Pick, picks[1].object()), (7, Pass::Pick, picks[3].object()),]
+        );
+    }
 }

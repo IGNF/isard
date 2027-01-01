@@ -3,9 +3,10 @@
 //!
 //! The frame:
 //! - `graph`: its passes, what each reads and writes;
-//! - `frame`: the graph walked into its targets;
+//! - `frame`: the graph walked into its targets, its nodes drawn (`frame::nodes`);
 //! - `draw`: a layer's draw list: each draw's material, mesh, bindings and spans, by handle of the GPU's memory;
-//! - `encode`: the lists encoded into the passes of any backend;
+//! - `pipelines`: the materials' and the kernels' pipelines, kept from one frame to the next;
+//! - `stencil`: the stencil the lists of a pass share;
 //! - `material`: each material by its interface: its vertices, its steps in each pass, its module;
 //! - `custom`: the materials an application describes at run time;
 //! - `compute`: the kernels' dispatches;
@@ -54,7 +55,6 @@ pub mod depth_copy;
 pub mod draw;
 pub mod edl;
 pub mod effects;
-pub mod encode;
 pub mod fades;
 pub mod feature_tables;
 pub mod flow;
@@ -72,12 +72,14 @@ pub mod outlines;
 pub mod overlay;
 pub mod pages;
 pub mod picking;
+pub mod pipelines;
 pub mod points;
 pub mod polar_caps;
 pub mod projections;
 pub mod refusal;
 pub mod shadows;
 pub mod splats;
+pub mod stencil;
 pub mod tiles;
 pub mod tiles3d;
 pub mod view;

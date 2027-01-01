@@ -7,7 +7,7 @@ use super::{Engine, scene};
 use crate::layer::{Frame, OwnLayer, own, own_mut};
 use isard_analysis::visibility::viewshed::Reach;
 use isard_graphic_engine::renderer::draw::{DrawList, Pass, Passes};
-use isard_graphic_engine::renderer::encode::HostParts;
+use isard_graphic_engine::renderer::frame::nodes::HostParts;
 use isard_graphic_engine::renderer::frame::SceneImages;
 use isard_layers::layered_map::frame::{FrameNodes, HostReads, ViewFrame, ViewHost};
 use isard_layers::layered_map::view::{MapView, OwnLayers, OwnUpdate};
