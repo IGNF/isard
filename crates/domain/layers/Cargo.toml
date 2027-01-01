@@ -106,6 +106,10 @@ name = "map_update_steps"
 required-features = ["native"]
 
 [[test]]
+name = "relief_loaders"
+required-features = ["native"]
+
+[[test]]
 name = "polygon_masks"
 required-features = ["native"]
 

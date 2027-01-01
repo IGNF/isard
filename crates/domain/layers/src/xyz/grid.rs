@@ -3,10 +3,10 @@
 //! images its tiles were drawn from kept for the next ones (`super::source_images`). Known as the raster is added,
 //! or read from the raster's file with its first tile (`GridSource`, `super::file_grid`).
 
-use super::attempt;
 use super::file_grid::FileGrid;
 use super::host::{FetchFailure, Mosaic, RasterHost, TileRequest};
 use super::kept::Kept;
+use super::raster_download;
 use super::reprojection::{Matrix, Plan, Reprojection, SourceCrs};
 use super::source_images::{SOURCE_IMAGES, SourceImages, SourceTiles};
 use isard_map::camera::tiles::TileId;
@@ -98,7 +98,7 @@ impl<H: RasterHost> Grid<H> {
             .plan_cap(request.url, north, f64::from(size), self.crs.borrow_mut().as_mut())
             .ok_or(FetchFailure::Missing)?;
 
-        attempt::mosaic(&plan, &self.sources, blank, request).await
+        raster_download::mosaic(&plan, &self.sources, blank, request).await
     }
 
     /// The plan of Web Mercator tile `tile` of `size` pixels from the source at `template`; none where it has nothing

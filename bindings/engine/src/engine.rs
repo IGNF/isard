@@ -61,7 +61,7 @@ pub struct Engine {
     own_view_groups: RefCell<Vec<(isard_rhi::memory::Object, wgpu::BindGroup)>>,
     /// What the map's page reads for its raster layers and its relief (`setTileLoader`, `setArchiveReader`)
     #[cfg(target_arch = "wasm32")]
-    pub(crate) decoders: crate::cartography::page::PageDecoders,
+    pub(crate) decoders: crate::cartography::raster::browser::BrowserDecoders,
     /// The files being read into grids for the page (`readGrids`), shared with their signals' abort
     #[cfg(target_arch = "wasm32")]
     pub(crate) grid_reads: Rc<RefCell<crate::weather::grids::GridReads>>,
@@ -191,7 +191,7 @@ impl Engine {
             wgpu,
             own_view_groups: RefCell::default(),
             #[cfg(target_arch = "wasm32")]
-            decoders: crate::cartography::page::PageDecoders::default(),
+            decoders: crate::cartography::raster::browser::BrowserDecoders::default(),
             #[cfg(target_arch = "wasm32")]
             grid_reads: Rc::default(),
             next_wake: Rc::new(Cell::new(f64::INFINITY)),
