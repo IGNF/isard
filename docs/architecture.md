@@ -82,9 +82,9 @@ and `crates/domain/layers` for the vector tiles module), typed in the generated 
 - **its host**: what the engine asks of a browser or of a native app. The clock, the tasks of the frame's thread
   and the warnings are `isard-system`'s (`Clock`, `native::local`, `web::console`, `native::console`), called through
   `isard_system::platform`; a raster source's requests and decoded images are `isard_layers::xyz::host`'s trait
-  (`RasterHost`), implemented by the page's engine (`bindings/engine/src/cartography/page.rs`) and by `isard_layers::xyz::native`
+  (`RasterHost`), implemented by the page's engine (`bindings/engine/src/cartography/raster/browser.rs`) and by `isard_layers::xyz::native`
   ([the engine's host](#the-engine-s-host) below): the rasters
-  fetched by `crates/domain/layers/src/xyz/attempt.rs`, the same engine built for the web and natively;
+  fetched by `crates/domain/layers/src/xyz/raster_download.rs`, the same engine built for the web and natively;
 - **its GPU**: the layers' draws in the renderer's lists (`isard_graphic_engine::renderer::draw`), their memory by
   handle through the GPU interface's port (`isard_rhi::memory`), drawn by wgpu and by Metal alike ([the host contract](./contribute/host-contract)).
   Only the page's own WebGPU layers draw through wgpu themselves (`OwnLayer`, `bindings/engine/src/layer.rs`).
@@ -196,14 +196,14 @@ What the engine asks of its host goes through ports: `isard-system`'s for the cl
 by each host and chosen when the crate is built, so that calls go straight to it (nothing dynamic on a frame's paths
 nor in the WebAssembly module):
 
-| Port                                                                                            | In a browser (`cartography::page`)                                                               | Natively (`xyz::native`)                                                                 |
+| Port                                                                                            | In a browser (`cartography::raster::browser`)                                                               | Natively (`xyz::native`)                                                                 |
 | ----------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | the clock and the tasks (`isard_system::Clock`; `isard_system::platform::now`, `sleep`, `spawn`)                  | `performance.now()`, the page's timers, its microtasks (`isard_system::web::Browser`)          | `Instant`; the tasks run when the application calls `native::local::run_tasks`           |
 | messages (`isard_system::platform::warn`, `error`)                                                                | the console (`isard_system::web::console`)                                                     | the standard error (`isard_system::native::console`)                                     |
 | a raster tile's request and its abort (`RasterHost::fetch_encoded_image`, `fetch_bytes`, `Aborts`)  | `fetch` with the page's rules (`setRequestHeaders`, `setAllowedOrigins`), an `AbortController` | the application's `LocalNetwork` (`isard_system::native::local`)                         |
 | the image decoder (`RasterHost::decode_image`: `isard_system`'s `ImageDecode` port)                   | `createImageBitmap`, off the main thread; edges read by the decoding workers                   | `isard_system::native::images` (threads, `set_images`)                                   |
 | the tiles an application draws (`DrawsTiles`: `addRaster`'s `loader`)                           | the page's function returning a promise                                                        | the application's `Tiles`                                                                |
-| a raster's grid where it is not Web Mercator's (`GivesGrid`: `addRaster`'s `grid`)              | its matrices in numbers and its CRS's conversions, the geodesy module's (`PageGrid`)           | a `raster::Grid` made with a CRS of `isard-geodesy`                                      |
+| a raster's grid where it is not Web Mercator's (`GivesGrid`: `addRaster`'s `grid`)              | its matrices in numbers and its CRS's conversions, the geodesy module's (`BrowserGrid`)           | a `raster::Grid` made with a CRS of `isard-geodesy`                                      |
 | a decoded image copied into a texture (`DecodedImage::source`, `isard_rhi`'s `Gpu::copy_image`) | an `ImageBitmap` (`copyExternalImageToTexture`)                                                | RGBA pixels (`write_array`)                                                              |
 | the surface (`gpu::Target`)                                                                     | the canvas                                                                                     | a window's surface, or a texture of its own read back (`NativeMap::headless`, `read_frame`) |
 

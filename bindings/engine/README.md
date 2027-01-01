@@ -2,7 +2,7 @@
 
 isard's engine on WebGPU, compiled to WebAssembly (`isard_webgpu_bg.wasm`). Natively it is only compiled, for its
 tests and the lints: the native application [`apps/native`](../../apps/native/) draws through `crates/` alone. What it
-asks of its host is behind ports (`isard_layers::xyz::host`, the browser's in `cartography/page.rs`). The page moves the camera through its methods (`pan`, `zoom_at`, `rotate`,
+asks of its host is behind ports (`isard_layers::xyz::host`, the browser's in `cartography/raster/browser.rs`). The page moves the camera through its methods (`pan`, `zoom_at`, `rotate`,
 `camera_as_moved`, `ground_mercator`). What needs no GPU is in `crates/domain/layers`
 (and the workers' modules), tested natively.
 
@@ -32,7 +32,7 @@ flowchart TB
 - One crate (`isard-bindings-engine`, `wgpu =30.0.2`) built in WebAssembly (`isard_webgpu`), and compiled natively for
   its tests and the lints.
   - `host.rs`: which host the engine is built for, and what its exports take and return of it (the application's
-    loaders and images, an error): the page (`cartography::page::Browser`) or, where its tests are compiled, isard's
+    loaders and images, an error): the page (`cartography::raster::browser::Browser`) or, where its tests are compiled, isard's
     own (`isard_layers::xyz::native::Native`); `js.rs` the JavaScript values the web adapter returns. The
     exports taking or returning JavaScript values are in `#[cfg(target_arch = "wasm32")]` blocks, the others plain
     methods natively.
@@ -44,7 +44,7 @@ flowchart TB
   - `camera.rs` and `settings.rs`: the camera's exports (set, moved, cast on the ground) and the settings'.
   - One module a trade, the page's API of its layers (`addFills`, `setPointCloudStyle`…: its exports to JavaScript, the
     page's values read) over the layers of `isard-layers`, which hold their state and write their draw lists:
-    `cartography` (`raster` and the page as its host, `page`; `vectors`, `symbols`), `data` (`features`: lines,
+    `cartography` (`raster` and the browser as its host, `raster::browser`; `vectors`, `symbols`), `data` (`features`: lines,
     circles, fills; `follow`: a WFS followed), `relief` (the relief, its altitudes), `geodesy` (the geoid), `city`
     (`extrusions`, `tiles3d`, `models`, `placed`, `volumes`), `lidar`, `imagery`, `weather` (`flow`, `street_wind`,
     `grids`), `networks`, `analysis` (the clipping volume, the viewshed, the lines of sight). `scripts/lint/trades.ts`
