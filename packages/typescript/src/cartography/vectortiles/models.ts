@@ -57,7 +57,7 @@ const placedLayers = (context: VectorTilesContext, kind: PlacedKind): ModelLayer
       // A view of the engine's memory: copied
       const copy = input.slice();
 
-      placementLayers
+      const placed = placementLayers
         .then(({ key }) =>
           context.runTileTask(
             { task: 'place', key, input: copy, priority: urgent ? 'auto' : 'low' },
@@ -76,6 +76,8 @@ const placedLayers = (context: VectorTilesContext, kind: PlacedKind): ModelLayer
         .finally(() => {
           inFlight.ended(request, controller);
         });
+
+      void map.track(placed);
     },
     cancel: (_task, request) => inFlight.abort(request),
     forget: (_task, request) => inFlight.abort(request),

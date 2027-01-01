@@ -66,10 +66,12 @@ export class VectorLayerCompanions extends VectorLayerCompanionsApi {
     },
     start: (_task, id, input, source, urgent) => {
       // The input is a view of the engine's memory: copied
-      this.run(id, input.slice(), source, urgent).catch((error: unknown) => {
+      const run = this.run(id, input.slice(), source, urgent).catch((error: unknown) => {
         report(error);
         this.vector.tileFailed(id);
       });
+
+      void this.context.map.track(run);
     },
     cancel: (_task, id) => this.inFlight.abort(id),
     forget: (_task, id) => this.inFlight.abort(id),

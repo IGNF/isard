@@ -37,8 +37,9 @@ export interface VectorTilesContext {
   forgetLayerKey(key: number): void;
   /** The state the tasks named `task` of the layer of key `key` read from now on, sent to every worker of its pool */
   broadcastLayerState(task: 'vectors' | 'place', key: number, version: number, state: Uint8Array<ArrayBuffer>): void;
-  /** A task run on the worker of its source tile (`affinity`: the tile's key, as the engine gives it), counted among
-   * what the map is loading; rejects with an `AbortError` once `signal` cancels it */
+  /** A task run on the worker of its source tile (`affinity`: the tile's key, as the engine gives it); rejects with an
+   * `AbortError` once `signal` cancels it. Its caller counts it among what the map is loading (`GeoMap.track`) from the
+   * moment the engine starts it: what it waits for first is loading too */
   runTileTask(asked: TaskAsked, signal: AbortSignal, affinity: bigint | undefined): Promise<TaskResult>;
   /** Tells the workers the style layers `select` keeps and their source, for the tasks placing things on them */
   broadcastPlacementLayers(select: (layer: StyleLayer) => boolean): Promise<PlacementLayers>;

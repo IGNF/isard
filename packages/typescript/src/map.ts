@@ -1594,8 +1594,9 @@ export class GeoMap extends GeoMapApi {
     const { clientWidth: width, clientHeight: height } = this.canvas;
     const ratio = Math.min(window.devicePixelRatio || 1, this.quality.pixelRatio);
 
-    this.canvas.width = Math.round(width * ratio);
-    this.canvas.height = Math.round(height * ratio);
+    // A container not shown yet has no size, and the GPU refuses a canvas of none
+    this.canvas.width = Math.max(1, Math.round(width * ratio));
+    this.canvas.height = Math.max(1, Math.round(height * ratio));
     this.engine.resize(width, height, ratio);
 
     return { width, height };

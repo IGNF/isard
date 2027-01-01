@@ -1217,6 +1217,9 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 - A layer whose first style is refused is not left drawn, and a refused `setStyle` leaves the style as it was, in a
   hidden page too, where it was accepted and failed at the next frame. An error in what waits for a frame no longer
   stops that frame.
+- `idle` and a layer's `ready` wait for a vector basemap, and any `VectorTiles`, to be there: its style, its sprites and
+  its first tiles. They came before the first tile was asked for.
+- A map made in a container not shown yet (`display: none`) no longer gives WebGPU errors until it is shown.
 - Python: a layer's id given where the layer is expected (`set_swipe(layers=…)`, `before=…`) raises `TypeError`.
 
 ## [2.38.1] - 2026-11-23

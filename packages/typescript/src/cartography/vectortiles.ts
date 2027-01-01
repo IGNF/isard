@@ -87,7 +87,8 @@ export class VectorTiles {
 
     this.attribution = options.attribution ?? styleAttribution(style);
 
-    const loaded = loadVectorStyle(style, options.flatBuildings ?? false);
+    // The map is not idle while it downloads: the engine, without a style, asks for no tile yet
+    const loaded = map.track(loadVectorStyle(style, options.flatBuildings ?? false));
 
     this.ready = loaded.then(({ engineStyle: _, ...said }) => said);
     // Reported once here; `ready`, the raster tiles and the labels fail with it
@@ -134,7 +135,7 @@ export class VectorTiles {
   private addSprites(): Promise<void> {
     if (!this.sprites || this.spritesMissing) {
       this.spritesMissing = false;
-      this.sprites = this.loadSprites();
+      this.sprites = this.map.track(this.loadSprites());
     }
 
     return this.sprites;
@@ -188,11 +189,11 @@ export class VectorTiles {
     return `${this.namespace}/`;
   }
 
-  /** A task of one of its layers' tiles, on the worker of its source tile, counted among what the map is loading */
+  /** A task of one of its layers' tiles, on the worker of its source tile */
   private runTileTask(asked: TaskAsked, signal: AbortSignal, affinity: bigint | undefined) {
     if (this.destroyed) return Promise.reject(new DOMException('isard: vector tiles destroyed', 'AbortError'));
 
-    return this.map.track(this.pool.run(asked, signal, { affinity }));
+    return this.pool.run(asked, signal, { affinity });
   }
 
   /** Tells the workers the style layers `select` keeps and their source, for the tasks placing things on them */

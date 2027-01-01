@@ -2,7 +2,7 @@
 import { describe, expect, mock, test } from 'bun:test';
 import { mapHarness } from '../shared/map-harness.ts';
 
-const { frames, reported, create } = await mapHarness();
+const { frames, reported, create, canvasOf } = await mapHarness();
 
 describe('events', () => {
   test('on returns the function that stops listening', async () => {
@@ -33,6 +33,16 @@ describe('events', () => {
     expect(() => on('mousemove', () => {})).toThrow("'hover'");
     expect(() => on('nothing', () => {})).toThrow("no event 'nothing'");
     expect(() => on('click', 'my-layer', () => {})).toThrow('needs a function');
+  });
+
+  test('a canvas without a size (its container hidden) is given one pixel, which the GPU takes', async () => {
+    const { map } = await create();
+    const canvas = canvasOf(map);
+
+    canvas.clientWidth = 0;
+    canvas.clientHeight = 0;
+    (map as unknown as { resize(): void }).resize();
+    expect([canvas.width, canvas.height]).toEqual([1, 1]);
   });
 
   test('a listener that throws is reported and does not stop the others', async () => {
