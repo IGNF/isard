@@ -185,17 +185,34 @@ impl Tile {
     }
 }
 
-/// How the layer looks this frame
-#[derive(Clone, Copy, Debug)]
-pub struct Look {
+/// The layer's style, as numbers
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TileStyle {
     /// A color tinting the textures, and of the untextured meshes (RGB 0-1)
     pub color: Option<[f32; 3]>,
     /// 0 to 1
     pub opacity: f32,
-    /// The walls of its untextured meshes show their windows (glass by day, some lit at night)
-    pub facades: bool,
     /// The size of its points (CSS pixels)
     pub point_size: f64,
+}
+
+impl Default for TileStyle {
+    fn default() -> Self {
+        Self {
+            color: None,
+            opacity: 1.0,
+            point_size: 2.0,
+        }
+    }
+}
+
+/// How the layer looks this frame
+#[derive(Clone, Copy, Debug)]
+pub struct Look {
+    /// Its style
+    pub style: TileStyle,
+    /// The walls of its untextured meshes show their windows (glass by day, some lit at night)
+    pub facades: bool,
     /// The page gives its features' colors (`Tile::color_features`)
     pub colored: bool,
     /// The raster draped on its meshes, when it has one
@@ -632,7 +649,7 @@ impl TileDraws {
         let layer = self
             .layer
             .get_or_insert_with(|| gpu.uniforms(size_of::<LayerUniforms>() as u64));
-        let [r, g, b] = look.color.unwrap_or([1.0; 3]);
+        let [r, g, b] = look.style.color.unwrap_or([1.0; 3]);
         let [drape_opacity, saturation] = look.drape.map_or([0.0, 1.0], |drape| drape.strength);
         let ratio = frame.pixel_ratio;
         let (width, height) = frame.size;
@@ -641,16 +658,16 @@ impl TileDraws {
             layer,
             0,
             bytemuck::bytes_of(&LayerUniforms {
-                color: [r, g, b, if look.color.is_some() { 1.0 } else { 0.0 }],
+                color: [r, g, b, if look.style.color.is_some() { 1.0 } else { 0.0 }],
                 style: [
-                    look.opacity,
+                    look.style.opacity,
                     if look.facades { 1.0 } else { 0.0 },
                     if look.drape.is_some_and(|drape| drape.all_faces) {
                         1.0
                     } else {
                         0.0
                     },
-                    (look.point_size * ratio) as f32,
+                    (look.style.point_size * ratio) as f32,
                 ],
                 drape: [
                     drape_opacity,

@@ -35,26 +35,32 @@ impl Width {
 #[cfg_attr(isard_api, api(interface))]
 pub struct NetworkStyle {
     /// Line width, CSS pixels, or zoom stops `[[zoom, width], …]` (default 2)
-    #[cfg_attr(isard_api, api(ts = "Size"))]
+    #[cfg_attr(isard_api, api(ts = "Size", default = "2"))]
     pub width: Width,
     /// Values above are drawn as unreached (default 1800)
+    #[cfg_attr(isard_api, api(default = "1800"))]
     pub max: f64,
     /// Darker line every `contour` value units, 0 for none (default 0)
+    #[cfg_attr(isard_api, api(default = "0"))]
     pub contour: f64,
     /// Opacity of the lines, 0 to 1 (default 1)
+    #[cfg_attr(isard_api, api(default = "1"))]
     pub opacity: f64,
     /// Width of the halo drawn under the lines, CSS pixels or zoom stops, 0 for none (default 0): wide and faint, the
     /// reached streets add up into a heat map that fills the blocks
-    #[cfg_attr(isard_api, api(ts = "Size"))]
+    #[cfg_attr(isard_api, api(ts = "Size", default = "0"))]
     pub halo: Width,
     /// Opacity of the halo at the middle of a line, fading quadratically to its sides (default 0.11)
+    #[cfg_attr(isard_api, api(default = "0.11"))]
     pub halo_opacity: f64,
     /// Colors from 0 to `max`: `[[fraction of max, color], …]` (default green to red)
     #[cfg_attr(isard_api, api(ts = "Ramp | undefined"))]
     pub ramp: Option<Vec<(f64, String)>>,
     /// Color of the parts beyond `max` or unreached (default `rgba(140, 140, 140, 0.25)`)
+    #[cfg_attr(isard_api, api(default = "'rgba(140, 140, 140, 0.25)'"))]
     pub unreached_color: String,
     /// Share of `max` over which the colors fade out before it, 0 to 1 (default 0)
+    #[cfg_attr(isard_api, api(default = "0"))]
     pub fade: f64,
 }
 
@@ -184,8 +190,8 @@ mod tests {
 
     #[test]
     fn the_page_s_defaults_are_these() {
-        // What the page fills in where an option is left out (`addNetwork`), written in the declaration alone
-        let declared = include_str!("api.rs");
+        // What the page fills in where an option is left out (`addNetwork`), written beside each field
+        let declared = include_str!("style.rs");
         let NetworkStyle {
             width: Width::Constant(width),
             max,
@@ -201,17 +207,17 @@ mod tests {
             panic!("constant widths, no ramp")
         };
 
-        for (option, default) in [
+        for (field, default) in [
             ("width", width.to_string()),
             ("max", max.to_string()),
             ("contour", contour.to_string()),
             ("opacity", opacity.to_string()),
             ("halo", halo.to_string()),
-            ("haloOpacity", halo_opacity.to_string()),
-            ("unreachedColor", format!("'{unreached_color}'")),
+            ("halo_opacity", halo_opacity.to_string()),
+            ("unreached_color", format!("'{unreached_color}'")),
             ("fade", fade.to_string()),
         ] {
-            let written = format!("{option}: options.{option} ?? {default}");
+            let written = format!("default = \"{default}\"))]\n    pub {field}: ");
 
             assert!(declared.contains(&written), "{written}");
         }

@@ -37,7 +37,8 @@
  *   On a method:
  *   - `setting = "<name>"`: a setting, as a layer's (the value kept, its getter, sent by `engine` or `convert`)
  *   - `relink` (a setting): sent again once the layers of a new engine are all there
- *   - `merge` (a setting): the setter takes some of its fields, the others kept
+ *   - `merge` (a setting): the setter takes some of its fields, the others kept; without a `default`, each field is the
+ *     option of its name, or the field's own `default`
  *   - `companion` (a setting): a method of the layer's base called with the new value
  *   - `check` (a setting): a method of the base called with the value first, throwing on a value refused
  *   - `send` (a setting): the base's method sending it, with what the layer knows besides
@@ -713,7 +714,7 @@ const layerSetting = (api: Api, layer: string, method: Signature): LayerSetting 
     type: text(param.api?.ts) ?? tsType(api, param.type),
     default: fields.length
       ? `{ ${fields.map((f) => `${camel(f)}: options.${camel(f)}`).join(', ')} }`
-      : text(method.api.default),
+      : (text(method.api.default) ?? (method.api.merge === true ? optionsOfStyle(api, param) : undefined)),
     engine: text(method.api.engine),
     convert: text(method.api.convert),
     send: text(method.api.send),
@@ -963,6 +964,27 @@ const ownKeys = (s: LayerSetting): OwnKey[] => {
   return [{ key: s.name, setter, default: literalDefault(s) }];
 };
 
+/** A setting's struct: its Rust type, or the one its TypeScript type names (`{ [K in keyof FlowStyle]?: … }`) */
+const structNamed = (api: Api, rust: string, ts: string | undefined): string | undefined =>
+  [rust.replace(/^Option<(.*)>$/, '$1'), ...(ts?.match(/\w+/g) ?? [])].find((name) =>
+    api.items.some((item) => item.kind === 'struct' && item.name === name),
+  );
+
+/** A merged setting's value before any change: each field of its struct the option of its name, or the `default` of the
+ * field */
+const optionsOfStyle = (api: Api, param: Param): string | undefined => {
+  const struct = structNamed(api, param.type, text(param.api?.ts));
+  const values =
+    struct &&
+    (structOf(api, struct).fields ?? []).map((f) => {
+      const [name, value] = [camel(f.name), text(f.api.default)];
+
+      return `${name}: options.${name}${value ? ` ?? ${value}` : ''}`;
+    });
+
+  return values && `{ ${values.join(', ')} }`;
+};
+
 /** How a map's description gives a map layer (`description`): the fields of its merged setting's struct are its style
  * keys, its other settings named as one of its options are set by their setter */
 const descriptionOf = (
@@ -977,10 +999,7 @@ const descriptionOf = (
   if (!type) return undefined;
 
   const style = settings.find((s) => s.merge);
-  // Its struct: the setting's Rust type, or the struct its TypeScript type names (`{ [K in keyof FlowStyle]?: … }`)
-  const styleStruct = [style?.rust.replace(/^Option<(.*)>$/, '$1'), ...(style?.type.match(/\w+/g) ?? [])].find((name) =>
-    api.items.some((item) => item.kind === 'struct' && item.name === name),
-  );
+  const styleStruct = style && structNamed(api, style.rust, style.type);
   const optionNames = new Set(optionFields(api, options).map((f) => camel(f.name)));
 
   return {

@@ -573,13 +573,13 @@ export const styleAttribution = (style: string | Style): string | undefined => {
 
 import type { GeoMap } from '../../map.ts';
 import { Layer } from '../../layers/layers.ts';
-import type { Placement } from '../../types.ts';
+import type { Optional, Placement } from '../../types.ts';
 import type { Halo, PinFiles, PinInverse, PinLook, PinClass } from '../types.ts';
 import type { Engine } from '../wasm/isard_webgpu.js';
 import { sendSize, sendIcons, sendBox, allStand, pinOf, extentOf, filesOfIndex, pageInverse } from '../../city/pin-numbers.ts';
 
 /** What `addPins` takes */
-export interface PinOptions extends Partial<PinLook>, Placement {
+export interface PinOptions extends Optional<PinLook>, Placement {
   /** Its icon */
   url?: string | undefined;
   /** Pixels (`setSize`) */

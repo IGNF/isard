@@ -1,10 +1,12 @@
 //! The features shown by the dates in their properties: when each one stands
 
+use serde::Deserialize;
+
 /// When a feature stands, by its properties (`time` of the feature layers, the extrusions and 3D Tiles): from the date
 /// in `start` on, until the one in `end` (excluded); shown at the map's time only (`setTime`, `play`). A date is a year
 /// (up to 9999), milliseconds since 1970 or a date in text (`'1889-03-31'`); a feature without one stands from always,
 /// or for ever
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq)]
 #[cfg_attr(isard_api, api(interface))]
 pub struct FeatureTime {
     /// The property of the date it stands from: a building's construction

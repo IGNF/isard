@@ -354,15 +354,11 @@
       ]
     },
     "addTiles3d": {
-      "doc": "3D Tiles (b3dm / glb textured meshes, external tilesets) from the URL of a `tileset.json`. `max_error`:\nscreen-space error (CSS pixels) above which a tile is refined; 16 is the usual value, lower is finer.\n`geoid`: its heights are altitudes (NGF-IGN69; IGN78 in Corsica), each tile raised by the French geoid onto the relief.\n`compress_textures` (default true): its opaque images compressed for the GPU in the workers (BC1 or ETC1, an\neighth of RGBA8's memory). `splats` (`map.addSplats`): the URL is a file of Gaussian splats, not a tileset, placed\nby this JSON of `SplatsOptions`' placing fields (`city::splats::Placement`).\n\nThe tileset is read later: a bad one leaves the layer empty\n\n# Errors\n\n`splats` is not a placement",
+      "doc": "3D Tiles (b3dm / glb textured meshes, external tilesets) from the URL of a `tileset.json`, in the default style until\n`setTiles3dStyle`.\n`geoid`: its heights are altitudes (NGF-IGN69; IGN78 in Corsica), each tile raised by the French geoid onto the relief.\n`compress_textures` (default true): its opaque images compressed for the GPU in the workers (BC1 or ETC1, an\neighth of RGBA8's memory). `splats` (`map.addSplats`): the URL is a file of Gaussian splats, not a tileset, placed\nby this JSON of `SplatsOptions`' placing fields (`city::splats::Placement`).\n\nThe tileset is read later: a bad one leaves the layer empty\n\n# Errors\n\n`splats` is not a placement",
       "params": [
         {
           "name": "url",
           "type": "String"
-        },
-        {
-          "name": "max_error",
-          "type": "f64"
         },
         {
           "name": "geoid",
@@ -4131,8 +4127,7 @@
         "file": "weather/flow.ts",
         "map_layer": true,
         "method": "addFlow",
-        "options": "FlowOptions",
-        "types": "util/color.ts: Ramp"
+        "options": "FlowOptions"
       },
       "deps": [
         {
@@ -4244,7 +4239,6 @@
         },
         {
           "api": {
-            "default": "{ colors: options.colors, width: options.width, opacity: options.opacity, height: options.height, speed: options.speed, density: options.density }",
             "engine": "setFlowStyle",
             "merge": true,
             "setting": "style"
@@ -4382,48 +4376,18 @@
           "type": "Option<bool>"
         },
         {
-          "api": {
-            "ts": "Ramp"
-          },
-          "doc": "The colors of the speeds (m/s), linear between them, up to 8 (default from calm blue to storm red)",
-          "name": "colors",
-          "type": "Option<Page>"
-        },
-        {
-          "api": {},
-          "doc": "Width of a trail, CSS pixels (default 1.5)",
-          "name": "width",
-          "type": "Option<f32>"
-        },
-        {
-          "api": {},
-          "doc": "0 to 1 (default 0.9)",
-          "name": "opacity",
-          "type": "Option<f32>"
-        },
-        {
-          "api": {},
-          "doc": "Metres over the ground (default 0)",
-          "name": "height",
-          "type": "Option<f32>"
-        },
-        {
-          "api": {},
-          "doc": "Speed on screen: pixels a second for 10 m/s, whatever the zoom (default 60)",
-          "name": "speed",
-          "type": "Option<f64>"
-        },
-        {
-          "api": {},
-          "doc": "Particles moving for each 100 × 100 CSS pixels of the view, the screen as dense at any zoom (default 60; at most\n`particles`)",
-          "name": "density",
-          "type": "Option<f64>"
-        },
-        {
           "api": {},
           "doc": "Shown (default true); `setVisible` after",
           "name": "visible",
           "type": "Option<bool>"
+        },
+        {
+          "api": {
+            "flatten": true
+          },
+          "doc": "The look of its trails (`setStyle`), each field an option",
+          "name": "style",
+          "type": "FlowStyle"
         }
       ],
       "kind": "struct",
@@ -8032,7 +7996,6 @@
         },
         {
           "api": {
-            "default": "{ width: options.width ?? 2, max: options.max ?? 1800, contour: options.contour ?? 0, opacity: options.opacity ?? 1, halo: options.halo ?? 0, haloOpacity: options.haloOpacity ?? 0.11, ramp: options.ramp, unreachedColor: options.unreachedColor ?? 'rgba(140, 140, 140, 0.25)', fade: options.fade ?? 0 }",
             "engine": "setNetworkStyle",
             "merge": true,
             "setting": "style"
@@ -8140,6 +8103,7 @@
       "fields": [
         {
           "api": {
+            "default": "2",
             "ts": "Size"
           },
           "doc": "Line width, CSS pixels, or zoom stops `[[zoom, width], …]` (default 2)",
@@ -8147,25 +8111,32 @@
           "type": "Width"
         },
         {
-          "api": {},
+          "api": {
+            "default": "1800"
+          },
           "doc": "Values above are drawn as unreached (default 1800)",
           "name": "max",
           "type": "f64"
         },
         {
-          "api": {},
+          "api": {
+            "default": "0"
+          },
           "doc": "Darker line every `contour` value units, 0 for none (default 0)",
           "name": "contour",
           "type": "f64"
         },
         {
-          "api": {},
+          "api": {
+            "default": "1"
+          },
           "doc": "Opacity of the lines, 0 to 1 (default 1)",
           "name": "opacity",
           "type": "f64"
         },
         {
           "api": {
+            "default": "0",
             "ts": "Size"
           },
           "doc": "Width of the halo drawn under the lines, CSS pixels or zoom stops, 0 for none (default 0): wide and faint, the\nreached streets add up into a heat map that fills the blocks",
@@ -8173,7 +8144,9 @@
           "type": "Width"
         },
         {
-          "api": {},
+          "api": {
+            "default": "0.11"
+          },
           "doc": "Opacity of the halo at the middle of a line, fading quadratically to its sides (default 0.11)",
           "name": "halo_opacity",
           "type": "f64"
@@ -8187,13 +8160,17 @@
           "type": "Option<Vec<(f64, String)>>"
         },
         {
-          "api": {},
+          "api": {
+            "default": "'rgba(140, 140, 140, 0.25)'"
+          },
           "doc": "Color of the parts beyond `max` or unreached (default `rgba(140, 140, 140, 0.25)`)",
           "name": "unreached_color",
           "type": "String"
         },
         {
-          "api": {},
+          "api": {
+            "default": "0"
+          },
           "doc": "Share of `max` over which the colors fade out before it, 0 to 1 (default 0)",
           "name": "fade",
           "type": "f64"
@@ -9207,7 +9184,6 @@
         },
         {
           "api": {
-            "default": "{ colorBy: options.colorBy, pointSize: options.pointSize ?? 2, maxPointSize: options.maxPointSize ?? 4, sizeMode: options.sizeMode ?? 'adaptive', shape: options.shape ?? 'circle', edl: options.edl ?? false, classifications: options.classifications ?? {}, elevationRange: options.elevationRange, elevationRamp: options.elevationRamp, intensityRange: options.intensityRange, maxScreenSpaceError: options.maxScreenSpaceError ?? 1.5, pointBudget: options.pointBudget ?? 3_000_000 }",
             "engine": "setPointCloudStyle",
             "merge": true,
             "setting": "style"
@@ -9383,37 +9359,49 @@
           "type": "Option<PointColor>"
         },
         {
-          "api": {},
+          "api": {
+            "default": "2"
+          },
           "doc": "CSS pixels: the size of the points, or the smallest with `sizeMode: 'adaptive'` (default 2)",
           "name": "point_size",
           "type": "f64"
         },
         {
-          "api": {},
+          "api": {
+            "default": "4"
+          },
           "doc": "CSS pixels: the largest adaptive size (default 4)",
           "name": "max_point_size",
           "type": "f64"
         },
         {
-          "api": {},
+          "api": {
+            "default": "'adaptive'"
+          },
           "doc": "`'adaptive'` (default): the spacing of the points of the finest level drawn there, at their distance (the\nnearer, the larger, no gap); `'fixed'`: `pointSize` everywhere",
           "name": "size_mode",
           "type": "SizeMode"
         },
         {
-          "api": {},
+          "api": {
+            "default": "'circle'"
+          },
           "doc": "`'circle'` (default) or `'square'`",
           "name": "shape",
           "type": "Shape"
         },
         {
-          "api": {},
+          "api": {
+            "default": "false"
+          },
           "doc": "Eye-Dome Lighting: points shaded by the depth of their neighbours on screen, their relief read without normals\nnor colors (default false; `strength` 1, `radius` 1.4 CSS pixels)",
           "name": "edl",
           "type": "Edl"
         },
         {
-          "api": {},
+          "api": {
+            "default": "{}"
+          },
           "doc": "Colors and visibility by class code, over the defaults (ASPRS, and IGN's `LiDAR HD` classes 64 to 67; the noise\n7 and 18 and the artefacts 65 hidden): `{ 2: { color: '#a0522d' }, 66: { visible: false } }`",
           "name": "classifications",
           "type": "BTreeMap<u8, ClassStyle>"
@@ -9443,13 +9431,17 @@
           "type": "Option<[f64;2]>"
         },
         {
-          "api": {},
+          "api": {
+            "default": "1.5"
+          },
           "doc": "CSS pixels: a node is refined while the spacing of its points covers more on screen (default 1.5; lower is finer\nand heavier)",
           "name": "max_screen_space_error",
           "type": "f64"
         },
         {
-          "api": {},
+          "api": {
+            "default": "3_000_000"
+          },
           "doc": "Points drawn at most, the nearest and the coarsest first (default 3 000 000)",
           "name": "point_budget",
           "type": "f64"
@@ -13075,7 +13067,6 @@
         },
         {
           "api": {
-            "default": "{ maxScreenSpaceError: options.maxScreenSpaceError ?? 16, opacity: options.opacity ?? 1, pointSize: options.pointSize, color: options.color, featureColor: options.featureColor, time: options.time }",
             "merge": true,
             "send": "sendStyle",
             "setting": "style"
@@ -13286,46 +13277,6 @@
         },
         {
           "api": {},
-          "doc": "Screen-space error (CSS pixels) above which a tile is refined: 16 by default, lower is finer and heavier",
-          "name": "max_screen_space_error",
-          "type": "Option<f64>"
-        },
-        {
-          "api": {},
-          "doc": "1 by default",
-          "name": "opacity",
-          "type": "Option<f32>"
-        },
-        {
-          "api": {},
-          "doc": "Size of the points of point cloud tiles (`.pnts`, glTF points), CSS pixels: 2 by default",
-          "name": "point_size",
-          "type": "Option<f64>"
-        },
-        {
-          "api": {},
-          "doc": "A CSS color multiplying the textures of the meshes, the color of the untextured ones (buildings without\ntextures are light grey without it); none by default",
-          "name": "color",
-          "type": "Option<String>"
-        },
-        {
-          "api": {
-            "ts": "FeatureColor | undefined"
-          },
-          "doc": "Each feature's color from its properties, in place of `color` (`Tiles3dStyle.featureColor`)",
-          "name": "feature_color",
-          "type": "Option<Page>"
-        },
-        {
-          "api": {
-            "ts": "FeatureTime | undefined"
-          },
-          "doc": "Its features shown at the map's time only, by the dates of their properties (`Tiles3dStyle.time`)",
-          "name": "time",
-          "type": "Option<Page>"
-        },
-        {
-          "api": {},
           "doc": "Its heights are altitudes above the geoid (NGF-IGN69; IGN78 in Corsica), as the IGN's Bâtiments 3D, rather than above the\nellipsoid (3D Tiles as specified): each tile raised by the French geoid, onto the IGN relief (default false)",
           "name": "geoid",
           "type": "Option<bool>"
@@ -13355,6 +13306,14 @@
           "doc": "Shown (default true); `setVisible` after",
           "name": "visible",
           "type": "Option<bool>"
+        },
+        {
+          "api": {
+            "flatten": true
+          },
+          "doc": "How its tiles are refined and drawn (`setStyle`), each field an option",
+          "name": "style",
+          "type": "Tiles3dStyle"
         }
       ],
       "kind": "struct",
@@ -13364,19 +13323,23 @@
       "api": {
         "interface": true
       },
-      "doc": "How a 3D Tiles layer's tiles are refined and drawn (`Tiles3dLayer.setStyle`)",
+      "doc": "How a 3D Tiles layer's tiles are refined and drawn: `addTiles3d`'s options, `setStyle`'s (some of it, the rest\nkept). Read by the engine from the page's object (`from_json`), given as it is by an application",
       "fields": [
         {
-          "api": {},
+          "api": {
+            "default": "16"
+          },
           "doc": "Screen-space error (CSS pixels) above which a tile is refined: 16 by default, lower is finer and heavier",
           "name": "max_screen_space_error",
           "type": "f64"
         },
         {
-          "api": {},
-          "doc": "Opacity of the layer, 0 to 1",
+          "api": {
+            "default": "1"
+          },
+          "doc": "Opacity of the layer, 0 to 1 (default 1)",
           "name": "opacity",
-          "type": "f32"
+          "type": "f64"
         },
         {
           "api": {
@@ -13408,7 +13371,7 @@
           },
           "doc": "Its features shown at the map's time only, by the dates of their properties (default all, whatever the time):\nthe buildings of a city as it grew",
           "name": "time",
-          "type": "Option<Page>"
+          "type": "Option<FeatureTime>"
         }
       ],
       "kind": "struct",

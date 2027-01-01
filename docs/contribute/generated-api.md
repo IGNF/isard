@@ -9,7 +9,7 @@ and what to do if the tool is given up.
 
 | | Where |
 |---|---|
-| The declarations | the `api.rs` files of `crates/` and `bindings/`: structs, enums and `impl` blocks with `api(…)` attributes. They are read, never compiled (`#[cfg(isard_api)]`) |
+| The declarations | the `api.rs` files of `crates/` and `bindings/`: structs, enums and `impl` blocks with `api(…)` attributes. They are read, never compiled (`#[cfg(isard_api)]`). A layer's style is declared on the struct the engine reads, compiled (`city/tiles3d/style.rs`, `lidar/style.rs`) |
 | The generator | the npm package `wasm-facade`, its version fixed in `package.json`: it reads the Rust, checks it, runs the targets |
 | Its configuration | `wasm-facade.toml`: the targets, and where the types written by hand come from |
 | isard's own patterns | `scripts/build/api/`: `keys.ts` (every key an attribute may have, a line each), `patterns.ts` (what the keys mean together), `targets/` (a file per language written) |
@@ -21,14 +21,24 @@ when what is written no longer follows the declarations.
 
 ## One option, followed
 
-The option `compressTextures` of a 3D Tiles layer:
+The option `pointSize` of a 3D Tiles layer's style, which `setStyle` changes after the creation:
 
-1. its field in `crates/domain/layers/src/city/tiles3d/api.rs`, with its documentation and its default;
-2. `bun run api`: it is in `generated/city/tiles3d.ts`, in the React component and in Python;
-3. how it reaches the engine: most settings name their engine call in the attribute. The options a 3D Tiles layer is
-   created with go through a function written by hand, `engineValues` (`packages/typescript/src/city/tiles3d.ts`), then the
-   export (`bindings/engine/src/city/tiles3d/bindings.rs`). An option forgotten there is accepted and does nothing: test
-   its effect, not only its type.
+1. its field in `Tiles3dStyle` (`crates/domain/layers/src/city/tiles3d/style.rs`), with its documentation, its default
+   for the page (`api(default = "…")`, none here) and for an application (`impl Default`), and the number drawn from it
+   (`Tiles3dStyle::drawn`, in the same file);
+2. what draws it: the field of `TileStyle` and its use in `crates/technique/graphic-engine/src/renderer/tiles3d.rs`, then
+   the shader when it needs one;
+3. `bun run api`: it is an option of `addTiles3d` and a field of `setStyle` in TypeScript, in the React component and in
+   Python.
+
+Nothing else names it: the page gives its style to the engine as one object, read as JSON into the struct, and the layer
+hands the numbers whole to what draws them. The point clouds, the networks and the flow layers work the same way.
+
+An option of the creation alone takes another way, as `compressTextures`: its field in
+`crates/domain/layers/src/city/tiles3d/api.rs`, then how it reaches the engine. Most settings name their engine call in
+the attribute. The options a 3D Tiles layer is created with go through a function written by hand, `engineValues`
+(`packages/typescript/src/city/tiles3d.ts`), then the export (`bindings/engine/src/city/tiles3d/bindings.rs`). An option
+forgotten there is accepted and does nothing: test its effect, not only its type.
 
 A generated file looks wrong: find its target in `wasm-facade.toml`, then the pattern in `scripts/build/api/`. A key
 the generator does not know stops it, with the place of the declaration. A pattern for a single class costs more than the

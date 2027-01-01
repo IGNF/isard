@@ -27,12 +27,7 @@ impl Tiles3dLayer {
 
     /// How its tiles are refined and drawn; a change gives some of it, the rest kept. Its features are colored again
     /// only when `featureColor` or `time` change: every tile asks for its colors then
-    #[api(
-        setting = "style",
-        send = "sendStyle",
-        merge,
-        default = "{ maxScreenSpaceError: options.maxScreenSpaceError ?? 16, opacity: options.opacity ?? 1, pointSize: options.pointSize, color: options.color, featureColor: options.featureColor, time: options.time }"
-    )]
+    #[api(setting = "style", send = "sendStyle", merge)]
     fn set_style(style: Tiles3dStyle) {}
 
     /// Whether the walls of its untextured meshes (buildings without their photos, as the IGN's Bâtiments 3D) show
@@ -108,21 +103,6 @@ pub struct Tiles3dOptions {
     /// relative to the page
     #[api(required)]
     pub url: String,
-    /// Screen-space error (CSS pixels) above which a tile is refined: 16 by default, lower is finer and heavier
-    pub max_screen_space_error: Option<f64>,
-    /// 1 by default
-    pub opacity: Option<f32>,
-    /// Size of the points of point cloud tiles (`.pnts`, glTF points), CSS pixels: 2 by default
-    pub point_size: Option<f64>,
-    /// A CSS color multiplying the textures of the meshes, the color of the untextured ones (buildings without
-    /// textures are light grey without it); none by default
-    pub color: Option<String>,
-    /// Each feature's color from its properties, in place of `color` (`Tiles3dStyle.featureColor`)
-    #[api(ts = "FeatureColor | undefined")]
-    pub feature_color: Option<Page>,
-    /// Its features shown at the map's time only, by the dates of their properties (`Tiles3dStyle.time`)
-    #[api(ts = "FeatureTime | undefined")]
-    pub time: Option<Page>,
     /// Its heights are altitudes above the geoid (NGF-IGN69; IGN78 in Corsica), as the IGN's Bâtiments 3D, rather than above the
     /// ellipsoid (3D Tiles as specified): each tile raised by the French geoid, onto the IGN relief (default false)
     pub geoid: Option<bool>,
@@ -136,31 +116,9 @@ pub struct Tiles3dOptions {
     pub drape: Option<Drape>,
     /// Shown (default true); `setVisible` after
     pub visible: Option<bool>,
-}
-
-/// How a 3D Tiles layer's tiles are refined and drawn (`Tiles3dLayer.setStyle`)
-#[api(interface)]
-pub struct Tiles3dStyle {
-    /// Screen-space error (CSS pixels) above which a tile is refined: 16 by default, lower is finer and heavier
-    pub max_screen_space_error: f64,
-    /// Opacity of the layer, 0 to 1
-    pub opacity: f32,
-    /// Size of the points of point cloud tiles (`.pnts`, glTF points), CSS pixels: 2 by default
-    #[api(ts = "number | undefined")]
-    pub point_size: Option<f64>,
-    /// A CSS color multiplying the textures of the meshes, the color of the untextured ones (buildings without
-    /// textures are light grey without it); none by default
-    #[api(ts = "string | undefined")]
-    pub color: Option<String>,
-    /// Each feature's color from its properties (a building's height, its use: a thematic map), in place of `color`: a
-    /// CSS color, or undefined for the layer's. Asked once for each feature of a tile, when the tile is first drawn, and
-    /// again for every tile when it changes (in React, keep the same function from one render to the next)
-    #[api(ts = "FeatureColor | undefined")]
-    pub feature_color: Option<Page>,
-    /// Its features shown at the map's time only, by the dates of their properties (default all, whatever the time):
-    /// the buildings of a city as it grew
-    #[api(ts = "FeatureTime | undefined")]
-    pub time: Option<Page>,
+    /// How its tiles are refined and drawn (`setStyle`), each field an option
+    #[api(flatten)]
+    pub style: Tiles3dStyle,
 }
 
 /// The IGN's Bâtiments 3D as a 3D Tiles layer, ready for `map.addTiles3d`: their heights are altitudes (NGF-IGN69),

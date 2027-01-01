@@ -34,6 +34,7 @@ pub use tile::tile_mesh;
 use super::content::Mesh;
 use super::metadata::Properties;
 use super::source::{COVERAGE_LEVELS, Tiles3dSource};
+use super::style::Tiles3dStyle;
 use crate::city::splats::{self, Placement};
 use draws::Draws;
 use glam::{DMat4, DVec2};
@@ -42,6 +43,7 @@ use isard_graphic_engine::renderer::compute::{DispatchList, Dispatched};
 use isard_graphic_engine::renderer::fades::Fades;
 use isard_graphic_engine::renderer::images::{DecodeImages, MeshImages};
 use isard_graphic_engine::renderer::overlay::{Drape, DrapeStyle};
+use isard_graphic_engine::renderer::tiles3d::TileStyle;
 use isard_graphic_engine::spatial::HAS_CONTENT;
 use isard_graphic_engine::streaming::budgets::{Resident as _, Unloadable};
 use isard_graphic_engine::streaming::{Motion, NextUpdate, Policy, SIBLINGS, Streaming};
@@ -106,8 +108,6 @@ pub struct Tiles3dStats {
 pub struct Tiles3dOptions {
     /// Its tileset's URL; with `splats`, a file of Gaussian splats' URL
     pub url: String,
-    /// Screen-space error (CSS pixels) above which a tile is refined
-    pub max_error: f64,
     /// Its heights are altitudes (NGF-IGN69): each tile raised by the French geoid onto the relief
     pub geoid: bool,
     /// Its tiles' opaque images compressed for the GPU in the workers, BC1 or ETC1
@@ -178,10 +178,8 @@ pub struct Tiles3dLayer {
     /// The boxes whose coverage was asked and is not known yet (`coverage`): west, south, east, north (degrees). The
     /// tilesets meeting them are read whatever the view, each box dropped once they are
     coverage_asked: Vec<[f64; 4]>,
-    /// 0 to 1
-    opacity: f32,
-    /// A color tinting the textures, and of the untextured meshes (RGB 0-1)
-    color: Option<[f32; 3]>,
+    /// What its tiles are drawn by (`Tiles3dStyle::drawn`)
+    style: TileStyle,
     /// The application's colors of its tiles' features (`setTiles3dFeatureColors`); none: the layer's color for all
     feature_colors: Option<FeatureColors>,
     /// The properties of the dates its features stand between, those not standing at `now` hidden; none: all shown
@@ -194,8 +192,6 @@ pub struct Tiles3dLayer {
     last_recolored: Option<usize>,
     /// Its heights are altitudes (NGF-IGN69): each tile raised by the French geoid onto the relief
     geoid: bool,
-    /// Size of the points (CSS pixels)
-    point_size: f64,
     /// Counters of the last frame
     pub stats: Tiles3dStats,
     /// The tiles of the last frame: those drawn (wanted and loaded), and those standing in for tiles still loading,
@@ -220,11 +216,11 @@ impl Tiles3dLayer {
     pub fn new(options: Tiles3dOptions, app: Tiles3dHost) -> Self {
         let Tiles3dOptions {
             url,
-            max_error,
             geoid,
             compress_textures,
             splats,
         } = options;
+        let max_error = Tiles3dStyle::default().max_screen_space_error;
         let source = match &splats {
             Some(placement) => Tiles3dSource::in_memory(&url, splats::tileset(&url, placement).into_bytes()),
             None => Tiles3dSource::new(&url),
@@ -264,16 +260,14 @@ impl Tiles3dLayer {
             focus: None,
             focus_selected: false,
             coverage_asked: Vec::new(),
-            opacity: 1.0,
+            style: TileStyle::default(),
             shown: true,
-            color: None,
             feature_colors: None,
             feature_time: None,
             now: 0.0,
             colors_version: 0,
             last_recolored: None,
             geoid,
-            point_size: 2.0,
             stats: Tiles3dStats::default(),
             draw: Vec::new(),
             backfill: Vec::new(),
@@ -366,17 +360,17 @@ impl Tiles3dLayer {
         self.root_volume().map(|root| root.degrees_box(&Body::EARTH))
     }
 
-    /// How its tiles are refined and drawn: the screen-space error (CSS pixels) above which a tile is refined, its
-    /// opacity, the size of its points (CSS pixels, 2 if not given, 64 at most) and a color (RGB 0-1) tinting its
-    /// textures and coloring its untextured meshes
-    pub fn set_style(&mut self, max_error: f64, opacity: f32, point_size: Option<f64>, color: Option<[f32; 3]>) {
-        self.max_error = max_error;
-        self.opacity = opacity;
-        self.color = color.map(|rgb| rgb.map(|c| c.clamp(0.0, 1.0)));
-        self.point_size = point_size
-            .filter(|s| s.is_finite() && *s > 0.0)
-            .unwrap_or(2.0)
-            .min(64.0);
+    /// How its tiles are refined and drawn from now on, and which of its features stand
+    ///
+    /// # Errors
+    ///
+    /// Its color is not a CSS color: the layer's style stays as it was
+    pub fn set_style(&mut self, style: Tiles3dStyle) -> Result<(), String> {
+        self.style = style.drawn()?;
+        self.max_error = style.max_screen_space_error;
+        self.set_feature_time(style.time);
+
+        Ok(())
     }
 
     /// Each feature's color from now on (none: the layer's): every tile asks for its colors again
@@ -385,8 +379,11 @@ impl Tiles3dLayer {
         self.renew_colors();
     }
 
-    /// Its features shown at the map's time only from now on, by the dates of their properties (none: all shown)
+    /// Its features shown at the map's time only from now on, by the dates of their properties (none, or without
+    /// either date: all shown)
     pub fn set_feature_time(&mut self, time: Option<FeatureTime>) {
+        let time = time.filter(|time| time.properties().iter().any(Option::is_some));
+
         if self.feature_time != time {
             self.feature_time = time;
             for (_, content) in self.streaming.contents_mut() {
@@ -945,7 +942,6 @@ mod tests {
                 layer: Tiles3dLayer::new(
                     Tiles3dOptions {
                         url: "https://t/tileset.json".into(),
-                        max_error: 16.0,
                         geoid: false,
                         compress_textures: false,
                         splats: None,
