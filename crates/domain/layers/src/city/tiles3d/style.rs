@@ -2,6 +2,7 @@
 //! from the page's object as JSON), and the numbers the graphic engine draws from it (`Tiles3dStyle::drawn`)
 
 use crate::maplibre_style::color::css_color;
+use crate::style_json;
 use isard_graphic_engine::renderer::tiles3d::TileStyle;
 use isard_map::time::feature_time::FeatureTime;
 use serde::{Deserialize, Deserializer};
@@ -16,11 +17,11 @@ const MAX_POINT_SIZE: f64 = 64.0;
 #[cfg_attr(isard_api, api(interface))]
 pub struct Tiles3dStyle {
     /// Screen-space error (CSS pixels) above which a tile is refined: 16 by default, lower is finer and heavier
-    #[serde(deserialize_with = "number")]
+    #[serde(deserialize_with = "error")]
     #[cfg_attr(isard_api, api(default = "16"))]
     pub max_screen_space_error: f64,
     /// Opacity of the layer, 0 to 1 (default 1)
-    #[serde(deserialize_with = "number")]
+    #[serde(deserialize_with = "opacity")]
     #[cfg_attr(isard_api, api(default = "1"))]
     pub opacity: f64,
     /// Size of the points of point cloud tiles (`.pnts`, glTF points), CSS pixels: 2 by default
@@ -32,7 +33,7 @@ pub struct Tiles3dStyle {
     pub color: Option<String>,
     /// Each feature's color from its properties (a building's height, its use: a thematic map), in place of `color`: a
     /// CSS color, or undefined for the layer's. Asked once for each feature of a tile, when the tile is first drawn, and
-    /// again for every tile when it changes (in React, keep the same function from one render to the next)
+    /// again for every tile when it changes: the same function kept from one change of the style to the next
     // A function of the page, which its JSON leaves out: given apart (`Tiles3dLayer::set_feature_colors`)
     #[cfg(isard_api)]
     #[api(ts = "FeatureColor | undefined")]
@@ -43,9 +44,14 @@ pub struct Tiles3dStyle {
     pub time: Option<FeatureTime>,
 }
 
-/// A number of the page's JSON, which writes null for an infinite one (an error never reached: no tile refined)
-fn number<'de, D: Deserializer<'de>>(json: D) -> Result<f64, D::Error> {
-    Option::deserialize(json).map(|number| number.unwrap_or(f64::INFINITY))
+/// The error of the page's JSON, which writes null for an infinite one: never reached, no tile is refined
+fn error<'de, D: Deserializer<'de>>(json: D) -> Result<f64, D::Error> {
+    Option::deserialize(json).map(|error| error.unwrap_or(f64::INFINITY))
+}
+
+/// The opacity of the page's JSON, its default for null (given so, or not a finite number)
+fn opacity<'de, D: Deserializer<'de>>(json: D) -> Result<f64, D::Error> {
+    Option::deserialize(json).map(|opacity| opacity.unwrap_or(Tiles3dStyle::default().opacity))
 }
 
 impl Default for Tiles3dStyle {
@@ -65,9 +71,9 @@ impl Tiles3dStyle {
     ///
     /// # Errors
     ///
-    /// The JSON is not a 3D Tiles layer's style (a field of another type)
+    /// The JSON is not a 3D Tiles layer's style (an option of another type, which the error names)
     pub fn from_json(json: &str) -> Result<Self, String> {
-        serde_json::from_str(json).map_err(|e| format!("a 3D Tiles layer's style: {e}"))
+        style_json::read(json).map_err(|e| format!("a 3D Tiles layer's style: {e}"))
     }
 
     /// The numbers its tiles are drawn by: a size out of its range at its default, an empty color as none
@@ -150,6 +156,21 @@ mod tests {
         let style = Tiles3dStyle::from_json(r#"{"maxScreenSpaceError":null}"#).unwrap();
 
         assert!(style.max_screen_space_error.is_infinite());
+    }
+
+    #[test]
+    fn an_opacity_that_is_no_number_is_the_default() {
+        let style = Tiles3dStyle::from_json(r#"{"opacity":null}"#).unwrap();
+
+        assert_eq!(style, Tiles3dStyle::default());
+    }
+
+    #[test]
+    fn an_option_of_another_type_is_refused_by_its_name() {
+        assert_eq!(
+            Tiles3dStyle::from_json(r#"{"maxScreenSpaceError":8,"opacity":"0.5"}"#).unwrap_err(),
+            "a 3D Tiles layer's style: opacity: invalid type: string \"0.5\", expected f64"
+        );
     }
 
     #[test]

@@ -334,6 +334,12 @@ export const pairOf = (center: CameraCenter): LonLat => {
   return pair;
 };
 
+/** A style's setter that only refuses what the engine's would */
+const refusedAsBy =
+  (setter: string) =>
+  (_id: number, style: unknown): void =>
+    loadedEngine().checkLayerStyle(setter, style);
+
 /** The engine of a map that has none, destroyed or while its device is lost: every method a no-op returning
  * undefined, but the camera (the last one set: the next engine takes it) and the answers their callers read at once,
  * empty: a method whose result is indexed or walked without a test needs its own here */
@@ -348,6 +354,16 @@ export const destroyedEngine = (camera: Camera): Engine => {
 
       state.camera = { ...state.camera, ...Object.fromEntries(given), ...(center && { center: pairOf(center) }) };
     },
+    // A wrong style refused at once: kept, the next engine would refuse it and the layer be left out
+    setTiles3dStyle: refusedAsBy('setTiles3dStyle'),
+    setPointCloudStyle: refusedAsBy('setPointCloudStyle'),
+    setNetworkStyle: refusedAsBy('setNetworkStyle'),
+    setFlowStyle: refusedAsBy('setFlowStyle'),
+    // A layer added meanwhile has an id, for its setters to send: every layer gets another from the next engine
+    addTiles3d: () => 0,
+    addPointCloud: () => 0,
+    addNetwork: () => 0,
+    addFlow: () => 0,
     bounds: () => [-180, -85, 180, 85],
     memory: () => new Float64Array(),
     gpuTimings: () => new Float64Array(),

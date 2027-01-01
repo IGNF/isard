@@ -426,6 +426,15 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Changed
 
+- `addTiles3d` and its `setStyle` refuse an option of another type with an error naming it: a number given as text
+  (`opacity: '0.5'`), which was converted, a `time` that is not an object.
+- 3D Tiles: an option of the style given `undefined` or `null` is at its default. An `opacity` or a
+  `maxScreenSpaceError` given so to `setStyle` was sent as no number, or 0.
+- The errors of a point cloud's, a network's and a flow's style name the option of a wrong type, no longer a place in a
+  JSON.
+- TypeScript: the options of `addPointCloud` and `addNetwork`, and the `colors` of `addFlow`, take an explicit
+  `undefined` (`exactOptionalPropertyTypes`).
+- Python: the types of `add_tiles3d`'s `time` (a `dict`) and of `add_flow`'s `colors` (a `list`) are stated.
 - The color of a vector style's layer, when it is the same for all its features at every zoom, changes at the next frame:
   one value sent to the GPU, its tiles no longer styled again. They still are for a layer with a pattern, a
   `fill-outline-color` or an opacity per feature; such a property set after a change of color shows the former color
@@ -603,6 +612,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- While the GPU is lost, a wrong style given to a point cloud, a network or a flow layer is refused at once, as at any
+  other time. It was accepted, and the layer left out when the map came back.
 - Data in metres that does not name its CRS (a Lambert-93 GeoJSON or CSV) drew nothing without a word: the console says
   it once, with the option to give (`crs: 'EPSG:2154'`).
 - A CSV that is not UTF-8 is read as Windows-1252, as a Shapefile's attributes: « Orléans » in a file saved by Excel no

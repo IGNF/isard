@@ -9,6 +9,7 @@
       "crates/domain/layers/src/custom",
       "crates/domain/layers/src/layered_map",
       "crates/domain/layers/src/maplibre_style",
+      "crates/domain/layers/src/style_json.rs",
       "crates/domain/layers/src/task_words.rs",
       "crates/domain/layers/src/tile_template.rs"
     ],

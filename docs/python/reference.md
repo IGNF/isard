@@ -633,8 +633,8 @@ color: A CSS color multiplying the textures of the meshes, the color of the unte
     textures are light grey without it); none by default
 feature_color: Each feature's color from its properties (a building's height, its use: a thematic map), in
     place of `color`: a CSS color, or undefined for the layer's. Asked once for each feature of a tile, when
-    the tile is first drawn, and again for every tile when it changes (in React, keep the same function from
-    one render to the next)
+    the tile is first drawn, and again for every tile when it changes: the same function kept from one change
+    of the style to the next
 time: Its features shown at the map's time only, by the dates of their properties (default all, whatever the
     time): the buildings of a city as it grew
 

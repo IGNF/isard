@@ -838,6 +838,49 @@ mod tests {
         millis(year, 1, 1, 0.0)
     }
 
+    #[test]
+    fn a_style_refused_leaves_the_one_before_whole() {
+        let options = Tiles3dOptions {
+            url: "https://t/tileset.json".into(),
+            geoid: false,
+            compress_textures: false,
+            splats: None,
+        };
+        let host = Tiles3dHost {
+            tasks: Rc::new(RefCell::new(HostedTasks::default())),
+            decode_images: None,
+            host: Rc::new(Console::default()),
+        };
+        let mut layer = Tiles3dLayer::new(options, host);
+        let built = |start: &str| {
+            Some(FeatureTime {
+                start: Some(start.to_owned()),
+                end: None,
+            })
+        };
+        let style = Tiles3dStyle {
+            max_screen_space_error: 8.0,
+            opacity: 0.5,
+            time: built("built"),
+            ..Tiles3dStyle::default()
+        };
+
+        layer.set_style(style.clone()).unwrap();
+        layer
+            .set_style(Tiles3dStyle {
+                max_screen_space_error: 4.0,
+                opacity: 1.0,
+                color: Some("redd".to_owned()),
+                time: built("raised"),
+                ..Tiles3dStyle::default()
+            })
+            .unwrap_err();
+
+        assert_eq!(layer.max_error.to_bits(), 8f64.to_bits());
+        assert_eq!(layer.style, style.drawn().unwrap());
+        assert_eq!(layer.feature_time, built("built"));
+    }
+
     /// Tiles of two buildings, built in 1900 and in 1950: the first task asked for the tileset, of `count` of them side
     /// by side over Paris, the others for a tile each
     struct Buildings {
