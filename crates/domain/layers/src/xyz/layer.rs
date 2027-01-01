@@ -567,7 +567,7 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
 
     /// The slots to draw into since the last frame (reprojected, cut or cleared after their copies): the scene's lists
     /// of the frame (`isard_graphic_engine::renderer::pages::slots`), drawn into the pool before anything
-    /// reads it (`crate::layered_map::view::page_nodes`)
+    /// reads it (`crate::layered_map::frame::page_nodes`)
     pub fn prepare_slots(&mut self, gpu: &dyn isard_rhi::memory::Gpu) {
         let side = self.options.size as u32;
 
@@ -754,7 +754,7 @@ impl<H: RasterHost, A: AltitudeSource<H>> GroundSource for RasterLayer<H, A> {
     }
 }
 
-/// What the map's loop reads of a raster layer (`isard_map::map::update`)
+/// What the map's loop reads of a raster layer (`crate::layered_map::frame`)
 impl<H: RasterHost, A: AltitudeSource<H>> isard_map::ground::Raster for RasterLayer<H, A> {
     fn on_ground(&self) -> bool {
         self.options.ground
