@@ -7,11 +7,15 @@ use isard_geodesy::body::Body;
 use isard_layers::relief::composed::{self, Coverage, Extent, TerrainMode};
 use isard_layers::relief::dted;
 use isard_layers::relief::encodings::{self, Encoding};
-use isard_layers::relief::source::{Altitudes, Downloads, ReliefSource, Source};
-use isard_layers::xyz::host::FetchFailure;
+use isard_layers::relief::presets::TerrainOptions;
+use isard_layers::relief::source::{Altitudes, Downloads, Relief, ReliefSource, Source};
+use isard_layers::xyz::host::{FetchFailure, TileRequest};
+use isard_layers::xyz::native::{Abort, Image, Native, TileLoader, Tiles};
 use isard_map::camera::tiles::TileId;
+use isard_system::native::local::LocalFuture;
 use serde_json::Value;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
 
 const SIDE: usize = 256;
@@ -267,60 +271,102 @@ fn a_source_covers_the_pixels_within_its_bounds_and_mask() {
     }
 }
 
-/// The fixture's grids as the page's loader of each source, recording what each was asked for
-struct Grids<'a> {
-    analytic: &'a Value,
-    /// The grid of each source, by its index
-    names: Vec<Option<String>>,
-    loaded: RefCell<Vec<String>>,
+/// A grid of the fixture as the application's loader of a source, which records the tiles it was asked for
+struct FixtureGrid {
+    /// The source's index
+    source: usize,
+    /// The fixture's formula of the grid; none for a source of a constant height, whose loader is never called
+    formula: Value,
+    /// The tiles every source of the relief was asked for, in order
+    loaded: Rc<RefCell<Vec<String>>>,
 }
 
-#[expect(clippy::unused_async_trait_impl, reason = "the grids are made at once")]
-impl Downloads for Grids<'_> {
-    fn waits_for_shared(&self) {}
-
-    async fn bytes(&self, url: &str, _: bool) -> Result<Option<Vec<u8>>, FetchFailure> {
-        Err(FetchFailure::Final(format!("no download in the test ({url})").into()))
-    }
-
-    async fn pixels(&self, url: &str, _: bool) -> Result<Option<Vec<u8>>, FetchFailure> {
-        Err(FetchFailure::Final(format!("no download in the test ({url})").into()))
-    }
-
-    async fn loader(&self, source: usize, tile: TileId, _: bool) -> Result<Option<Vec<f32>>, FetchFailure> {
-        self.loaded
-            .borrow_mut()
-            .push(format!("{source} {}/{}/{}", tile.z, tile.x, tile.y));
-
-        let grid = &self.analytic[self.names[source].as_deref().expect("a grid")];
+impl FixtureGrid {
+    fn tile(&self, tile: TileId) -> Result<Vec<f32>, FetchFailure> {
+        let grid = &self.formula;
         let key = format!("{}/{}/{}", tile.z, tile.x, tile.y);
 
+        self.loaded.borrow_mut().push(format!("{} {key}", self.source));
+
         if grid["missing"].as_array().unwrap().iter().any(|m| m == key.as_str()) {
-            return Ok(None);
+            return Err(FetchFailure::Missing);
         }
 
         let [a, b, c, d] = ["a", "b", "c", "d"].map(|k| number(&grid[k]));
         let nan_columns = grid["nanCols"].as_u64().unwrap() as usize;
 
-        Ok(Some(
-            (0..SIDE * SIDE)
-                .map(|i| {
-                    let (row, column) = (i / SIDE, i % SIDE);
+        Ok((0..SIDE * SIDE)
+            .map(|i| {
+                let (row, column) = (i / SIDE, i % SIDE);
 
-                    if column < nan_columns {
-                        f32::NAN
-                    } else {
-                        (a + b * column as f64 + c * row as f64 + d * f64::from(tile.z)) as f32
-                    }
-                })
-                .collect(),
-        ))
+                if column < nan_columns {
+                    f32::NAN
+                } else {
+                    (a + b * column as f64 + c * row as f64 + d * f64::from(tile.z)) as f32
+                }
+            })
+            .collect())
+    }
+}
+
+impl Tiles for FixtureGrid {
+    fn image(&self, _: TileId, _: u32, _: &Abort) -> LocalFuture<Result<Image, FetchFailure>> {
+        Box::pin(std::future::ready(Err(FetchFailure::Missing)))
     }
 
-    #[expect(clippy::unused_async_trait_impl, reason = "no COG among the recorded reliefs")]
-    async fn file(&self, _: usize, (url, _): (&str, &str), _: TileId) -> Result<Option<Vec<f32>>, FetchFailure> {
-        Err(FetchFailure::Final(format!("no file in the fixture ({url})").into()))
+    fn heights(&self, tile: TileId, _: &Abort) -> LocalFuture<Result<Vec<f32>, FetchFailure>> {
+        Box::pin(std::future::ready(self.tile(tile)))
     }
+}
+
+/// The relief of `sources`, each read by the fixture's grid it names, and the tiles they were asked for
+fn relief(
+    given: &[Value],
+    sources: Vec<Source>,
+    body: Body,
+    grids: &Value,
+) -> (Relief<Native>, Rc<RefCell<Vec<String>>>) {
+    let loaded = Rc::new(RefCell::default());
+    let loaders = given
+        .iter()
+        .enumerate()
+        .map(|(source, options)| {
+            TileLoader(Rc::new(FixtureGrid {
+                source,
+                formula: options["grid"].as_str().map_or(Value::Null, |name| grids[name].clone()),
+                loaded: Rc::clone(&loaded),
+            }))
+        })
+        .collect();
+    let relief = Relief {
+        options: TerrainOptions::default(),
+        source: ReliefSource::new(sources, true, &body),
+        body,
+        geoid: false,
+        loaders,
+        file_grids: Vec::new(),
+        credits: Vec::new(),
+    };
+
+    (relief, loaded)
+}
+
+/// The altitudes the sources of `relief` give for `tile`
+fn altitudes(relief: &Relief<Native>, tile: TileId) -> Option<Vec<f32>> {
+    let request = TileRequest {
+        url: "",
+        abort: &Abort::default(),
+        responded: &Cell::new(false),
+        reload: false,
+        urgent: false,
+        decoders: &(),
+    };
+    let downloads = Downloads {
+        relief,
+        request: &request,
+    };
+
+    now(relief.source.altitudes(tile, &downloads)).expect("no error")
 }
 
 /// A future that waits on nothing, run to its end
@@ -335,7 +381,7 @@ fn now<T>(future: impl Future<Output = T>) -> T {
 fn composed_reliefs_lay_each_source_over_those_before_it() {
     let fixture = fixture();
     // Consecutive cases with the same sources share one relief, as the TypeScript shared one loader
-    let mut previous: Option<(String, ReliefSource)> = None;
+    let mut previous = None;
 
     for case in fixture["composed"].as_array().unwrap() {
         let given = case["sources"].as_array().unwrap();
@@ -356,22 +402,17 @@ fn composed_reliefs_lay_each_source_over_those_before_it() {
             ..Body::EARTH
         };
         let key = format!("{} {}", case["below"], case["sources"]);
-        let relief = match previous.take() {
-            Some((k, relief)) if k == key => relief,
-            _ => ReliefSource::new(sources, true, &body),
-        };
-        let grids = Grids {
-            analytic: &fixture["grids"],
-            names: given.iter().map(|s| s["grid"].as_str().map(str::to_owned)).collect(),
-            loaded: RefCell::default(),
+        let (relief, loaded) = match previous.take() {
+            Some((k, relief, loaded)) if k == key => (relief, loaded),
+            _ => relief(given, sources, body, &fixture["grids"]),
         };
         let name = case["name"].as_str().unwrap();
-        let got = now(relief.altitudes(tile_of(case), &grids)).expect("no error");
-        let loaded: Vec<String> = serde_json::from_value(case["loaded"].clone()).unwrap();
+        let got = altitudes(&relief, tile_of(case));
+        let expected: Vec<String> = serde_json::from_value(case["loaded"].clone()).unwrap();
 
-        assert_eq!(grids.loaded.take(), loaded, "{name}: the tiles asked for");
+        assert_eq!(loaded.take(), expected, "{name}: the tiles asked for");
         check_tile(got.as_deref(), &case["tile"], &fixture, name);
-        previous = Some((key, relief));
+        previous = Some((key, relief, loaded));
     }
 }
 

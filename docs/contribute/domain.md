@@ -262,7 +262,7 @@ of them are there, under the trades' folder names, none written by hand is, and 
   `geoid::height`; the grids described in `crates/domain/geodesy/data/geoid/grids.json`, read by
   `crates/domain/geodesy/build.rs`), `crates/domain/layers/src/relief/altitudes.rs` (the relief's altitudes raised to
   the ellipsoid).
-- **Drawing**: `crates/domain/layers/src/xyz/attempt.rs` (the relief's tiles),
+- **Drawing**: `crates/domain/layers/src/relief/source.rs` (the relief's tiles),
   `crates/domain/layers/src/city/tiles3d/layer/load.rs` (a 3D Tiles tile in altitudes raised under its anchor),
   `crates/domain/layers/src/lidar/copc.rs`.
 - **API and data**: `relief/geoid.ts` (`map.geoidHeight`), the `geoid` option of `generated/city/tiles3d.ts` and

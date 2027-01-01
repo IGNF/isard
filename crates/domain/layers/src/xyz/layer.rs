@@ -15,22 +15,20 @@
 //! same tiles: each is planned as it is asked (`super::reprojection`), its source tiles are downloaded
 //! into a mosaic, and the GPU draws the tile into its slot from it (`isard_graphic_engine::renderer::pages::slots`).
 //!
-//! - `super`: its tiles streamed (`tiles`), their URLs (`crate::tile_template`), their download's timeouts, the plan
-//!   of a tile of another grid (`reprojection`, `grid`, `file_grid`, `source_images`), one attempt at a tile through
-//!   the host (`attempt`, `host`), a server's answers for no data (`blank`), what a layer's mask leaves of a tile
+//! - `super`: its tiles streamed (`tiles`), their URLs (`crate::tile_template`), each tile from its URL to its image
+//!   through the host (`raster_download`, `host`), the plan of a tile of another grid (`reprojection`, `grid`,
+//!   `file_grid`, `source_images`), a server's answers for no data (`blank`), what a layer's mask leaves of a tile
 //!   (`mask`)
-//! - `crate::relief::downloads`: the altitudes of the relief, a raster layer of altitudes (`AltitudeSource`)
+//! - `crate::relief::source`: the altitudes of the relief, a raster layer of altitudes (`AltitudeSource`)
 
-use super::attempt::{self, AltitudeSource, ImagesOnly, Pixels};
 use super::blank::Blank;
-use super::download;
 use super::file_grid::FileGrid;
 use super::grid::Grid;
-use super::host::{Aborts, DecodedImage, FetchFailure, RasterHost, timed_out};
+use super::host::{Aborts, DecodedImage, FetchFailure, RasterHost};
 use super::mask::{Cover, DataMask, Mask};
+use super::raster_download::{self, AltitudeSource, GridTile, ImagesOnly, Pixels, TileDownload};
 use super::tiles::{Kind, RasterTiles};
 use crate::tile_template::tile_url;
-use futures_util::future::{Either, select};
 use isard_graphic_engine::renderer::frame::LayerFrame;
 use isard_graphic_engine::renderer::graph::Layering;
 use isard_graphic_engine::renderer::ground::{Clock, GroundSource, Look};
@@ -47,7 +45,6 @@ use isard_map::map::update::FrameLoading;
 use isard_rhi::memory::Gpu;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, VecDeque};
-use std::pin::pin;
 use std::rc::Rc;
 
 /// Finest level a raster source accepts: the ground's, whose tiles these are drawn on
@@ -56,14 +53,6 @@ pub const MAX_Z: u8 = isard_map::ground::pyramid::MAX_LEVEL;
 const SLOTS: usize = isard_graphic_engine::renderer::pages::MAX_SLOTS;
 /// GPU memory of the pool of a layer with larger tiles (bytes): its slot count follows, from 96 to `SLOTS`
 const POOL_BYTES: usize = 96 << 20;
-/// Pauses before the retries of a tile after a transient error (milliseconds; the last attempt has none): those of a
-/// tile's download (`super::download`), `RETRY_PAUSE` then twice that, `ATTEMPTS` attempts
-const RETRY_PAUSES_MS: [f64; download::ATTEMPTS as usize] = [
-    download::RETRY_PAUSE.as_millis() as f64,
-    2.0 * download::RETRY_PAUSE.as_millis() as f64,
-    0.0,
-];
-
 /// What a raster source loads and how it is shown, from the page (`addRaster` and the other raster layers); `A`: where
 /// its tiles' altitudes come from, for one of altitudes (the relief)
 pub struct RasterOptions<H: RasterHost, A: AltitudeSource<H> = ImagesOnly> {
@@ -453,8 +442,8 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
         }
     }
 
-    /// Starts at `now` (ms) the download of the tile of `node`; `urgent`: with a high fetch priority (else low). A
-    /// request past its time (`timed_out`) is given up as a failure at once, whatever it still waits for
+    /// Starts at `now` (ms) the download of the tile of `node`; `urgent`: with a high fetch priority (else low)
+    /// (`raster_download::download`). Its answer waits in the inbox for the next frame (`take_arrivals`)
     fn request(&mut self, node: u32, tile: TileId, (urgent, now): (bool, f64)) {
         let inbox = self.inbox.clone();
         let Some(abort) = H::Abort::start() else {
@@ -482,64 +471,27 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
 
         self.requests.insert(node, (number, abort.clone()));
         H::spawn(async move {
-            // Transient errors (network, server) are asked again at once; the others are the tree's to ask again, or not
-            let mut pixels = Err(FetchFailure::Transient);
-            let mut cancelled = false;
+            let downloaded = raster_download::download(&TileDownload::<H, A> {
+                tile,
+                url: &url,
+                loader: loader.as_ref(),
+                grid: match &plan {
+                    None if let Some((cog, file)) = &cog => GridTile::File(cog, file),
+                    None => GridTile::Mercator,
+                    Some(Some((plan, grid))) => GridTile::Planned(plan, &grid.sources),
+                    Some(None) => GridTile::Outside,
+                },
+                relief: relief.as_ref(),
+                image: (size, &blank),
+                decoders: &decoders,
+                abort: &abort,
+                urgent,
+            })
+            .await;
 
-            for (attempt, pause) in RETRY_PAUSES_MS.iter().enumerate() {
-                // Its own times for each attempt. A page's loader answers at once: only its whole time counts
-                let responded = Cell::new(loader.is_some());
-                let asked = attempt::Attempt::<H, A> {
-                    tile,
-                    url: &url,
-                    loader: loader.as_ref(),
-                    grid: match &plan {
-                        None if let Some((cog, file)) = &cog => attempt::GridTile::File(cog, file),
-                        None => attempt::GridTile::Mercator,
-                        Some(Some((plan, grid))) => attempt::GridTile::Planned(plan, &grid.sources),
-                        Some(None) => attempt::GridTile::Outside,
-                    },
-                    relief: relief.as_ref(),
-                    image: (size, &blank),
-                    decoders: &decoders,
-                    abort: &abort,
-                    responded: &responded,
-                    reload: attempt > 0,
-                    urgent,
-                };
-                let fetching = pin!(attempt::attempt(&asked));
-                let late = pin!(timed_out::<H>(&responded));
-                let Either::Left((fetched, _)) = select(fetching, late).await else {
-                    // Past its time: the tree asks for it again
-                    cancelled = abort.aborted();
-                    abort.abort();
-                    break;
-                };
-
-                cancelled = abort.aborted();
-                match fetched {
-                    Err(FetchFailure::Transient | FetchFailure::Unread(_))
-                        if attempt + 1 < RETRY_PAUSES_MS.len() && !cancelled =>
-                    {
-                        H::sleep(*pause).await;
-                        cancelled = abort.aborted();
-                    }
-                    answer => {
-                        pixels = answer;
-                        break;
-                    }
-                }
-                if cancelled {
-                    break;
-                }
-            }
-
-            if !cancelled {
+            if let Some(pixels) = downloaded {
                 inbox.borrow_mut().push((node, number, tile, pixels));
                 redraw();
-            } else if let Ok(pixels) = pixels {
-                // The tree no longer waits for it
-                pixels.close();
             }
         });
     }
@@ -883,6 +835,7 @@ pub fn raster_mut<L: Layer + ?Sized, H: RasterHost>(
 pub(super) mod tests {
     use super::*;
     use crate::xyz::host::ANSWER_TIMEOUT_MS;
+    use crate::xyz::raster_download::RETRY_PAUSES_MS;
     use crate::xyz::scripted::{self, Answer, Scripted};
     use isard_map::camera::Camera;
     use isard_map::camera::tiles::ReliefTops;

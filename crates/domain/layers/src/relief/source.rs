@@ -1,20 +1,72 @@
-//! Where a relief's altitudes come from and how a tile of them is had: raw grids (`grid`), PNG tiles in an encoding
-//! (`encodings`), a DTED cell read once (`dted`), the values of a file's tiles in its own grid (`xyz::file_grid`: a COG,
-//! a `GeoPackage`'s elevations), the application's loader, or
-//! several of these composed (`composed`). What is downloaded, and how, is the caller's (`Downloads`): the bytes at a
-//! URL, a PNG decoded into pixels by the platform (`isard_system::ImageDecode`), the page's loader called.
+//! A relief's tile, from its URL to its altitudes. `Relief` is what the raster layer of the relief (`super::layer`) asks
+//! its tiles of, as an `AltitudeSource` (`crate::xyz::raster_download`): `altitudes` finds them in the relief's sources
+//! (`ReliefSource`), which download what they need through the raster's host (`Downloads`), then marks their no-data and
+//! adds the geoid's height.
+//!
+//! A source is raw grids (`grid`), PNG tiles in an encoding (`encodings`), a DTED cell read once (`dted`), the values of
+//! a file's tiles in its own grid (`xyz::file_grid`: a COG, a `GeoPackage`'s elevations), the application's loader, or
+//! several of these composed (`composed`).
 
+use super::altitudes::{fill_no_data, mark_no_data, no_data, to_ellipsoid};
 use super::composed::{self, Coverage, Extent, Layer, TerrainMode};
 use super::dted::{self, Cell};
 use super::encodings::{self, Encoding};
-use super::{altitudes, grid};
+use super::grid;
+use super::presets::TerrainOptions;
 use crate::tile_template::tile_url;
-use crate::xyz::host::FetchFailure;
+use crate::xyz::file_grid::FileGrid;
+use crate::xyz::host::{DrawsTiles, FetchFailure, RasterHost, TileRequest, with_timeouts};
 use crate::xyz::kept::Kept;
+use crate::xyz::raster_download::AltitudeSource;
 use isard_geodesy::body::Body;
 use isard_map::camera::tiles::TileId;
+use isard_map::ground::kept::SIDE;
 use isard_system::FetchError;
 use std::rc::Rc;
+
+/// A relief: its sources and the application's loaders it reads some sources with
+pub struct Relief<H: RasterHost> {
+    /// Its options, as given (their exaggeration aside)
+    pub options: TerrainOptions,
+    /// Where its altitudes come from
+    pub source: ReliefSource,
+    /// The body it is of: the altitudes under its lowest ground are no-data
+    pub body: Body,
+    /// Altitudes raised by the French geoid height, to heights above the ellipsoid (those of 3D Tiles)
+    pub geoid: bool,
+    /// The application's loaders, by the index its options give them
+    pub loaders: Vec<H::TileLoader>,
+    /// The grids of its files (COGs, `GeoPackage`s), each read with its first tile, by the index its options give them
+    pub file_grids: Vec<Rc<FileGrid<H>>>,
+    /// The credits of its models
+    pub credits: Vec<String>,
+}
+
+/// Shared by the requests of its tiles
+impl<H: RasterHost> AltitudeSource<H> for Rc<Relief<H>> {
+    async fn altitudes(&self, tile: TileId, request: &TileRequest<'_, H>) -> Result<Option<Vec<f32>>, FetchFailure> {
+        let downloads = Downloads { relief: self, request };
+        let Some(mut heights) = self.source.altitudes(tile, &downloads).await? else {
+            return Ok(None);
+        };
+
+        // Filled as the tile enters the pool (`fill`), when the coarser tiles loaded around it are known
+        mark_no_data(&mut heights, no_data(&self.body));
+        if self.geoid {
+            to_ellipsoid(tile, &mut heights);
+        }
+
+        Ok(Some(heights))
+    }
+
+    fn fill(&self, heights: &mut [f32], tile: TileId, ancestor: Option<(TileId, &[f32])>) {
+        fill_no_data(heights, tile, ancestor);
+    }
+
+    fn raised_by_geoid(&self) -> bool {
+        self.geoid
+    }
+}
 
 /// Where a source's altitudes come from
 #[derive(Clone, Debug, PartialEq)]
@@ -61,37 +113,6 @@ pub struct Source {
     pub mode: TerrainMode,
 }
 
-/// What the relief's tiles are downloaded with: the engine's host
-pub trait Downloads {
-    /// The tile asked for now waits for a value several tiles share, whose download has timeouts of its own
-    fn waits_for_shared(&self);
-
-    /// The body at `url`; None where there is nothing (204, 404, 410). `shared`: several tiles wait for it, so it is
-    /// not cancelled with the tile that asked first, and has timeouts of its own
-    fn bytes(&self, url: &str, shared: bool) -> impl Future<Output = Result<Option<Vec<u8>>, FetchFailure>>;
-
-    /// The image at `url` decoded into `SIDE` × `SIDE` RGBA pixels, straight alpha, its colors as they are (another
-    /// size resized to the nearest pixel); None where there is nothing
-    fn pixels(&self, url: &str, shared: bool) -> impl Future<Output = Result<Option<Vec<u8>>, FetchFailure>>;
-
-    /// Tile `tile` from the page's loader `loader`; None where it has none
-    fn loader(
-        &self,
-        loader: usize,
-        tile: TileId,
-        shared: bool,
-    ) -> impl Future<Output = Result<Option<Vec<f32>>, FetchFailure>>;
-
-    /// Tile `tile` from the values of `file` (its URL, the template of its tiles), its grid the one of index `grid`,
-    /// under the timeouts of the file's own requests; None where it has none
-    fn file(
-        &self,
-        grid: usize,
-        file: (&str, &str),
-        tile: TileId,
-    ) -> impl Future<Output = Result<Option<Vec<f32>>, FetchFailure>>;
-}
-
 /// A tile's altitudes, shared by the tiles cut from it
 type SharedTile = Rc<[f32]>;
 
@@ -135,12 +156,16 @@ impl ReliefSource {
     /// # Errors
     ///
     /// A download failed, or its body is not what it should be
-    pub async fn altitudes<D: Downloads>(&self, tile: TileId, downloads: &D) -> Result<Option<Vec<f32>>, FetchFailure> {
+    pub async fn altitudes<H: RasterHost>(
+        &self,
+        tile: TileId,
+        downloads: &Downloads<'_, H>,
+    ) -> Result<Option<Vec<f32>>, FetchFailure> {
         if !self.composed {
             return self.load(0, tile, false, downloads).await;
         }
 
-        let below = f64::from(altitudes::no_data(&self.body));
+        let below = f64::from(no_data(&self.body));
         let coverages: Vec<Coverage> = self
             .sources
             .iter()
@@ -186,11 +211,11 @@ impl ReliefSource {
 
     /// Source `k`'s altitudes of `tile`: finer than its finest level, the part of its tile of that level, which is
     /// downloaded once for all the tiles cut from it
-    async fn cut_to_level<D: Downloads>(
+    async fn cut_to_level<H: RasterHost>(
         &self,
         k: usize,
         tile: TileId,
-        downloads: &D,
+        downloads: &Downloads<'_, H>,
     ) -> Result<Option<Rc<[f32]>>, FetchFailure> {
         let max_z = self.sources[k].max_z;
 
@@ -218,12 +243,12 @@ impl ReliefSource {
     }
 
     /// Source `k`'s altitudes of `tile` as it serves them
-    async fn load<D: Downloads>(
+    async fn load<H: RasterHost>(
         &self,
         k: usize,
         tile: TileId,
         shared: bool,
-        downloads: &D,
+        downloads: &Downloads<'_, H>,
     ) -> Result<Option<Vec<f32>>, FetchFailure> {
         let at = |template: &str| tile_url(template, (tile.z, tile.x, tile.y), &self.body);
 
@@ -238,7 +263,7 @@ impl ReliefSource {
                         // Before it is composed: the altitudes under it would hide its no-data, and the pixels around
                         // mixed with it would stay as pits
                         if self.composed {
-                            altitudes::mark_no_data(&mut heights, altitudes::no_data(&self.body));
+                            mark_no_data(&mut heights, no_data(&self.body));
                         }
 
                         Ok(Some(heights))
@@ -278,4 +303,299 @@ impl ReliefSource {
 /// The failure of a body that is not what it should be (a grid, a DTED cell): the same bytes would come again
 fn unreadable(url: &str, why: &dyn std::fmt::Display) -> FetchFailure {
     FetchFailure::of(url, &FetchError::Unreadable(why.to_string()))
+}
+
+/// What a relief's source downloads with: the host, with the attempt's request, or one of its own for what several tiles
+/// wait for (a tile its finer ones are cut from, a DTED cell)
+pub struct Downloads<'a, H: RasterHost> {
+    /// The relief, for its loaders and the grids of its files
+    pub relief: &'a Relief<H>,
+    /// The attempt's request (its URL aside: each source has its own)
+    pub request: &'a TileRequest<'a, H>,
+}
+
+impl<H: RasterHost> Downloads<'_, H> {
+    /// What `load` gives for `url`, with the attempt's abort, or, when several tiles wait for it (`shared`), an abort
+    /// and timeouts of its own; no tile there is none
+    async fn load<T>(
+        &self,
+        url: &str,
+        shared: bool,
+        load: impl AsyncFnOnce(&TileRequest<'_, H>) -> Result<T, FetchFailure>,
+    ) -> Result<Option<T>, FetchFailure> {
+        let loaded = if shared {
+            let asked = (self.request.reload, self.request.urgent);
+
+            with_timeouts::<H, _>(url, self.request.decoders, asked, load).await
+        } else {
+            load(&TileRequest { url, ..*self.request }).await
+        };
+
+        match loaded {
+            Ok(value) => Ok(Some(value)),
+            Err(FetchFailure::Missing) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// The tile asked for now waits for a value several tiles share, whose download has timeouts of its own
+    fn waits_for_shared(&self) {
+        self.request.responded.set(true);
+    }
+
+    /// The body at `url`; None where there is nothing (204, 404, 410). `shared`: several tiles wait for it, so it is
+    /// not cancelled with the tile that asked first, and has timeouts of its own
+    async fn bytes(&self, url: &str, shared: bool) -> Result<Option<Vec<u8>>, FetchFailure> {
+        self.load(url, shared, async |request| H::fetch_bytes(request).await)
+            .await
+    }
+
+    /// The image at `url` decoded into `SIDE` × `SIDE` RGBA pixels, straight alpha, its colors as they are (another
+    /// size resized to the nearest pixel); None where there is nothing
+    async fn pixels(&self, url: &str, shared: bool) -> Result<Option<Vec<u8>>, FetchFailure> {
+        self.load(url, shared, async |request| {
+            let encoded = H::fetch_encoded_image(request, &[]).await?;
+
+            H::decode_pixels(encoded, SIDE as u32, request.decoders, request.abort).await
+        })
+        .await
+    }
+
+    /// Tile `tile` from the page's loader `loader`; None where it has none
+    async fn loader(&self, loader: usize, tile: TileId, shared: bool) -> Result<Option<Vec<f32>>, FetchFailure> {
+        let Some(loader) = self.relief.loaders.get(loader) else {
+            return Err(FetchFailure::Final(
+                format!("the relief: no loader {loader} given with it").into(),
+            ));
+        };
+
+        self.load(self.request.url, shared, async |request| {
+            // The application's answer comes whole: only its whole time counts
+            request.responded.set(true);
+            loader.heights(tile, request.abort).await
+        })
+        .await
+    }
+
+    /// Tile `tile` from the values of `file` (its URL, the template of its tiles), its grid the one of index `grid`,
+    /// under the timeouts of the file's own requests; None where it has none
+    async fn file(&self, grid: usize, file: (&str, &str), tile: TileId) -> Result<Option<Vec<f32>>, FetchFailure> {
+        let Some(file_grid) = self.relief.file_grids.get(grid) else {
+            return Err(FetchFailure::Final(
+                format!("the relief: no grid {grid} given with it").into(),
+            ));
+        };
+
+        self.load(file.0, false, async |request| {
+            file_grid.heights(file, tile, request).await
+        })
+        .await
+    }
+}
+
+#[cfg(all(test, feature = "native"))]
+mod tests {
+    use super::*;
+    use crate::relief::composed::{Extent, TerrainMode};
+    use crate::xyz::host::{ANSWER_TIMEOUT_MS, BODY_TIMEOUT_MS};
+    use crate::xyz::native::Abort;
+    use crate::xyz::scripted::{self, Answer, Scripted};
+    use std::cell::{Cell, RefCell};
+
+    /// The tile of the source's finest level (5) the tiles asked for are cut from
+    const ANCESTOR: &str = "https://relief.test/5/16/11";
+
+    fn relief(altitudes: Altitudes) -> Rc<Relief<Scripted>> {
+        composed([altitudes])
+    }
+
+    fn composed<const N: usize>(altitudes: [Altitudes; N]) -> Rc<Relief<Scripted>> {
+        let sources = altitudes
+            .map(|altitudes| Source {
+                altitudes,
+                max_z: 5,
+                extent: Extent::default(),
+                mode: TerrainMode::Replace,
+            })
+            .to_vec();
+
+        Rc::new(Relief {
+            options: TerrainOptions::default(),
+            source: ReliefSource::new(sources, true, &Body::EARTH),
+            body: Body::EARTH,
+            geoid: false,
+            loaders: Vec::new(),
+            file_grids: Vec::new(),
+            credits: Vec::new(),
+        })
+    }
+
+    fn grids() -> Rc<Relief<Scripted>> {
+        relief(Altitudes::Grid("https://relief.test/{z}/{x}/{y}".to_owned()))
+    }
+
+    /// The altitudes of a tile, once they came or not
+    type Got = Option<Result<Option<Vec<f32>>, FetchFailure>>;
+
+    /// A tile asked for: its abort, whether it counts as answered, what it got
+    #[derive(Clone, Default)]
+    struct Asked {
+        abort: Abort,
+        responded: Rc<Cell<bool>>,
+        got: Rc<RefCell<Got>>,
+    }
+
+    impl Asked {
+        fn failure(&self) -> Option<FetchFailure> {
+            self.got.borrow().as_ref()?.as_ref().err().cloned()
+        }
+
+        /// The altitude of its first pixel
+        fn altitude(&self) -> Option<f32> {
+            self.got
+                .borrow()
+                .as_ref()?
+                .as_ref()
+                .ok()?
+                .as_ref()
+                .map(|heights| heights[0])
+        }
+
+        fn waits(&self) -> bool {
+            self.got.borrow().is_none()
+        }
+    }
+
+    /// Tile 6/`x`/22 asked for, run by `scripted::pass` as the layer's task is
+    fn ask(relief: &Rc<Relief<Scripted>>, x: u32) -> Asked {
+        let asked = Asked::default();
+        let (relief, task) = (relief.clone(), asked.clone());
+
+        Scripted::spawn(async move {
+            let request = TileRequest {
+                url: "",
+                abort: &task.abort,
+                responded: &task.responded,
+                reload: false,
+                urgent: false,
+                decoders: &"",
+            };
+            let got = relief.altitudes(TileId::new(6, x, 22), &request).await;
+
+            *task.got.borrow_mut() = Some(got);
+        });
+
+        asked
+    }
+
+    /// A grid of 7 m
+    fn seven_metres() -> Vec<u8> {
+        7f32.to_le_bytes().repeat(SIDE * SIDE)
+    }
+
+    #[test]
+    fn a_shared_tile_that_hangs_is_given_up_once_for_those_that_wait_then_asked_again() {
+        let relief = grids();
+
+        scripted::answer(ANCESTOR, Answer::Hangs);
+        let waiting = [ask(&relief, 32), ask(&relief, 33)];
+
+        scripted::pass(ANSWER_TIMEOUT_MS - 1.0);
+        assert!(waiting.iter().all(Asked::waits));
+        // Their own answer timeout does not cut them: it is the shared request's
+        assert!(waiting.iter().all(|tile| tile.responded.get()));
+
+        scripted::pass(1.0);
+        for tile in &waiting {
+            assert_eq!(tile.failure(), Some(FetchFailure::Transient));
+        }
+        assert_eq!(scripted::asked(), [ANCESTOR]);
+
+        scripted::answer(ANCESTOR, Answer::Body(0.0, seven_metres()));
+        let again = [ask(&relief, 32), ask(&relief, 33)];
+
+        scripted::pass(0.0);
+        assert_eq!(again.each_ref().map(Asked::altitude), [Some(7.0); 2]);
+        assert_eq!(scripted::asked(), [ANCESTOR; 2]);
+    }
+
+    #[test]
+    fn a_shared_tile_goes_on_downloading_past_the_answer_timeout_and_the_cancel_of_the_first_that_asked() {
+        let relief = grids();
+
+        scripted::answer(ANCESTOR, Answer::Body(30_000.0, seven_metres()));
+        let (first, second) = (ask(&relief, 32), ask(&relief, 33));
+
+        scripted::pass(ANSWER_TIMEOUT_MS + 1.0);
+        first.abort.abort();
+        assert!(second.waits());
+        scripted::pass(20_000.0);
+        assert_eq!(second.altitude(), Some(7.0));
+
+        // Kept for the next
+        let third = ask(&relief, 32);
+
+        scripted::pass(0.0);
+        assert_eq!(third.altitude(), Some(7.0));
+        assert_eq!(scripted::asked(), [ANCESTOR]);
+    }
+
+    #[test]
+    fn a_shared_tile_whose_body_never_ends_is_given_up() {
+        let relief = grids();
+
+        scripted::answer(ANCESTOR, Answer::Body(f64::INFINITY, Vec::new()));
+        let tile = ask(&relief, 32);
+
+        scripted::pass(ANSWER_TIMEOUT_MS);
+        assert!(tile.waits());
+        scripted::pass(BODY_TIMEOUT_MS - ANSWER_TIMEOUT_MS);
+        assert_eq!(tile.failure(), Some(FetchFailure::Transient));
+    }
+
+    #[test]
+    fn a_composed_relief_keeps_no_pit_at_the_edge_of_a_coverage() {
+        // Served at 2000 m on its west half; at the edge a column mixed with the no-data of its east half
+        let served: Vec<u8> = (0..SIDE * SIDE)
+            .flat_map(|k| {
+                match k % SIDE {
+                    column if column < 64 => 2000.0f32,
+                    64 => -700.0,
+                    _ => -99_999.0,
+                }
+                .to_le_bytes()
+            })
+            .collect();
+        let grid = Altitudes::Grid("https://relief.test/{z}/{x}/{y}".to_owned());
+        let relief = composed([Altitudes::Height(1000.0), grid]);
+
+        scripted::answer(ANCESTOR, Answer::Body(0.0, served));
+        let tile = ask(&relief, 32);
+
+        scripted::pass(0.0);
+        let got = tile.got.borrow();
+        let heights = got.as_ref().unwrap().as_ref().unwrap().as_ref().unwrap();
+
+        assert_eq!((heights[0], heights[SIDE - 1]), (2000.0, 1000.0));
+        assert!(heights.iter().all(|h| (1000.0..=2000.0).contains(h)));
+    }
+
+    #[test]
+    fn a_dted_cell_that_cannot_be_read_is_downloaded_once() {
+        let cell = "https://relief.test/n45.dt1";
+        let relief = relief(Altitudes::Dted(cell.to_owned()));
+
+        scripted::answer(cell, Answer::Body(0.0, b"<html>".to_vec()));
+        for x in [32, 33] {
+            let tile = ask(&relief, x);
+
+            scripted::pass(0.0);
+            let Some(FetchFailure::Final(why)) = tile.failure() else {
+                panic!("a failure for good: {:?}", tile.failure());
+            };
+
+            assert!(why.contains(cell) && why.contains("not a DTED file"), "{why}");
+        }
+        assert_eq!(scripted::asked(), [cell]);
+    }
 }
