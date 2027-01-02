@@ -1,6 +1,6 @@
 //! Polylines made ready for the GPU: cut into pieces sorted by square around an origin (`pieces`), the table of their
 //! lines (feature and length of each), the heights of the pieces' ends for lines in space. The geometry of a line layer
-//! (`line_layer`) and of a vector tile's lines (`isard_layers::vector_tiles::mesh`).
+//! (`line_layer`) and of a vector tile's lines (`isard_layers::vector_tiles::geometry`).
 
 use super::pieces::{self, Lines, Piece};
 use super::{bounds, points};

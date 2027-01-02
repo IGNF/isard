@@ -88,7 +88,7 @@ pub enum Material {
         /// Under what the page holds
         under: bool,
     },
-    /// A vector style's lines (`isard_layers::vector_tiles::mesh::TilePiece` instances, bent along the relief), or a
+    /// A vector style's lines (`isard_layers::vector_tiles::geometry::TilePiece` instances, bent along the relief), or a
     /// fill sublayer's outlines; `translucent`, each pixel blended once
     TileLines {
         /// Blended once a pixel

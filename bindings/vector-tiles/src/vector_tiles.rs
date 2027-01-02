@@ -12,6 +12,7 @@ use isard_geodesy::body::Body;
 use isard_layers::city::placed::layer;
 use isard_layers::maplibre_style::Style;
 use isard_layers::tile_template::tile_url;
+use isard_layers::vector_tiles::layer::TaskStyle;
 use isard_layers::vector_tiles::task;
 use isard_layers::xyz::download;
 use isard_system::FetchError;
@@ -77,12 +78,12 @@ impl PreparedVectorTile {
     }
 }
 
-/// The style a vector tile layer broadcast to the workers (`task::TaskStyle`: its layers drawn, compiled once, its
+/// The style a vector tile layer broadcast to the workers (`TaskStyle`: its layers drawn, compiled once, its
 /// source's tile URL and deepest level, its roofs), under its version
 #[wasm_bindgen]
 pub struct VectorTileTaskStyle {
     /// Shared with a task waiting for its glyph ranges (`runVectorTileTask`)
-    style: Rc<task::TaskStyle>,
+    style: Rc<TaskStyle>,
     version: u32,
 }
 
@@ -92,11 +93,11 @@ impl VectorTileTaskStyle {
     ///
     /// # Errors
     ///
-    /// The bytes are not a vector tile style (`task::TaskStyle::read`)
+    /// The bytes are not a vector tile style (`TaskStyle::read`)
     #[wasm_bindgen(constructor)]
     pub fn new(version: u32, bytes: &[u8]) -> Result<VectorTileTaskStyle, JsError> {
         Ok(Self {
-            style: Rc::new(task::TaskStyle::read(bytes).map_err(|e| JsError::new(&e))?),
+            style: Rc::new(TaskStyle::read(bytes).map_err(|e| JsError::new(&e))?),
             version,
         })
     }
@@ -129,7 +130,7 @@ async fn own_turn() -> Result<(), JsValue> {
 /// styles alone packed when the task restyles it. `covered`: where 3D buildings take the place of raised ones (west,
 /// south, east, north each, degrees). `signal`: the task's cancellation; `other`: the worker's reader of the tiles
 /// this module does not download. A tile whose labels lack glyph ranges (the worker's first tiles of a font) goes
-/// without them, marked so (`packed::labels_later`): its fills and lines drawn at once, a labels task of its tile
+/// without them, marked so (`task::labels_later`): its fills and lines drawn at once, a labels task of its tile
 /// brings them; a labels task fetches the ranges first, through the worker's `fetch`, and runs again
 ///
 /// # Errors
@@ -151,7 +152,7 @@ pub fn run_vector_tile_task(
 
     wasm_bindgen_futures::future_to_promise(async move {
         let task = task.map_err(|e| JsError::new(&e))?;
-        let url = style.source_url(&task);
+        let url = task.source_url(&style);
         let tile = source::tile(&url, priority, &signal, &other).await?;
 
         own_turn().await?;
@@ -177,7 +178,7 @@ pub fn run_vector_tile_task(
 
         // A tile drawn does not wait for its labels' glyphs: it goes now, a labels task of its tile brings them
         if !task.labels_alone {
-            isard_layers::vector_tiles::packed::labels_later(&mut packed);
+            task::labels_later(&mut packed);
 
             return Ok(PreparedVectorTile { packed, patterns }.into());
         }

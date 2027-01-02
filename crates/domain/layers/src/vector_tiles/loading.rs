@@ -21,11 +21,10 @@ pub mod labels;
 
 use super::drawn::VectorLayer;
 use super::drawn::tile::Tile;
+use super::geometry::TileFills;
 use super::layer::{Group, Restyle, VectorTileLayer};
-use super::mesh::TileFills;
-use super::packed::Packed;
 use super::source::{REFINE_PIXELS, VectorTileSource, source_tile};
-use super::task::VectorTileTask;
+use super::task::{Packed, VectorTileTask};
 use crate::city::extrusion::Roofs;
 use crate::maplibre_style::json::Json;
 use glam::{DMat4, DVec2};
@@ -404,7 +403,7 @@ enum Arrival {
 
 /// A tile prepared
 struct ArrivedTile {
-    /// The tile, packed (`super::packed`)
+    /// The tile, packed (`super::task::Packed`)
     packed: Box<[u64]>,
     /// The source tile it was cut from (level, column, row)
     source_tile: [u32; 3],
@@ -420,7 +419,7 @@ struct ArrivedTile {
 
 /// The features' styles of a tile drawn, evaluated again
 struct ArrivedStyles {
-    /// The styles, packed (`super::packed::pack_styles`)
+    /// The styles, packed (`super::task::pack_styles`)
     packed: Box<[u64]>,
     /// Where its patterns are in the icon atlas, as a tile's
     places: Vec<f32>,
@@ -428,7 +427,7 @@ struct ArrivedStyles {
 
 /// The labels of a tile, come alone
 struct ArrivedLabels {
-    /// The labels, packed (`super::packed`)
+    /// The labels, packed (`super::task::Packed`)
     packed: Box<[u64]>,
     /// The source tile they were read from (level, column, row)
     source_tile: [u32; 3],

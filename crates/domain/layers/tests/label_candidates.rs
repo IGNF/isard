@@ -659,8 +659,8 @@ fn a_tile_s_labels_carry_their_glyphs_bitmaps_and_their_icons_laid_out_from_the_
 #[test]
 fn a_tile_task_packs_its_labels_with_the_tile() {
     use isard_layers::city::RoofMode;
-    use isard_layers::vector_tiles::packed::Packed;
-    use isard_layers::vector_tiles::task::{TaskStyle, VectorTileTask, download_and_run};
+    use isard_layers::vector_tiles::layer::TaskStyle;
+    use isard_layers::vector_tiles::task::{Packed, VectorTileTask, download_and_run};
     use isard_map::camera::tiles::tile_key;
 
     let fixture: Value =
