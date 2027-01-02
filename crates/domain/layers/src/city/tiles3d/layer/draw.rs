@@ -573,7 +573,8 @@ impl Tiles3dLayer {
     /// are)
     fn sort_splats(&mut self, frame: &Frame<'_>, draws: &mut Draws) {
         let tiles: Vec<usize> = draws.tiles.drawn().map(|(tile, _)| tile).collect();
-        // The tiles with splats, the farthest first, each with the view's direction in its frame (their place in the frame's order)
+        // The tiles with splats, the farthest first: each its place in the frame's order, and the view's direction in its
+        // frame
         let view = frame.view;
         let by_depth = splat_order(tiles.iter().enumerate().filter_map(|(k, &tile)| {
             let mesh = self.content(tile)?;

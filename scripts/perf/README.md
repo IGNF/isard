@@ -15,8 +15,9 @@ same machine, against `main`.
 | `examples.ts`, `gpu-timings.ts` | used by `perf.ts`, `against-main.ts`; `profile.ts` | the examples measured when none is named; the GPU's times, each frame's once |
 
 Against main: `bun run perf:main` is the measure before a merge (docs/contribute/domain.md). It waits for the lock
-every script of this folder takes before it measures (`scripts/shared/measure-lock.ts`), refuses while a build runs, and stops (unless `--force`)
-while a game runs, a laptop is on its battery or the load average is over the performance cores' count: numbers taken on a busy machine are void.
+every script of this folder takes before it measures (`scripts/shared/measure-lock.ts`), refuses while a build runs, and
+stops (unless `--force`) while a game runs, a laptop's battery is under 30 % or the load average is over the performance
+cores' count: numbers taken on a busy machine are void. A laptop may be measured on a charged battery.
 Its table gives main's and the branch's medians, their difference, the noise (the runs' spread, at least a floor per
 metric) and the verdict (within noise, not decided, better, WORSE), then `no path slower` or the slower paths, and the report's path
 (the Markdown table for the PR, every run's output). `--build-only` builds main in the cache and stops (no quiet

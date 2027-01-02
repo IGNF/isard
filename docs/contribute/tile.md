@@ -47,12 +47,13 @@ Paths are from `crates/domain/layers/src/`, except those that start with `render
 |---|---|---|---|---|---|
 | **Choose** | `xyz/tiles.rs` | `xyz/tiles.rs` | `vector_tiles/loading.rs` | `city/tiles3d/layer.rs` | `lidar/layer.rs` |
 | **Ask** | `xyz/layer.rs` | `xyz/layer.rs` | `vector_tiles/loading.rs` | `city/tiles3d/layer/requests.rs` | `lidar/layer/requests.rs` |
-| **Decode** | the browser | `relief/layer.rs` | `vector_tiles/task.rs` | `city/tiles3d/task.rs` | `lidar/task.rs` |
+| **Decode** | the browser (a worker for a COG or NITF file) | `relief/layer.rs` | `vector_tiles/task.rs` | `city/tiles3d/task.rs` | `lidar/task.rs` |
 | **Store** | `xyz/layer.rs` | `xyz/layer.rs` | `vector_tiles/loading.rs` | `city/tiles3d/layer/requests.rs` | `lidar/layer/requests.rs` |
 | **Draw** | `renderer/ground.rs` | `renderer/ground.rs` | `vector_tiles/drawn.rs` | `city/tiles3d/layer/draw.rs` | `lidar/layer/draw.rs` |
 
-A raster shown alone is drawn straight from its tiles. When several are shown together, they are first drawn into one
-image for each tile of the ground (`renderer/ground_pages.rs`), and the ground is drawn from these images.
+A raster shown alone is drawn straight from its tiles. When several are shown together, when vector tiles are drawn over
+it or when a mask cuts it, all are first drawn into one image for each tile of the ground (`renderer/ground_pages.rs`),
+and the ground is drawn from these images.
 
 The relief is a raster whose pixels are altitudes, so it shares the raster's files and adds only how altitudes are read.
 
@@ -62,7 +63,7 @@ Two parts of the road are shared:
   `crates/technique/graphic-engine/src/renderer/frame.rs` draws the lists;
 - **to a worker and back**, by the vector tiles, the 3D Tiles and the point clouds:
   `crates/systems/system/src/web/tasks.rs`, then, in `packages/typescript/src/`, `decoding/task-pool.ts` (the page) and
-  `decoding/task-runner.ts` (the worker).
+  `decoding/task-runner.ts` (the worker). The tiles of a COG or NITF file take only the TypeScript part.
 
 ## Where vector tiles differ
 
