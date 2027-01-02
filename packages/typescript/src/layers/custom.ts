@@ -112,7 +112,7 @@ export class CustomLayer extends Layer {
   }
 
   /** @internal */
-  protected create(engine: Engine): number {
+  attach(engine: Engine): void {
     const device = engine.gpuDevice();
     const { render, renderCanvas, renderingMode, pick } = this.implementation;
     const depth = renderingMode === '3d';
@@ -128,7 +128,9 @@ export class CustomLayer extends Layer {
         }
       }
 
-      return this.withVisibility(engine, engine.addCanvasLayer(this.drawCanvas, depth, pickable));
+      this.attachedShown(engine, engine.addCanvasLayer(this.drawCanvas, depth, pickable));
+
+      return;
     }
     if (device && device !== this.device) {
       // Once, and again on the device of a new engine (its objects gone with the old one)
@@ -144,14 +146,14 @@ export class CustomLayer extends Layer {
       }
     }
 
-    return this.withVisibility(engine, engine.addCustomLayer(this.draw, depth, pickable));
+    this.attachedShown(engine, engine.addCustomLayer(this.draw, depth, pickable));
   }
 
   /** Layer `id`, just created in `engine`, hidden if the layer is */
-  private withVisibility(engine: Engine, id: number): number {
-    if (!this.visible) engine.setLayerVisible(id, false);
-
-    return id;
+  private attachedShown(engine: Engine, id: number): void {
+    this.attachedAs(engine, id, () => {
+      if (!this.visible) engine.setLayerVisible(id, false);
+    });
   }
 
   /** Shows the layer or hides it: hidden, its drawing functions are not called */

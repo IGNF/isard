@@ -13034,8 +13034,7 @@
         "method": "addTiles3d",
         "options": "Tiles3dOptions",
         "python": "description",
-        "types": "generated/wasm/isard_webgpu.js: Tiles3dStats",
-        "values": "engineValues"
+        "types": "generated/wasm/isard_webgpu.js: Tiles3dStats"
       },
       "deps": [
         {
@@ -13269,6 +13268,7 @@
       "fields": [
         {
           "api": {
+            "option": true,
             "required": true
           },
           "doc": "URL of a `tileset.json` (3D Tiles 1.0 b3dm, i3dm, cmpt and pnts, 1.1 glb meshes and points, external tilesets),\nrelative to the page",
@@ -13276,7 +13276,9 @@
           "type": "String"
         },
         {
-          "api": {},
+          "api": {
+            "option": true
+          },
           "doc": "Its heights are altitudes above the geoid (NGF-IGN69; IGN78 in Corsica), as the IGN's Bâtiments 3D, rather than above the\nellipsoid (3D Tiles as specified): each tile raised by the French geoid, onto the IGN relief (default false)",
           "name": "geoid",
           "type": "Option<bool>"
@@ -13288,10 +13290,21 @@
           "type": "Option<bool>"
         },
         {
-          "api": {},
+          "api": {
+            "option": true
+          },
           "doc": "Its opaque JPEG and PNG textures (a photomesh's) compressed for the GPU in the decoding workers, BC1 or else\nETC1: an eighth of their memory, a slight loss (default true; false keeps them RGBA8, exactly as decoded)",
           "name": "compress_textures",
           "type": "Option<bool>"
+        },
+        {
+          "api": {
+            "internal": true,
+            "option": true
+          },
+          "doc": "How the file of splats at `url` is placed, as JSON (`addSplats`): none for a tileset",
+          "name": "splats",
+          "type": "Option<String>"
         },
         {
           "api": {

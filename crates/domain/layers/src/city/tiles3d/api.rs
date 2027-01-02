@@ -15,7 +15,6 @@
     deps = "map: GeoMap",
     engine_add = "addTiles3d",
     base = "Tiles3dLayerBase",
-    values = "engineValues",
     file = "city/tiles3d.ts",
     converters = "city/tiles3d.ts",
     types = "generated/wasm/isard_webgpu.js: Tiles3dStats"
@@ -101,16 +100,21 @@ impl Tiles3dLayer {
 pub struct Tiles3dOptions {
     /// URL of a `tileset.json` (3D Tiles 1.0 b3dm, i3dm, cmpt and pnts, 1.1 glb meshes and points, external tilesets),
     /// relative to the page
-    #[api(required)]
+    #[api(required, option)]
     pub url: String,
     /// Its heights are altitudes above the geoid (NGF-IGN69; IGN78 in Corsica), as the IGN's Bâtiments 3D, rather than above the
     /// ellipsoid (3D Tiles as specified): each tile raised by the French geoid, onto the IGN relief (default false)
+    #[api(option)]
     pub geoid: Option<bool>,
     /// The walls of its untextured meshes show windows: glass by day, some lit at night (`setFacades`; default false)
     pub facades: Option<bool>,
     /// Its opaque JPEG and PNG textures (a photomesh's) compressed for the GPU in the decoding workers, BC1 or else
     /// ETC1: an eighth of their memory, a slight loss (default true; false keeps them RGBA8, exactly as decoded)
+    #[api(option)]
     pub compress_textures: Option<bool>,
+    /// How the file of splats at `url` is placed, as JSON (`addSplats`): none for a tileset
+    #[api(option, internal)]
+    pub splats: Option<String>,
     /// A raster layer draped on its meshes (`setDrape`): an ortho or a solar potential on the roofs
     #[api(ts = "Drape | undefined")]
     pub drape: Option<Drape>,

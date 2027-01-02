@@ -1,5 +1,5 @@
-/** The base of the handles of the layers added to a map: its id in the engine, created again after a device
- * loss with the same handle; its companions, its place, its removal */
+/** The base of the handles of the layers added to a map: its id in the engine, kept as each class attaches itself
+ * (`attach`), again after a device loss with the same handle; its companions, its place, its removal */
 
 import type { Engine } from '../generated/wasm/isard_webgpu.js';
 import type { Drape, LayerHost } from '../types.ts';
@@ -33,17 +33,32 @@ export abstract class Layer {
     return this.#ready;
   }
 
-  /** @internal Creates the layer in an engine (again after a device loss); its id is -1 if that fails */
-  attach(engine: Engine): void {
-    this.#id = -1;
-    this.#id = this.create(engine);
-    if (!this.#groupVisible) engine.setLayerGroupVisible(this.#id, false);
+  /** @internal Creates the layer in an engine (again after a device loss): the engine call adding it, then
+   * `attachedAs`, which keeps its id; -1 if that fails */
+  abstract attach(engine: Engine): void;
+
+  /** @internal The end of `attach`: sends the settings of the layer just added to the engine as `id` (one refused, it is
+   * taken off again), then keeps that id */
+  protected attachedAs(engine: Engine, id: number, sendSettings?: () => void): void {
+    try {
+      sendSettings?.();
+    } catch (error) {
+      engine.removeLayer(id);
+      throw error;
+    }
+    this.#id = id;
+    if (!this.#groupVisible) engine.setLayerGroupVisible(id, false);
+    this.afterAttach(engine);
   }
+
+  /** @internal What a layer does once it has its id in an engine, in each new one too (a video copies its frame) */
+  protected afterAttach(_engine: Engine): void {}
 
   /** @internal Made again in its engine, in the place of the one there, which stays if its creation fails */
   protected recreate(): void {
     const old = this.#id;
 
+    this.#id = -1;
     try {
       this.attach(this.map.engine);
     } catch (error) {
@@ -96,9 +111,6 @@ export abstract class Layer {
     );
   }
 
-  /** @internal */
-  protected abstract create(engine: Engine): number;
-
   /**
    * @internal Resolves with what `answer` reads once it is not undefined: asked at once, then every `WAIT_STEP_MS`
    * with a frame asked for in between (the engine's state moves on as it draws: a tileset read, tiles loaded). Rejected
@@ -117,18 +129,6 @@ export abstract class Layer {
       this.map.requestRender();
       await new Promise((resolve) => setTimeout(resolve, WAIT_STEP_MS));
     }
-  }
-
-  /** @internal Sends the settings of the layer just added to the engine as `id`: one refused, it is taken off again */
-  protected withSettings(engine: Engine, id: number, send: () => void): number {
-    try {
-      send();
-    } catch (error) {
-      engine.removeLayer(id);
-      throw error;
-    }
-
-    return id;
   }
 
   /** Shows the layer or hides it: hidden, it is not drawn, not picked and asks for no new tile; what it holds is kept */

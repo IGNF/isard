@@ -33,7 +33,7 @@ impl Engine {
         let input = if source.is_instance_of::<js_sys::ArrayBuffer>() || source.is_instance_of::<Uint8Array>() {
             GridsTask::Bytes(Uint8Array::new(source).to_vec())
         } else if let Some(url) = url {
-            GridsTask::Url(against_page(&url))
+            GridsTask::Url(crate::js::against_page(url))
         } else {
             return Promise::reject(
                 &js_sys::Error::new("isard: readGrids takes a URL, an ArrayBuffer or a Uint8Array").into(),
@@ -113,11 +113,6 @@ fn abort_with(reads: &Rc<RefCell<GridReads>>, id: u32, signal: &web_sys::AbortSi
     });
 
     let _ = signal.add_event_listener_with_callback("abort", abort.unchecked_ref());
-}
-
-/// A URL against the page's: the decoding workers fetch it, and a relative URL would be theirs
-fn against_page(url: &str) -> String {
-    crate::js::page_base().map_or_else(|| url.to_owned(), |base| isard_system::url::resolve(&base, url))
 }
 
 /// A grid as the page reads it (`Grid`): no standard name, units, level, member or time where the file says none

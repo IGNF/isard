@@ -71,8 +71,9 @@ import { mapModule } from './map/module.ts';
 import { OverlayHost, type Positioned } from './map/overlay-host.ts';
 import { record, reportReader } from './map/report.ts';
 import { type MapXRSession, startXR, type XROptions, xrSupported } from './map/xr.ts';
+import { reliefOf, sendTerrain } from './relief/terrain.ts';
 import { setServicesUrl } from './services/module.ts';
-import { DEFAULTS, defaultBasemap, mapSettings, planeCode, rgb, type Settings, terrainSettings } from './settings.ts';
+import { DEFAULTS, defaultBasemap, mapSettings, planeCode, rgb, type Settings } from './settings.ts';
 import type {
   Basemap,
   ClipVolume,
@@ -727,19 +728,14 @@ export class GeoMap extends GeoMapApi {
     }
   }
 
-  /** Creates the layer in the engine, then puts it on the map: a layer whose creation throws is not kept */
-  private addLayer<L extends Layer>(layer: L): L {
-    try {
-      layer.attach(this.engine);
-    } catch (error) {
-      // The layer of its mask's polygons, on the map before it
-      layer.companions.forEach((companion) => {
-        companion.remove();
-      });
-      layer.end();
-      throw error;
-    }
+  /** @internal See `GeoMapApi.checkPlace` */
+  protected checkPlace(before: Layer | undefined): void {
+    this.checkAlive();
+    this.checkBefore(before);
+  }
 
+  /** @internal See `GeoMapApi.putInOrder`, called by `GeoMapApi.place` once the layer is in the engine */
+  protected putInOrder(layer: Layer, before: Layer | undefined): void {
     const id = this.model.add();
 
     this.#layers.set(layer, id);
@@ -749,8 +745,7 @@ export class GeoMap extends GeoMapApi {
     if (this.model.isOnTop(id)) this.#ordered = this.#ordered && [...this.#ordered, layer];
     else this.orderChanged();
     this.requestRender();
-
-    return layer;
+    if (before) this.moveLayer(layer, before);
   }
 
   /** @internal Keeps a layer above the layers added after it (they go under it), as the labels of a basemap */
@@ -1043,10 +1038,7 @@ export class GeoMap extends GeoMapApi {
 
   /** @internal `setTerrain`: its files (COGs, GeoPackages) read by the page's workers, its credits kept */
   protected sendTerrain(terrain: boolean | TerrainModel | TerrainOptions | undefined): void {
-    const t = terrainSettings(terrain);
-    const credits = this.engine.setTerrain(t?.options, [], t?.fileGrids ?? []);
-
-    this.settings.terrain = t && { ...t, attributions: credits };
+    this.settings.terrain = sendTerrain(this.engine, reliefOf(terrain));
     this.credits.changed();
     this.requestRender();
   }
@@ -1503,16 +1495,6 @@ export class GeoMap extends GeoMapApi {
   /** @internal The map itself (`GeoMapApi`'s methods give it to the layers they make, first in their constructor) */
   protected get host(): GeoMap {
     return this;
-  }
-
-  /** @internal */
-  protected place<L extends Layer>(layer: L, before: Layer | undefined): L {
-    this.checkAlive();
-    this.checkBefore(before);
-    this.addLayer(layer);
-    if (before) this.moveLayer(layer, before);
-
-    return layer;
   }
 
   /** @internal A WFS followed into a layer (`followWfs`), given again to a new engine, stopped with the layer */

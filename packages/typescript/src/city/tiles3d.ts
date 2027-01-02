@@ -10,7 +10,6 @@ import type { Tiles3dStyle } from '../generated/types.ts';
 import type { Engine } from '../generated/wasm/isard_webgpu.js';
 import { Layer } from '../layers/layers.ts';
 import type { FeatureColor, FitBox, LayerHost } from '../types.ts';
-import { absoluteUrl } from '../util/absolute-url.ts';
 import { parseCssColor } from '../util/color.ts';
 
 /** The engine's colors of a tile's features from a `featureColor`: RGBA bytes for each (alpha 0: the layer's color, for
@@ -55,17 +54,22 @@ interface Colored {
   featureColor: FeatureColor | undefined;
 }
 
-/** For `map.addSplats`: the layer's URL is a file of splats placed so, not a tileset */
-interface PlacedSplats {
-  splats?: SplatsOptions;
-}
-
-/** @internal `map.addSplats`' options as a 3D Tiles layer's: the file's URL and opacity, its placement */
-export const splatsOptions = (options: SplatsOptions): Tiles3dOptions & PlacedSplats => ({
-  url: options.url,
-  opacity: options.opacity,
-  visible: options.visible,
-  splats: options,
+/** @internal `map.addSplats`' options as a 3D Tiles layer's: the file's URL and opacity, its placement as JSON (the
+ * engine makes its tileset of one tile) */
+export const splatsOptions = ({
+  url,
+  opacity,
+  visible,
+  position,
+  heading,
+  scale,
+  up,
+  radius,
+}: SplatsOptions): Tiles3dOptions & { splats: string } => ({
+  url,
+  opacity,
+  visible,
+  splats: JSON.stringify({ position, heading, scale, up, radius }),
 });
 
 /** The 3D Tiles layer's base: what its generated class sends with what the layer knows besides its settings */
@@ -74,35 +78,11 @@ export abstract class Tiles3dLayerBase extends Layer {
   #shown = true;
 
   /** @internal */
-  constructor(
-    map: LayerHost,
-    private readonly options: Tiles3dOptions & PlacedSplats,
-  ) {
+  constructor(map: LayerHost, _options: Tiles3dOptions) {
     super(map);
   }
 
   abstract getStyle(): Tiles3dStyle;
-
-  /** @internal What the engine's `addTiles3d` takes: its URL absolute against the page (the decoding workers resolve
-   * its tiles' URIs against it, elsewhere than the page), and for a file of splats its placement as JSON (the engine
-   * makes its tileset of one tile) */
-  protected engineValues() {
-    const { url, geoid, compressTextures, splats } = this.options;
-    const placement = splats && {
-      position: splats.position,
-      heading: splats.heading,
-      scale: splats.scale,
-      up: splats.up,
-      radius: splats.radius,
-    };
-
-    return {
-      url: absoluteUrl(url),
-      geoid,
-      compressTextures,
-      splats: placement && JSON.stringify(placement),
-    };
-  }
 
   /** @internal Its style sent to layer `id` of `engine`: its error coarser far away at a lower quality; its features
    * colored again only when their function changed, or in a new engine */
