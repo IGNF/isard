@@ -372,6 +372,17 @@ describe('layers', () => {
     expect(engine.last('setDrape')).toEqual([tiles.id, undefined, false, 1]);
   });
 
+  test('splats: the file and its placement alone, as the engine makes a tileset of one tile; none for a tileset', async () => {
+    const { map, engine } = await create();
+
+    map.addSplats({ url: 'room.sog', position: [2, 48, 30], heading: 90, opacity: 0.5 });
+    expect(engine.last('addTiles3d')).toEqual(['room.sog', undefined, undefined, expect.any(String)]);
+    expect(JSON.parse(String(engine.last('addTiles3d')?.[3]))).toEqual({ position: [2, 48, 30], heading: 90 });
+    expect(engine.last('setTiles3dStyle')?.[1]).toMatchObject({ opacity: 0.5 });
+    map.addTiles3d({ url: 't.json', geoid: true, compressTextures: false });
+    expect(engine.last('addTiles3d')).toEqual(['t.json', true, false, undefined]);
+  });
+
   test('a raster draped on extrusions: on the roofs by default, every face, none; not in the style', async () => {
     const { map, engine } = await create();
     const raster = map.addRaster({ url: 'https://tiles.example/{z}/{x}/{y}.png', ground: false });

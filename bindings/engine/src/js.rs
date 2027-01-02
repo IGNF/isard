@@ -25,6 +25,12 @@ pub fn page_base() -> Option<String> {
     get(&get(&js_sys::global(), "document"), "baseURI").as_string()
 }
 
+/// A URL against the page's: the decoding workers fetch it or resolve others against it, and a relative URL would be
+/// theirs
+pub fn against_page(url: &str) -> String {
+    page_base().map_or_else(|| url.to_owned(), |base| isard_system::url::resolve(&base, url))
+}
+
 /// A camera's pose as JavaScript reads it (`Camera`): center (degrees), zoom, pitch and bearing (degrees)
 pub fn camera(pose: isard_map::camera::Pose) -> JsValue {
     object(&[

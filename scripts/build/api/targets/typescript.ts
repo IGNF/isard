@@ -1062,9 +1062,20 @@ const creationValue = (value: LayerCreation, from: string): string => {
   return value.convert ? `${value.convert}(${from}.${value.name})` : `${from}.${value.name}`;
 };
 
+/** The options of a map layer's creation that only the SDK gives (`internal`: the placement `addSplats` makes): of its
+ * constructor, not of its public options */
+const internalOptions = (layer: MapLayer): Field[] => (layer.options.fields ?? []).filter((f) => f.api.internal);
+
+/** The type of value `name` of a map layer's creation: its option's */
+const creationType = (api: Api, layer: MapLayer, name: string): string => {
+  const internal = internalOptions(layer).find((f) => camel(f.name) === name);
+
+  return internal ? fieldType(api, internal) : `${layer.options.name}['${name}']`;
+};
+
 /** The field keeping the values of a map layer's creation: none where its base makes them each time (`values`) or where
  * its engine call takes none (an image in the scene, placed by its settings) */
-const creationField = (layer: MapLayer): string[] => {
+const creationField = (api: Api, layer: MapLayer): string[] => {
   if (layer.values || (!layer.prepare && layer.creation.length === 0)) return [];
   if (layer.prepare)
     return [
@@ -1075,7 +1086,7 @@ const creationField = (layer: MapLayer): string[] => {
   return [
     '  /** The options of its creation */',
     `  private readonly creation: { ${namedCreation(layer)
-      .map(({ name }) => `${name}: ${layer.options.name}['${name}']`)
+      .map(({ name }) => `${name}: ${creationType(api, layer, name)}`)
       .join('; ')} };`,
   ];
 };
@@ -1180,7 +1191,7 @@ const mapLayerOptionsInterface = (api: Api, options: Declared): string[] => [
   tsDoc(options.doc),
   `export interface ${options.name} extends ${[...flattened(options).map((f) => `Optional<${f.type}>`), 'Placement'].join(', ')} {`,
   ...(options.fields ?? [])
-    .filter((f) => !f.api.flatten)
+    .filter((f) => !f.api.flatten && !f.api.internal)
     .flatMap((f) => [tsDoc(f.doc, '  '), `  ${camel(f.name)}${f.api.required ? '' : '?'}: ${fieldType(api, f)};`]),
   '}',
   '',
@@ -1193,7 +1204,9 @@ const mapLayerConstructor = (api: Api, layer: MapLayer): string[] => {
   if (!first) throw new Error(`api: ${layer.name} takes the map first (\`deps\`)`);
 
   const creation = namedCreation(layer);
-  const params = [...layer.deps.map((d) => `${camel(d.name)}: ${d.type}`), `options: ${layer.options.name}`];
+  const own = internalOptions(layer).map((f) => `${camel(f.name)}?: ${fieldType(api, f)}`);
+  const optionsType = own.length ? `${layer.options.name} & { ${own.join('; ')} }` : layer.options.name;
+  const params = [...layer.deps.map((d) => `${camel(d.name)}: ${d.type}`), `options: ${optionsType}`];
   const optionNames = new Set(optionFields(api, layer.options).map((f) => camel(f.name)));
   // A setting's value before any change: its option, else its default; a default alone where no option has its name
   const initial = (s: LayerSetting): string => {
@@ -1286,7 +1299,7 @@ const mapLayerFile = (api: Api, model: Model, layer: MapLayer, imports: Record<s
     ...layer.presets.flatMap((preset) => presetOf(preset, layer.options.name)),
     tsDoc(layer.doc),
     `export class ${layer.name} extends ${layer.base ?? 'Layer'} {`,
-    ...creationField(layer),
+    ...creationField(api, layer),
     ...layer.entries.map((e) => `  private readonly ${e.name}: Map<string, ${e.value}>;`),
     ...layer.settings.flatMap((s) =>
       keptOf(s).flatMap(({ name, type }) => [tsDoc(keptDoc(s, name), '  '), `  private ${name}: ${type};`]),
