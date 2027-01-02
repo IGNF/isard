@@ -44,7 +44,7 @@ isard-analysis = { path = "../analysis", optional = true }
 laz = { version = "0.14", default-features = false, optional = true }
 
 # The military symbols' shapes filled and stroked into an image (`defense::symbols`), only with them
-tiny-skia = { version = "0.11", default-features = false, features = ["std"], optional = true }
+tiny-skia = { version = "0.12", default-features = false, features = ["std"], optional = true }
 
 [features]
 # isard's own host of a raster natively (`xyz::native`: the application's network, images decoded on threads) and a
