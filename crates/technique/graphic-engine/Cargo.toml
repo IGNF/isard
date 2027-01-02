@@ -11,7 +11,7 @@ description = "How isard draws and computes, without knowing what a map is: the 
 
 [dependencies]
 # KTX2 images transcoded (`formats::ktx2`, feature `ktx2`): Basis Universal's reference transcoder, ported
-basisu = { version = "=0.1.0", optional = true, default-features = false, features = ["std", "zstd"] }
+basisu = { version = "=0.1.1", optional = true, default-features = false, features = ["std", "zstd"] }
 # The vertices and pieces uploaded as bytes; a mesh's words read back into its arrays (`gltf::words`)
 bytemuck = { version = "1", features = ["derive", "extern_crate_alloc"] }
 # Draco geometry decoded (`formats::draco`, feature `draco`)
