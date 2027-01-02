@@ -109,7 +109,7 @@ impl Engine {
             .map_err(|e| crate::host::Error::from(format!("isard: addSplats: {e}")))?;
         // The workers resolve its tiles' URIs against it, elsewhere than the page
         #[cfg(target_arch = "wasm32")]
-        let url = js::against_page(&url);
+        let url = js::against_page(url);
         let options = Tiles3dOptions {
             url,
             geoid: geoid.unwrap_or(false),

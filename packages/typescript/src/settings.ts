@@ -6,14 +6,11 @@
 
 import { type CogRead, type CogTile, tileBytes } from './cartography/archives.ts';
 import { seaOf } from './cartography/basemaps.ts';
-import { cogGrid } from './cartography/cog-grid.ts';
-import { geoPackageGrid } from './cartography/geopackage.ts';
 import { isNitfTile } from './cartography/nitf.ts';
 import type { Priority } from './decoding/tasks.ts';
-import { isCog, isGeoPackage } from './generated/map/module.ts';
-import type { TerrainModel, TerrainOptions, TerrainSource } from './generated/types.ts';
 import type { Engine } from './generated/wasm/isard_webgpu.js';
 import { keptCopy } from './map/kept.ts';
+import { type Relief, reliefOf, sendTerrain } from './relief/terrain.ts';
 import type {
   AtmosphereOptions,
   Basemap,
@@ -24,7 +21,6 @@ import type {
   LoadingMode,
   Projection,
 } from './types.ts';
-import { absoluteUrl } from './util/absolute-url.ts';
 import { colorOf } from './util/color.ts';
 import { touchScreen } from './util/device.ts';
 import { requestRules, sendRules } from './util/requests.ts';
@@ -53,17 +49,7 @@ export interface Settings {
   atmosphere: AtmosphereOptions | undefined;
   /** Reads the tiles of the COGs for the engine */
   cogTile: ReadsCogTile;
-  terrain:
-    | {
-        /** What `setTerrain` took, as the engine reads it (JSON), each file given the index of its grid in
-         * `fileGrids` */
-        options: string;
-        /** What reads the grid of each of its COGs (`cogGrid`) and GeoPackages (`geoPackageGrid`) from its file */
-        fileGrids: FileGrid[];
-        /** Credits of its models, as the engine gives them */
-        attributions: string[];
-      }
-    | undefined;
+  terrain: Relief | undefined;
   loading: LoadingMode;
   /** The GPU memory budget (bytes) */
   memory: number;
@@ -71,45 +57,6 @@ export interface Settings {
   /** The Earth's globe under its tiles, the sea of its basemap; undefined off the Earth: the body's own color */
   globeColor: [r: number, g: number, b: number] | undefined;
 }
-
-/** What reads the grid of a relief's file with its first tile */
-type FileGrid = ReturnType<typeof cogGrid> | ReturnType<typeof geoPackageGrid>;
-
-/** The format of a source that is a file read in its own grid, by its `format`, else by its URL's extension;
- * undefined for another source */
-const fileFormat = ({ format, url }: TerrainSource): 'cog' | 'geopackage' | undefined => {
-  if (format === 'cog' || format === 'geopackage') return format;
-  if (format !== undefined || url === undefined) return undefined;
-  if (isCog(url)) return 'cog';
-
-  return isGeoPackage(url) ? 'geopackage' : undefined;
-};
-
-/**
- * Relief settings from `setTerrain`'s value: undefined when off. The engine reads it (`true`, a model's name, the
- * options with their exaggeration) and its sources itself (`isard_layers::relief::presets`); the grid of each COG and
- * GeoPackage is read from its file with its first tile, which its source names by index
- */
-export const terrainSettings = (terrain: boolean | TerrainModel | TerrainOptions | undefined): Settings['terrain'] => {
-  if (!terrain) return undefined;
-  if (typeof terrain !== 'object') return { options: JSON.stringify(terrain), fileGrids: [], attributions: [] };
-
-  const fileGrids: FileGrid[] = [];
-  const read = (source: TerrainSource): TerrainSource & { fileGrid?: number } => {
-    const format = fileFormat(source);
-
-    if (!format || source.url === undefined) return source;
-
-    fileGrids.push(format === 'cog' ? cogGrid({ crs: source.crs, ramp: false }) : geoPackageGrid(source.crs));
-
-    // Its file by its absolute URL: the workers read its tiles
-    return { ...source, url: absoluteUrl(source.url), format, fileGrid: fileGrids.length - 1 };
-  };
-  const sources = terrain.sources?.map(read);
-  const given = sources && sources.length > 0 ? { ...terrain, sources } : read(terrain);
-
-  return { options: JSON.stringify(given), fileGrids, attributions: [] };
-};
 
 /** A CSS color to RGB 0-1 (its alpha dropped); an error naming `option` for what is not one */
 export const rgb = (color: string, option = 'background'): [r: number, g: number, b: number] => {
@@ -146,7 +93,7 @@ export const mapSettings = (options: GeoMapOptions, earth: boolean, cogTile: Rea
     sky: options.sky ?? true,
     atmosphere: keptCopy(options.atmosphere),
     cogTile,
-    terrain: terrainSettings(options.terrain),
+    terrain: reliefOf(options.terrain),
     loading: options.loading ?? DEFAULTS.loading,
     memory: memoryBudget(options.memory),
     background: rgb(options.background ?? defaultBackground(earth)),
@@ -229,12 +176,8 @@ export const applySettings = (
   // Before the layers: a raster's pool takes the budget as it is when the raster is made
   engine.setMemoryBudget(settings.memory);
 
-  const { terrain } = settings;
-
   try {
-    const credits = engine.setTerrain(terrain?.options, [], terrain?.fileGrids ?? []);
-
-    if (terrain) terrain.attributions = credits;
+    settings.terrain = sendTerrain(engine, settings.terrain);
   } catch (error) {
     if (!refused) throw error;
     settings.terrain = undefined;

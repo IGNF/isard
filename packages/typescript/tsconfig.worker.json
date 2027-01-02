@@ -21,7 +21,6 @@
     "src/util/geo.ts",
     "src/util/lru.ts",
     "src/cartography/archives.ts",
-    "src/relief/terrain.ts",
     "src/style/style.ts"
   ]
 }

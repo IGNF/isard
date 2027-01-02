@@ -33,7 +33,7 @@ impl Engine {
         let input = if source.is_instance_of::<js_sys::ArrayBuffer>() || source.is_instance_of::<Uint8Array>() {
             GridsTask::Bytes(Uint8Array::new(source).to_vec())
         } else if let Some(url) = url {
-            GridsTask::Url(crate::js::against_page(&url))
+            GridsTask::Url(crate::js::against_page(url))
         } else {
             return Promise::reject(
                 &js_sys::Error::new("isard: readGrids takes a URL, an ArrayBuffer or a Uint8Array").into(),

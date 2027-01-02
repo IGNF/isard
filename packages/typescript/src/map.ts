@@ -71,8 +71,9 @@ import { mapModule } from './map/module.ts';
 import { OverlayHost, type Positioned } from './map/overlay-host.ts';
 import { record, reportReader } from './map/report.ts';
 import { type MapXRSession, startXR, type XROptions, xrSupported } from './map/xr.ts';
+import { reliefOf, sendTerrain } from './relief/terrain.ts';
 import { setServicesUrl } from './services/module.ts';
-import { DEFAULTS, defaultBasemap, mapSettings, planeCode, rgb, type Settings, terrainSettings } from './settings.ts';
+import { DEFAULTS, defaultBasemap, mapSettings, planeCode, rgb, type Settings } from './settings.ts';
 import type {
   Basemap,
   ClipVolume,
@@ -1037,10 +1038,7 @@ export class GeoMap extends GeoMapApi {
 
   /** @internal `setTerrain`: its files (COGs, GeoPackages) read by the page's workers, its credits kept */
   protected sendTerrain(terrain: boolean | TerrainModel | TerrainOptions | undefined): void {
-    const t = terrainSettings(terrain);
-    const credits = this.engine.setTerrain(t?.options, [], t?.fileGrids ?? []);
-
-    this.settings.terrain = t && { ...t, attributions: credits };
+    this.settings.terrain = sendTerrain(this.engine, reliefOf(terrain));
     this.credits.changed();
     this.requestRender();
   }
