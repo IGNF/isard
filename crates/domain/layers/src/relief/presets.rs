@@ -1,5 +1,5 @@
 //! A relief's options (`setTerrain`'s: a named model, a URL and its encoding or format, several sources composed)
-//! turned into where its altitudes come from (`source::ReliefSource`), its finest level, whether the geoid raises it
+//! turned into where its altitudes come from (`layer::ReliefSource`), its finest level, whether the geoid raises it
 //! and its credits. The models isard knows by name: on the Earth the Terrain Tiles of AWS (worldwide, Terrarium PNGs)
 //! by default, or the IGN's terrain model (France, raised by the geoid); NASA's on the Moon and Mars.
 
@@ -7,7 +7,7 @@ use super::MAX_LEVEL;
 use super::composed::{Extent, TerrainMode};
 use super::dted;
 use super::encodings::Encoding;
-use super::source::{Altitudes, ReliefSource, Source};
+use super::layer::{Altitudes, ReliefSource, Source};
 use crate::maplibre_style::known_styles;
 use crate::xyz::archive::geopackage::elevations::{self, is_geopackage};
 use crate::xyz::cog::{self, is_cog};
