@@ -1164,7 +1164,7 @@ const mapLayerImports = (
   return [
     ...dependencyImports(imports, path, [layer]),
     ...(fromLayers.length ? [`import { ${fromLayers.join(', ')} } from '${fromHere('layers/layers.ts')}';`] : []),
-    `import type { Placement } from '${fromHere('types.ts')}';`,
+    `import type { ${flattened(layer.options).length ? 'Optional, ' : ''}Placement } from '${fromHere('types.ts')}';`,
     ...(/\bFeature\b/.test(typesUsed) ? [`import type { Feature } from '${fromHere('util/geojson.ts')}';`] : []),
     ...otherFileImports(path, declaredTypes(api, model), typesUsed),
     ...layer.types.map(({ module, names }) => typeImport(names, fromHere(module))),
@@ -1178,7 +1178,7 @@ const mapLayerImports = (
  * style) */
 const mapLayerOptionsInterface = (api: Api, options: Declared): string[] => [
   tsDoc(options.doc),
-  `export interface ${options.name} extends ${[...flattened(options).map((f) => `Partial<${f.type}>`), 'Placement'].join(', ')} {`,
+  `export interface ${options.name} extends ${[...flattened(options).map((f) => `Optional<${f.type}>`), 'Placement'].join(', ')} {`,
   ...(options.fields ?? [])
     .filter((f) => !f.api.flatten)
     .flatMap((f) => [tsDoc(f.doc, '  '), `  ${camel(f.name)}${f.api.required ? '' : '?'}: ${fieldType(api, f)};`]),

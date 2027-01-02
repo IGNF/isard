@@ -1,33 +1,34 @@
-//! The steps of a frame (`isard_map::map::Map::update`), in the order they are drawn: the ground alone, the raster layers
-//! grouped by their columns of the canvas, the pages layers draw into, each layer over what is under it. The raster
-//! layers' tiles are drawn by the test itself, on a memory without a GPU.
+//! The steps of a frame (`isard_layers::layered_map::view::MapView::update`), in the order they are drawn: the ground
+//! alone, the raster layers grouped by their columns of the canvas, the pages layers draw into, each layer over what is
+//! under it. The raster layers' tiles are drawn by the test itself, on a memory without a GPU.
+
+#[path = "common/undrawn.rs"]
+mod undrawn;
 
 use isard_graphic_engine::renderer::frame::LayerFrame;
 use isard_graphic_engine::renderer::graph::Layering;
 use isard_graphic_engine::renderer::ground::{Look, UNIFORM_STRIDE};
 use isard_graphic_engine::renderer::ground_pages::{Cut, GroundPages, PageContent};
-use isard_graphic_engine::renderer::pages::SourcePages;
-use isard_layers::relief::layer::ReliefLayer;
+use isard_layers::layered_map::host::LayersHost;
+use isard_layers::layered_map::view::{MapView, Swipe};
+use isard_layers::layered_map::view_host::HostFrame;
 use isard_layers::xyz::host::FetchFailure;
 use isard_layers::xyz::layer::{RasterLayer, RasterOptions, UNCLIPPED};
 use isard_layers::xyz::mask::DataMask;
 use isard_layers::xyz::native::{Abort, Image, Native, TileLoader, Tiles};
 use isard_map::camera::View;
-use isard_map::camera::tiles::{ReliefTops, TileId};
+use isard_map::camera::tiles::TileId;
 use isard_map::ground::kept::KeptAltitudes;
-use isard_map::map::Map;
+use isard_map::map::ground_draws::Step;
 use isard_map::map::layer::FrameScene;
 use isard_map::map::layer::Layer;
 use isard_map::map::masks;
 use isard_map::map::update::FrameLoading;
-use isard_map::map::update::{FrameHooks, FrameInputs, Step};
 use isard_rhi::memory::Numbers;
 use isard_system::native::local::{LocalFuture, run_tasks};
 use std::rc::Rc;
+use undrawn::{CANVAS, Undrawn, map_view};
 
-/// The left side of a swipe, and its right side (device pixels)
-const LEFT: [f32; 2] = [0.0, 300.0];
-const RIGHT: [f32; 2] = [300.0, 1e9];
 /// The frames a map is given to load its tiles in
 const FRAMES: usize = 8;
 
@@ -74,38 +75,11 @@ impl Tiles for WhiteTiles {
     }
 }
 
-type TestMap = Map<dyn Layer, ReliefLayer<Native>>;
+type TestMap = MapView<Undrawn, Native>;
 
-/// The backend's part of a frame: the columns of the canvas its layers show in, by id (the others: all of it)
-#[derive(Default)]
-struct Swipe(Vec<(u32, [f32; 2])>);
-
-impl FrameHooks<dyn Layer, ReliefLayer<Native>> for Swipe {
-    fn redraw(&self) {}
-
-    fn prepare_layer(
-        &mut self,
-        _map: &TestMap,
-        _layer: &mut (dyn Layer + 'static),
-        _drape: Option<SourcePages<'_>>,
-    ) -> bool {
-        false
-    }
-
-    fn columns(&self, id: u32) -> [f32; 2] {
-        self.0
-            .iter()
-            .find(|(layer, _)| *layer == id)
-            .map_or(UNCLIPPED, |(_, columns)| *columns)
-    }
-}
-
-/// A map of 800 × 600 over Paris, without a layer
+/// A map over Paris, without a layer
 fn map() -> TestMap {
-    let mut map = TestMap::default();
-
-    (map.nav.camera.width, map.nav.camera.height) = (800.0, 600.0);
-    map
+    map_view(&Numbers::default(), Rc::new(|| {}))
 }
 
 /// Adds a raster layer of white tiles, drawn on the `ground` or loaded only for the layers it is draped on; its id
@@ -129,7 +103,7 @@ fn add_raster(map: &mut TestMap, ground: bool) -> u32 {
         clip: UNCLIPPED,
     };
 
-    map.layers.add(Box::new(RasterLayer::<Native>::new(
+    map.layered.map.layers.add(Box::new(RasterLayer::<Native>::new(
         &Numbers::default(),
         options,
         look,
@@ -138,7 +112,7 @@ fn add_raster(map: &mut TestMap, ground: bool) -> u32 {
 }
 
 fn add_layer(map: &mut TestMap, into_pages: bool) {
-    map.layers.add(Box::new(TestLayer {
+    map.layered.map.layers.add(Box::new(TestLayer {
         into_pages,
         ..TestLayer::default()
     }));
@@ -146,7 +120,7 @@ fn add_layer(map: &mut TestMap, into_pages: bool) {
 
 fn add_relief(map: &mut TestMap) {
     isard_layers::relief::layer::set_terrain(
-        map,
+        &mut map.layered.map,
         &Numbers::default(),
         Some("true"),
         Vec::new(),
@@ -157,11 +131,11 @@ fn add_relief(map: &mut TestMap) {
 }
 
 /// The steps of the map's frame once its tiles are there, in words
-fn steps(map: &mut TestMap, swipe: &mut Swipe) -> Vec<String> {
+fn steps(map: &mut TestMap) -> Vec<String> {
     let mut steps = Vec::new();
 
     for _ in 0..FRAMES {
-        steps = frame(map, swipe).0;
+        steps = frame(map).0;
         run_tasks();
     }
 
@@ -169,30 +143,39 @@ fn steps(map: &mut TestMap, swipe: &mut Swipe) -> Vec<String> {
 }
 
 /// One frame: its steps, and whether tiles are still loading
-fn frame(map: &mut TestMap, swipe: &mut Swipe) -> (Vec<Step>, bool) {
+fn frame(map: &mut TestMap) -> (Vec<Step>, bool) {
     let memory = Numbers::default();
+    let now = isard_system::platform::now();
 
-    map.frame += 1;
+    map.layered.map.frame += 1;
 
-    let (view, now) = (map.nav.camera.view(), isard_system::platform::now());
+    let view = map.layered.map.nav.camera.view();
 
-    map.take_results(now);
-    map.stream(&view, now, Vec::new());
-    map.start_uploads(<Native as isard_layers::xyz::host::RasterHost>::now());
-    map.upload(&memory, now);
+    map.receive_tiles(now, &LayersHost::new(Rc::new(|| {})));
+    map.stream_layers(&view, now, Vec::new());
+    map.layered
+        .map
+        .start_uploads(<Native as isard_layers::xyz::host::RasterHost>::now());
+    map.upload_layers(&memory, now);
 
-    let loading = map.frame_loading((now, false), None, ReliefTops::flat());
-    let inputs = FrameInputs {
-        frame: &LayerFrame::of_view(&memory, &view, now),
-        loading: &loading,
+    let frame = HostFrame {
+        view: &view,
+        now,
+        moving: false,
+        canvas: CANVAS,
+        effect_ids: false,
+        float_targets: false,
     };
+    let updated = map.update(&memory, &frame, &[], &mut ());
 
-    map.update(&inputs, &[], swipe)
+    (updated.steps, updated.loading)
 }
 
 /// What a step draws: "ground" (its depth alone), "raster" (a raster layer's own tiles), "pages" (composed: several
 /// raster layers, or what layers draw into them), and in which columns; "layer 1", the second layer of the map
 fn in_words(map: &TestMap, step: Step) -> String {
+    let map = &map.layered.map;
+
     match step {
         Step::Layer(index) => {
             let layer = map.layers[index]
@@ -232,7 +215,7 @@ fn in_words(map: &TestMap, step: Step) -> String {
 
 #[test]
 fn an_empty_flat_map_has_no_step() {
-    assert_eq!(steps(&mut map(), &mut Swipe::default()), [""; 0]);
+    assert_eq!(steps(&mut map()), [""; 0]);
 }
 
 #[test]
@@ -241,7 +224,7 @@ fn a_relief_alone_is_the_ground() {
 
     add_relief(&mut map);
 
-    assert_eq!(steps(&mut map, &mut Swipe::default()), ["ground"]);
+    assert_eq!(steps(&mut map), ["ground"]);
 }
 
 #[test]
@@ -253,7 +236,7 @@ fn raster_layers_under_the_others_are_the_ground() {
     add_layer(&mut map, false);
 
     // Its tiles are asked in the first frame: the ground alone until they are there
-    let (first, loading) = frame(&mut map, &mut Swipe::default());
+    let (first, loading) = frame(&mut map);
 
     assert!(loading);
     assert_eq!(
@@ -262,7 +245,7 @@ fn raster_layers_under_the_others_are_the_ground() {
     );
 
     run_tasks();
-    assert_eq!(steps(&mut map, &mut Swipe::default()), ["raster", "layer 1"]);
+    assert_eq!(steps(&mut map), ["raster", "layer 1"]);
 
     // Two of them: one draw
     let mut map = self::map();
@@ -270,7 +253,7 @@ fn raster_layers_under_the_others_are_the_ground() {
     add_raster(&mut map, true);
     add_raster(&mut map, true);
 
-    assert_eq!(steps(&mut map, &mut Swipe::default()), ["pages"]);
+    assert_eq!(steps(&mut map), ["pages"]);
 }
 
 #[test]
@@ -280,12 +263,12 @@ fn a_raster_layer_off_the_ground_is_not_drawn() {
     add_raster(&mut map, false);
     add_layer(&mut map, false);
 
-    assert_eq!(steps(&mut map, &mut Swipe::default()), ["layer 1"]);
+    assert_eq!(steps(&mut map), ["layer 1"]);
 
     // The relief under it is still the ground
     add_relief(&mut map);
 
-    assert_eq!(steps(&mut map, &mut Swipe::default()), ["ground", "layer 1"]);
+    assert_eq!(steps(&mut map), ["ground", "layer 1"]);
 }
 
 #[test]
@@ -298,19 +281,21 @@ fn a_raster_layer_is_still_cut_by_another_that_is_hidden() {
         altitudes: None,
     };
 
-    map.layers
+    map.layered
+        .map
+        .layers
         .layer_of_mut::<RasterLayer<Native>>(cut)
         .unwrap()
         .set_data_mask(Some(DataMask {
             by: mask,
             cut: by_tiles,
         }));
-    map.layers.set_visible(mask, false);
+    map.layered.map.layers.set_visible(mask, false);
 
     // Only the raster layer cut is drawn, and it is
-    assert_eq!(steps(&mut map, &mut Swipe::default()), ["pages"]);
+    assert_eq!(steps(&mut map), ["pages"]);
 
-    let raster = |id| masks::raster(&map.layers, id).unwrap();
+    let raster = |id| masks::raster(&map.layered.map.layers, id).unwrap();
 
     assert!(raster(mask).pool().loaded().next().is_some(), "the mask's tiles loaded");
     assert!(
@@ -324,10 +309,10 @@ fn a_hidden_raster_layer_that_masks_nothing_loads_nothing() {
     let mut map = map();
     let hidden = add_raster(&mut map, true);
 
-    map.layers.set_visible(hidden, false);
-    assert_eq!(steps(&mut map, &mut Swipe::default()), [""; 0]);
+    map.layered.map.layers.set_visible(hidden, false);
+    assert_eq!(steps(&mut map), [""; 0]);
     assert!(
-        masks::raster(&map.layers, hidden)
+        masks::raster(&map.layered.map.layers, hidden)
             .unwrap()
             .pool()
             .loaded()
@@ -345,7 +330,7 @@ fn a_vector_style_draws_into_the_pages_of_the_raster_layers_under_it() {
     add_layer(&mut map, true);
 
     assert_eq!(
-        steps(&mut map, &mut Swipe::default()),
+        steps(&mut map),
         ["pages", "layer 1 in the pages", "layer 2 in the pages"]
     );
 }
@@ -356,10 +341,7 @@ fn a_vector_style_alone_draws_into_the_pages_of_the_ground() {
 
     add_layer(&mut map, true);
 
-    assert_eq!(
-        steps(&mut map, &mut Swipe::default()),
-        ["pages", "layer 0 in the pages"]
-    );
+    assert_eq!(steps(&mut map), ["pages", "layer 0 in the pages"]);
 }
 
 #[test]
@@ -371,7 +353,7 @@ fn a_layer_in_the_frame_between_two_of_a_vector_style_parts_their_pages() {
     add_layer(&mut map, true);
 
     assert_eq!(
-        steps(&mut map, &mut Swipe::default()),
+        steps(&mut map),
         [
             "pages",
             "layer 0 in the pages",
@@ -388,9 +370,16 @@ fn each_side_of_a_swipe_is_a_draw_of_the_ground() {
     let left = add_raster(&mut map, true);
     let right = add_raster(&mut map, true);
 
+    map.swipe = Some(Swipe {
+        x: 300.0,
+        right: false,
+        layers: vec![left],
+        others: vec![right],
+    });
+
     assert_eq!(
-        steps(&mut map, &mut Swipe(vec![(left, LEFT), (right, RIGHT)])),
-        ["raster from 0 to 300", "raster from 300 to 1000000000"]
+        steps(&mut map),
+        ["raster from -1000000000 to 300", "raster from 300 to 1000000000"]
     );
 }
 
@@ -402,5 +391,5 @@ fn a_layer_between_two_raster_layers_parts_their_draws() {
     add_layer(&mut map, false);
     add_raster(&mut map, true);
 
-    assert_eq!(steps(&mut map, &mut Swipe::default()), ["raster", "layer 1", "raster"]);
+    assert_eq!(steps(&mut map), ["raster", "layer 1", "raster"]);
 }

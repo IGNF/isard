@@ -109,13 +109,11 @@ impl Tiles3dLayer {
                 })
             });
         let look = Look {
-            color: self.color,
-            opacity: self.opacity,
+            style: self.style,
             facades: self.facades,
-            point_size: self.point_size,
             colored: self.feature_colors.is_some() || self.feature_time.is_some(),
             drape: drape.map(|(source, style)| DrapeLook {
-                strength: style.strength(source, self.opacity),
+                strength: style.strength(source, self.style.opacity),
                 all_faces: style.all_faces,
                 pool: source.pool.image().object(),
             }),

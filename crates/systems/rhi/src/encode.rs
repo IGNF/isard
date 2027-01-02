@@ -1,8 +1,9 @@
 //! A render pass and a compute pass as the renderer records them, on any backend: the pipelines a module's steps and
 //! kernels make (`Pipelines`), the commands of a render pass (`RenderPass`): a pipeline set, a group bound, vertex
 //! buffers, draws, the stencil's reference and its clearing, the scissor of a layer's columns; and those of a compute
-//! pass (`ComputePass`): a kernel set, a group bound, a dispatch. The renderer (`isard-graphic-engine::renderer::encode`:
-//! `encode_list`, `encode_node`, `encode_dispatches`) walks the lists and calls these; each backend (`wgpu::encode`,
+//! pass (`ComputePass`): a kernel set, a group bound, a dispatch. The renderer walks the lists and calls these
+//! (`isard-graphic-engine::renderer`: `frame::nodes::encode_node`, `frame::nodes::encode_list`,
+//! `pipelines::encode_dispatches`); each backend (`wgpu::encode`,
 //! `metal::encode`) turns them into its API's commands. A frame is begun and sent by the backend itself (`Backend`).
 //!
 //! Systems level: it knows no layer, no material and no frame of the map, only modules (WGSL), descriptions of
@@ -132,7 +133,7 @@ pub trait Backend {
 }
 
 /// A frame's commands on one backend: passes into targets of the memory and the frame's own pass, each drawn by the
-/// renderer's walk (`isard-graphic-engine::renderer::encode`) then ended, and compute passes
+/// renderer's walk (`isard-graphic-engine::renderer::frame::nodes`) then ended, and compute passes
 pub trait Commands<P: Pipelines> {
     /// A pass as the renderer draws into it
     type Pass<'p>: RenderPass<P>;

@@ -13,7 +13,8 @@
 //! - `tiles`: a raster's tiles without a network: its tree streamed by the view, its pool, what the ground draws
 //! - `host`: what loading a raster's tiles asks of the application (`RasterHost`: requests, decoded images, loaders,
 //!   clock), a request's timeouts; `native`: isard's own host natively (feature `native`)
-//! - `attempt`: one attempt at a raster's tile through its host: an image, a mosaic of another grid's, altitudes
+//! - `raster_download`: a raster's tile from its URL to its image, a mosaic of another grid's images or altitudes:
+//!   its attempts, each through the raster's host
 //! - `blank`: a server's answers for no data (white images past an orthophoto's coverage), counted as no tile
 //! - `caps`: a raster layer's polar caps, each pole's image drawn from the layer's grid past Web Mercator's last latitude
 //! - `grid`: a raster's source in another grid, its tiles planned as they are asked; `file_grid`: a grid read from
@@ -32,7 +33,6 @@
 #[cfg(isard_api)]
 pub mod api;
 pub mod archive;
-pub mod attempt;
 pub mod basemaps;
 pub mod blank;
 pub mod caps;
@@ -48,6 +48,7 @@ pub mod mask;
 #[cfg(feature = "native")]
 pub mod native;
 pub mod nitf;
+pub mod raster_download;
 pub mod reprojection;
 #[cfg(all(test, feature = "native"))]
 pub(crate) mod scripted;

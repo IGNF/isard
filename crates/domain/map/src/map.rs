@@ -5,8 +5,9 @@
 //!
 //! - `layer`: what the map asks of a layer, the one contract of a layer (`Layer`)
 //! - `host`: what a layer loading its own data asks of the application (`LayerHost`)
-//! - `update`: the map's turn before a frame (`Map::update`: the relief, the raster layers composed on the ground, the
-//!   other layers in their order, the steps to draw), what it gives its layers, the tiles it unloads past its budget
+//! - `update`: what a frame gives its layers at each step, the tiles they unload past the map's budget
+//! - `ground_draws`: the ground's draws of a frame: the raster layers composed, the pages layers draw into, the relief
+//!   alone
 //! - `masks`: the raster layers cut by a mask of data, given their mask's tiles
 //! - `pick`: the layers a picking pass draws and the feature its answer names
 //! - `model`: what an application keeps of its map across engines: the layers' order, the clock, the sun (`Model`)
@@ -16,6 +17,7 @@
 #[cfg(isard_api)]
 pub mod api;
 pub mod failures;
+pub mod ground_draws;
 pub mod host;
 pub mod layer;
 pub mod layers;

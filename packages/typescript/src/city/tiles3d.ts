@@ -9,7 +9,6 @@ import type { SplatsOptions, Tiles3dOptions } from '../generated/city/tiles3d.ts
 import type { Tiles3dStyle } from '../generated/types.ts';
 import type { Engine } from '../generated/wasm/isard_webgpu.js';
 import { Layer } from '../layers/layers.ts';
-import { rgb } from '../settings.ts';
 import type { FeatureColor, FitBox, LayerHost } from '../types.ts';
 import { absoluteUrl } from '../util/absolute-url.ts';
 import { parseCssColor } from '../util/color.ts';
@@ -85,8 +84,8 @@ export abstract class Tiles3dLayerBase extends Layer {
   abstract getStyle(): Tiles3dStyle;
 
   /** @internal What the engine's `addTiles3d` takes: its URL absolute against the page (the decoding workers resolve
-   * its tiles' URIs against it, elsewhere than the page), its error scaled by the map's quality, and for a file of
-   * splats its placement as JSON (the engine makes its tileset of one tile) */
+   * its tiles' URIs against it, elsewhere than the page), and for a file of splats its placement as JSON (the engine
+   * makes its tileset of one tile) */
   protected engineValues() {
     const { url, geoid, compressTextures, splats } = this.options;
     const placement = splats && {
@@ -99,7 +98,6 @@ export abstract class Tiles3dLayerBase extends Layer {
 
     return {
       url: absoluteUrl(url),
-      maxError: this.getStyle().maxScreenSpaceError * this.map.quality.errorScale,
       geoid,
       compressTextures,
       splats: placement && JSON.stringify(placement),
@@ -109,12 +107,15 @@ export abstract class Tiles3dLayerBase extends Layer {
   /** @internal Its style sent to layer `id` of `engine`: its error coarser far away at a lower quality; its features
    * colored again only when their function changed, or in a new engine */
   protected sendStyle(engine: Engine, id: number, style: Tiles3dStyle): void {
-    const { maxScreenSpaceError, opacity, pointSize, color, featureColor, time } = style;
-    const error = maxScreenSpaceError * this.map.quality.errorScale;
+    const { featureColor, maxScreenSpaceError } = style;
     const colored = this.#colored;
 
-    engine.setTiles3dStyle(id, error, opacity, pointSize, new Float32Array(color ? rgb(color, 'color') : []));
-    engine.setTiles3dTime(id, time?.start, time?.end);
+    // null as undefined, the default: in the style's JSON, null is an infinite error
+    engine.setTiles3dStyle(
+      id,
+      { ...style, maxScreenSpaceError: maxScreenSpaceError ?? undefined },
+      this.map.quality.errorScale,
+    );
     if (!this.#shown) engine.setTiles3dShown(id, false);
     if (colored?.engine === engine && colored.featureColor === featureColor) return;
     this.#colored = { engine, featureColor };
@@ -127,9 +128,10 @@ export abstract class Tiles3dLayerBase extends Layer {
     if (this.id >= 0) this.map.engine.setTiles3dShown(this.id, shown);
   }
 
-  /** @internal */
+  /** @internal Nothing to send while the device is lost: the next engine is given the style at its quality. Nor may a
+   * style refused there stop the map's return */
   override qualityChanged(): void {
-    if (this.id >= 0) this.sendStyle(this.map.engine, this.id, this.getStyle());
+    if (this.id >= 0 && !this.map.lost) this.sendStyle(this.map.engine, this.id, this.getStyle());
   }
 }
 

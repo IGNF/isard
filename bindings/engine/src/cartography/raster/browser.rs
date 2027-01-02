@@ -1,7 +1,8 @@
-//! The browser as a raster source's host (`Browser`, an `isard_layers::xyz::host::RasterHost`): `fetch` with the page's rules (`setRequestHeaders`, `setAllowedOrigins`:
-//! `isard_system::web::rules`), images decoded by `createImageBitmap` off the main thread
-//! (`isard_system::web::images`), the page's loaders (functions returning promises). The clock, the timers and the
-//! console are `isard_system::web`'s.
+//! The browser as the host of the raster layers and of the relief (`Browser`, an `isard_layers::xyz::host::RasterHost`;
+//! natively, `isard_layers::xyz::native`): a tile's `fetch` with the application's rules (`setRequestHeaders`,
+//! `setAllowedOrigins`: `isard_system::web::rules`), its image decoded by `createImageBitmap` off the main thread
+//! (`isard_system::web::images`), the application's loaders (functions returning promises), the grids it gives
+//! (`BrowserGrid`). The clock, the timers and the console are `isard_system::platform`'s.
 
 use isard_layers::feature_layers::style::ramp_of;
 use isard_layers::maplibre_style::color::css_color;
@@ -27,9 +28,9 @@ use wasm_bindgen_futures::JsFuture;
 pub struct Browser;
 
 /// A decoded image of the page: an `ImageBitmap`, living outside the module's memory until it is closed
-pub struct PageImage(pub web_sys::ImageBitmap);
+pub struct BrowserImage(pub web_sys::ImageBitmap);
 
-impl From<web_sys::ImageBitmap> for PageImage {
+impl From<web_sys::ImageBitmap> for BrowserImage {
     fn from(bitmap: web_sys::ImageBitmap) -> Self {
         Self(bitmap)
     }
@@ -37,7 +38,7 @@ impl From<web_sys::ImageBitmap> for PageImage {
 
 /// What a map's page reads for its rasters, each map its own: its workers, which stop with it
 #[derive(Clone, Default)]
-pub struct PageDecoders {
+pub struct BrowserDecoders {
     /// The workers decoding images (`TileLoaderLike`, `setTileLoader`); none without workers
     pub images: Option<JsValue>,
     /// What reads a tile of a file (`setArchiveReader`)
@@ -46,9 +47,9 @@ pub struct PageDecoders {
 
 /// The abort of a page's request: an `AbortController`
 #[derive(Clone)]
-pub struct PageAbort(web_sys::AbortController);
+pub struct BrowserAbort(web_sys::AbortController);
 
-impl PageAbort {
+impl BrowserAbort {
     /// The signal its request listens to
     fn signal(&self) -> web_sys::AbortSignal {
         self.0.signal()
@@ -62,7 +63,7 @@ extern "C" {
         typescript_type = "((z: number, x: number, y: number, signal: AbortSignal) => Promise<ImageBitmap | Float32Array | null>)"
     )]
     #[derive(Clone, PartialEq)]
-    pub type PageTiles;
+    pub type BrowserTileLoader;
 
     /// A raster's grid as the page gives it (`cartography/raster.ts`, `engineGrid`): its matrices' identifiers
     /// (what replaces `{z}`) and `GRID_NUMBERS` numbers each, its bounds (west, south, east, north), or the levels of
@@ -73,38 +74,38 @@ extern "C" {
     #[wasm_bindgen(
         typescript_type = "{ ids: string[]; numbers: Float64Array; bounds?: Float64Array; equirectangular?: [min: number, max: number]; extent?: Float64Array; corners?: Float64Array; colors?: { values: Float64Array; css: string[] }; forward?(points: Float64Array): void; inverse?(points: Float64Array): void } | { open(url: string): Promise<unknown> }"
     )]
-    pub type PageGrid;
+    pub type BrowserGrid;
 
     #[wasm_bindgen(method, getter)]
-    fn open(this: &PageGrid) -> Option<js_sys::Function>;
+    fn open(this: &BrowserGrid) -> Option<js_sys::Function>;
     #[wasm_bindgen(method, getter)]
-    fn extent(this: &PageGrid) -> Option<Vec<f64>>;
+    fn extent(this: &BrowserGrid) -> Option<Vec<f64>>;
     #[wasm_bindgen(method, getter)]
-    fn colors(this: &PageGrid) -> JsValue;
+    fn colors(this: &BrowserGrid) -> JsValue;
 
     #[wasm_bindgen(method, getter)]
-    fn ids(this: &PageGrid) -> Option<Vec<String>>;
+    fn ids(this: &BrowserGrid) -> Option<Vec<String>>;
     #[wasm_bindgen(method, getter)]
-    fn numbers(this: &PageGrid) -> Option<Vec<f64>>;
+    fn numbers(this: &BrowserGrid) -> Option<Vec<f64>>;
     #[wasm_bindgen(method, getter)]
-    fn bounds(this: &PageGrid) -> Option<Vec<f64>>;
+    fn bounds(this: &BrowserGrid) -> Option<Vec<f64>>;
     #[wasm_bindgen(method, getter)]
-    fn equirectangular(this: &PageGrid) -> Option<Vec<u8>>;
+    fn equirectangular(this: &BrowserGrid) -> Option<Vec<u8>>;
     #[wasm_bindgen(method, getter)]
-    fn corners(this: &PageGrid) -> Option<Vec<f64>>;
+    fn corners(this: &BrowserGrid) -> Option<Vec<f64>>;
     #[wasm_bindgen(method, getter)]
-    fn forward(this: &PageGrid) -> Option<js_sys::Function>;
+    fn forward(this: &BrowserGrid) -> Option<js_sys::Function>;
     #[wasm_bindgen(method, getter)]
-    fn inverse(this: &PageGrid) -> Option<js_sys::Function>;
+    fn inverse(this: &BrowserGrid) -> Option<js_sys::Function>;
 }
 
 /// A grid's CRS in the page: its conversions of a batch of points in place
-struct PageCrs {
+struct BrowserCrs {
     forward: js_sys::Function,
     inverse: js_sys::Function,
 }
 
-impl PageCrs {
+impl BrowserCrs {
     /// `points` converted by `function` in place; NaN where it throws, said on the console
     fn convert(function: &js_sys::Function, points: &mut [f64]) {
         let array = js_sys::Float64Array::from(&*points);
@@ -119,7 +120,7 @@ impl PageCrs {
     }
 }
 
-impl isard_layers::xyz::reprojection::SourceCrs for PageCrs {
+impl isard_layers::xyz::reprojection::SourceCrs for BrowserCrs {
     fn forward_points(&mut self, points: &mut [f64]) {
         Self::convert(&self.forward, points);
     }
@@ -132,7 +133,7 @@ impl isard_layers::xyz::reprojection::SourceCrs for PageCrs {
 /// A raster tile's request in the page
 type TileRequest<'a> = isard_layers::xyz::host::TileRequest<'a, Browser>;
 
-impl GivesGrid<Browser> for PageGrid {
+impl GivesGrid<Browser> for BrowserGrid {
     fn grid(self) -> Option<GridSource<Browser>> {
         use futures_util::FutureExt;
 
@@ -182,13 +183,13 @@ async fn opened(open: &js_sys::Function, url: &str) -> Result<std::rc::Rc<Grid<B
         .call1(&JsValue::NULL, &JsValue::from_str(url))
         .and_then(JsCast::dyn_into::<js_sys::Promise>)
         .map_err(failed)?;
-    let grid: PageGrid = JsFuture::from(promise).await.map_err(failed)?.unchecked_into();
+    let grid: BrowserGrid = JsFuture::from(promise).await.map_err(failed)?.unchecked_into();
 
     grid.known()
         .ok_or_else(|| FetchFailure::Final(format!("{url}: its grid cannot be read").into()))
 }
 
-impl PageGrid {
+impl BrowserGrid {
     /// The grid of a description that holds it; none where it cannot be read (said on the console)
     fn known(self) -> Option<std::rc::Rc<Grid<Browser>>> {
         use isard_layers::xyz::reprojection::{Matrix, equirectangular};
@@ -197,7 +198,7 @@ impl PageGrid {
         let corners = self.corners().and_then(|c| <[f64; 8]>::try_from(c.as_slice()).ok());
         let crs: Box<dyn isard_layers::xyz::reprojection::SourceCrs> = match (corners, self.forward(), self.inverse()) {
             (Some(corners), _, _) => Box::new(isard_layers::xyz::nitf::Corners::from(corners)),
-            (None, Some(forward), Some(inverse)) => Box::new(PageCrs { forward, inverse }),
+            (None, Some(forward), Some(inverse)) => Box::new(BrowserCrs { forward, inverse }),
             _ => {
                 web_sys::console::error_1(&JsValue::from_str("isard: a raster grid without its CRS's conversions"));
                 return None;
@@ -245,12 +246,12 @@ impl PageGrid {
 }
 
 impl RasterHost for Browser {
-    type Image = PageImage;
+    type Image = BrowserImage;
     type Encoded = web_sys::Blob;
-    type Abort = PageAbort;
-    type TileLoader = PageTiles;
-    type SourceGrid = PageGrid;
-    type Decoders = PageDecoders;
+    type Abort = BrowserAbort;
+    type TileLoader = BrowserTileLoader;
+    type SourceGrid = BrowserGrid;
+    type Decoders = BrowserDecoders;
 
     fn now() -> f64 {
         platform::now()
@@ -305,9 +306,9 @@ impl RasterHost for Browser {
     async fn decode_image(
         blob: web_sys::Blob,
         size: u32,
-        edges: Option<&PageDecoders>,
-        abort: &PageAbort,
-    ) -> Result<(PageImage, Option<Vec<u8>>), FetchFailure> {
+        edges: Option<&BrowserDecoders>,
+        abort: &BrowserAbort,
+    ) -> Result<(BrowserImage, Option<Vec<u8>>), FetchFailure> {
         // The decoding workers only when the edges are read: their signal asked for then only
         let workers = edges.and_then(|decoders| decoders.images.as_ref());
         let images = Images::new(workers, workers.map(|_| abort.signal()));
@@ -318,27 +319,27 @@ impl RasterHost for Browser {
         };
         let Decoded { image, edges } = images.decode(blob, size).await.map_err(|_| FetchFailure::Transient)?;
 
-        Ok((PageImage(image), edges))
+        Ok((BrowserImage(image), edges))
     }
 
     async fn decode_sized(
         blob: web_sys::Blob,
         (width, height): (u32, u32),
-        _abort: &PageAbort,
-    ) -> Result<PageImage, FetchFailure> {
+        _abort: &BrowserAbort,
+    ) -> Result<BrowserImage, FetchFailure> {
         let Decoded { image, .. } = Images::new(None, None)
             .decode(blob, DecodeSize::Sized(width, height))
             .await
             .map_err(|_| FetchFailure::Transient)?;
 
-        Ok(PageImage(image))
+        Ok(BrowserImage(image))
     }
 
     async fn decode_pixels(
         blob: web_sys::Blob,
         side: u32,
-        decoders: &PageDecoders,
-        abort: &PageAbort,
+        decoders: &BrowserDecoders,
+        abort: &BrowserAbort,
     ) -> Result<Vec<u8>, FetchFailure> {
         let workers = decoders.images.as_ref();
         let images = Images::new(workers, workers.map(|_| abort.signal()));
@@ -361,7 +362,7 @@ impl RasterHost for Browser {
     async fn cog_image(
         request: &TileRequest<'_>,
         colors: Option<&isard_layers::xyz::cog::Colors>,
-    ) -> Result<PageImage, FetchFailure> {
+    ) -> Result<BrowserImage, FetchFailure> {
         let field = |object: &js_sys::Object, name: &str, value: JsValue| {
             js_sys::Reflect::set(object, &JsValue::from_str(name), &value).map_err(|_| FetchFailure::Transient)
         };
@@ -376,7 +377,7 @@ impl RasterHost for Browser {
         archived(request, &what)
             .await?
             .dyn_into()
-            .map(PageImage)
+            .map(BrowserImage)
             .map_err(|_| FetchFailure::Transient)
     }
 
@@ -391,7 +392,7 @@ impl RasterHost for Browser {
     }
 }
 
-/// A tile of a file, read by the map's page (`PageDecoders::files`: `reader(url, priority, signal, cog)`, a promise).
+/// A tile of a file, read by the map's page (`BrowserDecoders::files`: `reader(url, priority, signal, cog)`, a promise).
 /// The bytes of a tile of an archive (`pmtiles://<file>/{z}/{x}/{y}`, `mbtiles://…`, `gpkg://…`) as a `Uint8Array`; a
 /// COG's tile (`cog://…`) as an `ImageBitmap` of its pixels (`cog`: the colors of its one sample, `{ rgba, min, max }`
 /// or `{}`) or as its values (`cog`: `'values'`; `{ values: Float32Array, width, height }`). None there (undefined), or
@@ -426,7 +427,7 @@ async fn archived(request: &TileRequest<'_>, cog: &JsValue) -> Result<JsValue, F
     Ok(tile)
 }
 
-impl DecodedImage for PageImage {
+impl DecodedImage for BrowserImage {
     fn size(&self) -> (u32, u32) {
         (self.0.width(), self.0.height())
     }
@@ -440,7 +441,7 @@ impl DecodedImage for PageImage {
     }
 }
 
-impl Aborts for PageAbort {
+impl Aborts for BrowserAbort {
     fn start() -> Option<Self> {
         web_sys::AbortController::new().ok().map(Self)
     }
@@ -455,16 +456,16 @@ impl Aborts for PageAbort {
 }
 
 /// A page's raster tiles: `(z, x, y, signal) => Promise<ImageBitmap | Float32Array | null>`
-impl DrawsTiles<PageImage, PageAbort> for PageTiles {
-    async fn image(&self, tile: TileId, size: u32, abort: &PageAbort) -> Result<PageImage, FetchFailure> {
+impl DrawsTiles<BrowserImage, BrowserAbort> for BrowserTileLoader {
+    async fn image(&self, tile: TileId, size: u32, abort: &BrowserAbort) -> Result<BrowserImage, FetchFailure> {
         let value = answer(self.call(tile, abort)).await?;
 
         sized(value.dyn_into().map_err(|_| FetchFailure::Transient)?, size)
             .await
-            .map(PageImage)
+            .map(BrowserImage)
     }
 
-    async fn heights(&self, tile: TileId, abort: &PageAbort) -> Result<Vec<f32>, FetchFailure> {
+    async fn heights(&self, tile: TileId, abort: &BrowserAbort) -> Result<Vec<f32>, FetchFailure> {
         let value = answer(self.call(tile, abort)).await?;
         let grid: js_sys::Float32Array = value.dyn_into().map_err(|_| FetchFailure::Transient)?;
 
@@ -480,9 +481,9 @@ impl DrawsTiles<PageImage, PageAbort> for PageTiles {
     }
 }
 
-impl PageTiles {
+impl BrowserTileLoader {
     /// The page's loader called for a tile
-    fn call(&self, tile: TileId, abort: &PageAbort) -> Result<JsValue, JsValue> {
+    fn call(&self, tile: TileId, abort: &BrowserAbort) -> Result<JsValue, JsValue> {
         let loader: &js_sys::Function = self.unchecked_ref();
 
         loader.call4(

@@ -12,6 +12,7 @@ pub mod frame;
 pub mod host;
 pub mod probes_and_picking;
 pub mod view;
+pub mod view_host;
 
 use crate::relief::layer::ReliefLayer;
 use crate::xyz::host::RasterHost;

@@ -28,12 +28,7 @@ impl PointCloudLayer {
 
     /// How its points are drawn and loaded; a change gives some of it, the rest kept. Its classes' colors and its ramp
     /// go to the GPU's tables, its nodes stay as they are
-    #[api(
-        setting = "style",
-        engine = "setPointCloudStyle",
-        merge,
-        default = "{ colorBy: options.colorBy, pointSize: options.pointSize ?? 2, maxPointSize: options.maxPointSize ?? 4, sizeMode: options.sizeMode ?? 'adaptive', shape: options.shape ?? 'circle', edl: options.edl ?? false, classifications: options.classifications ?? {}, elevationRange: options.elevationRange, elevationRamp: options.elevationRamp, intensityRange: options.intensityRange, maxScreenSpaceError: options.maxScreenSpaceError ?? 1.5, pointBudget: options.pointBudget ?? 3_000_000 }"
-    )]
+    #[api(setting = "style", engine = "setPointCloudStyle", merge)]
     fn set_style(style: PointCloudStyle) {}
 
     /// Loading counters; undefined once the layer is removed, and while the map waits for a new engine (the GPU lost)

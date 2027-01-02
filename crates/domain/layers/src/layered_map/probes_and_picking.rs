@@ -6,7 +6,7 @@ use super::view::{MapView, Swipe};
 use crate::xyz::host::RasterHost;
 use isard_analysis::visibility::probe::{Look, SIDE, Solid};
 use isard_graphic_engine::renderer::draw::{Pass, Passes, Placeholder, Resources};
-use isard_graphic_engine::renderer::encode::HostParts;
+use isard_graphic_engine::renderer::frame::nodes::HostParts;
 use isard_graphic_engine::renderer::frame::{Scene, depth_node};
 use isard_graphic_engine::renderer::graph::{Layering, Listed};
 use isard_graphic_engine::renderer::picking::{Block, Drawn};

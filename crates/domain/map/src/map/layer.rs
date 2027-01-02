@@ -200,7 +200,7 @@ pub trait Layer {
     fn take_pages(&mut self, _pages: Option<&GroundPages>) {}
 
     /// Whether, named as a raster layer's mask of data, it cuts with its polygons (a vector tile layer): the map draws
-    /// them into pages of the ground (`masks::draw_polygon_masks`), a raster layer cutting with its own tiles
+    /// them into pages of the ground (`masks::draw_polygon_mask`), a raster layer cutting with its own tiles
     fn cuts_with_polygons(&self) -> bool {
         false
     }

@@ -1,19 +1,34 @@
-//! One attempt at a raster's tile, through its host (`host::RasterHost`): an image fetched, then decoded by the
-//! `ImageDecode` port, a tile drawn by the application's loader, a tile of another grid as the mosaic of its source
-//! images, altitudes as their source gives them (`AltitudeSource`). Where
-//! `super::download` is a tile's bytes through the `Fetch` port for the layers that decode them themselves, this is
-//! a raster's tile ready for its pool, its image kept where the host holds it.
+//! A raster's tile, from its URL to what its pool takes (`download`, asked by `super::layer::RasterLayer`): the
+//! attempts and the pauses between them, each attempt's time, then what one attempt does (`attempt`). It fetches an
+//! image and has it decoded through the raster's host (`host::RasterHost`: the browser, or `super::native`), or calls
+//! the application's loader, or assembles the source images of a tile of another grid (`mosaic`). For the relief,
+//! whose tiles are altitudes, it asks `crate::relief::source::Relief` through `AltitudeSource`: the relief depends on
+//! the rasters, never the other way.
+//!
+//! `super::download` is another download: a tile's bytes, for the layers that decode them themselves (vector tiles).
 
 use super::blank::Blank;
+use super::download::{ATTEMPTS, RETRY_PAUSE};
 use super::file_grid::FileGrid;
-use super::host::{DecodedImage, DrawsTiles, FetchFailure, Mosaic, RasterHost, TileRequest};
+use super::host::{Aborts, DecodedImage, DrawsTiles, FetchFailure, Mosaic, RasterHost, TileRequest, timed_out};
 use super::reprojection::Plan;
 use super::source_images::SourceImages;
+use futures_util::future::{Either, select};
 use isard_map::camera::tiles::TileId;
 use std::cell::Cell;
+use std::pin::pin;
 use std::rc::Rc;
 
-/// Where a raster whose tiles are altitudes takes them from, in place of images (the relief, `crate::relief::downloads`)
+/// Pauses before the retries of a tile after a transient error (milliseconds; the last attempt has none): those of
+/// `super::download`, `RETRY_PAUSE` then twice that, `ATTEMPTS` attempts
+pub(super) const RETRY_PAUSES_MS: [f64; ATTEMPTS as usize] = [
+    RETRY_PAUSE.as_millis() as f64,
+    2.0 * RETRY_PAUSE.as_millis() as f64,
+    0.0,
+];
+
+/// Where a raster whose tiles are altitudes takes them from, in place of images (the relief,
+/// `crate::relief::source::Relief`)
 pub trait AltitudeSource<H: RasterHost>: Clone + 'static {
     /// The altitudes of `tile` made ready for its pool (256 × 256, rows from the north, NaN where there is none),
     /// downloaded as `request` asks (its URL aside: the source has its own); None where there is no tile
@@ -77,8 +92,8 @@ impl<H: RasterHost> Pixels<H> {
     }
 }
 
-/// What a tile's attempt asks for
-pub struct Attempt<'a, H: RasterHost, A: AltitudeSource<H>> {
+/// A raster's tile to download
+pub struct TileDownload<'a, H: RasterHost, A: AltitudeSource<H>> {
     /// The tile
     pub tile: TileId,
     /// Its URL (`crate::tile_template::tile_url`), unless the application's loader draws it
@@ -95,10 +110,6 @@ pub struct Attempt<'a, H: RasterHost, A: AltitudeSource<H>> {
     pub decoders: &'a H::Decoders,
     /// Its request's abort
     pub abort: &'a H::Abort,
-    /// Set once its server answered (the application's loader: at once)
-    pub responded: &'a Cell<bool>,
-    /// Past the HTTP cache: a retry, or a tile that failed before (the cache may hold the error)
-    pub reload: bool,
     /// Asked first: a tile of the screen's center
     pub urgent: bool,
 }
@@ -115,63 +126,106 @@ pub enum GridTile<'a, H: RasterHost> {
     Outside,
 }
 
-/// One attempt at a tile
+/// Downloads a tile: a transient failure (network, server) is tried again after a pause, the other failures are the
+/// layer's to ask again, or not. An attempt past its time (`timed_out`) is given up as a failure at once, whatever it
+/// still waits for. None when the tile's request was aborted meanwhile: nobody waits for it
+pub async fn download<H: RasterHost, A: AltitudeSource<H>>(
+    asked: &TileDownload<'_, H, A>,
+) -> Option<Result<Pixels<H>, FetchFailure>> {
+    for (retries, pause) in RETRY_PAUSES_MS.iter().enumerate() {
+        // Its own times for each attempt. A page's loader answers at once: only its whole time counts
+        let responded = Cell::new(asked.loader.is_some());
+        let fetching = pin!(attempt(asked, &responded, retries > 0));
+        let late = pin!(timed_out::<H>(&responded));
+        let Either::Left((fetched, _)) = select(fetching, late).await else {
+            // Past its time: the tree asks for it again
+            let cancelled = asked.abort.aborted();
+
+            asked.abort.abort();
+
+            return (!cancelled).then_some(Err(FetchFailure::Transient));
+        };
+
+        if asked.abort.aborted() {
+            if let Ok(pixels) = fetched {
+                pixels.close();
+            }
+
+            return None;
+        }
+
+        match fetched {
+            Err(FetchFailure::Transient | FetchFailure::Unread(_)) if retries + 1 < RETRY_PAUSES_MS.len() => {
+                H::sleep(*pause).await;
+                if asked.abort.aborted() {
+                    return None;
+                }
+            }
+            answer => return Some(answer),
+        }
+    }
+
+    unreachable!("the last attempt's answer is returned")
+}
+
+/// One attempt at a tile. `responded` is set once its server answered; `reload`: past the HTTP cache, for a retry (the
+/// cache may hold the error)
 ///
 /// # Errors
 ///
 /// No tile there (`FetchFailure::Missing`), a failure worth a retry, a server asking for fewer requests, or a failure
 /// for good
-pub async fn attempt<H: RasterHost, A: AltitudeSource<H>>(
-    attempt: &Attempt<'_, H, A>,
+async fn attempt<H: RasterHost, A: AltitudeSource<H>>(
+    asked: &TileDownload<'_, H, A>,
+    responded: &Cell<bool>,
+    reload: bool,
 ) -> Result<Pixels<H>, FetchFailure> {
-    let (size, blank) = attempt.image;
-    let request = || TileRequest {
-        url: attempt.url,
-        abort: attempt.abort,
-        responded: attempt.responded,
-        reload: attempt.reload,
-        urgent: attempt.urgent,
-        decoders: attempt.decoders,
+    let (size, blank) = asked.image;
+    let request = TileRequest {
+        url: asked.url,
+        abort: asked.abort,
+        responded,
+        reload,
+        urgent: asked.urgent,
+        decoders: asked.decoders,
     };
 
-    if let Some(relief) = attempt.relief {
+    if let Some(relief) = asked.relief {
         return relief
-            .altitudes(attempt.tile, &request())
+            .altitudes(asked.tile, &request)
             .await?
             .map(Pixels::Heights)
             .ok_or(FetchFailure::Missing);
     }
 
-    match attempt.grid {
+    match asked.grid {
         GridTile::Mercator => {}
         GridTile::Planned(plan, sources) => {
-            return mosaic(plan, sources, &blank.tiles, &request())
-                .await
-                .map(Pixels::Mosaic);
+            return mosaic(plan, sources, &blank.tiles, &request).await.map(Pixels::Mosaic);
         }
         GridTile::File(file, url) => {
             // The timeouts are those of the file's requests, as a mosaic's
-            attempt.responded.set(true);
+            responded.set(true);
 
             let grid = file.grid(url).await?;
             let template = super::cog::template(url);
-            let plan = grid.plan(&template, attempt.tile, size).ok_or(FetchFailure::Missing)?;
+            let plan = grid.plan(&template, asked.tile, size).ok_or(FetchFailure::Missing)?;
 
-            return mosaic(&plan, &grid.sources, &blank.tiles, &request())
+            return mosaic(&plan, &grid.sources, &blank.tiles, &request)
                 .await
                 .map(Pixels::Mosaic);
         }
         GridTile::Outside => return Err(FetchFailure::Missing),
     }
 
-    if let Some(loader) = attempt.loader {
-        return loader.image(attempt.tile, size, attempt.abort).await.map(Pixels::Image);
+    if let Some(loader) = asked.loader {
+        return loader.image(asked.tile, size, asked.abort).await.map(Pixels::Image);
     }
 
-    let z = attempt.tile.z;
-    let encoded = H::fetch_encoded_image(&request(), &blank.tiles).await?;
-    let edges = blank.reads_edges(z).then_some(attempt.decoders);
-    let (image, edges) = H::decode_image(encoded, size, edges, attempt.abort).await?;
+    let z = asked.tile.z;
+    let encoded = H::fetch_encoded_image(&request, &blank.tiles).await?;
+    let edges = blank.reads_edges(z).then_some(asked.decoders);
+    let (image, edges) = H::decode_image(encoded, size, edges, asked.abort).await?;
 
     // Partly blank (an orthophoto's border crosses it): its ancestor stands in for all of it
     if edges.is_some_and(|edges| blank.padded(z, &edges, size as usize)) {

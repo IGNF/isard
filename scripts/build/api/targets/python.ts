@@ -91,8 +91,10 @@ const adding = (api: Api, method: string, doc: string, options: string): string 
  * by position (`m.add_tiles3d(url)`), its id returned */
 const described = (api: Api, layer: MapLayer, type: string): string => {
   const fields = fieldsOf(api, layer.options.name);
-  const required = fields.filter((f) => !f.type.startsWith('Option<'));
-  const optional = fields.filter((f) => f.type.startsWith('Option<'));
+  // Every field of a flattened struct (a style) may be left out
+  const own = new Set((layer.options.fields ?? []).map((f) => f.name));
+  const required = fields.filter((f) => own.has(f.name) && !f.type.startsWith('Option<'));
+  const optional = fields.filter((f) => !required.includes(f));
 
   return [
     `    def add_${snake(type)}(`,

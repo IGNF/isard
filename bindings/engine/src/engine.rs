@@ -61,7 +61,7 @@ pub struct Engine {
     own_view_groups: RefCell<Vec<(isard_rhi::memory::Object, wgpu::BindGroup)>>,
     /// What the map's page reads for its raster layers and its relief (`setTileLoader`, `setArchiveReader`)
     #[cfg(target_arch = "wasm32")]
-    pub(crate) decoders: crate::cartography::page::PageDecoders,
+    pub(crate) decoders: crate::cartography::raster::browser::BrowserDecoders,
     /// The files being read into grids for the page (`readGrids`), shared with their signals' abort
     #[cfg(target_arch = "wasm32")]
     pub(crate) grid_reads: Rc<RefCell<crate::weather::grids::GridReads>>,
@@ -191,7 +191,7 @@ impl Engine {
             wgpu,
             own_view_groups: RefCell::default(),
             #[cfg(target_arch = "wasm32")]
-            decoders: crate::cartography::page::PageDecoders::default(),
+            decoders: crate::cartography::raster::browser::BrowserDecoders::default(),
             #[cfg(target_arch = "wasm32")]
             grid_reads: Rc::default(),
             next_wake: Rc::new(Cell::new(f64::INFINITY)),
@@ -415,4 +415,28 @@ impl Engine {
     pub(crate) fn layer_mut<T: 'static>(&mut self, id: u32) -> Option<&mut T> {
         self.map_view.layered.map.layers.layer_of_mut(id)
     }
+}
+
+/// Reads a layer's style as the engine's call named `setter` does and changes nothing: asked while the GPU is lost, when
+/// no engine is there to refuse it
+///
+/// # Errors
+///
+/// What `setter` refuses
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen(js_name = checkLayerStyle)]
+pub fn check_layer_style(setter: &str, style: &JsValue) -> Result<(), crate::host::Error> {
+    use isard_layers::{city::tiles3d, fields, lidar, networks};
+
+    let json = crate::js::json_of(style);
+
+    match setter {
+        "setTiles3dStyle" => drop(tiles3d::style::Tiles3dStyle::from_json(&json)?.drawn()?),
+        "setPointCloudStyle" => drop(lidar::style::PointCloudStyle::from_json(&json)?),
+        "setNetworkStyle" => drop(networks::style::NetworkStyle::from_json(&json)?),
+        "setFlowStyle" => drop(fields::layer::FlowStyle::from_json(&json)?.speeds_and_colors()?),
+        _ => return Err(format!("{setter}: no style to read").into()),
+    }
+
+    Ok(())
 }

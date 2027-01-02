@@ -58,7 +58,7 @@ describe('3D layers on the engine on wgpu: one module, 3D Tiles from the start (
     expect(created(engine)).toEqual(['addLines', 'addTiles3d', 'addCircles']);
     expect([below.id, tiles.id, above.id].every((id) => id >= 0)).toBe(true);
     tiles.setStyle({ opacity: 0.5 });
-    expect(engine.last('setTiles3dStyle')).toEqual([tiles.id, 16, 0.5, undefined, new Float32Array()]);
+    expect(engine.last('setTiles3dStyle')).toMatchObject([tiles.id, { maxScreenSpaceError: 16, opacity: 0.5 }, 1]);
     await settle();
     expect(engineFetches()).toBe(1);
     expect(reported).toEqual([]);

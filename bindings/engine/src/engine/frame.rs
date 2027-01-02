@@ -7,10 +7,11 @@ use super::{Engine, scene};
 use crate::layer::{Frame, OwnLayer, own, own_mut};
 use isard_analysis::visibility::viewshed::Reach;
 use isard_graphic_engine::renderer::draw::{DrawList, Pass, Passes};
-use isard_graphic_engine::renderer::encode::HostParts;
 use isard_graphic_engine::renderer::frame::SceneImages;
-use isard_layers::layered_map::frame::{FrameNodes, HostReads, ViewFrame, ViewHost};
-use isard_layers::layered_map::view::{MapView, OwnLayers, OwnUpdate};
+use isard_graphic_engine::renderer::frame::nodes::HostParts;
+use isard_layers::layered_map::frame::ViewFrame;
+use isard_layers::layered_map::view::MapView;
+use isard_layers::layered_map::view_host::{FrameNodes, HostReads, OwnLayers, OwnUpdate, ViewHost};
 use isard_layers::xyz::host::DecodedImage;
 use isard_map::camera::View;
 use isard_map::map::layer::Layer;
@@ -268,7 +269,7 @@ impl Engine {
 }
 
 /// What wgpu gives a layer the engine draws itself to prepare a frame (`OwnLayer::prepare`), beside what the map's
-/// update hands over: the engine's port to its map's update (`isard_layers::layered_map::view::OwnLayers`)
+/// update hands over: the engine's port to its map's update (`isard_layers::layered_map::view_host::OwnLayers`)
 pub struct OwnPreparation<'a> {
     wgpu: &'a isard_rhi::wgpu::frame::Wgpu,
     /// The solid scene's depth from the camera, as a layer of the page binds it

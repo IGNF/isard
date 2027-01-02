@@ -38,12 +38,7 @@ impl NetworkLayer {
     fn set_edge_widths(#[api(ts = "Float32Array | undefined")] edge_widths: Option<Page>) {}
 
     /// How it is drawn; a change gives some of it, the rest kept
-    #[api(
-        setting = "style",
-        engine = "setNetworkStyle",
-        merge,
-        default = "{ width: options.width ?? 2, max: options.max ?? 1800, contour: options.contour ?? 0, opacity: options.opacity ?? 1, halo: options.halo ?? 0, haloOpacity: options.haloOpacity ?? 0.11, ramp: options.ramp, unreachedColor: options.unreachedColor ?? 'rgba(140, 140, 140, 0.25)', fade: options.fade ?? 0 }"
-    )]
+    #[api(setting = "style", engine = "setNetworkStyle", merge)]
     fn set_style(style: NetworkStyle) {}
 
     /// Pieces in all and drawn in the last frame; undefined once the layer is removed, and while the map waits for a

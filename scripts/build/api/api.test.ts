@@ -115,8 +115,32 @@ describe('patterns', () => {
     const written = typescript.outputs({ api, config, options: {} }).find((o) => o.path.endsWith('pins.ts'));
 
     expect(big?.values.map((v) => [v.name, v.value])).toContainEqual(['tint', "'red'"]);
-    expect(written?.text).toContain('export interface PinOptions extends Partial<PinLook>, Placement {');
+    expect(written?.text).toContain('export interface PinOptions extends Optional<PinLook>, Placement {');
     expect(written?.text).not.toContain('look?:');
+  });
+
+  test("a merged setting without a default: each field the option of its name, or the field's default", () => {
+    const styled = structuredClone(api);
+    const pins = styled.items.find((item) => item.name === 'PinLayer');
+    const tint = styled.items.find((item) => item.name === 'PinLook')?.fields?.[0];
+    const size = pins?.methods?.find((m) => m.name === 'set_size');
+
+    // Its setting made into the style's: an option of the creation then
+    styled.items
+      .find((item) => item.name === 'PinOptions')
+      ?.fields?.filter((f) => f.name === 'size')
+      .forEach((f) => {
+        f.api.option = true;
+      });
+    if (!size || !tint) throw new Error('the fixture has no set_size or no tint');
+
+    size.api = { setting: 'look', merge: true, engine: 'setPinLook' };
+    size.params = [{ name: 'look', type: 'PinLook', api: {} }];
+    tint.api.default = "'red'";
+
+    const look = modelOf(styled).mapLayers[0]?.settings.find((s) => s.name === 'look');
+
+    expect(look?.default).toBe("{ tint: options.tint ?? 'red' }");
   });
 
   test('an option of the creation with a converter: passed to the engine as it makes it', () => {

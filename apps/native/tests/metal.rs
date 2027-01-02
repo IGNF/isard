@@ -33,7 +33,7 @@ use isard_graphic_engine::renderer::projections::quads::QuadImage;
 use isard_graphic_engine::renderer::shadows::{Shadows, Sun};
 use isard_graphic_engine::renderer::tiles::{ReadyTile, UploadedTile};
 use isard_graphic_engine::renderer::tiles3d::{
-    DrapeLook, FINEST, Look as TileLook, Ordered, SplatsInto, Tile, TileDraws, TilesFrame,
+    DrapeLook, FINEST, Look as TileLook, Ordered, SplatsInto, Tile, TileDraws, TileStyle, TilesFrame,
 };
 use isard_graphic_engine::renderer::view::Clip;
 use isard_graphic_engine::scene::polylines::Polylines;
@@ -2479,10 +2479,12 @@ fn tileset_picture(name: &str, clip: bool, draped: bool) {
         page: table.texture().map(isard_rhi::memory::Table::object),
     };
     let look = TileLook {
-        color: None,
-        opacity: 1.0,
+        style: TileStyle {
+            color: None,
+            opacity: 1.0,
+            point_size: 2.0,
+        },
         facades: false,
-        point_size: 2.0,
         colored: false,
         drape: draped.then(|| DrapeLook {
             strength: source.strength,
@@ -2549,10 +2551,12 @@ fn tiles3d_ktx2() {
         page: None,
     };
     let look = TileLook {
-        color: None,
-        opacity: 1.0,
+        style: TileStyle {
+            color: None,
+            opacity: 1.0,
+            point_size: 2.0,
+        },
         facades: false,
-        point_size: 2.0,
         colored: false,
         drape: None,
     };
@@ -2613,10 +2617,12 @@ fn tiles3d_features() {
         page: None,
     };
     let look = TileLook {
-        color: None,
-        opacity: 1.0,
+        style: TileStyle {
+            color: None,
+            opacity: 1.0,
+            point_size: 2.0,
+        },
         facades: false,
-        point_size: 2.0,
         colored: true,
         drape: None,
     };
@@ -2692,10 +2698,12 @@ fn splats_picture(name: &str, clip: Option<&[f64; 7]>) {
         page: None,
     };
     let look = TileLook {
-        color: None,
-        opacity: 1.0,
+        style: TileStyle {
+            color: None,
+            opacity: 1.0,
+            point_size: 2.0,
+        },
         facades: false,
-        point_size: 2.0,
         colored: false,
         drape: None,
     };

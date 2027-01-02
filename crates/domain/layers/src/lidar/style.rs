@@ -111,19 +111,25 @@ pub struct PointCloudStyle {
     /// `elevationRange`) or intensity (grey over `intensityRange`). Default: RGB when the file has colors, else class
     pub color_by: Option<PointColor>,
     /// CSS pixels: the size of the points, or the smallest with `sizeMode: 'adaptive'` (default 2)
+    #[cfg_attr(isard_api, api(default = "2"))]
     pub point_size: f64,
     /// CSS pixels: the largest adaptive size (default 4)
+    #[cfg_attr(isard_api, api(default = "4"))]
     pub max_point_size: f64,
     /// `'adaptive'` (default): the spacing of the points of the finest level drawn there, at their distance (the
     /// nearer, the larger, no gap); `'fixed'`: `pointSize` everywhere
+    #[cfg_attr(isard_api, api(default = "'adaptive'"))]
     pub size_mode: SizeMode,
     /// `'circle'` (default) or `'square'`
+    #[cfg_attr(isard_api, api(default = "'circle'"))]
     pub shape: Shape,
     /// Eye-Dome Lighting: points shaded by the depth of their neighbours on screen, their relief read without normals
     /// nor colors (default false; `strength` 1, `radius` 1.4 CSS pixels)
+    #[cfg_attr(isard_api, api(default = "false"))]
     pub edl: Edl,
     /// Colors and visibility by class code, over the defaults (ASPRS, and IGN's `LiDAR HD` classes 64 to 67; the noise
     /// 7 and 18 and the artefacts 65 hidden): `{ 2: { color: '#a0522d' }, 66: { visible: false } }`
+    #[cfg_attr(isard_api, api(default = "{}"))]
     pub classifications: BTreeMap<u8, ClassStyle>,
     /// Altitudes (metres, the file's vertical datum) mapped onto the ramp; default the file's lowest and highest
     #[cfg_attr(isard_api, api(ts = "[min: number, max: number]"))]
@@ -136,8 +142,10 @@ pub struct PointCloudStyle {
     pub intensity_range: Option<[f64; 2]>,
     /// CSS pixels: a node is refined while the spacing of its points covers more on screen (default 1.5; lower is finer
     /// and heavier)
+    #[cfg_attr(isard_api, api(default = "1.5"))]
     pub max_screen_space_error: f64,
     /// Points drawn at most, the nearest and the coarsest first (default 3 000 000)
+    #[cfg_attr(isard_api, api(default = "3_000_000"))]
     pub point_budget: f64,
 }
 
@@ -168,7 +176,7 @@ impl PointCloudStyle {
     /// The JSON is not a point cloud's style (a field of another type, a color by something unknown, a color that is not
     /// a CSS color)
     pub fn from_json(json: &str) -> Result<Self, String> {
-        let style: Self = serde_json::from_str(json).map_err(|e| format!("a point cloud's style: {e}"))?;
+        let style: Self = crate::style_json::read(json).map_err(|e| format!("a point cloud's style: {e}"))?;
 
         style
             .check_colors()
@@ -490,6 +498,43 @@ mod tests {
             (1.0, 1.4)
         );
         assert!(PointCloudStyle::from_json(r#"{"colorBy":"height"}"#).is_err());
+    }
+
+    #[test]
+    fn an_option_of_another_type_is_refused_by_its_name() {
+        assert_eq!(
+            PointCloudStyle::from_json(r#"{"classifications":{"2":{"visible":false}},"pointSize":"3"}"#).unwrap_err(),
+            "a point cloud's style: pointSize: invalid type: string \"3\", expected f64"
+        );
+    }
+
+    #[test]
+    fn the_page_s_defaults_are_these() {
+        // What the page fills in where an option is left out (`addPointCloud`), written beside each field
+        let source = include_str!("style.rs");
+        let declared = source.split("#[cfg(test)]").next().unwrap();
+        let defaults: Vec<(&str, &str)> = declared
+            .split("api(default = \"")
+            .skip(1)
+            .filter_map(|rest| {
+                let (default, field) = rest.split_once("\"))]\n    pub ")?;
+
+                Some((field.split_once(':')?.0, default))
+            })
+            .collect();
+
+        assert_eq!(defaults.len(), 8);
+        for (field, default) in defaults {
+            let mut words = field.split('_');
+            let first = words.next().unwrap();
+            let option: String = std::iter::once(first.to_owned())
+                .chain(words.map(|word| word[..1].to_uppercase() + &word[1..]))
+                .collect();
+            let value = default.replace('\'', "\"").replace('_', "");
+            let style = PointCloudStyle::from_json(&format!("{{\"{option}\":{value}}}")).unwrap();
+
+            assert_eq!(style, PointCloudStyle::default(), "{option}");
+        }
     }
 
     #[test]

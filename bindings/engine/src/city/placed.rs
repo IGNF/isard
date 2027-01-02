@@ -8,7 +8,7 @@ use crate::engine::Engine;
 use isard_layers::city::models::Instance;
 use isard_layers::city::placed::models::{LAMP_HEAD, LAMP_LIGHT};
 use isard_layers::city::placed::trees;
-use isard_layers::layered_map::frame::ViewHost;
+use isard_layers::layered_map::view_host::ViewHost;
 use isard_system::platform;
 use wasm_bindgen::prelude::*;
 

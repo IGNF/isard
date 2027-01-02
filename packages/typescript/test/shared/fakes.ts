@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import type { LineOfSightResult } from '../../src/generated/types.ts';
 import {
   type Camera,
+  checkLayerStyle,
   checkNetwork,
   Engine,
   FeatureExpressions,
@@ -336,7 +337,7 @@ export class FakeStyleRasters {
 
 /** What the engine's module computes without a GPU, the real one: a style loaded, its expressions, the colors of a
  * ramp */
-const computed = { checkNetwork, FeatureExpressions, loadVectorStyle };
+const computed = { checkLayerStyle, checkNetwork, FeatureExpressions, loadVectorStyle };
 
 initSync({ module: readFileSync(new URL('../../src/generated/wasm/isard_webgpu_bg.wasm', import.meta.url)) });
 

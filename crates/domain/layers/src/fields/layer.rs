@@ -79,7 +79,27 @@ impl FlowStyle {
     ///
     /// When it is not such an object
     pub fn from_json(json: &str) -> Result<Self, String> {
-        serde_json::from_str(json).map_err(|e| format!("a flow layer's style: {e}"))
+        crate::style_json::read(json).map_err(|e| format!("a flow layer's style: {e}"))
+    }
+
+    /// The speeds of its colors, and the colors (RGBA 0-1, one after the other): 8 at most
+    ///
+    /// # Errors
+    ///
+    /// One of them is not a CSS color
+    pub fn speeds_and_colors(&self) -> Result<(Vec<f32>, Vec<f32>), String> {
+        let stops = &self.colors[..self.colors.len().min(8)];
+        let speeds = stops.iter().map(|&(speed, _)| speed as f32).collect();
+        let mut colors = Vec::with_capacity(stops.len() * 4);
+
+        for (_, color) in stops {
+            let rgba = parse_css_color(color)
+                .ok_or_else(|| format!("a flow layer's colors: \"{color}\" is not a CSS color"))?;
+
+            colors.extend(rgba.0.map(|channel| channel as f32));
+        }
+
+        Ok((speeds, colors))
     }
 }
 
@@ -172,16 +192,7 @@ impl FlowLayer {
     ///
     /// When one of its colors is not a CSS color: the look stays as it was
     pub fn set_style(&mut self, style: &FlowStyle) -> Result<(), String> {
-        let stops = &style.colors[..style.colors.len().min(8)];
-        let speeds: Vec<f32> = stops.iter().map(|&(speed, _)| speed as f32).collect();
-        let mut colors = Vec::with_capacity(stops.len() * 4);
-
-        for (_, color) in stops {
-            let rgba = parse_css_color(color)
-                .ok_or_else(|| format!("a flow layer's colors: \"{color}\" is not a CSS color"))?;
-
-            colors.extend(rgba.0.map(|channel| channel as f32));
-        }
+        let (speeds, colors) = style.speeds_and_colors()?;
 
         self.trails.flow.set_style(
             &speeds,

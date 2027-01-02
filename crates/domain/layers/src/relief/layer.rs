@@ -1,9 +1,17 @@
-//! The relief as a raster layer of altitudes (`crate::xyz::layer::RasterLayer`): made from the options `setTerrain`
-//! takes, its sources read by the application's loaders and its COGs' grids, told apart from another relief so that
-//! only a change of exaggeration keeps its tiles.
+//! The relief as a raster layer of altitudes: made from the options `setTerrain` takes (`set_terrain`), its sources read
+//! by the application's loaders and its files' grids. Only a change of exaggeration keeps the tiles of the relief in
+//! place (`is_relief`).
+//!
+//! `ReliefLayer` is the type `RasterLayer`, so what it does each frame is read in the rasters' files:
+//!
+//! - its tiles' requests, arrivals and uploads: `crate::xyz::layer` (`stream`, `take_arrivals`, `upload`); the tiles
+//!   chosen and kept: `crate::xyz::tiles`
+//! - a tile's download: `crate::xyz::raster_download`, which asks the altitudes of `super::source::Relief` in place of
+//!   an image (`AltitudeSource::altitudes`)
+//! - its altitudes drawn: `isard_graphic_engine::renderer::ground`, whose vertex shader lifts the ground by them
 
-use super::downloads::Relief;
 use super::presets::TerrainOptions;
+use super::source::Relief;
 use super::{terrain_geoid, terrain_levels};
 use crate::xyz::file_grid::FileGrid;
 use crate::xyz::host::RasterHost;

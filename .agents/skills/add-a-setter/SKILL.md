@@ -10,7 +10,7 @@ The why is in `readable-parameters`. Here, the steps.
 ## 1. Declared in Rust, or written by hand?
 
 **A public setter is always declared in Rust and generated** (`generated-api`). Writing it by hand as in
-section 2 is only for the web host layer (DOM).
+section 3 is only for the web host layer (DOM).
 
 - **A map setting, or a layer wasm-facade can generate** (feature layers, settings): declare it in
   its trade's module with its attributes, then `bun run api`. Example:
@@ -18,10 +18,38 @@ section 2 is only for the web host layer (DOM).
   `#[api(default = "70", store = "maxPitch", engine = "setMaxPitch", getter)]`. A setting that outlives the engine
   (the time, the sun) is a map method of the map module's object (`map = "<jsName>"`, `option`: `map/api.rs`).
   The setter, the getter, the creation option and the bindings (React, `<isard-map>`, Python) are generated.
-- **Otherwise**, by hand in the class, as below. If wasm-facade's pattern is close, extending the pattern
+- **An option of a layer's style** (`setStyle`): a field of the style's struct, as below (section 2).
+- **Otherwise**, by hand in the class, as in section 3. If wasm-facade's pattern is close, extending the pattern
   (`scripts/build/api/patterns.ts`) is better than a hand-written setter next to its generated neighbours.
 
-## 2. The hand-written setter, always in this order
+## 2. An option of a layer's style
+
+A style is one struct, declared and compiled (`crates/domain/layers/src/city/tiles3d/style.rs`, `lidar/style.rs`,
+`networks/style.rs`, `FlowStyle` in `fields/layer.rs`). The page gives its object whole to one export, which reads it as
+JSON (`js::json_of`, then the struct's `from_json`). Two hand-written files, three with a shader:
+
+1. **The style's file**: the field with its doc; `#[cfg_attr(isard_api, api(default = "…"))]`, the TypeScript literal of
+   its default, and the same value in `impl Default` (left out of both when undefined says something: a color); its
+   number, with its bounds, where the style is made into what is drawn (`Tiles3dStyle::drawn`, `PointCloudStyle::points`).
+2. **What uses it**: the field of the drawn style (`TileStyle` in `graphic-engine`'s `renderer/tiles3d.rs`) and the code
+   reading it; then the shader.
+3. `bun run api`, and a unit test of the value read and of the value refused, in the style's file.
+
+The layer's `api.rs`, the export and the SDK do not name it: `merge` on `set_style` takes every field of the struct, and
+`#[api(flatten)]` makes each an option of the creation. Never a positional argument added to the export. One
+exception: the street wind takes `FlowStyle` with a height of 3 by default, its `default` written in `fields/api.rs`; an
+option added to `FlowStyle` is named there too.
+
+- A value refused is an `Err` naming the option (`style_json::read` for a type), before the layer's style is changed:
+  the setter keeps the one before. A new style is read in `checkLayerStyle` too (`bindings/engine/src/engine.rs`, and
+  `lostEngine` in `engine-loader.ts`, where each `add…` making a layer with this style answers 0: without an id,
+  its setters send nothing): a wrong one is refused while the GPU is lost.
+- JSON has neither infinity nor NaN (written `null`) nor functions (left out): read `null` on purpose where an infinite
+  value has a meaning (`max_screen_space_error`); give a function by an export of its own (`setTiles3dFeatureColors`).
+- One call may come at each frame (an animated opacity). Big arrays (a value per feature) stay typed arrays
+  (`wasm-boundary`).
+
+## 3. The hand-written setter, always in this order
 
 ```ts
 setFacades(facades: boolean): void {
@@ -41,7 +69,7 @@ setFacades(facades: boolean): void {
   in TypeScript: skill `report-an-error`); the generated setter has no separate checking step.
 - No engine call before there is an `id`: before creation, the copy is enough, `create(engine)` will send it.
 
-## 3. The files to touch
+## 4. The files to touch, for a hand-written setter
 
 | What | Where |
 |---|---|

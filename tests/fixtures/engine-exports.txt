@@ -186,7 +186,6 @@ Engine.setTiles3dFeatureColors
 Engine.setTiles3dFocus
 Engine.setTiles3dShown
 Engine.setTiles3dStyle
-Engine.setTiles3dTime
 Engine.setUrlCheck
 Engine.setVectorFilter
 Engine.setVectorLayerOpacity
@@ -274,6 +273,7 @@ StyleRasters.opacities
 StyleRasters.sources
 StyleRasters.under
 StyleRasters.unsupported
+checkLayerStyle
 checkNetwork
 circleRing
 isStreet

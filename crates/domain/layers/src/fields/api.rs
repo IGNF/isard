@@ -17,8 +17,7 @@
     options = "FlowOptions",
     deps = "map: GeoMap",
     engine_add = "addFlow",
-    file = "weather/flow.ts",
-    types = "util/color.ts: Ramp"
+    file = "weather/flow.ts"
 )]
 impl FlowLayer {
     /// Shows the layer or hides it: hidden, it is not drawn, not picked and asks for no new tile; what it holds is kept
@@ -43,12 +42,7 @@ impl FlowLayer {
     fn set_playing(playing: bool) {}
 
     /// The look of its trails; a change gives some of it, the rest kept (those never given at their defaults)
-    #[api(
-        setting = "style",
-        engine = "setFlowStyle",
-        merge,
-        default = "{ colors: options.colors, width: options.width, opacity: options.opacity, height: options.height, speed: options.speed, density: options.density }"
-    )]
+    #[api(setting = "style", engine = "setFlowStyle", merge)]
     fn set_style(#[api(ts = "{ [K in keyof FlowStyle]?: FlowStyle[K] | undefined }")] style: Page) {}
 
     /// @internal Two fields on one grid (`{ east, north }`: the flows of a wind of 1 m/s towards the east and the
@@ -85,22 +79,11 @@ pub struct FlowOptions {
     pub trail: Option<u32>,
     /// Moving from the start (default true); `setPlaying` and `step` after
     pub playing: Option<bool>,
-    /// The colors of the speeds (m/s), linear between them, up to 8 (default from calm blue to storm red)
-    #[api(ts = "Ramp")]
-    pub colors: Option<Page>,
-    /// Width of a trail, CSS pixels (default 1.5)
-    pub width: Option<f32>,
-    /// 0 to 1 (default 0.9)
-    pub opacity: Option<f32>,
-    /// Metres over the ground (default 0)
-    pub height: Option<f32>,
-    /// Speed on screen: pixels a second for 10 m/s, whatever the zoom (default 60)
-    pub speed: Option<f64>,
-    /// Particles moving for each 100 × 100 CSS pixels of the view, the screen as dense at any zoom (default 60; at most
-    /// `particles`)
-    pub density: Option<f64>,
     /// Shown (default true); `setVisible` after
     pub visible: Option<bool>,
+    /// The look of its trails (`setStyle`), each field an option
+    #[api(flatten)]
+    pub style: FlowStyle,
 }
 
 /// The wind through a city's streets around the view, as particles at street level between the buildings of a vector

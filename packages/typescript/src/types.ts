@@ -15,9 +15,14 @@ export type { LonLat } from './geodesy/lon-lat.ts';
 /** An object of options with every one of them given (a getter's answer, the defaults filled in) */
 export type Filled<T> = { [K in keyof T]-?: Exclude<T[K], undefined> };
 
+/** Some of an object's fields, those left out undefined or not given */
+export type Optional<T> = { [K in keyof T]?: T[K] | undefined };
+
 /** What a layer handle needs from its map */
 export interface LayerHost {
   readonly engine: Engine;
+  /** The GPU is lost, or the map destroyed: `engine` does nothing (until the next one is there) */
+  readonly lost: boolean;
   requestRender(): void;
   /** Forgets a removed layer */
   detach(layer: Layer): void;

@@ -19,7 +19,6 @@
 pub mod nodes;
 
 use super::draw::Pass;
-use super::encode::takes_ordinal;
 use super::graph::{Drawn, FRAME, Id, Listed, Part, Target};
 use super::pages::SourcePages;
 use super::picking::LAYERS_PICKED;
@@ -27,6 +26,7 @@ use super::view::{Clip, NO_CLIP};
 use crate::shaders::SHADOW_MAP;
 use glam::DVec2;
 use isard_rhi::memory::{Gpu, Image, Object, TargetFormat};
+use nodes::takes_ordinal;
 
 /// The main thread's time a frame gives a placement of the labels worked out over several frames while the camera
 /// moves (ms; `docs/contribute/decisions.md`, "Budgets"): a city's thousands of candidates take 3 to 14 ms at once

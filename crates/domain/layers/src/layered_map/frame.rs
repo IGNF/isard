@@ -1,170 +1,60 @@
-//! A map's frame, the same on every host (the page's engine on wgpu, the native application on wgpu or Metal).
+//! A map's frame, the same on every host (the page's engine on wgpu, the native application on wgpu or Metal), from the
+//! results taken in to the nodes the renderer draws. In the file's order:
 //!
-//! `ViewFrame::run` is the frame, its steps one after the other in the decided order
-//! (`docs/contribute/decisions.md`, "The frame"): the results of the tasks that finished, the changes, the tiles'
-//! selection, their uploads within the frame's budget, the labels, the draw, then the purge. `ViewFrame::draw_view`
-//! draws one view of it: the camera's, or each eye's of an immersive session, which runs the steps itself. What a host
-//! alone knows is asked through `ViewHost`: where the frame goes, its clock and its wake-ups, the layers and the
-//! effects it draws itself, the images it holds, the things it moves before a frame.
+//! - `ViewFrame::run` is the frame, its steps one after the other in the decided order
+//!   (`docs/contribute/decisions.md`, "The frame"): the results of the tasks that finished, the changes, the tiles'
+//!   selection, their uploads within the frame's budget, the labels, the draw, then the purge;
+//! - `ViewFrame::draw_view` draws one view of it: the camera's, or each eye's of an immersive session, which runs the
+//!   steps itself;
+//! - `MapView`'s methods are what each step does to the map and its layers;
+//! - `LayerPreparation::prepare_layers` goes through the layers from the bottom up, and gives the steps to draw;
+//! - `MapView::scene` assembles what they drew into the scene, whose nodes the host's renderer draws
+//!   (`isard_graphic_engine::renderer::frame`).
+//!
+//! What a host alone knows is asked through `super::view_host::ViewHost`: where the frame goes, its clock and its
+//! wake-ups, the layers and the effects it draws itself, the images it holds, the things it moves before a frame. The
+//! view's state, its settings and what a frame prepares beside the layers (the targets, the shadows, the analyses) are
+//! in `super::view`.
 
 use super::host::LayersHost;
-use super::view::{HostFrame, MapView, OwnLayers, page_nodes};
+use super::view::{MapView, Swipe};
+use super::view_host::{FrameNodes, HostFrame, OwnLayers, OwnUpdate, ViewHost};
+use super::{LayeredMap, Layers};
 use crate::backdrop;
-use crate::labels::placing::Placing;
+use crate::labels::placing::{Placement, Placing};
+use crate::lidar::layer::upload_next_node;
+use crate::relief::ground_layer::GroundLayer;
+use crate::relief::layer::ReliefLayer;
 use crate::vector_tiles::loading::StreamAt;
+use crate::vector_tiles::loading::labels::{LabelImages, LabelsAt};
 use crate::xyz::host::RasterHost;
-use isard_analysis::visibility::probe::ProbeQueue;
-use isard_analysis::visibility::viewshed::Reach;
-use isard_graphic_engine::renderer::draw::{DrawList, Passes};
-use isard_graphic_engine::renderer::frame::{SceneImages, walk};
-use isard_graphic_engine::renderer::graph::{Drawn, FRAME, Id, Listed};
-use isard_graphic_engine::renderer::view::Clip;
+use crate::xyz::layer::{UNCLIPPED, as_raster, as_raster_mut};
+use isard_analysis::visibility::probe::{CameraProbes, ProbeQueue};
+use isard_graphic_engine::renderer::compute::{DispatchList, Dispatched};
+use isard_graphic_engine::renderer::custom::ground::OverGround;
+use isard_graphic_engine::renderer::depth_copy::DepthCopy;
+use isard_graphic_engine::renderer::draw::{DrawList, Pass, Passes, Placeholder, Resources};
+use isard_graphic_engine::renderer::frame::{FrameImages, LayerFrame, Scene, SceneAnalyses, SceneImages, walk};
+use isard_graphic_engine::renderer::graph::{Counted, Drawn, FRAME, Id, Layering, Listed, Part};
+use isard_graphic_engine::renderer::pages::SourcePages;
+use isard_graphic_engine::renderer::pages::slots::SlotDrawing;
+use isard_graphic_engine::renderer::polar_caps::CapsOver;
+use isard_graphic_engine::renderer::shadows::Shadows;
+use isard_graphic_engine::renderer::view::{Clip, NO_CLIP};
 use isard_map::camera::View;
-use isard_map::camera::tiles::TileId;
-use isard_map::map::layer::Layer;
-use isard_map::map::update::Step;
+use isard_map::camera::tiles::{ReliefTops, TileId};
+use isard_map::ground::tiles::ground_view;
+use isard_map::map::Map;
+use isard_map::map::ground_draws::Step;
+use isard_map::map::layer::{FrameScene, Layer};
+use isard_map::map::masks::{
+    data_masks_changed, draw_polygon_mask, hidden_masks, load_data_masks, polygon_masks_first, read_data_masks,
+};
+use isard_map::map::update::{FrameInputs, FrameLoading};
 use isard_rhi::encode::Backend;
-
-/// What the host itself reads of a frame's targets, besides what the map's layers and analyses read
-#[derive(Clone, Copy, Default)]
-pub struct HostReads {
-    /// The camera's depth of the solid scene (an effect, an image thrown on the scene)
-    pub depth: bool,
-    /// The features' ids (an effect)
-    pub ids: bool,
-    /// The backend draws into float targets (the heat maps' accumulation)
-    pub float_targets: bool,
-}
-
-/// The frame's nodes a host draws into its output, with what its own parts of the frame read
-pub struct FrameNodes<'a, 'n> {
-    /// The nodes left to draw, the frame's pass among them
-    pub nodes: &'a [Drawn<'n, View>],
-    /// The scene's lists in the walk's order (the host's effects number the layers by them)
-    pub layers: &'a [Listed<'n>],
-    /// The frame's view
-    pub view: &'a View,
-    /// The copies of the world the view reaches besides itself
-    pub worlds: &'a [View],
-    /// The frame's time (ms, the host's clock)
-    pub now: f64,
-}
-
-/// The map's view a host shows: on its backend, its raster layers loaded through its platform
-pub type HostedView<T> = MapView<<T as ViewHost>::Backend, <T as ViewHost>::Raster>;
-
-/// The host of a map's view: what `ViewFrame` asks of it while it runs a frame. A host provides its view, its backend,
-/// its clock and output, what it loads and shows by itself, and how its frame is drawn (the first group of methods);
-/// what it does besides at a step of the frame is the second group, each with a body doing nothing. What is the same
-/// for every host is not asked here: the callback asking for a frame and the pixel ratio are the view's
-/// (`MapView::redraw`, `MapView::pixel_ratio`)
-pub trait ViewHost {
-    /// The backend the frame is drawn on
-    type Backend: Backend;
-    /// The host its raster layers load through
-    type Raster: RasterHost;
-    /// What a frame is drawn into (the canvas or an eye's texture, a window's layer or pixels read back)
-    type Into<'a>;
-    /// What prepares the layers the host draws itself (`()` without such layers)
-    type Own<'a>: OwnLayers<Self::Raster>
-    where
-        Self: 'a;
-
-    // What a host must provide
-
-    /// The map's view
-    fn map_view(&self) -> &HostedView<Self>;
-
-    /// The backend
-    fn backend(&self) -> &Self::Backend;
-
-    /// The map's view to change, with what is read beside it meanwhile: the backend, and what prepares the host's own
-    /// layers
-    fn parts(&mut self) -> (&mut HostedView<Self>, &Self::Backend, Self::Own<'_>);
-
-    /// The time of the frame's steps (ms, the host's clock, `RasterHost::now`'s): the clock itself, a little later at
-    /// each step, or read once at the frame's start (`begin_frame`), as the host prefers
-    fn now(&self) -> f64;
-
-    /// The frame's size, in device pixels
-    fn size(&self) -> (u32, u32);
-
-    /// Makes the output ready for a view of `size` (device pixels) drawn into `into`; the canvas's size
-    fn begin_view(&mut self, size: (u32, u32), into: &Self::Into<'_>) -> (u32, u32);
-
-    /// What the host reads of the frame's targets
-    fn reads(&self) -> HostReads;
-
-    /// Asks for a frame at `at` (ms, the host's clock) though nothing changes by then: the camera's depth copied once
-    /// the camera stopped, a loading waiting for it to rest, a vector tile's request waiting for its turn
-    fn wake_at(&mut self, at: f64);
-
-    /// Takes in what the host loads by itself for its layers; whether some of it still loads
-    fn receive(&mut self) -> bool;
-
-    /// Where the images thrown on the scene are thrown from, and how far
-    fn projectors(&self) -> impl Iterator<Item = Reach>;
-
-    /// Prepares the images in the scene for the frame seen from `view` on a canvas of `size` device pixels
-    ///
-    /// # Errors
-    ///
-    /// A target the backend does not make
-    fn prepare_images(&mut self, view: &View, size: (u32, u32)) -> Result<(), String>;
-
-    /// What the walk draws of the images in the scene, the relief round the projectors `observed_relief`
-    fn scene_images<'a>(&'a self, observed_relief: Option<&'a DrawList>) -> SceneImages<'a, View>;
-
-    /// Draws the frame's nodes into `into` with the map's renderer, the host's own parts and effects with them
-    ///
-    /// # Errors
-    ///
-    /// A module or a pipeline the backend does not make, an output it cannot draw into
-    fn draw(&self, frame: &FrameNodes<'_, '_>, into: Self::Into<'_>) -> Result<(), String>;
-
-    // What a host may add at a step of the frame: nothing by default
-
-    /// Before the frame's first step: the host's clock read, what it feeds its map with
-    fn begin_frame(&mut self) {}
-
-    /// Steps what the host plays by itself at `now` (ms), before the camera moves: a frame asked for while it plays
-    fn play(&mut self, _now: f64) {}
-
-    /// Places the things the host chooses round the view (trees, lamps, furniture), before the tiles are selected
-    fn place_things(&mut self) {}
-
-    /// What the host shows from this frame on (a video's next image, a panorama), once the camera moved and before the
-    /// tiles are selected: the relief is loaded round where the images are thrown from
-    fn show_next_images(&mut self) {}
-
-    /// The frame's targets are prepared (`MapView::targets`): what the host keeps of them for its own layers
-    fn targets_prepared(&mut self) {}
-
-    /// Whether what a frame uploads or places of the host's own is still on its way (a tile asked for, a style), asked
-    /// once this frame's uploads are done: said before them, the last tile uploaded would leave the map loading, and
-    /// no other frame would come to say the contrary
-    fn still_loads(&self) -> bool {
-        false
-    }
-
-    /// Whether labels still fading keep the map loading (a host waiting for a still picture)
-    fn waits_for_labels(&self) -> bool {
-        false
-    }
-
-    /// The passes the host draws `layer` in itself; None for a layer writing its lists
-    fn own_passes(&self, _layer: &(dyn Layer + 'static)) -> Option<Passes> {
-        None
-    }
-
-    /// Draws, before the frame's pass, the layers that draw into textures of their own (`Layer::drawn_by_application`),
-    /// seen from `view`: what they read of the frame is already sent
-    fn draw_page_layers(&self, _view: &View) {}
-
-    /// After the view is drawn and its probe sent, seen from `view`: what the host draws after a frame (its picking
-    /// passes), what it lets go of
-    fn view_drawn(&mut self, _view: &View) {}
-}
+use isard_rhi::memory::{Gpu, Object};
+use std::cell::Ref;
+use std::rc::Rc;
 
 /// When the host draws the next frame, as `ViewFrame::run` says
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -230,8 +120,16 @@ impl<T: ViewHost> ViewFrame<'_, T> {
         let (now, layers_host) = (self.host.now(), self.layers_host());
         let (map_view, backend, _) = self.host.parts();
 
-        if map_view.take_results(backend.memory(), now, &layers_host) {
-            (self.host.map_view().redraw)();
+        if let Some(copy) = map_view.depth_copy.get_mut() {
+            copy.poll(backend.memory());
+        }
+
+        let probed = map_view.poll_probe(backend.memory(), now);
+
+        map_view.receive_tiles(now, &layers_host);
+        // The probe's answer changed, or is still on its way back: the next frame reads it
+        if probed {
+            (map_view.redraw)();
         }
         self.host_loading = self.host.receive();
     }
@@ -294,7 +192,7 @@ impl<T: ViewHost> ViewFrame<'_, T> {
         let now = self.host.now();
         let (map_view, backend, _) = self.host.parts();
 
-        map_view.layered.map.upload(backend.memory(), now);
+        map_view.upload_layers(backend.memory(), now);
     }
 
     /// Places the labels, under a time budget while the camera moves (`PLACE_STEP_MS`)
@@ -375,12 +273,12 @@ impl<T: ViewHost> ViewFrame<'_, T> {
     }
 
     /// Brings the relief's tiles and the other layers' to `view` at `now` (ms), the relief's round the viewshed's
-    /// observers and the projectors too (`Map::stream`)
+    /// observers and the projectors too (`MapView::stream_layers`)
     pub fn stream_layers(&mut self, view: &View, now: f64) {
         let (around, heights) = self.host.map_view().observed_relief(view, self.host.projectors());
 
         self.relief_around = around;
-        self.host.parts().0.layered.map.stream(view, now, heights);
+        self.host.parts().0.stream_layers(view, now, heights);
     }
 
     /// Places the labels for `view` as `placing` says (`MapView::place_labels`)
@@ -566,6 +464,723 @@ impl<T: ViewHost> ViewFrame<'_, T> {
 
         Ok(sent)
     }
+}
+
+/// What a frame's update gives back
+pub struct Updated {
+    /// The steps to draw, in the layers' order
+    pub steps: Vec<Step>,
+    /// Tiles still load
+    pub loading: bool,
+    /// Labels still fade: a frame was asked for, the map not loading for it
+    pub labels_fading: bool,
+}
+
+/// What the frame's steps do to the map, in their order
+impl<B: Backend, H: RasterHost> MapView<B, H> {
+    /// Takes in the tiles their tasks finished, at `now` (ms): the vector tiles', the relief's, then each layer's (a
+    /// layer hidden meanwhile keeps them)
+    pub fn receive_tiles(&mut self, now: f64, host: &LayersHost<H>) {
+        let map = &mut self.layered.map;
+
+        self.layered.vector_tiles.take_results(&mut map.layers, now, host);
+        if let Some((terrain, _)) = &mut map.terrain {
+            terrain.take_results(now);
+        }
+        for (_, layer) in map.layers.all_mut() {
+            layer.take_results(now);
+        }
+    }
+
+    /// Moves the camera before a frame, at `now` (ms): the controls that go on by themselves (the wheel's eased zoom,
+    /// the inertia, the street-level flight), a frame asked for while one goes on; then the camera follows
+    /// what was drawn (`isard_map::map::follow_camera`: the relief's tops made again as the relief changes, its center
+    /// down to the ground, its eye kept clear), asking the probes
+    pub fn step_camera(&mut self, gpu: &dyn Gpu, now: f64) {
+        let map = &mut self.layered.map;
+        let relief = isard_map::ground::relief_ground(&map.terrain);
+        let mut probes = CameraProbes {
+            depth: (&self.depth_copy, gpu, self.pixel_ratio),
+            probe: Some(&mut self.probe),
+            now,
+            redraw: &*self.redraw,
+            carries_ground: map.layers.iter().any(|(_, layer)| layer.carries_ground()),
+            tiles_loading: map.tiles_loading,
+        };
+
+        if map.nav.step_controls((&relief, &probes), now) {
+            (self.redraw)();
+        }
+        isard_map::map::follow_camera(&mut map.nav, &map.terrain, &mut probes);
+    }
+
+    /// Selects, at `now` (ms), the relief's tiles and the layers' that `view` wants, `heights` (the relief's round a
+    /// viewshed's observers and the projectors) and the masks of data loaded off the view too
+    pub fn stream_layers(&mut self, view: &View, now: f64, heights: Vec<TileId>) {
+        let map = &mut self.layered.map;
+
+        if let Some((terrain, _)) = &mut map.terrain {
+            terrain.set_around(heights);
+        }
+        load_data_masks(&mut map.layers);
+        each_loading(map, now, |layer, loading| layer.stream(view, loading));
+    }
+
+    /// Uploads the next thing waiting for the GPU within the frame's budget of time: a vector tile, else a point
+    /// cloud's node. False once nothing waits
+    pub fn upload_next(&mut self, gpu: &dyn Gpu, host: &LayersHost<H>) -> bool {
+        let map = &mut self.layered;
+
+        if map.vector_tiles.waiting() {
+            let mut images = LabelImages {
+                sprites: &mut map.sprites,
+                atlases: &mut map.map.atlases,
+            };
+
+            if map
+                .vector_tiles
+                .upload_next(gpu, &mut map.map.layers, map.map.frame, &mut images, host)
+            {
+                return true;
+            }
+        }
+
+        upload_next_node(&mut map.map.layers, gpu, map.map.frame)
+    }
+
+    /// Copies to the GPU, at `now` (ms), the tiles come to the relief and to the layers holding a queue of their own,
+    /// each until the frame's time for its uploads ends (`Map::start_uploads`), one at least
+    pub fn upload_layers(&mut self, gpu: &dyn Gpu, now: f64) {
+        each_loading(&mut self.layered.map, now, |layer, loading| layer.upload(gpu, loading));
+    }
+
+    /// The frame's labels step for `view`, at `now` (ms): the glyphs and icons added since the last frame uploaded, the
+    /// vector tiles' labels joined again when the tiles drawn changed (a failure is told and the frame drawn without
+    /// them), then every layer's placed as `placing` says. Whether they are still being placed: a frame was asked for
+    ///
+    /// # Errors
+    ///
+    /// An atlas the GPU does not take
+    pub fn place_labels(&mut self, gpu: &dyn Gpu, (view, now): (&View, f64), placing: Placing) -> Result<bool, String> {
+        let map = &mut self.layered;
+
+        map.map.atlases.upload(gpu)?;
+
+        // The style layers' zoom ranges are judged by the map's zoom, not by their tiles'
+        let zoom = map.map.nav.camera.zoom;
+
+        if let Err(error) = map
+            .vector_tiles
+            .show_labels(gpu, &mut map.map.layers, LabelsAt { zoom, now })
+        {
+            H::warn(&format!("isard: the vector tiles' labels not shown: {error}"));
+        }
+
+        let settling = place_labels(&mut self.placement, &mut map.map, (view, now), placing);
+
+        if settling {
+            (self.redraw)();
+        }
+
+        Ok(settling)
+    }
+
+    /// Prepares the map's draws for the view `frame` describes, its targets prepared first: the relief (its tiles
+    /// `around` the observers drawn too: `observed_relief`), the layers in their order (`own` preparing those the host
+    /// draws itself), the raster layers' masks
+    pub fn update(
+        &mut self,
+        gpu: &dyn Gpu,
+        frame: &HostFrame<'_>,
+        around: &[TileId],
+        own: &mut impl OwnLayers<H>,
+    ) -> Updated {
+        let view = frame.view;
+        let map = &mut self.layered;
+        let (preload, relief_tops) = (map.map.nav.preload_view.clone(), map.map.nav.relief_tops.clone());
+        let flight = preload
+            .as_ref()
+            .map(|(generation, destination)| (*generation, destination));
+        let loading = map.map.frame_loading((frame.now, frame.moving), flight, &relief_tops);
+        let inputs = FrameInputs {
+            frame: &LayerFrame::of_view(gpu, view, frame.now),
+            loading: &loading,
+            fog: self.backdrop.atmosphere.map(|atmosphere| atmosphere.fog(view)),
+        };
+
+        map.map.nav.drawn = Some(view.clone());
+
+        let mut preparation = LayerPreparation {
+            host: frame,
+            redraw: &self.redraw,
+            pixel_ratio: self.pixel_ratio,
+            inputs: &inputs,
+            own,
+            sun: self.sun_view.as_ref(),
+            night: self.shadows.as_ref().map_or(0.0, Shadows::night),
+            swipe: self.swipe.as_ref(),
+            scene_depth: self.targets.depth_for_layers(),
+            labels_fading: false,
+        };
+        let (steps, loading) = preparation.prepare_layers(&mut map.map, around);
+        let labels_fading = preparation.labels_fading;
+
+        // What the raster layers draw into the slots their tiles were just copied into, the hidden ones that mask
+        // another too
+        for (_, layer) in map.map.layers.all_mut() {
+            if let Some(source) = as_raster_mut::<dyn Layer, H>(&mut **layer) {
+                source.prepare_slots(gpu);
+            }
+        }
+
+        Updated {
+            steps,
+            loading,
+            labels_fading,
+        }
+    }
+
+    /// After the frame is drawn, once for all its views: the tiles least recently drawn past the budgets given back, the
+    /// images the raster layers and the relief copied into their pools closed, then the vector tiles' tasks started
+    /// (after the draw, as Cesium sends its requests)
+    pub fn frame_drawn(&mut self) {
+        let map = &mut self.layered;
+
+        map.map.keep_to_budgets();
+        for (_, layer) in map.map.layers.all_mut() {
+            if let Some(source) = as_raster_mut::<dyn Layer, H>(&mut **layer) {
+                source.frame_drawn();
+            }
+        }
+        if let Some((terrain, _)) = &mut map.map.terrain {
+            terrain.frame_drawn();
+        }
+        map.vector_tiles.dispatch_tasks(&map.map.layers);
+    }
+}
+
+/// Runs `step` on the relief, then on each layer shown from the bottom up and on the hidden masks, with what they read
+/// of the frame at `now` (ms)
+fn each_loading<H: RasterHost>(
+    map: &mut Map<dyn Layer, ReliefLayer<H>>,
+    now: f64,
+    mut step: impl FnMut(&mut dyn Layer, &FrameLoading<'_>),
+) {
+    let moving = map.nav.moving(now);
+    let loading = FrameLoading {
+        flight: map
+            .nav
+            .preload_view
+            .as_ref()
+            .map(|(generation, view)| (*generation, view)),
+        relief_tops: &map.nav.relief_tops,
+        ..map.frame_loading((now, moving), None, ReliefTops::flat())
+    };
+
+    if let Some((terrain, _)) = &mut map.terrain {
+        step(terrain, &loading);
+    }
+    for (_, layer) in map.layers.iter_mut() {
+        step(layer, &loading);
+    }
+    for id in hidden_masks(&map.layers) {
+        if let Some(layer) = map.layers.by_id_mut(id) {
+            step(layer, &loading);
+        }
+    }
+}
+
+/// Places the labels of `map`'s layers for `view` at `now` (ms), from the top layer down: a label shows only where none
+/// placed before it does. Whether a frame is wanted (a layer waits for what is placed, or the placement goes on over
+/// the next frames)
+fn place_labels<H: RasterHost>(
+    placement: &mut Placement,
+    map: &mut Map<dyn Layer, ReliefLayer<H>>,
+    (view, now): (&View, f64),
+    placing: Placing,
+) -> bool {
+    let moving = map.nav.moving(now);
+    let relief = map
+        .terrain
+        .as_ref()
+        .and_then(|(source, exaggeration)| isard_map::ground::frame_relief(source, *exaggeration));
+
+    placement.place(
+        &mut crate::labels::layer::symbol_layers_mut(&mut map.layers),
+        (&map.nav.camera, view),
+        relief,
+        (now, moving),
+        placing,
+        // The clock itself, not the frame's time: it bounds the time the placement takes
+        &H::now,
+    )
+}
+
+/// What a view's layers are prepared with, the same for every host
+struct LayerPreparation<'a, O> {
+    host: &'a HostFrame<'a>,
+    /// Asks the host for another frame
+    redraw: &'a Rc<dyn Fn()>,
+    /// Device pixels per CSS pixel
+    pixel_ratio: f64,
+    inputs: &'a FrameInputs<'a>,
+    own: &'a mut O,
+    sun: Option<&'a View>,
+    /// How dark the night is (0 to 1: the layers' lights)
+    night: f32,
+    swipe: Option<&'a Swipe>,
+    /// The solid scene's depth from the camera, as a layer binds it
+    scene_depth: Option<Object>,
+    labels_fading: bool,
+}
+
+impl<O> LayerPreparation<'_, O> {
+    /// Prepares the relief and the layers of `map` in their order, from the bottom up. Consecutive raster layers shown
+    /// in the same columns of the canvas are one draw of the ground over the relief; the relief is under everything,
+    /// even when no raster draws it first, and is drawn round `around`'s tiles too (a viewshed's observers and the
+    /// projectors). The steps to draw, and whether tiles are still loading
+    fn prepare_layers<H: RasterHost>(
+        &mut self,
+        map: &mut Map<dyn Layer, ReliefLayer<H>>,
+        around: &[TileId],
+    ) -> (Vec<Step>, bool)
+    where
+        O: OwnLayers<H>,
+    {
+        let inputs = self.inputs;
+        let columns = columns_shown(self.swipe, self.pixel_ratio);
+
+        map.ground.begin_frame();
+
+        let relief_loading = map
+            .terrain
+            .as_mut()
+            .is_some_and(|(terrain, _)| terrain.update(inputs.frame, inputs.loading));
+        // Taken out while they prepare: the rasters get the relief to drape on
+        let mut layers = std::mem::take(&mut map.layers);
+        let sources_loading = self.prepare_rasters::<H>(&mut layers, columns);
+
+        read_data_masks(&mut layers);
+
+        let mut walk = map.start_walk(&layers, relief_loading || sources_loading);
+
+        // The layers that cut a raster layer with their polygons (a vector tile layer): their pages drawn first, off
+        // the frame, these layers at the bottom of the stack and out of what follows
+        let masks = polygon_masks_first(&mut layers);
+
+        for index in 0..masks {
+            draw_polygon_mask(map, &mut layers, index, inputs, columns, &mut walk);
+            if let Some(layer) = layers.get_mut(index) {
+                walk.loading |= self.prepare_layer(map, &mut **layer, None);
+                walk.steps.push(Step::Layer(index));
+            }
+        }
+
+        // The rasters cut by a mask of data and draped on a 3D layer: their pages cut before a layer reads them
+        map.draw_cut_rasters(&mut layers, inputs, &mut walk);
+        map.draw_first_ground(&layers, masks, inputs, columns, &mut walk);
+
+        let mut index = masks;
+
+        while index < layers.len() {
+            if layers[index].1.ground_source().is_some() {
+                index = map.draw_raster_run(&mut layers, index, inputs, columns, &mut walk);
+                continue;
+            }
+
+            map.draw_layer_pages(&layers, index, inputs, columns, &mut walk);
+            if let Some((layer, drape)) = map.layer_given_its_pages(&mut layers, index, &walk) {
+                walk.loading |= self.prepare_layer(map, layer, drape);
+                walk.steps.push(Step::Layer(index));
+            }
+            index += 1;
+        }
+
+        // A mask's tiles arrived in this frame, after the layers they cut read them: their pages in the next
+        let masks_late = data_masks_changed(&layers);
+
+        map.layers = layers;
+        // Pages past the frame's budget (`draping`): composed in the next frames, the camera still or not
+        if map.ground.pages_late() || masks_late {
+            walk.loading = true;
+            (self.redraw)();
+        }
+        map.draw_relief_around(inputs, around);
+        if let Some((terrain, _)) = &map.terrain {
+            terrain.finish();
+        }
+
+        (walk.steps, walk.loading)
+    }
+
+    /// Prepares the raster layers, on the ground or off it, before what draws them: their `columns` of the canvas, their
+    /// polar caps; and the hidden masks, which no one draws. Whether tiles are still loading
+    fn prepare_rasters<H: RasterHost>(
+        &self,
+        layers: &mut Layers<dyn Layer>,
+        columns: impl Fn(u32) -> [f32; 2],
+    ) -> bool {
+        let inputs = self.inputs;
+        let mut loading = false;
+
+        for (id, layer) in layers.iter_mut() {
+            if let Some(source) = layer.ground_source_mut() {
+                source.set_columns(columns(id));
+                if let Some(raster) = as_raster_mut::<dyn Layer, H>(&mut **layer) {
+                    raster.prepare_caps(inputs.frame.gpu, inputs.frame.view, self.redraw);
+                }
+                loading |= layer.update(inputs.frame, inputs.loading);
+            }
+        }
+        for id in hidden_masks(layers) {
+            if let Some(layer) = layers.by_id_mut(id) {
+                loading |= layer.update(inputs.frame, inputs.loading);
+            }
+        }
+
+        loading
+    }
+
+    /// Prepares `layer` for the frame, `drape` the pages of the raster draped on it: its host's own by the host, the
+    /// others by their `update`. Whether its content still loads
+    fn prepare_layer<H: RasterHost>(
+        &mut self,
+        map: &Map<dyn Layer, ReliefLayer<H>>,
+        layer: &mut (dyn Layer + 'static),
+        drape: Option<SourcePages<'_>>,
+    ) -> bool
+    where
+        O: OwnLayers<H>,
+    {
+        let view = self.inputs.frame.view;
+        let loading = self.inputs.loading;
+        let frame = crate::Frame {
+            gpu: self.inputs.frame.gpu,
+            camera: isard_map::camera::visible::layer_camera(&map.nav.camera, view),
+            view,
+            sun: self.sun,
+            pixel_ratio: self.pixel_ratio,
+            relief: map
+                .terrain
+                .as_ref()
+                .and_then(|(source, exaggeration)| isard_map::ground::frame_relief(source, *exaggeration)),
+            drape,
+            night: self.night,
+            canvas: self.host.canvas,
+            effect_ids: self.host.effect_ids,
+            now: self.host.now,
+            float_targets: self.host.float_targets,
+            images: FrameImages {
+                icons: map.atlases.icons.bound(),
+                glyphs: map.atlases.glyphs.bound(),
+                scene_depth: self.scene_depth,
+            },
+        };
+        let own = OwnUpdate { map, frame: &frame };
+
+        if let Some(loads) = self.own.update(layer, &own) {
+            return loads;
+        }
+
+        // A ground layer draws the ground's tiles again: those of the map's ground recorded so far
+        if let Some(on_ground) = layer.as_any_mut().and_then(|layer| layer.downcast_mut::<GroundLayer>()) {
+            let camera = &map.nav.camera;
+
+            on_ground.prepare(
+                &frame,
+                &map.ground,
+                &crate::relief::ground_layer::GroundCamera {
+                    center: camera.center,
+                    zoom: camera.zoom,
+                    fog: self.inputs.fog,
+                },
+            );
+
+            return false;
+        }
+
+        let again = layer.update(&frame, loading);
+
+        // A symbol layer's labels fading: a frame asked for, the map not loading for it
+        if again
+            && layer
+                .as_any()
+                .is_some_and(<dyn std::any::Any>::is::<crate::labels::layer::SymbolLayer>)
+        {
+            (self.redraw)();
+            self.labels_fading = true;
+
+            return false;
+        }
+
+        again
+    }
+}
+
+/// The columns of the canvas each layer shows in, by its id: its side of the `swipe`, else the whole canvas
+fn columns_shown(swipe: Option<&Swipe>, pixel_ratio: f64) -> impl Fn(u32) -> [f32; 2] + Copy {
+    move |id| {
+        swipe
+            .and_then(|swipe| swipe.columns(id, pixel_ratio))
+            .unwrap_or(UNCLIPPED)
+    }
+}
+
+/// What a step of the frame (`isard_map::map::ground_draws::Step`) lists in the scene
+pub enum Listing<'a> {
+    /// A layer its host draws itself, in its place among the layers: the host's part, numbered by the layer's index
+    HostPart(Placeholder),
+    /// A layer writing its own lists (`Layer::lists`), by its index
+    Layer(usize),
+    /// A draw of the ground (consecutive raster layers, or the relief alone), by its index, and its list seen from
+    /// the frame's view
+    Ground(usize, DrawList),
+    /// A ground layer, by its index: the ground's tiles drawn again, from the map's ground and the layer's inputs
+    OverGround(usize, OverGround<'a>),
+}
+
+/// What the scene of a frame borrows while it is assembled and drawn, kept by the host meanwhile
+/// (`MapView::frame_parts`, then `MapView::scene`)
+pub struct FrameParts<'a> {
+    listings: Vec<Listing<'a>>,
+    /// The copies of the world the view reaches besides itself (`View::copies`): the ground and the layers drawn
+    /// again a world over
+    pub worlds: Vec<View>,
+    /// The relief round the observers (a viewshed's, the projectors'), as their depths draw it
+    pub observed_relief: Option<DrawList>,
+    caps: Vec<(&'a DrawList, CapsOver<'a>)>,
+    depth_copy: Ref<'a, Option<DepthCopy<View>>>,
+}
+
+/// The scene of a view, assembled from what its layers prepared
+impl<B: Backend, H: RasterHost> MapView<B, H> {
+    /// What the scene of the frame drawn from `view` borrows, from the update's `steps`: what each step lists
+    /// (`host_part` says of a layer the passes its host draws it in itself; None for a layer writing
+    /// its lists), the copies of the world, the relief round the observers (a viewshed's, or the host's projectors
+    /// when `projecting`), the raster layers' polar caps
+    pub fn frame_parts(
+        &self,
+        steps: &[Step],
+        view: &View,
+        projecting: bool,
+        host_part: impl Fn(&(dyn Layer + 'static)) -> Option<Passes>,
+    ) -> FrameParts<'_> {
+        let map = &self.layered;
+        // The raster layers' polar caps over the globe's sphere, in the layers' order; none while it is not drawn
+        let caps = if self.backdrop.draws.draws_sphere() {
+            map.map
+                .layers
+                .iter()
+                .filter_map(|(_, layer)| as_raster::<dyn Layer, H>(&**layer)?.caps())
+                .map(|caps| (caps.drawn.list(), caps.drawn.over(self.backdrop.draws.globe_uniforms())))
+                .collect()
+        } else {
+            Vec::new()
+        };
+
+        FrameParts {
+            listings: map.listings(steps, view, host_part),
+            worlds: view.copies().into_iter().map(|k| view.copy(k)).collect(),
+            observed_relief: map.map.observed_relief(map.viewshed.wanted() || projecting),
+            caps,
+            depth_copy: self.depth_copy.borrow(),
+        }
+    }
+
+    /// The scene of the frame drawn from `view`, for the renderer's walk
+    /// (`isard_graphic_engine::renderer::frame::walk`): the backdrop, the polar caps, the ground's draws and the
+    /// layers' lists in their order (each in its columns of the swipe), the shadows, the analyses, the copy of the
+    /// camera's depth, the host's `images` in the scene
+    #[must_use]
+    pub fn scene<'a>(
+        &'a self,
+        parts: &'a FrameParts<'_>,
+        view: &'a View,
+        images: SceneImages<'a, View>,
+    ) -> Scene<'a, View> {
+        let map = &self.layered;
+        // The polar caps are laid as the backdrop: once, counted to it
+        let layers = parts
+            .caps
+            .iter()
+            .map(|(list, over)| Listed {
+                list,
+                resources: over,
+                layering: self.backdrop.draws.listed().layering,
+            })
+            .collect();
+        let mut scene = Scene {
+            view,
+            backdrop: Some(self.backdrop.draws.listed()),
+            layers,
+            copies: &parts.worlds,
+            shadows: self
+                .shadows
+                .as_ref()
+                .zip(self.sun_view.as_ref())
+                .map(|(shadows, sun)| shadows.drawn(sun)),
+            analyses: map.analyses(),
+            depth_copy: parts.depth_copy.as_ref().map(DepthCopy::listed),
+            clip: map.clip_in(view),
+            images,
+        };
+
+        map.write_lists(
+            &parts.listings,
+            |id| self.swipe.as_ref()?.columns(id, self.pixel_ratio),
+            &mut scene,
+        );
+
+        scene
+    }
+}
+
+impl<L: Layer + ?Sized, H: RasterHost> LayeredMap<L, H> {
+    /// What each of the frame's `steps` lists, in their order, seen from `view`. `host_part` says of a layer
+    /// the passes its host draws it in itself, None for a layer writing its lists
+    pub fn listings(&self, steps: &[Step], view: &View, host_part: impl Fn(&L) -> Option<Passes>) -> Vec<Listing<'_>> {
+        steps
+            .iter()
+            .filter_map(|step| match *step {
+                Step::Rasters(draw) => Some(Listing::Ground(draw, self.map.ground.list(draw, &ground_view(view)))),
+                Step::Layer(index) => {
+                    let (_, layer) = self.map.layers.get(index)?;
+
+                    if let Some(passes) = host_part(&**layer) {
+                        return Some(Listing::HostPart(Placeholder::new(index as u32, passes)));
+                    }
+
+                    let on_ground = layer
+                        .as_any()
+                        .and_then(<dyn std::any::Any>::downcast_ref::<GroundLayer>);
+
+                    Some(on_ground.map_or(Listing::Layer(index), |on_ground| {
+                        Listing::OverGround(index, on_ground.draws.over(&self.map.ground))
+                    }))
+                }
+            })
+            .collect()
+    }
+
+    /// Writes the lists of `listings` into `scene.layers`, in their order: a host's part, a draw of the ground after
+    /// its pages composed off the frame, or what a layer writes itself. Each layer is laid as its state says (on the
+    /// copies of the world, above the shadows) in the columns of the canvas `columns` gives for its id (its side of a
+    /// swipe; None: the whole canvas)
+    pub fn write_lists<'a>(
+        &'a self,
+        listings: &'a [Listing<'a>],
+        columns: impl Fn(u32) -> Option<[f32; 2]>,
+        scene: &mut FrameScene<'a>,
+    ) {
+        let layers = &self.map.layers;
+        let ground = &self.map.ground;
+        let layering = |id: u32, layer: &L| Layering {
+            repeats: layer.repeats_on_world_copies(),
+            above_shadows: layer.above_shadows(),
+            columns: columns(id),
+            counted: Counted::Layer(id),
+        };
+
+        for listing in listings {
+            match listing {
+                Listing::HostPart(placeholder) => {
+                    let Some((id, layer)) = placeholder.backend().and_then(|index| layers.get(index as usize)) else {
+                        continue;
+                    };
+
+                    scene.layers.push(Listed {
+                        list: &placeholder.list,
+                        resources: placeholder,
+                        layering: layering(*id, layer),
+                    });
+                }
+                Listing::Ground(draw, list) => {
+                    scene
+                        .layers
+                        .extend(ground.compositions(*draw).into_iter().map(Listed::from));
+                    scene.layers.push((list, ground as &dyn Resources).into());
+                }
+                Listing::Layer(index) => {
+                    if let Some((id, layer)) = layers.get(*index) {
+                        layer.lists(scene, layering(*id, layer));
+                    }
+                }
+                Listing::OverGround(index, over) => {
+                    if let (Some((id, layer)), Some(on_ground)) = (layers.get(*index), over.list()) {
+                        scene.layers.push(Listed {
+                            list: on_ground,
+                            resources: over,
+                            layering: layering(*id, layer),
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    /// What the analyses draw in the frame: the viewshed's passes; the lines of sight's outlines, then the viewshed's
+    /// cones'
+    #[must_use]
+    pub fn analyses(&self) -> SceneAnalyses<'_, View> {
+        SceneAnalyses {
+            observer_depths: self.viewshed.observer_depths(),
+            comparisons: self.viewshed.comparisons(),
+            outlines: [self.sights.lists(), self.viewshed.outlines()].concat(),
+            tints: self.viewshed.tints(),
+        }
+    }
+
+    /// What the raster layers draw into their pools' pages this frame, before anything reads them: their tiles of
+    /// another grid and their masks, their polar caps (`isard_graphic_engine::renderer::pages::slots`), those of the
+    /// hidden layers that mask another too; none on a frame without a tile arrived
+    #[must_use]
+    pub fn slot_drawings(&self) -> Vec<SlotDrawing<'_>> {
+        self.map
+            .layers
+            .all()
+            .filter_map(|(_, layer)| as_raster::<L, H>(&**layer))
+            .flat_map(|source| {
+                let caps = source.caps.as_ref().map(crate::xyz::caps::Caps::drawing);
+
+                std::iter::once(source.slot_drawing()).chain(caps)
+            })
+            .filter(|slot_drawing| slot_drawing.jobs.stages().next().is_some())
+            .collect()
+    }
+
+    /// The layers' computations of the frame, run before their draws (the 3D Tiles' splats sorted and projected)
+    #[must_use]
+    pub fn dispatches(&self) -> Vec<(&DispatchList, &dyn Dispatched)> {
+        self.map
+            .layers
+            .iter()
+            .filter_map(|(_, layer)| layer.dispatches())
+            .collect()
+    }
+}
+
+/// A node for each list `slot_drawings` draw into their pools' pages, off the frame, from `view`
+#[must_use]
+pub fn page_nodes<'a>(slot_drawings: &'a [SlotDrawing<'a>], view: &'a View) -> Vec<Drawn<'a, View>> {
+    slot_drawings
+        .iter()
+        .flat_map(|slot_drawing| {
+            slot_drawing.jobs.stages().filter_map(move |list| {
+                Some(Drawn {
+                    view,
+                    off_camera: false,
+                    clip: NO_CLIP,
+                    target: Some(Resources::offscreen(slot_drawing, list)?),
+                    parts: vec![Part {
+                        node: "raster slots",
+                        pass: Pass::Offscreen,
+                        lists: vec![(list, slot_drawing as &dyn Resources).into()],
+                        copies: &[],
+                    }],
+                })
+            })
+        })
+        .collect()
 }
 
 #[cfg(test)]

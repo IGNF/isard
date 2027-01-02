@@ -4,7 +4,9 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Feature } from '../../src/data/features.ts';
+import type { Tiles3dStyle } from '../../src/generated/types.ts';
 import type { TaskHost } from '../../src/generated/wasm/isard_webgpu.js';
+import type { FlowOptions } from '../../src/generated/weather/flow.ts';
 import { type FakeEngine, FakeResizeObserver, ifcWasm, taskOutput, tiles3dWasm, wasm } from '../shared/fakes.ts';
 import { mapHarness } from '../shared/map-harness.ts';
 
@@ -272,6 +274,93 @@ describe('device loss', () => {
     expect(fresh).not.toBe(engine);
     expect(fresh.args('addCircles').length).toBe(1);
     expect(map.getCamera()).toMatchObject({ center: [5, 6], zoom: 7 });
+  });
+
+  test('while the device is lost, a wrong style is refused at once, the layer keeping the one before', async () => {
+    const { map } = await create();
+    const wrong = 'nocolor';
+    const net = { nodes: new Float64Array([0, 0, 1, 1]), edges: new Uint32Array([0, 1]) };
+    const field = { width: 2, height: 2, bounds: [0, 0, 1, 1], u: new Float32Array(4), v: new Float32Array(4) };
+    const fields = field as unknown as FlowOptions['fields'];
+    const tiles = map.addTiles3d({ url: 't.json', color: 'red' });
+    const cloud = map.addPointCloud({ url: 'c.copc.laz' });
+    const network = map.addNetwork(net);
+    const flow = map.addFlow({ fields });
+
+    await loseDevice(map);
+    expect(() => tiles.setStyle({ color: wrong })).toThrow('isard: color: "nocolor" is not a CSS color');
+    expect(tiles.getStyle().color).toBe('red');
+    expect(() => tiles.setStyle({ opacity: 0.5 })).not.toThrow();
+    expect(() => cloud.setStyle({ elevationRamp: [[0, wrong]] })).toThrow('elevationRamp: "nocolor"');
+    expect(() => network.setStyle({ unreachedColor: wrong })).toThrow('unreachedColor: "nocolor"');
+    expect(() => flow.setStyle({ colors: [[0, wrong]] })).toThrow('colors: "nocolor"');
+    expect(() => map.addTiles3d({ url: 't.json', color: wrong })).toThrow('color: "nocolor"');
+    expect(() => map.addPointCloud({ url: 'c.copc.laz', elevationRamp: [[0, wrong]] })).toThrow('"nocolor"');
+    expect(() => map.addNetwork({ ...net, unreachedColor: wrong })).toThrow('"nocolor"');
+    expect(() => map.addFlow({ fields, colors: [[0, wrong]] })).toThrow('"nocolor"');
+
+    // Added meanwhile, they refuse it too
+    const colors: [number, string][] = [[0, wrong]];
+
+    expect(() => map.addTiles3d({ url: 'late.json' }).setStyle({ color: wrong })).toThrow('"nocolor"');
+    expect(() => map.addPointCloud({ url: 'd.copc.laz' }).setStyle({ elevationRamp: colors })).toThrow('"nocolor"');
+    expect(() => map.addNetwork(net).setStyle({ unreachedColor: wrong })).toThrow('"nocolor"');
+    expect(() => map.addFlow({ fields }).setStyle({ colors })).toThrow('"nocolor"');
+    expect(() => map.addStreetWind({ styleUrl: 'wind.json' }).setStyle({ colors })).toThrow('"nocolor"');
+    await restoreDevice();
+
+    const fresh = map.engine as unknown as FakeEngine;
+
+    expect(fresh.args('addTiles3d').length).toBe(2);
+    expect(fresh.args('setTiles3dStyle')[0]).toMatchObject([
+      tiles.id,
+      { color: 'red', opacity: 0.5 },
+      // Coarser once the device was lost
+      map.quality.errorScale,
+    ]);
+    expect(map.quality.errorScale).toBeGreaterThan(1);
+  });
+
+  test('a style the page spoiled by itself does not keep the map from coming back', async () => {
+    const { map } = await create();
+    const tiles = map.addTiles3d({ url: 't.json', color: 'red' });
+    const circles = map.addCircles({ data: { type: 'FeatureCollection', features: [] } });
+    // Not through `setStyle`, which would refuse it
+    Object.assign(tiles.getStyle(), { color: 'nocolor' });
+    await loseDevice(map);
+    await restoreDevice();
+
+    expect((map.engine as unknown as FakeEngine).args('addCircles').length).toBe(1);
+    expect(circles.id).toBeGreaterThan(0);
+  });
+
+  test('a map destroyed refuses no style: its layers do nothing', async () => {
+    const { map } = await create();
+    const cloud = map.addPointCloud({ url: 'c.copc.laz' });
+
+    map.destroy();
+    expect(() => cloud.setStyle({ elevationRamp: [[0, 'nocolor']] })).not.toThrow();
+
+    const { map: lost } = await create();
+    const other = lost.addPointCloud({ url: 'c.copc.laz' });
+
+    await loseDevice(lost);
+    lost.destroy();
+    expect(() => other.setStyle({ elevationRamp: [[0, 'nocolor']] })).not.toThrow();
+  });
+
+  test('a 3D Tiles error given undefined or null is the default, left to the engine', async () => {
+    const { map, engine } = await create();
+    const tiles = map.addTiles3d({ url: 't.json', maxScreenSpaceError: 4 });
+
+    for (const maxScreenSpaceError of [undefined, null]) {
+      tiles.setStyle({ maxScreenSpaceError } as unknown as Partial<Tiles3dStyle>);
+
+      const [, style, errorScale] = engine.last('setTiles3dStyle') ?? [];
+
+      expect(style).toMatchObject({ maxScreenSpaceError: undefined });
+      expect(errorScale).toBe(1);
+    }
   });
 });
 
