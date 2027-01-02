@@ -260,7 +260,9 @@ same path outside it (`city/tiles3d.ts`).
 
 Each `add…` method returns a **layer handle** (a file per kind of layer in its trade's folder: `data/features.ts`,
 `cartography/raster.ts`, `city/tiles3d.ts`…; `layers/layers.ts` their base): a thin object holding the layer's id in
-the engine and sending it its data and style. The handles survive an engine change: after the GPU was lost (its WebGPU
+the engine and sending it its data and style. The map's generated method makes the handle, the handle adds itself to the
+engine (`attach`: one engine call, then its settings), then the map gives it its place among the layers
+(`putInOrder`). The handles survive an engine change: after the GPU was lost (its WebGPU
 device), the map creates a new engine and every handle recreates its layer in it.
 
 A generated method that waits for the engine to reach a state (a 3D Tiles layer's `refine` and `bounds`: the tiles of

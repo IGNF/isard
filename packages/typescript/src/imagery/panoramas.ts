@@ -27,7 +27,6 @@ import {
   readPanoramaOrientations,
 } from '../generated/imagery/module.ts';
 import type { PanoramaOptions } from '../generated/imagery/panoramas.ts';
-import type { Engine } from '../generated/wasm/isard_webgpu.js';
 import { Layer } from '../layers/layers.ts';
 import type { GeoMap } from '../map.ts';
 import type { LonLat } from '../types.ts';
@@ -131,8 +130,7 @@ export abstract class PanoramasBase extends Layer {
 
   /** @internal Given to an engine (again to a new one): the panorama shown shown again, its images not downloaded
    * again */
-  override attach(engine: Engine): void {
-    super.attach(engine);
+  protected override afterAttach(): void {
     const { current } = this;
     const source = this.#source;
 

@@ -383,6 +383,41 @@ describe('layers', () => {
     expect(engine.last('addTiles3d')).toEqual(['t.json', true, false, undefined]);
   });
 
+  test('a raster the engine refuses: not kept, nor the layer of its mask; a layer added while the GPU is lost has its id on the next engine', async () => {
+    const { map, engine } = await create();
+    const layers = () => (map as unknown as { layers: Layer[] }).layers;
+    const vectorTiles = map.vectorTiles();
+    const url = 'https://tiles.example/{z}/{x}/{y}.png';
+    const before = layers().length;
+
+    Object.assign(engine, {
+      setLayerVisible: () => {
+        throw new Error('refused');
+      },
+    });
+    expect(() => map.addRaster({ url, mask: { vectorTiles, layer: 'water' } })).toThrow('refused');
+    expect(layers()).toHaveLength(before);
+    // The raster itself, then its mask's layer, taken off the engine
+    expect(engine.args('removeLayer')).toHaveLength(2);
+
+    await loseDevice(map);
+
+    const added = map.addRaster({ url, mask: { vectorTiles, layer: 'water' } });
+
+    await restoreDevice();
+
+    const next = map.engine as unknown as FakeEngine;
+    const ids = layers().map((layer) => layer.id);
+
+    expect(ids).toContain(added.id);
+    expect(ids.every((id) => id >= 0)).toBe(true);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(next.last('setRasterDataMask')?.slice(0, 2)).toEqual([
+      added.id,
+      layers().find((l) => l.worksFor === added)?.id,
+    ]);
+  });
+
   test('a raster draped on extrusions: on the roofs by default, every face, none; not in the style', async () => {
     const { map, engine } = await create();
     const raster = map.addRaster({ url: 'https://tiles.example/{z}/{x}/{y}.png', ground: false });

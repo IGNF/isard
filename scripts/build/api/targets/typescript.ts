@@ -1252,7 +1252,7 @@ const queryMembers = (q: LayerQuery): string[] => {
   ];
 };
 
-/** A map layer added to an engine (`create`), and what it sends again once every layer is there (`relink`) */
+/** A map layer added to an engine (`attach`), and what it sends again once every layer is there (`relink`) */
 const mapLayerCreation = (layer: MapLayer): string[] => {
   // The values of its creation: made by its base each time (`values`), or kept from its options
   const creationOf = layer.values ? 'values' : 'this.creation';
@@ -1267,13 +1267,13 @@ const mapLayerCreation = (layer: MapLayer): string[] => {
 
   return [
     '  /** @internal Added to the engine with the values of its creation, then its settings */',
-    '  protected create(engine: Engine): number {',
+    '  attach(engine: Engine): void {',
     ...(layer.values ? [`    const values = this.${layer.values}();`] : []),
     `    const id = engine.${layer.add.name}(${layer.creation.map((value) => creationValue(value, creationOf)).join(', ')});`,
     '',
     ...(sends.length > 0
-      ? ['    return this.withSettings(engine, id, () => {', ...sends.map((line) => `      ${line}`), '    });']
-      : ['    return id;']),
+      ? ['    this.attachedAs(engine, id, () => {', ...sends.map((line) => `      ${line}`), '    });']
+      : ['    this.attachedAs(engine, id);']),
     '  }',
     ...(layer.settings.some((s) => s.relink)
       ? [
@@ -1729,8 +1729,10 @@ const mapFile = (model: Model, imports: Record<string, string>): string => {
     '  /** @internal What a change of `model` changed (its bits: 1 the time, 2 the sun), told to the page */',
     '  protected abstract changed(changes: number): void;',
     '  abstract requestRender(): void;',
-    '  /** @internal */',
-    '  protected abstract place<L extends Layer>(layer: L, before: Layer | undefined): L;',
+    '  /** @internal Refuses what would add a layer to a destroyed map, or under one that is not on the map */',
+    '  protected abstract checkPlace(before: Layer | undefined): void;',
+    '  /** @internal The place of a layer the engine has just created in the drawing order: under `before`, or on top */',
+    '  protected abstract putInOrder(layer: Layer, before: Layer | undefined): void;',
     "  /** @internal A layer's credits (HTML), shown by the attribution control while it is on the map; none: nothing */",
     '  protected abstract credit(layer: Layer, credit: string | undefined): void;',
     '  /** @internal The map itself, as a GeoMap: what the layers it makes take first (their `deps`) */',
@@ -1745,6 +1747,25 @@ const mapFile = (model: Model, imports: Record<string, string>): string => {
       : []),
     ...sent,
     ...companionsOf(model.mapMethods),
+    '',
+    "  /** @internal Creates a layer in the engine (the layer's own `attach`), then gives it its place. One whose creation",
+    "   * throws is not kept: its companions (the layer of its mask's polygons, on the map before it) removed, what it",
+    '   * started ended */',
+    '  protected place<L extends Layer>(layer: L, before: Layer | undefined): L {',
+    '    this.checkPlace(before);',
+    '    try {',
+    '      layer.attach(this.engine);',
+    '    } catch (error) {',
+    '      layer.companions.forEach((companion) => {',
+    '        companion.remove();',
+    '      });',
+    '      layer.end();',
+    '      throw error;',
+    '    }',
+    '    this.putInOrder(layer, before);',
+    '',
+    '    return layer;',
+    '  }',
     '',
     ...keptValues(model.mapMethods),
     ...settingsSent(model.settings),

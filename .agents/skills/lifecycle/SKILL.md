@@ -21,8 +21,8 @@ invalidate (everything, or the nodes concerned)  →  the usual traversal sees e
 
 | Event | Does | Does not |
 |---|---|---|
-| creation (`create(engine)`) | create the object on the engine side, send its parameters (its copy, `readable-parameters`), invalidate | keep a copy of the geometry on the TS side "for the recreation" (memory doubled) |
-| engine recreated (GPU loss, `map.ts` `gpuLost`/`restore`) | the same `create`, nothing else | a special reloading path |
+| creation (`attach(engine)`, its id kept by `attachedAs`) | create the object on the engine side, send its parameters (its copy, `readable-parameters`), invalidate | keep a copy of the geometry on the TS side "for the recreation" (memory doubled) |
+| engine recreated (GPU loss, `map.ts` `gpuLost`/`restore`) | the same `attach`, nothing else | a special reloading path |
 | parameter that changes the cut | invalidate | a call to a function set by the factory |
 | parameter that only changes the style | restyle of the kept tiles | re-cut |
 | removal (`remove`) | cancel the requests, free the engine, `free()` the wasm objects, remove the listeners | let a pending request write into a removed layer |

@@ -96,8 +96,7 @@ export abstract class VideoBase extends Layer {
   abstract getCorners(): QuadCorners | undefined;
 
   /** @internal Given to an engine (again to a new one): its current frame copied at once, a paused video's too */
-  override attach(engine: Engine): void {
-    super.attach(engine);
+  protected override afterAttach(): void {
     this.copyFrame();
   }
 

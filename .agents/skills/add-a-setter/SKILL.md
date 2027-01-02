@@ -67,7 +67,7 @@ setFacades(facades: boolean): void {
   path.
 - A value the setter may refuse is refused by the engine call it makes, which throws (a `Result` in Rust, an exception
   in TypeScript: skill `report-an-error`); the generated setter has no separate checking step.
-- No engine call before there is an `id`: before creation, the copy is enough, `create(engine)` will send it.
+- No engine call before there is an `id`: before creation, the copy is enough, `attach(engine)` will send it.
 
 ## 4. The files to touch, for a hand-written setter
 
