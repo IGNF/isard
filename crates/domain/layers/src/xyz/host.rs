@@ -2,7 +2,9 @@
 //! (`fetch_encoded_image`, decoded by `isard_system`'s `ImageDecode` port through `decode_image` and
 //! `decode_pixels`; `fetch_bytes`), the tiles an application draws itself (`DrawsTiles`), a raster's grid as it gives
 //! it (`GivesGrid`), the images copied into textures (`DecodedImage`), its clock, its tasks on the frame's thread and
-//! its console. A request's timeouts are here too (`timed_out`, `with_timeouts`).
+//! its console. A request's timeouts are here too (`timed_out`, `with_timeouts`), and what a tile holds once it arrived
+//! (`Pixels`): an image, a mosaic, or the altitudes of a relief, asked of it through `AltitudeSource` (the relief depends
+//! on the rasters, never the other way).
 //!
 //! Each host implements `RasterHost` once: the browser in the page's engine, the native one in `super::native`. A
 //! raster is generic over it, so that calls go straight to the host: nothing dynamic on a frame's paths nor for a
@@ -234,6 +236,71 @@ pub trait DrawsTiles<I: DecodedImage, A>: Clone + PartialEq + 'static {
 
     /// A tile's 256 × 256 altitudes, rows from the north
     fn heights(&self, tile: TileId, abort: &A) -> impl Future<Output = Result<Vec<f32>, FetchFailure>>;
+}
+
+/// Where a raster whose tiles are altitudes takes them from, in place of images (the relief,
+/// `crate::relief::layer::Relief`)
+pub trait AltitudeSource<H: RasterHost>: Clone + 'static {
+    /// The altitudes of `tile` made ready for its pool (256 × 256, rows from the north, NaN where there is none),
+    /// downloaded as `request` asks (its URL aside: the source has its own); None where there is no tile
+    ///
+    /// # Errors
+    ///
+    /// A failure worth a retry, a server asking for fewer requests, or a failure for good
+    fn altitudes(
+        &self,
+        tile: TileId,
+        request: &TileRequest<'_, H>,
+    ) -> impl Future<Output = Result<Option<Vec<f32>>, FetchFailure>>;
+
+    /// Fills the altitudes a tile has none for, as it enters the pool; `ancestor`: its nearest ancestor loaded and the
+    /// coarse copy of its altitudes
+    fn fill(&self, heights: &mut [f32], tile: TileId, ancestor: Option<(TileId, &[f32])>);
+
+    /// Whether its altitudes, above the sea, are raised by the geoid's height (`isard_map::ground::Relief`)
+    fn raised_by_geoid(&self) -> bool;
+}
+
+/// The altitudes of a raster of images: none, and no value of this type
+#[derive(Clone, Copy)]
+pub enum ImagesOnly {}
+
+impl<H: RasterHost> AltitudeSource<H> for ImagesOnly {
+    #[expect(clippy::unused_async_trait_impl, reason = "no value to call it on")]
+    async fn altitudes(&self, _: TileId, _: &TileRequest<'_, H>) -> Result<Option<Vec<f32>>, FetchFailure> {
+        match *self {}
+    }
+
+    fn fill(&self, _: &mut [f32], _: TileId, _: Option<(TileId, &[f32])>) {
+        match *self {}
+    }
+
+    fn raised_by_geoid(&self) -> bool {
+        match *self {}
+    }
+}
+
+/// The content of an arrived tile
+pub enum Pixels<H: RasterHost> {
+    /// A decoded image, not premultiplied
+    Image(H::Image),
+    /// The mosaic of another grid's images a tile is drawn from
+    Mosaic(Mosaic<H::Image>),
+    /// 256 × 256 altitudes, rows from the north
+    Heights(Vec<f32>),
+    /// Nothing: a tile the layer's mask leaves out, never fetched
+    Empty,
+}
+
+impl<H: RasterHost> Pixels<H> {
+    /// Frees the decoded image (outside the wasm heap in a browser)
+    pub fn close(&self) {
+        match self {
+            Self::Image(image) => DecodedImage::close(image),
+            // Its images closed as it is dropped, unless its grid keeps them (`SourceImage`)
+            Self::Mosaic(_) | Self::Heights(_) | Self::Empty => {}
+        }
+    }
 }
 
 /// Gives a raster's grid to plan its tiles from (`super::grid::Grid`)

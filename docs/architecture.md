@@ -84,7 +84,7 @@ and `crates/domain/layers` for the vector tiles module), typed in the generated 
   `isard_system::platform`; a raster source's requests and decoded images are `isard_layers::xyz::host`'s trait
   (`RasterHost`), implemented by the page's engine (`bindings/engine/src/cartography/raster/browser.rs`) and by `isard_layers::xyz::native`
   ([the engine's host](#the-engine-s-host) below): the rasters
-  fetched by `crates/domain/layers/src/xyz/raster_download.rs`, the same engine built for the web and natively;
+  fetched by `crates/domain/layers/src/xyz/layer.rs`, the same engine built for the web and natively;
 - **its GPU**: the layers' draws in the renderer's lists (`isard_graphic_engine::renderer::draw`), their memory by
   handle through the GPU interface's port (`isard_rhi::memory`), drawn by wgpu and by Metal alike ([the host contract](./contribute/host-contract)).
   Only the page's own WebGPU layers draw through wgpu themselves (`OwnLayer`, `bindings/engine/src/layer.rs`).

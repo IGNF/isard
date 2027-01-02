@@ -3,9 +3,17 @@
 //! cleared), a tile their edges cross gets, for each polygon crossing it, triangles the GPU counts in the stencil
 //! (even-odd: the polygon's holes left out) and the box it marks kept from that count: the polygons joined, their
 //! union kept. Their rings are clipped to the tile, in its clip space.
+//!
+//! The masks of a `RasterLayer` are set here too (`set_mask`, `set_data_mask`), and the first applied to a tile as it
+//! enters its slot (`push_mask`).
 
+use super::host::{AltitudeSource, RasterHost};
+use super::layer::RasterLayer;
 use glam::DVec2;
 use isard_geodesy::crs::mercator;
+use isard_graphic_engine::renderer::ground_pages::MaskPages;
+use isard_graphic_engine::renderer::pages::Pool;
+use isard_graphic_engine::renderer::pages::slots::Job;
 use isard_graphic_engine::scene::shapes;
 use isard_map::camera::tiles::TileId;
 
@@ -199,6 +207,64 @@ pub struct DataMask {
     pub by: u32,
     /// Where its tiles keep the layer: by their alpha or their altitudes, within or outside
     pub cut: isard_graphic_engine::renderer::ground_pages::Cut,
+}
+
+impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
+    /// Shows the layer within the mask's polygons only, or outside them (None: everywhere); its tiles loaded again,
+    /// unless it had no such mask and has none still
+    pub fn set_mask(&mut self, mask: Option<Mask>) {
+        if self.mask.is_none() && mask.is_none() {
+            return;
+        }
+        self.mask = mask;
+        self.abort_requests();
+        self.tiles.slot_jobs_mut().clear();
+        // What reads the pool looks at it again whole
+        self.tiles.forget();
+    }
+
+    /// Shows the layer where another layer's tiles keep it (`DataMask`; None: everywhere): cut as it is drawn
+    /// into the ground's pages (`isard_graphic_engine::renderer::ground_pages`), its own tiles left as they are
+    pub fn set_data_mask(&mut self, mask: Option<DataMask>) {
+        self.data_mask = mask;
+        self.mask_pages = None;
+    }
+
+    /// The mask of data it is cut by
+    #[must_use]
+    pub fn data_mask(&self) -> Option<DataMask> {
+        self.data_mask
+    }
+
+    /// Gives it the tiles its mask's layer holds as a frame begins (none: the layer is gone, nothing of this one is
+    /// drawn)
+    pub fn set_mask_pages(&mut self, pages: Option<MaskPages>) {
+        self.mask_pages = pages;
+    }
+
+    /// Whether the tiles its mask's layer holds in `pool` changed since it was given them (`set_mask_pages`): its pages
+    /// are out of date
+    #[must_use]
+    pub fn mask_changed(&self, pool: &Pool) -> bool {
+        self.mask_pages
+            .as_ref()
+            .is_none_or(|pages| pages.generation() != pool.generation())
+    }
+
+    /// The layer's mask applied to the tile just put into `slot`; left out whole too: an image fetched before the mask
+    /// changed
+    pub(super) fn push_mask(&mut self, tile: TileId, slot: u16) {
+        match self.mask.as_ref().map(|m| (m.cover(tile), m.outside)) {
+            Some((Cover::Cut { vertices, counts }, outside)) => self.tiles.slot_jobs_mut().push(Job::Cut {
+                slot,
+                vertices,
+                counts,
+                outside,
+            }),
+            Some((Cover::Cleared, _)) => self.tiles.slot_jobs_mut().push(Job::Clear(slot)),
+            Some((Cover::Kept, _)) | None => {}
+        }
+    }
 }
 
 #[cfg(test)]
