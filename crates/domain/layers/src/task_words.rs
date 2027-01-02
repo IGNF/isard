@@ -9,6 +9,7 @@ pub(crate) fn push_bytes(words: &mut Vec<u64>, bytes: &[u8]) {
 }
 
 /// The first `length` bytes of `words`, None if they hold fewer
+#[cfg(any(feature = "fields", feature = "lidar", feature = "tiles3d"))]
 pub(crate) fn bytes_of(words: &[u64], length: usize) -> Option<&[u8]> {
     bytemuck::cast_slice::<u64, u8>(words).get(..length)
 }

@@ -1,5 +1,5 @@
 /**
- * A packed vector tile (`TileVectors.packed`, `isard_layers::vector_tiles::packed`) read back into its arrays by name,
+ * A packed vector tile (`TileVectors.packed`, `isard_layers::vector_tiles::task`) read back into its arrays by name,
  * for the tests to look inside what a worker hands to the engine. The engine reads it with `Packed::read`; this reader
  * follows the same layout and order (a word of flags, source given 1 and styles alone 2, the `ARRAYS` arrays'
  * byte lengths, then the arrays, each a whole number of 8-byte words) and breaks with it if the layout changes.
@@ -33,7 +33,7 @@ export interface Unpacked {
   };
 }
 
-/** How many arrays a packed tile holds (`ARRAYS` in `packed.rs`) */
+/** How many arrays a packed tile holds (`ARRAYS` in `task.rs`) */
 const ARRAYS = 36;
 
 export const unpacked = (packed: BigUint64Array): Unpacked => {

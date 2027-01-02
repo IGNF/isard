@@ -26,8 +26,8 @@ use isard_layers::imagery::layer::NewPlace;
 use isard_layers::lidar::layer::{FilesSource, Inverse, PointCloudCrs, Resolve, own_or_built_in};
 use isard_layers::lidar::pick::PointCloudPoint;
 use isard_layers::lidar::style::{ClassStyle, Edl, PointCloudStyle, PointColor, SizeMode};
+use isard_layers::vector_tiles::geometry as vector_tiles;
 use isard_layers::vector_tiles::layer::VectorTileLayer;
-use isard_layers::vector_tiles::mesh as vector_tiles;
 use isard_layers::xyz::host::FetchFailure;
 use isard_layers::xyz::native::{Image, TileLoader, Tiles, cog_grid, geopackage_grid, set_network};
 use isard_map::camera::Pose;
@@ -2757,7 +2757,7 @@ fn set_vector_style(engine: &mut WgpuMap, id: u32, layers: &str) {
 /// New styles of tile `key` of vector tile layer `id`'s features, as a restyle task gives them back: the tile takes
 /// them before its upload if it waits for it, else at the next frame's upload
 fn set_vector_tile_styles(engine: &mut WgpuMap, id: u32, key: u32, styles: &[f32], places: &[f32]) {
-    let packed = isard_layers::vector_tiles::packed::pack_styles(styles);
+    let packed = isard_layers::vector_tiles::task::pack_styles(styles);
 
     assert!(
         engine
@@ -2827,7 +2827,7 @@ fn set_vector_tile(
     let pairs = |ranges: &[(u32, u32)]| ranges.iter().flat_map(|&(a, b)| [a, b]).collect::<Vec<_>>();
     let fill_ranges = pairs(&mesh.fill_ranges);
 
-    let packed = isard_layers::vector_tiles::packed::Packed {
+    let packed = isard_layers::vector_tiles::task::Packed {
         restyled: false,
         labels_later: false,
         styles: &[],
@@ -4465,7 +4465,8 @@ impl isard_system::Tasks for HeldTasks {
 /// frame on
 #[test]
 fn vector_tile_tasks() {
-    use isard_layers::vector_tiles::task::{self, TaskStyle, VectorTileTask};
+    use isard_layers::vector_tiles::layer::TaskStyle;
+    use isard_layers::vector_tiles::task::{self, VectorTileTask};
 
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
@@ -4610,7 +4611,8 @@ fn recolor_without_a_task(engine: &mut WgpuMap, id: u32, tasks: &HeldTasks) {
 /// flight: none cut again, each asked its labels once, alone; other labels in their place cut every tile again
 #[test]
 fn a_vector_tile_layer_s_labels_come_after_its_tiles() {
-    use isard_layers::vector_tiles::task::{self, TaskStyle, VectorTileTask};
+    use isard_layers::vector_tiles::layer::TaskStyle;
+    use isard_layers::vector_tiles::task::{self, VectorTileTask};
 
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,
@@ -4729,7 +4731,8 @@ fn a_vector_tile_layer_s_labels_come_after_its_tiles() {
 /// as it comes, then restyled once by a task of its styles alone under the style's new version (`asked_under`)
 #[test]
 fn a_vector_tile_in_flight_during_a_restyle_is_restyled_on_arrival() {
-    use isard_layers::vector_tiles::task::{self, TaskStyle, VectorTileTask};
+    use isard_layers::vector_tiles::layer::TaskStyle;
+    use isard_layers::vector_tiles::task::{self, VectorTileTask};
 
     let mut engine = match WgpuMap::headless(Rc::new(|| {})) {
         Ok(engine) => engine,

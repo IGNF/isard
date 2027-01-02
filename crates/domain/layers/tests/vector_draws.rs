@@ -16,11 +16,10 @@ use isard_layers::city::extrusion::Roofs;
 use isard_layers::maplibre_style::Style;
 use isard_layers::maplibre_style::json::Json as StyleJson;
 use isard_layers::vector_tiles::drawn::tile::Tile;
-use isard_layers::vector_tiles::mesh::TileFills;
-use isard_layers::vector_tiles::packed::{Packed, pack};
+use isard_layers::vector_tiles::geometry::TileFills;
 use isard_layers::vector_tiles::rules::rules;
 use isard_layers::vector_tiles::styles::TileAt;
-use isard_layers::vector_tiles::task::prepare;
+use isard_layers::vector_tiles::task::{Packed, pack, prepare};
 use isard_rhi::memory::{Gpu, Numbers};
 use serde_json::{Value as Json, json};
 

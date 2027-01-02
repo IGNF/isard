@@ -26,7 +26,7 @@ const SCHEME: &str = "regrid:";
 /// The units across a tile made (MVT's usual extent)
 const EXTENT: f64 = 4096.0;
 /// Tile units kept past each edge of a tile made: the sides that clipping gives a polygon fall there, where the tile's
-/// own cut (`cut`) drops them instead of drawing them as its outline
+/// own cut (`geometry::cut_tile`) drops them instead of drawing them as its outline
 const BUFFER: f64 = 128.0;
 /// Source tiles one tile is made from at most: a coarser level beyond
 const MAX_SOURCE_TILES: f64 = 16.0;
@@ -781,7 +781,7 @@ mod tests {
     use crate::maplibre_style::Drawn;
     use crate::maplibre_style::paint::Part;
     use crate::mvt::{TileLayer, Value};
-    use crate::vector_tiles::cut::cut_tile;
+    use crate::vector_tiles::geometry::cut_tile;
     use crate::vector_tiles::styles::{Source, StyledFeature, TileAt};
     use crate::xyz::tile_matrix_set::TileMatrix;
 

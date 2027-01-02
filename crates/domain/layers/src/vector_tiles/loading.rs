@@ -21,11 +21,10 @@ pub mod labels;
 
 use super::drawn::VectorLayer;
 use super::drawn::tile::Tile;
+use super::geometry::TileFills;
 use super::layer::{Group, Restyle, VectorTileLayer};
-use super::mesh::TileFills;
-use super::packed::Packed;
 use super::source::{REFINE_PIXELS, VectorTileSource, source_tile};
-use super::task::VectorTileTask;
+use super::task::{Packed, VectorTileTask};
 use crate::city::extrusion::Roofs;
 use crate::maplibre_style::json::Json;
 use glam::{DMat4, DVec2};
@@ -199,33 +198,13 @@ impl VectorTileTasks {
         replaced
     }
 
-    /// Property `name` of `group` of style layer `layer` set to `value` (`VectorTileLayer::set_property`), the style
-    /// broadcast again unless the change asks of its tiles their rules alone: what it asks of them and the new rules;
-    /// None before its style is set
-    ///
-    /// # Errors
-    ///
-    /// The layer draws no style layer `layer`
-    pub fn set_property(
-        &mut self,
-        (group, layer, name): (Group, &str, &str),
-        value: Json,
-    ) -> Result<Option<(Restyle, Vec<LayerRule>)>, String> {
-        self.change_style(|style| style.set_property(group, layer, name, value))
-    }
-
-    /// The filter of style layer `layer` set to `filter` (`VectorTileLayer::set_filter`), as `set_property`
-    ///
-    /// # Errors
-    ///
-    /// The layer draws no style layer `layer`
-    pub fn set_filter(&mut self, layer: &str, filter: Json) -> Result<Option<(Restyle, Vec<LayerRule>)>, String> {
-        self.change_style(|style| style.set_filter(layer, filter))
-    }
-
     /// Its style changed by `change`, broadcast again unless that asks of its tiles their rules alone: what it asks of
     /// them and the new rules; None before its style is set
-    fn change_style(
+    ///
+    /// # Errors
+    ///
+    /// The style does not take the change
+    pub fn change_style(
         &mut self,
         change: impl FnOnce(&mut VectorTileLayer) -> Result<Restyle, String>,
     ) -> Result<Option<(Restyle, Vec<LayerRule>)>, String> {
@@ -404,7 +383,7 @@ enum Arrival {
 
 /// A tile prepared
 struct ArrivedTile {
-    /// The tile, packed (`super::packed`)
+    /// The tile, packed (`super::task::Packed`)
     packed: Box<[u64]>,
     /// The source tile it was cut from (level, column, row)
     source_tile: [u32; 3],
@@ -420,7 +399,7 @@ struct ArrivedTile {
 
 /// The features' styles of a tile drawn, evaluated again
 struct ArrivedStyles {
-    /// The styles, packed (`super::packed::pack_styles`)
+    /// The styles, packed (`super::task::pack_styles`)
     packed: Box<[u64]>,
     /// Where its patterns are in the icon atlas, as a tile's
     places: Vec<f32>,
@@ -428,7 +407,7 @@ struct ArrivedStyles {
 
 /// The labels of a tile, come alone
 struct ArrivedLabels {
-    /// The labels, packed (`super::packed`)
+    /// The labels, packed (`super::task::Packed`)
     packed: Box<[u64]>,
     /// The source tile they were read from (level, column, row)
     source_tile: [u32; 3],
@@ -564,17 +543,10 @@ impl VectorTileLoading {
         &mut self,
         layers: &mut Layers<T>,
         id: u32,
-        property: (Group, &str, &str),
+        (group, layer, name): (Group, &str, &str),
         value: Json,
     ) -> Result<(), String> {
-        let Some(loaded) = self.loaded.get_mut(&id) else {
-            return Ok(());
-        };
-        if let Some((restyle, rules)) = loaded.tasks.set_property(property, value)? {
-            self.follow_change(layers, id, restyle, rules);
-        }
-
-        Ok(())
+        self.change_style(layers, id, |style| style.set_property(group, layer, name, value))
     }
 
     /// The filter of style layer `layer` of vector tile layer `id` set to `filter` (`null`: every feature), as
@@ -590,20 +562,24 @@ impl VectorTileLoading {
         layer: &str,
         filter: Json,
     ) -> Result<(), String> {
+        self.change_style(layers, id, |style| style.set_filter(layer, filter))
+    }
+
+    /// The style of vector tile layer `id` changed by `change`, then what that asks of the layer: its new rules, its
+    /// tiles as `Restyle` says. Nothing before its style is set
+    fn change_style<T: Layer>(
+        &mut self,
+        layers: &mut Layers<T>,
+        id: u32,
+        change: impl FnOnce(&mut VectorTileLayer) -> Result<Restyle, String>,
+    ) -> Result<(), String> {
         let Some(loaded) = self.loaded.get_mut(&id) else {
             return Ok(());
         };
+        let Some((restyle, rules)) = loaded.tasks.change_style(change)? else {
+            return Ok(());
+        };
 
-        if let Some((restyle, rules)) = loaded.tasks.set_filter(layer, filter)? {
-            self.follow_change(layers, id, restyle, rules);
-        }
-
-        Ok(())
-    }
-
-    /// What a change of the style of vector tile layer `id` asks of it: its new `rules`, then its tiles as `restyle`
-    /// says
-    fn follow_change<T: Layer>(&mut self, layers: &mut Layers<T>, id: u32, restyle: Restyle, rules: Vec<LayerRule>) {
         set_rules(layers, id, rules);
         match restyle {
             Restyle::Rules => {}
@@ -633,6 +609,8 @@ impl VectorTileLoading {
             }
             Restyle::Recut => self.cut_again(layers, id),
         }
+
+        Ok(())
     }
 
     /// Whether vector tiles are on their way: asked of their tasks (labels alone too), or come and not uploaded yet
@@ -1216,7 +1194,7 @@ mod tests {
         tasks.set_layer(layer()).expect("a style");
         tasks.dispatch(&mut load(6), 18, |_| key, |_| true);
         tasks
-            .set_property((Group::Paint, "water", "fill-color"), of_the_feature())
+            .change_style(|style| style.set_property(Group::Paint, "water", "fill-color", of_the_feature()))
             .expect("set");
         tasks.dispatch(&mut load(7), 18, |_| key, |_| true);
 
@@ -1256,7 +1234,7 @@ mod tests {
         assert_eq!(ids(), [(7, false)]);
 
         tasks
-            .set_property((Group::Paint, "water", "fill-color"), of_the_feature())
+            .change_style(|style| style.set_property(Group::Paint, "water", "fill-color", of_the_feature()))
             .expect("set");
         tasks.restyle(vec![7]);
         tasks.dispatch(&mut Work::<()>::default(), 18, |_| key, |_| true);
@@ -1297,7 +1275,7 @@ mod tests {
 
         // The style changes while tile 7 is in flight: it comes back cut under the first, then is restyled
         tasks
-            .set_property((Group::Paint, "water", "fill-color"), of_the_feature())
+            .change_style(|style| style.set_property(Group::Paint, "water", "fill-color", of_the_feature()))
             .expect("a property");
         tasks.arrived(7);
         dispatch(&mut tasks, &mut work);

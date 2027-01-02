@@ -7,7 +7,7 @@ use crate::labels::layer::{SymbolLayer, TiledLabels};
 use crate::labels::tile::{TileLabels, in_atlases};
 use crate::maplibre_style::sprites::Sprites;
 use crate::vector_tiles::drawn::VectorLayer;
-use crate::vector_tiles::packed::Packed;
+use crate::vector_tiles::task::Packed;
 use isard_graphic_engine::renderer::glyph_atlas::Atlases;
 use isard_graphic_engine::streaming::retry_pause;
 use isard_map::camera::tiles::tile_key;
