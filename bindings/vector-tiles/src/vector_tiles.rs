@@ -53,7 +53,7 @@ fn downloaded(url: &str, body: Result<Option<js_sys::Uint8Array>, FetchError>) -
 
 isard_system::export_request_rules!();
 
-/// A vector tile prepared for the engine (`prepare::PreparedTile`), packed into one buffer (`packed::pack`) that the
+/// A vector tile prepared for the engine (`task::PreparedTile`), packed into one buffer (`task::pack`) that the
 /// page hands to the engine as it is (`cartography/worker/vectors.ts`), and the names of the patterns its styles point
 /// at, whose places in the icon atlas the page asks the engine for and gives with it (its labels and the names of
 /// their icons are in the buffer)
