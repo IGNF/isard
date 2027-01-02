@@ -204,6 +204,10 @@ that neither is written twice:
 | Widgets | `isard-widgets`: what they show, computed | none: the entry points draw them |
 | Formats | in the module of their data type (MVT, COPC, `tileset.json`, GRIB2, the tile archives) | `formats` for those without a map's meaning (glTF, COLLADA, meshopt, Draco, KTX2, TIFF, NITF's blocks, protobuf, SQLite); `isard-data::features::formats` for the feature exchange formats |
 
+A draw list only one layer makes is made in that layer (a point cloud's, a 3D Tiles layer's, the lines'), with the
+uniforms its shader reads; what several layers share, the materials, the shaders, the meshes and the kernels stay in
+the graphic engine.
+
 Inside a crate, where the compiler checks nothing, the same direction holds: in the graphic engine, `formats` and
 `spatial` import no other module, `scene` only `formats`, `streaming` only the tree (`spatial`); in the domain,
 `isard-map` imports neither the layers, the services nor the widgets.
@@ -262,8 +266,13 @@ of them are there, under the trades' folder names, none written by hand is, and 
   `geoid::height`; the grids described in `crates/domain/geodesy/data/geoid/grids.json`, read by
   `crates/domain/geodesy/build.rs`), `crates/domain/layers/src/relief/altitudes.rs` (the relief's altitudes raised to
   the ellipsoid).
+<<<<<<< HEAD
 - **Drawing**: `crates/domain/layers/src/relief/layer.rs` (the relief's tiles),
   `crates/domain/layers/src/city/tiles3d/layer/load.rs` (a 3D Tiles tile in altitudes raised under its anchor),
+=======
+- **Drawing**: `crates/domain/layers/src/relief/source.rs` (the relief's tiles),
+  `crates/domain/layers/src/city/tiles3d/layer/requests.rs` (a 3D Tiles tile in altitudes raised under its anchor),
+>>>>>>> cut-draws
   `crates/domain/layers/src/lidar/copc.rs`.
 - **API and data**: `relief/geoid.ts` (`map.geoidHeight`), the `geoid` option of `generated/city/tiles3d.ts` and
   `generated/lidar/pointclouds.ts`, `cartography/geoplateforme.ts`; the guide: [the relief and the
@@ -399,15 +408,15 @@ skill `add-a-worker-message`). A raster on its own grid gives the engine that gr
   cloud's cells as a tree; `style`: the default classes and ramp), `crates/domain/map/src/camera/volumes.rs` (a volume's
   error on screen).
 - **Drawing**: `crates/domain/layers/src/city/tiles3d/layer.rs` (the 3D Tiles layer, its requests and its uploads),
-  `crates/technique/graphic-engine/src/renderer/tiles3d.rs` (its draws),
+  `crates/domain/layers/src/city/tiles3d/layer/draw.rs` (its draws),
   `crates/technique/graphic-engine/src/renderer/splats.rs` (the Gaussian splats' order and projection),
   `crates/domain/layers/src/city/models.rs`, `crates/domain/layers/src/city/models/layer.rs` and
   `crates/technique/graphic-engine/src/renderer/models.rs` (the models' instances),
   `crates/technique/graphic-engine/src/renderer/meshes.rs` and `crates/technique/graphic-engine/src/renderer/images.rs`
   (a decoded mesh and its images uploaded), `crates/domain/layers/src/city/placed.rs` (the trees, street lamps and
   furniture of a vector tile: `tests/fixtures/placed.json`), `crates/domain/layers/src/lidar/layer.rs`,
-  `crates/technique/graphic-engine/src/renderer/points.rs` and `crates/technique/graphic-engine/src/renderer/edl.rs` (the
-  points, Eye-Dome Lighting), `bindings/engine/src/city/` and `bindings/engine/src/lidar.rs` (the page's API).
+  `crates/domain/layers/src/lidar/layer/draw.rs` and `crates/technique/graphic-engine/src/renderer/edl.rs` (the points,
+  Eye-Dome Lighting), `bindings/engine/src/city/` and `bindings/engine/src/lidar.rs` (the page's API).
 - **API and data**: `generated/city/tiles3d.ts` over `city/tiles3d.ts`, `generated/city/models.ts` and
   `city/model-numbers.ts`, `generated/lidar/pointclouds.ts`, `decoding/tasks.ts` (the task workers' protocol),
   `decoding/task-pool.ts` (the page's pool), `decoding/task-runner.ts` (a task run by its name),

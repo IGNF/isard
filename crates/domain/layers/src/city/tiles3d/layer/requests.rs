@@ -1,7 +1,11 @@
-//! The loading half of a 3D Tiles layer: the tiles and tilesets the streaming asks for loaded as tasks (`task`:
-//! natively on the application's threads, their images then decoded by the application's decoder; in a browser on the
-//! page's decoding workers, their images prepared there), their arrivals received and uploaded a few per frame, the
-//! tilesets read into their tiles' children
+//! What the streaming asks for, from its request to the GPU, read in this order:
+//!
+//! 1. `request`: a tile's or a tileset's content asked as a task (`task`: natively on the application's threads, in a
+//!    browser on the page's decoding workers, which prepare the images too);
+//! 2. `receive`: what the tasks gave taken in, a tile's images decoded natively by the application's decoder; a tileset
+//!    is read into its tiles' children, a tile's mesh queued;
+//! 3. `upload_queued`, the frame's upload step: the meshes queued put on the GPU within the frame's budget, each then the
+//!    content of its node (`install`), raised by the geoid where its heights are altitudes.
 
 use super::tile::{TileContent, tile_content};
 use super::{Arrival, SPLAT_BUDGET, Tiles3dLayer};

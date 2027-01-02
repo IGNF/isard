@@ -1,16 +1,17 @@
 //! Domain · lidar — a point cloud's style apart from its points: how they are colored and sized, as the page and the
 //! application give it (`PointCloudStyle`, read from the page's object as JSON), the numbers drawn from it
-//! (`PointStyle`) and the look the graphic engine draws (`PointStyle::look`). The default class of each ASPRS and
+//! (`PointStyle`) and the look drawn (`PointStyle::look`). The default class of each ASPRS and
 //! `LiDAR HD` code, the default ramp of the altitudes, the textures the engines draw them from (256 RGBA texels each),
 //! and the range of the intensities read from the first points.
 
+use super::layer::draw::PointLook;
 use crate::maplibre_style::color::{css_color, parse_css_color};
 use isard_graphic_engine::renderer::feature_tables::RAMP_TEXELS;
 use isard_graphic_engine::renderer::meshes::vertices::points::{INTENSITY, STRIDE};
-use isard_graphic_engine::renderer::points::{self, PointLook};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
+// `points.wgsl` reads its number, in this order from 0
 /// What the points are colored by
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -24,17 +25,6 @@ pub enum PointColor {
     Elevation,
     /// Their intensity, grey over `intensityRange`
     Intensity,
-}
-
-impl From<PointColor> for points::PointColor {
-    fn from(color: PointColor) -> Self {
-        match color {
-            PointColor::Rgb => Self::Rgb,
-            PointColor::Classification => Self::Classification,
-            PointColor::Elevation => Self::Elevation,
-            PointColor::Intensity => Self::Intensity,
-        }
-    }
 }
 
 /// How the points are sized
@@ -215,7 +205,7 @@ impl PointCloudStyle {
         };
 
         PointStyle {
-            color: self.color_by.map(points::PointColor::from),
+            color: self.color_by,
             size: positive(self.point_size, defaults.point_size).min(64.0),
             max_size: positive(self.max_point_size, defaults.max_point_size).min(64.0),
             adaptive: self.size_mode == SizeMode::Adaptive,
@@ -272,7 +262,7 @@ fn css_rgb(css: &str) -> [u8; 3] {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PointStyle {
     /// What their color comes from; none: their own colors when the files have some, else their class
-    pub color: Option<points::PointColor>,
+    pub color: Option<PointColor>,
     /// CSS pixels: the size, or the smallest with `adaptive`
     pub size: f64,
     /// CSS pixels: the largest with `adaptive`
@@ -307,9 +297,9 @@ impl PointStyle {
     #[must_use]
     pub fn look(&self, rgb: bool, altitudes: Option<[f64; 2]>, intensities: Option<[f64; 2]>) -> PointLook {
         let color = self.color.unwrap_or(if rgb {
-            points::PointColor::Rgb
+            PointColor::Rgb
         } else {
-            points::PointColor::Classification
+            PointColor::Classification
         });
         let given = |range: [f64; 2], fallback: [f64; 2]| {
             if range.iter().all(|v| v.is_finite()) {
@@ -319,9 +309,9 @@ impl PointStyle {
             }
         };
         let range = match color {
-            points::PointColor::Elevation => given(self.elevation, altitudes.unwrap_or([0.0, 100.0])),
-            points::PointColor::Intensity => given(self.intensity, intensities.unwrap_or([0.0, 65535.0])),
-            points::PointColor::Rgb | points::PointColor::Classification => [0.0, 1.0],
+            PointColor::Elevation => given(self.elevation, altitudes.unwrap_or([0.0, 100.0])),
+            PointColor::Intensity => given(self.intensity, intensities.unwrap_or([0.0, 65535.0])),
+            PointColor::Rgb | PointColor::Classification => [0.0, 1.0],
         };
 
         PointLook {
@@ -484,7 +474,7 @@ mod tests {
         .unwrap();
         let s = style.points();
 
-        assert_eq!(s.color, Some(points::PointColor::Elevation));
+        assert_eq!(s.color, Some(PointColor::Elevation));
         assert_eq!((s.size, s.max_size, s.adaptive, s.round), (3.0, 10.0, false, true));
         assert_eq!(s.edl, (1.5, 2.0));
         assert_eq!(s.elevation, [30.0, 90.0]);
@@ -576,11 +566,11 @@ mod tests {
     fn a_look_by_the_files_colors_unless_the_style_says() {
         let style = PointStyle::default();
 
-        assert_eq!(style.look(true, None, None).color, points::PointColor::Rgb);
-        assert_eq!(style.look(false, None, None).color, points::PointColor::Classification);
+        assert_eq!(style.look(true, None, None).color, PointColor::Rgb);
+        assert_eq!(style.look(false, None, None).color, PointColor::Classification);
 
         let by_altitude = PointStyle {
-            color: Some(points::PointColor::Elevation),
+            color: Some(PointColor::Elevation),
             ..style
         };
 
@@ -588,7 +578,7 @@ mod tests {
         assert_eq!(by_altitude.look(true, None, None).range, [0.0, 100.0]);
 
         let by_intensity = PointStyle {
-            color: Some(points::PointColor::Intensity),
+            color: Some(PointColor::Intensity),
             intensity: [100.0, 200.0],
             ..style
         };

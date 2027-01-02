@@ -10,21 +10,21 @@
 //! drawn with a matrix computed in f64, its vertices in f32 around the tile's center: exact at any zoom, on the plane
 //! and on the globe.
 //!
-//! - `load`: the tiles' and tilesets' tasks, their arrivals received and uploaded
+//! - `requests`: the tiles' and tilesets' tasks, their arrivals received and uploaded
 //! - `tile`: a tile's content in the GPU's memory
 //! - `dated`: its features standing at the map's time only
-//! - `draws`: the frame's draws: each tile's place and drape, its splats sorted
+//! - `draw`: the frame's draws: each tile's place and drape, the uniforms and the draw list (`TileDraws`), the splats
+//!   sorted
 //!
 //! The root tileset is the content of the streaming's first node: one that cannot be loaded is asked again after a
 //! growing pause, with an error in the console each time; meanwhile the layer does not count as loading (the map can
 //! go idle).
 
 mod dated;
-mod draws;
-mod load;
+pub mod draw;
+mod requests;
 mod tile;
 
-pub use draws::{tile_drape, tile_place};
 use isard_graphic_engine::renderer::graph::Layering;
 use isard_graphic_engine::renderer::graph::Listed;
 use isard_map::map::layer::FrameScene;
@@ -36,14 +36,13 @@ use super::metadata::Properties;
 use super::source::{COVERAGE_LEVELS, Tiles3dSource};
 use super::style::Tiles3dStyle;
 use crate::city::splats::{self, Placement};
-use draws::Draws;
+use draw::{Draws, TileStyle};
 use glam::{DMat4, DVec2};
 use isard_geodesy::body::Body;
 use isard_graphic_engine::renderer::compute::{DispatchList, Dispatched};
 use isard_graphic_engine::renderer::fades::Fades;
 use isard_graphic_engine::renderer::images::{DecodeImages, MeshImages};
 use isard_graphic_engine::renderer::overlay::{Drape, DrapeStyle};
-use isard_graphic_engine::renderer::tiles3d::TileStyle;
 use isard_graphic_engine::spatial::HAS_CONTENT;
 use isard_graphic_engine::streaming::budgets::{Resident as _, Unloadable};
 use isard_graphic_engine::streaming::{Motion, NextUpdate, Policy, SIBLINGS, Streaming};
@@ -818,7 +817,7 @@ impl Drop for Tiles3dLayer {
 
 #[cfg(test)]
 mod tests {
-    use super::load::tests::Console;
+    use super::requests::tests::Console;
     use super::*;
     use crate::city::tiles3d::task::Loaded;
     use isard_data::features::PropertyValue;

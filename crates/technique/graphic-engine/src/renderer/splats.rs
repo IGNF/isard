@@ -100,7 +100,7 @@ const SPLAT_TEXEL: usize = 16;
 /// Bytes of a projected splat (`splats.wgsl`'s `projected`, `Material::Splats`' instances)
 pub const PROJECTED_STRIDE: usize = 32;
 /// The sort's bins (`sort.wgsl`)
-pub(super) const BINS: u32 = 65_536;
+pub const BINS: u32 = 65_536;
 /// The view's turn (the cosine between the directions) under which a tile's order is kept: about a degree
 const KEEP: f32 = 0.999_85;
 
@@ -142,9 +142,9 @@ pub fn turned(sorted_for: Option<[f32; 3]>, direction: [f32; 3]) -> bool {
 /// A tile's splats (a piece a file): their data, their order, what their sort and projection work in
 pub struct SplatPiece {
     /// Their data, two texels a splat, `splat_row` texels a row
-    pub(super) data: Table,
+    pub data: Table,
     /// Their order back to front: written by the sort, read by the projection
-    pub(super) order: Buffer,
+    pub order: Buffer,
     /// How many
     pub count: u32,
     /// The box of their centers (tile frame): the depths the sort spreads its bins between
@@ -152,11 +152,11 @@ pub struct SplatPiece {
     /// The view direction (in the tile's frame) the order was sorted for, none yet
     sorted_for: Option<[f32; 3]>,
     /// The sort's uniforms and each splat's bin, made the first time it is sorted
-    pub(super) sort: Option<(Buffer, Buffer)>,
+    pub sort: Option<(Buffer, Buffer)>,
     /// Their projection for the frame, made the first time they are drawn
-    pub(super) projected: Option<Buffer>,
-    /// To sort before they are projected (the view turned): cleared once listed (`tiles3d::TileDraws::list_splats`)
-    pub(super) due: std::cell::Cell<bool>,
+    pub projected: Option<Buffer>,
+    /// To sort before they are projected (the view turned): cleared once listed (`TileDraws::list_splats`, in the 3D Tiles layer)
+    pub due: std::cell::Cell<bool>,
 }
 
 impl SplatPiece {

@@ -1,9 +1,9 @@
 //! How a 3D Tiles layer's tiles are refined and drawn, as the page and the application give it (`Tiles3dStyle`, read
 //! from the page's object as JSON), and the numbers the graphic engine draws from it (`Tiles3dStyle::drawn`)
 
+use super::layer::draw::TileStyle;
 use crate::maplibre_style::color::css_color;
 use crate::style_json;
-use isard_graphic_engine::renderer::tiles3d::TileStyle;
 use isard_map::time::feature_time::FeatureTime;
 use serde::{Deserialize, Deserializer};
 

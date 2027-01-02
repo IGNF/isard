@@ -1,12 +1,12 @@
-//! A 3D tile's content in the GPU's memory: its mesh and points as `isard_graphic_engine::renderer::tiles3d::Tile` draws
+//! A 3D tile's content in the GPU's memory: its mesh and points as `draw::Tile` draws
 //! them, its Gaussian splats sorted and projected by the graphic engine's kernels
 
+use super::draw::Tile;
 use crate::city::tiles3d::content::Mesh;
 use crate::city::tiles3d::metadata::Properties;
 use isard_graphic_engine::renderer::meshes::UploadedMesh;
 use isard_graphic_engine::renderer::meshes::vertices::points::of_points;
 use isard_graphic_engine::renderer::splats::{SplatPiece, prepare_pieces, vertices};
-use isard_graphic_engine::renderer::tiles3d::Tile;
 use isard_graphic_engine::streaming::budgets::Resident;
 use isard_rhi::memory::{Gpu, Image};
 use std::rc::Rc;

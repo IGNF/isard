@@ -310,7 +310,7 @@ impl PointCloudSource {
         Some((key.cube(file.info.as_ref()?), file.units?))
     }
 
-    /// The spacing of the points of node `key` (metres) `levels` below it (`renderer::points::size_level`), and the
+    /// The spacing of the points of node `key` (metres) `levels` below it (`layer::draw::size_level`), and the
     /// latitude of its center; None for a node of no octree
     #[must_use]
     pub fn spacing(&self, key: u64, levels: u32) -> Option<(f64, f64)> {

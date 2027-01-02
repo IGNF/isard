@@ -26,8 +26,8 @@ The option `pointSize` of a 3D Tiles layer's style, which `setStyle` changes aft
 1. its field in `Tiles3dStyle` (`crates/domain/layers/src/city/tiles3d/style.rs`), with its documentation, its default
    for the page (`api(default = "…")`, none here) and for an application (`impl Default`), and the number drawn from it
    (`Tiles3dStyle::drawn`, in the same file);
-2. what draws it: the field of `TileStyle` and its use in `crates/technique/graphic-engine/src/renderer/tiles3d.rs`, then
-   the shader when it needs one;
+2. what draws it: the field of `TileStyle` and its use in `crates/domain/layers/src/city/tiles3d/layer/draw.rs`, then the
+   shader when it needs one;
 3. `bun run api`: it is an option of `addTiles3d` and a field of `setStyle` in TypeScript, in the React component and in
    Python.
 
