@@ -1,9 +1,10 @@
 //! The decoded source images of a raster of another grid (`super::grid::Grid`), kept for the next tiles: neighbouring Web
 //! Mercator tiles are drawn from the same source tiles, each downloaded and decoded once while it is kept, a download
-//! shared by the tiles that wait for it.
+//! shared by the tiles that wait for it. `mosaic` assembles those of a tile, or of a polar cap.
 
-use super::host::{FetchFailure, RasterHost, SourceImage, TileRequest, with_timeouts};
+use super::host::{FetchFailure, Mosaic, RasterHost, SourceImage, TileRequest, with_timeouts};
 use super::kept::Kept;
+use super::reprojection::Plan;
 use std::rc::Rc;
 
 /// Source images a raster of another grid keeps decoded (Lambert-93's are 256 × 256: 256 KB each, 24 MB in
@@ -60,6 +61,48 @@ impl<H: RasterHost> SourceImages<H> {
                 download::<H>(url, size, (blank, colors), request.decoders.clone(), asked),
             )
             .await
+    }
+
+    /// The source tiles of a plan (a tile of another grid, a polar cap) as `request` asks
+    /// (each decoded at the size the plan gives it, a WMS may answer at another) and placed as it says; those missing
+    /// left out, none found: nothing here. The source downloads keep their own timeouts: the tile's answer timeout is
+    /// theirs
+    ///
+    /// # Errors
+    ///
+    /// `FetchFailure::Missing` when none of its source tiles is found, else the failure of one of them
+    pub async fn mosaic(
+        &self,
+        plan: &Plan,
+        blank: &Rc<[(u32, u64)]>,
+        request: &TileRequest<'_, H>,
+    ) -> Result<Mosaic<H::Image>, FetchFailure> {
+        request.responded.set(true);
+        let decoded = futures_util::future::join_all(plan.sources.iter().map(|source| {
+            let size = (source.w.round() as u32, source.h.round() as u32);
+
+            self.image(&source.url, size, blank, request)
+        }))
+        .await;
+        let mut mosaic = Mosaic {
+            sources: Vec::with_capacity(decoded.len()),
+            size: (plan.width as u32, plan.height as u32),
+            mesh: plan.mesh.clone(),
+        };
+
+        for (image, source) in decoded.into_iter().zip(&plan.sources) {
+            match image {
+                // Whole pixels of the mosaic: the plan places its tiles there
+                Ok(image) => mosaic.sources.push((image, (source.x as u32, source.y as u32))),
+                Err(FetchFailure::Missing) => {}
+                Err(error) => return Err(error),
+            }
+        }
+        if mosaic.sources.is_empty() {
+            return Err(FetchFailure::Missing);
+        }
+
+        Ok(mosaic)
     }
 }
 
