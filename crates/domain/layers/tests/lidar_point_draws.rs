@@ -8,8 +8,8 @@ use glam::{DMat4, DVec3};
 use isard_graphic_engine::renderer::draw::PICK_ID_MAX;
 use isard_graphic_engine::renderer::edl::{DepthRange, Shading};
 use isard_graphic_engine::renderer::feature_tables::RAMP_TEXELS;
-use isard_layers::lidar::layer::draw::{CLASSES, NODE_UNIFORMS, PointDraws, PointLook, PointNode, PointsFrame};
-use isard_layers::lidar::style::PointColor;
+use isard_layers::lidar::layer::draw::{CLASSES, NODE_UNIFORMS, PointDraws, PointNode, PointsFrame};
+use isard_layers::lidar::style::{PointColor, PointLook};
 use isard_rhi::memory::{
     ArrayFormat, BlockFormat, BlockFormats, Buffer, BufferUse, Gpu, Image, ImageLevel, Numbers, Object, Read, Table,
     TableFormat, TargetFormat,

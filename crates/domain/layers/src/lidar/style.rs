@@ -4,27 +4,26 @@
 //! `LiDAR HD` code, the default ramp of the altitudes, the textures the engines draw them from (256 RGBA texels each),
 //! and the range of the intensities read from the first points.
 
-use super::layer::draw::PointLook;
 use crate::maplibre_style::color::{css_color, parse_css_color};
 use isard_graphic_engine::renderer::feature_tables::RAMP_TEXELS;
 use isard_graphic_engine::renderer::meshes::vertices::points::{INTENSITY, STRIDE};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 
-// `points.wgsl` reads its number, in this order from 0
+// `points.wgsl` reads these numbers
 /// What the points are colored by
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 #[cfg_attr(isard_api, api(union, rename_all = "lowercase"))]
 pub enum PointColor {
     /// Their own colors (files with colors)
-    Rgb,
+    Rgb = 0,
     /// Their class (`classifications`)
-    Classification,
+    Classification = 1,
     /// Their altitude, on `elevationRamp` over `elevationRange`
-    Elevation,
+    Elevation = 2,
     /// Their intensity, grey over `intensityRange`
-    Intensity,
+    Intensity = 3,
 }
 
 /// How the points are sized
@@ -323,6 +322,23 @@ impl PointStyle {
             range,
         }
     }
+}
+
+/// How the points of a layer look
+#[derive(Clone, Copy, Debug)]
+pub struct PointLook {
+    /// What their color comes from
+    pub color: PointColor,
+    /// CSS pixels: the size, or the smallest with `adaptive`
+    pub size: f64,
+    /// CSS pixels: the largest with `adaptive`
+    pub max_size: f64,
+    /// Sizes following the spacing of the points (from `size` to `max_size`), else fixed at `size`
+    pub adaptive: bool,
+    /// Discs rather than squares
+    pub round: bool,
+    /// The altitudes (metres) or intensities mapped onto the ramp, lowest to highest
+    pub range: [f64; 2],
 }
 
 /// How a class is drawn: its color, and whether it is

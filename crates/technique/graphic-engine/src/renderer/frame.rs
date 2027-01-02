@@ -34,7 +34,7 @@ pub use inputs::{
 
 use super::draw::{self, Draw, DrawList, Material, Mesh, Pass, Resources};
 use super::effects::{EffectDraw, EffectPipeline};
-use super::graph::{self, Drawn, FRAME, Id, Listed, Part, Target, timed_part};
+use super::graph::{Drawn, FRAME, Id, Listed, Part, Target, timed_part};
 use super::picking::{self, LAYERS_PICKED, takes_ordinal, write_pick_views};
 use super::pipelines::{KernelPipelines, MaterialPipelines};
 use super::stencil::StencilUse;
@@ -534,9 +534,7 @@ fn encode_timed_frame<P: Pipelines, V, C: Commands<P>, H: for<'p> HostParts<C::P
     let mut overlay = 0;
 
     for part in &node.parts {
-        let is_overlay = graph::FRAME
-            .iter()
-            .any(|of| of.name == part.node && of.id == graph::Id::Overlays);
+        let is_overlay = FRAME.iter().any(|of| of.name == part.node && of.id == Id::Overlays);
         let mut from = 0;
 
         while let Some(first) = part.lists.get(from) {
@@ -550,7 +548,7 @@ fn encode_timed_frame<P: Pipelines, V, C: Commands<P>, H: for<'p> HostParts<C::P
                 off_camera: node.off_camera,
                 clip: node.clip,
                 target: None,
-                parts: vec![graph::Part {
+                parts: vec![Part {
                     node: part.node,
                     pass: part.pass,
                     lists: part.lists[from..from + run].to_vec(),

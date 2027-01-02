@@ -266,6 +266,27 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
         }
     }
 
+    /// Chooses the tiles the ground draws: the tree brought to the view, its requests made and cancelled
+    fn stream(&mut self, view: &View, loading: &FrameLoading<'_>) {
+        let now = loading.now;
+        let profile = loading.loading;
+
+        self.tiles.set_max_requests(profile.raster_requests);
+        self.keep_destination(loading);
+        // In a flight to the destination kept, in the smooth profile, the levels flown through are skipped
+        self.tiles
+            .fly(profile.skip_levels_in_flight && loading.moving && loading.flight.is_some() && self.around.is_empty());
+
+        // While the camera moves, a tile is asked once wanted a while (foveated loading) in the smooth profile
+        let moving = loading.moving && profile.defer_off_center;
+        let wake = self.tiles.update(view, loading.relief_tops, (moving, now));
+
+        self.ask(now);
+        if let Some(at) = wake {
+            self.wake_at(at, now);
+        }
+    }
+
     /// The destination of a camera flight kept loaded ahead (its tiles chosen once per destination), unless tiles
     /// round a viewshed's observers are kept
     fn keep_destination(&mut self, loading: &FrameLoading<'_>) {
@@ -279,6 +300,24 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
             self.tiles
                 .keep_destination(loading.flight.map(|(_, view)| (view, loading.relief_tops)));
         }
+    }
+
+    /// Asks for a frame at `at` (ms, `host::now`'s clock), unless one is asked for sooner already
+    fn wake_at(&self, at: f64, now: f64) {
+        if at >= self.wake.get() {
+            return;
+        }
+
+        let (wake, redraw) = (self.wake.clone(), self.redraw.clone());
+
+        wake.set(at);
+        H::spawn(async move {
+            H::sleep((at - now).max(0.0)).await;
+            if wake.get().to_bits() == at.to_bits() {
+                wake.set(f64::INFINITY);
+            }
+            redraw();
+        });
     }
 
     /// Makes the requests the tree asks at `now` (ms) and aborts those it cancels
@@ -645,24 +684,6 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
         }
     }
 
-    /// Asks for a frame at `at` (ms, `host::now`'s clock), unless one is asked for sooner already
-    fn wake_at(&self, at: f64, now: f64) {
-        if at >= self.wake.get() {
-            return;
-        }
-
-        let (wake, redraw) = (self.wake.clone(), self.redraw.clone());
-
-        wake.set(at);
-        H::spawn(async move {
-            H::sleep((at - now).max(0.0)).await;
-            if wake.get().to_bits() == at.to_bits() {
-                wake.set(f64::INFINITY);
-            }
-            redraw();
-        });
-    }
-
     /// Loads its tiles from another URL template (another time of a series), or its loader again: the tiles of the pool
     /// drawn until each one's new image replaces it, the requests of the old source given up. What was told of a
     /// server that is down is not told again: the other times of the series come from it too
@@ -756,32 +777,15 @@ impl<H: RasterHost, A: AltitudeSource<H>> RasterLayer<H, A> {
 }
 
 /// A raster as a layer of the map, told apart from the others by what it is (`scene`: the ground composes the raster
-/// layers, the map draws the others one by one). Its tiles count for nothing in the map's budget of tiles (`gpu_bytes`): its pool is
-/// made whole once, and taken off that budget apart (`pool_bytes`)
+/// layers, the map draws the others one by one). Its tiles count for nothing in the map's budget of tiles
+/// (`gpu_bytes`): its pool is made whole once, and taken off that budget apart (`pool_bytes`)
 impl<H: RasterHost, A: AltitudeSource<H>> Layer for RasterLayer<H, A> {
     fn take_results(&mut self, now: f64) {
         self.take_arrivals(now);
     }
 
-    /// Chooses the tiles the ground draws: the tree brought to the view, its requests made and cancelled
     fn stream(&mut self, view: &View, loading: &FrameLoading<'_>) {
-        let now = loading.now;
-        let profile = loading.loading;
-
-        self.tiles.set_max_requests(profile.raster_requests);
-        self.keep_destination(loading);
-        // In a flight to the destination kept, in the smooth profile, the levels flown through are skipped
-        self.tiles
-            .fly(profile.skip_levels_in_flight && loading.moving && loading.flight.is_some() && self.around.is_empty());
-
-        // While the camera moves, a tile is asked once wanted a while (foveated loading) in the smooth profile
-        let moving = loading.moving && profile.defer_off_center;
-        let wake = self.tiles.update(view, loading.relief_tops, (moving, now));
-
-        self.ask(now);
-        if let Some(at) = wake {
-            self.wake_at(at, now);
-        }
+        Self::stream(self, view, loading);
     }
 
     fn upload(&mut self, gpu: &dyn Gpu, loading: &FrameLoading<'_>) {

@@ -150,7 +150,7 @@ pub struct Tiles3dLayer {
     queue: VecDeque<(u32, u64, Box<Mesh>, MeshImages)>,
     /// Its tasks' host, its images' decoder, its clock and its console
     app: Tiles3dHost,
-    /// The frame's draws: the scene's list, the tiles with splats
+    /// The frame's draws: its tiles', and the order of those with splats
     draws: Draws,
     /// Drawn or not (`setTiles3dShown`); hidden, its tiles are kept and loaded all the same: the vector basemap over it
     /// asks which buildings it covers
@@ -291,7 +291,7 @@ impl Tiles3dLayer {
     #[must_use]
     pub fn picked_feature(&self, index: u32) -> Option<(Option<Rc<Properties>>, u32)> {
         self.draws
-            .scene
+            .tiles
             .picked
             .iter()
             .rev()
@@ -696,14 +696,14 @@ impl Tiles3dLayer {
             })
     }
 
-    /// Its tiles' content by their node, as the scene's draws read it
+    /// Its tiles' content by their node, as its draws read it
     fn content(&self, tile: usize) -> Option<&TileContent> {
         self.streaming.content(u32::try_from(tile).ok()?)
     }
 
     /// The splats of the frame's tiles
     fn splats_drawn(&self) -> usize {
-        let tiles: Vec<usize> = self.draws.scene.drawn().map(|(tile, _)| tile).collect();
+        let tiles: Vec<usize> = self.draws.tiles.drawn().map(|(tile, _)| tile).collect();
 
         self.draws
             .splatted
@@ -740,7 +740,7 @@ impl Layer for Tiles3dLayer {
     /// Its list of the frame (`update`'s), its handles its own
     fn lists<'a>(&'a self, scene: &mut FrameScene<'a>, layering: Layering) {
         scene.layers.push(Listed {
-            list: self.draws.scene.list(),
+            list: self.draws.tiles.list(),
             resources: self,
             layering,
         });
@@ -748,7 +748,7 @@ impl Layer for Tiles3dLayer {
 
     /// Its splats' sort and projection
     fn dispatches(&self) -> Option<(&DispatchList, &dyn Dispatched)> {
-        Some((self.draws.scene.dispatches(), self))
+        Some((self.draws.tiles.dispatches(), self))
     }
 
     fn drape(&self) -> Option<u32> {
@@ -760,7 +760,7 @@ impl Layer for Tiles3dLayer {
     }
 
     fn pickable(&self) -> bool {
-        !self.draws.scene.picked.is_empty()
+        !self.draws.tiles.picked.is_empty()
     }
 
     fn repeats_on_world_copies(&self) -> bool {

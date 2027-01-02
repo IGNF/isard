@@ -14,7 +14,7 @@
 //! material and shader.
 
 use super::{DrawnNode, PointCloudLayer};
-use crate::lidar::style::PointColor;
+use crate::lidar::style::PointLook;
 use glam::{DMat4, DVec3};
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, PICK_ID_MAX, Pass, Passes, Span};
 use isard_graphic_engine::renderer::edl::{self, DepthRange, EyeDomeLighting, Shading};
@@ -129,23 +129,6 @@ fn place_node(view: &View, node: &DrawnNode, (spacing, lat): (f64, f64), key: u3
         node: key,
         count: node.points.count,
     }
-}
-
-/// How the points of a layer look
-#[derive(Clone, Copy, Debug)]
-pub struct PointLook {
-    /// What their color comes from
-    pub color: PointColor,
-    /// CSS pixels: the size, or the smallest with `adaptive`
-    pub size: f64,
-    /// CSS pixels: the largest with `adaptive`
-    pub max_size: f64,
-    /// Sizes following the spacing of the points (from `size` to `max_size`), else fixed at `size`
-    pub adaptive: bool,
-    /// Discs rather than squares
-    pub round: bool,
-    /// The altitudes (metres) or intensities mapped onto the ramp, lowest to highest
-    pub range: [f64; 2],
 }
 
 /// A node of points to draw, as numbers the layer works out from its view and the node's anchor
@@ -491,6 +474,7 @@ fn covered_below<C>(tree: &SpatialTree<C>, node: u32, drawn: &impl Fn(u32) -> bo
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::lidar::style::PointColor;
     use isard_graphic_engine::spatial::{Node, REFINE_ADD};
     use isard_map::camera::Camera;
     use isard_rhi::memory::Numbers;

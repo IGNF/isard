@@ -2,8 +2,9 @@
 //!
 //! 1. `request`: a tile's or a tileset's content asked as a task (`task`: natively on the application's threads, in a
 //!    browser on the page's decoding workers, which prepare the images too);
-//! 2. `receive`: what the tasks gave taken in, a tile's images decoded natively by the application's decoder; a tileset
-//!    is read into its tiles' children, a tile's mesh queued;
+//! 2. `receive`, the frame's first step: what the tasks gave taken in (`take_finished_tasks`), a tile's images decoded
+//!    natively by the application's decoder (`tile_arrived`); a tileset is read into its tiles' children
+//!    (`read_tileset`), a tile's mesh queued (`receive_tile`);
 //! 3. `upload_queued`, the frame's upload step: the meshes queued put on the GPU within the frame's budget, each then the
 //!    content of its node (`install`), raised by the geoid where its heights are altitudes.
 
@@ -19,130 +20,6 @@ use isard_map::map::update::FrameLoading;
 use isard_rhi::memory::Gpu;
 
 impl Tiles3dLayer {
-    /// Takes in what arrived: tilesets read into their tiles' children, tiles' contents queued for their upload
-    pub(super) fn receive(&mut self) {
-        let now = self.app.host.now();
-
-        self.take_finished_tasks();
-
-        let arrivals: Vec<_> = self.inbox.borrow_mut().drain(..).collect();
-
-        for (node, id, arrival) in arrivals {
-            self.receive_tile(node, id, arrival, now);
-        }
-    }
-
-    /// A tile's content arrived for request `id`: a tileset read into the tile's children, a mesh queued for its
-    /// upload, a failure asked again after a pause (`now`, ms)
-    fn receive_tile(&mut self, node: u32, id: u32, arrival: Arrival, now: f64) {
-        // Only the answer to the current request of a tile counts (not one that was aborted, then asked again)
-        if self.requests.get(&node).is_none_or(|&request| request != id) {
-            return;
-        }
-        self.requests.remove(&node);
-
-        let key = self.streaming.tree().key(node);
-
-        if matches!(arrival, Arrival::Tileset(..) | Arrival::Mesh(..)) {
-            self.app.host.arrived();
-        }
-
-        match arrival {
-            Arrival::Tileset(json, url) => self.read_tileset(node, key, &json, &url),
-            Arrival::Mesh(mesh, images) => self.queue.push_back((node, key, mesh, images)),
-            Arrival::Failed => self.streaming.failed(node, now),
-        }
-    }
-
-    /// Tells the host what of its tileset or of its tiles failed, at each failure: the host tells a few of them
-    /// (`LayerFailures`)
-    fn tell_failure(&self, why: &str) {
-        self.app
-            .host
-            .failed(&format!("3D Tiles {}: {why}", self.url), &self.url);
-    }
-
-    /// Reads the tileset (or implicit subtree) of tile `key` (node `node`), downloaded from `url`, into its children;
-    /// one that cannot be read, which is told, leaves the tile without children, or with
-    /// those it has already, without a content then
-    fn read_tileset(&mut self, node: u32, key: u64, json: &[u8], url: &str) {
-        let children = self.source.read(key, json, url).unwrap_or_else(|e| {
-            self.tell_failure(&e);
-
-            Vec::new()
-        });
-
-        // The tree would ignore other children for a tile that has some, and ask for its content again without end
-        if children.is_empty() && !self.streaming.tree().children(node).is_empty() {
-            self.streaming.missing(node);
-
-            return;
-        }
-
-        self.streaming.children_loaded(node, &self.source, &children);
-    }
-
-    /// Uploads the queued meshes in arrival order for the frame's budget at most (at least one), their images with them;
-    /// those of tiles no longer loading are let go
-    pub(super) fn upload_queued(&mut self, gpu: &dyn Gpu, loading: &FrameLoading<'_>) {
-        let mut uploaded = 0;
-
-        while uploaded == 0 || self.app.host.now() < loading.uploads_until {
-            let Some((node, key, mesh, images)) = self.queue.pop_front() else {
-                break;
-            };
-
-            uploaded += 1;
-            // Cancelled meanwhile, its node maybe another tile's since
-            if !self.streaming.awaits(node) || self.streaming.tree().key(node) != key {
-                continue;
-            }
-
-            let host = &self.app.host;
-            let images = upload_images(gpu, images, self.compress_textures, |e| {
-                host.warn(&format!("3D Tiles: a texture not read: {e}"));
-            });
-
-            let content = tile_content(gpu, &mesh, images, loading.number, |e| {
-                host.warn(&format!("3D Tiles {}: splats not drawn: {e}", self.url));
-            });
-
-            self.install(node, content);
-        }
-    }
-
-    /// A tile's mesh uploaded (raised by the geoid if the layer's heights are altitudes) becomes the content of its
-    /// node, its splats counted against the layer's budget of them
-    fn install(&mut self, node: u32, mut gpu: TileContent) {
-        if self.geoid {
-            // Altitudes, not heights above the ellipsoid: the tile raised by the geoid under its anchor
-            let geodetic = isard_geodesy::body::from_ecef(gpu.tile.mesh.anchor);
-            let (lon, lat) = (geodetic.x, geodetic.y);
-
-            gpu.tile.mesh.anchor =
-                isard_geodesy::body::to_ecef(lon, lat, geodetic.z + isard_geodesy::geoid::height(lon, lat));
-        }
-
-        let splats = gpu.splats();
-
-        if splats > 0 {
-            self.streaming.weigh(node, splats);
-            self.streaming.policy.max_weight = SPLAT_BUDGET;
-        }
-
-        let bytes = gpu.bytes();
-
-        // No longer waited for: freed with the frame's
-        if let Err(gpu) = self.streaming.loaded(node, gpu, bytes) {
-            self.released.push(gpu);
-        }
-    }
-
-    /// Stops a tile's download: its task cancelled
-    pub(super) fn abort(&mut self, id: u32) {
-        self.app.tasks.borrow_mut().cancel(id);
-    }
-
     /// Starts the task of tile `key`'s content for node `node` (`isard_graphic_engine::streaming::Load`), a tileset or
     /// a tile: the task tells by its bytes; `urgent`: with a high fetch priority (else low). A map without a host for
     /// them (natively threads, in a browser the page's decoding workers) leaves it unloaded, said once for the root
@@ -182,6 +59,24 @@ impl Tiles3dLayer {
                 }
                 self.streaming.missing(node);
             }
+        }
+    }
+
+    /// Stops a tile's download: its task cancelled
+    pub(super) fn abort(&mut self, id: u32) {
+        self.app.tasks.borrow_mut().cancel(id);
+    }
+
+    /// Takes in what arrived: tilesets read into their tiles' children, tiles' contents queued for their upload
+    pub(super) fn receive(&mut self) {
+        let now = self.app.host.now();
+
+        self.take_finished_tasks();
+
+        let arrivals: Vec<_> = self.inbox.borrow_mut().drain(..).collect();
+
+        for (node, id, arrival) in arrivals {
+            self.receive_tile(node, id, arrival, now);
         }
     }
 
@@ -259,6 +154,112 @@ impl Tiles3dLayer {
                 );
             }
             _ => self.inbox.borrow_mut().push((node, id, Arrival::Mesh(mesh, prepared))),
+        }
+    }
+
+    /// A tile's content arrived for request `id`: a tileset read into the tile's children, a mesh queued for its
+    /// upload, a failure asked again after a pause (`now`, ms)
+    fn receive_tile(&mut self, node: u32, id: u32, arrival: Arrival, now: f64) {
+        // Only the answer to the current request of a tile counts (not one that was aborted, then asked again)
+        if self.requests.get(&node).is_none_or(|&request| request != id) {
+            return;
+        }
+        self.requests.remove(&node);
+
+        let key = self.streaming.tree().key(node);
+
+        if matches!(arrival, Arrival::Tileset(..) | Arrival::Mesh(..)) {
+            self.app.host.arrived();
+        }
+
+        match arrival {
+            Arrival::Tileset(json, url) => self.read_tileset(node, key, &json, &url),
+            Arrival::Mesh(mesh, images) => self.queue.push_back((node, key, mesh, images)),
+            Arrival::Failed => self.streaming.failed(node, now),
+        }
+    }
+
+    /// Reads the tileset (or implicit subtree) of tile `key` (node `node`), downloaded from `url`, into its children;
+    /// one that cannot be read, which is told, leaves the tile without children, or with
+    /// those it has already, without a content then
+    fn read_tileset(&mut self, node: u32, key: u64, json: &[u8], url: &str) {
+        let children = self.source.read(key, json, url).unwrap_or_else(|e| {
+            self.tell_failure(&e);
+
+            Vec::new()
+        });
+
+        // The tree would ignore other children for a tile that has some, and ask for its content again without end
+        if children.is_empty() && !self.streaming.tree().children(node).is_empty() {
+            self.streaming.missing(node);
+
+            return;
+        }
+
+        self.streaming.children_loaded(node, &self.source, &children);
+    }
+
+    /// Tells the host what of its tileset or of its tiles failed, at each failure: the host tells a few of them
+    /// (`LayerFailures`)
+    fn tell_failure(&self, why: &str) {
+        self.app
+            .host
+            .failed(&format!("3D Tiles {}: {why}", self.url), &self.url);
+    }
+
+    /// Uploads the queued meshes in arrival order for the frame's budget at most (at least one), their images with them;
+    /// those of tiles no longer loading are let go
+    pub(super) fn upload_queued(&mut self, gpu: &dyn Gpu, loading: &FrameLoading<'_>) {
+        let mut uploaded = 0;
+
+        while uploaded == 0 || self.app.host.now() < loading.uploads_until {
+            let Some((node, key, mesh, images)) = self.queue.pop_front() else {
+                break;
+            };
+
+            uploaded += 1;
+            // Cancelled meanwhile, its node maybe another tile's since
+            if !self.streaming.awaits(node) || self.streaming.tree().key(node) != key {
+                continue;
+            }
+
+            let host = &self.app.host;
+            let images = upload_images(gpu, images, self.compress_textures, |e| {
+                host.warn(&format!("3D Tiles: a texture not read: {e}"));
+            });
+
+            let content = tile_content(gpu, &mesh, images, loading.number, |e| {
+                host.warn(&format!("3D Tiles {}: splats not drawn: {e}", self.url));
+            });
+
+            self.install(node, content);
+        }
+    }
+
+    /// A tile's mesh uploaded (raised by the geoid if the layer's heights are altitudes) becomes the content of its
+    /// node, its splats counted against the layer's budget of them
+    fn install(&mut self, node: u32, mut gpu: TileContent) {
+        if self.geoid {
+            // Altitudes, not heights above the ellipsoid: the tile raised by the geoid under its anchor
+            let geodetic = isard_geodesy::body::from_ecef(gpu.tile.mesh.anchor);
+            let (lon, lat) = (geodetic.x, geodetic.y);
+
+            gpu.tile.mesh.anchor =
+                isard_geodesy::body::to_ecef(lon, lat, geodetic.z + isard_geodesy::geoid::height(lon, lat));
+        }
+
+        let splats = gpu.splats();
+
+        if splats > 0 {
+            self.streaming.weigh(node, splats);
+            self.streaming.policy.max_weight = SPLAT_BUDGET;
+        }
+
+        let bytes = gpu.bytes();
+
+        // No longer waited for: freed with the frame's
+        if let Err(gpu) = self.streaming.loaded(node, gpu, bytes) {
+            self.released.push(gpu);
         }
     }
 }
