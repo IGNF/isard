@@ -31,7 +31,7 @@ JSON (`js::json_of`, then the struct's `from_json`). Two hand-written files, thr
 1. **The style's file**: the field with its doc; `#[cfg_attr(isard_api, api(default = "…"))]`, the TypeScript literal of
    its default, and the same value in `impl Default` (left out of both when undefined says something: a color); its
    number, with its bounds, where the style is made into what is drawn (`Tiles3dStyle::drawn`, `PointCloudStyle::points`).
-2. **What uses it**: the field of the drawn style (`TileStyle` in `graphic-engine`'s `renderer/tiles3d.rs`) and the code
+2. **What uses it**: the field of the drawn style (`TileStyle` in `city/tiles3d/layer/draw.rs`) and the code
    reading it; then the shader.
 3. `bun run api`, and a unit test of the value read and of the value refused, in the style's file.
 

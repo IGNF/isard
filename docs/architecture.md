@@ -378,7 +378,7 @@ buffer, mapped asynchronously (`map_async`) and read a frame or two later, so th
    aborts its download.
 4. The page hands them to the engine (`engine.taskArrived('tiles3d', request, words, images, true)`), which asks for a frame (`redraw`).
 5. On the next frame, the layer first sorts what arrived (`Tiles3dLayer::receive`,
-   `crates/domain/layers/src/city/tiles3d/layer/load.rs`, called by its `take_results`). The frame's upload step then calls
+   `crates/domain/layers/src/city/tiles3d/layer/requests.rs`, called by its `take_results`). The frame's upload step then calls
    the layer's `upload`, which sends the tiles to the GPU within the frame's budget (`upload_queued`, same file; those left
    wait for the next frame). The layer's `update` lists the draws; `render()` returns true while
    tiles are still loading, and once none is, the map sends `idle`.

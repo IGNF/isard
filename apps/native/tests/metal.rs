@@ -32,9 +32,6 @@ use isard_graphic_engine::renderer::projections::projectors::{ProjectorImage, SI
 use isard_graphic_engine::renderer::projections::quads::QuadImage;
 use isard_graphic_engine::renderer::shadows::{Shadows, Sun};
 use isard_graphic_engine::renderer::tiles::{ReadyTile, UploadedTile};
-use isard_graphic_engine::renderer::tiles3d::{
-    DrapeLook, FINEST, Look as TileLook, Ordered, SplatsInto, Tile, TileDraws, TileStyle, TilesFrame,
-};
 use isard_graphic_engine::renderer::view::Clip;
 use isard_graphic_engine::scene::polylines::Polylines;
 use isard_graphic_engine::scene::shapes::Polygons;
@@ -44,7 +41,11 @@ use isard_layers::city::extrusion::ExtrusionLayer;
 use isard_layers::city::extrusion::Roofs;
 use isard_layers::city::models::layer::HeldModels;
 use isard_layers::city::models::{Instance, ModelLayer};
-use isard_layers::city::tiles3d::layer::{tile_drape, tile_mesh, tile_place};
+use isard_layers::city::tiles3d::layer::draw::{
+    DrapeLook, FINEST, Look as TileLook, Ordered, SplatsInto, Tile, TileDraws, TileStyle, TilesFrame, tile_drape,
+    tile_place,
+};
+use isard_layers::city::tiles3d::layer::tile_mesh;
 use isard_layers::city::volumes::VolumeLayer;
 use isard_layers::custom::CustomLayer;
 use isard_layers::feature_layers::circles::CircleLayer;
@@ -2392,7 +2393,7 @@ fn model_picture(file: &str, name: &str, clipped: Option<&str>) {
 }
 
 /// `tests/wgpu.rs`'s `tiles3d`: a tileset of one tile (the models' file, decoded with its tile's transform), drawn from
-/// the scene's 3D Tiles draws (`isard_graphic_engine::renderer::tiles3d`), its mesh made as `tests/wgpu.rs`'s layer makes it
+/// the layer's 3D Tiles draws (`isard_layers::city::tiles3d::layer::draw`), its mesh made as `tests/wgpu.rs`'s layer makes it
 #[test]
 fn tiles3d() {
     tileset_picture("tiles3d", false, false);
@@ -2572,7 +2573,7 @@ fn tiles3d_ktx2() {
 }
 
 /// `tests/wgpu.rs`'s `tiles3d_features`: the instanced tile of the 3D Tiles samples, its features colored as an
-/// application's function gives them (`isard_graphic_engine::renderer::tiles3d::Tile::color_features`), every fifth hidden
+/// application's function gives them (`isard_layers::city::tiles3d::layer::draw::Tile::color_features`), every fifth hidden
 #[test]
 fn tiles3d_features() {
     let Some(renderer) = Renderer::new() else {
@@ -2762,10 +2763,10 @@ fn splats_picture(name: &str, clip: Option<&[f64; 7]>) {
     compare_nodes(&renderer, &walk(&scene, &targets), name);
 }
 
-/// A point cloud's draws (`isard_graphic_engine::renderer::points`) and its nodes' points by number, as the renderer
+/// A point cloud's draws (`isard_layers::lidar::layer::draw`) and its nodes' points by number, as the renderer
 /// reads them
 struct Cloud<'a> {
-    draws: &'a isard_graphic_engine::renderer::points::PointDraws,
+    draws: &'a isard_layers::lidar::layer::draw::PointDraws,
     nodes: &'a [(isard_rhi::memory::Buffer, u32)],
 }
 
@@ -2838,9 +2839,9 @@ fn copc_edl() {
 /// grey) if any, as the layer looks it (`PointStyle::look`), cut by `clip` (`clip_box`'s numbers, above the
 /// ellipsoid) if any, compared with wgpu's picture `name`
 fn copc_picture(name: &str, style: Option<&str>, clip: Option<&[f64; 7]>) {
-    use isard_graphic_engine::renderer::points::{PointDraws, PointNode, PointsFrame};
     use isard_layers::lidar::copc::{Copc, Head, Key, parse_page};
     use isard_layers::lidar::frame::{Units, geodetic, node_grid};
+    use isard_layers::lidar::layer::draw::{PointDraws, PointNode, PointsFrame};
     use isard_layers::lidar::style::PointCloudStyle;
 
     let Some(renderer) = Renderer::new() else {

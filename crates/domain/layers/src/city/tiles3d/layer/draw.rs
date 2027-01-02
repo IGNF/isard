@@ -1,23 +1,40 @@
-//! The drawing half of a 3D Tiles layer, without a GPU: the tiles of the frame in the order they are drawn (the finest
-//! ones selected, then the stand-ins of those still loading, each by its level: `Stencil::Level`), a slot of uniforms
-//! a tile (its matrix worked out in f64 about its anchor, its drape, its handles in the picking pass), the layer's
-//! uniforms, and the draw list of their meshes, their points, then their Gaussian splats (`list_splats`: their sort and
-//! projection dispatched, `splats`). What a tile holds once loaded is a `meshes::UploadedMesh` (its vertices quantized
-//! in the tile's box), its features' colors and its splats (`Tile`).
+//! What a 3D Tiles layer draws in a frame, from the tiles selected to the list any backend draws, read in this order:
 //!
-//! Technique level: it knows no camera, no tileset and no raster. The layer gives each tile's place as numbers
-//! (`TilePlace`: its matrices, its anchor's up and height), its drape's page table as values (`TileDrape`) and the
-//! frame as numbers (`TilesFrame`); the tree, the selection and the loading are the layer's.
+//! 1. `update_drapes`: the page table of each tile drawn, when a raster is draped on the layer;
+//! 2. `prepare_draws`, the frame's step: the tiles in the order they are drawn (the finest ones selected, then the
+//!    stand-ins of those still loading, each by its level: `Stencil::Level`), each placed from the view (`tile_place`,
+//!    its matrices worked out in f64 about its anchor) with its drape (`tile_drape`);
+//! 3. `TileDraws::prepare`: a slot of uniforms a tile (its matrix, its drape, its handles in the picking pass), the
+//!    layer's uniforms, then the draw list of the tiles' meshes and of their points;
+//! 4. `sort_splats`, then `TileDraws::list_splats`: the tiles with Gaussian splats put in order, the farthest first, the
+//!    splats' sort and projection dispatched, their draws listed;
+//! 5. `Resources` and `Dispatched`: what each draw and each dispatch binds, once the list is drawn.
+//!
+//! What a tile holds once loaded is a `Tile`: a `meshes::UploadedMesh` (its vertices quantized in the tile's box), its
+//! features' colors and its splats. The materials, the shaders and the splats' kernels are the graphic engine's.
 
-use super::compute::{Dispatch, DispatchList, KERNEL_GROUPS, Kernel, workgroups_of};
-use super::draw::{Bindings, Draw, DrawList, Material, Mesh, Pass, Passes, Span};
-use super::material::ModelPart;
-use super::meshes::UploadedMesh;
-use super::meshes::vertices::Quantization;
-use super::refusal::Refusal;
-use super::splats::{BINS, SplatPiece};
+use super::Tiles3dLayer;
+use crate::Frame;
 use glam::{DMat4, DVec3};
+use isard_geodesy::body as geodesy;
+use isard_graphic_engine::renderer::compute::{
+    Dispatch, DispatchList, Dispatched, KERNEL_GROUPS, Kernel, workgroups_of,
+};
+use isard_graphic_engine::renderer::draw::{
+    Bindings, Draw, DrawList, Material, Mesh, PICK_ID_MAX, Pass, Passes, Resources, Span,
+};
+use isard_graphic_engine::renderer::graph::Target;
+use isard_graphic_engine::renderer::material::ModelPart;
+use isard_graphic_engine::renderer::meshes::UploadedMesh;
+use isard_graphic_engine::renderer::meshes::vertices::Quantization;
+use isard_graphic_engine::renderer::overlay::{DRAPE_MARGIN, Drape, DrapeStyle};
+use isard_graphic_engine::renderer::pages::{SourcePages, drape_rows};
+use isard_graphic_engine::renderer::refusal::Refusal;
+use isard_graphic_engine::renderer::splats::{BINS, SplatPiece, splat_order};
+use isard_graphic_engine::renderer::view::{clip_matrix, matrix};
+use isard_map::camera::View;
 use isard_rhi::memory::{Buffer, BufferUse, Gpu, Group, Handle, Image, Object, Table, TableFormat, TargetFormat};
+use std::collections::HashSet;
 
 /// Bytes between the slots of the tiles' uniforms (WebGPU's offset alignment)
 pub const SLOT: usize = isard_rhi::memory::UNIFORM_SLOT as usize;
@@ -25,6 +42,229 @@ pub const SLOT: usize = isard_rhi::memory::UNIFORM_SLOT as usize;
 pub const FINEST: u8 = 255;
 /// The highest level of a stand-in
 pub const BACKFILL_MAX: u8 = 254;
+
+/// The layer's draws: the scene's list of its meshes and points, the tiles with splats
+#[derive(Default)]
+pub(super) struct Draws {
+    /// The tiles of the frame, their uniforms and the list of their meshes and points
+    pub(super) scene: TileDraws,
+    /// The draws (their place in the frame's tiles) of the tiles with splats, the farthest first
+    pub(super) splatted: Vec<usize>,
+}
+
+impl Tiles3dLayer {
+    /// The drape's page table of each tile drawn (and of its stand-ins) over its bounding sphere's square, updated as
+    /// the raster's tiles come (`Drape::update`); the tables of the tiles no longer drawn dropped, all of them without
+    /// a drape. A table a tile: one over the layer's view would take a coarser level past its cells, the finest tiles
+    /// of an ortho left out
+    pub(super) fn update_drapes(&mut self, gpu: &dyn Gpu, source: Option<SourcePages>) {
+        let drawn: HashSet<usize> = source
+            .map(|_| {
+                self.draw
+                    .iter()
+                    .chain(&self.backfill)
+                    .copied()
+                    .chain(self.fades.leaving())
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        for (tile, slot) in self.tables.iter_mut().enumerate() {
+            if !drawn.contains(&tile) {
+                *slot = None;
+            }
+        }
+
+        let Some(source) = source else {
+            return;
+        };
+
+        for &tile in &drawn {
+            let volume = self.source.volume(self.streaming.tree().key(tile as u32));
+            let center = isard_geodesy::crs::mercator(volume.center.x, volume.center.y);
+            // The sphere's radius in Mercator units at its latitude
+            let radius = volume.radius
+                / (std::f64::consts::TAU * geodesy::Body::EARTH.radius * volume.center.y.to_radians().cos().max(1e-6))
+                + DRAPE_MARGIN;
+
+            if self.tables.len() <= tile {
+                self.tables.resize_with(tile + 1, || None);
+            }
+            self.tables[tile].get_or_insert_with(Drape::default).update(
+                gpu,
+                (center - radius, center + radius),
+                source,
+            );
+        }
+    }
+
+    /// The tiles of the frame to draw (the selected ones, then their stand-ins), their uniforms written and their
+    /// draws listed by the scene, their splats sorted; `drape`: the raster draped on the layer
+    pub(super) fn prepare_draws(&mut self, frame: &Frame<'_>, drape: Option<(SourcePages, DrapeStyle)>) {
+        let mut draws = std::mem::take(&mut self.draws);
+        let level = |i: usize| {
+            let depth = self.source.depth(self.streaming.tree().key(i as u32));
+            let depth = (depth + 1).min(u32::from(BACKFILL_MAX));
+
+            (i, u8::try_from(depth).unwrap_or(BACKFILL_MAX))
+        };
+        let view = frame.view;
+        // The stand-ins, then the tiles fading out, drawn as stand-ins too: only where the tiles replacing them (drawn
+        // before) are not drawn yet
+        let levels = self.backfill.iter().map(|&i| level(i));
+        let order = self
+            .draw
+            .iter()
+            .map(|&i| (i, FINEST))
+            .chain(levels)
+            .chain(self.fades.leaving().map(level))
+            .filter_map(|(tile, reference)| {
+                let mesh = self.content(tile)?;
+
+                let table = drape.and_then(|_| self.tables.get(tile)?.as_ref());
+                let anchor = mesh.tile.mesh.anchor;
+
+                Some(Ordered {
+                    tile,
+                    reference,
+                    content: &mesh.tile,
+                    fade: self.fades.weight(tile),
+                    place: tile_place(view, anchor),
+                    drape: table.and_then(|table| tile_drape(table, anchor)),
+                    page: table.and_then(Drape::texture).map(Table::object),
+                })
+            });
+        let look = Look {
+            style: self.style,
+            facades: self.facades,
+            colored: self.feature_colors.is_some() || self.feature_time.is_some(),
+            drape: drape.map(|(source, style)| DrapeLook {
+                strength: style.strength(source, self.style.opacity),
+                all_faces: style.all_faces,
+                pool: source.pool.image().object(),
+            }),
+        };
+        let tiles_frame = TilesFrame {
+            size: frame.camera.size,
+            pixel_ratio: frame.pixel_ratio,
+            night: frame.night,
+        };
+
+        draws.scene.prepare((frame.gpu, &tiles_frame), order, &look);
+        self.sort_splats(frame, &mut draws);
+
+        // The scene's splats sorted and projected by the kernels, drawn off the frame's pass, single-sampled, hidden by
+        // the scene's depth, then laid over the frame (`SplatsInto::Alone`); in the frame without the scene's depth
+        let tiles: Vec<usize> = draws.scene.drawn().map(|(tile, _)| tile).collect();
+        let camera = frame.camera;
+        let size = (
+            (camera.size.0 * frame.pixel_ratio).round() as u32,
+            (camera.size.1 * frame.pixel_ratio).round() as u32,
+        );
+        let into = frame
+            .images
+            .scene_depth
+            .map_or(SplatsInto::Frame, |depth| SplatsInto::Alone { size, depth });
+
+        draws.scene.list_splats(frame.gpu, (&draws.splatted, into), |k| {
+            self.content(*tiles.get(k)?).map(|mesh| &mesh.tile)
+        });
+        if let Some(error) = draws.scene.refusal() {
+            self.app.host.warn(&format!(
+                "isard: 3D Tiles' splats drawn in the frame's own pass: {error}"
+            ));
+        }
+        self.draws = draws;
+    }
+
+    /// The tiles with splats, the farthest first; those the view turned from sorted again on the GPU (as many as there
+    /// are)
+    fn sort_splats(&mut self, frame: &Frame<'_>, draws: &mut Draws) {
+        let tiles: Vec<usize> = draws.scene.drawn().map(|(tile, _)| tile).collect();
+        // The tiles with splats, the farthest first, each with the view's direction in its frame (the scene's order)
+        let view = frame.view;
+        let by_depth = splat_order(tiles.iter().enumerate().filter_map(|(k, &tile)| {
+            let mesh = self.content(tile)?;
+
+            mesh.has_splats()
+                .then(|| (k, view.view_proj * view.ecef_matrix(mesh.tile.mesh.anchor)))
+        }));
+
+        for &(k, direction) in &by_depth {
+            let Some(mesh) = tiles.get(k).and_then(|&tile| self.streaming.content_mut(tile as u32)) else {
+                continue;
+            };
+
+            mesh.prepare_splats(frame.gpu, direction);
+        }
+
+        draws.splatted.clear();
+        draws.splatted.extend(by_depth.into_iter().map(|(k, _)| k));
+    }
+}
+
+/// Its draws as the scene lists them, its tiles' content by their index in the tree
+impl Resources for Tiles3dLayer {
+    fn mesh(&self, draw: &Draw) -> Option<Mesh<'_>> {
+        self.draws
+            .scene
+            .mesh(draw, |tile| self.content(tile).map(|content| &content.tile))
+    }
+
+    fn bindings(&self, draw: &Draw) -> Option<Bindings<'_>> {
+        self.draws
+            .scene
+            .bindings(draw, |tile| self.content(tile).map(|content| &content.tile))
+    }
+
+    fn offscreen(&self, _: &DrawList) -> Option<Target<'_>> {
+        self.draws.scene.target()
+    }
+}
+
+/// The groups of the scene's dispatches: its splats' sort and projection
+impl Dispatched for Tiles3dLayer {
+    fn groups(&self, dispatch: &Dispatch) -> Option<[Group<'_>; KERNEL_GROUPS]> {
+        let scene = &self.draws.scene;
+
+        scene.dispatch_groups(dispatch, &self.content(scene.dispatch_tile(dispatch)?)?.tile)
+    }
+}
+
+/// Where a tile about `anchor` (ECEF) is drawn from in `view`: its matrices worked out in f64, its anchor's up and
+/// height over the ellipsoid
+#[must_use]
+pub fn tile_place(view: &View, anchor: DVec3) -> TilePlace {
+    let local = view.ecef_matrix(anchor);
+    let geodetic = geodesy::from_ecef(anchor);
+    let [_, _, up] = geodesy::enu(geodetic.x, geodetic.y);
+
+    TilePlace {
+        to_clip: view.view_proj * local,
+        local,
+        up,
+        height: geodetic.z,
+    }
+}
+
+/// The drape of a tile about `anchor` from its page table, once built
+#[must_use]
+pub fn tile_drape(table: &Drape, anchor: DVec3) -> Option<TileDrape> {
+    let (first, level) = table.table()?;
+
+    Some(TileDrape {
+        first,
+        level,
+        rows: drape_rows(
+            |p| {
+                let g = geodesy::from_ecef(p);
+
+                table.cells(isard_geodesy::crs::mercator(g.x, g.y))
+            },
+            anchor,
+        ),
+    })
+}
 
 /// A tile's uniforms (`tiles3d.wgsl`'s `Tile`)
 #[repr(C)]
@@ -334,11 +574,11 @@ impl TileDraws {
             let handles = mesh.feature_count.max(1);
             let place = &ordered.place;
             // Past the last number: a tile hiding what is behind it, not picked
-            let numbered = base.saturating_add(handles) < super::draw::PICK_ID_MAX;
-            let first = if numbered { base } else { super::draw::PICK_ID_MAX };
+            let numbered = base.saturating_add(handles) < PICK_ID_MAX;
+            let first = if numbered { base } else { PICK_ID_MAX };
             let uniforms = TileUniforms {
-                matrix: super::view::clip_matrix(&place.to_clip),
-                local: super::view::matrix(&place.local),
+                matrix: clip_matrix(&place.to_clip),
+                local: matrix(&place.local),
                 frame: tile_frame(place, ordered.tile, ordered.drape.as_ref()),
                 own: [
                     if by_feature { 1.0 } else { 0.0 },
@@ -434,7 +674,7 @@ impl TileDraws {
                 let primitive = tile.mesh.primitives.get(draw.bindings.0 as usize)?;
                 let texture = primitive.texture.and_then(|t| tile.mesh.textures.get(t));
 
-                Group::tables(&[texture.map(isard_rhi::memory::Image::object)]).wrapped(primitive.wrap)
+                Group::tables(&[texture.map(Image::object)]).wrapped(primitive.wrap)
             }
             _ => Group::tables(&[]),
         };
@@ -466,10 +706,8 @@ impl TileDraws {
     /// The splats' own target off the frame, while they are drawn alone (`SplatsInto::Alone`): what the frame graph's
     /// off-frame node draws into (`Resources::offscreen`)
     #[must_use]
-    pub fn target(&self) -> Option<super::graph::Target<'_>> {
-        self.alone
-            .as_ref()
-            .map(|(color, _)| super::graph::Target::new(vec![color], None))
+    pub fn target(&self) -> Option<Target<'_>> {
+        self.alone.as_ref().map(|(color, _)| Target::new(vec![color], None))
     }
 
     /// The mesh of a draw of the list, `content` giving the tiles by their index in the tree: of its tile's content
@@ -733,13 +971,13 @@ impl TileDraws {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::renderer::meshes::ReadyPrimitive;
-    use crate::renderer::meshes::vertices::QUANTIZED_STRIDE;
+    use isard_graphic_engine::renderer::meshes::ReadyPrimitive;
+    use isard_graphic_engine::renderer::meshes::vertices::{QUANTIZED_STRIDE, points};
     use isard_rhi::memory::{Numbers, Wrap};
 
     /// A tile of `counts` primitives (indices each, none: an empty one), with features or not, and `points`
     fn tile(gpu: &Numbers, counts: &[u32], featured: bool, points: usize) -> Tile {
-        let mut mesh = UploadedMesh::new(glam::DVec3::ZERO);
+        let mut mesh = UploadedMesh::new(DVec3::ZERO);
 
         for &count in counts {
             let indices = vec![0u8; count as usize * 2];
@@ -760,10 +998,7 @@ mod tests {
                 },
             );
         }
-        mesh.add_points(
-            gpu,
-            &vec![0; points * crate::renderer::meshes::vertices::points::STRIDE],
-        );
+        mesh.add_points(gpu, &vec![0; points * points::STRIDE]);
 
         Tile::new(mesh)
     }
@@ -779,7 +1014,7 @@ mod tests {
         assert_eq!(tile.vertices().buffers[0].stride as usize, QUANTIZED_STRIDE);
         assert_eq!(
             Material::TilePoints.vertices().buffers[0].stride as usize,
-            crate::renderer::meshes::vertices::points::STRIDE
+            points::STRIDE
         );
     }
 
@@ -833,7 +1068,7 @@ mod tests {
     #[test]
     fn a_tile_s_image_wraps_as_its_primitive_says() {
         let gpu = Numbers::default();
-        let mut mesh = UploadedMesh::new(glam::DVec3::ZERO);
+        let mut mesh = UploadedMesh::new(DVec3::ZERO);
         let texture = mesh.add_texture(gpu.image(&[255; 4], (1, 1), true).unwrap(), 4);
         let wrap = [Wrap::Repeat, Wrap::Mirror];
 

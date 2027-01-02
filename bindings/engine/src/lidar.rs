@@ -1,5 +1,5 @@
 //! Point cloud layer on wgpu: the map's (`isard_layers::lidar::layer`: its files and
-//! nodes streamed, loaded and uploaded, its draws listed for the graphic engine's `renderer::points` and `edl`), drawn
+//! nodes streamed, loaded and uploaded, its draws listed), drawn
 //! here by the renderer's walk like every list; a point picked read back from its node's wgpu buffer.
 //!
 //! - `bindings`: the JavaScript API, and the same natively
