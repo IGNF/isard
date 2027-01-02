@@ -81,7 +81,7 @@ setFacades(facades: boolean): void {
 
 ## Common mistakes
 
-- The setter forgets the copy: the getter and a `create` after a GPU loss return the old value.
+- The setter forgets the copy: the getter and the layer sent again after a GPU loss return the old value.
 - The setter computes (evaluates an expression, walks features): that computation goes in a pure function, or in the
   worker.
 - A setter without its getter.
