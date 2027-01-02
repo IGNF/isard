@@ -5,7 +5,8 @@
 use crate::engine::Engine;
 use isard_data::grids::Grid;
 use isard_layers::fields::task::{self, GridsTask};
-use isard_system::{HostedTasks, Output, next_task_id};
+use isard_system::web::tasks::{TaskHost, WebTasks};
+use isard_system::{HostedTasks, next_task_id};
 use js_sys::{Array, Float32Array, Function, Object, Promise, Reflect, Uint8Array};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -15,7 +16,7 @@ use wasm_bindgen::prelude::*;
 /// The files being read into grids: their tasks, and the promise each resolves
 #[derive(Default)]
 pub(crate) struct GridReads {
-    pub(crate) tasks: HostedTasks,
+    tasks: HostedTasks,
     /// Each task's `resolve` and `reject`
     waiting: HashMap<u32, (Function, Function)>,
 }
@@ -74,10 +75,21 @@ impl Engine {
 }
 
 impl GridReads {
-    /// The promise of task `id` resolved with its grids (`output`), or rejected
-    pub(crate) fn settle(&mut self, id: u32, output: Output) {
-        self.tasks.arrived(id, output);
+    /// Where the files are read: the page's task host. Each promise is settled as its result arrives, not at a frame
+    pub(crate) fn set_host(reads: &Rc<RefCell<Self>>, host: &TaskHost) {
+        // Weak: the callback is held by the tasks these reads hold
+        let settled = Rc::downgrade(reads);
+        let tasks = WebTasks::answered(host.clone(), "grids", move |id, _| {
+            if let Some(reads) = settled.upgrade() {
+                reads.borrow_mut().settle(id);
+            }
+        });
 
+        reads.borrow_mut().tasks.set_host(Box::new(tasks));
+    }
+
+    /// The promise of task `id`, finished, resolved with its grids or rejected
+    fn settle(&mut self, id: u32) {
         let (Some(output), Some((resolve, reject))) = (self.tasks.take(id), self.waiting.remove(&id)) else {
             return;
         };

@@ -95,7 +95,9 @@ clouds' nodes, the model files, the files of grids, the street wind's squares) r
 (`isard_system::web::tasks::WebTasks`), and a task (`crates/domain/layers/src/city/tiles3d/task.rs` for a 3D Tiles
 content) runs on the SDK's task workers through the module of its name (`bindings/tiles3d`, `bindings/points`), or on
 the page without them (`src/decoding/task-pool.ts` then loads `decoder.page.js`, a file beside the workers, with the
-first task), and comes back by `taskArrived` or `taskFailed`. The raster tiles whose edges are read go through the
+first task). Its result comes back through the callback the host was given with the task, into an inbox the layer reads
+at the next frame, as from the native threads; a model file's alone comes back by `taskArrived` or `taskFailed` (an IFC
+file gives several). The raster tiles whose edges are read go through the
 loader the page hands the engine, `setTileLoader`, which the engine knows as a `TileLoaderLike` (`decodeImage`,
 `decodePixels`, `abort`; the SDK's implementation is the same pool, `src/decoding/task-pool.ts`). Natively
 the same tasks run on the application's threads, which fetch the contents through its host's network. Its other needs of its host
@@ -376,7 +378,8 @@ buffer, mapped asynchronously (`map_async`) and read a frame or two later, so th
    geometry alone and the 3D Tiles module runs the task again with it. The worker posts the
    words and images back, transferred. A tile that falls out of view while it loads is given up: the engine cancels its task, the worker
    aborts its download.
-4. The page hands them to the engine (`engine.taskArrived('tiles3d', request, words, images, true)`), which asks for a frame (`redraw`).
+4. The page gives them to the callback the task was started with (`answer(request, words, images)`,
+   `crates/systems/system/src/web/tasks.rs`), which keeps them for the layer and asks for a frame (`redraw`).
 5. On the next frame, the layer first sorts what arrived (`Tiles3dLayer::receive`,
    `crates/domain/layers/src/city/tiles3d/layer/load.rs`, called by its `take_results`). The frame's upload step then calls
    the layer's `upload`, which sends the tiles to the GPU within the frame's budget (`upload_queued`, same file; those left

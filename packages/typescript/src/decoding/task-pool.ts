@@ -581,12 +581,12 @@ export interface ModelTasks {
 }
 
 /**
- * The tasks of `engine` on the pool (`TaskHost`): each started under its name with a copy of its input, its results
- * handed to the engine (`taskArrived`: its words, the images a worker prepared, an IFC file's storeys as each
- * arrives), its failure said (`taskFailed`). A task the engine cancelled or forgot (its layer removed, or the engine
- * freed: a device lost, the map destroyed) hands nothing back, and what a worker kept for it goes; the next engine
- * asks again. A model's file goes with what the page gave for it (`models`). The engine's `urgent` is not read: none
- * of these tasks' downloads takes a priority
+ * The tasks of `engine` on the pool (`TaskHost`): each started under its name with a copy of its input, its result (its
+ * words, the images a worker prepared) or its failure given to the `answer` it was started with. A model's goes to the
+ * engine itself (`taskArrived`, an IFC file's storeys as each arrives; `taskFailed`), and its file goes with what the
+ * page gave for it (`models`). A task the engine cancelled or forgot (its layer removed, or the engine freed: a device
+ * lost, the map destroyed) hands nothing back, and what a worker kept for it goes; the next engine asks again. The
+ * engine's `urgent` is not read: none of these tasks' downloads takes a priority
  */
 export const taskHost = (pool: TaskPool, engine: Engine, models: ModelTasks): TaskHost => {
   // The pool's request of each task the engine follows: running, or ended with something kept for it
@@ -610,7 +610,7 @@ export const taskHost = (pool: TaskPool, engine: Engine, models: ModelTasks): Ta
       // The state is a view of the engine's memory: copied to be kept and posted
       if (task) pool.broadcast(task, version, state.slice());
     },
-    start: (name, id, view, affinity) => {
+    start: (name, id, view, affinity, _urgent, answer) => {
       const task = named(name);
 
       if (!task) return console.error(`isard: the engine started a task the page does not know: ${name}`);
@@ -623,23 +623,22 @@ export const taskHost = (pool: TaskPool, engine: Engine, models: ModelTasks): Ta
       const request = pool.start(
         model ? { task: model, input, ...(given ? { given } : {}) } : { task, input },
         {
-          result: (answer) => {
+          result: (ended) => {
             // A result without words is none of the engine's tasks'; a vector tile's has words but its own way to
             // the engine (`VectorTiles`), named here for the type alone
-            if (requests.get(key) !== request || !('words' in answer) || answer.task === 'vectors') return;
-            if (!answer.more && !answer.kept) requests.delete(key);
-            engine.taskArrived(
-              task,
-              id,
-              answer.words,
-              'attached' in answer ? answer.attached : undefined,
-              !answer.more,
-            );
+            if (requests.get(key) !== request || !('words' in ended) || ended.task === 'vectors') return;
+            if (!ended.more && !ended.kept) requests.delete(key);
+
+            const attached = 'attached' in ended ? ended.attached : undefined;
+
+            if (answer) answer(id, ended.words, attached);
+            else if (model) engine.taskArrived(id, ended.words, attached, !ended.more);
           },
           failed: (error) => {
             if (requests.get(key) !== request) return;
             requests.delete(key);
-            engine.taskFailed(task, id, String(error));
+            if (answer) answer(id, undefined, undefined, String(error));
+            else if (model) engine.taskFailed(id, String(error));
           },
         },
         { affinity },

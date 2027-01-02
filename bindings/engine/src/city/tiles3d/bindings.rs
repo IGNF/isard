@@ -1,10 +1,7 @@
-//! The JavaScript API of the 3D Tiles layers: the pool of decoding workers, their contents' tasks' arrivals
-//! (`tiles3d_arrived`, from `taskArrived`), the GPU's texture formats, the layer added and styled, a picked feature and
-//! the layer's counters. Natively, the layer added (its style, the workers, the features' properties and colors are
+//! The JavaScript API of the 3D Tiles layers: the pool of decoding workers, the GPU's texture formats, the layer added
+//! and styled, a picked feature and the layer's counters. Natively, the layer added (its style, the workers, the features' properties and colors are
 //! the page's).
 
-#[cfg(target_arch = "wasm32")]
-use crate::city::prepared_image::prepared_images;
 use crate::engine::Engine;
 #[cfg(target_arch = "wasm32")]
 use crate::js;
@@ -19,32 +16,6 @@ use std::rc::Rc;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
-
-#[cfg(target_arch = "wasm32")]
-impl Engine {
-    /// Task `request` of a 3D Tiles content finished (`taskArrived`): its words (`Loaded::to_words`) and the images
-    /// the worker prepared for its tile, one per index of its mesh's images (an `ImageBitmap`, a `CompressedTexture`,
-    /// or null for one that could not be read), taken in by the next frame; the images closed when no layer waits for
-    /// it any more
-    pub(crate) fn tiles3d_arrived(&mut self, request: u32, words: Box<[u64]>, images: &js_sys::Array) {
-        let mut images = Some(prepared_images(images));
-
-        for (_, layer) in self.map_view.layered.map.layers.all_mut() {
-            if let Some(tiles) = layer
-                .as_any_mut()
-                .and_then(|layer| layer.downcast_mut::<Tiles3dLayer>())
-                && let Some(given) = images.take()
-            {
-                images = tiles.images_prepared(request, given).err();
-            }
-        }
-        self.map_view
-            .layered
-            .tiles3d_tasks
-            .borrow_mut()
-            .arrived(request, Ok(words));
-    }
-}
 
 #[wasm_bindgen]
 impl Engine {

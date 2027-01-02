@@ -24,6 +24,7 @@ mod draws;
 mod load;
 mod tile;
 
+use crate::city::tiles3d::task::Tiles3dTasks;
 pub use draws::{tile_drape, tile_place};
 use isard_graphic_engine::renderer::graph::Layering;
 use isard_graphic_engine::renderer::graph::Listed;
@@ -53,7 +54,6 @@ use isard_map::map::layer::Layer;
 use isard_map::map::update::FrameLoading;
 use isard_map::time::feature_time::{FeatureTime, stands_at};
 use isard_rhi::memory::Gpu;
-use isard_system::HostedTasks;
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
@@ -120,9 +120,9 @@ pub struct Tiles3dOptions {
 pub struct Tiles3dHost {
     /// Where its contents are downloaded and decoded (the application's threads, the page's decoding workers), shared
     /// by the map's layers
-    pub tasks: Rc<RefCell<HostedTasks>>,
+    pub tasks: Rc<RefCell<Tiles3dTasks>>,
     /// Decodes its tiles' images; none where they come with the tiles, prepared by the page's workers
-    /// (`Tiles3dLayer::images_prepared`)
+    /// (`Tiles3dTasks::take`)
     pub decode_images: Option<DecodeImages>,
     /// Its clock, its console, a frame asked for
     pub host: Rc<dyn LayerHost>,
@@ -151,8 +151,6 @@ pub struct Tiles3dLayer {
     queue: VecDeque<(u32, u64, Box<Mesh>, MeshImages)>,
     /// Its tasks' host, its images' decoder, its clock and its console
     app: Tiles3dHost,
-    /// The images the page's decoding workers prepared for its tasks, by task, until the tile itself is taken
-    prepared: HashMap<u32, MeshImages>,
     /// The frame's draws: the scene's list, the tiles with splats
     draws: Draws,
     /// Drawn or not (`setTiles3dShown`); hidden, its tiles are kept and loaded all the same: the vector basemap over it
@@ -249,7 +247,6 @@ impl Tiles3dLayer {
             inbox: Rc::default(),
             queue: VecDeque::new(),
             app,
-            prepared: HashMap::new(),
             draws: Draws::default(),
             facades: false,
             compress_textures,
@@ -847,7 +844,7 @@ mod tests {
             splats: None,
         };
         let host = Tiles3dHost {
-            tasks: Rc::new(RefCell::new(HostedTasks::default())),
+            tasks: Rc::new(RefCell::new(Tiles3dTasks::default())),
             decode_images: None,
             host: Rc::new(Console::default()),
         };
@@ -972,7 +969,7 @@ mod tests {
     impl City {
         /// `count` tiles loaded and drawn, shown by the date in `built` at the start of year `at`
         fn dated(count: usize, at: i64) -> Self {
-            let mut tasks = HostedTasks::default();
+            let mut tasks = Tiles3dTasks::default();
             let console = Rc::new(Console::default());
 
             tasks.set_host(Box::new(Buildings {

@@ -134,10 +134,9 @@ impl Tiles3dLayer {
         }
     }
 
-    /// Stops a tile's download: its task cancelled (in a browser the images a worker prepared for it let go)
+    /// Stops a tile's download: its task cancelled
     pub(super) fn abort(&mut self, id: u32) {
         self.app.tasks.borrow_mut().cancel(id);
-        self.prepared.remove(&id);
     }
 
     /// Starts the task of tile `key`'s content for node `node` (`isard_graphic_engine::streaming::Load`), a tileset or
@@ -190,12 +189,16 @@ impl Tiles3dLayer {
         let mut finished: Vec<_> = self
             .requests
             .iter()
-            .filter_map(|(&node, &id)| Some((node, id, Loaded::from_output(tasks.take(id)?))))
+            .filter_map(|(&node, &id)| {
+                let (output, images) = tasks.take(id)?;
+
+                Some((node, id, Loaded::from_output(output), images))
+            })
             .collect();
 
         drop(tasks);
-        finished.sort_unstable_by_key(|&(_, id, _)| id);
-        for (node, id, loaded) in finished {
+        finished.sort_unstable_by_key(|&(_, id, _, _)| id);
+        for (node, id, loaded, images) in finished {
             let key = self.streaming.tree().key(node);
             let arrival = match loaded {
                 Ok(Loaded::Children(document)) => {
@@ -207,7 +210,7 @@ impl Tiles3dLayer {
                     Arrival::Tileset(document, url)
                 }
                 Ok(Loaded::Tile(mesh)) => {
-                    self.tile_arrived(node, id, *mesh);
+                    self.tile_arrived(node, id, *mesh, images);
                     continue;
                 }
                 // A tile may have nothing at its URL; without its root tileset the layer shows nothing: said and retried
@@ -233,9 +236,9 @@ impl Tiles3dLayer {
         }
     }
 
-    /// A tile put in the inbox with its images (one per `Mesh::images`, none where one could not be read): those a worker
-    /// prepared for it, else decoded by the application's decoder, which may answer later
-    fn tile_arrived(&mut self, node: u32, id: u32, mut mesh: Mesh) {
+    /// A tile put in the inbox with its images (one per `Mesh::images`, none where one could not be read): `prepared`,
+    /// those a worker prepared for it, else decoded by the application's decoder, which may answer later
+    fn tile_arrived(&mut self, node: u32, id: u32, mut mesh: Mesh, prepared: MeshImages) {
         let encoded = std::mem::take(&mut mesh.images);
         let mesh = Box::new(mesh);
 
@@ -251,26 +254,8 @@ impl Tiles3dLayer {
                     }),
                 );
             }
-            _ => {
-                let images = self.prepared.remove(&id).unwrap_or_default();
-
-                self.inbox.borrow_mut().push((node, id, Arrival::Mesh(mesh, images)));
-            }
+            _ => self.inbox.borrow_mut().push((node, id, Arrival::Mesh(mesh, prepared))),
         }
-    }
-
-    /// The images a worker prepared for task `id` (`taskArrived`), kept until the tile itself is taken
-    ///
-    /// # Errors
-    ///
-    /// The layer does not wait for task `id`: the images given back
-    pub fn images_prepared(&mut self, id: u32, images: MeshImages) -> Result<(), MeshImages> {
-        if !self.requests.values().any(|&request| request == id) {
-            return Err(images);
-        }
-        self.prepared.insert(id, images);
-
-        Ok(())
     }
 }
 
@@ -278,11 +263,12 @@ impl Tiles3dLayer {
 pub(super) mod tests {
     use super::*;
     use crate::city::tiles3d::layer::{Tiles3dHost, Tiles3dOptions};
+    use crate::city::tiles3d::task::Tiles3dTasks;
     use isard_map::camera::Camera;
     use isard_map::map::host::LayerHost;
     use isard_map::map::update::update_alone;
     use isard_rhi::memory::Numbers;
-    use isard_system::{HostedTasks, Output, Task, Tasks};
+    use isard_system::{Output, Task, Tasks};
     use std::cell::{Cell, RefCell};
     use std::rc::Rc;
 
@@ -309,7 +295,7 @@ pub(super) mod tests {
     /// What the console of an application is told of a tileset over two minutes of frames, its server giving `answer`
     /// at each URL
     fn errors_of(answer: fn(&str) -> Output) -> Vec<String> {
-        let mut tasks = HostedTasks::default();
+        let mut tasks = Tiles3dTasks::default();
         let console = Rc::new(Console::default());
 
         tasks.set_host(Box::new(Answering {
@@ -387,7 +373,7 @@ pub(super) mod tests {
 
     #[test]
     fn a_tileset_as_the_content_of_a_tile_with_children_is_asked_once() {
-        let mut tasks = HostedTasks::default();
+        let mut tasks = Tiles3dTasks::default();
         let asked = Rc::new(Cell::new(0));
         let console = Rc::new(Console::default());
 

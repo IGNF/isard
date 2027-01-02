@@ -5,8 +5,9 @@ import { copyFile, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { TaskPool, type TaskTaker } from '../../src/decoding/task-pool.ts';
+import { TaskPool, type TaskTaker, taskHost } from '../../src/decoding/task-pool.ts';
 import type { TaskReply, TaskRequest, WorkerMessage } from '../../src/decoding/tasks.ts';
+import type { Engine } from '../../src/generated/wasm/isard_webgpu.js';
 import { REQUEST_CHANNEL } from '../../src/util/request-timing.ts';
 import { setGlobals } from '../shared/fakes.ts';
 
@@ -801,5 +802,73 @@ describe('without workers', () => {
     await copyFile(new URL('./page-runner-stand-in.ts', import.meta.url), file);
     expect(await tasks.run({ task: 'pointCloud', input: new Uint8Array(8) })).toMatchObject({ task: 'pointCloud' });
     await rm(folder, { recursive: true });
+  });
+});
+
+describe("the engine's tasks", () => {
+  /** The engine's side: its host on a pool of one worker, and what the engine is called with for its models */
+  const hosted = () => {
+    const tasks = pool(1);
+    const engine = { taskArrived: mock(), taskFailed: mock() };
+    const host = taskHost(tasks, engine as unknown as Engine, { given: () => undefined, requests: new Map() });
+
+    return { tasks, engine, host };
+  };
+  const started = (i: number) => worker(0).started()[i] as number;
+
+  test('a result goes to the answer its task was started with, its images beside its words', () => {
+    const { engine, host } = hosted();
+    const [tile, nodes] = [mock(), mock()];
+    const image = bitmap();
+
+    // Two kinds of task may have the same number
+    host.start('tiles3d', 4, input(), undefined, true, tile);
+    host.start('pointCloud', 4, input(), undefined, true, nodes);
+    worker(0).reply({ type: 'result', id: started(1), task: 'pointCloud', words });
+    worker(0).reply({ type: 'result', id: started(0), task: 'tiles3d', words, attached: [image, null] });
+    expect(nodes.mock.calls).toEqual([[4, words, undefined]]);
+    expect(tile.mock.calls).toEqual([[4, words, [image, null]]]);
+    expect(image.closed).toBe(false);
+    expect(engine.taskArrived).not.toHaveBeenCalled();
+  });
+
+  test('a failure goes to the same answer, after the start', async () => {
+    const { tasks, engine, host } = hosted();
+    const answer = mock();
+
+    host.start('grids', 1, input(), undefined, true, answer);
+    worker(0).reply({ type: 'error', id: started(0), error: 'HTTP 500', aborted: false });
+    expect(answer.mock.calls).toEqual([[1, undefined, undefined, 'Error: HTTP 500']]);
+    // No worker any more: told all the same, never within the engine's own call
+    tasks.destroy();
+    host.start('grids', 2, input(), undefined, true, answer);
+    expect(answer).toHaveBeenCalledTimes(1);
+    await Bun.sleep(0);
+    expect(answer).toHaveBeenCalledTimes(2);
+    expect(engine.taskFailed).not.toHaveBeenCalled();
+  });
+
+  test('a task cancelled as its engine goes (a GPU lost, a map destroyed) is never answered, its images closed', () => {
+    const { tasks, host } = hosted();
+    const answer = mock();
+    const image = bitmap();
+
+    host.start('tiles3d', 1, input(), undefined, true, answer);
+    host.start('streetWind', 2, input(), undefined, true, answer);
+    host.cancel('tiles3d', 1);
+    host.cancel('streetWind', 2);
+    worker(0).reply({ type: 'result', id: started(0), task: 'tiles3d', words, attached: [image] });
+    tasks.destroy();
+    expect(image.closed).toBe(true);
+    expect(answer).not.toHaveBeenCalled();
+  });
+
+  test("a map destroyed with a task in flight tells its answer, which the engine's promises wait for", () => {
+    const { tasks, host } = hosted();
+    const answer = mock();
+
+    host.start('grids', 1, input(), undefined, true, answer);
+    tasks.destroy();
+    expect(answer.mock.calls).toEqual([[1, undefined, undefined, 'AbortError: isard: the task workers are destroyed']]);
   });
 });
