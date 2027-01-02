@@ -37,18 +37,19 @@ export abstract class Layer {
    * `attachedAs`, which keeps its id; -1 if that fails */
   abstract attach(engine: Engine): void;
 
-  /** @internal The end of `attach`: sends the settings of the layer just added to the engine as `id` (one refused, it is
-   * taken off again), then keeps that id */
+  /** @internal The end of `attach`: sends the settings of the layer just added to the engine as `id`, then keeps that
+   * id; it is taken off again if the engine refuses one */
   protected attachedAs(engine: Engine, id: number, sendSettings?: () => void): void {
     try {
       sendSettings?.();
+      this.#id = id;
+      if (!this.#groupVisible) engine.setLayerGroupVisible(id, false);
+      this.afterAttach(engine);
     } catch (error) {
+      this.#id = -1;
       engine.removeLayer(id);
       throw error;
     }
-    this.#id = id;
-    if (!this.#groupVisible) engine.setLayerGroupVisible(id, false);
-    this.afterAttach(engine);
   }
 
   /** @internal What a layer does once it has its id in an engine, in each new one too (a video copies its frame) */

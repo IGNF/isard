@@ -29,7 +29,8 @@ pub fn page_base() -> Option<String> {
 /// theirs
 pub fn against_page(url: String) -> String {
     match page_base() {
-        Some(base) => isard_system::url::resolve(&base, &url),
+        // Without its surrounding spaces, as a browser reads it
+        Some(base) => isard_system::url::resolve(&base, url.trim()),
         None => url,
     }
 }

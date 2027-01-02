@@ -39,9 +39,10 @@ more.
 
 An option of the creation alone takes another way, as `compressTextures`: its field in
 `crates/domain/layers/src/city/tiles3d/api.rs`, then how it reaches the engine. Most settings name their engine call in
-the attribute. The options a 3D Tiles layer is created with go through a function written by hand, `engineValues`
-(`packages/typescript/src/city/tiles3d.ts`), then the export (`bindings/engine/src/city/tiles3d/bindings.rs`). An option
-forgotten there is accepted and does nothing: test its effect, not only its type.
+the attribute. An option of the creation is marked `#[api(option)]`: the generated class gives it to the engine's export
+(`bindings/engine/src/city/tiles3d/bindings.rs`), in the order of the fields. An option without the mark is accepted and
+does nothing: test its effect, not only its type. `#[api(option, internal)]` is an option the package alone gives (the
+placement `addSplats` makes): it is in no public type.
 
 A generated file looks wrong: find its target in `wasm-facade.toml`, then the pattern in `scripts/build/api/`. A key
 the generator does not know stops it, with the place of the declaration. A pattern for a single class costs more than the

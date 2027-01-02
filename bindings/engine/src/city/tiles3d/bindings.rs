@@ -1,6 +1,6 @@
 //! The JavaScript API of the 3D Tiles layers: the pool of decoding workers, the GPU's texture formats, the layer added
-//! and styled, a picked feature and the layer's counters. Natively, the layer added (its style, the workers, the features' properties and colors are
-//! the page's).
+//! and styled, a picked feature and the layer's counters. Natively, the layer added (its style, the workers, the
+//! features' properties and colors are the page's).
 
 use crate::engine::Engine;
 #[cfg(target_arch = "wasm32")]

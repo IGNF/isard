@@ -648,7 +648,7 @@ export class PinLayer extends Layer {
   private box: number[] | undefined;
 
   /** @internal Made and placed by `map.addPins` */
-  constructor(owner: GeoMap, options: PinOptions) {
+  constructor(owner: GeoMap, options: PinOptions & { placed?: string | undefined }) {
     super(owner);
     this.creation = { url: options.url, inverse: options.inverse };
     this.size = options.size;

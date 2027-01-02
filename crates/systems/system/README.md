@@ -35,6 +35,6 @@ the style it reads, `layer::TaskStyle`), run natively by `Threads` (`apps/native
 the threads. `ImageDecode`: the engine's raster tiles and, natively, the 3D Tiles' and models' textures.
 
 Natively the network's cache is a port (`ports::cache::Cache`), on disk or in memory unless the application gives its own;
-in a browser the HTTP cache is the browser's. `Request.reload` asks past the HTTP cache. Range requests are here: `Request.range` asks for those bytes of the
-body only (a tile archive read in place; a server that ignores ranges answers with the whole body, which the caller
-cuts), and `web::FetchPriority` is the browser's Fetch Priority handed to its `fetch`.
+in a browser the HTTP cache is the browser's. `Request.reload` asks past the HTTP cache. Range requests are here:
+`Request.range` asks for those bytes of the body only (a tile archive read in place; a server that ignores ranges answers
+with the whole body, which the caller cuts), and `web::FetchPriority` is the browser's Fetch Priority handed to its `fetch`.

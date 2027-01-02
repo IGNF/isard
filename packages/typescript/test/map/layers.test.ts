@@ -499,6 +499,18 @@ describe('layers', () => {
     expect(engine.order).toEqual([fills.id]);
   });
 
+  test('a layer the engine has but cannot finish is taken off it: no layer drawn that nothing holds', async () => {
+    const { map, engine } = await create();
+    const url = 'https://tiles.example/{z}/{x}/{y}.png';
+    const vectorTiles = map.vectorTiles();
+
+    engine.failing.add('setRasterDataMask');
+    expect(() => map.addRaster({ url, mask: { vectorTiles, layer: 'water' } })).toThrow('setRasterDataMask failed');
+    // The raster, then its mask's layer
+    expect(engine.args('removeLayer')).toHaveLength(2);
+    expect((map as unknown as { layers: unknown[] }).layers).toEqual([]);
+  });
+
   test('a layer added on top is where the engine put it: the order sent only for one added under the labels', async () => {
     const { map, engine } = await create();
     const sent = () => engine.args('setLayerOrder').length;

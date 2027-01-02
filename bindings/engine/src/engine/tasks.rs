@@ -24,7 +24,7 @@ const TYPES: &str = r"
 /** What the engine is told of a task that ended: its number, its words (undefined when it failed), what its worker
  * prepared beside them (the images of a 3D Tiles content, one per index of the mesh's images: an `ImageBitmap`, a
  * `CompressedTexture`, or null for one that could not be read), why it failed */
-export type TaskAnswer = (id: number, words: BigUint64Array | undefined, attached: unknown, error?: string) => void;
+export type AnswerTask = (id: number, words: BigUint64Array | undefined, attached: unknown, error?: string) => void;
 
 /** The page's side of the engine's tasks (`setTasks`, and per layer `setVectorTileTasks` with tasks named `'vectors'`
  * and `addPlaced` with tasks named `'place'`): its pool of workers, or the page itself without them. `task`
@@ -45,7 +45,7 @@ export interface TaskHost {
     input: Uint8Array<ArrayBuffer>,
     affinity: bigint | undefined,
     urgent: boolean,
-    answer?: TaskAnswer,
+    answer?: AnswerTask,
   ): void;
   /** Task `id` is no longer wanted: aborted, nothing given back */
   cancel(task: string, id: number): void;

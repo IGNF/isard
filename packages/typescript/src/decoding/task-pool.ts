@@ -575,7 +575,7 @@ const ENGINE_TASKS = ['tiles3d', 'pointCloud', 'grids', 'streetWind', ...MODEL_T
 
 /** What the page knows of its model files, for their tasks: what it gave with the file at a URL, and the pool's request
  * of each model layer's file, by layer, written here while the model is kept */
-export interface ModelTasks {
+export interface ModelFilesGiven {
   given: (url: string) => ModelGiven | undefined;
   requests: Map<number, number>;
 }
@@ -588,7 +588,7 @@ export interface ModelTasks {
  * lost, the map destroyed) hands nothing back, and what a worker kept for it goes; the next engine asks again. The
  * engine's `urgent` is not read: none of these tasks' downloads takes a priority
  */
-export const taskHost = (pool: TaskPool, engine: Engine, models: ModelTasks): TaskHost => {
+export const taskHost = (pool: TaskPool, engine: Engine, models: ModelFilesGiven): TaskHost => {
   // The pool's request of each task the engine follows: running, or ended with something kept for it
   const requests = new Map<string, number>();
   const named = (name: string) => ENGINE_TASKS.find((task) => task === name);

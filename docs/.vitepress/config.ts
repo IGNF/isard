@@ -144,6 +144,7 @@ export default defineConfigWithTheme<ThemeConfig>({
           text: 'Start here',
           items: [
             { text: 'A first change', link: '/contribute/' },
+            { text: 'The life of a tile', link: '/contribute/tile' },
             { text: 'Contributing', link: '/contribute/pull-request' },
           ],
         },

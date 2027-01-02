@@ -140,6 +140,7 @@ Open these pages when the task asks for them.
 | You want to… | Open |
 |---|---|
 | find the Rust files for a task (a projection, a raster format, the labels, a new layer…) | [crates/README.md, "Where to start"](https://github.com/IGNF/isard/blob/main/crates/README.md#where-to-start) |
+| follow a tile from its request to the screen, for each kind of layer | [The life of a tile](./tile.md) |
 | find every file of a subject, in both languages | [Trades, by subject](./domain.md#by-subject) |
 | add an option to a layer | [Adding an option](../guide/develop.md#adding-an-option-to-a-layer), then [the API generated from Rust](./generated-api.md) |
 | add a file, a folder or a dependency between trades | [the rules of the trades](./domain.md#the-rules) |

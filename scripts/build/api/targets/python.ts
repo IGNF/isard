@@ -68,7 +68,7 @@ const givenOf = (fields: Field[]): string =>
  * whole by position (a handle: `m.add_raster(wmts)`); the layer's handle returned
  */
 const adding = (api: Api, method: string, doc: string, options: string): string => {
-  const fields = fieldsOf(api, options);
+  const fields = fieldsOf(api, options).filter((f) => !f.api.internal);
 
   return [
     `    def ${snake(method)}(`,

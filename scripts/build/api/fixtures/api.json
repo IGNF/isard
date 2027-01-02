@@ -846,6 +846,15 @@
           }
         },
         {
+          "name": "placed",
+          "type": "Option<String>",
+          "doc": "Where the package places it, as JSON",
+          "api": {
+            "option": true,
+            "internal": true
+          }
+        },
+        {
           "name": "halo",
           "type": "Option<Halo>",
           "doc": "Its halo: on, off, or tuned",
