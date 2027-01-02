@@ -76,7 +76,7 @@ describe('loading the engine', () => {
     tiles3dWasm.runModelTask.mockImplementationOnce(async () => taskOutput(3n));
     host.start('glb', 7, modelInput('https://example.org/model.glb'), undefined, false);
     for (let i = 0; i < 100 && !engine.last('taskArrived'); i += 1) await new Promise((r) => setTimeout(r, 0));
-    expect(engine.last('taskArrived')).toEqual(['glb', 7, BigUint64Array.of(3n), [], true]);
+    expect(engine.last('taskArrived')).toEqual([7, BigUint64Array.of(3n), [], true]);
     expect(engine.args('taskFailed')).toEqual([]);
   });
 
@@ -93,7 +93,7 @@ describe('loading the engine', () => {
     for (let i = 0; i < 100 && maps.some(({ engine }) => !engine.last('taskArrived')); i += 1) {
       await new Promise((r) => setTimeout(r, 0));
     }
-    expect(maps.map(({ engine }) => engine.last('taskArrived')?.[2])).toEqual([
+    expect(maps.map(({ engine }) => engine.last('taskArrived')?.[1])).toEqual([
       BigUint64Array.of(1n),
       BigUint64Array.of(2n),
     ]);
@@ -169,8 +169,8 @@ describe('loading the engine', () => {
       await new Promise((r) => setTimeout(r, 0));
     }
     expect(engine.args('taskArrived')).toEqual([
-      ['ifc', 8, new BigUint64Array(2), { storey: 0, summary: '{"storeys":[],"elements":[]}' }, false],
-      ['ifc', 8, new BigUint64Array(2), { storey: 1 }, true],
+      [8, new BigUint64Array(2), { storey: 0, summary: '{"storeys":[],"elements":[]}' }, false],
+      [8, new BigUint64Array(2), { storey: 1 }, true],
     ]);
     expect(await engines.ifcProperties(8, 3)).toEqual({ Attributes: { Name: 'element 3' } });
     expect(await engines.ifcProperties(9, 3)).toEqual({});

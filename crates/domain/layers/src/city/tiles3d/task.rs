@@ -15,10 +15,62 @@ use glam::DMat4;
 use isard_graphic_engine::formats::draco;
 use isard_graphic_engine::formats::gltf::splats::MAX_SPZ_BYTES;
 use isard_graphic_engine::formats::gltf::{self, Inflated};
+use isard_graphic_engine::renderer::images::MeshImages;
 #[cfg(feature = "draco")]
 use isard_system::IntoBytes;
-use isard_system::{Fetch, FetchError, Output, Priority, Request, Task};
+use isard_system::{Fetch, FetchError, HostedTasks, Output, Priority, Request, Task, Tasks};
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::io::Read as _;
+use std::rc::Rc;
+
+/// The images a page's worker prepared beside the words of a 3D Tiles task, by task, until the task is taken or
+/// cancelled: written as the worker's answer arrives, whatever the map is doing
+pub type PreparedImages = Rc<RefCell<HashMap<u32, MeshImages>>>;
+
+/// The contents' tasks of a map's 3D Tiles layers, and the images that came with their results. Natively a tile's
+/// images are decoded by the application afterwards: none comes here
+#[derive(Default)]
+pub struct Tiles3dTasks {
+    hosted: HostedTasks,
+    prepared: PreparedImages,
+}
+
+impl Tiles3dTasks {
+    /// Where the tasks run from now on (`HostedTasks::set_host`)
+    pub fn set_host(&mut self, host: Box<dyn Tasks>) {
+        self.hosted.set_host(host);
+    }
+
+    /// Where the host puts the images a worker prepared
+    #[must_use]
+    pub fn prepared_images(&self) -> PreparedImages {
+        self.prepared.clone()
+    }
+
+    /// Starts `task`
+    ///
+    /// # Errors
+    ///
+    /// No host to run it on yet
+    pub fn start(&mut self, task: Task) -> Result<(), String> {
+        self.hosted.start(task)
+    }
+
+    /// Task `id` is no longer wanted: not run if not yet, its result and its images let go
+    pub fn cancel(&mut self, id: u32) {
+        self.hosted.cancel(id);
+        self.prepared.borrow_mut().remove(&id);
+    }
+
+    /// What task `id` gave, once it finished, with the images prepared for it
+    pub fn take(&mut self, id: u32) -> Option<(Output, MeshImages)> {
+        let output = self.hosted.take(id)?;
+        let images = self.prepared.borrow_mut().remove(&id).unwrap_or_default();
+
+        Some((output, images))
+    }
+}
 
 /// A 3D tile's content to load: where it is, how it is placed, and whether the view waits for it
 #[derive(Clone, Debug, PartialEq)]
@@ -43,7 +95,7 @@ pub struct Tiles3dTask {
 }
 
 impl Tiles3dTask {
-    /// The task numbered `id` that loads it (`isard_system::HostedTasks::start`), urgent ones first
+    /// The task numbered `id` that loads it (`Tiles3dTasks::start`), urgent ones first
     #[must_use]
     pub fn task(&self, id: u32) -> Task {
         Task {
@@ -168,7 +220,7 @@ impl Loaded {
         }
     }
 
-    /// What a task gave (`isard_system::HostedTasks::take`), or why it could not be loaded
+    /// What a task gave (`Tiles3dTasks::take`), or why it could not be loaded
     ///
     /// # Errors
     ///
@@ -346,6 +398,67 @@ pub async fn download_and_decode<F: Fetch<Body: IntoBytes>>(fetch: &F, input: &[
 mod tests {
     use super::*;
     use isard_data::features::PropertyValue;
+    use isard_graphic_engine::renderer::images::MeshImage;
+    use std::cell::Cell;
+
+    /// A page's host whose results the test gives by `finished`
+    #[derive(Default)]
+    struct Page {
+        finished: Rc<RefCell<Vec<(u32, Output)>>>,
+    }
+
+    impl Tasks for Page {
+        fn broadcast(&mut self, _: u32, _: &[u8]) {}
+        fn start(&mut self, _: Task) {}
+        fn cancel(&mut self, _: u32) {}
+        fn forget(&mut self, _: u32) {}
+        fn finished(&mut self) -> Vec<(u32, Output)> {
+            self.finished.take()
+        }
+    }
+
+    /// An image of the page's, closed as it is dropped (an `ImageBitmap`): counted here
+    struct Bitmap(Rc<Cell<u32>>);
+
+    impl MeshImage for Bitmap {
+        fn upload(&self, _: &dyn isard_rhi::memory::Gpu, _: bool) -> Result<(isard_rhi::memory::Image, usize), String> {
+            Err("not uploaded here".to_owned())
+        }
+    }
+
+    impl Drop for Bitmap {
+        fn drop(&mut self) {
+            self.0.set(self.0.get() + 1);
+        }
+    }
+
+    #[test]
+    fn the_images_prepared_for_a_tile_are_taken_with_it_or_closed() {
+        let (page, closed) = (Page::default(), Rc::new(Cell::new(0)));
+        let finished = page.finished.clone();
+        let mut tasks = Tiles3dTasks::default();
+
+        tasks.set_host(Box::new(page));
+
+        let prepared = tasks.prepared_images();
+
+        for id in 1..=3 {
+            finished.borrow_mut().push((id, Ok(Box::new([u64::from(id)]))));
+            prepared
+                .borrow_mut()
+                .insert(id, vec![Some(Box::new(Bitmap(closed.clone())) as _)]);
+        }
+
+        let (output, images) = tasks.take(1).expect("the task finished");
+
+        assert_eq!((output, images.len()), (Ok(Box::from([1])), 1));
+        assert_eq!(closed.get(), 0, "the images are the tile's");
+        tasks.cancel(2);
+        assert_eq!(closed.get(), 1, "a tile no longer wanted");
+        assert!(tasks.take(2).is_none());
+        drop((tasks, prepared));
+        assert_eq!(closed.get(), 2, "the map gone before the tile was taken");
+    }
 
     #[test]
     fn a_task_reads_back_its_url_its_place_and_its_urgency() {
