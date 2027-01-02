@@ -1,5 +1,5 @@
 // A point cloud's points (after `view.wgsl`): each one a quad facing the screen, an instance of its node's vertices
-// (`renderer::points`), colored by its RGB, its class (a palette, which also hides classes), its altitude (a
+// (`meshes::vertices::points`), colored by its RGB, its class (a palette, which also hides classes), its altitude (a
 // ramp) or its intensity (grey), sized in pixels or by the spacing of its level (an adaptive size: the spacing of the
 // deepest level drawn all over its node, projected at its distance; Potree finds the level of each point, and draws it
 // 1.7 times as large), square or round

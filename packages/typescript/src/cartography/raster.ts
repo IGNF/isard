@@ -146,10 +146,8 @@ export abstract class RasterLayerBase extends Layer {
   /** @internal */
   abstract setSource(source: EngineSource | undefined): void;
 
-  /** @internal With the layer of its mask's polygons, on the map before it */
-  override attach(engine: Engine): void {
-    this.cutBy(this.getMask());
-    super.attach(engine);
+  /** @internal Cut by the layer of its mask's polygons, on the map before it (`engineValues`) */
+  protected override afterAttach(engine: Engine): void {
     this.sendCut(engine);
   }
 
@@ -207,8 +205,11 @@ export abstract class RasterLayerBase extends Layer {
     engine.setRasterDataMask(this.id, layer.id, mask.outside ?? false, undefined, false);
   }
 
-  /** @internal What the engine's `addRaster` takes, at the time shown */
+  /** @internal What the engine's `addRaster` takes, at the time shown; the layer of its mask's polygons goes on the map
+   * first */
   protected engineValues() {
+    this.cutBy(this.getMask());
+
     const { opacity, saturation } = this.getStyle();
     const { loader, size, ground = true, blankTiles } = this.options;
     const { minZ, maxZ } = engineZooms(this.options);

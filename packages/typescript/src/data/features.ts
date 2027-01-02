@@ -415,7 +415,7 @@ export abstract class FeatureLayerBase<
   }
 
   /** @internal */
-  protected create(engine: Engine): number {
+  attach(engine: Engine): void {
     this.#rowsWait = false;
     this.#valuesWait = false;
     this.#rowsSent = undefined;
@@ -428,7 +428,7 @@ export abstract class FeatureLayerBase<
     this.#identitiesSent = undefined;
     this.#styleSent = undefined;
 
-    return this.withSettings(engine, id, () => {
+    this.attachedAs(engine, id, () => {
       this.sendStyle(engine, id, this.style);
       if (this.values) this.sendValues(engine, id, this.values);
     });

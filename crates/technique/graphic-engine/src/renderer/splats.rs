@@ -10,8 +10,9 @@
 //! Two splats in one bin keep no order between them (the sort's places are taken atomically): a bin is a 65,536th of
 //! the tile's depth.
 
+use super::compute::{DispatchList, Kernel, workgroups_of};
 use crate::formats::gltf::Splats;
-use isard_rhi::memory::{Buffer, BufferUse, Gpu, Table, TableFormat};
+use isard_rhi::memory::{Buffer, BufferUse, Gpu, Group, Handle, Table, TableFormat};
 
 /// Bytes of a splat's vertex
 pub const STRIDE: usize = 32;
@@ -100,7 +101,7 @@ const SPLAT_TEXEL: usize = 16;
 /// Bytes of a projected splat (`splats.wgsl`'s `projected`, `Material::Splats`' instances)
 pub const PROJECTED_STRIDE: usize = 32;
 /// The sort's bins (`sort.wgsl`)
-pub(super) const BINS: u32 = 65_536;
+const BINS: u32 = 65_536;
 /// The view's turn (the cosine between the directions) under which a tile's order is kept: about a degree
 const KEEP: f32 = 0.999_85;
 
@@ -142,9 +143,9 @@ pub fn turned(sorted_for: Option<[f32; 3]>, direction: [f32; 3]) -> bool {
 /// A tile's splats (a piece a file): their data, their order, what their sort and projection work in
 pub struct SplatPiece {
     /// Their data, two texels a splat, `splat_row` texels a row
-    pub(super) data: Table,
+    data: Table,
     /// Their order back to front: written by the sort, read by the projection
-    pub(super) order: Buffer,
+    order: Buffer,
     /// How many
     pub count: u32,
     /// The box of their centers (tile frame): the depths the sort spreads its bins between
@@ -152,11 +153,11 @@ pub struct SplatPiece {
     /// The view direction (in the tile's frame) the order was sorted for, none yet
     sorted_for: Option<[f32; 3]>,
     /// The sort's uniforms and each splat's bin, made the first time it is sorted
-    pub(super) sort: Option<(Buffer, Buffer)>,
+    sort: Option<(Buffer, Buffer)>,
     /// Their projection for the frame, made the first time they are drawn
-    pub(super) projected: Option<Buffer>,
-    /// To sort before they are projected (the view turned): cleared once listed (`tiles3d::TileDraws::list_splats`)
-    pub(super) due: std::cell::Cell<bool>,
+    projected: Option<Buffer>,
+    /// To sort before they are projected (the view turned): cleared once dispatched (`dispatch`)
+    due: std::cell::Cell<bool>,
 }
 
 impl SplatPiece {
@@ -258,6 +259,67 @@ impl SplatPiece {
         self.sorted_for = Some(direction);
         self.due.set(true);
     }
+
+    /// Its dispatches of the frame added to `dispatches`, their groups those of `bindings`: its sort where the view
+    /// turned since the last one (the bins cleared, counted, scanned, the splats placed), then its projection
+    pub fn dispatch(&self, dispatches: &mut DispatchList, bindings: Handle) {
+        let grid = workgroups_of(self.count);
+
+        if self.due.replace(false) {
+            dispatches.push(Kernel::SplatsClear, bindings, [BINS / 256, 1, 1]);
+            dispatches.push(Kernel::SplatsCount, bindings, grid);
+            dispatches.push(Kernel::SplatsScan, bindings, [1, 1, 1]);
+            dispatches.push(Kernel::SplatsPlace, bindings, grid);
+        }
+        dispatches.push(Kernel::SplatsProject, bindings, grid);
+    }
+
+    /// The group `kernel` works in (group 2): the projection's, or the sort's with the `bins` it counts in
+    /// (`sort_bins`); None before `prepare` made its buffers
+    #[must_use]
+    pub fn kernel_group(&self, kernel: Kernel, bins: Option<&Buffer>) -> Option<Group<'_>> {
+        if kernel == Kernel::SplatsProject {
+            return Some(Group::tables(&[
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                Some(self.order.object()),
+                Some(self.projected.as_ref()?.object()),
+            ]));
+        }
+
+        let (uniforms, keys) = self.sort.as_ref()?;
+
+        Some(Group::tables(&[
+            None,
+            None,
+            Some(uniforms.object()),
+            Some(bins?.object()),
+            Some(keys.object()),
+            Some(self.order.object()),
+        ]))
+    }
+
+    /// The group of its data, read by its kernels and by its draws in the frame's pass
+    #[must_use]
+    pub fn data_group(&self) -> Group<'_> {
+        Group::tables(&[Some(self.data.object())])
+    }
+
+    /// The instances its quads are drawn from: its projection for the frame, once `prepare` made it
+    #[must_use]
+    pub const fn instances(&self) -> Option<&Buffer> {
+        self.projected.as_ref()
+    }
+}
+
+/// The bins the sorts count in, one piece after the other (`SplatPiece::kernel_group`)
+#[must_use]
+pub fn sort_bins(gpu: &dyn Gpu) -> Buffer {
+    gpu.buffer(BufferUse::Storage, &vec![0; BINS as usize * 4])
 }
 
 /// The view of a tile's splats from `to_clip` (the tile's frame to the clip space: the view's projection times the

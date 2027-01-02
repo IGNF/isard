@@ -26,8 +26,8 @@ The option `pointSize` of a 3D Tiles layer's style, which `setStyle` changes aft
 1. its field in `Tiles3dStyle` (`crates/domain/layers/src/city/tiles3d/style.rs`), with its documentation, its default
    for the page (`api(default = "…")`, none here) and for an application (`impl Default`), and the number drawn from it
    (`Tiles3dStyle::drawn`, in the same file);
-2. what draws it: the field of `TileStyle` and its use in `crates/technique/graphic-engine/src/renderer/tiles3d.rs`, then
-   the shader when it needs one;
+2. what draws it: the field of `TileStyle` and its use in `crates/domain/layers/src/city/tiles3d/layer/draw.rs`, then the
+   shader when it needs one;
 3. `bun run api`: it is an option of `addTiles3d` and a field of `setStyle` in TypeScript, in the React component and in
    Python.
 
@@ -39,9 +39,10 @@ more.
 
 An option of the creation alone takes another way, as `compressTextures`: its field in
 `crates/domain/layers/src/city/tiles3d/api.rs`, then how it reaches the engine. Most settings name their engine call in
-the attribute. The options a 3D Tiles layer is created with go through a function written by hand, `engineValues`
-(`packages/typescript/src/city/tiles3d.ts`), then the export (`bindings/engine/src/city/tiles3d/bindings.rs`). An option
-forgotten there is accepted and does nothing: test its effect, not only its type.
+the attribute. An option of the creation is marked `#[api(option)]`: the generated class gives it to the engine's export
+(`bindings/engine/src/city/tiles3d/bindings.rs`), in the order of the fields. An option without the mark is accepted and
+does nothing: test its effect, not only its type. `#[api(option, internal)]` is an option the package alone gives (the
+placement `addSplats` makes): it is in no public type.
 
 A generated file looks wrong: find its target in `wasm-facade.toml`, then the pattern in `scripts/build/api/`. A key
 the generator does not know stops it, with the place of the declaration. A pattern for a single class costs more than the

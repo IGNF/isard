@@ -1,15 +1,15 @@
-//! A point cloud's draws (`isard_graphic_engine::renderer::points::PointDraws`) as they were recorded
-//! (`tests/fixtures/point-draws.json`): a snapshot, which tells that a draw changed, not that it is right. The draw list (materials, handles, spans, passes), the look's uniforms, each node's
-//! slot and uniforms, the EDL's uniforms and targets, on fixed nodes colored by RGB, by class, by elevation and by
-//! intensity, with and without Eye-Dome Lighting, the slots grown, the EDL turned off.
+//! A point cloud's draws (`isard_layers::lidar::layer::draw::PointDraws`) as they were recorded
+//! (`data/lidar/point-draws.json`): a snapshot, which tells that a draw changed, not that it is right. The draw list
+//! (materials, handles, spans, passes), the look's uniforms, each node's slot and uniforms, the EDL's uniforms and
+//! targets, on fixed nodes colored by RGB, by class, by elevation and by intensity, with and without Eye-Dome Lighting,
+//! the slots grown, the EDL turned off.
 
 use glam::{DMat4, DVec3};
 use isard_graphic_engine::renderer::draw::PICK_ID_MAX;
 use isard_graphic_engine::renderer::edl::{DepthRange, Shading};
 use isard_graphic_engine::renderer::feature_tables::RAMP_TEXELS;
-use isard_graphic_engine::renderer::points::{
-    CLASSES, NODE_UNIFORMS, PointColor, PointDraws, PointLook, PointNode, PointsFrame,
-};
+use isard_layers::lidar::layer::draw::{CLASSES, NODE_UNIFORMS, PointDraws, PointNode, PointsFrame};
+use isard_layers::lidar::style::{PointColor, PointLook};
 use isard_rhi::memory::{
     ArrayFormat, BlockFormat, BlockFormats, Buffer, BufferUse, Gpu, Image, ImageLevel, Numbers, Object, Read, Table,
     TableFormat, TargetFormat,
@@ -18,9 +18,7 @@ use serde_json::{Value as Json, json};
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-fn root() -> String {
-    format!("{}/../../..", env!("CARGO_MANIFEST_DIR"))
-}
+const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/data/lidar/point-draws.json");
 
 /// A memory without a GPU that keeps what is written into its buffers and the targets made in it
 #[derive(Default)]
@@ -343,9 +341,8 @@ fn same(a: &Json, b: &Json) -> bool {
 
 #[test]
 fn the_draws_are_the_ones_recorded() {
-    let path = format!("{}/tests/fixtures/point-draws.json", root());
     let cases = cases();
-    let fixture: Json = serde_json::from_str(&std::fs::read_to_string(&path).expect("fixture")).expect("JSON");
+    let fixture: Json = serde_json::from_str(&std::fs::read_to_string(FIXTURE).expect("fixture")).expect("JSON");
     let recorded = fixture["cases"].as_object().expect("cases");
 
     assert_eq!(recorded.len(), cases.as_object().map_or(0, serde_json::Map::len));

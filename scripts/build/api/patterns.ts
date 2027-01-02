@@ -33,6 +33,8 @@
  *
  *   On a field of its options:
  *   - `flatten`: a struct's fields are options too, each optional, which its presets name too (a point cloud's style)
+ *   - `internal`: a value of its creation the SDK alone gives (the placement `addSplats` makes): its constructor takes
+ *     it, its public options do not have it
  *
  *   On a method:
  *   - `setting = "<name>"`: a setting, as a layer's (the value kept, its getter, sent by `engine` or `convert`)

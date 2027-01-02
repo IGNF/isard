@@ -36,7 +36,7 @@ export const keptShare = (workers: number, kept = KEPT_MB): number =>
 
 /**
  * A vector tile prepared for the engine by the vector tiles module, packed into one buffer
- * (`isard_layers::vector_tiles::packed`): its features styled in the layer's style (the sublayers, in their order),
+ * (`isard_layers::vector_tiles::task`): its features styled in the layer's style (the sublayers, in their order),
  * cut to the tile in Mercator [0, 1] and made ready for the GPU, with its source tile's MVT bytes if the task asked
  * for them; or its features' styles alone, the task restyling it. The page hands it to the engine as it is
  * (`vectorTileArrived`), with where its patterns are in the icon atlas

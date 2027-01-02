@@ -391,7 +391,7 @@ export abstract class VectorLayerBase extends Layer {
   }
 
   /** @internal */
-  protected create(engine: Engine): number {
+  attach(engine: Engine): void {
     const id = engine.addVectorTiles();
 
     // Shown or not before its style
@@ -405,8 +405,7 @@ export abstract class VectorLayerBase extends Layer {
     // would be taken for other tiles
     this.loading?.abortAll();
     this.sendLoading(engine, id);
-
-    return id;
+    this.attachedAs(engine, id);
   }
 
   /** @internal On a new engine, once every layer is there: its settings and its labels' layer sent again */

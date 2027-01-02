@@ -1,6 +1,6 @@
 //! The relief: the altitudes of the ground, served as elevation tiles. What it is, not how it is drawn: the levels a
 //! relief shows at on each body, whether its altitudes are raised by the geoid, the altitudes of a tile made ready
-//! (`altitudes`), the raster layer it is (`layer`) and where that layer's tiles are read (`source`), the copy of its
+//! (`altitudes`), the raster layer it is and where its tiles are read (`layer`), the copy of its
 //! tiles kept on the CPU (`isard_map::ground::kept`) and the altitude under a point the camera asks
 //! (`isard_map::ground::Exaggerated`). Its tiles stream and are drawn by the graphic engine: which pages of
 //! the renderer's pool hold altitudes is said here, the pool and its page tables are the renderer's
@@ -16,7 +16,6 @@ pub mod grid;
 pub mod ground_layer;
 pub mod layer;
 pub mod presets;
-pub mod source;
 
 use isard_geodesy::body::Body;
 

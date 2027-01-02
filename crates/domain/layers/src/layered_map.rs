@@ -48,7 +48,7 @@ pub struct LayeredMap<L: ?Sized, H: RasterHost> {
     /// The WFS followed as the camera moves (`followWfs`), by id
     pub follows: crate::feature_layers::follow::Follows,
     /// Where its 3D Tiles layers' contents are downloaded and decoded (`set_tiles3d_tasks`), shared by those layers
-    pub tiles3d_tasks: std::rc::Rc<std::cell::RefCell<isard_system::HostedTasks>>,
+    pub tiles3d_tasks: std::rc::Rc<std::cell::RefCell<crate::city::tiles3d::task::Tiles3dTasks>>,
     /// Where its point clouds' contents are downloaded and decoded (`set_point_cloud_tasks`), shared by those layers
     pub point_cloud_tasks: std::rc::Rc<std::cell::RefCell<isard_system::HostedTasks>>,
     /// Where its street wind layers' squares are solved (`crate::fields::step`), shared by those layers

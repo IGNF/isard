@@ -10,21 +10,22 @@
 //! drawn with a matrix computed in f64, its vertices in f32 around the tile's center: exact at any zoom, on the plane
 //! and on the globe.
 //!
-//! - `load`: the tiles' and tilesets' tasks, their arrivals received and uploaded
+//! - `requests`: the tiles' and tilesets' tasks, their arrivals received and uploaded
 //! - `tile`: a tile's content in the GPU's memory
 //! - `dated`: its features standing at the map's time only
-//! - `draws`: the frame's draws: each tile's place and drape, its splats sorted
+//! - `draw`: the frame's draws: each tile's place and drape, the uniforms and the draw list (`TileDraws`), the splats
+//!   sorted
 //!
 //! The root tileset is the content of the streaming's first node: one that cannot be loaded is asked again after a
 //! growing pause, with an error in the console each time; meanwhile the layer does not count as loading (the map can
 //! go idle).
 
 mod dated;
-mod draws;
-mod load;
+pub mod draw;
+mod requests;
 mod tile;
 
-pub use draws::{tile_drape, tile_place};
+use crate::city::tiles3d::task::Tiles3dTasks;
 use isard_graphic_engine::renderer::graph::Layering;
 use isard_graphic_engine::renderer::graph::Listed;
 use isard_map::map::layer::FrameScene;
@@ -36,14 +37,13 @@ use super::metadata::Properties;
 use super::source::{COVERAGE_LEVELS, Tiles3dSource};
 use super::style::Tiles3dStyle;
 use crate::city::splats::{self, Placement};
-use draws::Draws;
+use draw::{Draws, TileStyle};
 use glam::{DMat4, DVec2};
 use isard_geodesy::body::Body;
 use isard_graphic_engine::renderer::compute::{DispatchList, Dispatched};
 use isard_graphic_engine::renderer::fades::Fades;
 use isard_graphic_engine::renderer::images::{DecodeImages, MeshImages};
 use isard_graphic_engine::renderer::overlay::{Drape, DrapeStyle};
-use isard_graphic_engine::renderer::tiles3d::TileStyle;
 use isard_graphic_engine::spatial::HAS_CONTENT;
 use isard_graphic_engine::streaming::budgets::{Resident as _, Unloadable};
 use isard_graphic_engine::streaming::{Motion, NextUpdate, Policy, SIBLINGS, Streaming};
@@ -53,7 +53,6 @@ use isard_map::map::layer::Layer;
 use isard_map::map::update::FrameLoading;
 use isard_map::time::feature_time::{FeatureTime, stands_at};
 use isard_rhi::memory::Gpu;
-use isard_system::HostedTasks;
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
@@ -120,9 +119,9 @@ pub struct Tiles3dOptions {
 pub struct Tiles3dHost {
     /// Where its contents are downloaded and decoded (the application's threads, the page's decoding workers), shared
     /// by the map's layers
-    pub tasks: Rc<RefCell<HostedTasks>>,
+    pub tasks: Rc<RefCell<Tiles3dTasks>>,
     /// Decodes its tiles' images; none where they come with the tiles, prepared by the page's workers
-    /// (`Tiles3dLayer::images_prepared`)
+    /// (`Tiles3dTasks::take`)
     pub decode_images: Option<DecodeImages>,
     /// Its clock, its console, a frame asked for
     pub host: Rc<dyn LayerHost>,
@@ -151,9 +150,7 @@ pub struct Tiles3dLayer {
     queue: VecDeque<(u32, u64, Box<Mesh>, MeshImages)>,
     /// Its tasks' host, its images' decoder, its clock and its console
     app: Tiles3dHost,
-    /// The images the page's decoding workers prepared for its tasks, by task, until the tile itself is taken
-    prepared: HashMap<u32, MeshImages>,
-    /// The frame's draws: the scene's list, the tiles with splats
+    /// The frame's draws: its tiles', and the order of those with splats
     draws: Draws,
     /// Drawn or not (`setTiles3dShown`); hidden, its tiles are kept and loaded all the same: the vector basemap over it
     /// asks which buildings it covers
@@ -249,7 +246,6 @@ impl Tiles3dLayer {
             inbox: Rc::default(),
             queue: VecDeque::new(),
             app,
-            prepared: HashMap::new(),
             draws: Draws::default(),
             facades: false,
             compress_textures,
@@ -295,7 +291,7 @@ impl Tiles3dLayer {
     #[must_use]
     pub fn picked_feature(&self, index: u32) -> Option<(Option<Rc<Properties>>, u32)> {
         self.draws
-            .scene
+            .tiles
             .picked
             .iter()
             .rev()
@@ -700,14 +696,14 @@ impl Tiles3dLayer {
             })
     }
 
-    /// Its tiles' content by their node, as the scene's draws read it
+    /// Its tiles' content by their node, as its draws read it
     fn content(&self, tile: usize) -> Option<&TileContent> {
         self.streaming.content(u32::try_from(tile).ok()?)
     }
 
     /// The splats of the frame's tiles
     fn splats_drawn(&self) -> usize {
-        let tiles: Vec<usize> = self.draws.scene.drawn().map(|(tile, _)| tile).collect();
+        let tiles: Vec<usize> = self.draws.tiles.drawn().map(|(tile, _)| tile).collect();
 
         self.draws
             .splatted
@@ -744,7 +740,7 @@ impl Layer for Tiles3dLayer {
     /// Its list of the frame (`update`'s), its handles its own
     fn lists<'a>(&'a self, scene: &mut FrameScene<'a>, layering: Layering) {
         scene.layers.push(Listed {
-            list: self.draws.scene.list(),
+            list: self.draws.tiles.list(),
             resources: self,
             layering,
         });
@@ -752,7 +748,7 @@ impl Layer for Tiles3dLayer {
 
     /// Its splats' sort and projection
     fn dispatches(&self) -> Option<(&DispatchList, &dyn Dispatched)> {
-        Some((self.draws.scene.dispatches(), self))
+        Some((self.draws.tiles.dispatches(), self))
     }
 
     fn drape(&self) -> Option<u32> {
@@ -764,7 +760,7 @@ impl Layer for Tiles3dLayer {
     }
 
     fn pickable(&self) -> bool {
-        !self.draws.scene.picked.is_empty()
+        !self.draws.tiles.picked.is_empty()
     }
 
     fn repeats_on_world_copies(&self) -> bool {
@@ -818,7 +814,7 @@ impl Drop for Tiles3dLayer {
 
 #[cfg(test)]
 mod tests {
-    use super::load::tests::Console;
+    use super::requests::tests::Console;
     use super::*;
     use crate::city::tiles3d::task::Loaded;
     use isard_data::features::PropertyValue;
@@ -847,7 +843,7 @@ mod tests {
             splats: None,
         };
         let host = Tiles3dHost {
-            tasks: Rc::new(RefCell::new(HostedTasks::default())),
+            tasks: Rc::new(RefCell::new(Tiles3dTasks::default())),
             decode_images: None,
             host: Rc::new(Console::default()),
         };
@@ -972,7 +968,7 @@ mod tests {
     impl City {
         /// `count` tiles loaded and drawn, shown by the date in `built` at the start of year `at`
         fn dated(count: usize, at: i64) -> Self {
-            let mut tasks = HostedTasks::default();
+            let mut tasks = Tiles3dTasks::default();
             let console = Rc::new(Console::default());
 
             tasks.set_host(Box::new(Buildings {

@@ -48,7 +48,6 @@ pub mod mvt;
 pub mod networks;
 pub mod relief;
 mod style_json;
-#[cfg(any(feature = "fields", feature = "lidar", feature = "tiles3d"))]
 mod task_words;
 pub mod tile_template;
 pub mod vector_tiles;

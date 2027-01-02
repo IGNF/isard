@@ -345,12 +345,33 @@ export abstract class GeoMapApi {
   /** @internal What a change of `model` changed (its bits: 1 the time, 2 the sun), told to the page */
   protected abstract changed(changes: number): void;
   abstract requestRender(): void;
-  /** @internal */
-  protected abstract place<L extends Layer>(layer: L, before: Layer | undefined): L;
+  /** @internal Refuses what would add a layer to a destroyed map, or under one that is not on the map */
+  protected abstract checkPlace(before: Layer | undefined): void;
+  /** @internal The place of a layer the engine has just created in the drawing order: under `before`, or on top */
+  protected abstract putInOrder(layer: Layer, before: Layer | undefined): void;
   /** @internal A layer's credits (HTML), shown by the attribution control while it is on the map; none: nothing */
   protected abstract credit(layer: Layer, credit: string | undefined): void;
   /** @internal The map itself, as a GeoMap: what the layers it makes take first (their `deps`) */
   protected abstract get host(): GeoMap;
+
+  /** @internal Creates a layer in the engine (the layer's own `attach`), then gives it its place. One whose creation
+   * throws is not kept: its companions (the layer of its mask's polygons, on the map before it) removed, what it
+   * started ended */
+  protected place<L extends Layer>(layer: L, before: Layer | undefined): L {
+    this.checkPlace(before);
+    try {
+      layer.attach(this.engine);
+    } catch (error) {
+      layer.companions.forEach((companion) => {
+        companion.remove();
+      });
+      layer.end();
+      throw error;
+    }
+    this.putInOrder(layer, before);
+
+    return layer;
+  }
 
   /** @internal Gives a new engine the settings kept: at its creation, after a GPU loss */
   protected sendSettings(): void {
@@ -627,7 +648,7 @@ export class PinLayer extends Layer {
   private box: number[] | undefined;
 
   /** @internal Made and placed by `map.addPins` */
-  constructor(owner: GeoMap, options: PinOptions) {
+  constructor(owner: GeoMap, options: PinOptions & { placed?: string | undefined }) {
     super(owner);
     this.creation = { url: options.url, inverse: options.inverse };
     this.size = options.size;
@@ -700,10 +721,10 @@ export class PinLayer extends Layer {
   }
 
   /** @internal Added to the engine with the values of its creation, then its settings */
-  protected create(engine: Engine): number {
+  attach(engine: Engine): void {
     const id = engine.addPins(this.creation.url, pageInverse(this.creation.inverse));
 
-    return this.withSettings(engine, id, () => {
+    this.attachedAs(engine, id, () => {
       sendSize(engine, id, this.size);
       if (this.icons !== undefined) sendIcons(engine, id, this.icons);
       this.sendGlow(engine, id, this.glow);

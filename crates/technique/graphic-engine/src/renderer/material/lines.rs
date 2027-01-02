@@ -5,7 +5,7 @@ use super::step::over;
 use crate::renderer::draw::Pass;
 use isard_rhi::pipeline::{Attribute, Blend, Compare, Format, Rate, Stencil, Step, VertexBuffer};
 
-/// The bytes of a piece of a vector tile's line (`isard_layers::vector_tiles::mesh::TilePiece`). Its size is checked
+/// The bytes of a piece of a vector tile's line (`isard_layers::vector_tiles::geometry::TilePiece`). Its size is checked
 /// there, where both are known
 pub const PIECE_BYTES: u32 = 36;
 

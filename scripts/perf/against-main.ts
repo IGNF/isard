@@ -23,8 +23,8 @@
  *
  * 1. The lock every measure on the machine takes (`scripts/shared/measure-lock.ts`), waited for while another runs.
  * 2. A quiet machine: it refuses while a build runs (`BUILDS`), and stops, unless `--force`, while
- *    a game is played (`GAMES`, over `IDLE_GAME_CPU`: a launcher left open is not), a laptop runs on its battery
- *    (`onBattery`) or the 1-minute load average is over `maxLoad`. The game and the battery are checked again before
+ *    a game is played (`GAMES`, over `IDLE_GAME_CPU`: a launcher left open is not), a laptop's battery is nearly empty
+ *    (`lowBattery`) or the 1-minute load average is over `maxLoad`. The game and the battery are checked again before
  *    each measure: what changed meanwhile voids the numbers, and it stops.
  * 3. Main built apart: a worktree of origin/main (fetched) in `$TMPDIR/isard-perf/main`, out of the repository (the
  *    IDE does not index it), `bun install --frozen-lockfile` and `bun run build` there, its Cargo target beside it.
@@ -367,12 +367,20 @@ export const loadThreshold = (option: string | undefined): number | undefined =>
   return load > 0 ? load : Number.NaN;
 };
 
+/** The charge (percent) under which a laptop off its charger is not measured. macOS offers its low power mode at 20 % */
+const LOW_BATTERY = 30;
+
 /**
- * Whether `pmset -g batt` says the machine draws from its battery. A low battery can halve the frame rate from one run
- * to the next (seen at 10 %: 60, then 30 frames per second, on main as on the branch), which reads as a slower branch.
- * No answer (Linux, a Mac without a battery) is not a battery.
+ * Whether `pmset -g batt` says the machine runs on a battery nearly empty: it can halve the frame rate from one run to
+ * the next (seen at 10 %: 60, then 30 frames per second, on main as on the branch), which reads as a slower branch.
+ * On a charged battery the measure goes on, both sides' runs alternating on the same machine. No answer (Linux, a Mac
+ * without a battery) is not a battery.
  */
-export const onBattery = (pmset: string): boolean => pmset.includes("drawing from 'Battery Power'");
+export const lowBattery = (pmset: string): boolean => {
+  const charge = /(\d+)%/.exec(pmset)?.[1];
+
+  return pmset.includes("drawing from 'Battery Power'") && charge !== undefined && Number(charge) < LOW_BATTERY;
+};
 
 const CACHE = join(tmpdir(), 'isard-perf');
 const MAIN = join(CACHE, 'main');
@@ -417,7 +425,9 @@ const checkQuiet = async (
   const building = builds.length ? [`a build runs (never forced):${listed(builds)}`] : [];
   const busy = [
     ...(watched && games.length ? [`a game runs (the GPU and the cores taken):${listed(games)}`] : []),
-    ...(onBattery(power) ? ['the machine runs on its battery (plug it in: a low battery halves the frame rate)'] : []),
+    ...(lowBattery(power)
+      ? [`the battery is under ${LOW_BATTERY} % (plug it in: a low one halves the frame rate)`]
+      : []),
     ...(load !== undefined && now > load
       ? [`the 1-minute load average is ${now.toFixed(1)}, over ${load} (the performance cores)`]
       : []),

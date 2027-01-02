@@ -22,8 +22,9 @@ the web implementation of the `Tasks` port of `isard-system`, threads its native
    answers it as an error.
 4. **Its case** in `run` of `packages/typescript/src/decoding/task-runner.ts`.
 5. **Who starts it**:
-   - the engine: `WebTasks::new(host, name)` given to its layer (`isard_system::web::tasks`), the result handed back
-     to the engine by the layer's `TaskHost`;
+   - the engine: `WebTasks::answered(host, name, arrived)` given to its layer's tasks in `setTasks`
+     (`isard_system::web::tasks`), the name added to `ENGINE_TASKS` (`decoding/task-pool.ts`): the page answers the
+     callback the task was started with, and the layer takes the result with `HostedTasks::take`;
    - the page: `pool.run(asked, signal, { affinity })` (`decoding/task-pool.ts`). The same `affinity` for the tasks
      that share a source tile or a file: they go to the worker that keeps it.
 6. **What its tasks share** (a layer's style): broadcast once under the layer's key (`TaskPool.broadcast`), forgotten

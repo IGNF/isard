@@ -31,7 +31,7 @@ JSON (`js::json_of`, then the struct's `from_json`). Two hand-written files, thr
 1. **The style's file**: the field with its doc; `#[cfg_attr(isard_api, api(default = "…"))]`, the TypeScript literal of
    its default, and the same value in `impl Default` (left out of both when undefined says something: a color); its
    number, with its bounds, where the style is made into what is drawn (`Tiles3dStyle::drawn`, `PointCloudStyle::points`).
-2. **What uses it**: the field of the drawn style (`TileStyle` in `graphic-engine`'s `renderer/tiles3d.rs`) and the code
+2. **What uses it**: the field of the drawn style (`TileStyle` in `city/tiles3d/layer/draw.rs`) and the code
    reading it; then the shader.
 3. `bun run api`, and a unit test of the value read and of the value refused, in the style's file.
 
@@ -67,7 +67,7 @@ setFacades(facades: boolean): void {
   path.
 - A value the setter may refuse is refused by the engine call it makes, which throws (a `Result` in Rust, an exception
   in TypeScript: skill `report-an-error`); the generated setter has no separate checking step.
-- No engine call before there is an `id`: before creation, the copy is enough, `create(engine)` will send it.
+- No engine call before there is an `id`: before creation, the copy is enough, `attach(engine)` will send it.
 
 ## 4. The files to touch, for a hand-written setter
 
@@ -81,7 +81,7 @@ setFacades(facades: boolean): void {
 
 ## Common mistakes
 
-- The setter forgets the copy: the getter and a `create` after a GPU loss return the old value.
+- The setter forgets the copy: the getter and the layer sent again after a GPU loss return the old value.
 - The setter computes (evaluates an expression, walks features): that computation goes in a pure function, or in the
   worker.
 - A setter without its getter.

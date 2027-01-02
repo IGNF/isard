@@ -2,7 +2,7 @@
 //! kernels make (`Pipelines`), the commands of a render pass (`RenderPass`): a pipeline set, a group bound, vertex
 //! buffers, draws, the stencil's reference and its clearing, the scissor of a layer's columns; and those of a compute
 //! pass (`ComputePass`): a kernel set, a group bound, a dispatch. The renderer walks the lists and calls these
-//! (`isard-graphic-engine::renderer`: `frame::nodes::encode_node`, `frame::nodes::encode_list`,
+//! (`isard-graphic-engine::renderer`: `frame::encode_node`, `frame::encode_list`,
 //! `pipelines::encode_dispatches`); each backend (`wgpu::encode`,
 //! `metal::encode`) turns them into its API's commands. A frame is begun and sent by the backend itself (`Backend`).
 //!
@@ -133,7 +133,7 @@ pub trait Backend {
 }
 
 /// A frame's commands on one backend: passes into targets of the memory and the frame's own pass, each drawn by the
-/// renderer's walk (`isard-graphic-engine::renderer::frame::nodes`) then ended, and compute passes
+/// renderer's walk (`isard-graphic-engine::renderer::frame`) then ended, and compute passes
 pub trait Commands<P: Pipelines> {
     /// A pass as the renderer draws into it
     type Pass<'p>: RenderPass<P>;

@@ -1,9 +1,9 @@
 //! What the renderer draws and how, without a GPU of its own: it describes, the backends of `isard-rhi` draw, driven by
-//! one renderer of the walked nodes (`frame::nodes`). A module a subject:
+//! one renderer of the walked nodes (`frame`). A module a subject:
 //!
 //! The frame:
 //! - `graph`: its passes, what each reads and writes;
-//! - `frame`: the graph walked into its targets, its nodes drawn (`frame::nodes`);
+//! - `frame`: the graph walked into nodes, the nodes drawn into their targets;
 //! - `draw`: a layer's draw list: each draw's material, mesh, bindings and spans, by handle of the GPU's memory;
 //! - `pipelines`: the materials' and the kernels' pipelines, kept from one frame to the next;
 //! - `stencil`: the stencil the lists of a pass share;
@@ -32,12 +32,10 @@
 //! - `glyph_atlas`: the labels' glyphs and icons, packed as their bitmaps arrive;
 //! - `collisions`: the labels' placement;
 //! - `flow`: the trails of a flow's particles;
-//! - `points`: a point cloud's points;
 //! - `edl`: the Eye-Dome Lighting a layer asks for;
 //! - `meshes`: a decoded mesh's buffers;
 //! - `images`: its images;
 //! - `models`: a model drawn at many instances;
-//! - `tiles3d`: a 3D Tiles layer's tiles;
 //! - `fades`: their changes of level;
 //! - `splats`: Gaussian splats, sorted and projected;
 //! - `projections`: a panorama, a projector, an image in the scene;
@@ -73,7 +71,6 @@ pub mod overlay;
 pub mod pages;
 pub mod picking;
 pub mod pipelines;
-pub mod points;
 pub mod polar_caps;
 pub mod projections;
 pub mod refusal;
@@ -81,7 +78,6 @@ pub mod shadows;
 pub mod splats;
 pub mod stencil;
 pub mod tiles;
-pub mod tiles3d;
 pub mod view;
 pub mod viewshed;
 #[cfg(test)]

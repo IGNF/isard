@@ -14,10 +14,9 @@ import {
   type FeatureFileSource,
   readFeatureFile,
 } from '../data/files.ts';
-import type { TaskPool } from '../decoding/task-pool.ts';
-import { MODEL_TASKS, type ModelTask, modelUrl } from '../decoding/tasks.ts';
+import { type TaskPool, taskHost } from '../decoding/task-pool.ts';
 import { defaultWorkerCount, type EngineClass, startTaskPool } from '../engine-loader.ts';
-import type { Engine, TaskHost } from '../generated/wasm/isard_webgpu.js';
+import type { Engine } from '../generated/wasm/isard_webgpu.js';
 import type { ReadsCogTile, Settings } from '../settings.ts';
 import { applySettings, type NitfTiles } from '../settings.ts';
 import type { GeoMapOptions } from '../types.ts';
@@ -41,83 +40,6 @@ export type Tiles3dEngineOptions = Pick<
 /** What the pool of the tiles' tasks takes of the map's quality: its most workers, the megabytes of source tiles they
  * keep together */
 type TilesQuality = () => { workers: number; cachedMegabytes: number };
-
-/** The names of the tasks the engine starts (`setTasks`) */
-const ENGINE_TASKS = ['tiles3d', 'pointCloud', 'grids', 'streetWind', ...MODEL_TASKS] as const;
-
-/**
- * The tasks of `engine` on the pool (`TaskHost`): each started under its name with a copy of its input, its results
- * handed to the engine (`taskArrived`: its words, the images a worker prepared, an IFC file's storeys as each
- * arrives), its failure said (`taskFailed`). A task the engine cancelled or forgot (its layer removed, or the engine
- * freed: a device lost, the map destroyed) hands nothing back, and what a worker kept for it goes; the next engine
- * asks again. A model's file goes with what the page gave for it (`givenWith`); `modelRequests` follows each model
- * layer's task while its model is kept. The engine's `urgent` is not read: none of these tasks' downloads takes a
- * priority
- */
-const taskHost = (pool: TaskPool, engine: Engine, modelRequests: Map<number, number>): TaskHost => {
-  // The pool's request of each task the engine follows: running, or ended with something kept for it
-  const requests = new Map<string, number>();
-  const named = (name: string) => ENGINE_TASKS.find((task) => task === name);
-  const letGo = (name: string, id: number) => {
-    const key = `${name}:${id}`;
-    const request = requests.get(key);
-
-    if (request === undefined) return;
-    requests.delete(key);
-    if (modelRequests.get(id) === request) modelRequests.delete(id);
-    pool.cancel(request);
-    pool.forget(request);
-  };
-
-  return {
-    broadcast: (name, version, state) => {
-      const task = named(name);
-
-      // The state is a view of the engine's memory: copied to be kept and posted
-      if (task) pool.broadcast(task, version, state.slice());
-    },
-    start: (name, id, view, affinity) => {
-      const task = named(name);
-
-      if (!task) return console.error(`isard: the engine started a task the page does not know: ${name}`);
-
-      const key = `${task}:${id}`;
-      // The input is a view of the engine's memory: copied, else posting it to a worker copies the whole memory
-      const input = view.slice();
-      const model = MODEL_TASKS.find((name): name is ModelTask => name === task);
-      const given = model ? givenWith(modelUrl(input)) : undefined;
-      const request = pool.start(
-        model ? { task: model, input, ...(given ? { given } : {}) } : { task, input },
-        {
-          result: (answer) => {
-            // A result without words is none of the engine's tasks'; a vector tile's has words but its own way to
-            // the engine (`VectorTiles`), named here for the type alone
-            if (requests.get(key) !== request || !('words' in answer) || answer.task === 'vectors') return;
-            if (!answer.more && !answer.kept) requests.delete(key);
-            engine.taskArrived(
-              task,
-              id,
-              answer.words,
-              'attached' in answer ? answer.attached : undefined,
-              !answer.more,
-            );
-          },
-          failed: (error) => {
-            if (requests.get(key) !== request) return;
-            requests.delete(key);
-            engine.taskFailed(task, id, String(error));
-          },
-        },
-        { affinity },
-      );
-
-      requests.set(key, request);
-      if (model) modelRequests.set(id, request);
-    },
-    cancel: letGo,
-    forget: letGo,
-  };
-};
 
 /** The engine class of a map (the engine on wgpu through WebGPU: one module, 3D Tiles included) and the workers
  * decoding its 3D Tiles, started with the first engine */
@@ -205,7 +127,7 @@ export class MapEngines {
     this.pool ??= startTaskPool(this.options, engine);
     // Without workers the engine decodes its raster tiles' images itself
     if (!this.pool.inPage) engine.setTileLoader(this.pool);
-    engine.setTasks(taskHost(this.pool, engine, this.modelRequests));
+    engine.setTasks(taskHost(this.pool, engine, { given: givenWith, requests: this.modelRequests }));
 
     return engine;
   }

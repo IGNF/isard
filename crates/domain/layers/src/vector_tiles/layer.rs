@@ -1,19 +1,27 @@
 //! A vector tile layer's style as the application set it and changed it (`setPaintProperty`, `setLayoutProperty`,
 //! `setFilter`), and what each change asks of its tiles: their rules alone, their features' styles evaluated again (a
 //! task per tile, its geometry kept), or the tiles cut again. `super::loading` holds it and does what each change asks.
+//!
+//! The tiles are cut away from the frame's thread, so the style is written here as JSON (`VectorTileLayer::task_style`),
+//! broadcast once to every worker or thread, and read there, compiled, as the `TaskStyle` every task shares
+//! (`super::task`).
 
+use super::regrid::Regrid;
 use super::rules::rules;
-use super::task::TaskStyle;
 use crate::city::RoofMode;
+use crate::labels::candidates::LabelStyle;
 use crate::labels::glyphs::GLYPHS_URL;
-use crate::maplibre_style::Drawn;
+use crate::labels::tile::GlyphRanges;
 use crate::maplibre_style::expression::Compiler;
 use crate::maplibre_style::filter::Filter;
 use crate::maplibre_style::json::Json;
 use crate::maplibre_style::load::LoadedStyle;
 use crate::maplibre_style::rule::rule;
 use crate::maplibre_style::sprites::{Sprite, sprites_json};
+use crate::maplibre_style::{self, Drawn, Style};
 use isard_data::style::layer::LayerRule;
+use std::sync::OnceLock;
+use std::sync::atomic::AtomicBool;
 
 /// What a change of a style layer's property asks of the layer's tiles
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -360,6 +368,101 @@ fn without(object: &Json, key: &str) -> Json {
     }
 }
 
+/// What every task of a vector tile layer reads: its style's layers drawn (compiled), its source's tile URL and deepest
+/// level, how its buildings' roofs are made
+#[derive(Debug)]
+pub struct TaskStyle {
+    /// The layers drawn, numbered as the tiles' sublayers
+    pub style: Style,
+    /// The source's tile URL (`{z}`, `{x}`, `{y}`)
+    pub tiles: String,
+    /// The source's deepest level: a tile past it is cut from its tile there
+    pub max_zoom: u8,
+    /// How the buildings' roofs are made
+    pub roofs: RoofMode,
+    /// Its labels, when the layer shows them: each task labels its tile
+    pub labels: Option<TaskLabels>,
+    /// Its source where its tiles are in another grid (`regrid`), read from `tiles` by the first task that downloads
+    /// its source tile itself (`download_and_run`: the native threads) and kept for the next ones; the page's workers
+    /// keep theirs in the regrid module
+    pub(super) regrid: OnceLock<Result<Option<Regrid>, String>>,
+}
+
+/// What the tasks of a layer showing labels read: its labels' style layers, the glyph ranges of their fonts (read as
+/// the tiles need them, kept for every tile of the worker), whether a label in a building stands on its roof
+#[derive(Debug)]
+pub struct TaskLabels {
+    /// Its `symbol` and `fill-extrusion` layers, compiled
+    pub style: LabelStyle,
+    /// Its fonts' glyph ranges
+    pub glyphs: GlyphRanges,
+    /// Points in a building labelled on its roof (the labels hidden behind the buildings)
+    pub roofs: bool,
+    /// Whether a labels task has labelled its tile, its fonts' glyphs read: the tiles drawn come with their labels from
+    /// then on. Before, they go without: labelling them would hold them for labels thrown away, their glyphs missing
+    pub(super) labelled: AtomicBool,
+}
+
+impl TaskStyle {
+    /// The JSON the layer broadcasts: `{"tiles", "maxzoom", "roofs": "data" | "generated" | "flat", "layers"}`
+    #[must_use]
+    pub fn to_json(layers: &str, tiles: &str, max_zoom: u8, roofs: RoofMode) -> String {
+        let roofs = match roofs {
+            RoofMode::Data => "data",
+            RoofMode::Generated => "generated",
+            RoofMode::Flat => "flat",
+        };
+        let tiles = Json::String(tiles.to_owned());
+
+        format!(r#"{{"tiles":{tiles},"maxzoom":{max_zoom},"roofs":"{roofs}","layers":{layers}}}"#)
+    }
+
+    /// The JSON `to_json` made, with `labels`: a JSON object of the style's `symbol` and `fill-extrusion` layers
+    /// (`layers`, numbered as in the style), its `glyphs` URL, whether a label in a building stands on its roof
+    /// (`roofs`) and its `sprites` (`VectorTileLayer::labels_of_style` writes it)
+    #[must_use]
+    pub fn with_labels(json: &str, labels: &str) -> String {
+        let style = json.strip_suffix('}').unwrap_or(json);
+
+        format!(r#"{style},"labels":{labels}}}"#)
+    }
+
+    /// Read from the bytes broadcast (`to_json`)
+    ///
+    /// # Errors
+    ///
+    /// Not JSON, its layers not a style's, or a field missing
+    pub fn read(bytes: &[u8]) -> Result<Self, String> {
+        let text = std::str::from_utf8(bytes).map_err(|_| "a vector tile style is not UTF-8".to_owned())?;
+        let json = Json::parse(text).map_err(|e| format!("a vector tile style: {e:?}"))?;
+        let field = |key: &str| {
+            json.get(key)
+                .ok_or_else(|| format!("a vector tile style without \"{key}\""))
+        };
+        let wrong = |key: &str| format!("a vector tile style whose \"{key}\" is not one");
+        let roofs = match field("roofs")?.as_str() {
+            Some("data") => RoofMode::Data,
+            Some("generated") => RoofMode::Generated,
+            Some("flat") => RoofMode::Flat,
+            _ => return Err(wrong("roofs")),
+        };
+
+        Ok(Self {
+            style: Style::from_json(&json).map_err(|e: maplibre_style::Error| e.to_string())?,
+            tiles: field("tiles")?.as_str().ok_or_else(|| wrong("tiles"))?.to_owned(),
+            max_zoom: field("maxzoom")?.as_f64().ok_or_else(|| wrong("maxzoom"))? as u8,
+            roofs,
+            labels: json.get("labels").map(|labels| TaskLabels {
+                style: LabelStyle::from_json(labels).with_sprites(labels.get("sprites").unwrap_or(&Json::Null)),
+                glyphs: GlyphRanges::new(labels.get("glyphs").and_then(Json::as_str).unwrap_or_default()),
+                roofs: matches!(labels.get("roofs"), Some(Json::Bool(true))),
+                labelled: AtomicBool::new(false),
+            }),
+            regrid: OnceLock::new(),
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -528,5 +631,23 @@ mod tests {
             .collect();
 
         assert_eq!(least, [14.0, 13.5]);
+    }
+
+    #[test]
+    fn a_task_s_style_reads_back_from_its_json() {
+        let json = TaskStyle::to_json(
+            r#"[{"id":"bg","type":"background"}]"#,
+            "https://tiles/{z}/{x}/{y}.pbf",
+            14,
+            RoofMode::Flat,
+        );
+        let style = TaskStyle::read(json.as_bytes()).expect("a style");
+
+        assert_eq!(
+            (style.max_zoom, style.roofs, style.style.layers.len()),
+            (14, RoofMode::Flat, 1)
+        );
+        assert_eq!(style.tiles, "https://tiles/{z}/{x}/{y}.pbf");
+        assert!(TaskStyle::read(b"{}").is_err());
     }
 }

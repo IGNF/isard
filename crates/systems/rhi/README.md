@@ -21,7 +21,7 @@ cargo test -p isard-rhi --all-features   # the memory's handles and tables; on a
 What it does not know: the layers, their materials (`isard-graphic-engine::renderer::material` says which material is
 drawn with which vertices and steps in which pass), the frame's graph and its passes, the WGSL itself
 (`isard-graphic-engine::shaders`). Who uses it: the renderer's draw lists and its frame function
-(`isard-graphic-engine::renderer`, `renderer::frame::nodes`) on both backends, and the page's engine
+(`isard-graphic-engine::renderer`, `renderer::frame`) on both backends, and the page's engine
 (`bindings/engine`) for what it still draws through wgpu itself (the page's own WebGPU layers, a ground layer's
 WGSL).
 

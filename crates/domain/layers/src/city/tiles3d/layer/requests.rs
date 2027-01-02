@@ -1,7 +1,12 @@
-//! The loading half of a 3D Tiles layer: the tiles and tilesets the streaming asks for loaded as tasks (`task`:
-//! natively on the application's threads, their images then decoded by the application's decoder; in a browser on the
-//! page's decoding workers, their images prepared there), their arrivals received and uploaded a few per frame, the
-//! tilesets read into their tiles' children
+//! What the streaming asks for, from its request to the GPU, read in this order:
+//!
+//! 1. `request`: a tile's or a tileset's content asked as a task (`task`: natively on the application's threads, in a
+//!    browser on the page's decoding workers, which prepare the images too);
+//! 2. `receive`, the frame's first step: what the tasks gave taken in (`take_finished_tasks`), a tile's images decoded
+//!    natively by the application's decoder (`tile_arrived`); a tileset is read into its tiles' children
+//!    (`read_tileset`), a tile's mesh queued (`receive_tile`);
+//! 3. `upload_queued`, the frame's upload step: the meshes queued put on the GPU within the frame's budget, each then the
+//!    content of its node (`install`), raised by the geoid where its heights are altitudes.
 
 use super::tile::{TileContent, tile_content};
 use super::{Arrival, SPLAT_BUDGET, Tiles3dLayer};
@@ -15,6 +20,53 @@ use isard_map::map::update::FrameLoading;
 use isard_rhi::memory::Gpu;
 
 impl Tiles3dLayer {
+    /// Starts the task of tile `key`'s content for node `node` (`isard_graphic_engine::streaming::Load`), a tileset or
+    /// a tile: the task tells by its bytes; `urgent`: with a high fetch priority (else low). A map without a host for
+    /// them (natively threads, in a browser the page's decoding workers) leaves it unloaded, said once for the root
+    pub(super) fn request(&mut self, node: u32, key: u64, urgent: bool) {
+        // Implicit tiling: the levels of a subtree already in memory are read without a download
+        if self.source.expandable(key) {
+            self.read_tileset(node, key, &[], "");
+            self.app.host.redraw();
+
+            return;
+        }
+
+        let url = match self.source.content(key) {
+            Some(Content::Mesh(url) | Content::Tileset(url)) => url.clone(),
+            // Never asked: the streaming asks only for the tiles with a content
+            Some(Content::Unsupported) | None => return,
+        };
+        let (transform, y_up) = self.source.placement(key);
+        let id = isard_system::next_task_id();
+        let task = Tiles3dTask {
+            url,
+            transform,
+            y_up,
+            urgent,
+            // After a failure, past the HTTP cache (it may hold the error)
+            reload: self.streaming.failed_before(node),
+            compress: self.compress_textures,
+        };
+
+        match self.app.tasks.borrow_mut().start(task.task(id)) {
+            Ok(()) => {
+                self.requests.insert(node, id);
+            }
+            Err(e) => {
+                if key == ROOT {
+                    self.tell_failure(&e);
+                }
+                self.streaming.missing(node);
+            }
+        }
+    }
+
+    /// Stops a tile's download: its task cancelled
+    pub(super) fn abort(&mut self, id: u32) {
+        self.app.tasks.borrow_mut().cancel(id);
+    }
+
     /// Takes in what arrived: tilesets read into their tiles' children, tiles' contents queued for their upload
     pub(super) fn receive(&mut self) {
         let now = self.app.host.now();
@@ -25,6 +77,83 @@ impl Tiles3dLayer {
 
         for (node, id, arrival) in arrivals {
             self.receive_tile(node, id, arrival, now);
+        }
+    }
+
+    /// The tasks of its requests that finished, made arrivals: natively a tile's images decoded first by the
+    /// application's decoder (as it answers later), in a browser those the worker prepared taken with it; in the order
+    /// they were asked, the most wanted first (their numbers grow: `isard_system::next_task_id`)
+    fn take_finished_tasks(&mut self) {
+        let mut tasks = self.app.tasks.borrow_mut();
+        let mut finished: Vec<_> = self
+            .requests
+            .iter()
+            .filter_map(|(&node, &id)| {
+                let (output, images) = tasks.take(id)?;
+
+                Some((node, id, Loaded::from_output(output), images))
+            })
+            .collect();
+
+        drop(tasks);
+        finished.sort_unstable_by_key(|&(_, id, _, _)| id);
+        for (node, id, loaded, images) in finished {
+            let key = self.streaming.tree().key(node);
+            let arrival = match loaded {
+                Ok(Loaded::Children(document)) => {
+                    let url = match self.source.content(key) {
+                        Some(Content::Mesh(url) | Content::Tileset(url)) => url.clone(),
+                        Some(Content::Unsupported) | None => String::new(),
+                    };
+
+                    Arrival::Tileset(document, url)
+                }
+                Ok(Loaded::Tile(mesh)) => {
+                    self.tile_arrived(node, id, *mesh, images);
+                    continue;
+                }
+                // A tile may have nothing at its URL; without its root tileset the layer shows nothing: said and retried
+                Ok(Loaded::Missing) if key == ROOT => {
+                    self.tell_failure("the tileset could not be loaded; retried");
+
+                    Arrival::Failed
+                }
+                // The page's rules told the refusal as they made it
+                Ok(Loaded::Missing | Loaded::Refused) => {
+                    self.requests.remove(&node);
+                    self.streaming.missing(node);
+                    continue;
+                }
+                Err(e) => {
+                    self.tell_failure(&format!("{e}; retried"));
+
+                    Arrival::Failed
+                }
+            };
+
+            self.inbox.borrow_mut().push((node, id, arrival));
+        }
+    }
+
+    /// A tile put in the inbox with its images (one per `Mesh::images`, none where one could not be read): `prepared`,
+    /// those a worker prepared for it, else decoded by the application's decoder, which may answer later
+    fn tile_arrived(&mut self, node: u32, id: u32, mut mesh: Mesh, prepared: MeshImages) {
+        let encoded = std::mem::take(&mut mesh.images);
+        let mesh = Box::new(mesh);
+
+        match &self.app.decode_images {
+            Some(decode) if !encoded.is_empty() => {
+                let (inbox, host) = (self.inbox.clone(), self.app.host.clone());
+
+                decode(
+                    encoded,
+                    Box::new(move |images| {
+                        inbox.borrow_mut().push((node, id, Arrival::Mesh(mesh, images)));
+                        host.redraw();
+                    }),
+                );
+            }
+            _ => self.inbox.borrow_mut().push((node, id, Arrival::Mesh(mesh, prepared))),
         }
     }
 
@@ -50,14 +179,6 @@ impl Tiles3dLayer {
         }
     }
 
-    /// Tells the host what of its tileset or of its tiles failed, at each failure: the host tells a few of them
-    /// (`LayerFailures`)
-    fn tell_failure(&self, why: &str) {
-        self.app
-            .host
-            .failed(&format!("3D Tiles {}: {why}", self.url), &self.url);
-    }
-
     /// Reads the tileset (or implicit subtree) of tile `key` (node `node`), downloaded from `url`, into its children;
     /// one that cannot be read, which is told, leaves the tile without children, or with
     /// those it has already, without a content then
@@ -76,6 +197,14 @@ impl Tiles3dLayer {
         }
 
         self.streaming.children_loaded(node, &self.source, &children);
+    }
+
+    /// Tells the host what of its tileset or of its tiles failed, at each failure: the host tells a few of them
+    /// (`LayerFailures`)
+    fn tell_failure(&self, why: &str) {
+        self.app
+            .host
+            .failed(&format!("3D Tiles {}: {why}", self.url), &self.url);
     }
 
     /// Uploads the queued meshes in arrival order for the frame's budget at most (at least one), their images with them;
@@ -133,156 +262,18 @@ impl Tiles3dLayer {
             self.released.push(gpu);
         }
     }
-
-    /// Stops a tile's download: its task cancelled (in a browser the images a worker prepared for it let go)
-    pub(super) fn abort(&mut self, id: u32) {
-        self.app.tasks.borrow_mut().cancel(id);
-        self.prepared.remove(&id);
-    }
-
-    /// Starts the task of tile `key`'s content for node `node` (`isard_graphic_engine::streaming::Load`), a tileset or
-    /// a tile: the task tells by its bytes; `urgent`: with a high fetch priority (else low). A map without a host for
-    /// them (natively threads, in a browser the page's decoding workers) leaves it unloaded, said once for the root
-    pub(super) fn request(&mut self, node: u32, key: u64, urgent: bool) {
-        // Implicit tiling: the levels of a subtree already in memory are read without a download
-        if self.source.expandable(key) {
-            self.read_tileset(node, key, &[], "");
-            self.app.host.redraw();
-
-            return;
-        }
-
-        let url = match self.source.content(key) {
-            Some(Content::Mesh(url) | Content::Tileset(url)) => url.clone(),
-            // Never asked: the streaming asks only for the tiles with a content
-            Some(Content::Unsupported) | None => return,
-        };
-        let (transform, y_up) = self.source.placement(key);
-        let id = isard_system::next_task_id();
-        let task = Tiles3dTask {
-            url,
-            transform,
-            y_up,
-            urgent,
-            // After a failure, past the HTTP cache (it may hold the error)
-            reload: self.streaming.failed_before(node),
-            compress: self.compress_textures,
-        };
-
-        match self.app.tasks.borrow_mut().start(task.task(id)) {
-            Ok(()) => {
-                self.requests.insert(node, id);
-            }
-            Err(e) => {
-                if key == ROOT {
-                    self.tell_failure(&e);
-                }
-                self.streaming.missing(node);
-            }
-        }
-    }
-
-    /// The tasks of its requests that finished, made arrivals: natively a tile's images decoded first by the
-    /// application's decoder (as it answers later), in a browser those the worker prepared taken with it; in the order
-    /// they were asked, the most wanted first (their numbers grow: `isard_system::next_task_id`)
-    fn take_finished_tasks(&mut self) {
-        let mut tasks = self.app.tasks.borrow_mut();
-        let mut finished: Vec<_> = self
-            .requests
-            .iter()
-            .filter_map(|(&node, &id)| Some((node, id, Loaded::from_output(tasks.take(id)?))))
-            .collect();
-
-        drop(tasks);
-        finished.sort_unstable_by_key(|&(_, id, _)| id);
-        for (node, id, loaded) in finished {
-            let key = self.streaming.tree().key(node);
-            let arrival = match loaded {
-                Ok(Loaded::Children(document)) => {
-                    let url = match self.source.content(key) {
-                        Some(Content::Mesh(url) | Content::Tileset(url)) => url.clone(),
-                        Some(Content::Unsupported) | None => String::new(),
-                    };
-
-                    Arrival::Tileset(document, url)
-                }
-                Ok(Loaded::Tile(mesh)) => {
-                    self.tile_arrived(node, id, *mesh);
-                    continue;
-                }
-                // A tile may have nothing at its URL; without its root tileset the layer shows nothing: said and retried
-                Ok(Loaded::Missing) if key == ROOT => {
-                    self.tell_failure("the tileset could not be loaded; retried");
-
-                    Arrival::Failed
-                }
-                // The page's rules told the refusal as they made it
-                Ok(Loaded::Missing | Loaded::Refused) => {
-                    self.requests.remove(&node);
-                    self.streaming.missing(node);
-                    continue;
-                }
-                Err(e) => {
-                    self.tell_failure(&format!("{e}; retried"));
-
-                    Arrival::Failed
-                }
-            };
-
-            self.inbox.borrow_mut().push((node, id, arrival));
-        }
-    }
-
-    /// A tile put in the inbox with its images (one per `Mesh::images`, none where one could not be read): those a worker
-    /// prepared for it, else decoded by the application's decoder, which may answer later
-    fn tile_arrived(&mut self, node: u32, id: u32, mut mesh: Mesh) {
-        let encoded = std::mem::take(&mut mesh.images);
-        let mesh = Box::new(mesh);
-
-        match &self.app.decode_images {
-            Some(decode) if !encoded.is_empty() => {
-                let (inbox, host) = (self.inbox.clone(), self.app.host.clone());
-
-                decode(
-                    encoded,
-                    Box::new(move |images| {
-                        inbox.borrow_mut().push((node, id, Arrival::Mesh(mesh, images)));
-                        host.redraw();
-                    }),
-                );
-            }
-            _ => {
-                let images = self.prepared.remove(&id).unwrap_or_default();
-
-                self.inbox.borrow_mut().push((node, id, Arrival::Mesh(mesh, images)));
-            }
-        }
-    }
-
-    /// The images a worker prepared for task `id` (`taskArrived`), kept until the tile itself is taken
-    ///
-    /// # Errors
-    ///
-    /// The layer does not wait for task `id`: the images given back
-    pub fn images_prepared(&mut self, id: u32, images: MeshImages) -> Result<(), MeshImages> {
-        if !self.requests.values().any(|&request| request == id) {
-            return Err(images);
-        }
-        self.prepared.insert(id, images);
-
-        Ok(())
-    }
 }
 
 #[cfg(test)]
 pub(super) mod tests {
     use super::*;
     use crate::city::tiles3d::layer::{Tiles3dHost, Tiles3dOptions};
+    use crate::city::tiles3d::task::Tiles3dTasks;
     use isard_map::camera::Camera;
     use isard_map::map::host::LayerHost;
     use isard_map::map::update::update_alone;
     use isard_rhi::memory::Numbers;
-    use isard_system::{HostedTasks, Output, Task, Tasks};
+    use isard_system::{Output, Task, Tasks};
     use std::cell::{Cell, RefCell};
     use std::rc::Rc;
 
@@ -309,7 +300,7 @@ pub(super) mod tests {
     /// What the console of an application is told of a tileset over two minutes of frames, its server giving `answer`
     /// at each URL
     fn errors_of(answer: fn(&str) -> Output) -> Vec<String> {
-        let mut tasks = HostedTasks::default();
+        let mut tasks = Tiles3dTasks::default();
         let console = Rc::new(Console::default());
 
         tasks.set_host(Box::new(Answering {
@@ -387,7 +378,7 @@ pub(super) mod tests {
 
     #[test]
     fn a_tileset_as_the_content_of_a_tile_with_children_is_asked_once() {
-        let mut tasks = HostedTasks::default();
+        let mut tasks = Tiles3dTasks::default();
         let asked = Rc::new(Cell::new(0));
         let console = Rc::new(Console::default());
 

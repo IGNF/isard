@@ -612,6 +612,8 @@ versions [Semantic Versioning](https://semver.org) (before 1.0.0, a minor versio
 
 ### Fixed
 
+- A layer the engine has but cannot finish (the mask of a raster, the first frame of a video) is taken off it: it stayed
+  drawn, with nothing to remove it by.
 - While the GPU is lost, a wrong style given to a point cloud, a network, a flow or a street wind layer is refused at
   once, as at any other time. It was accepted, and the layer left out when the map came back.
 - A 3D Tiles style the page spoiled without `setStyle` (`layer.getStyle().color = '…'`) no longer keeps the map from

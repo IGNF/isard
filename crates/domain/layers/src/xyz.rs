@@ -12,17 +12,15 @@
 //!   Web Mercator tiles: which source tiles each one draws from, and where its points fall in them
 //! - `tiles`: a raster's tiles without a network: its tree streamed by the view, its pool, what the ground draws
 //! - `host`: what loading a raster's tiles asks of the application (`RasterHost`: requests, decoded images, loaders,
-//!   clock), a request's timeouts; `native`: isard's own host natively (feature `native`)
-//! - `raster_download`: a raster's tile from its URL to its image, a mosaic of another grid's images or altitudes:
-//!   its attempts, each through the raster's host
+//!   clock), a request's timeouts, what a tile holds once arrived; `native`: isard's own host natively (feature `native`)
 //! - `blank`: a server's answers for no data (white images past an orthophoto's coverage), counted as no tile
 //! - `caps`: a raster layer's polar caps, each pole's image drawn from the layer's grid past Web Mercator's last latitude
 //! - `grid`: a raster's source in another grid, its tiles planned as they are asked; `file_grid`: a grid read from
 //!   its file with its first tile (a COG); `source_images`: the source images of another grid's tiles, kept for
 //!   the neighbouring tiles
 //! - `kept`: the values several tiles share (a file's head, a source image), made once and waited for
-//! - `layer`: a raster layer (`RasterLayer`): its tiles asked of its host, taken as they arrive and copied into its
-//!   pool within the frame's upload time; drawn by the ground, read as the relief (`crate::relief::layer`)
+//! - `layer`: a raster layer (`RasterLayer`): its tiles asked of its host and downloaded, taken as they arrive and
+//!   copied into its pool within the frame's upload time; drawn by the ground, read as the relief (`crate::relief::layer`)
 //! - `mask`: what a raster's mask (polygons) leaves of each tile: kept, left out or cut, with the cut's triangles
 //! - `nitf`: a NITF file's images, each a grid of its own placed by its corners, its tiles made from its blocks
 //!   (`nitf://<file>/<image>/{z}/{x}/{y}`)
@@ -48,7 +46,6 @@ pub mod mask;
 #[cfg(feature = "native")]
 pub mod native;
 pub mod nitf;
-pub mod raster_download;
 pub mod reprojection;
 #[cfg(all(test, feature = "native"))]
 pub(crate) mod scripted;

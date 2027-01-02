@@ -1,8 +1,10 @@
-//! The page's task host given to the engine (`setTasks`) and the results it hands back (`taskArrived`, `taskFailed`):
-//! one host for the tasks of every kind (`isard_system::web::tasks`), each kind of task of the map getting it with
-//! its name, and each result going to the tasks of its name.
+//! The page's task host given to the engine (`setTasks`): one host for the tasks of every kind, each kind of task of the
+//! map getting it with its name (`isard_system::web::tasks::WebTasks`), which receives its results itself. The model
+//! files' results alone come back here (`taskArrived`, `taskFailed`): an IFC file gives several.
 
+use crate::city::prepared_image::prepared_images;
 use crate::engine::Engine;
+use crate::weather::grids::GridReads;
 use isard_layers::city::models::file::ModelFormat;
 use isard_system::web::tasks::{TaskHost, WebTasks};
 use isard_system::{Output, Task, Tasks};
@@ -15,24 +17,36 @@ const COLLADA: &str = ModelFormat::Collada.name();
 const IFC: &str = ModelFormat::Ifc.name();
 const TILES3D: &str = "tiles3d";
 const POINT_CLOUD: &str = "pointCloud";
-const GRIDS: &str = "grids";
 const STREET_WIND: &str = "streetWind";
 
 #[wasm_bindgen(typescript_custom_section)]
 const TYPES: &str = r"
+/** What the engine is told of a task that ended: its number, its words (undefined when it failed), what its worker
+ * prepared beside them (the images of a 3D Tiles content, one per index of the mesh's images: an `ImageBitmap`, a
+ * `CompressedTexture`, or null for one that could not be read), why it failed */
+export type OnTaskEnded = (id: number, words: BigUint64Array | undefined, attached: unknown, error?: string) => void;
+
 /** The page's side of the engine's tasks (`setTasks`, and per layer `setVectorTileTasks` with tasks named `'vectors'`
  * and `addPlaced` with tasks named `'place'`): its pool of workers, or the page itself without them. `task`
  * names the kind of task (`'tiles3d'`, `'pointCloud'`, a model's `'glb'`, `'collada'` or `'ifc'`, `'grids'`,
- * `'streetWind'`), `id` one task of that
- * kind; a result is given back by `taskArrived`, a failure by `taskFailed` */
+ * `'streetWind'`), `id` one task of that kind */
 export interface TaskHost {
   /** The state the tasks named `task` share, in place of the one before (`state`: a view of the engine's memory valid
    * during the call only) */
   broadcast(task: string, version: number, state: Uint8Array<ArrayBuffer>): void;
   /** Runs task `id` (`input`: a view of the engine's memory valid during the call only: copied to be kept or posted);
    * the tasks of one `affinity` run on the same worker, the `urgent` ones (among the first the view wants) are
-   * downloaded before the others */
-  start(task: string, id: number, input: Uint8Array<ArrayBuffer>, affinity: bigint | undefined, urgent: boolean): void;
+   * downloaded before the others. `answer`: called once with its result, never during `start` nor once it is
+   * cancelled; undefined for the tasks whose result goes back by a call of their own (a model's: `taskArrived`,
+   * `taskFailed`; a vector tile's; a placed tile's) */
+  start(
+    task: string,
+    id: number,
+    input: Uint8Array<ArrayBuffer>,
+    affinity: bigint | undefined,
+    urgent: boolean,
+    answer?: OnTaskEnded,
+  ): void;
   /** Task `id` is no longer wanted: aborted, nothing given back */
   cancel(task: string, id: number): void;
   /** The result of task `id` is let go: what a worker kept for it goes too (an IFC file kept open) */
@@ -47,82 +61,61 @@ impl Engine {
     /// Without it these layers stay empty
     #[wasm_bindgen(js_name = setTasks)]
     pub fn set_tasks(&mut self, host: &TaskHost) {
-        let named = |task| Box::new(WebTasks::new(host.clone(), task));
+        let layered = &mut self.map_view.layered;
+        let asks_a_frame = |task| {
+            let redraw = self.map_view.redraw.clone();
 
-        self.map_view
-            .layered
-            .model_files
-            .set_host(Box::new(ModelTasks::new(host)));
-        self.map_view
-            .layered
-            .tiles3d_tasks
-            .borrow_mut()
-            .set_host(named(TILES3D));
-        self.map_view
-            .layered
+            Box::new(WebTasks::answered(host.clone(), task, move |_, _| redraw()))
+        };
+
+        layered.model_files.set_host(Box::new(ModelTasks::new(host)));
+        layered
             .point_cloud_tasks
             .borrow_mut()
-            .set_host(named(POINT_CLOUD));
-        self.grid_reads.borrow_mut().tasks.set_host(named(GRIDS));
-        self.map_view.layered.street_wind_tasks.set_host(named(STREET_WIND));
+            .set_host(asks_a_frame(POINT_CLOUD));
+        layered.street_wind_tasks.set_host(asks_a_frame(STREET_WIND));
+
+        // A tile's images wait beside its words, closed if the tile is let go (`PreparedImage`)
+        let (prepared, redraw) = (
+            layered.tiles3d_tasks.borrow().prepared_images(),
+            self.map_view.redraw.clone(),
+        );
+        let tiles3d = WebTasks::answered(host.clone(), TILES3D, move |id, images| {
+            if let Some(images) = images.dyn_ref().filter(|images: &&js_sys::Array| images.length() > 0) {
+                prepared.borrow_mut().insert(id, prepared_images(images));
+            }
+            redraw();
+        });
+
+        layered.tiles3d_tasks.borrow_mut().set_host(Box::new(tiles3d));
+        GridReads::set_host(&self.grid_reads, host);
     }
 
-    /// Task `id` of those named `task` gave a result (`TaskHost.start`): its words, taken in by the next frame.
-    /// `attached`: what a worker prepared beside the words, the images of a 3D Tiles content or of a glTF binary (one
-    /// per index of the mesh's images: an `ImageBitmap`, a `CompressedTexture`, or null), or the storey of an IFC
-    /// file (`{ storey, summary? }`: its index, and with the first one the file's summary as JSON). `last`: false for
-    /// an IFC file's storeys before its last
+    /// The model file of layer `id` gave a result (`TaskHost.start`): its words, taken in by the next frame.
+    /// `attached`: what a worker prepared beside the words, the images of a glTF binary (one per index of the mesh's
+    /// images: an `ImageBitmap`, a `CompressedTexture`, or null), or the storey of an IFC file (`{ storey, summary? }`:
+    /// its index, and with the first one the file's summary as JSON). `last`: false for an IFC file's storeys before
+    /// its last
     #[wasm_bindgen(js_name = taskArrived)]
     pub fn task_arrived(
         &mut self,
-        task: &str,
         id: u32,
-        words: Box<[u64]>,
+        words: &[u64],
         #[wasm_bindgen(
             unchecked_param_type = "(ImageBitmap | import('./isard_ktx2.js').CompressedTexture | null)[] | { storey: number; summary?: string } | undefined"
         )]
         attached: &JsValue,
         last: bool,
     ) {
-        match task {
-            TILES3D => self.tiles3d_arrived(id, words, attached.unchecked_ref()),
-            POINT_CLOUD => self
-                .map_view
-                .layered
-                .point_cloud_tasks
-                .borrow_mut()
-                .arrived(id, Ok(words)),
-            GRIDS => self.grid_reads.borrow_mut().settle(id, Ok(words)),
-            STREET_WIND => self.map_view.layered.street_wind_tasks.arrived(id, Ok(words)),
-            GLB | COLLADA | IFC => self.model_task_arrived(id, &words, attached, last),
-            _ => isard_system::platform::error(&format!("a result of a task the engine did not start: {task}")),
-        }
-        // A file of grids settles the page's promise: nothing of the map changed
-        if task != GRIDS {
-            (self.map_view.redraw)();
-        }
+        self.model_task_arrived(id, words, attached, last);
+        (self.map_view.redraw)();
     }
 
-    /// Task `id` of those named `task` failed (`TaskHost.start`): a content or a node asked for again after a pause, a
-    /// model's layer left empty, the promise of a file of grids rejected
+    /// The model file of layer `id` failed (`TaskHost.start`): the layer left empty
     #[wasm_bindgen(js_name = taskFailed)]
-    pub fn task_failed(&mut self, task: &str, id: u32, error: String) {
-        match task {
-            TILES3D => self.map_view.layered.tiles3d_tasks.borrow_mut().arrived(id, Err(error)),
-            POINT_CLOUD => self
-                .map_view
-                .layered
-                .point_cloud_tasks
-                .borrow_mut()
-                .arrived(id, Err(error)),
-            GRIDS => self.grid_reads.borrow_mut().settle(id, Err(error)),
-            STREET_WIND => self.map_view.layered.street_wind_tasks.arrived(id, Err(error)),
-            GLB | COLLADA | IFC => self.model_failed(id, &error),
-            _ => isard_system::platform::error(&format!("a failure of a task the engine did not start: {task}")),
-        }
-        if task != GRIDS {
-            (self.map_view.redraw)();
-        }
+    pub fn task_failed(&mut self, id: u32, error: &str) {
+        self.model_failed(id, error);
+        (self.map_view.redraw)();
     }
 }
 

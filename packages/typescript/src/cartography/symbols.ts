@@ -489,7 +489,7 @@ export abstract class SymbolLayerBase<P = Properties> extends Layer {
   }
 
   /** @internal */
-  protected create(engine: Engine): number {
+  attach(engine: Engine): void {
     checkColors(this.style);
 
     const id = engine.addSymbols();
@@ -498,7 +498,6 @@ export abstract class SymbolLayerBase<P = Properties> extends Layer {
     else this.sendLayer(engine, id);
     // The first labelling, or one the loss of the GPU stopped, once the id is known
     if (!this.current) queueMicrotask(() => void this.update());
-
-    return id;
+    this.attachedAs(engine, id);
   }
 }

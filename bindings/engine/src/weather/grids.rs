@@ -5,7 +5,8 @@
 use crate::engine::Engine;
 use isard_data::grids::Grid;
 use isard_layers::fields::task::{self, GridsTask};
-use isard_system::{HostedTasks, Output, next_task_id};
+use isard_system::web::tasks::{TaskHost, WebTasks};
+use isard_system::{HostedTasks, next_task_id};
 use js_sys::{Array, Float32Array, Function, Object, Promise, Reflect, Uint8Array};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -15,7 +16,7 @@ use wasm_bindgen::prelude::*;
 /// The files being read into grids: their tasks, and the promise each resolves
 #[derive(Default)]
 pub(crate) struct GridReads {
-    pub(crate) tasks: HostedTasks,
+    tasks: HostedTasks,
     /// Each task's `resolve` and `reject`
     waiting: HashMap<u32, (Function, Function)>,
 }
@@ -33,7 +34,7 @@ impl Engine {
         let input = if source.is_instance_of::<js_sys::ArrayBuffer>() || source.is_instance_of::<Uint8Array>() {
             GridsTask::Bytes(Uint8Array::new(source).to_vec())
         } else if let Some(url) = url {
-            GridsTask::Url(against_page(&url))
+            GridsTask::Url(crate::js::against_page(url))
         } else {
             return Promise::reject(
                 &js_sys::Error::new("isard: readGrids takes a URL, an ArrayBuffer or a Uint8Array").into(),
@@ -74,10 +75,21 @@ impl Engine {
 }
 
 impl GridReads {
-    /// The promise of task `id` resolved with its grids (`output`), or rejected
-    pub(crate) fn settle(&mut self, id: u32, output: Output) {
-        self.tasks.arrived(id, output);
+    /// Where the files are read: the page's task host. Each promise is settled as its result arrives, not at a frame
+    pub(crate) fn set_host(reads: &Rc<RefCell<Self>>, host: &TaskHost) {
+        // Weak: the callback is held by the tasks these reads hold
+        let settled = Rc::downgrade(reads);
+        let tasks = WebTasks::answered(host.clone(), "grids", move |id, _| {
+            if let Some(reads) = settled.upgrade() {
+                reads.borrow_mut().settle(id);
+            }
+        });
 
+        reads.borrow_mut().tasks.set_host(Box::new(tasks));
+    }
+
+    /// The promise of task `id`, finished, resolved with its grids or rejected
+    fn settle(&mut self, id: u32) {
         let (Some(output), Some((resolve, reject))) = (self.tasks.take(id), self.waiting.remove(&id)) else {
             return;
         };
@@ -113,11 +125,6 @@ fn abort_with(reads: &Rc<RefCell<GridReads>>, id: u32, signal: &web_sys::AbortSi
     });
 
     let _ = signal.add_event_listener_with_callback("abort", abort.unchecked_ref());
-}
-
-/// A URL against the page's: the decoding workers fetch it, and a relative URL would be theirs
-fn against_page(url: &str) -> String {
-    crate::js::page_base().map_or_else(|| url.to_owned(), |base| isard_system::url::resolve(&base, url))
 }
 
 /// A grid as the page reads it (`Grid`): no standard name, units, level, member or time where the file says none

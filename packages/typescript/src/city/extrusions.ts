@@ -480,10 +480,10 @@ export abstract class ExtrusionLayerBase<P = Properties> extends Layer {
   }
 
   /** @internal */
-  protected create(engine: Engine): number {
+  attach(engine: Engine): void {
     const id = engine.addExtrusions();
 
-    return this.withSettings(engine, id, () => {
+    this.attachedAs(engine, id, () => {
       this.checkStyle(engine, this.style);
       engine.setFacades(id, this.style.facades);
       this.tiles.forEach((tile) => {

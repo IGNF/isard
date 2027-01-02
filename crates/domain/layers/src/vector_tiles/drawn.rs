@@ -20,7 +20,7 @@ pub mod tile;
 
 use crate::Frame;
 use crate::city::extrusion::BlockUniforms;
-use crate::vector_tiles::mesh::TilePiece;
+use crate::vector_tiles::geometry::TilePiece;
 use crate::vector_tiles::style_layers::{feature_ranges, ground_translation, pattern_origin, untranslated};
 use glam::DVec2;
 use isard_data::style::layer::LayerStyle;

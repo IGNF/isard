@@ -68,7 +68,7 @@ const givenOf = (fields: Field[]): string =>
  * whole by position (a handle: `m.add_raster(wmts)`); the layer's handle returned
  */
 const adding = (api: Api, method: string, doc: string, options: string): string => {
-  const fields = fieldsOf(api, options);
+  const fields = fieldsOf(api, options).filter((f) => !f.api.internal);
 
   return [
     `    def ${snake(method)}(`,
@@ -90,7 +90,7 @@ const adding = (api: Api, method: string, doc: string, options: string): string 
 /** A map layer added with the map's layers, by its description (`python = "description"`): its required options also
  * by position (`m.add_tiles3d(url)`), its id returned */
 const described = (api: Api, layer: MapLayer, type: string): string => {
-  const fields = fieldsOf(api, layer.options.name);
+  const fields = fieldsOf(api, layer.options.name).filter((f) => !f.api.internal);
   // Every field of a flattened struct (a style) may be left out
   const own = new Set((layer.options.fields ?? []).map((f) => f.name));
   const required = fields.filter((f) => own.has(f.name) && !f.type.startsWith('Option<'));

@@ -1,9 +1,13 @@
 //! A frame's compute work, said in plain types as the draws are (`DrawList`): the kernels a layer dispatches before
 //! the frame's passes (a tile's Gaussian splats sorted back to front, then projected), each with the groups it binds
 //! (after the view's, group 0) and its workgroups. A backend encodes the list with the pipelines of its kernels, made
-//! from the same WGSL (`Kernel::shader`, `Kernel::entry`).
+//! from the same WGSL (`Kernel::shader`, `Kernel::entry`); `Renderer::dispatch` runs the lists.
 
+use super::frame::{Renderer, write_views};
+use super::pipelines::encode_dispatches;
+use super::view::{Clip, Uniforms, cuts};
 use crate::shaders::Shader;
+use isard_rhi::encode::{Backend, Commands};
 use isard_rhi::memory::{Group, Handle};
 
 /// The invocations of a kernel's workgroup (`@workgroup_size` of every kernel here)
@@ -125,6 +129,40 @@ pub const fn workgroups_of(count: u32) -> [u32; 3] {
         [groups, 1, 1]
     } else {
         [65_535, groups.div_ceil(65_535), 1]
+    }
+}
+
+impl<B: Backend> Renderer<B> {
+    /// Runs `lists`' dispatches, before the frames drawn after them: each kernel with `view`'s uniforms, cut by `clip`
+    /// when it reads the clipping volume
+    ///
+    /// # Errors
+    ///
+    /// A module or a kernel the backend does not make
+    pub fn dispatch<V: Uniforms>(
+        &mut self,
+        backend: &B,
+        (view, clip): (&V, &Clip),
+        lists: &[(&DispatchList, &dyn Dispatched)],
+    ) -> Result<(), String> {
+        if lists.iter().all(|(list, _)| list.is_empty()) {
+            return Ok(());
+        }
+
+        let cut = cuts(clip);
+
+        self.kernels.make(backend.pipelines(), lists, cut)?;
+        write_views(
+            backend.memory(),
+            &mut self.dispatch_views,
+            [view.uniforms((0, false), clip)],
+        );
+
+        let mut commands = backend.commands()?;
+
+        commands.compute(|pass| encode_dispatches(pass, lists, (&self.kernels, cut, &self.dispatch_views[0])))?;
+
+        backend.submit(commands)
     }
 }
 

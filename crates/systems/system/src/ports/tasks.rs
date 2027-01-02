@@ -21,7 +21,7 @@ pub struct Task {
     pub priority: Priority,
 }
 
-/// A task's result, natively (`Tasks::finished`): its output, or why it failed (a download, a malformed input). The
+/// A task's result (`Tasks::finished`): its output, or why it failed (a download, a malformed input). The
 /// output is in 8-byte words rather than bytes so that the arrays it holds (f64 points, u32 indices) stay aligned: the
 /// engine reads them in place (`Packed::read`), without copying them out, and a page's worker hands over the same
 /// buffer as a `BigUint64Array`
@@ -33,7 +33,7 @@ pub trait Tasks {
     /// from now on read it
     fn broadcast(&mut self, version: u32, state: &[u8]);
 
-    /// Runs `task`; its result comes back through `finished` natively, through the host's own call on the web
+    /// Runs `task`; its result comes back through `finished`
     fn start(&mut self, task: Task);
 
     /// Task `id` is no longer wanted: not run if not yet, its result dropped
@@ -42,7 +42,8 @@ pub trait Tasks {
     /// The result of task `id` was let go: what the host kept for it goes too (MapLibre's `removeTile`)
     fn forget(&mut self, id: u32);
 
-    /// The tasks finished since the last call, by id (none on the web, whose host hands each result over itself)
+    /// The tasks finished since the last call, by id (none from a page's host that hands each result over by a call of
+    /// its own: the models', the vector tiles', the placed things')
     fn finished(&mut self) -> Vec<(u32, Output)>;
 }
 
@@ -105,7 +106,7 @@ impl HostedTasks {
         self.finished.remove(&id);
     }
 
-    /// Task `id` finished through the host's own call (on the web)
+    /// Task `id` finished, its result handed over by a call of the page's own (the placed things')
     pub fn arrived(&mut self, id: u32, output: Output) {
         self.finished.insert(id, output);
     }

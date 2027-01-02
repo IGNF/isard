@@ -1,21 +1,21 @@
-//! A 3D tile's content in the GPU's memory: its mesh and points as `isard_graphic_engine::renderer::tiles3d::Tile` draws
+//! A 3D tile's content in the GPU's memory: its mesh and points as `draw::Tile` draws
 //! them, its Gaussian splats sorted and projected by the graphic engine's kernels
 
+use super::draw::Tile;
 use crate::city::tiles3d::content::Mesh;
 use crate::city::tiles3d::metadata::Properties;
 use isard_graphic_engine::renderer::meshes::UploadedMesh;
 use isard_graphic_engine::renderer::meshes::vertices::points::of_points;
 use isard_graphic_engine::renderer::splats::{SplatPiece, prepare_pieces, vertices};
-use isard_graphic_engine::renderer::tiles3d::Tile;
 use isard_graphic_engine::streaming::budgets::Resident;
 use isard_rhi::memory::{Gpu, Image};
 use std::rc::Rc;
 
-/// A tile's content in the GPU's memory: its meshes and points as the scene draws them (`tile`), its features'
+/// A tile's content in the GPU's memory: its meshes and points as they are drawn (`tile`), its features'
 /// properties, the version of the layer's colors last asked for them
 pub(super) struct TileContent {
     /// Its primitives, textures and points about its anchor (ECEF metres, kept in f64: the matrices made relative to
-    /// the camera), its features' colors, its splats as the scene sorts and projects them
+    /// the camera), its features' colors, its splats as they are sorted and projected
     pub(super) tile: Tile,
     /// The properties of its features (its vertices' features index their rows)
     pub(super) properties: Option<Rc<Properties>>,
@@ -47,7 +47,7 @@ impl TileContent {
         }
     }
 
-    /// Its splats as the scene draws them, in their order along `direction` and sorted again where the view turned
+    /// Its splats made ready for the frame, in their order along `direction` and sorted again where the view turned
     /// from theirs (`SplatPiece::prepare`)
     pub(super) fn prepare_splats(&mut self, gpu: &dyn Gpu, direction: [f32; 3]) {
         prepare_pieces(&mut self.tile.splats, gpu, direction);
@@ -58,7 +58,7 @@ impl TileContent {
         self.tile.splats.iter().map(|s| s.count as usize).sum()
     }
 
-    /// Whether it has Gaussian splats (sorted and projected by the scene's kernels)
+    /// Whether it has Gaussian splats (sorted and projected by the graphic engine's kernels)
     pub(super) fn has_splats(&self) -> bool {
         !self.tile.splats.is_empty()
     }

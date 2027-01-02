@@ -1,5 +1,5 @@
 //! The poles' images (`Material::Caps`, `renderer::polar_caps`) drawn by each backend through the one renderer
-//! (`renderer::frame::nodes`): the globe seen from above the north pole, then from below the south one, their images
+//! (`renderer::frame`): the globe seen from above the north pole, then from below the south one, their images
 //! over its sphere, compared with the same pictures in `data/pictures/`. Without a GPU of the backend's, a test says so
 //! and passes (in CI, wgpu's fails). `ISARD_UPDATE_PICTURES=1` writes the pictures again.
 
@@ -12,7 +12,7 @@ mod comparison;
 use adapter::no_adapter;
 use comparison::{MAX_DIFF, differ};
 use isard_graphic_engine::renderer::draw::Pass;
-use isard_graphic_engine::renderer::frame::nodes::Renderer;
+use isard_graphic_engine::renderer::frame::Renderer;
 use isard_graphic_engine::renderer::graph::{Drawn, Part};
 use isard_graphic_engine::renderer::ground::Grid;
 use isard_graphic_engine::renderer::polar_caps::PolarCaps;

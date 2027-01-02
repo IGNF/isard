@@ -1,6 +1,6 @@
 //! A frame's draw list: what a layer draws, with which material, in which of the frame's passes, said in plain types
 //! (handles of the GPU's memory, ranges, no GPU object: `isard_rhi::memory`). The layer makes its list when it prepares
-//! the frame; the renderer (`frame::nodes`) encodes it into each pass the list
+//! the frame; the renderer (`frame`) encodes it into each pass the list
 //! takes part in, with the pipelines of its materials (`material`) and the GPU objects its handles name. The passes
 //! and what each reads and writes: `graph`.
 //!
@@ -88,7 +88,7 @@ pub enum Material {
         /// Under what the page holds
         under: bool,
     },
-    /// A vector style's lines (`isard_layers::vector_tiles::mesh::TilePiece` instances, bent along the relief), or a
+    /// A vector style's lines (`isard_layers::vector_tiles::geometry::TilePiece` instances, bent along the relief), or a
     /// fill sublayer's outlines; `translucent`, each pixel blended once
     TileLines {
         /// Blended once a pixel

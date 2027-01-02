@@ -5,7 +5,7 @@
 //!   level drawn.
 //! - `Deeper`: a tile past the source's deepest level (overzoom, as MapLibre does) is cut from its tile of the deepest
 //!   level, its features' points scaled into its units. The one place of that arithmetic, for the styles of a tile
-//!   (`styles`) and its cut (`cut`).
+//!   (`styles`) and its cut (`geometry`).
 
 use super::styles::TileAt;
 use glam::DVec2;

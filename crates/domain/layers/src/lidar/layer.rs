@@ -6,19 +6,18 @@
 //! budget and requests a second. What the streaming wants is asked as tasks (`lidar::task`, through the `Tasks` port:
 //! the page's decoding workers, natively the application's threads, the same function): a cell's files, a file's head
 //! and its hierarchy pages, read here with the file's CRS; a node's points decompressed and placed there through the
-//! grid made here (`lidar::frame`), back as vertices, uploaded at the frame's upload step. The nodes are drawn by the
-//! graphic engine's `renderer::points` (lit by its `renderer::edl` when the style asks for it), through the GPU's
-//! memory port: any backend draws its list.
+//! grid made here (`lidar::frame`), back as vertices, uploaded at the frame's upload step. The layer lists
+//! its nodes' draws (lit by the graphic engine's `renderer::edl` when the style asks for it), through the GPU's memory
+//! port: any backend draws its list.
 //!
-//! - `heads`: a file's head read (COPC, EPT, Potree), its CRS (`Resolve`), its hierarchy pages
-//! - `requests`: the streaming's requests as tasks, what they gave taken in, the nodes' vertices put on the GPU
-//! - `draw`: the look and the nodes drawn, as `renderer::points` takes them
+//! - `requests`: the streaming's requests as tasks; what they gave taken in: a file's head read (COPC, EPT, Potree) with
+//!   its CRS (`Resolve`), its hierarchy pages, its nodes' vertices put on the GPU
+//! - `draw`: the look, the nodes drawn and their sizes, the uniforms and the draw list (`PointDraws`)
 //!
 //! What the layer asks of the application holding it (its clock, a frame, its console) is its `LayerHost`; the map's GPU
 //! memory budget is the holder's: it unloads the nodes not drawn past it (`unloadable_nodes`, `unload_node`).
 
-mod draw;
-mod heads;
+pub mod draw;
 mod requests;
 
 use super::files::PointCloudFile;
@@ -26,15 +25,14 @@ use super::pick::{Anchor, PointCloudPoint};
 use super::source::{Content, Files, PointCloudSource};
 use super::style::{PointCloudStyle, PointStyle};
 use super::task::Vertices;
+use draw::PointDraws;
 use glam::{DMat4, DVec2, DVec3};
-use heads::Cloud;
 use isard_graphic_engine::renderer::draw::{Bindings, Draw, DrawList, Mesh, Resources};
 use isard_graphic_engine::renderer::graph::Layering;
 use isard_graphic_engine::renderer::graph::Listed;
 use isard_graphic_engine::renderer::meshes::UploadedPoints;
 use isard_graphic_engine::renderer::meshes::vertices::points::STRIDE;
 use isard_graphic_engine::renderer::picking::{Hit, Nodes};
-use isard_graphic_engine::renderer::points::PointDraws;
 use isard_graphic_engine::spatial::HAS_CONTENT;
 use isard_graphic_engine::streaming::{Motion, NextUpdate, Streaming};
 use isard_map::camera::volumes::StreamedVolumes;
@@ -44,11 +42,12 @@ use isard_map::map::layer::Layer;
 use isard_map::map::layers::Layers;
 use isard_rhi::memory::{Buffer, Gpu};
 use isard_system::HostedTasks;
+use requests::Cloud;
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
 use std::rc::Rc;
 
-pub use heads::{own_or_built_in, unknown_crs};
+pub use requests::{own_or_built_in, unknown_crs};
 
 /// x, y pairs of a CRS to longitudes and latitudes (degrees), as many; an error when it cannot (the page's function
 /// threw)
@@ -701,7 +700,7 @@ impl isard_map::map::layer::Layer for PointCloudLayer {
     }
 }
 
-/// Its draws: the `k`-th node drawn's points and group (`isard_graphic_engine::renderer::points`)
+/// Its draws: the `k`-th node drawn's points and group (`draw`)
 impl Resources for PointCloudLayer {
     fn mesh(&self, draw: &Draw) -> Option<Mesh<'_>> {
         self.draws.mesh(draw, |node| {
