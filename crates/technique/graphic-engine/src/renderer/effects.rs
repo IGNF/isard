@@ -1,4 +1,4 @@
-//! The page's effects over the frame (`GeoMap.addEffect`), without a GPU: each the page's WGSL (its `effect` function),
+//! The page's effects over the frame (`GeoMap.addEffect`): each the page's WGSL (its `effect` function),
 //! at its order among the others (the lower first; the same, in the order added), reading the scene's depth and the
 //! features' ids if it asks, its numbers (`fx.values`), shown or hidden; its uniforms in the GPU's memory written each
 //! frame (`prepare`). One is drawn once its backend compiled its module (`set_compiled`): one that does not is reported
@@ -10,13 +10,19 @@
 //! last), single sampled. Its groups: the view at 0, its own at 1 (`EffectDraw::group`): its uniforms, the image it
 //! reads, the scene's depth in a color, a sampler (the backend's), the layers' ids by their ordinal in the picking
 //! pass, the features' ids over the canvas. Not a `Material`: its module is the page's, one an effect.
+//!
+//! The renderer's part of it is here too: the pipelines made (`Renderer::make_effect`), the passes encoded after the
+//! frame's (`Renderer::encode_effects`, called by `Renderer::draw_with`).
 
+use super::frame::Renderer;
+use super::graph::timed;
 use super::view::matrix;
+use crate::shaders::Shader;
 use crate::shaders::reflected::VIEW_UNIFORMS;
 use glam::DMat4;
-use isard_rhi::encode::PassInto;
+use isard_rhi::encode::{Attachments, Backend, ColorFormat, Commands, PassInto, Pipelines, RenderPass, TimedPart};
 use isard_rhi::memory::{Buffer, Gpu, Group, Image, Object};
-use isard_rhi::pipeline::{Blend, Compare, Stencil, Step};
+use isard_rhi::pipeline::{Blend, Compare, Stencil, Step, Topology, Vertices, Winding};
 use isard_rhi::reflect::{Binding, Dimension, Reflected, Sample, Sampling};
 
 /// Numbers an effect gives its WGSL (`fx.values`), four a vec4
@@ -128,7 +134,7 @@ impl EffectUniforms {
 #[derive(Clone, Copy, Debug)]
 pub struct EffectDraw<'a> {
     /// Its number among the page's effects, never given twice: the renderer keeps its pipeline under it, made once and
-    /// let go with the effect (`frame::nodes::Renderer::{make_effect, forget_effect}`)
+    /// let go with the effect (`Renderer::{make_effect, forget_effect}`)
     pub id: u32,
     /// The page's WGSL (its `effect` function)
     pub source: &'a str,
@@ -296,6 +302,126 @@ impl Effects {
             })
             .collect()
     }
+}
+
+/// An effect of the page (`Effects`' id of it), its module and its pipeline
+pub(super) struct EffectPipeline<P: Pipelines> {
+    id: u32,
+    module: P::Module,
+    pipeline: P::Pipeline,
+}
+
+impl<B: Backend> Renderer<B> {
+    /// The pipelines of `effects`, each made the first time it is drawn, and the images they pass from one to the next
+    pub(super) fn prepare_effects(&mut self, backend: &B, effects: &[EffectDraw<'_>]) -> Result<(), String> {
+        let (size, images) = &mut self.effect_images;
+
+        if *size != backend.size() {
+            *size = backend.size();
+            images.clear();
+        }
+        // Those of effects taken off let go
+        images.truncate(effects.len().min(2));
+        while images.len() < effects.len().min(2) {
+            images.push(backend.frame_image());
+        }
+        for draw in effects {
+            if !self.effects.iter().any(|effect| effect.id == draw.id) {
+                self.make_effect(backend, draw.id, draw.source)?;
+            }
+        }
+
+        Ok(())
+    }
+
+    /// Makes the pipeline of effect `id` from its WGSL `source`, once: when the effect is added, for a backend that
+    /// reports then what does not compile, or else the first time it is drawn
+    ///
+    /// # Errors
+    ///
+    /// A name of the engine's declared again, a module or a pipeline the backend does not make
+    pub fn make_effect(&mut self, backend: &B, id: u32, source: &str) -> Result<(), String> {
+        Shader::Effect(source).check_names()?;
+
+        let pipelines = backend.pipelines();
+        let module = pipelines.module(&Shader::Effect(source).source(), &reflected(), &[])?;
+        let screen = Vertices {
+            buffers: &[],
+            topology: Topology::Triangles,
+            front: Winding::Counterclockwise,
+            cull: false,
+        };
+        let attachments = Attachments {
+            colors: &[ColorFormat::Frame],
+            depth: None,
+            samples: 1,
+        };
+
+        self.effects.push(EffectPipeline {
+            id,
+            pipeline: pipelines.pipeline(&module, screen, attachments, &STEP)?,
+            module,
+        });
+
+        Ok(())
+    }
+
+    /// Lets go of the pipeline of effect `id`, removed from the page
+    pub fn forget_effect(&mut self, id: u32) {
+        self.effects.retain(|effect| effect.id != id);
+    }
+
+    /// The `effects` in turn: each from the last one's image (the frame's for the first) into the other, the last one
+    /// into the frame's output; each pass counted to the effects when the frame's parts are `timed`
+    pub(super) fn encode_effects<C: Commands<B::Pipelines>>(
+        &self,
+        commands: &mut C,
+        effects: &[EffectDraw<'_>],
+        (view, timed): (&Buffer, bool),
+    ) -> Result<(), String> {
+        let images = &self.effect_images.1;
+
+        for (k, draw) in effects.iter().enumerate() {
+            if timed {
+                commands.time_next(TimedPart {
+                    kind: timed::EFFECTS,
+                    item: None,
+                });
+            }
+
+            let effect = self
+                .effects
+                .iter()
+                .find(|effect| effect.id == draw.id)
+                .ok_or("an effect's pipeline not made")?;
+            let input = images[k % 2].object();
+
+            if k + 1 == effects.len() {
+                commands.output_pass(|pass| encode_effect(pass, effect, (view, draw), input))?;
+            } else {
+                let target = [&images[(k + 1) % 2]];
+
+                commands.pass(&pass_into(&target), |pass| {
+                    encode_effect(pass, effect, (view, draw), input);
+                })?;
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// One effect over the whole pass, reading `input`
+fn encode_effect<P: Pipelines>(
+    pass: &mut impl RenderPass<P>,
+    effect: &EffectPipeline<P>,
+    (view, draw): (&Buffer, &EffectDraw<'_>),
+    input: Object,
+) {
+    pass.set_pipeline(&effect.pipeline);
+    pass.bind(&effect.module, 0, &Group::new(view, &[]));
+    pass.bind(&effect.module, 1, &draw.group(input));
+    pass.draw((0, 3), 1);
 }
 
 #[cfg(test)]

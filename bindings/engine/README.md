@@ -63,7 +63,7 @@ flowchart TB
     ground, the layers' draw lists), walked from the graph's order
     (`isard_graphic_engine::renderer::frame::walk`) into nodes. The engine adds what is the page's (the canvas or an
     eye's texture, its effects, its own layers) and has the nodes drawn by the renderer every backend shares
-    (`isard_graphic_engine::renderer::frame::nodes::Renderer`) on `isard_rhi::wgpu`: each material's pipelines are made
+    (`isard_graphic_engine::renderer::frame::Renderer`) on `isard_rhi::wgpu`: each material's pipelines are made
     the first time it is drawn in a pass (`isard_rhi::wgpu::encode::WgpuPipelines`), each group from its description
     (`isard_rhi::memory::Group`) and the layouts read from the WGSL. A layer holds no wgpu group or pipeline.
   - The GPU's memory port on wgpu is `isard-rhi`'s (`isard_rhi::wgpu::memory::Memory`, in `Shared`): the buffers and

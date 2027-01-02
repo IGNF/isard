@@ -153,7 +153,7 @@ const PARTS: Part[] = [
       'crates/domain/layers/src/layered_map/frame.rs',
       'crates/domain/map/src/map.rs',
       'bindings/engine/src/engine.rs',
-      'crates/technique/graphic-engine/src/renderer/frame/nodes.rs',
+      'crates/technique/graphic-engine/src/renderer/frame.rs',
     ],
   },
   {

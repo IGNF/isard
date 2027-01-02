@@ -9,12 +9,18 @@
 //! tile (the node) and the feature's index there (`Hit`). The requests in flight, their numbers and their pixels read
 //! back through the GPU's memory (`isard_rhi::memory::Gpu::read`) are `Requests`'.
 //!
-//! The pass itself is begun the same way on every backend (`draw_pass`): through the backend's commands
+//! The pass is drawn by `Renderer::pick_with`, each layer's lists encoded as the frame's are (`frame::encode_list`).
+//! It is begun the same way on every backend (`draw_pass`): through the backend's commands
 //! (`isard_rhi::encode::Commands::pass`) into the picking target (`Target`), cleared, clipped to the block, its pixels
 //! read back through the GPU's memory once the commands are sent.
 
-use isard_rhi::encode::{Commands, DepthOps, PassInto, Pipelines, RenderPass};
-use isard_rhi::memory::{Gpu, Image, Read, TargetFormat};
+use super::draw::{DrawList, Pass};
+use super::frame::{Encoding, HostParts, Renderer, columns_within, encode_list, write_views};
+use super::graph::Listed;
+use super::stencil::StencilUse;
+use super::view::{Clip, Uniforms, cuts};
+use isard_rhi::encode::{Backend, Commands, DepthOps, PassInto, Pipelines, RenderPass};
+use isard_rhi::memory::{Buffer, Gpu, Image, Read, TargetFormat};
 
 /// How many layers a picking pass tells apart: a layer's ordinal, from 1, goes in the alpha of its pixels
 pub const LAYERS_PICKED: usize = 255;
@@ -309,6 +315,157 @@ impl<T> Requests<T> {
 #[must_use]
 pub fn pixels(gpu: &dyn Gpu, drawn: Option<&Drawn>) -> Option<Result<Vec<u8>, String>> {
     drawn.map_or_else(|| Some(Ok(Vec::new())), |drawn| gpu.take(&drawn.read))
+}
+
+impl<B: Backend> Renderer<B> {
+    /// What is under a screen point: the pickable `layers` drawn in the picking pass (`Pass::Pick`), each feature in
+    /// the color of its number and its layer's ordinal (its place in `layers`, from 1) in alpha, over the relief's
+    /// depth (`ground`: the hills hide what lies behind them), into the picking target of `size`; the pixels of `block`
+    /// on their way back through the memory (`Gpu::take`, then `Block::hit`). Drawn from `view`, cut by `clip`, and
+    /// again from each of the `copies` of the world for the lists that repeat on them (`Layering::repeats`)
+    ///
+    /// # Errors
+    ///
+    /// More layers than ordinals, a module or a pipeline the backend does not make
+    pub fn pick<V: Uniforms>(
+        &mut self,
+        backend: &B,
+        views: (&V, &[V], &Clip),
+        lists: (Option<Listed<'_>>, &[Listed<'_>]),
+        pixels: ((u32, u32), &Block),
+    ) -> Result<Read, String> {
+        self.pick_with(backend, views, lists, pixels, &())
+    }
+
+    /// `pick`, the layers the host draws itself (`draw::Placeholder`, in their place among `layers`) drawn by `host`
+    ///
+    /// # Errors
+    ///
+    /// As `pick`
+    pub fn pick_with<'f, V: Uniforms, H>(
+        &mut self,
+        backend: &'f B,
+        (view, copies, clip): (&V, &[V], &Clip),
+        (ground, layers): (Option<Listed<'_>>, &[Listed<'_>]),
+        (size, block): ((u32, u32), &Block),
+        host: &H,
+    ) -> Result<Read, String>
+    where
+        H: for<'p> HostParts<<B::Commands<'f> as Commands<B::Pipelines>>::Pass<'p>>,
+    {
+        let memory = backend.memory();
+        let clipped = cuts(clip);
+
+        write_pick_views(
+            memory,
+            &mut self.pick_views,
+            (std::iter::once(view).chain(copies), clip),
+            layers.len(),
+        )?;
+        for (material, _) in ground.iter().chain(layers).flat_map(|listed| listed.list.runs()) {
+            self.materials
+                .make(backend.pipelines(), (material, Pass::Pick), (1, clipped))?;
+        }
+
+        let target = Target::at(&mut self.pick_target, memory, size)?;
+        let mut commands = backend.commands()?;
+        let (views, materials) = (&self.pick_views, &self.materials);
+        // The views written for one copy of the world: one a layer, one at least
+        let ordinals = layers.len().max(1);
+
+        draw_pass(&mut commands, target, block, |pass| {
+            // One for the whole pass: a layer leaving its own values in the stencil (a 3D Tiles layer, its tiles'
+            // levels) has it cleared for the next
+            let mut stencil = StencilUse::within(block.rect());
+            // The relief's depth drawn with the first layer's views, each layer with its own
+            let drawn = ground
+                .iter()
+                .map(|ground| (ground, 0))
+                .chain(layers.iter().enumerate().map(|(place, layer)| (layer, place)));
+
+            for (listed, place) in drawn {
+                // A layer of the swipe in the columns it shows in, within the block
+                let shown = listed
+                    .layering
+                    .columns
+                    .map_or(block.rect(), |columns| columns_within(columns, block.rect()));
+
+                if shown[2] == 0 {
+                    continue;
+                }
+                stencil.scissor(pass, Some(shown));
+
+                let repeated = if listed.layering.repeats { copies.len() } else { 0 };
+
+                for copy in 0..=repeated {
+                    let view = views.get(copy * ordinals + place).ok_or("a picking pass's views")?;
+
+                    if let Some(part) = listed.resources.backend() {
+                        host.draw(pass, part, Pass::Pick, view);
+                        continue;
+                    }
+
+                    let encoding = Encoding {
+                        pipelines: materials,
+                        samples: 1,
+                        clipped,
+                        view,
+                    };
+
+                    encode_list(
+                        pass,
+                        &mut stencil,
+                        (listed.list, listed.resources),
+                        (Pass::Pick, &encoding),
+                    )?;
+                }
+            }
+
+            Ok(())
+        })?;
+
+        let read = target.read(memory, block);
+
+        backend.submit(commands)?;
+
+        Ok(read)
+    }
+}
+
+/// Whether `list` draws colors in `pass` (in a picking pass: a layer's features, not the relief's depth alone): such a
+/// list takes the next ordinal of the picking pass's views
+#[must_use]
+pub fn draws_colors(list: &DrawList, pass: Pass) -> bool {
+    list.runs()
+        .any(|(material, _)| material.steps(pass).iter().any(|step| step.colors))
+}
+
+/// Whether `listed` takes the next ordinal of a picking pass's views: a layer drawing colors there, or a part the host
+/// draws there itself (`HostParts`); the relief's depth alone takes none
+#[must_use]
+pub fn takes_ordinal(listed: &Listed<'_>) -> bool {
+    listed.resources.backend().is_some() || draws_colors(listed.list, Pass::Pick)
+}
+
+/// The uniforms of a picking pass drawn from each of `views` in turn: for each, one for each of `layers` layers with
+/// its ordinal, from 1; one at least, the relief's depth's
+pub(super) fn write_pick_views<'v, V: Uniforms + 'v>(
+    memory: &dyn Gpu,
+    buffers: &mut Vec<Buffer>,
+    (views, clip): (impl IntoIterator<Item = &'v V>, &Clip),
+    layers: usize,
+) -> Result<(), String> {
+    let last = u8::try_from(layers.max(1)).map_err(|_| "more than 255 layers picked")?;
+
+    write_views(
+        memory,
+        buffers,
+        views
+            .into_iter()
+            .flat_map(|view| (1..=last).map(move |ordinal| view.uniforms((ordinal, false), clip))),
+    );
+
+    Ok(())
 }
 
 #[cfg(test)]

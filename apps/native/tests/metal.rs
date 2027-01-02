@@ -17,7 +17,7 @@ use isard_graphic_engine::renderer::collisions;
 use isard_graphic_engine::renderer::compute::{DispatchList, Dispatched};
 use isard_graphic_engine::renderer::draw::{DrawList, Resources};
 use isard_graphic_engine::renderer::effects::{EffectDraw, EffectFrame, Effects};
-use isard_graphic_engine::renderer::frame::nodes;
+use isard_graphic_engine::renderer::frame;
 use isard_graphic_engine::renderer::frame::{Scene, SceneAnalyses, SceneImages, Targets, walk};
 use isard_graphic_engine::renderer::graph::Drawn;
 use isard_graphic_engine::renderer::ground::{Clock, Grid, Ground, GroundSource, Look, VECTOR_PAGE_SIDE};
@@ -88,7 +88,7 @@ const CLEAR: [f64; 4] = [242.0 / 255.0, 242.0 / 255.0, 240.0 / 255.0, 1.0];
 /// The renderer on Metal, for pictures of the tests' size
 struct Renderer {
     metal: Metal,
-    nodes: RefCell<nodes::Renderer<Metal>>,
+    nodes: RefCell<frame::Renderer<Metal>>,
 }
 
 impl Renderer {

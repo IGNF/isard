@@ -1,377 +1,48 @@
-//! The frame walked from its graph (`graph::FRAME`), without a GPU: each node a scene draws, in the graph's order, as a
-//! backend draws it (`Drawn`: its view, its target, its parts). The sun's map and the camera's depth are targets of the
-//! GPU's memory (`Targets`, `Gpu::target`); the frame's nodes (the frame, the shadows, the lights) one render pass, the
-//! backend's; the features' ids the effects read a target too, drawn in the picking pass. A layer drawing off the frame
-//! (`Pass::Offscreen`: a point cloud's lit points) draws into its own targets (`Resources::offscreen`), from the
-//! camera, before the frame.
+//! A frame, from its scene to the commands of the GPU. In the file's order:
 //!
-//! The images in the scene (`SceneImages`: a photo laid on a quad, a panorama, a photo or a video thrown from a camera)
-//! are nodes of the walk too: each projector's depth of the solid scene drawn from its view before the frame, and their
-//! lists laid over the frame once the layers are drawn (the graph's overlays).
+//! 1. `walk` goes through the frame's graph (`graph::FRAME`) and gives the nodes the scene draws, in the graph's order
+//!    (`Drawn`: a view, a target, parts made of the layers' lists), without a GPU;
+//! 2. `Renderer::draw_with` draws them: the views' uniforms written and the materials' pipelines made (`prepare`), then
+//!    each node's pass begun, into its target or the frame (`encode`), the page's effects over the frame;
+//! 3. `encode_node` encodes a node's lists into its pass, `encode_list` a list's draws, a run of one material after the
+//!    other, `encode_draw` one draw: its view, its groups, its vertex buffers, its spans.
 //!
-//! Technique level: `View` is the caller's camera view, never read here; the lists are the layers' (`Listed`). The walk
-//! draws neither the layers a page draws by itself on the device (`Id::PageLayers`) nor the effects and the picking
-//! (`Id::Effects`, `Id::Pick`): their hosts do, before and after the frame. It does not know the camera, the layers nor
-//! a GPU API. What a layer receives to prepare its draws is `LayerFrame`.
+//! Besides: what the frame is given is in `frame/inputs.rs` (`LayerFrame`, `Scene`, `Targets`), the nodes of the
+//! analyses and of the images in the scene in `frame/analyses.rs`. The renderer's other work is with its subject: the
+//! picking pass in `renderer::picking`, the page's effects in `renderer::effects`, the kernels in `renderer::compute`.
+//! The pipelines are made in `renderer::pipelines`, the stencil shared by the lists of a pass is `renderer::stencil`'s.
+//!
+//! The encoding is written once over `isard_rhi::encode::Backend` and compiled for each: no call per draw goes through
+//! a pointer. The backend turns the commands into its own (`isard_rhi::wgpu::encode`, `isard_rhi::metal::encode`).
+//!
+//! Technique level: `View` is the caller's camera view, never read by the walk; the lists are the layers' (`Listed`).
+//! Nothing here knows the camera, the layers nor a GPU API. The walk leaves out the layers a page draws by itself on
+//! the device (`Id::PageLayers`), the effects and the picking (`Id::Effects`, `Id::Pick`).
 //!
 //! The order of a frame's steps is the map's: `isard_layers::layered_map::frame::ViewFrame::run`.
 
-pub mod nodes;
+mod analyses;
+mod inputs;
+#[cfg(test)]
+pub(crate) mod one_draw_layer;
 
-use super::draw::Pass;
-use super::graph::{Drawn, FRAME, Id, Listed, Part, Target};
-use super::pages::SourcePages;
-use super::picking::LAYERS_PICKED;
-use super::view::{Clip, NO_CLIP};
-use crate::shaders::SHADOW_MAP;
-use glam::DVec2;
-use isard_rhi::memory::{Gpu, Image, Object, TargetFormat};
-use nodes::takes_ordinal;
+pub use analyses::depth_node;
+pub use inputs::{
+    FADE_MS, FrameImages, LayerCamera, LayerFrame, Lists, PLACE_STEP_MS, Relief, Scene, SceneAnalyses, SceneImages,
+    Shadows, Targets,
+};
 
-/// The main thread's time a frame gives a placement of the labels worked out over several frames while the camera
-/// moves (ms; `docs/contribute/decisions.md`, "Budgets"): a city's thousands of candidates take 3 to 14 ms at once
-/// (`vector-3d`), a frame's worth on a phone
-pub const PLACE_STEP_MS: f64 = 2.0;
-
-/// Milliseconds for a label to fade in or out (`MapLibre`'s `fadeDuration`), and between two full placements while
-/// the camera moves
-pub const FADE_MS: f64 = 300.0;
-
-/// What a layer receives to prepare its draws for a frame (Cesium's `FrameState`, deck.gl's `LayerContext`): the GPU's
-/// memory to write into, the camera's view and the sun's, the camera as the layers over the ground read it, the
-/// relief under them and the raster draped on them, the night, the images the backend makes for the frame. Made by
-/// the backend each frame (and for each layer: its drape); no GPU object in it but the memory's port.
-///
-/// `View` is the caller's camera view and `Altitudes` the relief's altitudes kept on the CPU: the graphic engine reads
-/// neither (it knows no camera and no relief), the layers that made the frame's types do.
-pub struct LayerFrame<'a, View, Altitudes: ?Sized> {
-    /// The GPU's memory: what the layers make and write
-    pub gpu: &'a dyn Gpu,
-    /// The frame's view
-    pub view: &'a View,
-    /// The sun's view over the ground (its shadows), when the sun shines
-    pub sun: Option<&'a View>,
-    /// The camera, as the layers read it
-    pub camera: LayerCamera,
-    /// Device pixels per CSS pixel
-    pub pixel_ratio: f64,
-    /// The relief: its pages, its exaggeration, its altitudes; None on flat ground
-    pub relief: Option<Relief<'a, Altitudes>>,
-    /// The raster layer draped on the layer prepared, when it is on the map
-    pub drape: Option<SourcePages<'a>>,
-    /// How dark the night is (0 to 1)
-    pub night: f32,
-    /// The canvas (device pixels)
-    pub canvas: (u32, u32),
-    /// Whether an effect reads the features' ids this frame (the picking's pass over the whole canvas)
-    pub effect_ids: bool,
-    /// The frame's time (ms, the host's clock): what fades in and out over time (the labels)
-    pub now: f64,
-    /// Whether the GPU draws into half floats (`TargetFormat::Heat`: a network's halo as a heat map)
-    pub float_targets: bool,
-    /// The images the backend makes for the frame, as the layers' groups bind them
-    pub images: FrameImages,
-}
-
-impl<View, Altitudes: ?Sized> Clone for LayerFrame<'_, View, Altitudes> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-
-impl<View, Altitudes: ?Sized> Copy for LayerFrame<'_, View, Altitudes> {}
-
-impl<'a, View, Altitudes: ?Sized> LayerFrame<'a, View, Altitudes> {
-    /// A frame that is only its `view` at `now` (ms, the host's clock), on flat ground, with nothing of a backend's:
-    /// what the map's raster layers update in (they read its view, its time and the GPU's memory), and a test
-    #[must_use]
-    pub fn of_view(gpu: &'a dyn Gpu, view: &'a View, now: f64) -> Self {
-        Self {
-            gpu,
-            view,
-            sun: None,
-            camera: LayerCamera::default(),
-            pixel_ratio: 1.0,
-            relief: None,
-            drape: None,
-            night: 0.0,
-            canvas: (0, 0),
-            effect_ids: false,
-            now,
-            float_targets: false,
-            images: FrameImages::default(),
-        }
-    }
-}
-
-/// The camera as the layers read it (their anchor over the ground: `overlay::AnchorUniforms`), made by the caller from
-/// its own view
-#[derive(Clone, Copy, Debug, Default)]
-pub struct LayerCamera {
-    /// The view's center (Mercator)
-    pub center: DVec2,
-    /// Its zoom
-    pub zoom: f64,
-    /// Its bearing (degrees clockwise from north)
-    pub bearing: f64,
-    /// Its size, CSS pixels
-    pub size: (f64, f64),
-    /// What a clip depth (0 to 1) moves by for a thing to come nearer by its whole distance: a layer pulls what it
-    /// draws towards the camera by a fraction of it (`overlay::AnchorUniforms`)
-    pub bias: f64,
-    /// The globe's horizon as the shaders test it: the eye from the sphere's center and the bound (w < 0: nothing
-    /// hidden)
-    pub horizon: [f32; 4],
-}
-
-/// The relief under the layers: its tiles' pages on the GPU, its vertical exaggeration, its altitudes kept on the CPU
-/// (read by the layers that bound their fills or stand their models on it)
-pub struct Relief<'a, Altitudes: ?Sized> {
-    /// Its tiles on the GPU
-    pub pages: SourcePages<'a>,
-    /// Its vertical exaggeration
-    pub exaggeration: f32,
-    /// Its altitudes on the CPU
-    pub altitudes: &'a Altitudes,
-    /// Whether its altitudes, above the sea, are raised by the geoid's height to heights above the ellipsoid
-    pub raised_by_geoid: bool,
-}
-
-impl<Altitudes: ?Sized> Clone for Relief<'_, Altitudes> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-
-impl<Altitudes: ?Sized> Copy for Relief<'_, Altitudes> {}
-
-/// The images a backend makes for a frame (`gpu::Image`), by what the layers' groups bind: none where it makes none
-#[derive(Clone, Copy, Debug, Default)]
-pub struct FrameImages {
-    /// The icon atlas the patterns and symbols read, and its size (pixels)
-    pub icons: Option<(Object, (u32, u32))>,
-    /// The glyph atlas the symbols read (an array of pages), and the size of a page (pixels)
-    pub glyphs: Option<(Object, (u32, u32))>,
-    /// The solid scene's depth from the camera in a color (a layer asking for it: the labels hidden behind the
-    /// buildings)
-    pub scene_depth: Option<Object>,
-}
-
-/// The lists of a frame: each list, what its handles name and how it is laid in the frame (`Layering`)
-pub type Lists<'a> = Vec<Listed<'a>>;
-
-/// What a frame draws: from the camera's `view`, its backdrop, the ground's and the layers' lists in the frame's order,
-/// the sun's shadows and the night (with the sun's view)
-pub struct Scene<'a, View> {
-    /// The camera's
-    pub view: &'a View,
-    /// Behind and under the tiles (the backdrop's list)
-    pub backdrop: Option<Listed<'a>>,
-    /// The ground's and the layers' lists, in the frame's order, each laid as the engine says (`Layering`: on the
-    /// copies of the world, above the shadows, in its columns)
-    pub layers: Lists<'a>,
-    /// The copies of the world besides the camera's view it reaches (`View::copies`), the repeating lists drawn again
-    /// on each; empty, the view alone
-    pub copies: &'a [View],
-    /// The sun's shadows and the night: their list, and the sun's view
-    pub shadows: Option<Shadows<'a, View>>,
-    /// The camera's depth copied, while a frame copies it (what is under a screen point): its list, drawn into its own
-    /// target (`Resources::offscreen`); None: not
-    pub depth_copy: Option<Listed<'a>>,
-    /// The clipping volume in the camera's local frame (`ClipVolume::in_view`; the sun's view shares it), `NO_CLIP`
-    /// without one: every node's
-    pub clip: Clip,
-    /// The images in the scene: the projectors' depths before the frame, the images laid over it
-    pub images: SceneImages<'a, View>,
-    /// What the analyses of the scene draw: the observers' depths before the frame, the outlines over it
-    pub analyses: SceneAnalyses<'a, View>,
-}
-
-impl<'a, View> Scene<'a, View> {
-    /// A scene seen from `view` with nothing in it yet: no list, no copy of the world, nothing cut
-    #[must_use]
-    pub fn of(view: &'a View) -> Self {
-        Self {
-            view,
-            backdrop: None,
-            layers: Vec::new(),
-            copies: &[],
-            shadows: None,
-            depth_copy: None,
-            clip: NO_CLIP,
-            images: SceneImages::default(),
-            analyses: SceneAnalyses::default(),
-        }
-    }
-}
-
-/// What the analyses of the scene draw in a frame (a viewshed, the lines of sight). Before the frame
-/// (`Id::ViewshedDepths`), for each observer in turn: the solid scene's depth drawn from each face of its cube, as a
-/// projector's is, then its comparison off the frame (`viewshed::Viewshed`). Over the frame once its layers are drawn
-/// (`Id::Overlays`): the outlines in space after the images laid on quads, the viewshed's tint last
-pub struct SceneAnalyses<'a, View> {
-    /// Each face's view and the target its depth of the solid scene is drawn into (a layer of the cube:
-    /// `Target::layer`), the observers in turn, six faces each
-    pub observer_depths: Vec<(&'a View, Target<'a>)>,
-    /// Each observer's comparison of its cube with the camera's depth, a list each, drawn into its own target
-    /// (`Resources::offscreen`) after the observer's six faces: one cube serves the observers in turn
-    pub comparisons: Lists<'a>,
-    /// The outlines' lists (`outlines::Outlines`)
-    pub outlines: Lists<'a>,
-    /// The viewshed's tint and coverage volume, over everything
-    pub tints: Lists<'a>,
-}
-
-impl<View> Default for SceneAnalyses<'_, View> {
-    fn default() -> Self {
-        Self {
-            observer_depths: Vec::new(),
-            comparisons: Vec::new(),
-            outlines: Vec::new(),
-            tints: Vec::new(),
-        }
-    }
-}
-
-/// The images in the scene as a frame draws them (`renderer::projections`): the solid scene's depth drawn from each
-/// projector's view before the frame (`Id::ProjectorDepths`), then, over the frame once its layers are drawn
-/// (`Id::Overlays`), the images laid on quads (behind what stands before them), then over the scene the panoramas' and
-/// the projectors'
-pub struct SceneImages<'a, View> {
-    /// Each projector's view and the target its depth of the solid scene is drawn into
-    /// (`ProjectorImage::depth_target`)
-    pub depths: Vec<(&'a View, Target<'a>)>,
-    /// The relief round the projectors and the analyses' observers within their ranges, loaded for them wherever the
-    /// camera looks (`Ground::relief_list(true)`): drawn into their depths in place of the relief the camera sees (the
-    /// lists of the same resources); None: the camera's relief, or flat ground
-    pub observed_relief: Option<Listed<'a>>,
-    /// The images laid on quads
-    pub quads: Lists<'a>,
-    /// The panoramas' images
-    pub panoramas: Lists<'a>,
-    /// The projectors' images
-    pub projected: Lists<'a>,
-}
-
-impl<View> Default for SceneImages<'_, View> {
-    fn default() -> Self {
-        Self {
-            depths: Vec::new(),
-            observed_relief: None,
-            quads: Vec::new(),
-            panoramas: Vec::new(),
-            projected: Vec::new(),
-        }
-    }
-}
-
-/// The sun's shadows and the night as a frame draws them: their list over the frame, how dark the night is (0: day,
-/// the lights not drawn), the sun's view their map is drawn from
-#[derive(Clone, Copy)]
-pub struct Shadows<'a, View> {
-    /// Their list, drawn over the frame's colors
-    pub list: Listed<'a>,
-    /// How dark the night is, 0 to 1: past 0 the layers' lights are drawn over it
-    pub night: f32,
-    /// The sun's view (from straight above at night without a sun)
-    pub sun: &'a View,
-}
-
-/// The frame's targets: the sun's map, the camera's depth (each a depth packed in a color and the depth) and the
-/// features' ids the effects read (in the picking pass's colors, and its depth), made while the frame needs them
-#[derive(Default)]
-pub struct Targets {
-    sun: Option<(Image, Image)>,
-    camera: Option<((Image, Image), (u32, u32))>,
-    /// Whether something of the frame reads the camera's depth, besides its copy (`read_camera_depth`)
-    camera_read: bool,
-    ids: Option<((Image, Image), (u32, u32))>,
-}
-
-impl Targets {
-    /// Made in `gpu`'s memory as the frame needs them: the sun's map with the `sun`, the camera's depth at the canvas's
-    /// `size` with the `camera`'s readers (the shadows, an effect), the features' `ids` with an effect reading them;
-    /// kept from frame to frame, let go when not needed. The camera's depth is drawn by the frame, unless
-    /// `read_camera_depth` says nothing reads it
-    ///
-    /// # Errors
-    ///
-    /// When `size` passes the device's largest texture
-    pub fn prepare(
-        &mut self,
-        gpu: &dyn Gpu,
-        size: (u32, u32),
-        (sun, camera, ids): (bool, bool, bool),
-    ) -> Result<(), String> {
-        let pair = |side: (u32, u32)| -> Result<(Image, Image), String> {
-            Ok((
-                gpu.target(TargetFormat::Packed, side)?,
-                gpu.target(TargetFormat::Depth, side)?,
-            ))
-        };
-
-        self.sun = match (sun, self.sun.take()) {
-            (false, _) => None,
-            (true, Some(map)) => Some(map),
-            (true, None) => Some(pair((SHADOW_MAP, SHADOW_MAP))?),
-        };
-        let sized = |wanted: bool, kept: Option<((Image, Image), (u32, u32))>| match (wanted, kept) {
-            (false, _) => Ok(None),
-            (true, Some(target)) if target.1 == size => Ok(Some(target)),
-            (true, _) => pair(size).map(|target| Some((target, size))),
-        };
-
-        self.camera = sized(camera, self.camera.take())?;
-        self.camera_read = camera;
-        self.ids = sized(ids, self.ids.take())?;
-
-        Ok(())
-    }
-
-    /// Says whether something of the frame reads the camera's depth, after `prepare`. When nothing does, its target is
-    /// kept and the solid scene drawn into it by the frames that copy it alone (`Scene::depth_copy`): the buildings and
-    /// the relief are not drawn twice in the frames of a move, which copy nothing
-    pub const fn read_camera_depth(&mut self, read: bool) {
-        self.camera_read = read;
-    }
-
-    /// The camera's depth as the layers read it: None in a frame that may not draw it (`read_camera_depth`)
-    #[must_use]
-    pub fn depth_for_layers(&self) -> Option<Object> {
-        self.camera_depth().filter(|_| self.camera_read)
-    }
-
-    /// The camera's depth in a color, as the shadows and the effects read it
-    #[must_use]
-    pub fn camera_depth(&self) -> Option<Object> {
-        self.camera.as_ref().map(|((color, _), _)| color.object())
-    }
-
-    /// The features' ids in the picking pass's colors, as the effects read them
-    #[must_use]
-    pub fn ids(&self) -> Option<Object> {
-        self.ids.as_ref().map(|((color, _), _)| color.object())
-    }
-
-    /// The sun's map's depth, as the shadows read it
-    #[must_use]
-    pub fn sun_map(&self) -> Option<Object> {
-        self.sun.as_ref().map(|(_, depth)| depth.object())
-    }
-
-    /// The camera's depth: its color (the depth packed) and its depth, as a backend reads them (the labels hidden
-    /// behind the buildings, a point's depth read back)
-    #[must_use]
-    pub fn camera(&self) -> Option<(&Image, &Image)> {
-        self.camera.as_ref().map(|((color, depth), _)| (color, depth))
-    }
-
-    /// The sun's map: its color (the depth packed) and its depth
-    #[must_use]
-    pub fn sun(&self) -> Option<(&Image, &Image)> {
-        self.sun.as_ref().map(|(color, depth)| (color, depth))
-    }
-}
+use super::draw::{self, Draw, DrawList, Material, Mesh, Pass, Resources};
+use super::effects::{EffectDraw, EffectPipeline};
+use super::graph::{self, Drawn, FRAME, Id, Listed, Part, Target, timed_part};
+use super::picking::{self, LAYERS_PICKED, takes_ordinal, write_pick_views};
+use super::pipelines::{KernelPipelines, MaterialPipelines};
+use super::stencil::StencilUse;
+use super::view::{Uniforms, ViewUniforms, cuts};
+use analyses::{depth_copy, depths_from_points, observers, overlays};
+use isard_rhi::encode::{Backend, Commands, Pipelines, RenderPass};
+use isard_rhi::memory::{Buffer, Gpu, Group, Image};
+use isard_rhi::pipeline::Stencil;
 
 /// Whether the frame's graph draws `listed` in the layers' `pass`: a list with draws there, or a part the host draws
 /// itself in its place (`draw::Placeholder`) by the passes it declares, its list empty
@@ -513,172 +184,6 @@ pub fn walk<'a, View>(scene: &Scene<'a, View>, targets: &'a Targets) -> Vec<Draw
     nodes
 }
 
-/// A node per depth of the solid scene drawn from a point (`depths`: a projector's, `SceneImages::depths`; a face of an
-/// observer's cube, `SceneAnalyses::observer_depths`): the `solid` lists drawn from its view into its target, the scene
-/// as it stands, the relief round those points first in place of the camera's (`SceneImages::observed_relief`); `name`
-/// the graph's node's
-fn depths_from_points<'a, View>(
-    scene: &Scene<'a, View>,
-    solid: &Lists<'a>,
-    name: &'static str,
-    depths: &[(&'a View, Target<'a>)],
-) -> Vec<Drawn<'a, View>> {
-    let lists: Lists<'a> = match scene.images.observed_relief {
-        Some(relief) => {
-            let layers = solid
-                .iter()
-                .copied()
-                .filter(|listed| !std::ptr::addr_eq(listed.resources, relief.resources));
-
-            std::iter::once(relief).chain(layers).collect()
-        }
-        None => solid.clone(),
-    };
-
-    depths
-        .iter()
-        .map(|&(view, ref target)| Drawn {
-            view,
-            off_camera: true,
-            clip: NO_CLIP,
-            target: Some(target.clone()),
-            parts: vec![Part {
-                node: name,
-                pass: Pass::Depth,
-                lists: lists.clone(),
-                copies: &[],
-            }],
-        })
-        .collect()
-}
-
-/// The viewshed's nodes before the frame, the observers in turn: the solid scene's depth from the six faces of an
-/// observer's cube (`depths_from_points`), then its comparison with the camera's depth, drawn from the camera into its
-/// own target; `name` the graph's node's
-fn observers<'a, View>(scene: &Scene<'a, View>, solid: &Lists<'a>, name: &'static str) -> Vec<Drawn<'a, View>> {
-    let analyses = &scene.analyses;
-    let faces = depths_from_points(scene, solid, name, &analyses.observer_depths);
-    let mut nodes = Vec::with_capacity(faces.len() + analyses.comparisons.len());
-    let mut faces = faces.into_iter();
-
-    for &comparison in &analyses.comparisons {
-        nodes.extend(faces.by_ref().take(6));
-        nodes.extend(comparison.resources.offscreen(comparison.list).map(|target| Drawn {
-            view: scene.view,
-            off_camera: false,
-            clip: NO_CLIP,
-            target: Some(target),
-            parts: vec![Part {
-                node: name,
-                pass: Pass::Offscreen,
-                lists: vec![comparison],
-                copies: &[],
-            }],
-        }));
-    }
-
-    nodes
-}
-
-/// The parts laid over the frame: the images on quads, the outlines, the panoramas' images, the projectors', the
-/// viewshed's tint, in this order; none when all are empty; `name` the graph's node's
-fn overlays<'a, View>(scene: &Scene<'a, View>, name: &'static str) -> Vec<Part<'a, View>> {
-    let images = &scene.images;
-    let parts = [
-        &images.quads,
-        &scene.analyses.outlines,
-        &images.panoramas,
-        &images.projected,
-        &scene.analyses.tints,
-    ];
-
-    if parts.iter().all(|lists| lists.is_empty()) {
-        return Vec::new();
-    }
-
-    parts
-        .into_iter()
-        .map(|lists| Part {
-            node: name,
-            pass: Pass::Color,
-            lists: lists.clone(),
-            copies: &[],
-        })
-        .collect()
-}
-
-/// A depth packed in `color` with its `depth`, both cleared, the depth kept: the sun's map's, the camera's, a probe's
-fn depth_target<'a>((color, depth): (&'a Image, &'a Image)) -> Target<'a> {
-    Target {
-        colors: vec![color],
-        depth: Some(depth),
-        layer: 0,
-        load_colors: false,
-        viewport: None,
-        clear_when_empty: false,
-        keep_colors: true,
-        depth_ops: isard_rhi::encode::DepthOps {
-            load: false,
-            keep: true,
-        },
-        mips: &[],
-    }
-}
-
-/// The features' ids an effect reads, in a color: the depth they are tested against let go after the pass, not written
-/// to memory
-fn ids_target<'a>(images: (&'a Image, &'a Image)) -> Target<'a> {
-    Target {
-        depth_ops: isard_rhi::encode::DepthOps {
-            load: false,
-            keep: false,
-        },
-        ..depth_target(images)
-    }
-}
-
-/// The solid surfaces of `lists` (those drawing a depth) seen from `view`, their depth packed into `target` (a color
-/// and its depth: `TargetFormat::Packed`, `TargetFormat::Depth`): a probe's, its view off the
-/// camera's; `name` the node it is drawn as
-#[must_use]
-pub fn depth_node<'a, View>(
-    view: &'a View,
-    target: (&'a Image, &'a Image),
-    lists: Lists<'a>,
-    name: &'static str,
-) -> Drawn<'a, View> {
-    Drawn {
-        view,
-        off_camera: true,
-        clip: NO_CLIP,
-        target: Some(depth_target(target)),
-        parts: vec![Part {
-            node: name,
-            pass: Pass::Depth,
-            lists: lists.into_iter().filter(|l| l.list.draws_in(Pass::Depth)).collect(),
-            copies: &[],
-        }],
-    }
-}
-
-/// The camera's depth copied small (`depth_copy`), while a frame copies it; `name` the graph's node's
-fn depth_copy<'a, View>(scene: &Scene<'a, View>, name: &'static str) -> Option<Drawn<'a, View>> {
-    let copy = scene.depth_copy?;
-
-    Some(Drawn {
-        view: scene.view,
-        off_camera: false,
-        clip: scene.clip,
-        target: Some(copy.resources.offscreen(copy.list)?),
-        parts: vec![Part {
-            node: name,
-            pass: Pass::Offscreen,
-            lists: vec![copy],
-            copies: &[],
-        }],
-    })
-}
-
 /// The frame's node: its backdrop, then the ground's and the layers' lists in their order, drawn again on the copies
 /// of the world; with a sun, the labels apart (`above_shadows`); `name` the graph's node's
 fn frame_node<'a, View>(scene: &Scene<'a, View>, name: &'static str) -> Drawn<'a, View> {
@@ -750,59 +255,615 @@ fn off_frame<'a, View>(scene: &Scene<'a, View>, name: &'static str) -> Vec<Drawn
         .collect()
 }
 
+/// A depth packed in `color` with its `depth`, both cleared, the depth kept: the sun's map's, the camera's, a probe's
+fn depth_target<'a>((color, depth): (&'a Image, &'a Image)) -> Target<'a> {
+    Target {
+        colors: vec![color],
+        depth: Some(depth),
+        layer: 0,
+        load_colors: false,
+        viewport: None,
+        clear_when_empty: false,
+        keep_colors: true,
+        depth_ops: isard_rhi::encode::DepthOps {
+            load: false,
+            keep: true,
+        },
+        mips: &[],
+    }
+}
+
+/// The features' ids an effect reads, in a color: the depth they are tested against let go after the pass, not written
+/// to memory
+fn ids_target<'a>(images: (&'a Image, &'a Image)) -> Target<'a> {
+    Target {
+        depth_ops: isard_rhi::encode::DepthOps {
+            load: false,
+            keep: false,
+        },
+        ..depth_target(images)
+    }
+}
+
+/// What the frames are drawn with, kept from one to the next: the pipelines made so far, the views' uniforms, the
+/// targets of the picking pass and of the effects
+pub struct Renderer<B: Backend> {
+    pub(super) materials: MaterialPipelines<B::Pipelines>,
+    pub(super) kernels: KernelPipelines<B::Pipelines>,
+    pub(super) effects: Vec<EffectPipeline<B::Pipelines>>,
+    /// The views' uniforms: one for each view the frame's nodes are drawn from, written once a frame
+    views: Vec<Buffer>,
+    /// For each node of the frame, in turn, its view's place in `views`
+    node_views: Vec<usize>,
+    /// One a layer picked, its ordinal in it
+    pub(super) pick_views: Vec<Buffer>,
+    /// One a copy of the world the frame reaches besides its view (`Part::copies`)
+    copy_views: Vec<Buffer>,
+    /// The kernels' own
+    pub(super) dispatch_views: Vec<Buffer>,
+    pub(super) pick_target: Option<picking::Target>,
+    /// The images the effects pass from one to the next, the frame drawn into the first, and their size
+    pub(super) effect_images: ((u32, u32), Vec<Image>),
+}
+
+impl<B: Backend> Default for Renderer<B> {
+    fn default() -> Self {
+        Self {
+            materials: MaterialPipelines::default(),
+            kernels: KernelPipelines::default(),
+            effects: Vec::new(),
+            views: Vec::new(),
+            node_views: Vec::new(),
+            pick_views: Vec::new(),
+            copy_views: Vec::new(),
+            dispatch_views: Vec::new(),
+            pick_target: None,
+            effect_images: Default::default(),
+        }
+    }
+}
+
+impl<B: Backend> Renderer<B> {
+    /// Draws `nodes` in turn, each its lists from its view into its target, or into the frame cleared to `clear` (RGBA,
+    /// 0 to 1), then the page's `effects` over it, into `output`; false when there is nothing to draw into now
+    /// (`Backend::begin`)
+    ///
+    /// # Errors
+    ///
+    /// A module or a pipeline the backend does not make, a pass it cannot begin
+    pub fn draw<'f, V: Uniforms>(
+        &mut self,
+        backend: &'f B,
+        frame: (&[Drawn<'_, V>], &[EffectDraw<'_>]),
+        clear: [f64; 4],
+        output: B::Output<'f>,
+    ) -> Result<bool, String> {
+        self.draw_with(backend, frame, clear, output, &())
+    }
+
+    /// `draw`, the lists the host left for itself in the frame drawn by `host` in their place (`HostParts`)
+    ///
+    /// # Errors
+    ///
+    /// As `draw`
+    pub fn draw_with<'f, V: Uniforms, H>(
+        &mut self,
+        backend: &'f B,
+        (nodes, effects): (&[Drawn<'_, V>], &[EffectDraw<'_>]),
+        clear: [f64; 4],
+        output: B::Output<'f>,
+        host: &H,
+    ) -> Result<bool, String>
+    where
+        H: for<'p> HostParts<<B::Commands<'f> as Commands<B::Pipelines>>::Pass<'p>>,
+    {
+        self.materials.sweep_custom();
+        self.prepare(backend, nodes)?;
+        self.prepare_effects(backend, effects)?;
+
+        let Some(mut commands) = backend.begin(output)? else {
+            return Ok(false);
+        };
+
+        if let Some(frame) = self.effect_images.1.first().filter(|_| !effects.is_empty()) {
+            commands.frame_into(frame)?;
+        }
+        self.encode(
+            &mut commands,
+            nodes,
+            (backend.samples(), Some(clear)),
+            (host, backend.timed()),
+        )?;
+        // The effects read the frame's view
+        if let Some(view) = nodes
+            .iter()
+            .position(|node| node.target.is_none())
+            .and_then(|at| self.views.get(*self.node_views.get(at)?))
+        {
+            self.encode_effects(&mut commands, effects, (view, backend.timed()))?;
+        }
+        backend.submit(commands)?;
+
+        Ok(true)
+    }
+
+    /// Draws `nodes` off the frame, each into its target (a probe's depth, the ground's pages): sent without waiting,
+    /// read back after through the memory
+    ///
+    /// # Errors
+    ///
+    /// A node without a target, a module or a pipeline the backend does not make
+    pub fn draw_off_frame<V: Uniforms>(&mut self, backend: &B, nodes: &[Drawn<'_, V>]) -> Result<(), String> {
+        if nodes.iter().any(|node| node.target.is_none()) {
+            return Err("a node off the frame without its target".to_owned());
+        }
+        self.prepare(backend, nodes)?;
+
+        let mut commands = backend.commands()?;
+
+        self.encode(&mut commands, nodes, (backend.samples(), None), (&(), false))?;
+
+        backend.submit(commands)
+    }
+
+    /// What `nodes` need before any command, which then read it: their views' uniforms, their lists' pipelines
+    fn prepare<V: Uniforms>(&mut self, backend: &B, nodes: &[Drawn<'_, V>]) -> Result<(), String> {
+        let memory = backend.memory();
+
+        // A view's uniforms written once, for the first node drawn from it: the nodes after it drawn from the same
+        // view (the camera's depth, the frame, the features' ids) read the same buffer
+        let mut written = 0;
+
+        self.node_views.clear();
+        for (k, node) in nodes.iter().enumerate() {
+            let same_view = |before: &Drawn<'_, V>| {
+                std::ptr::eq(before.view, node.view) && before.off_camera == node.off_camera && before.clip == node.clip
+            };
+            let place = if let Some(before) = nodes[..k].iter().position(same_view) {
+                self.node_views[before]
+            } else {
+                let uniforms = node.view.uniforms((0, node.off_camera), &node.clip);
+
+                write_view(memory, &mut self.views, written, &uniforms);
+                written += 1;
+                written - 1
+            };
+
+            self.node_views.push(place);
+        }
+        for node in nodes {
+            // The copies of the world, one node's (the frame's); a picking pass on them has its own views
+            if let Some(part) = node
+                .parts
+                .iter()
+                .find(|part| part.pass != Pass::Pick && !part.copies.is_empty())
+            {
+                write_views(
+                    memory,
+                    &mut self.copy_views,
+                    part.copies
+                        .iter()
+                        .map(|copy| copy.uniforms((0, node.off_camera), &node.clip)),
+                );
+            }
+            for part in &node.parts {
+                // A picking pass's layers each with its ordinal (the features' ids the effects read), from the node's
+                // view then from each copy of the world
+                if part.pass == Pass::Pick {
+                    let layers = part.lists.iter().filter(|listed| takes_ordinal(listed)).count();
+                    let views = std::iter::once(node.view).chain(part.copies);
+
+                    write_pick_views(memory, &mut self.pick_views, (views, &node.clip), layers)?;
+                }
+                for (material, _) in part.lists.iter().flat_map(|listed| listed.list.runs()) {
+                    self.materials.make(
+                        backend.pipelines(),
+                        (material, part.pass),
+                        (samples(node, backend.samples()), cuts(&node.clip)),
+                    )?;
+                }
+            }
+        }
+
+        Ok(())
+    }
+
+    /// `nodes`' passes in turn, the frame's of `frame_samples` a pixel, cleared the first time to `clear`; the lists
+    /// the host left for itself drawn by `host`. `timed`: the frame's parts are measured, each drawn in a pass of its
+    /// own (`encode_timed_frame`), a target's pass counted to its first list's part
+    fn encode<V, C: Commands<B::Pipelines>, H: for<'p> HostParts<C::Pass<'p>>>(
+        &self,
+        commands: &mut C,
+        nodes: &[Drawn<'_, V>],
+        (frame_samples, mut clear): (u32, Option<[f64; 4]>),
+        (host, timed): (&H, bool),
+    ) -> Result<(), String> {
+        for (node, view) in nodes.iter().zip(&self.node_views) {
+            let view = &self.views[*view];
+
+            // A list drawn off the frame from a view of its own (a page of the ground, seen from above)
+            let own_view = node
+                .parts
+                .iter()
+                .filter(|part| part.pass == Pass::Offscreen)
+                .flat_map(|part| &part.lists)
+                .find_map(|listed| listed.resources.offscreen_view(listed.list));
+            let views = NodeViews {
+                view: own_view.unwrap_or(view),
+                picks: &self.pick_views,
+                copies: &self.copy_views,
+            };
+            let encoding = (&self.materials, samples(node, frame_samples));
+
+            match &node.target {
+                Some(target) => {
+                    let counted_to = node
+                        .parts
+                        .first()
+                        .and_then(|part| Some((part.node, part.lists.first()?)))
+                        .and_then(|(name, listed)| timed_part(name, 0, listed));
+
+                    if let Some(part) = counted_to.filter(|_| timed) {
+                        commands.time_next(part);
+                    }
+                    commands.pass(&target.pass(), |pass| encode_node(pass, node, views, encoding, host))??;
+                }
+                None if timed => encode_timed_frame(commands, node, views, encoding, (clear.take(), host))?,
+                None => {
+                    commands.frame_pass(clear.take(), None, |pass| {
+                        encode_node(pass, node, views, encoding, host)
+                    })??;
+                }
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// The frame's own `node` in a frame whose parts are measured: a pass for each run of its lists counted to the same
+/// part (`graph::timed_part`: the backdrop, the ground, each layer, the shadows, each kind of overlay), the first
+/// cleared to `clear`; the samples and the depth are kept from one pass to the next by the backend
+fn encode_timed_frame<P: Pipelines, V, C: Commands<P>, H: for<'p> HostParts<C::Pass<'p>>>(
+    commands: &mut C,
+    node: &Drawn<'_, V>,
+    views: NodeViews<'_>,
+    encoding: (&MaterialPipelines<P>, u32),
+    (mut clear, host): (Option<[f64; 4]>, &H),
+) -> Result<(), String> {
+    let mut overlay = 0;
+
+    for part in &node.parts {
+        let is_overlay = graph::FRAME
+            .iter()
+            .any(|of| of.name == part.node && of.id == graph::Id::Overlays);
+        let mut from = 0;
+
+        while let Some(first) = part.lists.get(from) {
+            let counted_to = timed_part(part.node, overlay, first);
+            let run = part.lists[from..]
+                .iter()
+                .take_while(|listed| timed_part(part.node, overlay, listed) == counted_to)
+                .count();
+            let drawn = Drawn {
+                view: node.view,
+                off_camera: node.off_camera,
+                clip: node.clip,
+                target: None,
+                parts: vec![graph::Part {
+                    node: part.node,
+                    pass: part.pass,
+                    lists: part.lists[from..from + run].to_vec(),
+                    copies: part.copies,
+                }],
+            };
+
+            commands.frame_pass(clear.take(), counted_to, |pass| {
+                encode_node(pass, &drawn, views, encoding, host)
+            })??;
+            from += run;
+        }
+        if is_overlay {
+            overlay += 1;
+        }
+    }
+    // A frame that draws nothing is cleared all the same
+    if clear.is_some() {
+        commands.frame_pass(clear, None, |_| ())?;
+    }
+
+    Ok(())
+}
+
+/// The views' uniforms a node is drawn from: its view's, in a picking pass each layer's of its ordinal (from 1), the
+/// copies of the world its repeating lists are drawn again from
+#[derive(Clone, Copy)]
+pub struct NodeViews<'a> {
+    /// Its view's
+    pub view: &'a Buffer,
+    /// A picking pass's: a layer taking an ordinal each (`takes_ordinal`), in turn, the relief's depth drawn with the
+    /// first's; then as many again for each copy of the world the pass repeats on (`Part::copies`)
+    pub picks: &'a [Buffer],
+    /// The copies of the world's (`Part::copies`)
+    pub copies: &'a [Buffer],
+}
+
+/// What a host draws itself into a pass (of type `Into`), at the place of a list it left empty for it
+/// (`draw::Placeholder`): the page's own WebGPU drawing laid over the frame at its place among the layers. A host that
+/// draws everything from lists gives `()`
+pub trait HostParts<Into> {
+    /// Draws the host's part numbered `part` into `pass`, a pass of the layers' `kind`, from the view whose uniforms
+    /// are `view`: the camera's, or a copy of the world's
+    fn draw(&self, pass: &mut Into, part: u32, kind: Pass, view: &Buffer);
+}
+
+impl<Into> HostParts<Into> for () {
+    fn draw(&self, _: &mut Into, _: u32, _: Pass, _: &Buffer) {}
+}
+
+/// `node`'s parts encoded into `pass`, each of its lists in turn: in its columns of the swipe on the frame, from its
+/// view then again from each copy of the world when it repeats, in a picking pass from its ordinal's view; a list the
+/// host left for itself drawn by `host`
+///
+/// # Errors
+///
+/// A picking pass with more layers than views, or a stencil the backend cannot clear
+pub fn encode_node<P: Pipelines, View, R: RenderPass<P>>(
+    pass: &mut R,
+    node: &Drawn<'_, View>,
+    views: NodeViews<'_>,
+    (pipelines, samples): (&MaterialPipelines<P>, u32),
+    host: &impl HostParts<R>,
+) -> Result<(), String> {
+    let mut stencil = StencilUse::default();
+
+    for part in &node.parts {
+        let picking = part.pass == Pass::Pick;
+        // In a picking pass, each layer taking an ordinal its view of that ordinal, the relief's depth the first's;
+        // the views of a copy of the world follow those of the one before
+        let ordinals = if picking {
+            part.lists.iter().filter(|listed| takes_ordinal(listed)).count().max(1)
+        } else {
+            0
+        };
+        let mut ordinal = 0;
+
+        for listed in &part.lists {
+            let at = ordinal;
+
+            if picking && takes_ordinal(listed) {
+                ordinal += 1;
+            }
+
+            // On the canvas and in the features' ids, which are of its size, not in a layer's own target
+            let columns = listed.layering.columns.filter(|_| node.target.is_none() || picking);
+            let copies = if listed.layering.repeats { part.copies.len() } else { 0 };
+
+            if let Some(columns) = columns {
+                stencil.scissor(pass, Some(columns_within(columns, [0, 0, u32::MAX, u32::MAX])));
+            }
+            // The host's part, numbered by its placeholder
+            let host_part = listed.resources.backend();
+
+            for copy in 0..=copies {
+                let view = if picking {
+                    views.picks.get(copy * ordinals + at).ok_or("a picking pass's views")?
+                } else if copy == 0 {
+                    views.view
+                } else {
+                    views
+                        .copies
+                        .get(copy - 1)
+                        .ok_or("the views of the copies of the world")?
+                };
+
+                if let Some(part_number) = host_part {
+                    host.draw(pass, part_number, part.pass, view);
+                    continue;
+                }
+
+                let encoding = Encoding {
+                    pipelines,
+                    samples,
+                    clipped: cuts(&node.clip),
+                    view,
+                };
+
+                encode_list(
+                    pass,
+                    &mut stencil,
+                    (listed.list, listed.resources),
+                    (part.pass, &encoding),
+                )?;
+            }
+            if columns.is_some() {
+                stencil.scissor(pass, None);
+            }
+        }
+    }
+
+    Ok(())
+}
+
+/// What a list is encoded with: the pipelines made, the pass's samples and whether its view's volume cuts, its view's
+/// uniforms (group 0 of the materials reading a view)
+pub struct Encoding<'a, P: Pipelines> {
+    /// The materials' pipelines, made for the pass beforehand (`MaterialPipelines::make`)
+    pub pipelines: &'a MaterialPipelines<P>,
+    /// Samples a pixel of the pass's attachments
+    pub samples: u32,
+    /// The view's clipping volume cuts something (`view::cuts`)
+    pub clipped: bool,
+    /// The view's uniforms
+    pub view: &'a Buffer,
+}
+
+/// `list`'s draws in `at`, into `pass`: each run with its material's steps (the stencil prepared for each), each draw
+/// with its mesh, groups and spans (of indices, or of instances bound from the first). A material whose pipelines
+/// were not made for the pass is left out
+///
+/// # Errors
+///
+/// A stencil the backend cannot clear
+pub fn encode_list<P: Pipelines>(
+    pass: &mut impl RenderPass<P>,
+    stencil: &mut StencilUse,
+    (list, resources): (&DrawList, &dyn Resources),
+    (at, encoding): (Pass, &Encoding<'_, P>),
+) -> Result<(), String> {
+    if !list.draws_in(at) {
+        return Ok(());
+    }
+
+    let leveled = |stencil| matches!(stencil, Stencil::Level | Stencil::Leveled);
+    // Each draw its reference: the levels', and the marks'
+    let referenced = |stencil| {
+        matches!(
+            stencil,
+            Stencil::Level
+                | Stencil::Leveled
+                | Stencil::Mark
+                | Stencil::Marked
+                | Stencil::MaskJoin
+                | Stencil::MaskCleared
+        )
+    };
+
+    if list
+        .runs()
+        .any(|(material, _)| material.steps(at).iter().any(|step| leveled(step.stencil)))
+    {
+        stencil.own(pass)?;
+    }
+    for (material, draws) in list.runs() {
+        let clipped = encoding.clipped && material.clipped();
+        let Some(made) = encoding.pipelines.find(material, at, (encoding.samples, clipped)) else {
+            continue;
+        };
+
+        for (step_stencil, pipeline) in &made.pipelines {
+            stencil.prepare(pass, *step_stencil)?;
+            pass.set_pipeline(pipeline);
+            for draw in draws {
+                let (Some(mesh), Some(bindings)) = (resources.mesh(draw), resources.bindings(draw)) else {
+                    continue;
+                };
+
+                encode_draw(
+                    pass,
+                    (&made.module, material, encoding.view),
+                    (list, draw, &mesh, &bindings),
+                    referenced(*step_stencil),
+                );
+            }
+        }
+    }
+
+    Ok(())
+}
+
+/// One draw: its view at group 0 when its material reads one and its groups after, its instances, its stencil's
+/// reference when `referenced`, then each span with its vertex buffers
+fn encode_draw<P: Pipelines>(
+    pass: &mut impl RenderPass<P>,
+    (module, material, view): (&P::Module, Material, &Buffer),
+    (list, draw, mesh, bindings): (&DrawList, &Draw, &Mesh<'_>, &draw::Bindings<'_>),
+    referenced: bool,
+) {
+    let buffers = material.vertices().buffers;
+    let stride = |k: usize| buffers.get(k).map_or(0, |b| u64::from(b.stride));
+    let first = u32::from(material.view());
+
+    if material.view() {
+        pass.bind(module, 0, &Group::new(view, &[]));
+    }
+    for (index, group) in (first..).zip(bindings.groups()) {
+        pass.bind(module, index, &group);
+    }
+    // Over indices, a second buffer's instances bound from the draw's first, drawn from 0; else the draw's own
+    let instances = match mesh.instances.filter(|_| mesh.indices.is_some()) {
+        Some(instances) => {
+            pass.vertex_buffer(1, instances, u64::from(draw.instances.0) * stride(1));
+            (0, draw.instances.1 - draw.instances.0)
+        }
+        None => (draw.instances.0, draw.instances.1 - draw.instances.0),
+    };
+
+    if referenced {
+        pass.stencil_reference(u32::from(draw.reference));
+    }
+    // The last buffer whole (a model's features or skin, a 3D tile's features)
+    if let Some(more) = mesh.more {
+        let slot = u32::try_from(buffers.len().saturating_sub(1)).unwrap_or(0);
+
+        pass.vertex_buffer(slot, more, 0);
+    }
+    // Over indices, the same vertices for every span
+    if let Some(vertices) = mesh.vertices.filter(|_| mesh.indices.is_some()) {
+        pass.vertex_buffer(0, vertices, 0);
+    }
+    for span in list.spans(draw) {
+        if let Some(indices) = mesh.indices {
+            pass.draw_indexed((indices, mesh.short), (span.first, span.end), instances);
+        } else {
+            // Instances alone from the span's first, a second buffer's too (a line's pieces in space, their
+            // heights); none for a triangle over the screen
+            let first = u64::from(span.first);
+
+            if let Some(vertices) = mesh.vertices {
+                pass.vertex_buffer(0, vertices, first * stride(0));
+            }
+            if let Some(second) = mesh.instances {
+                pass.vertex_buffer(1, second, first * stride(1));
+            }
+            pass.draw(span.vertices, span.end - span.first);
+        }
+    }
+}
+
+/// The part of `rect` (x, y, width, height, device pixels) in a layer's `columns` (from and to, device pixels from the
+/// left: `Layering::columns`)
+#[must_use]
+pub fn columns_within([from, to]: [f32; 2], [x, y, width, height]: [u32; 4]) -> [u32; 4] {
+    let left = x.max(from.max(0.0) as u32);
+    let right = x.saturating_add(width).min(to.max(0.0) as u32);
+
+    [left, y, right.saturating_sub(left), height]
+}
+
+/// Samples a pixel of `node`'s pass: one in a target, the frame's else
+const fn samples<V>(node: &Drawn<'_, V>, frame: u32) -> u32 {
+    if node.target.is_some() { 1 } else { frame }
+}
+
+/// `uniforms` written, each in a buffer of `buffers`, made when there are too few
+pub(super) fn write_views(
+    memory: &dyn Gpu,
+    buffers: &mut Vec<Buffer>,
+    uniforms: impl IntoIterator<Item = ViewUniforms>,
+) {
+    for (k, uniforms) in uniforms.into_iter().enumerate() {
+        write_view(memory, buffers, k, &uniforms);
+    }
+}
+
+/// `uniforms` written in the buffer of `buffers` at `place`, made when `place` is one past the last
+fn write_view(memory: &dyn Gpu, buffers: &mut Vec<Buffer>, place: usize, uniforms: &ViewUniforms) {
+    if place == buffers.len() {
+        buffers.push(memory.uniforms(size_of::<ViewUniforms>() as u64));
+    }
+    memory.write(&buffers[place], 0, bytemuck::bytes_of(uniforms));
+}
+
 #[cfg(test)]
 mod tests {
+    use super::one_draw_layer::{Layer, View, listed};
     use super::*;
-    use crate::renderer::draw::Passes;
-
-    /// A camera's view, never read by the walk
-    #[derive(Clone, Copy)]
-    struct View;
-    use crate::renderer::draw::Resources;
-    use crate::renderer::draw::{Bindings, Draw, DrawList, Material, Mesh, Span};
-    use isard_rhi::memory::Handle;
-    use isard_rhi::memory::Numbers;
-
-    /// A layer of one draw of `material`, in `passes`, its targets off the frame `target` if any
-    struct Layer<'a> {
-        list: DrawList,
-        target: Option<&'a (Image, Image, Image)>,
-    }
-
-    impl<'a> Layer<'a> {
-        fn new(material: Material, target: Option<&'a (Image, Image, Image)>) -> Self {
-            let mut list = DrawList::default();
-
-            list.clear(material.passes());
-            list.push_spans(material, (Handle(0), Handle(0)), [Span::instances((0, 1), (0, 4))]);
-
-            Self { list, target }
-        }
-    }
-
-    impl Resources for Layer<'_> {
-        fn mesh(&self, _: &Draw) -> Option<Mesh<'_>> {
-            None
-        }
-
-        fn bindings(&self, _: &Draw) -> Option<Bindings<'_>> {
-            None
-        }
-
-        fn offscreen(&self, _: &crate::renderer::draw::DrawList) -> Option<Target<'_>> {
-            self.target.map(|(color, depth_packed, depth)| Target {
-                colors: vec![color, depth_packed],
-                depth: Some(depth),
-                layer: 0,
-                load_colors: false,
-                viewport: None,
-                clear_when_empty: false,
-                keep_colors: true,
-                depth_ops: isard_rhi::encode::DepthOps::default(),
-                mips: &[],
-            })
-        }
-    }
+    use crate::renderer::draw::{Bindings, Passes, Placeholder};
+    use crate::renderer::graph::Layering;
+    use crate::renderer::view::NO_CLIP;
+    use crate::renderer::written_pass::{Named, Written, ground};
+    use isard_rhi::memory::{Handle, Numbers, TargetFormat};
 
     /// A list of no draw, into a page
     struct Blank {
@@ -843,15 +904,8 @@ mod tests {
             };
             let view = View;
             let scene = Scene {
-                view: &view,
-                backdrop: None,
-                copies: &[],
                 layers: vec![(&blank.list, &blank as &dyn Resources).into()],
-                shadows: None,
-                analyses: SceneAnalyses::default(),
-                depth_copy: None,
-                clip: NO_CLIP,
-                images: SceneImages::default(),
+                ..Scene::of(&view)
             };
 
             off_frame(&scene, "pages").len()
@@ -879,19 +933,12 @@ mod tests {
 
         let view = View;
         let scene = Scene {
-            view: &view,
-            backdrop: None,
-            copies: &[],
             layers: vec![
                 (&lit.list, &lit as &dyn Resources).into(),
                 (&without.list, &without as &dyn Resources).into(),
                 (&plain.list, &plain as &dyn Resources).into(),
             ],
-            shadows: None,
-            analyses: SceneAnalyses::default(),
-            depth_copy: None,
-            clip: NO_CLIP,
-            images: SceneImages::default(),
+            ..Scene::of(&view)
         };
         let targets_of_frame = Targets::default();
         let nodes = walk(&scene, &targets_of_frame);
@@ -912,8 +959,6 @@ mod tests {
 
     #[test]
     fn a_backends_part_in_its_place_in_the_passes_it_declares() {
-        use crate::renderer::draw::{Passes, Placeholder};
-
         let gpu = Numbers::default();
         let mut targets = Targets::default();
 
@@ -927,18 +972,11 @@ mod tests {
 
         let view = View;
         let scene = Scene {
-            view: &view,
-            backdrop: None,
-            copies: &[],
             layers: vec![
                 (&ground.list, &ground as &dyn Resources).into(),
                 (&idle.list, &idle as &dyn Resources).into(),
             ],
-            shadows: None,
-            analyses: SceneAnalyses::default(),
-            depth_copy: None,
-            clip: NO_CLIP,
-            images: SceneImages::default(),
+            ..Scene::of(&view)
         };
         let nodes = walk(&scene, &targets);
         let depth = nodes
@@ -992,8 +1030,6 @@ mod tests {
 
     #[test]
     fn the_frame_draws_its_lists_on_the_copies_and_the_labels_in_their_place_without_a_sun() {
-        use super::super::graph::Layering;
-
         let plain = Layer::new(Material::Points { lit: false }, None);
         let label = Layer::new(Material::Points { lit: false }, None);
 
@@ -1005,8 +1041,6 @@ mod tests {
             ..Layering::PLAIN
         };
         let scene = Scene {
-            view: &view,
-            backdrop: None,
             copies: &copies,
             layers: vec![
                 Listed {
@@ -1018,11 +1052,7 @@ mod tests {
                     ..(&label.list, &label as &dyn Resources).into()
                 },
             ],
-            shadows: None,
-            analyses: SceneAnalyses::default(),
-            depth_copy: None,
-            clip: NO_CLIP,
-            images: SceneImages::default(),
+            ..Scene::of(&view)
         };
         let targets = Targets::default();
         let nodes = walk(&scene, &targets);
@@ -1042,15 +1072,9 @@ mod tests {
         let view = View;
         let copies = [View, View];
         let scene = Scene {
-            view: &view,
-            backdrop: None,
             copies: &copies,
             layers: vec![(&picked.list, &picked as &dyn Resources).into()],
-            shadows: None,
-            analyses: SceneAnalyses::default(),
-            depth_copy: None,
-            clip: NO_CLIP,
-            images: SceneImages::default(),
+            ..Scene::of(&view)
         };
         let mut targets = Targets::default();
 
@@ -1107,217 +1131,155 @@ mod tests {
     }
 
     #[test]
-    fn an_observers_faces_before_the_projectors_depths_and_the_outlines_after_the_quads() {
-        let gpu = Numbers::default();
-        let made = |format| gpu.target(format, (8, 8)).expect("a target");
-        let (packed, depth) = (made(TargetFormat::Packed), made(TargetFormat::Depth));
-        let cube = gpu
-            .target_layers(TargetFormat::Packed, (8, 8), 6, false)
-            .expect("a cube");
-        let solid = Layer::new(Material::Points { lit: false }, None);
-        let quad = Layer::new(Material::Quad, None);
-        let outline = Layer::new(Material::Outline { faint: false }, None);
-        let accumulation = (
-            made(TargetFormat::Colors),
-            made(TargetFormat::Colors),
-            made(TargetFormat::Depth),
+    fn a_layer_of_the_swipe_is_drawn_in_its_columns_within_the_part_drawn() {
+        let block = [90, 40, 21, 21];
+
+        // The line at 100: on its left, on its right, a block wholly on the other side
+        assert_eq!(columns_within([-1e9, 100.0], block), [90, 40, 10, 21]);
+        assert_eq!(columns_within([100.0, 1e9], block), [100, 40, 11, 21]);
+        assert_eq!(columns_within([-1e9, 50.0], block)[2], 0);
+        assert_eq!(
+            columns_within([300.0, 1e9], [0, 0, u32::MAX, u32::MAX]),
+            [300, 0, 999_999_700, u32::MAX]
         );
-        let compared = Layer::new(Material::ViewshedCompare, Some(&accumulation));
-
-        let view = View;
-        let (face, projector) = (View, View);
-        let scene = Scene {
-            view: &view,
-            backdrop: None,
-            copies: &[],
-            layers: vec![(&solid.list, &solid as &dyn Resources).into()],
-            shadows: None,
-            depth_copy: None,
-            clip: NO_CLIP,
-            images: SceneImages {
-                depths: vec![(&projector, depth_target((&packed, &depth)))],
-                quads: vec![(&quad.list, &quad as &dyn Resources).into()],
-                ..SceneImages::default()
-            },
-            analyses: SceneAnalyses {
-                observer_depths: vec![(
-                    &face,
-                    Target {
-                        layer: 3,
-                        ..depth_target((&cube, &depth))
-                    },
-                )],
-                comparisons: vec![(&compared.list, &compared as &dyn Resources).into()],
-                outlines: vec![(&outline.list, &outline as &dyn Resources).into()],
-                ..SceneAnalyses::default()
-            },
-        };
-        let targets = Targets::default();
-        let nodes = walk(&scene, &targets);
-        let node_from = |from: &View| {
-            nodes
-                .iter()
-                .position(|n| std::ptr::eq(n.view, std::ptr::from_ref(from)))
-                .expect("a depth from that point")
-        };
-        let frame = nodes.iter().find(|n| n.target.is_none()).expect("the frame");
-        let laid: Vec<usize> = frame.parts[1..].iter().map(|p| p.lists.len()).collect();
-
-        assert!(node_from(&face) < node_from(&projector), "the observers' faces first");
-        assert_eq!(nodes[node_from(&face)].target.as_ref().map(|t| t.layer), Some(3));
-        assert_eq!(nodes[node_from(&face)].parts[0].node, "viewshed depths");
-        // The quads', the outlines, the panoramas' (none), the projectors' (none), the viewshed's tint (none)
-        assert_eq!(laid, [1, 1, 0, 0, 0]);
-    }
-
-    /// A layer's list and what its handles name, as a scene takes them
-    fn listed<'a>(layer: &'a Layer<'a>) -> Listed<'a> {
-        (&layer.list, layer as &dyn Resources).into()
     }
 
     #[test]
-    fn each_observers_comparison_follows_its_six_faces_and_the_tint_is_laid_last() {
+    fn a_draw_binds_its_view_and_groups_then_its_instances_from_its_first() {
         let gpu = Numbers::default();
-        let made = |format| gpu.target(format, (8, 8)).expect("a target");
-        let depth = made(TargetFormat::Depth);
-        let accumulation = (
-            made(TargetFormat::Colors),
-            made(TargetFormat::Colors),
-            made(TargetFormat::Depth),
+        let resources = ground(&gpu);
+        let view = gpu.uniforms(16);
+        let material = Material::Ground { lifted: true };
+        let mut list = DrawList::default();
+        let mut pipelines = MaterialPipelines::default();
+
+        list.clear(material.passes());
+        list.push_instanced(material, (Handle(0), Handle(0)), (0, 6), (3, 5));
+        pipelines
+            .make(&Named, (material, Pass::Depth), (1, false))
+            .expect("its pipelines");
+
+        let mut pass = Written::default();
+        let encoding = Encoding {
+            pipelines: &pipelines,
+            samples: 1,
+            clipped: false,
+            view: &view,
+        };
+
+        encode_list(
+            &mut pass,
+            &mut StencilUse::default(),
+            (&list, &resources),
+            (Pass::Depth, &encoding),
+        )
+        .expect("encoded");
+
+        let stride = u64::from(material.vertices().buffers[1].stride);
+        let step = &material.steps(Pass::Depth)[0];
+
+        // The step's stencil prepared (no stencil: reference 0), its pipeline, then the draw
+        assert_eq!(
+            pass.0,
+            [
+                "reference 0".to_owned(),
+                format!("pipeline {}/{}", step.vertex, step.fragment),
+                "bind 0".to_owned(),
+                "bind 1".to_owned(),
+                format!("buffer 1 at {}", 3 * stride),
+                "buffer 0 at 0".to_owned(),
+                "indices 0..6, instances 0+2".to_owned(),
+            ]
         );
-        let cube = gpu
-            .target_layers(TargetFormat::Packed, (8, 8), 6, false)
-            .expect("a cube");
-        let solid = Layer::new(Material::Points { lit: false }, None);
-        let compared = [
-            Layer::new(Material::ViewshedCompare, Some(&accumulation)),
-            Layer::new(Material::ViewshedCompare, Some(&accumulation)),
-        ];
-        let tint = Layer::new(Material::ViewshedTint, None);
-
-        let (view, face) = (View, View);
-        let scene = Scene {
-            view: &view,
-            backdrop: None,
-            copies: &[],
-            layers: vec![listed(&solid)],
-            shadows: None,
-            depth_copy: None,
-            clip: NO_CLIP,
-            images: SceneImages::default(),
-            analyses: SceneAnalyses {
-                observer_depths: (0..12).map(|_| (&face, depth_target((&cube, &depth)))).collect(),
-                comparisons: compared.iter().map(listed).collect(),
-                tints: vec![listed(&tint)],
-                ..SceneAnalyses::default()
-            },
-        };
-        let targets = Targets::default();
-        let nodes = walk(&scene, &targets);
-        let before_the_frame: Vec<Pass> = nodes
-            .iter()
-            .take_while(|node| node.target.is_some())
-            .map(|node| node.parts[0].pass)
-            .collect();
-        let observer = [[Pass::Depth; 6].as_slice(), &[Pass::Offscreen]].concat();
-        let frame = nodes.iter().find(|n| n.target.is_none()).expect("the frame");
-        let last = frame.parts.last().expect("the tint's part");
-
-        assert_eq!(before_the_frame, [observer.clone(), observer].concat());
-        assert_eq!(last.lists[0].list.draws()[0].material, Material::ViewshedTint);
     }
 
     #[test]
-    fn the_images_in_the_scene_a_projectors_depth_before_the_frame_and_their_lists_over_it_in_order() {
+    fn a_material_whose_pipelines_were_not_made_is_left_out() {
         let gpu = Numbers::default();
-        let made = |format| gpu.target(format, (8, 8)).expect("a target");
-        let (packed, depth) = (made(TargetFormat::Packed), made(TargetFormat::Depth));
-        let solid = Layer::new(Material::Points { lit: false }, None);
-        let quad = Layer::new(Material::Quad, None);
-        let projected = Layer::new(Material::Projector, None);
+        let resources = ground(&gpu);
+        let view = gpu.uniforms(16);
+        let material = Material::Ground { lifted: true };
+        let mut list = DrawList::default();
+        let pipelines = MaterialPipelines::<Named>::default();
 
-        let view = View;
-        let from = View;
-        let scene = Scene {
+        list.clear(material.passes());
+        list.push_instanced(material, (Handle(0), Handle(0)), (0, 6), (3, 5));
+
+        let mut pass = Written::default();
+        let encoding = Encoding {
+            pipelines: &pipelines,
+            samples: 1,
+            clipped: false,
             view: &view,
-            backdrop: None,
-            copies: &[],
-            layers: vec![(&solid.list, &solid as &dyn Resources).into()],
-            shadows: None,
-            analyses: SceneAnalyses::default(),
-            depth_copy: None,
-            clip: NO_CLIP,
-            images: SceneImages {
-                depths: vec![(&from, depth_target((&packed, &depth)))],
-                observed_relief: None,
-                quads: vec![(&quad.list, &quad as &dyn Resources).into()],
-                panoramas: Vec::new(),
-                projected: vec![(&projected.list, &projected as &dyn Resources).into()],
-            },
         };
-        let targets = Targets::default();
-        let nodes = walk(&scene, &targets);
-        let depth_of_projector = nodes
-            .iter()
-            .position(|n| std::ptr::eq(n.view, std::ptr::from_ref(&from)))
-            .expect("the projector's depth");
-        let at = nodes.iter().position(|n| n.target.is_none()).expect("the frame");
-        let frame = &nodes[at];
-        let images: Vec<usize> = frame.parts[1..].iter().map(|p| p.lists.len()).collect();
 
-        assert!(depth_of_projector < at, "drawn before the frame");
-        assert_eq!(nodes[depth_of_projector].parts[0].pass, Pass::Depth);
-        assert!(nodes[depth_of_projector].off_camera);
-        // The layers, then the quads', the outlines (none), the panoramas' (none), the projectors' and the viewshed's
-        // tint (none)
-        assert_eq!(frame.parts[0].lists.len(), 1);
-        assert_eq!(images, [1, 0, 0, 1, 0]);
-        assert!(frame.parts[1..].iter().all(|p| p.node == "overlays"));
+        encode_list(
+            &mut pass,
+            &mut StencilUse::default(),
+            (&list, &resources),
+            (Pass::Depth, &encoding),
+        )
+        .expect("encoded");
+
+        assert_eq!(pass.0, Vec::<String>::new());
+    }
+
+    /// A host that writes down what it is asked to draw: the part, the pass's kind, the view's uniforms
+    #[derive(Default)]
+    struct HostDrew(std::cell::RefCell<Vec<(u32, Pass, isard_rhi::memory::Object)>>);
+
+    impl HostParts<Written> for HostDrew {
+        fn draw(&self, _: &mut Written, part: u32, kind: Pass, view: &Buffer) {
+            self.0.borrow_mut().push((part, kind, view.object()));
+        }
     }
 
     #[test]
-    fn a_projectors_depth_draws_the_relief_round_it_in_place_of_the_cameras() {
+    fn a_host_s_part_in_a_picking_pass_is_drawn_with_its_ordinal_s_view_on_each_copy_of_the_world() {
         let gpu = Numbers::default();
-        let made = |format| gpu.target(format, (8, 8)).expect("a target");
-        let (packed, depth) = (made(TargetFormat::Packed), made(TargetFormat::Depth));
-        let relief = Layer::new(Material::Ground { lifted: true }, None);
-        // Another layer's solid surfaces (drawing a depth as the relief does), its own resources
-        let solid = Layer::new(Material::Ground { lifted: true }, None);
-        let observed = Layer::new(Material::Ground { lifted: true }, None).list;
+        let resources = ground(&gpu);
+        let frame_view = gpu.uniforms(16);
+        // Two layers take an ordinal (the features' list and the host's part), drawn from the view and one copy
+        let picks: Vec<Buffer> = (0..4).map(|_| gpu.uniforms(16)).collect();
+        let features = Material::Circles;
+        let mut list = DrawList::default();
+        let mut pipelines = MaterialPipelines::default();
 
-        let view = View;
-        let from = View;
-        let scene = Scene {
-            view: &view,
-            backdrop: None,
-            copies: &[],
-            layers: vec![
-                (&relief.list, &relief as &dyn Resources).into(),
-                (&solid.list, &solid as &dyn Resources).into(),
-            ],
-            shadows: None,
-            analyses: SceneAnalyses::default(),
-            depth_copy: None,
+        list.clear(features.passes());
+        list.push(features, (Handle(0), Handle(0)), &[(0, 6)]);
+        pipelines
+            .make(&Named, (features, Pass::Pick), (1, false))
+            .expect("its pipelines");
+
+        let own = Placeholder::new(7, Passes::NONE.with(Pass::Color).with(Pass::Pick));
+        let node = Drawn {
+            view: &(),
+            off_camera: false,
             clip: NO_CLIP,
-            images: SceneImages {
-                depths: vec![(&from, depth_target((&packed, &depth)))],
-                observed_relief: Some((&observed, &relief as &dyn Resources).into()),
-                ..SceneImages::default()
-            },
+            target: None,
+            parts: vec![Part {
+                node: "ids",
+                pass: Pass::Pick,
+                lists: vec![
+                    (&list, &resources as &dyn Resources).into(),
+                    (&own.list, &own as &dyn Resources).into(),
+                ],
+                copies: &[()],
+            }],
         };
-        let targets = Targets::default();
-        let nodes = walk(&scene, &targets);
-        let projector = nodes
-            .iter()
-            .find(|n| std::ptr::eq(n.view, std::ptr::from_ref(&from)))
-            .expect("the projector's depth");
-        let lists: Vec<*const DrawList> = projector.parts[0]
-            .lists
-            .iter()
-            .map(|l| std::ptr::from_ref(l.list))
-            .collect();
+        let views = NodeViews {
+            view: &frame_view,
+            picks: &picks,
+            copies: &[],
+        };
+        let host = HostDrew::default();
 
-        // The relief round the projector first, then the layers; the camera's relief left out
-        assert_eq!(lists, [std::ptr::from_ref(&observed), std::ptr::from_ref(&solid.list)]);
+        encode_node(&mut Written::default(), &node, views, (&pipelines, 1), &host).expect("encoded");
+
+        // The second ordinal's view of the camera, then of the copy
+        assert_eq!(
+            host.0.into_inner(),
+            [(7, Pass::Pick, picks[1].object()), (7, Pass::Pick, picks[3].object()),]
+        );
     }
 }

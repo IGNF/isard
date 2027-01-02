@@ -1,5 +1,5 @@
 //! An immersive session's eye laid into the session's layer (`renderer::immersive`) by each backend through the one
-//! renderer (`renderer::frame::nodes`): the eye's image over the layer, a controller's ray and its mark on the ground
+//! renderer (`renderer::frame`): the eye's image over the layer, a controller's ray and its mark on the ground
 //! over it, compared with `data/pictures/immersive-eye.png`. Without a GPU of the backend's, a test says so and passes
 //! (in CI, wgpu's fails).
 //! `ISARD_UPDATE_PICTURES=1` writes the picture again, from wgpu's.
@@ -14,7 +14,7 @@ use adapter::no_adapter;
 use comparison::{HEIGHT, MAX_DIFF, WIDTH, differ};
 use glam::DMat4;
 use isard_graphic_engine::renderer::draw::Pass;
-use isard_graphic_engine::renderer::frame::nodes::Renderer;
+use isard_graphic_engine::renderer::frame::Renderer;
 use isard_graphic_engine::renderer::graph::{Drawn, Part, Target};
 use isard_graphic_engine::renderer::immersive::LaidEye;
 use isard_graphic_engine::renderer::material::{EyeLayer, RAY_VERTEX_BYTES};

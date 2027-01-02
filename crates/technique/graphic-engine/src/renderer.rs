@@ -1,9 +1,9 @@
 //! What the renderer draws and how, without a GPU of its own: it describes, the backends of `isard-rhi` draw, driven by
-//! one renderer of the walked nodes (`frame::nodes`). A module a subject:
+//! one renderer of the walked nodes (`frame`). A module a subject:
 //!
 //! The frame:
 //! - `graph`: its passes, what each reads and writes;
-//! - `frame`: the graph walked into its targets, its nodes drawn (`frame::nodes`);
+//! - `frame`: the graph walked into nodes, the nodes drawn into their targets;
 //! - `draw`: a layer's draw list: each draw's material, mesh, bindings and spans, by handle of the GPU's memory;
 //! - `pipelines`: the materials' and the kernels' pipelines, kept from one frame to the next;
 //! - `stencil`: the stencil the lists of a pass share;
