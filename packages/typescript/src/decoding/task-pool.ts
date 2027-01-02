@@ -9,15 +9,15 @@
  * stopped, the tasks it was running fail, and the next task sent to its place starts another there. So is a worker whose
  * modules a large file made grow, once it runs nothing: their memory never shrinks.
  *
- * The engine's tasks come through its `TaskHost` (`map/engines.ts`); the engine also calls `decodeImage`,
- * `decodePixels` and `abort` (`TileLoaderLike`) for its raster tiles.
+ * The engine's tasks come through `taskHost`, at the end of the file: it starts each on the pool and hands its result
+ * back. The engine also calls `decodeImage`, `decodePixels` and `abort` (`TileLoaderLike`) for its raster tiles.
  */
 
 import type { CogRead, CogTile } from '../cartography/archives.ts';
 import type { GeometryKind } from '../data/columns.ts';
 import type { FeatureFileRead, FeatureFileSource } from '../data/files.ts';
 import type { TextureFormats } from '../generated/wasm/isard_tiles3d.js';
-import type { TileLoaderLike } from '../generated/wasm/isard_webgpu.js';
+import type { Engine, TaskHost, TileLoaderLike } from '../generated/wasm/isard_webgpu.js';
 import { compileModule } from '../util/compile.ts';
 import { errorAskingAgain } from '../util/fetch.ts';
 import { REQUEST_CHANNEL } from '../util/request-timing.ts';
@@ -26,6 +26,10 @@ import {
   closeBitmaps,
   type DecodedImage,
   keptShare,
+  MODEL_TASKS,
+  type ModelGiven,
+  type ModelTask,
+  modelUrl,
   type Priority,
   type SharedModule,
   type TaskAsked,
@@ -565,3 +569,86 @@ export class TaskPool implements TileLoaderLike {
     this.lose(channel, error);
   }
 }
+
+/** The names of the tasks the engine starts (`setTasks`) */
+const ENGINE_TASKS = ['tiles3d', 'pointCloud', 'grids', 'streetWind', ...MODEL_TASKS] as const;
+
+/** What the page knows of its model files, for their tasks: what it gave with the file at a URL, and the pool's request
+ * of each model layer's file, by layer, written here while the model is kept */
+export interface ModelTasks {
+  given: (url: string) => ModelGiven | undefined;
+  requests: Map<number, number>;
+}
+
+/**
+ * The tasks of `engine` on the pool (`TaskHost`): each started under its name with a copy of its input, its results
+ * handed to the engine (`taskArrived`: its words, the images a worker prepared, an IFC file's storeys as each
+ * arrives), its failure said (`taskFailed`). A task the engine cancelled or forgot (its layer removed, or the engine
+ * freed: a device lost, the map destroyed) hands nothing back, and what a worker kept for it goes; the next engine
+ * asks again. A model's file goes with what the page gave for it (`models`). The engine's `urgent` is not read: none
+ * of these tasks' downloads takes a priority
+ */
+export const taskHost = (pool: TaskPool, engine: Engine, models: ModelTasks): TaskHost => {
+  // The pool's request of each task the engine follows: running, or ended with something kept for it
+  const requests = new Map<string, number>();
+  const named = (name: string) => ENGINE_TASKS.find((task) => task === name);
+  const letGo = (name: string, id: number) => {
+    const key = `${name}:${id}`;
+    const request = requests.get(key);
+
+    if (request === undefined) return;
+    requests.delete(key);
+    if (models.requests.get(id) === request) models.requests.delete(id);
+    pool.cancel(request);
+    pool.forget(request);
+  };
+
+  return {
+    broadcast: (name, version, state) => {
+      const task = named(name);
+
+      // The state is a view of the engine's memory: copied to be kept and posted
+      if (task) pool.broadcast(task, version, state.slice());
+    },
+    start: (name, id, view, affinity) => {
+      const task = named(name);
+
+      if (!task) return console.error(`isard: the engine started a task the page does not know: ${name}`);
+
+      const key = `${task}:${id}`;
+      // The input is a view of the engine's memory: copied, else posting it to a worker copies the whole memory
+      const input = view.slice();
+      const model = MODEL_TASKS.find((name): name is ModelTask => name === task);
+      const given = model ? models.given(modelUrl(input)) : undefined;
+      const request = pool.start(
+        model ? { task: model, input, ...(given ? { given } : {}) } : { task, input },
+        {
+          result: (answer) => {
+            // A result without words is none of the engine's tasks'; a vector tile's has words but its own way to
+            // the engine (`VectorTiles`), named here for the type alone
+            if (requests.get(key) !== request || !('words' in answer) || answer.task === 'vectors') return;
+            if (!answer.more && !answer.kept) requests.delete(key);
+            engine.taskArrived(
+              task,
+              id,
+              answer.words,
+              'attached' in answer ? answer.attached : undefined,
+              !answer.more,
+            );
+          },
+          failed: (error) => {
+            if (requests.get(key) !== request) return;
+            requests.delete(key);
+            engine.taskFailed(task, id, String(error));
+          },
+        },
+        { affinity },
+      );
+
+      requests.set(key, request);
+      if (model) models.requests.set(id, request);
+    },
+    cancel: letGo,
+    forget: letGo,
+  };
+};

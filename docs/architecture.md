@@ -367,7 +367,7 @@ buffer, mapped asynchronously (`map_async`) and read a frame or two later, so th
    tiles read by `crates/domain/layers/src/city/tiles3d/source.rs`, measured by `crates/domain/map/src/camera/volumes.rs`)
    and, for a tile it asks for, starts a task: its URL and placement (`Tiles3dTask`, `crates/domain/layers/src/city/tiles3d/task.rs`),
    handed to the page by `host.start('tiles3d', request, input)`. A task has two numbers: the engine's, `request`, and the
-   pool's own, which a map's layers share; `taskHost` (`src/map/engines.ts`) joins them.
+   pool's own, which a map's layers share; `taskHost` (`src/decoding/task-pool.ts`) joins them.
 3. The page posts a `start` message naming the task `tiles3d` to its least busy task worker
    (`src/decoding/task-pool.ts`). The worker (`src/decoding/task-runner.ts`, `src/city/worker/tiles3d.ts`)
    runs the task in one call of the 3D Tiles module (`runTiles3dTask`: the content downloaded, decoded, its images
